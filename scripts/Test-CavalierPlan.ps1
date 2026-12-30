@@ -401,7 +401,8 @@ function MountAct($Plan) { $o = (Row $Plan 'charge-trip').result.alsoOrder; retu
 function MountBlow($Plan) { return @($Plan.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq 'charge-trip' -and $_.by -ceq 'riderMount' })[0] }
 function ShellAct($Plan) { $o = (Row $Plan 'charge-trip').result.command; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
 Refuse $mighty 'not one single attack' 'a mount that opens a full attack in the charge' { param($p) (MountBlow $p).full = $true }
-Refuse $mighty 'not one single attack' 'a mount whose strike is one of three' { param($p) (MountBlow $p).count = 3 }
+Refuse $mighty 'was planned for 1 blows, but its blows say 3' 'a mount whose strike is one of three' { param($p) (MountBlow $p).count = 3 }
+Refuse $mighty 'not one single attack' 'a mount whose one strike is a full attack' { param($p) (MountBlow $p).full = $true }
 Refuse $mighty 'was free of charge' 'a free strike of the mount' { param($p) (MountAct $p).free = $true }
 Refuse $mighty 'that debt is not its own' 'a debt the mount had before its strike' { param($p) (MountAct $p).paid[0] = 2.0 }
 Refuse $mighty 'not a whole standard action' 'a charge ability that cost nothing' { param($p) (ShellAct $p).paid[0] = 0.0 }
