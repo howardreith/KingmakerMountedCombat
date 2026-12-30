@@ -161,14 +161,18 @@ namespace KingmakerMountedCombat.Integration
         {
             // The one companion this character has or has just chosen, by the rule the Cavalier's bond uses; a companion that rule cannot tell gets no feat.
             var source = CavalierExistingPetPrerequisite.CurrentSource(unit, selectionState, out _);
+            var pet = unit.Pet?.Descriptor;
+            if (source == null) source = CavalierExistingPetPrerequisite.HeldBackSource(unit, selectionState, out pet);
+            // One feature with two companions in it says of neither that it is the one.
+            if (source?.Fact?.SelectComponents<AddPet>().Skip(1).Any() == true) return false;
             if (source == null || !BardingWearerPolicy.IsSupportedAnimal(source.Pet?.AssetGuid)) return false;
-            return BardingTrainingPolicy.HasMore(Known(unit, state), unit.Progression.Features.GetRank(Training));
+            return BardingTrainingPolicy.HasMore(Known(unit, pet, state), unit.Progression.Features.GetRank(Training));
         }
 
         // During a level-up "unit" is a copy of the owner with the choices made so far; what the feat has taught already stands with the owner himself.
-        private bool[] Known(UnitDescriptor unit, LevelUpState state)
+        private bool[] Known(UnitDescriptor unit, UnitDescriptor pet, LevelUpState state)
         {
-            UnitDescriptor pet = unit.Pet?.Descriptor, owner = pet?.Master.Value?.Descriptor;
+            var owner = pet?.Master.Value?.Descriptor;
             var taught = owner?.Progression.Features.GetFact(Training)?.Get<BardingTrainingBenefit>();
             var known = taught != null ? BardingTrainingBenefit.Otherwise(owner, pet, taught)
                 : Kinds.Select((feature, kind) => pet != null && (pet.Progression.Features.HasFact(feature) || BardingTrainingBenefit.Proficient(pet, kind))).ToArray();

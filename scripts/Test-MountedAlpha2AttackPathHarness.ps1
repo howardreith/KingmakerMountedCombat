@@ -243,6 +243,7 @@ $members=[ordered]@{
  'PATCH_BRIDGE_COMBAT_FOR_COMMANDS'=(ExtractExpression $patch 'internal static MountedCombatController CombatFor(UnitCommands commands) =>')
  'PATCH_BRIDGE_PAIRS'=(ExtractExpression $patch 'internal static MountedPairServices[] Pairs =>')
  'WORLD_PAIRS'=(ExtractExpression $worldText 'internal MountedPairServices[] Pairs =>')
+ 'WORLD_FOR_COMMANDS'=(Extract $worldText 'internal MountedPairServices ForCommands(UnitCommands commands)')
  'RELATIONSHIP_COMMIT_OWNERSHIP'=(ExtractExpression $ownershipText 'private void CommitOwnership() =>')
  'RELATIONSHIP_COMPLETE_OWNERSHIP'=(Extract $ownershipText 'private void CompleteOwnershipAttempt()')
  'RELATIONSHIP_REFRESH_OWNERSHIP'=(Extract $ownershipText 'internal void RefreshOwnership()')

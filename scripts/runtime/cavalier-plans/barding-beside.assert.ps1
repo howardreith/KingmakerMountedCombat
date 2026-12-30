@@ -10,13 +10,15 @@ function Weapons($Look, [string]$What) { Same "$bite,$hoof,$hoof" (@($Look.attac
 function Swung([string]$Step, $Look, [int]$Penalties) {
     $first = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'riderMount' } | Where-Object { $_.full -eq $true }); $whole = @($first | Where-Object { $_.order -eq $first[0].order }); if ($whole.Count -lt 3) { throw "${Step}: no full attack." }
     Same "$bite,$hoof,$hoof" (@($whole | ForEach-Object { ([string]$_.weapon -split ':')[-1] } | Sort-Object) -join ',') "$Step, the weapons of one full attack"
-    foreach ($blow in $whole) {
+    $rolled = @(); foreach ($blow in $whole) {
         $roll = @(Get-KmcPlanEvents $Run $Step 'roll' @{ by = 'riderMount' } | Where-Object { $_.parent -eq $blow.id }); Same 1 $roll.Count "$Step, rolls of $($blow.weapon)"
-        Same @($Look.attacks | Where-Object { [string]$_.weapon -ceq [string]$blow.weapon })[0].bonus $roll[0].bonus "$Step, the roll of $($blow.weapon)"
+        $rolled += @{ weapon = [string]$blow.weapon; bonus = [int]$roll[0].bonus }
         # The penalty is the breastplate's own: one entry of the armor before the lesson, and none of it afterwards.
         $own = @($roll[0].modifiers | Where-Object { [string]$_.s -clike '*:290dad4a3d51c1b1b7a1226f6fccf2ad' }); foreach ($entry in $own) { Same -4 $entry.v "$Step, what the breastplate does to the roll of $($blow.weapon)" }
         Same $Penalties $own.Count "$Step, penalties in the roll of $($blow.weapon)"
     }
+    # Weapon by weapon, both hooves too: what is rolled is what the sheet says.
+    foreach ($arm in @($whole | ForEach-Object { [string]$_.weapon } | Sort-Object -Unique)) { $says = @($Look.attacks | Where-Object { [string]$_.weapon -ceq $arm } | ForEach-Object { [int]$_.bonus } | Sort-Object) -join ','; Same $says (@($rolled | Where-Object { $_.weapon -ceq $arm } | ForEach-Object { $_.bonus } | Sort-Object) -join ',') "$Step, the roll of $arm" }
 }
 function Way([string]$Id, [string]$By, [int]$Count) {
     $r = Bard $Id; Pictures $r $Count; Written $r $Id

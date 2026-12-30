@@ -25,6 +25,13 @@ public static class WorldOwnershipProbe {
  static FieldInfo Field(Type type,string name){for(;type!=null;type=type.BaseType){var field=type.GetField(name,F);if(field!=null)return field;}throw new MissingFieldException(name);}
  static object Get(object value,string name){return Field(value.GetType(),name).GetValue(value);}
  static void Set(object value,string name,object data){Field(value.GetType(),name).SetValue(value,data);}
+ // A readiness answer of the pair boundary, whether production holds it as a delegate or as a method of its own.
+ static Func<bool> Ready(object boundary,string name){
+  for(var type=boundary.GetType();type!=null;type=type.BaseType){
+   var field=type.GetField(name,F);if(field!=null)return (Func<bool>)field.GetValue(boundary);
+   var method=type.GetMethod(name,F,null,Type.EmptyTypes,null);if(method!=null)return (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>),boundary,method);
+  }throw new MissingMemberException(name);
+ }
  static object Call(object value,string name,params object[] args){return value.GetType().GetMethod(name,F).Invoke(value,args);}
  static void Check(bool result,string text){if(!result)throw new InvalidOperationException(text);passed++;Console.WriteLine("PASS "+text);}
  sealed class Logger:RealProxy {
@@ -85,9 +92,9 @@ public static class WorldOwnershipProbe {
    Set(shell,"Consumed",true);
    Check((bool)Call(controls,"HasUnsettledShellFor",a),
     "consumed delivery retains custody while its exact native command is unfinished");
-   Check(((Func<bool>)Get(a,"retainedCommands"))()&&!((Func<bool>)Get(a,"pairSaveReady"))()&&!((Func<bool>)Get(a,"pairTeardownReady"))(),
+   Check(Ready(a,"retainedCommands")()&&!Ready(a,"pairSaveReady")()&&!Ready(a,"pairTeardownReady")(),
     "native shell lifetime retains registry custody and refuses save and teardown readiness");
-   var reservation=new object[]{session,campaign,ar,am,1L,a,Get(a,"retainedCommands"),Get(a,"pairSaveReady"),Get(a,"pairTeardownReady"),null,null,6,null};
+   var reservation=new object[]{session,campaign,ar,am,1L,a,Ready(a,"retainedCommands"),Ready(a,"pairSaveReady"),Ready(a,"pairTeardownReady"),null,null,6,null};
    Check((bool)Call(registry,"TryReserve",reservation),"shell retention fixture reserves its exact actor roles");
    Call(registry,"Commit",reservation[9]);Call(registry,"Detach",reservation[9]);
    Call(world,"ReleaseSettledAdmissions");
