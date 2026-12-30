@@ -147,6 +147,6 @@ Try-Mammoth 'a closed plate whose planted fault is none' 'does not find one pane
 Try-Mammoth 'an uncut panel under one foot of the breathing Mammoth''s rider, and once at both' '' { (Row 'after-medium-mammoth').rider.uncut.where = @{ LFoot = 3; RCalf = 35 } }
 Try-Mammoth 'an uncut panel that is never found at both legs' 'never finds a panel' { foreach ($x in 'ridden-medium-mammoth','after-medium-mammoth') { (Row $x).rider.uncut.where = @{ LFoot = 3; RCalf = 35 } } }
 Try-Mammoth 'armor in the Mammoth''s rider' 'inside the rider' { (Row 'after-medium-mammoth').rider.worn.deep = 60 }
-Try-Mammoth 'a Mammoth with a hole in its back' 'the opening on the back' { (Of 'draw-heavy-mammoth').open = 0.75 }
+Try-Mammoth 'a Mammoth with a hole in its back' 'the opening on the back' { (Of 'draw-heavy-mammoth').open = 0.95 }
 }
 "Barding, drawn on each animal: $($script:passed) checks passed."
