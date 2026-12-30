@@ -313,9 +313,14 @@ present (`MountedRemovalPreparation`):
 - the Mounted Combat feat;
 - the Mounted Archery feat;
 - the Mounted Shield feat (since 0.2.16);
-- a suit of KMC barding in the party's bags, worn, in the shared stash or sold to a merchant (not released yet);
-- one of the three places with a named suit of barding, if the party was there while the suits were offered and the game still keeps that place, also after the suit was taken (not released yet);
+- a suit of KMC barding in the party's bags, worn or in the shared stash (not released yet);
+- one of the three places with a named suit of barding, while the game keeps the container there and it holds or remembers the suit, also after it was taken (not released yet). A campaign note that a
+  place had its suit names only the game's own container and is no reason by itself;
 - the Barding Training feat (not released yet).
+
+KMC barding on Oleg's or the capital smith's table (opened, delivered as the story goes on, or sold to them) is no reason to refuse: these goods are left out of the cleanup save and
+go back on the tables of the running game. Every *other* save of such a campaign still names them, also if the player never bought a suit. Keep a save and the matching package from
+before the first use of a build with barding: such a build still calls itself 0.3.8, and the published 0.3.8 has no barding.
 
 After writing the cleanup save it also scans every member of that save for any registered KMC blueprint reference and
 refuses if one remains.

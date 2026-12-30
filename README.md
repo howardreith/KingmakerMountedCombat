@@ -113,14 +113,20 @@ The folder, mod ID and DLL are still named `KingmakerMountedCombat`; only the di
 
 *In development; no release has it yet.* Barding is armor for your animal companion.
 
+**Before you try this draft on a campaign, keep a copy of its save from before, and the mod package you had.** From the first save or autosave
+on the campaign may need this version, even if you never buy a suit; see [Before removing the mod](#before-removing-the-mod). The draft still
+calls itself 0.3.8, but the 0.3.8 that was published does not know barding.
+
 - **Buying it:** Oleg sells Leather and Studded Leather. Verdel, the smith in your capital, sells every kind, and stronger ones as the
   story goes on. Three named suits lie in places you can explore.
 - **Putting it on:** open the inventory and choose the animal. Where the game covers its equipment, the mod shows a list named
   **Barding**; beside Call of the Wild a **Barding** button opens it. The list says what each suit changes and asks before it exchanges one for another.
 - **Who may wear it:** the companions you can ride and Ekundayo's wolf, whatever their size and whether or not they are ridden. No human wears it, and no summoned or borrowed animal.
-- **Training:** a cavalier's mount can wear light barding from the start. For any other animal, and for medium and heavy barding, its owner takes the feat
-  **Barding Training**, one step each time: light, medium, heavy.
+- **Training:** any of these animals can wear plain Leather Barding. Every other suit needs training of its weight: a cavalier's mount has light barding from the
+  start; otherwise the owner takes the feat **Barding Training**, one step each time: light, medium, heavy. Armor training an animal has from
+  elsewhere counts as well. Beside Call of the Wild an untrained animal may wear any suit and attacks worse in it, as that mod has it.
 - **When the animal is lost or replaced,** its suit is back in your bags. A dead companion keeps its suit on.
+- **When a companion of the story leaves you,** its animal goes along **in its suit**: take a named suit off Ekundayo's wolf first if you want to keep it here.
 - **It is not drawn** on the animal yet. Its armor, speed and penalties count all the same.
 
 ## Settings
@@ -145,9 +151,16 @@ any character has:
   Mount);
 - a Celestial Smite mark still active on any creature.
 
-The same holds for the Barding Training feat, for a suit of this mod's barding anywhere in the campaign (in your bags, on an animal,
-in a stash or sold to a merchant), and for a campaign whose party has been at the Stag Lord's fort, the Hodag's lair or outside
-Armag's Tomb with this mod: the game remembers for good what a container there held, also after you took it.
+The same holds, with barding (not released yet), for:
+
+- the Barding Training feat;
+- a suit of barding in your bags, on an animal or in the capital's chest;
+- the place of a named suit, for as long as the game keeps the container there and what it once held, also after you took the suit.
+
+A campaign can also come to hold barding without your buying anything: Oleg's goods get it once his table is opened, and Verdel's once your
+capital has him. Such goods, and a suit you sold to one of the two, do not stop the preparation below: they are left out of the clean save.
+The other saves of that campaign still hold them. So a save from before you had barding is the only sure way back, and only a clean save that the
+mod itself has checked (`KMC_CLEANUP`, "Prepared") shows that a campaign can go without the mod.
 
 Never edit a save to strip mod data. Removing the mod from such a campaign is not supported: the mod has no tool that
 removes its content from a campaign and no migration that does. Loading such a save without the mod has not been
