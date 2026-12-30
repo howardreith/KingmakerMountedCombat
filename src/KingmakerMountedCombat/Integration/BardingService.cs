@@ -25,6 +25,8 @@ namespace KingmakerMountedCombat.Integration
             panel = new BardingInventoryPanel(logger);
         }
 
+        internal void Watch(bool servicesEnabled) => panel.Watch(servicesEnabled);
+
         public void Dispose() => panel.Dispose();
 
         internal BardingGraph Graph { get; private set; }

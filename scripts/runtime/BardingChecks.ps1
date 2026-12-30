@@ -15,6 +15,86 @@ function Stand($List, [string]$Wanted, [string]$What) { Same $Wanted (@(@($List)
 function Unmoved($R, [string]$What) {
     Same (Numbers $R.before) (Numbers $R.after) "$What, numbers"; Same (Suits $R.before) (Suits $R.after) "$What, suits"
     Same $R.before.money $R.after.money "$What, gold"; Same (Worn $R.before 'id') (Worn $R.after 'id') "$What, worn"
+    Same (Armors $R.before) (Armors $R.after) "$What, other armor"; Same (Bonus $R.before) (Bonus $R.after) "$What, the armor bonus"; Same (Holds $R.before) (Holds $R.after) "$What, how it is worn"
+}
+# The armor bonuses one by one: two that make up the same sum are not the same.
+function Bonus($Look) { return (@($Look.armor) -join ',') }
+# Whether the worn piece belongs to its wearer and to the party's bags.
+function Holds($Look) { if ($null -eq $Look.worn) { return '' }; return "$($Look.worn.wielder):$($Look.worn.listed)" }
+# Everything the party has of suits, other armor and gold, and what stands at the merchant.
+function Stock($Look) { return "suits=$(Suits $Look) armor=$(Armors $Look) $(Table $Look)" }
+function Table($Look) { return "gold=$($Look.money) table=$(@($Look.stocked | ForEach-Object { "$($_.id):$($_.item)x$($_.count)" } | Sort-Object) -join ',')" }
+# What an animal wears and has of it.
+function Carried($Look) { return "worn=$(Worn $Look 'id') held=$(Holds $Look) bonus=$(Bonus $Look)" }
+# What the mod's list says once the order is through.
+function Settled($R, [string]$Wanted, [string]$What) { Same $Wanted (@($R.shownThen.list) -join ' / ') "$What, the list afterwards" }
+# What the plan says of a step: the item it names, for one.
+function Declared($Run, [string]$Id, [string]$Field) { return [string](Get-KmcPlanField (Get-KmcPlanRow $Run.plan $Id) $Field) }
+# One piece of one kind more than there was, off everybody, and every other piece the same one, as many and in the same place. Only a merchant may put it
+# on a pile of its kind. The new piece's number.
+function OneMore($Was, $Is, [string]$Kind, [bool]$Pile, [string]$What) {
+    $line = { param($p) "$($p.item):$(Get-KmcPlanField $p 'worn'):$(Get-KmcPlanField $p 'on')" }; $was = @($Was | Where-Object { $null -ne $_ }); $is = @($Is | Where-Object { $null -ne $_ }); $new = @()
+    foreach ($side in $was, $is) { Same $side.Count @($side | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count "$What, pieces of their own" }
+    foreach ($piece in $is) {
+        $old = @($was | Where-Object { [string]$_.id -ceq [string]$piece.id })
+        if ($old.Count) { Same (& $line $old[0]) (& $line $piece) "$What, $($piece.item)"; if ([int]$piece.count -eq [int]$old[0].count) { continue }; if (-not $Pile) { throw "$What`: there are $($piece.count) of one piece." } }
+        Same 1 ([int]$piece.count - $(if ($old.Count) { [int]$old[0].count } else { 0 })) "$What, pieces of $($piece.item)"; $new += $piece
+    }
+    foreach ($piece in $was) { if (-not @($is | Where-Object { [string]$_.id -ceq [string]$piece.id }).Count) { throw "$What`: $($piece.item) is gone." } }
+    if ($new.Count -ne 1 -or [string]$new[0].item -cnotlike "*:$Kind" -or (Get-KmcPlanField $new[0] 'worn') -eq $true) { throw "$What`: $($new.Count) new pieces ($(@($new | ForEach-Object { $_.item }) -join ', '))." }
+    return [string]$new[0].id
+}
+# What the plan lays out, buys and sells is one piece of the kind it names, for the gold it says, and nothing else changes for it.
+function Supplied($Run, $Row) {
+    $r = $Row.result; $id = [string]$Row.id; $kind = Declared $Run $id 'item'; $act = [string]$r.act
+    Same (Numbers $r.before) (Numbers $r.after) "$id, numbers"; Same (Carried $r.before) (Carried $r.after) "$id, what the animal wears"
+    if ($act -cne 'ordinary') { Same (Armors $r.before) (Armors $r.after) "$id, other armor" } else { [void](OneMore $r.before.armors $r.after.armors $kind $false "$id, other armor") }
+    if ($act -cin 'stock','ordinary') { Same (Suits $r.before) (Suits $r.after) "$id, the party's suits" }
+    if ($act -ceq 'ordinary') { Same (Table $r.before) (Table $r.after) "$id, the merchant and the gold"; return }
+    if ($act -ceq 'stock') { Same ([Math]::Max(2000, [long]$r.before.money)) $r.after.money "$id, the plan's gold"; [void](OneMore $r.before.stocked $r.after.stocked $kind $true "$id, the merchant"); return }
+    $buy = $act -ceq 'buy'; Same ([long]$r.before.money + $(if ($buy) { -1 } else { 1 }) * [int]$r.price) $r.after.money "$id, the gold"
+    # Sold is bought the other way round.
+    $was, $is = $(if ($buy) { $r.before, $r.after } else { $r.after, $r.before }); [void](OneMore $was.suits $is.suits $kind $false "$id, the party's suits"); [void](OneMore $is.stocked $was.stocked $kind $true "$id, the merchant")
+}
+# Nothing comes or goes between two steps, and each step looked at the animal it names (whose own name in the run is given by its plan).
+function Unbroken($Run, $Units) {
+    $last = $null; $seen = @{}
+    foreach ($row in @($Run.steps | Where-Object { $_.do -ceq 'barding' })) {
+        $r = $row.result; Same (Declared $Run ([string]$row.id) 'act') $r.act "$($row.id), what it does"; foreach ($look in $r.before, $r.after) { if ($null -eq $look.PSObject.Properties['armors'] -or $null -eq $look.PSObject.Properties['suits']) { throw "$($row.id) does not say what the party has." } }
+        $name = $Units[[string]$row.id]; if (-not $name) { $name = 'riderMount' }
+        foreach ($look in $r.before, $r.after) { Same $Run.units.$name.id $look.unit "$($row.id), the animal" }
+        # Nobody wears anything without being there, and a step leaves its animal as the next one at the same animal finds it.
+        foreach ($look in $r.before, $r.after) { foreach ($piece in @($look.suits) + @($look.armors)) { if ($null -ne $piece -and $piece.worn -eq $true -and ($piece.onLives -ne $true -or -not $piece.on)) { throw "$($row.id): $($piece.item) is on somebody who is gone." } } }
+        if ($seen.ContainsKey($name)) { Same (Carried $seen[$name]) (Carried $r.before) "$($row.id), the animal since its last step" }; $seen[$name] = $r.after
+        # Looking moves nothing, and only a trade touches the merchant or the gold.
+        if ([string]$r.act -cin 'look','pages') { Unmoved $r "$($row.id), looking" }
+        if ([string]$r.act -cin 'look','pages','wear','off') { Same (Table $r.before) (Table $r.after) "$($row.id), the merchant and the gold" }
+        if ([string]$r.act -cin 'stock','ordinary','buy','sell') { Supplied $Run $row }
+        if ($null -ne $last) { Same (Stock $last.result.after) (Stock $r.before) "between $($last.id) and $($row.id)" }
+        $last = $row
+    }
+}
+function Armors($Look) { return (@($Look.armors | ForEach-Object { "$($_.id):$($_.item)x$($_.count):$($_.worn):$($_.on)" } | Sort-Object) -join ',') }
+# One piece on and one off, by their identities, and nothing else: every piece there was is there once, the same one and in the same place, and the
+# wearer has the one armor bonus that goes with it. '' for none.
+function Moved($R, [string]$What, [string]$On, [string]$Off, [string]$Bonus) {
+    if ($R.done -ne $true) { throw "$What did not happen." }; Written $R $What
+    Same $R.before.money $R.after.money "$What, gold"; Same $On (Worn $R.after 'id') "$What, what it wears"; Same $Off (Worn $R.before 'id') "$What, what it wore"
+    if ($On -and ($R.after.worn.wielder -ne $true -or $R.after.worn.listed -ne $true)) { throw "$What`: the armor is not worn out of the party inventory." }
+    Same $Bonus (@($R.after.armor) -join ',') "$What, the armor bonus"; $met = 0
+    foreach ($list in 'suits','armors') {
+        $was = @($R.before.$list | Where-Object { $null -ne $_ }); $is = @($R.after.$list | Where-Object { $null -ne $_ })
+        Same (@($was | ForEach-Object { "$($_.id):$($_.item)" } | Sort-Object) -join ',') (@($is | ForEach-Object { "$($_.id):$($_.item)" } | Sort-Object) -join ',') "$What, the pieces ($list)"
+        Same $is.Count @($is | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count "$What, pieces of their own ($list)"
+        foreach ($piece in $is) {
+            $id = [string]$piece.id; $old = @($was | Where-Object { [string]$_.id -ceq $id })[0]; Same 1 $piece.count "$What, count of $($piece.item)"
+            $place = $(if ($On -and $id -ceq $On) { $met++; "True:$($R.after.unit)" } elseif ($Off -and $id -ceq $Off) { $met++; 'False:' } else { "$($old.worn):$($old.on)" })
+            Same $place "$($piece.worn):$($piece.on)" "$What, where $($piece.item) is"
+            if ($piece.worn -eq $true -and $piece.onLives -ne $true) { throw "$What`: $($piece.item) is on somebody who is gone." }
+        }
+    }
+    Same (@($On, $Off | Where-Object { $_ }).Count) $met "$What, the pieces that moved"
+    if ($Off -and -not $On -and $R.returned -ne $true) { throw "$What`: what came off is not back in the bags." }
 }
 function Pictures($R, [int]$Count) { $s = @($R.shots); if ($s.Count -ne $Count -or @($s | Where-Object { (Get-KmcPlanField $_ 'error') -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' -or [string]$_.file -cnotlike 'movement-visuals/barding-*.png' }).Count) { throw "$($s.Count) of $Count pictures." } }
 # Put on or taken off, or refused, by one click on the mod's list, while the drawing covers the game's own slot and stash.
@@ -25,7 +105,17 @@ function Listed($R, [string]$Text, [string]$What) {
     Written $R $What
 }
 # The sheet beside the page says what is true after the click, not what was true before it.
-function Written($R, [string]$What) { foreach ($n in 'ac','touch','flatFooted','speed') { Same $R.after.$n (([string]$R.sheet.$n) -replace '\D', '') "$What, $n on the sheet" } }
+function Written($R, [string]$What) { if ($R.portrait -ne $true) { throw "$What`: the row of portraits lacks the animal." }; foreach ($n in 'ac','touch','flatFooted','speed') { Same $R.after.$n (([string]$R.sheet.$n) -replace '\D', '') "$What, $n on the sheet" } }
+# One suit for another: asked first, with both names, and nothing moves before the answer.
+function Asked($R, [string]$Old, [string]$New, [string]$Animal) {
+    Listed $R "${New}: put on instead" 'the exchange'; Pictures $R 3; Question $R $Old $New $Animal
+}
+# The whole message, word for word, once.
+function Question($R, [string]$Old, [string]$New, [string]$Animal) {
+    if ($R.heldWhileAsked -ne $true -or $R.answer.reached -ne $true -or -not @($R.asked | Where-Object { [string]$_ -clike "*$New*$Old*" }).Count) { throw "The question was $($R.asked -join ' / ')." }
+    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -ceq "Put $New on $Animal instead of ${Old}? $Old goes back to your inventory." })
+    if ($said.Count -ne 1) { throw "The question was $($R.asked -join ' / ')." }
+}
 function Traded($R, [int]$Price, [bool]$Bought) {
     $sign = $(if ($Bought) { -1 } else { 1 })
     Same $Price $R.price 'the price'; Same ($sign * $Price) $R.deal 'the deal'; Same ([long]$R.before.money + $sign * $Price) $R.after.money 'the gold'
@@ -58,7 +148,7 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Stand $Rows.'loaded-horse'.after.stocked "${KmcLeatherSuit}x1" 'the table after the load'; return }
     if ($names -cne 'loaded-horse,loaded-bear,cold-off-horse,cold-wear-bear,cold-off-bear,cold-sell') { throw "The loading run did $names." }
     $w = $Rows.'loaded-horse'.after.worn; if ($null -eq $w -or $w.wielder -ne $true -or $w.listed -ne $true) { throw 'The loaded Horse does not wear its suit.' }
-    foreach ($id in 'cold-off-horse','cold-wear-bear','cold-off-bear') { $r = $Rows.$id; Listed $r $(if ($id -clike '*wear*') { 'Put on: Leather Barding' } else { 'Take off: Leather Barding' }) $id; if ($r.done -ne $true) { throw "$id did not happen." }; Same $w.id $r.thing "$id, the suit"; Pictures $r 2; Same 1 @($r.after.suits).Count "$id, suits"; Same $horse.money $r.after.money "$id, gold" }
+    foreach ($id in 'cold-off-horse','cold-wear-bear','cold-off-bear') { $r = $Rows.$id; Listed $r $(if ($id -clike '*wear*') { 'Leather Barding: put on' } else { 'Leather Barding: worn, take off' }) $id; if ($r.done -ne $true) { throw "$id did not happen." }; Same $w.id $r.thing "$id, the suit"; Pictures $r 2; Same 1 @($r.after.suits).Count "$id, suits"; Same $horse.money $r.after.money "$id, gold" }
     Same (Numbers (& $said 'bare').after) (Numbers $Rows.'cold-off-horse'.after) 'the Horse without its suit'
     $on = $Rows.'cold-wear-bear'; Same ([int]$on.before.ac + 2) $on.after.ac 'the Bear''s armor class'; Same '2' (@($on.after.armor) -join ',') 'the Bear''s armor bonus'
     foreach ($n in 'touch','speed','mobility','athletics','stealth','attack','weapon') { Same $on.before.$n $on.after.$n "the Bear's $n" }; Same (Attacks $on.before) (Attacks $on.after) 'the Bear''s attacks'

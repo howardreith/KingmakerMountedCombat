@@ -51,6 +51,9 @@ static class Barding
         {
             var pet = World.Animal("pet of " + owner.UniqueId, 1, 0, blueprint);
             pet.Descriptor.SetMaster(owner);
+            // The party's animals travel with it: the game's row of portraits asks for them there.
+            if (!GameWorld.Game.Player.CrossSceneState.AllEntityData.Contains(pet)) GameWorld.Game.Player.CrossSceneState.AddEntityData(pet);
+            GameWorld.Game.Player.InvalidateCharacterLists();
             foreach (var group in training) pet.Descriptor.Proficiencies.Add(group);
             return pet;
         }
@@ -74,6 +77,18 @@ static class Barding
     }
     private static bool TakeOff(UnitEntityData unit) => (string)Orders.Call("TakeOff", unit, unit.Body.Armor.MaybeArmor) == null;
     private static int[] Numbers(UnitEntityData unit) => new[] { unit.Stats.AC.ModifiedValue, unit.Stats.Speed.ModifiedValue, unit.Stats.SkillMobility.ModifiedValue, unit.Stats.SkillAthletics.ModifiedValue, unit.Stats.SkillStealth.ModifiedValue };
+    private static string Wearer(UnitEntityData unit) => (string)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingWearerRestriction").Call("Refusal", unit);
+    // As the game leaves a companion behind (Player.RemoveCompanion): no longer one of the travelling party, but still the player's, and so is its animal.
+    private static void Reserve(UnitEntityData owner)
+    {
+        var player = GameWorld.Game.Player;
+        if (!player.CrossSceneState.AllEntityData.Contains(owner)) player.CrossSceneState.AddEntityData(owner);
+        player.PartyCharacters.RemoveAll(reference => reference.Value == owner); player.RemoteCompanions.Add(owner); player.InvalidateCharacterLists();
+        var pet = owner.Descriptor.Pet;
+        Check(player.AllCharacters.Contains(owner) && ReferenceEquals(pet.Descriptor.Master.Value, owner) && Wearer(pet) == null, "the two are still the player's and belong together");
+        var row = Kingmaker.UI.Common.UIUtility.GetGroup(false, true);
+        Check(!row.Contains(owner), "their owner is not in the row of portraits");
+    }
     private static string Animal(string kind) => Table.Mounts[kind][0];
 
     [Scenario("A trained companion puts on a leather suit and takes the same one off again", "Horse", "Mammoth", "Bear", "Boar", "Dog", "Wolf", "Ekundayo's Wolf", "Elk", "Smilodon", "Leopard", "Monitor Lizard", RidingDog)]
@@ -113,7 +128,7 @@ static class Barding
         for (var index = 2; index < before.Length; index++) Same(before[index] - 4, worn[index], "check penalty, number " + index);
     }
 
-    [Scenario("Nobody but the player's own companion can wear a suit", "a person", "a wild animal", "a summon", "another kind of animal", "a companion whose owner left", "in combat", "with a locked slot", "with a slot that is switched off")]
+    [Scenario("Nobody but the player's own companion can wear a suit", "a person", "a wild animal", "a summon", "another kind of animal", "a companion whose owner left", "in combat", "with a locked slot", "with a slot that is switched off", "a companion in the reserve", "while the game saves")]
     static void Refused(string who)
     {
         var stable = new Stable();
@@ -126,7 +141,12 @@ static class Barding
         if (who == "a companion whose owner left") GameWorld.Game.Player.ExCompanions.Add(owner);
         if (who == "in combat") stable.World.Fight(owner, unit, stable.World.Enemy("Bandit", 5, 0));
         if (who == "with a locked slot") unit.Body.Armor.Lock.Retain();
-        if (who == "with a slot that is switched off")
+        if (who == "a companion in the reserve") Reserve(owner);
+        if (who == "while the game saves") Engine.Field(Orders, "WriteAllowed").SetValue(null, (Func<bool>)(() => false));
+        if (who == "while the game saves") Check(Orders.Call("PutOn", unit, suit, null) != null, "only the mod refuses");
+        // Another mod may show the game's own slot of an animal that is elsewhere: the slot itself has to say no.
+        else if (who == "a companion in the reserve") Check(!unit.Body.Armor.CanInsertItem(suit) && (string)Orders.Call("PutOn", unit, suit, null) == "it is not with the party", "the game's slot and the mod refuse");
+        else if (who == "with a slot that is switched off")
         {
             // The game's slot would take the suit and give nothing for it.
             unit.Body.Armor.RetainDeactivateFlag();
@@ -134,6 +154,21 @@ static class Barding
         }
         else Check(!PutOn(unit, suit), "the suit is refused");
         Check(suit.HoldingSlot == null && stable.Suits == 1 && !unit.Body.Armor.HasArmor && Numbers(unit).SequenceEqual(before), "the refusal changes nothing");
+    }
+
+    [Scenario("An animal whose owner waits in the capital can be fitted there, and what it wears stays on elsewhere and through a load")]
+    static void Capital()
+    {
+        var stable = new Stable(); var owner = stable.Owner("Rider"); var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light); var suit = stable.Suit(Leather); var spare = stable.Suit(Leather);
+        Check(PutOn(pet, suit), "the suit goes on");
+        Reserve(owner);
+        Check(!pet.Body.Armor.CanInsertItem(spare) && Orders.Call("TakeOff", pet, suit) != null, "elsewhere nothing goes on or off");
+        suit.PreSave(); pet.Body.Armor.PreSave(); pet.Body.Armor.PostLoad();
+        Check(pet.Body.Armor.MaybeArmor == suit && suit.HoldingSlot == pet.Body.Armor, "what it wears stays on through a load");
+        // What makes an area the capital for the game: this one part of it.
+        GameWorld.Game.CurrentlyLoadedArea.Set("m_CapitalCompanion", UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.TempMapCode.Capital.CapitalCompanionLogic>());
+        Check(GameWorld.Game.CurrentlyLoadedArea.IsCapital, "the party is in the capital");
+        Check(TakeOff(pet) && PutOn(pet, spare) && pet.Body.Armor.MaybeArmor == spare && suit.HoldingSlot == null && stable.Suits == 2, "in the capital it changes suits");
     }
 
     [Scenario("The game asks no wearer rule of a stranger's animal, so the mod's own order has to")]
@@ -158,6 +193,11 @@ static class Barding
         {
             Check(!TakeOff(pet), "it cannot be taken off here");
             Check((string)Orders.Call("PutOn", pet, suit, other) == "it wears other armor" && pet.Body.Armor.MaybeArmor == other && suit.HoldingSlot == null, "nor exchanged for a suit");
+            // On the game's own page, where it can go back on, and after the question that names it.
+            Check(Orders.Call("Exchange", pet, suit, null) != null && pet.Body.Armor.MaybeArmor == other, "an order given for a bare animal does not replace it there either");
+            Check(Orders.Call("Exchange", pet, suit, other) == null && pet.Body.Armor.MaybeArmor == suit && other.HoldingSlot == null && other.Collection == GameWorld.Game.Player.Inventory && stable.Suits == 2, "it is exchanged and kept");
+            Check(pet.Body.Armor.CanInsertItem(other), "and the game's own slot takes it back"); pet.Body.Armor.InsertItem(other);
+            Check(pet.Body.Armor.MaybeArmor == other && suit.HoldingSlot == null && suit.Collection == GameWorld.Game.Player.Inventory && stable.Suits == 2, "with the suit in the bags");
             return;
         }
         Check(Orders.Call("PutOn", pet, suit, null) != null && pet.Body.Armor.MaybeArmor == other && suit.HoldingSlot == null, "an order given for a bare animal does not replace it");
@@ -201,6 +241,30 @@ static class Barding
         Check(PutOn(second, two) && first.Body.Armor.MaybeArmor == one && second.Body.Armor.MaybeArmor == two, "each wears its own");
         Check(TakeOff(first) && !TakeOff(first), "it comes off once");
         Check(second.Body.Armor.MaybeArmor == two && one.HoldingSlot == null, "taking one off leaves the other");
+    }
+
+    [Scenario("An order is judged again when it is carried out", "another suit was put on meanwhile", "the suit went to another animal", "the suit was sold", "the suit was taken off meanwhile", "the owner left", "the owner went to the reserve", "a fight began", "the slot was locked", "the game began to save")]
+    static void Late(string what)
+    {
+        var stable = new Stable();
+        var owner = stable.Owner("Rider");
+        var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light);
+        var other = stable.Pet(stable.Owner("Second"), Animal("Bear"), ArmorProficiencyGroup.Light);
+        ItemEntityArmor worn = stable.Suit(Leather), wanted = stable.Suit(Leather), third = stable.Suit(Leather);
+        Check(PutOn(pet, worn), "the first suit goes on");
+        if (what == "another suit was put on meanwhile") Check(PutOn(pet, third), "the third goes on");
+        if (what == "the suit went to another animal") Check(PutOn(other, wanted), "the other animal has it");
+        if (what == "the suit was sold") GameWorld.Game.Player.Inventory.Remove(wanted);
+        if (what == "the suit was taken off meanwhile") Check(TakeOff(pet), "it comes off");
+        if (what == "the owner left") GameWorld.Game.Player.ExCompanions.Add(owner);
+        if (what == "the owner went to the reserve") Reserve(owner);
+        if (what == "the game began to save") Engine.Field(Orders, "WriteAllowed").SetValue(null, (Func<bool>)(() => false));
+        if (what == "a fight began") stable.World.Fight(owner, pet, stable.World.Enemy("Bandit", 5, 0));
+        if (what == "the slot was locked") pet.Body.Armor.Lock.Retain();
+        var held = pet.Body.Armor.MaybeArmor; var suits = stable.Suits; var numbers = Numbers(pet);
+        Check((string)Orders.Call("PutOn", pet, wanted, worn) != null, "the exchange agreed to is refused");
+        if (what == "the owner went to the reserve" || what == "the game began to save") Check(!TakeOff(pet), "nor does what it wears come off");
+        Check(pet.Body.Armor.MaybeArmor == held && stable.Suits == suits && Numbers(pet).SequenceEqual(numbers) && (what == "the suit went to another animal") == (wanted.HoldingSlot != null), "the refusal changes nothing");
     }
 
     [Scenario("Of a sold suit a save keeps its kind and number on the merchant's table, and nothing of the item", "bought in this session", "worn when it was loaded")]

@@ -79,7 +79,8 @@ foreach ($who in 'alone','tabletop','controls') {
     Expect-ProfileRefusal { Test-KmcOrdinaryProfile $id cavalier-plan $false $false } 'Ordinary controls*'
     Expect-ProfileRefusal { Test-KmcOrdinaryProfile $id cavalier-plan $true $true } 'Ordinary controls*'
 }
-foreach ($id in 'cav08-plan-turnwalk-alone-02','cav08-plan-dwarf-horse-02','cav07-plan-turnwalk-horse-02','cav08-plan-turnwalk-tabletop-05') {
+if ((Get-KmcBesideMod 'cav08-plan-barding-beside-02') -cne 'CallOfTheWild' -or !(Test-KmcOrdinaryProfile 'cav08-plan-barding-beside-02' cavalier-plan $true $false)) { throw 'Wrong source for the barding run beside another mod' }
+foreach ($id in 'cav08-plan-barding-horse-02','cav08-plan-barding-beside-05','cav08-plan-turnwalk-alone-02','cav08-plan-dwarf-horse-02','cav07-plan-turnwalk-horse-02','cav08-plan-turnwalk-tabletop-05') {
     if (Get-KmcBesideMod $id) { throw "Another mod leaked to $id" }
     Expect-ProfileRefusal { New-KmcBesideDependency $id 'C:\none' 'C:\none' } "The run $id declares no*"
 }

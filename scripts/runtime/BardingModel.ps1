@@ -1,0 +1,84 @@
+# Barding offline: what the focused checks share (Test-BardingProof.ps1, Test-BardingFitting.ps1): a small model of what the game does with a suit, for sound
+# records of a run, and the way a reader is tried on a sound record and on one with a planted defect.
+. (Join-Path $PSScriptRoot 'BardingChecks.ps1')
+$plans = Join-Path $PSScriptRoot 'cavalier-plans'; $script:passed = 0
+function Case([string]$Name, [scriptblock]$Body) { & $Body }
+function Pass([string]$What) { $script:passed++; Write-Output "PASS $What" }
+function Copy-Deep($Value) { return ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 20 -Compress -InputObject $Value) }
+
+# ---- a small model of what the game does with a suit, for sound records
+$L = '14a227093a21b7f73c8b5fe05329c937'; $B = '290dad4a3d51c1b1b7a1226f6fccf2ad'; $kinds = @{ $L = @(2, 40, 0, 0, 'Light'); $B = @(6, 800, -4, -10, 'Medium') }
+# An armor of the game's own: worn like a suit, but none.
+$O = '9f76e9a3353e914479c5ddb4b4a82fb4'; $kinds[$O] = @(2, 10, 0, 0, 'Light')
+$script:w = $null
+function New-World { $script:w = @{ money = 2000; stock = @(); suits = @(); next = 0; riding = $false; gone = @(); units = @{ Horse = @(18, 11, 16, 50, 1, 3, -3, 0); Bear = @(15, 11, 14, 40, 2, 5, -1, 1); Man = @(17, 11, 16, 30, 0, 2, 0, 2); Dog = @(16, 13, 14, 40, 3, 2, 3, 1) }; training = @{ Horse = @('None'); Bear = @('None'); Man = @('Light','Medium','Heavy'); Dog = @('None') } } }
+function Look([string]$Unit, [string]$Suit = '') {
+    $n = $w.units[$Unit]; $worn = $w.suits | Where-Object { $_.on -ceq $Unit } | Select-Object -First 1; $k = $(if ($worn) { $kinds[$worn.guid] } else { @(0, 0, 0, 0, '') })
+    $look = @{ unit = $Unit; money = $w.money; mounted = $w.riding; pet = $Unit -cne 'Man'; ac = $n[0] + $k[0]; touch = $n[1]; flatFooted = $n[2] + $k[0]; speed = $n[3] + $k[3]; mobility = $n[4] + $k[2]; athletics = $n[5] + $k[2]; stealth = $n[6] + $k[2]; attack = $n[7]; weapon = 'Bite'; dexterity = 1; attacks = @('Bite','Hoof','Hoof' | ForEach-Object { @{ weapon = $_; bonus = $n[7] + 3 } })
+        armor = @(if ($worn) { $k[0] } elseif ($Unit -ceq 'Man') { 5 }); worn = $(if ($worn) { @{ item = "KMC_Suit:$($worn.guid)"; id = $worn.id; wielder = $true; listed = $true } } elseif ($Unit -ceq 'Man') { @{ item = 'Scalemail:0'; id = 77; wielder = $true; listed = $true } } else { $null })
+        slot = @{ locked = $false; active = $true; polymorphed = $false; canRemove = $true }; training = $w.training[$Unit]; wearer = $(if ($Unit -ceq 'Man') { 'no animal' } else { $null })
+        suits = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; worn = $null -ne $_.on; count = 1; on = $_.on; onLives = $(if ($_.on) { $w.gone -cnotcontains $_.on } else { $null }) } })
+        stocked = @($w.stock | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; count = 1 } }); guarded = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { 'party inventory' }) }
+    $look.armors = @(@{ item = 'Scalemail:0'; id = 77; worn = $true; count = 1; on = 'Man'; onLives = $true }) + @($w.suits | Where-Object { $_.guid -ceq $O } | ForEach-Object { @{ item = "Armor:$O"; id = $_.id; worn = $null -ne $_.on; count = 1; on = $_.on; onLives = $(if ($_.on) { $true } else { $null }) } })
+    $kept = $w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on } | Select-Object -First 1
+    if ($kept) { $t = $w.training[$Unit] -ccontains $kinds[$Suit][4]; $r = $Unit -cne 'Man'; $look.asks = @{ slotOpen = $true; slotTakesKind = $true; trained = $t; wearerRule = $r; itemTakes = $t -and $r; all = $t -and $r } }
+    return Copy-Deep $look
+}
+function Shots([string]$Id, [int]$Count) { return @(1..$Count | ForEach-Object { @{ name = "$Id$_"; file = "movement-visuals/barding-$Id$_.png"; sha256 = 'a' * 64 } }) }
+# The list as the mod makes it: what the animal wears first, then each spare suit.
+function Rows([string]$Unit, [bool]$Laid = $false, [bool]$Locked = $false) {
+    $own = { param($guid) $(if ($guid -ceq $O) { 'Leather Armor' } elseif ($guid -ceq $L) { 'Leather Barding' } else { 'Breastplate Barding' }) }; $list = @($w.suits | Where-Object { -not $_.on -or $_.on -ceq $Unit } | Sort-Object { $_.on -cne $Unit })
+    return @($(if ($Laid) { 'Back to the equipment' } else { 'Barding' })) + @($list | ForEach-Object { if ($_.guid -ceq $O) { if ($_.on) { "$(& $own $_.guid): worn; not barding" } } elseif ($Locked) { "$(& $own $_.guid): $(if ($_.on) { 'worn; ' })its armor cannot be changed now" } elseif ($_.on -ceq $Unit) { "$(& $own $_.guid): worn, take off" } elseif ($w.training[$Unit] -ccontains $kinds[$_.guid][4]) { "$(& $own $_.guid): put on$(if (@($w.suits | Where-Object { $_.on -ceq $Unit }).Count) { ' instead' })" } else { "$(& $own $_.guid): not trained for $($kinds[$_.guid][4].ToLowerInvariant()) armor" } })
+}
+function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [string]$Answer = '', [string]$By = '') {
+    $r = @{ injected = $true; act = $Act; before = Look $Unit $Suit }; $top = @{ reached = $true; met = @('Slot') }
+    if ($Act -ceq 'stock') { $w.next++; $w.stock += @{ guid = $Suit; id = $w.next; on = $null } }
+    if ($Act -ceq 'ordinary') { $w.next++; $w.suits += @{ guid = $Suit; id = $w.next; on = $null } }
+    if ($Act -cin 'buy','sell') {
+        $buy = $Act -ceq 'buy'; $from = $(if ($buy) { $w.stock } else { $w.suits }); $thing = @($from | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $price = $(if ($buy) { $kinds[$Suit][1] } else { [int]($kinds[$Suit][1] / 4) })
+        if ($buy) { $w.stock = @($w.stock | Where-Object { $_.id -ne $thing.id }); $w.suits += $thing; $deal = -$price } else { $w.suits = @($w.suits | Where-Object { $_.id -ne $thing.id }); $w.stock += $thing; $deal = $price }
+        $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; listed = $true; thing = $thing.id; name = 'Suit'; price = $price; pick = $top; deal = $deal; shownDeal = @("$(if ($deal -gt 0) { '+' })$deal"); shownMoney = "$($w.money)"; button = $top; shots = Shots $Id 1; left = $true }
+        $w.money += $deal; $r.shownMoneyAfter = "$($w.money)"
+    }
+    if ($Act -cin 'wear','off') {
+        $panel = $Unit -cne 'Man' -and $By -cnotin 'slot','drag'; $own = { param($guid) $(if ($guid -ceq $O) { 'Leather Armor' } elseif ($guid -ceq $L) { 'Leather Barding' } else { 'Breastplate Barding' }) }
+        $r += @{ portrait = $true; animal = $Unit; ownPlace = $true; click = $top; shots = Shots $Id 2; route = $(if ($panel) { 'panel' } else { 'native' }); place = @{ reached = -not $panel -or [bool]$By; met = @('Papers/BlockRaycast') } }
+        if ($panel) { $r.rows = Rows $Unit ($By -ceq 'list') }
+        $old = $w.suits | Where-Object { $_.on -ceq $Unit } | Select-Object -First 1
+        if ($Act -ceq 'off') { $r.thing = $old.id; $r.done = -not ($panel -and $old.guid -ceq $O); if ($r.done) { $old.on = $null; $r.returned = $true } }
+        else {
+            $new = @($w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $r.thing = $new.id; $r.done = [bool]$r.before.asks.all -and -not $Answer
+            if ($old -and $panel -and $r.before.asks.all) { $r.asked = @("Put $(& $own $new.guid) on $Unit instead of $(& $own $old.guid)?`n$(& $own $old.guid) goes back to your inventory.", 'Yes', 'No'); $r.heldWhileAsked = $true; $r.answer = $top; $r.shots = Shots $Id 3 }
+            if ($r.done) { if ($old) { $old.on = $null }; $new.on = $Unit }
+        }
+    }
+    $r.after = Look $Unit $Suit; if ($Act -cin 'wear','off') { $r.sheet = @{ ac = "$($r.after.ac)"; touch = "$($r.after.touch)"; flatFooted = "$($r.after.flatFooted)"; speed = "$($r.after.speed)" } }
+    if ($Act -cin 'wear','off') {
+        $r.outcome = $(if ($Answer) { @{ no = 'cancelled'; late = 'the list has changed'; closing = 'the page is gone'; locked = 'its armor cannot be changed now' }[$Answer] } else { 'done' }); $r.gesture = $(if ($By -ceq 'drag') { 'drag' } elseif ($By -ceq 'list' -or $panel) { 'one click' } else { 'double click' })
+        $r.locks = @('Belt=0', "Armor=$([int]($Answer -ceq 'locked'))", 'Head=1'); $r.locksAfter = $r.locks; $now = $(if ($r.after.worn) { $r.after.worn.id } else { $null }); if ($By -ceq 'drag') { $r.drawn = $true }
+        $gone = -not $panel -or ($By -ceq 'list' -and $Answer -ceq 'late') -or $Answer -ceq 'closing'; if ($Answer -ceq 'closing') { $r.closing = @{ window = $false; page = $true; current = $Unit } }
+        $r.shownThen = @{ slot = $now; list = $(if ($gone) { $null } else { Rows $Unit ($By -ceq 'list') ($Answer -ceq 'locked') }); wornRow = $(if ($gone -or $null -eq $now) { 0 } else { $now }) }
+    }
+    if ($By) {
+        $r.slotShows = $(if ($r.after.worn) { $r.after.worn.id } else { $null }); $r.slotReached = $true
+        if ($By -ceq 'list') { $r.open = $top; $r.back = $top; $r.closed = $true; $r.shots = Shots $Id (@($r.shots).Count + 1) }
+    }
+    return @{ id = $Id; do = 'barding'; result = $r }
+}
+
+# ---- readers on records
+function Try-Reader([string]$What, [string]$Refusal, [scriptblock]$Read) {
+    $said = $null; try { [void](& $Read) } catch { $said = $_.Exception.Message }
+    if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
+    Pass $What
+}
+# A made-up run comes to its reader in the very shape the common reader hands over (Assert-KmcCavalierPlanEvidence), with the plan as it is written.
+function As-Handed([string]$Plan, $Run) {
+    $handed = [ordered]@{ id = "cav08-plan-$Plan-01"; plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$Plan.json")); steps = @(); events = @(); forced = @(); units = $null; actors = $null; party = @(); finish = $null; minimalLion = $false; mountCharges = $true }
+    foreach ($p in $Run.PSObject.Properties) { if (-not $handed.Contains($p.Name) -or $p.Name -cin 'id','plan') { throw "A made-up run brings its own $($p.Name)." }; $handed[$p.Name] = $p.Value }
+    return [pscustomobject]$handed
+}
+function Test-Plan([string]$Plan, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed $Plan (Copy-Deep $Sound); & $Change; Try-Reader "${Plan}: $What" $Refusal { & "$plans/$Plan.assert.ps1" $run } }
+# A wrong number that the sheet shows as well, so that only the rule itself can find it.
+function Truly($R, [string]$Number, [int]$Value) { $R.after.$Number = $Value; $R.sheet.$Number = "$Value" }
+function Row([string]$Id) { return @($run.steps | Where-Object { $_.id -ceq $Id })[0].result }

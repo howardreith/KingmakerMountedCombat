@@ -1107,11 +1107,17 @@
         "scripts/runtime/cavalier-plans/barding-horse.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-retrain.assert.ps1",
         "scripts/Test-BardingProof.ps1",
+        "scripts/Test-BardingFitting.ps1",
+        "scripts/runtime/BardingModel.ps1",
+        "scripts/runtime/cavalier-plans/barding-beside.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-beside.json",
+        "scripts/runtime/cavalier-plans/barding-fitting.assert.ps1",
         "tests/MountedInteractions/Barding.cs",
         "tests/BardingPolicyTests.cs"
       ],
       "focusedTests": [
-        "Test-BardingProof.ps1"
+        "Test-BardingProof.ps1",
+        "Test-BardingFitting.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [

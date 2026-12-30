@@ -21,7 +21,7 @@ Case 'an untrained Horse is refused and nothing moves' {
 }
 Case 'the trained Horse puts the bought suit on in the inventory window' {
     $r = Bard 'wear'; Pictures $r 2
-    Listed $r 'Put on: Leather Barding' 'the suit'; if ($r.portrait -ne $true -or $r.ownPlace -ne $true -or $r.done -ne $true) { throw 'The suit did not go on.' }
+    Listed $r 'Leather Barding: put on' 'the suit'; if ($r.portrait -ne $true -or $r.ownPlace -ne $true -or $r.done -ne $true) { throw 'The suit did not go on.' }
     Same (Bard 'buy-leather').after.suits[0].id $r.after.worn.id 'the bought suit'; Same 1 @($r.after.suits).Count 'suits'
     if ($r.after.worn.wielder -ne $true -or $r.after.worn.listed -ne $true) { throw 'The suit is not worn by the Horse out of the party inventory.' }
     Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'; Same ([int]$r.before.flatFooted + 2) $r.after.flatFooted 'flat-footed armor class'; Same '2' (@($r.after.armor) -join ',') 'the armor bonus'
@@ -45,7 +45,7 @@ Case 'a human cannot wear a suit' {
     if ($null -eq $r.before.worn -or $r.after.worn.item -clike 'KMC_*' -or @($r.after.armor).Count -eq 0) { throw 'The human wears no armor of their own that could have been lost.' }
 }
 Case 'the breastplate goes on over the leather suit, which comes back' {
-    $r = Bard 'swap'; Listed $r 'Put on: Breastplate Barding' 'the exchange'; Pictures $r 2; Same 2 @($r.after.suits).Count 'suits'; Same 1 @($r.after.suits | Where-Object { $_.worn }).Count 'worn suits'
+    $r = Bard 'swap'; Asked $r 'Leather Barding' 'Breastplate Barding' ([string]$r.animal); Same 2 @($r.after.suits).Count 'suits'; Same 1 @($r.after.suits | Where-Object { $_.worn }).Count 'worn suits'
     if ($r.after.worn.item -cnotlike "*:$KmcBreastplateSuit" -or $r.done -ne $true) { throw 'The breastplate is not worn.' }
     Same '6' (@($r.after.armor) -join ',') 'the armor bonus'; Same ([int]$r.before.ac + 4) $r.after.ac 'armor class'; Same ([int]$r.before.speed - 10) $r.after.speed 'speed'
     foreach ($n in 'mobility','athletics','stealth') { Same ([int]$r.before.$n - 4) $r.after.$n $n }
@@ -54,6 +54,6 @@ Case 'the breastplate goes on over the leather suit, which comes back' {
 Case 'the spare suit is sold for the price shown' { $r = Bard 'sell'; Traded $r 10 $false; Same (Bard 'wear').thing $r.thing 'the sold suit'; "    sold for $($r.price)" }
 Case 'the suit comes off again in the inventory window' {
     $r = Bard 'take-off'; Pictures $r 2
-    Listed $r 'Take off: Breastplate Barding' 'the suit'; if ($r.done -ne $true -or $r.returned -ne $true -or $null -ne $r.after.worn) { throw 'The suit did not come off.' }
+    Listed $r 'Breastplate Barding: worn, take off' 'the suit'; if ($r.done -ne $true -or $r.returned -ne $true -or $null -ne $r.after.worn) { throw 'The suit did not come off.' }
     Same (Numbers (Bard 'bare').after) (Numbers $r.after) 'the bare Horse'; Same 1 @($r.after.suits).Count 'suits'
 }

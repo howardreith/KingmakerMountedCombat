@@ -4,7 +4,7 @@
 # The rides in turns too: cav08-plan-turnwalk-alone-* and -controls-* with Mounted Combat alone, cav08-plan-turnwalk-tabletop-* beside one other mod (Get-KmcBesideMod).
 # And the Druid and the Ranger who take the Smilodon from the game's own lists: with Call of the Wild the Ranger's list has none, so only the Druid's plan has cav07 attempts too.
 # A fight that a scene ends and starts again: cav08-plan-restart-tb-* with Mounted Combat alone.
-# Barding: cav08-plan-barding-* with Mounted Combat alone.
+# Barding: cav08-plan-barding-* with Mounted Combat alone, cav08-plan-barding-beside-* beside one other mod.
 # No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
     return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
@@ -12,7 +12,19 @@ function Test-KmcOrdinaryRun([string]$Id) {
 }
 # The one other installed mod that a run keeps beside Mounted Combat, or nothing. It is staged from the run's own verified copy of the live Mods folder, as
 # a retained dependency: never installed, and put away with everything else at the end.
-function Get-KmcBesideMod([string]$Id) { if ($Id -cmatch '^cav08-plan-turnwalk-tabletop-0[1-4]$') { return 'KingmakerGunslinger' }; return '' }
+function Get-KmcBesideMod([string]$Id) { if ($Id -cmatch '^cav08-plan-turnwalk-tabletop-0[1-4]$') { return 'KingmakerGunslinger' }; if ($Id -cmatch '^cav08-plan-barding-beside-0[1-4]$') { return 'CallOfTheWild' }; return '' }
+# What the companion of a loaded run holds is what the run that made it recorded. Beside Call of the Wild it holds exactly one thing more, once: that mod's own
+# feature for a companion, which the saved hero (made without that mod) receives with the load.
+function Test-KmcLoadedBenefits([string]$Id, $Made, $Loaded) {
+    $text = { param($rows) ConvertTo-Json -InputObject @($rows) -Depth 6 -Compress }; $loadedRows = @($Loaded)
+    if ((Get-KmcBesideMod $Id) -ceq 'CallOfTheWild') {
+        if ($loadedRows.Count -lt 1) { return $false }
+        $row = [ordered]@{ fact = 'CavalierMountSelection'; feature = 'ShareFavoredEnemyPet'; featureGuid = 'cd7b831693c0f3947b019321c0510915'; claimsPet = $true; claimCount = 1; petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }
+        if ((& $text $loadedRows[-1]) -cne (& $text $row)) { return $false }
+        $loadedRows = @($loadedRows | Select-Object -SkipLast 1)
+    }
+    return (& $text $Made) -ceq (& $text $loadedRows)
+}
 function New-KmcBesideDependency([string]$Id, [string]$LiveMods, [string]$StagingRoot) {
     $mod = Get-KmcBesideMod $Id
     if (!$mod) { throw "The run $Id declares no other mod beside Mounted Combat." }

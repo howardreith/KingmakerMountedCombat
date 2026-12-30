@@ -18,11 +18,12 @@ using KingmakerMountedCombat.Domain;
 namespace KingmakerMountedCombat.Integration
 {
     // On every suit: the game asks this wherever an item is about to be put on, so its inventory, a script and this mod follow one rule.
-    // It is asked only then. A suit already worn stays on, through a load too, where the animal's master may not be there yet. The game asks no
+    // Tooltips and highlights ask it too, a load that ties a worn suit to its slot again does not: that one stays on, though the animal's master may not be there yet. The game asks no
     // restriction at all for a unit outside the player's faction or in another shape (ItemEntity.CanBeEquippedBy); this mod's own orders refuse those too.
+    // Nor does a suit go on an animal that is not with the party: another mod may show the slot of one that waits with its owner elsewhere.
     internal sealed class BardingWearerRestriction : EquipmentRestriction
     {
-        public override bool CanBeEquippedBy(UnitDescriptor unit) => Refusal(unit?.Unit) == null;
+        public override bool CanBeEquippedBy(UnitDescriptor unit) => Refusal(unit?.Unit) == null && BardingEquipment.Present(unit.Unit);
 
         internal static string Refusal(UnitEntityData unit)
         {

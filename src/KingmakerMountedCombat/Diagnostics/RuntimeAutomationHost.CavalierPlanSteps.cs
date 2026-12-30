@@ -52,7 +52,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" },
-            { "barding", "unit act item refuse" }
+            { "barding", "unit act item refuse answer by" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.

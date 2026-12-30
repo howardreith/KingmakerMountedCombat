@@ -90,6 +90,8 @@ namespace KingmakerMountedCombat
                     persistence.AreaTransitionPending, persistence.CombatRestorationPending, persistence.ActiveSaveWorkerRunning, persistence.LoadInFlight);
                 // The Cavalier bond's pet benefits write through the same gate from their fact callbacks.
                 KingmakerMountedCombat.Integration.CavalierPetBenefit.WriteAllowed = horseCompanion.InheritedFactRepairAllowed;
+                // So does a suit that is put on or taken off by the list.
+                KingmakerMountedCombat.Integration.BardingEquipment.WriteAllowed = horseCompanion.InheritedFactRepairAllowed;
                 world.ArchiveWorkerRunning = () => persistence.ActiveSaveWorkerRunning;
                 world.AdmissionFenced = () => persistence.HasSaveAdmissionFence;
                 explorationObserver = new MountedExplorationObserver(world, logger);
@@ -168,6 +170,7 @@ namespace KingmakerMountedCombat
                 try { mountSaddles?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { ridingDogTack?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { companionNames?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                KingmakerMountedCombat.Integration.BardingEquipment.WriteAllowed = null;
                 try { barding?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { world?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { nativeControls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
@@ -258,6 +261,7 @@ namespace KingmakerMountedCombat
             persistence.ReleaseRetainedPendingReentry();
             nativeControls.SetEnabled(false);
             playerAction.SetOverlayEnabled(false);
+            barding.Watch(false);
             explorationObserver.Reset();
             Integration.MountedNativeRunScope.Reset();
             Integration.NativeCommandTerminalBranches.Reset();
@@ -520,6 +524,8 @@ namespace KingmakerMountedCombat
             riderFalls.Update();
             companionNames.Update();
             mountSaddles.Update();
+            // Here and not above: the retries of outstanding cleanup come before anything asks whether the mod is switched on.
+            barding.Watch(IsEnabled);
             runtimeAutomation?.ObserveStartupPreHostEnd();
             runtimeAutomation?.Update(deltaTime);
             if (runtimeAutomation != null && runtimeAutomation.IsSaveBackedFailurePending)
@@ -615,6 +621,7 @@ namespace KingmakerMountedCombat
             mountSaddles.Dispose();
             ridingDogTack.Dispose();
             companionNames.Dispose();
+            KingmakerMountedCombat.Integration.BardingEquipment.WriteAllowed = null;
             barding.Dispose();
             nativeControls.Dispose();
             lifecycle.Dispose();
