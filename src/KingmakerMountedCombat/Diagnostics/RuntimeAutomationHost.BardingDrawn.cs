@@ -12,7 +12,7 @@ namespace KingmakerMountedCombat.Diagnostics
 {
     // The act "draw" of the step "barding": the armor as it is drawn on an animal now, by objects and numbers, with pictures where the step asks for them. "by" switches the
     // drawing off for this run ("hidden"), lets every model count as unreadable ("unreadable"), does what switching the mod off does to it ("stopped"), and back ("shown"); it also
-    // hides the animal alone for a moment ("apart"), opens the equipment page's figure of it ("figure"), or measures it from now until the next plain look, through all that goes on ("watch").
+    // hides the animal alone for a moment ("apart"), opens the equipment page's figure of it ("figure"), or measures it from now until the next plain look, through all that goes on ("watch"). To "count" is to say what is there, without the seconds it takes to measure how it lies.
     internal sealed partial class RuntimeAutomationHost
     {
         private IEnumerator PlanBardingDrawn(Game game, UnitEntityData unit, string how, bool pictures, string id, JObject result)
@@ -22,7 +22,7 @@ namespace KingmakerMountedCombat.Diagnostics
             else if (how == "misfit") BardingAppearanceService.Misfit = unit;
             else if (how == "shown") { BardingAppearanceService.Hidden = false; BardingAppearanceService.Unreadable = false; BardingAppearanceService.Misfit = null; BardingAppearanceService.Current.Show(true); }
             else if (how == "stopped") { BardingAppearanceService.Current.Show(false); result["atOnce"] = BardingMarks(unit.View).Length; }
-            else if (how != null && how != "apart" && how != "figure" && how != "watch") throw new InvalidOperationException("Unknown way to draw " + how);
+            else if (how != null && how != "apart" && how != "figure" && how != "watch" && how != "count") throw new InvalidOperationException("Unknown way to draw " + how);
             // The service looks twice a second; the view takes a new part into its list at the end of a frame.
             var asked = Time.unscaledTime;
             while (!BardingDrawnRightly(unit) && Time.unscaledTime - asked < 3f) yield return null;
@@ -32,9 +32,9 @@ namespace KingmakerMountedCombat.Diagnostics
             if (how == "apart") result["apart"] = BardingApart(unit, rider);
             if (how == "figure") { var figure = new JObject(); result["figure"] = figure; yield return PlanBardingFigure(game, unit, figure); }
             if (how == null && planBardingWatch != null) { planBardingWatch.Tell(result, planTrace.Events.Count); planBardingWatch = null; }
-            result["drawn"] = BardingDrawn(unit); result["lies"] = BardingLies(unit);
+            result["drawn"] = BardingDrawn(unit); if (how != "count") result["lies"] = BardingLies(unit);
             result["others"] = new JArray(planUnits.Values.Distinct().Where(other => other != unit && other.Descriptor.IsPet && other.View != null).Select(other => (object)BardingDrawn(other)).ToArray());
-            result["service"] = BardingDrawnTotals();
+            result["service"] = BardingDrawnTotals(); if (how == "count") yield break;
             result["rider"] = PlanMounted(unit) ? BardingAgainstRider(unit, rider) : null;
             result["seat"] = PlanMounted(unit) ? BardingSeat(unit, rider) : null;
             if (how == "watch") planBardingWatch = new BardingRide { Unit = unit, Rider = rider, Read = planTrace.Events.Count, From = planTrace.Events.Count };
