@@ -33,10 +33,10 @@ $stag = '9f02805c56462ebf2ee3a783439e6c66'; $cart = '9b5900e0cc020332de6430ac46e
 $kinds[$stag] = @(4, 2250, 0, 0, 'Light'); $kinds[$b1] = @(7, 1950, -3, 1, 'Medium'); $kinds[$cart] = @(7, 2950, -3, 1, 'Medium'); $kinds[$p3] = @(12, 15150, -5, 1, 'Heavy'); $kinds[$out] = @(12, 18150, -5, 1, 'Heavy')
 New-World; $w.training.Horse = @('None','Light','Medium','Heavy'); $gift = @{ $stag = 'Stealth 5'; $cart = 'KingsHeartFeature'; $out = 'ColdResistance10Feature' }
 # The magic of each kind, the same in the slot and in the bags.
-function Enchanted([string]$Guid) { $bonus = [int]$kinds[$Guid][0] - $KmcSuitArmor[$Guid]; return @("ArmorEnhancementBonus${bonus}:$(@('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a')[$bonus])") + @(if ($gift.ContainsKey($Guid)) { 'Gift' }) }
+function Enchanted([string]$Guid) { $bonus = [int]$kinds[$Guid][0] - $KmcSuitArmor[$Guid]; return @("ArmorEnhancementBonus${bonus}:$(@('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a')[$bonus])") + @(if ($gift.ContainsKey($Guid)) { "Gift:$(@{ '9f02805c56462ebf2ee3a783439e6c66' = 'd64d7aa52626bc24da3906dce17dbc7d'; '9b5900e0cc020332de6430ac46ee0509' = '35c2191e8fb0e1749b79fdb5a4b5e5ed'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'c872314ecfab32949ad2e0eebd834919' }[$Guid])" }) }
 $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') {
     $k = & $plain $Unit $Suit; $on = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; Add-Member -InputObject $k -NotePropertyName gifts -NotePropertyValue @(if ($on -and $gift.ContainsKey($on)) { $gift[$on] })
-    foreach ($x in @($k.suits)) { $x.marks = @(Enchanted ([string]$x.item -split ':')[-1]) }; if ($on) { $k.worn.marks = @(Enchanted $on); if ($on -ceq $stag) { $k.stealth = [int]$k.stealth + 5 } }; return $k
+    foreach ($x in @($k.suits) + @($k.stocked)) { $x.marks = @(Enchanted ([string]$x.item -split ':')[-1]) }; if ($on) { $k.worn.marks = @(Enchanted $on); if ($on -ceq $stag) { $k.stealth = [int]$k.stealth + 5 } }; return $k
 }
 $s = @(); $e = @(); $order = @(@('stag', $stag), @('studded', $s1), @('cart', $cart), @('breast', $b1), @('outrider', $out), @('plate', $p3))
 foreach ($r in $order) { $s += Act "stock-$($r[0])" 'Horse' 'stock' $r[1]; $b = Act "buy-$($r[0])" 'Horse' 'buy' $r[1]; $s += $b }
@@ -115,8 +115,14 @@ Try-It 'a gift that stayed beside the new one' 'on again, the gift' { foreach ($
 Try-It 'a stealth of something else' 'Stagrunner, its gift' { (Row 'wear-stag').after.gifts = @('Stealth 5 of something else') }
 Try-It 'an exchange that hides what is lost' 'the announced gifts' { (Row 'wear-plate').rows = @((Row 'wear-plate').rows | ForEach-Object { $_ -replace 'no AC gain, loses cold resistance 10', 'no change' }) }
 Try-It 'a question that hides what is lost' 'The question was' { (Row 'wear-plate').asked = @((Row 'wear-plate').asked | ForEach-Object { $_ -replace 'Loses cold resistance 10\.\s*', '' }) }
+Try-It 'a second exchange that hides what is lost' 'the announced gifts' { $r = Row 'stag-again'; $r.rows = @($r.rows | ForEach-Object { $_ -creplace '(Stagrunner: put on:).*', '$1 no change' }) }
+Try-It 'a second exchange nobody was asked about' 'The question was' { (Row 'stag-again').asked = @('Put Stagrunner on Horse instead of nothing? Armor Class 22 to 22, speed 50 to 50.') }
+Try-It 'a gift that stayed while the Horse hid in the plain suit' 'the gift at every look' { foreach ($look in 'before','after') { (Row 'hide-studded').$look.gifts = @('Stealth 5') } }
+Try-It 'another enhancement than the suit has' 'the magic of the worn suit' {
+    # The same wrong one in the shop, in the bags and on the Horse, all the way.
+    foreach ($row in @($run.steps | Where-Object { $_.do -ceq 'barding' })) { foreach ($look in $row.result.before, $row.result.after) { foreach ($x in @($look.suits) + @($look.stocked) + @($look.worn)) { if ($x -and [string]$x.item -clike '*41578dd782d10d293291e378b8a222cc') { $x.marks = @("ArmorEnhancementBonus3:$($KmcMagic[1])") } } } } }
 Try-It 'a gift lost in the saddle' 'ridden, the gift' { (Row 'ridden').after.gifts = @(); (Row 'ridden').before.gifts = @() }
-Try-It 'a gift left on the bare Horse' 'the gifts of the bare Horse' { (Row 'off').after.gifts = @('ColdResistance10Feature') }
+Try-It 'a gift left on the bare Horse' 'off, the gift at every look' { (Row 'off').after.gifts = @('ColdResistance10Feature') }
 
 # ---- the gifts with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2

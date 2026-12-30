@@ -15,10 +15,11 @@ save for removing the mod is written, the tables are without the mod's suits and
 A suit the player sold is in the merchant's stock and leaves with it. A suit the player owns still stops the removal, as before. A table that cannot be read stops it as well.
 
 **Sold back.** The game throws away a plain thing that was sold to a merchant when he is visited again a week later, but only if the campaign was not loaded in between: the save keeps no word of when it was
-sold. A suit stays in either case; the mod takes the time of the sale off it while the trade is open.
+sold. A suit stays in either case: the mod takes the time of the sale off it at the moment it comes onto a merchant's table, also while the mod is switched off.
 
 **Switched off.** While the mod is switched off in the mod manager, a merchant this campaign has not yet met with the mod's rows gets none, so playing on without it does not make the campaign need it. Where
 it has met them they stay, because the game would otherwise fill up what was bought out when the mod is switched on again.
+The rows change in the moment of switching and before each area is made, because the mod manager asks a mod that is switched off for no update.
 
 If the rows are away for a while and come back, the game takes the unsold ones out and puts the same number in again; a player who had bought them out then finds new ones. That
 is the game's way with any mod's rows, and it needs the mod to be taken out and put back in between.

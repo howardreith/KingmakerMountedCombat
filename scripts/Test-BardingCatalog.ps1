@@ -35,6 +35,11 @@ Try-It 'magic of another kind' 'its magic' { (Row 'wear-breast2').after.worn.mar
 Try-It 'gold that came between two visits' 'the gold between the visits' { foreach ($id in 'sell-one','last-shelf','bare') { $r = Row $id; foreach ($look in 'before','after') { $r.$look.money += 1000 } }; $r = Row 'sell-one'; $r.shownMoney = "$($r.before.money)"; $r.shownMoneyAfter = "$($r.after.money)" }
 Try-It 'another suit that went with the bought one' 'the other stocked' { $r = Row 'buy-one'; $one = @($r.after.stocked | Where-Object { [string]$_.item -clike "*$studded" })[0]; $one.item = "Suit:$('0' * 32)" }
 Try-It 'a window that shows another stock than he has' 'his table after' { $r = Row 'first-shelf'; $r.after.stocked = @($r.after.stocked | Select-Object -Skip 1) }
+Try-It 'one row of Oleg in the place of another' 'own rows' { $o = (Row 'first-shelf').others; $o.rows = @('something-else') + @($o.rows | Select-Object -Skip 1) }
+Try-It 'a number in the window that is not true' 'the window draws' { (Row 'first-shelf').shelf[0].drawn.number = '1' }
+Try-It 'a suit drawn as something else' 'the window draws' { (Row 'first-shelf').shelf[0].drawn.icon = 'Rations' }
+Try-It 'another suit in the bags exchanged for a new one in a trade' 'piece by piece' { $r = Row 'buy-studded'; @($r.after.suits | Where-Object { [string]$_.item -clike "*$L" })[0].id = 999 }
+Try-It 'magic that comes to a suit in a trade' 'the magic of the traded suit' { $r = Row 'buy-studded'; @($r.after.suits | Where-Object { [string]$_.item -clike "*$studded" })[0].marks = @("ArmorEnhancementBonus1:$($KmcMagic[1])") }
 Try-It 'a row filled up again' 'the shelf without leather' { (Row 'sold-out').shelf = @((Row 'first-shelf').shelf) }
 Try-It 'a suit without a picture' 'no picture' { (Row 'first-shelf').shelf[0].icon = $null }
 Try-It 'a suit named only by its kind' 'a name' { (Row 'first-shelf').shelf[1].name = 'Studded Leather' }
@@ -59,6 +64,8 @@ Test-Load 'leather filled up by the load' 'the shelf after the load' { $c.rows.'
 Test-Load 'a magic suit lost by the load' 'the shelf after the load' { $c.rows.'loaded-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf | Where-Object { [string]$_.item -clike "*$studded" }) }
 Test-Load 'the last one still there after it was bought' 'the shelf after the last one' { $c.rows.'cold-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf) }
 Test-Load 'the leather suit that was sold back lost by the load' 'the shelf after the load' { $c.rows.'loaded-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf | Where-Object { [string]$_.item -cnotlike "*$L" }) }
+Test-Load 'gold that came with the first shelf' 'the gold since the last step' { foreach ($look in 'before','after') { $c.rows.'loaded-shelf'.$look.money += 1000 } }
+Test-Load 'the last suit gone before the last shelf' 'the suits since the last step' { foreach ($look in 'before','after') { $c.rows.'cold-shelf'.$look.suits = @($c.rows.'cold-shelf'.$look.suits | Where-Object { [string]$_.item -cnotlike "*$studded" }) } }
 Test-Load 'gold that came after the last purchase' 'the gold between the visits' { foreach ($look in 'before','after') { $c.rows.'cold-shelf'.$look.money += 1000 } }
 Test-Load 'gold changed by the load' 'gold' { $c.rows.'loaded-horse'.after.money -= 40 }
 
