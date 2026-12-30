@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "name": "pounce-loss",
+  "purpose": "In real time a level 7 Cavalier charges on the Smilodon he chose, always with a second hostile beside the charged one, until the last charge. The charged foe falls before the mount's first blow, or in the middle of its Pounce; the mount's attack is never made twice, never carried on by its claws and never spent on nobody.",
+  "cases": [
+    "beside a second foe the Smilodon bites once and claws four times, all at the charged one",
+    "when the charged foe falls before the mount's first blow, its late attack is one ordinary bite at the second foe",
+    "a late Pounce of the Smilodon is the same one paid full attack",
+    "with no other foe in reach the mount makes no attack and pays nothing",
+    "when the charged foe falls after two blows, the other claws are lost: none goes to the second foe",
+    "a reaction in the middle of the Pounce has nothing of the charge and takes nothing from it"
+  ],
+  "actors": {
+    "rider": {"level": 7, "order": "Lion", "mount": "Smilodon"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn-a", "do": "spawn", "target": "foe", "as": "t-a", "actor": "rider", "lane": 9},
+    {"id": "spawn-b", "do": "spawn", "target": "foe", "as": "t-b", "actor": "rider", "lane": 5},
+    {"id": "calm-a", "do": "inject", "unit": "t-a", "condition": "DisableAttacksOfOpportunity", "on": true},
+    {"id": "calm-b", "do": "inject", "unit": "t-b", "condition": "DisableAttacksOfOpportunity", "on": true},
+    {"id": "beside-a", "do": "place", "unit": "t-b", "of": "t-a", "min": 1.6, "max": 2.2, "beside": "riderMount", "least": 9.0, "most": 9.6},
+    {"id": "ready", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "joint", "do": "charge", "actor": "rider", "target": "t-a", "follow": "attack"},
+    {"id": "back-a", "do": "place", "unit": "t-a", "lane": 2},
+    {"id": "beside-a2", "do": "place", "unit": "t-b", "of": "t-a", "min": 1.6, "max": 2.2, "beside": "riderMount", "least": 4.8, "most": 5.5},
+    {"id": "fell-first", "do": "charge", "actor": "rider", "target": "t-a", "follow": "another enemy", "meanwhile": {"after": "rider", "swings": 1, "do": "kill", "unit": "t-a"}},
+    {"id": "clear-a", "do": "remove", "unit": "t-a"},
+    {"id": "spawn-c", "do": "spawn", "target": "foe", "as": "t-c", "actor": "rider", "lane": 9},
+    {"id": "calm-c", "do": "inject", "unit": "t-c", "condition": "DisableAttacksOfOpportunity", "on": true},
+    {"id": "beside-c", "do": "place", "unit": "t-b", "of": "t-c", "min": 1.6, "max": 2.2, "beside": "riderMount", "least": 4.8, "most": 5.5},
+    {"id": "late", "do": "charge", "actor": "rider", "target": "t-c", "follow": "attack"},
+    {"id": "back-c", "do": "place", "unit": "t-c", "lane": 2},
+    {"id": "far-b", "do": "place", "unit": "t-b", "lane": 11},
+    {"id": "fell-alone", "do": "charge", "actor": "rider", "target": "t-c", "follow": "the target fell and the mount reaches no other enemy", "meanwhile": {"after": "rider", "swings": 1, "do": "kill", "unit": "t-c"}},
+    {"id": "clear-c", "do": "remove", "unit": "t-c"},
+    {"id": "spawn-d", "do": "spawn", "target": "foe", "as": "t-d", "actor": "rider", "lane": 9},
+    {"id": "calm-d", "do": "inject", "unit": "t-d", "condition": "DisableAttacksOfOpportunity", "on": true},
+    {"id": "beside-d", "do": "place", "unit": "t-b", "of": "t-d", "min": 1.6, "max": 2.2, "beside": "riderMount", "least": 4.8, "most": 5.5},
+    {"id": "rest-1", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "cut", "do": "charge", "actor": "rider", "target": "t-d", "follow": "cut short", "meanwhile": {"after": "riderMount", "swings": 2, "do": "kill", "unit": "t-d"}},
+    {"id": "clear-d", "do": "remove", "unit": "t-d"},
+    {"id": "spawn-e", "do": "spawn", "target": "foe", "as": "t-e", "actor": "rider", "lane": 3},
+    {"id": "calm-e", "do": "inject", "unit": "t-e", "condition": "DisableAttacksOfOpportunity", "on": true},
+    {"id": "beside-e", "do": "place", "unit": "t-b", "of": "t-e", "min": 1.6, "max": 2.2, "beside": "riderMount", "least": 3.8, "most": 4.5},
+    {"id": "rest-2", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "reaction", "do": "charge", "actor": "rider", "target": "t-e", "follow": "attack", "meanwhile": {"after": "riderMount", "swings": 2, "do": "opportunity", "unit": "t-b"}},
+    {"id": "clear-e", "do": "remove", "unit": "t-e"},
+    {"id": "clear-b", "do": "remove", "unit": "t-b"},
+    {"id": "off", "do": "dismount", "actor": "rider"}
+  ]
+}

@@ -815,6 +815,7 @@
         "scripts/Test-RoofDismountReader.ps1",
         "scripts/Test-DwarfHorseReload.ps1",
         "scripts/Test-CompanionAttackReader.ps1",
+        "scripts/Test-MountedPounceReader.ps1",
         "scripts/Test-LeftHandSeatReader.ps1",
         "scripts/Test-PlanStepUnits.ps1",
         "scripts/Test-GrowingMountReader.ps1"
@@ -824,6 +825,7 @@
         "Test-RoofDismountReader.ps1",
         "Test-DwarfHorseReload.ps1",
         "Test-CompanionAttackReader.ps1",
+        "Test-MountedPounceReader.ps1",
         "Test-LeftHandSeatReader.ps1",
         "Test-PlanStepUnits.ps1",
         "Test-GrowingMountReader.ps1",

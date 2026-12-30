@@ -275,6 +275,9 @@ namespace KingmakerMountedCombat.Diagnostics
             return true;
         }
 
+        // One reaction asked for while another order is under way: nothing of the step's own order is bound to it.
+        internal bool AskAside(UnitEntityData actor, UnitEntityData target) => Ask(actor.CombatState, target, out var command) && command != null;
+
         // Both stock charge routines call AddToQueueFirst from Deliver.MoveNext. Match the
         // shell's own execution context and the very attack stored in that delivery iterator.
         private UnitUseAbility stockShell;
@@ -1064,6 +1067,10 @@ namespace KingmakerMountedCombat.Diagnostics
             row["result"] = command.Result.ToString();
             // The paired command starts its native attack clock after the approach.
             if (phase == "act" && command is MountedPairAttackCommand) row["attackAge"] = Round(command.TimeSinceStart);
+            // The mount's charge strike: the plan this command runs, and the live feature the native replan saw when it began.
+            if (phase == "act" && command is MountedPairAttackCommand strike && strike.MountPounceAtStart.HasValue)
+                row["plan"] = new JObject { ["pounce"] = strike.MountPounceAtStart, ["feature"] = strike.MountHadPounceAtStart, ["staggered"] = strike.MountStaggeredAtStart,
+                    ["full"] = strike.IsFullAttack, ["single"] = strike.IsSingleAttack, ["count"] = strike.AllAttacks.Count, ["charged"] = Who(strike.MountChargeTarget) };
             if (phase == "act") paying.Add(new KeyValuePair<JObject, UnitEntityData>(row, command.Executor));
             if (!(command is UnitAttackOfOpportunity reaction)) return;
             CavalierOpportunity.Answered(reaction, out var source, out var cause);

@@ -97,7 +97,7 @@ foreach ($row in $manifest.plans) {
         { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
         { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|chosen|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
+        { $_ -cmatch '^(bearboar|chosen|dwarf|left|pounce|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"

@@ -48,7 +48,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item meanwhile" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
@@ -92,7 +92,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "stop": return PlanStop(actor, result);
                 case "charge": return (string)step["during"] == "use"
                     ? PlanChargePastBag(game, actor, target, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), result)
-                    : PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"], null);
+                    : PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"], null, step["meanwhile"] as JObject);
                 case "move": return step["step"] == null ? PlanMove(actor, (float?)step["lane"] ?? 0f, refuse, result) :
                     PlanLeave(actor, PlanOnSurface(PlanLanePoint((float?)step["lane"] ?? 0f)), (bool)step["step"], result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
@@ -1729,12 +1729,58 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["off"] = BannerDistance(from, move.Target), ["result"] = move.Result.ToString() })) };
         }
 
+        // "meanwhile": one change in the middle of a mounted charge, in the frame that sees the named swing of rider or mount delivered. "kill" is the
+        // charged foe's death, "give" and "take" the mount's Pounce, "stop" the player's Stop, "opportunity" one native reaction of the mount against the
+        // unit. What was done and when is recorded; without a record it never happened, and the reader refuses the step.
+        private const string PlanPounceFeature = "1a8149c09e0bdfc48a305ee6ac3729a8";
+        private sealed class PlanMeanwhile
+        {
+            private readonly Func<int> swings;
+            private readonly Func<JObject> act;
+            private readonly int after;
+            private readonly JObject result;
+            internal PlanMeanwhile(int after, Func<int> swings, Func<JObject> act, JObject result) { this.after = after; this.swings = swings; this.act = act; this.result = result; }
+
+            internal void Sample()
+            {
+                if (result["meanwhile"] != null) return;
+                var seen = swings();
+                if (seen < after) return;
+                // Written before the change, so that an exception in it cannot repeat it.
+                var row = new JObject { ["seen"] = seen };
+                result["meanwhile"] = row;
+                row.Merge(act());
+            }
+        }
+
+        private PlanMeanwhile PlanDuringStrikes(JObject what, UnitEntityData rider, UnitEntityData mount, int since, JObject result)
+        {
+            if (what == null) return null;
+            var by = (string)what["after"];
+            var unit = what["unit"] == null ? null : PlanUnit(what["unit"]);
+            return new PlanMeanwhile((int)what["swings"], () => planTrace.Events.Skip(since).Count(row => (string)row["k"] == "attack" && (string)row["by"] == by && !(bool)row["opportunity"]), () =>
+            {
+                var row = new JObject { ["event"] = planTrace.Events.Count, ["f"] = planTrace.Frame, ["t"] = CavalierPlanTrace.Now,
+                    ["mountIdle"] = mount.Commands.Empty, ["mountStandard"] = mount.CombatState.Cooldown.StandardAction };
+                switch ((string)what["do"])
+                {
+                    case "kill": unit.Descriptor.State.ForceKill = true; row["done"] = true; break;
+                    case "give": unit.Descriptor.AddFact(PlanBlueprint<BlueprintUnitFact>(PlanPounceFeature)); row["done"] = (bool)unit.Descriptor.State.Features.Pounce; break;
+                    case "take": unit.Descriptor.RemoveFact(PlanBlueprint<BlueprintUnitFact>(PlanPounceFeature)); row["done"] = !(bool)unit.Descriptor.State.Features.Pounce; break;
+                    case "stop": SelectionManager.Instance.SelectUnit(rider.View, true, true, false); SelectionManager.Instance.Stop(); row["done"] = true; break;
+                    case "opportunity": row["done"] = planTrace.AskAside(mount, unit); break;
+                    default: throw new InvalidOperationException("Unknown change during a charge");
+                }
+                return row;
+            }, result);
+        }
+
         // The mounted pair's own charge, or the stock charge of a unit on foot. A hostile the charge policy refuses is moved along the
         // arena's lane to the first accepted distance (recorded); the pair itself is never moved.
         private bool OpeningChargePlan => (string)planDocument["name"] == "opening-rt" ||
             (string)planDocument["name"] == "opening-paused";
 
-        private IEnumerator PlanCharge(UnitEntityData actor, UnitEntityData target, bool refuse, JObject result, string opens, string during, PlanBag bag)
+        private IEnumerator PlanCharge(UnitEntityData actor, UnitEntityData target, bool refuse, JObject result, string opens, string during, PlanBag bag, JObject meanwhile = null)
         {
             yield return PlanReady(actor, true);
             var since = planTrace.Events.Count;
@@ -1820,6 +1866,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("The opening hostile's combat memory was refused");
                 var watch = new PlanChargeWatch(mount, result, () => Time.frameCount);
                 var join = PlanJoin(opens, actor, target, () => shell);
+                var change = PlanDuringStrikes(meanwhile, actor, mount, since, result);
                 var riding = during == null ? null : new PlanRideOrders(pair, actor, mount, result, bag);
                 // A strike of the mount is measured by its own command at the moment the game admits it; a bull rush may follow. The first distance of the
                 // rider's strike stands beside it for information.
@@ -1835,6 +1882,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     clock.Sample(shell);
                     measure();
+                    change?.Sample();
                     if (!join()) return false;
                     // The walk that waited is no part of the charge's run.
                     if (riding?.Given != true) watch.Sample(pair.HasChargeOwnership);
@@ -1850,7 +1898,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 // Without a strike of the mount the place where the charge ended decides, by the native bodies and its native weapon.
                 var ended = GeometryUtils.MechanicsDistance(mount.Position, target.Position);
                 var reach = mount.View.Corpulence + target.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f) + MountedCombatSpatialPolicy.RangeTolerance;
-                yield return PlanWait(() => { measure(); riding?.Sample(order); return !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty; }, 12, "the mount's attack after the charge");
+                yield return PlanWait(() => { measure(); change?.Sample(); riding?.Sample(order); return !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty; }, 12, "the mount's attack after the charge");
                 if (riding != null)
                 {
                     yield return PlanWait(() => { riding.Sample(order); return riding.Done; }, 20, "the order that waited behind the charge");

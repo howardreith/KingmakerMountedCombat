@@ -4,7 +4,8 @@
   "purpose": "A level 7 Cavalier charges on the Smilodon chosen at first level. In the rider's turn the mount must use Pounce after real movement. Neither actor receives an injected Pounce or an extra action.",
   "cases": [
     "the Cavalier mounts the Smilodon he chose",
-    "the rider strikes once and the Smilodon bites once and claws four times in the same turn"
+    "the rider strikes once and the Smilodon bites once and claws four times in the same turn",
+    "on the next turn both have their actions back and he strikes again"
   ],
   "actors": {
     "rider": {"level": 7, "order": "Lion", "mount": "Smilodon"}
@@ -25,6 +26,8 @@
     {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-charge", "actor": "rider", "lane": 9},
     {"id": "turn", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "charge", "do": "charge", "actor": "rider", "target": "t-charge", "follow": "attack"},
+    {"id": "turn-next", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "strike-next", "do": "attack", "actor": "rider", "target": "t-charge"},
     {"id": "clear", "do": "remove", "unit": "t-charge"},
     {"id": "off", "do": "dismount", "actor": "rider"}
   ]

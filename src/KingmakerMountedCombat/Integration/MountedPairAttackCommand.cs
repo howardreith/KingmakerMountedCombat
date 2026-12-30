@@ -2982,6 +2982,10 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private bool mountPounce;
+        // For the test trace only: what the native replan of a mount's charge strike saw. Null for every other command.
+        internal bool? MountPounceAtStart { get; private set; }
+        internal bool MountHadPounceAtStart { get; private set; }
+        internal bool MountStaggeredAtStart { get; private set; }
         [ThreadStatic] private static MountedPairAttackCommand planningPounce;
 
         // UnitAttack.InitAttacks asks about travel on the actor's combat state. Limit the exception to the
@@ -2998,6 +3002,12 @@ namespace KingmakerMountedCombat.Integration
                 action == MountedCombatActionKind.MountPrimaryNatural && ReferenceEquals(Executor, mount),
                 ReferenceEquals(Target, MountChargeTarget), mount.Descriptor.State.Features.Pounce,
                 mount.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.Staggered));
+            if (MountChargeTarget != null)
+            {
+                MountPounceAtStart = mountPounce;
+                MountHadPounceAtStart = mount.Descriptor.State.Features.Pounce;
+                MountStaggeredAtStart = mount.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.Staggered);
+            }
             var previous = planningPounce;
             planningPounce = mountPounce ? this : null;
             try
