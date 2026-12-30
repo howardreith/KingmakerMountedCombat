@@ -37,3 +37,16 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 | BD08C2 | the same plan for the Monitor Lizard: the coat asked about at every look is the animal's own, never the armor; its small form first |
 | BD08C3 | the unreadable Monitor Lizard: no armor, the same suit, numbers and saddle; back again on the next good view |
 | BD08C4 | every class on both, a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
+
+## The end
+
+| Contract | How |
+|---|---|
+| BD08D1 | the table of animals and classes below, from the four plans of drawn armor and the save plan of Ekundayo's wolf |
+| BD08D2 | `bearboar-bear-saveplay` and its loading run on the combined build, now with what is drawn after the load; plan `barding-plain`: the same life of a suit as `barding-life`, and a charge, with the drawing switched off |
+| BD08D3 | plan `barding-seen`: two suited animals standing, on the page and in a fight, three times each with the armor drawn and not, in turn in one game; then ten changes of suit |
+| BD08D4 | the decisions below |
+
+`barding-seen` refuses a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, more than eight kilobytes a frame beyond a quarter more, an armor that
+took more than a tenth of a second to make, and anything that grows between the first change of suit and the tenth. `scripts/Test-BardingCloseout.ps1` tries both readers on sound and broken runs.
+The fight has two enemies, because the older guard of the test plans allows no more; it is not a crowd.
