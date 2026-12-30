@@ -36,8 +36,7 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 | BD08C1 | plan `barding-on-mammoth`: the Mammoth without a saddle, so its armor has a closed back wherever none is drawn; alone, ridden, riding, striking, charging, grown, dead and raised. Slopes were not sought out |
 | BD08C2 | plan `barding-on-monitorlizard`: the coat asked about at every look is the animal's own, never the armor; its small form first |
 | BD08C3 | the unreadable Monitor Lizard: no armor, the same suit, numbers and saddle; back again on the next good view |
-<<<<<<< HEAD
-| BD08C4 | every class on both, a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
+| BD08C4 | every class on both, with the Monitor Lizard a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
 
 ## The end
 
@@ -57,6 +56,3 @@ The fight has two enemies, because the older guard of the test plans allows no m
 decision of their own. The drawn armor on HOLD never holds up the equipment.
 ||||||| fdd33d89d
 | BD08C4 | every class on both, a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
-=======
-| BD08C4 | every class on both, with the Monitor Lizard a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
->>>>>>> codex/barding-08-outliers
