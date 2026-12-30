@@ -1213,12 +1213,49 @@ static class Barding
         finally { place.Post.Offer(false); }
     }
 
+    [Scenario("A place the game throws away and makes again has no second find", "thrown away and made again", "kept", "never been there", "another place", "made again before the mod")]
+    static void MadeAgain(string how)
+    {
+        var place = new Place("Stagrunner"); place.Post.Stable.Owner("Finder"); var bags = GameWorld.Game.Player.Inventory; var sites = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites");
+        const string chest = "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469"; var area = how == "another place" ? "ac7254d362e6fbb40a636075015b8550" : Sites[0][3];
+        try
+        {
+            if (how != "made again before the mod") place.Post.Offer(true);
+            var data = place.Fill();
+            if (how != "made again before the mod") data.Loot.Transfer(data.Loot.Single(item => item.Blueprint == place.Suit), bags);
+            var find = sites.Call("Refilled", area, how == "kept" ? new[] { "somebody", chest } : new[] { "somebody" }, how != "never been there");
+            Check((find != null) == (how == "thrown away and made again" || how == "made again before the mod"), "made again or not");
+            if (find == null) return;
+            var fresh = place.Fill(); Same(how == "made again before the mod" ? 0 : 1, (int)sites.Call("TakeOut", fresh, find), "taken out"); place.Holds(fresh, 0, 4, "made again");
+            // Before the mod nothing was found there; the offer then puts its row into the container as into any other.
+            if (how == "made again before the mod") { place.Post.Offer(true); place.Enter(fresh); place.Holds(fresh, 1, 4, "with the offer"); return; }
+            for (var visit = 0; visit < 3; visit++) { place.Post.Again(); place.Enter(fresh); place.Holds(fresh, 0, 4, "visit " + visit); }
+            Same(1, bags.Count(place.Suit), "the first one is still in the bags");
+        }
+        finally { place.Post.Offer(false); }
+    }
+
+    [Scenario("While the mod is switched off, only places the party has been to have a find", "been there", "never been there")]
+    static void PlacesSwitchedOff(string how)
+    {
+        var place = new Place("Stagrunner"); var visited = GameWorld.Game.Player.VisitedAreasData; var area = place.List.Area;
+        try
+        {
+            if (how == "been there") visited[area] = new System.Collections.Generic.List<string>();
+            place.Post.Offer(true); Same(2, place.List.Items.Length, "offered"); place.Post.Service.Call("Watch", false); place.Post.Again();
+            Same(how == "been there" ? 2 : 1, place.List.Items.Length, "switched off"); Check(place.List.Items[0].Item == place.Post.Goods, "the goods of the place are the same");
+            place.Post.Service.Call("Watch", true); place.Post.Again(); Same(2, place.List.Items.Length, "switched on again");
+        }
+        finally { visited.Remove(area); place.Post.Service.Call("Watch", true); place.Post.Offer(false); }
+    }
+
     [Scenario("The removal check names a container that has or had a find, here and in a place the party left")]
     static void Remembered()
     {
         var place = new Place("Stagrunner"); var sites = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites");
         Func<LootData, string> names = held => string.Join(", ", ((System.Collections.Generic.IEnumerable<string>)sites.Call("Names", held)).ToArray());
-        Func<string, string, string> left = (folder, here) => string.Join(", ", ((System.Collections.Generic.IEnumerable<string>)sites.Call("Left", folder, here)).ToArray());
+        var kept = new System.Collections.Generic.Dictionary<string, string[]> { { Sites[0][3], new string[0] }, { Sites[2][3], new[] { "ArmagsTomb_Other", null } } };
+        Func<string, string> left = folder => string.Join(", ", ((System.Collections.Generic.IEnumerable<string>)sites.Call("Left", folder, kept)).ToArray());
         var away = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-places-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -1226,11 +1263,12 @@ static class Barding
             place.Post.Offer(true); place.Enter(data); var name = place.Suit.Name;
             Check(names(data) == "holds " + name + ", remembers " + name, "a suit that lies there: " + names(data));
             data.Loot.Remove(place.Suit, 1); Check(names(data) == "remembers " + name, "one that was taken: " + names(data));
-            Check(left(away, null) == "", "no place was left yet"); Check(left(null, null).Contains("could not be read"), "an unreadable folder is not clean");
+            Check(left(away) == "", "no place was left yet"); Check(left(null).Contains("could not be read"), "an unreadable folder is not clean");
             System.IO.Directory.CreateDirectory(away);
-            System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[0][3] + ".json"), "{\"m_KnownItems\":[]}"); System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[2][3] + "armagstomb_mechanics.json"), "{\"Key\":\"" + Named[2] + "\"}");
-            Check(left(away, null).StartsWith("Armag's Tomb [") && left(away, null).EndsWith("remembers The Last Outrider"), "a place that was left: " + left(away, null));
-            Check(left(away, Sites[2][3]) == "", "the place the party is in has its own look");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[0][3] + ".json"), "{\"m_KnownItems\":[]}"); System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[2][3] + "armagstomb_other.json"), "{\"Key\":\"" + Named[2] + "\"}");
+            Check(left(away).StartsWith("Armag's Tomb [") && left(away).EndsWith("remembers The Last Outrider"), "a place that was left: " + left(away));
+            // The game leaves the files of a place it has done with where they are, and never saves them again.
+            kept[Sites[2][3]] = new string[0]; Check(left(away) == "", "a part of the place the game does not keep: " + left(away)); kept.Remove(Sites[2][3]); Check(left(away) == "", "a place it does not keep: " + left(away));
         }
         finally { place.Post.Offer(false); if (System.IO.Directory.Exists(away)) System.IO.Directory.Delete(away, true); }
     }

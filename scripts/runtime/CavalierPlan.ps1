@@ -222,6 +222,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 # The offer begins at home or anywhere, once; everything else is about the one container of the place the party is at, and a member of the party opens it.
                 $act = [string]$step.act; $given = @('find','unit','take' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }) -join ','
                 if ($act -ceq 'offer') { if ($given -or $offered) { Fail "$where begins the offer more than once." }; $offered = $true }
+                # What the game kept of a place is thrown away from another place.
+                elseif ($act -ceq 'retire') { if ($given -cne 'find' -or $far -cnotin @($script:KmcPlanFinds.Values) -or -not $script:KmcPlanFinds.Contains([string]$step.find) -or $script:KmcPlanFinds[[string]$step.find] -ceq $far) { Fail "$where throws away no place that was left." } }
                 else {
                     if ($turns -ne $false -or $live.Count -or $held -or -not $far -or -not $script:KmcPlanFinds.Contains([string](Get-KmcPlanField $step 'find')) -or $script:KmcPlanFinds[[string]$step.find] -cne $far) { Fail "$where is not at the place of that find." }
                     if (-not (($act -cin @('look','quiet') -and $given -ceq 'find') -or ($act -ceq 'open' -and $given -ceq 'find,unit,take' -and $riders -ccontains [string]$step.unit -and [string]$step.take -cin @('suit','back','all')))) { Fail "$where does no single thing there." }
