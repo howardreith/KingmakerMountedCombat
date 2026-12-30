@@ -12,7 +12,7 @@ namespace KingmakerMountedCombat.Domain
 
         // The item's text: what it is, and what it costs its wearer.
         internal string Text => Description + " At most +" + MaxDexterity + " of the wearer's Dexterity bonus counts toward its Armor Class." +
-            (CheckPenalty == 0 ? "" : " The armor check penalty applies to its Mobility, Athletics and Stealth.") +
+            (CheckPenalty == 0 ? "" : " Its armor check penalty of " + CheckPenalty + " applies to the wearer's Mobility, Athletics and Stealth.") +
             (Group < 2 ? "" : " It slows the wearer: 30 feet to 20, 40 to 30, 50 to 35, 60 to 40.");
     }
 
@@ -29,7 +29,7 @@ namespace KingmakerMountedCombat.Domain
                 Description = "A steel breastplate shaped for an animal companion. It adjusts to the animal that wears it. It is medium armor: the feat Barding Training teaches an animal to wear it. Without that training the animal cannot wear it, or it attacks worse in it where another mod permits it. Only your own animal companion can wear barding, and only the wearer is protected." },
             new BardingSuit { Key = "FullPlate", NativeTypeGuid = "afd9065539b3ac5499eddca923654c4b", NativeItemGuid = "559b0b6f194656c428c403a000ceee78",
                 Group = 3, ArmorBonus = 9, MaxDexterity = 1, CheckPenalty = -6, Cost = 6000, Weight = 100f, Name = "Full Plate Barding",
-                Description = "Plate that covers an animal companion from head to tail. It adjusts to the animal that wears it. The animal must be trained in heavy armor (see the feat Barding Training). Only your own animal companion can wear barding, and only the wearer is protected." }
+                Description = "Plate that covers an animal companion from head to tail. It adjusts to the animal that wears it. It is heavy armor: the feat Barding Training teaches an animal to wear it. Without that training the animal cannot wear it, or it attacks worse in it where another mod permits it. Only your own animal companion can wear barding, and only the wearer is protected." }
         };
     }
 }
