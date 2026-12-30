@@ -88,6 +88,9 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(BardingComparison.Sum(10, new[] { Of("Size", 1), Of("Size", -1) }) == 10, "A bonus and a penalty of one kind did not both count.");
                 TestRunner.True(BardingComparison.Text(4, -15, 0) == "AC +4, speed -15" && BardingComparison.Text(0, -10, 0) == "no AC gain, speed -10" && BardingComparison.Text(0, 0, 0) == "no change" &&
                     BardingComparison.Text(-2, 10, -4) == "AC -2, speed +10, attack -4", "The text says something else.");
+                string Gifts(string worn, string offered) => BardingComparison.Gifts(worn.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), offered.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+                TestRunner.True(Gifts("", "") == "" && Gifts("a", "a") == "" && Gifts("", "a") == "gains a" && Gifts("a", "") == "loses a" && Gifts("a,b", "b,c,d") == "gains c and d, loses a", "The gifts of two suits are told wrong.");
+                TestRunner.True(BardingComparison.Text(0, 0, 0, "loses a") == "no AC gain, loses a" && BardingComparison.Text(1, 0, 0, "gains a") == "AC +1, gains a" && BardingComparison.Text(0, 0, 0, "") == "no change", "A lost gift is no change.");
             });
             runner.Run("barding is refused to everyone else", () =>
             {

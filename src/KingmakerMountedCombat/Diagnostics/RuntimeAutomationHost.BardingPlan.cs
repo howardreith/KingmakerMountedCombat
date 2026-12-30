@@ -112,8 +112,8 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        // What the wearer has of the three gifts: each competence bonus to Stealth, and how often the two features.
-        private static JArray BardingGifts(UnitEntityData unit) => new JArray(unit.Stats.SkillStealth.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Competence).Select(m => (object)("Stealth " + m.ModValue))
+        // What the wearer has of the three gifts: each competence bonus to Stealth, and whether it is the worn armor's, and how often the two features.
+        private static JArray BardingGifts(UnitEntityData unit) => new JArray(unit.Stats.SkillStealth.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Competence).Select(m => (object)("Stealth " + m.ModValue + (BardingNumbers.Of(m, unit.Body.Armor.MaybeArmor) ? "" : " of something else")))
             .Concat(unit.Descriptor.Logic.RawFacts.Where(f => f.Active && (f.Blueprint.AssetGuid == "b278f7e92319eb74389cbb801480a45d" || f.Blueprint.AssetGuid == "71aaf33acc890ea4283d8868afbe56df")).Select(f => (object)f.Blueprint.name)).ToArray());
 
         private static JObject BardingDefense(UnitEntityData unit)
@@ -523,9 +523,10 @@ namespace KingmakerMountedCombat.Diagnostics
         // The one message box a plan expects: this step's own question before an exchange, word for word, and only while the step waits for it. Any
         // other dialog still ends the run (RuntimeAutomationHost.CavalierIsolatedCold.cs).
         private string bardingQuestion;
-        // The numbers in the question are left out here; the reader compares them with the sheet.
+        // The numbers and the gifts in the question are left out here; the reader compares them with the sheet and with the suits.
         private bool BardingAsks() => bardingQuestion != null && !Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog) && NativeTextDialog.IsShown &&
-            PlainWords(System.Text.RegularExpressions.Regex.Replace(WindowText(BardingMember(Kingmaker.UI.DialogMessageBox.Instance, "m_Messagelabel")) ?? "", @"Armor Class \d+ to \d+, speed \d+ to \d+\.", " ")) == PlainWords(bardingQuestion);
+            BardingBareQuestion(WindowText(BardingMember(Kingmaker.UI.DialogMessageBox.Instance, "m_Messagelabel"))) == PlainWords(bardingQuestion);
+        private static string BardingBareQuestion(string text) => System.Text.RegularExpressions.Regex.Replace(PlainWords(text), @"(?<=\?) Armor Class \d+ to \d+, speed \d+ to \d+\.( (Gains|Loses) [^.?]+\.)?(?= )", "");
         // The box gives the first letter a tag of its own.
         private static string PlainWords(string text) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(text ?? "", "<[^>]*>", ""), "\\s+", " ").Trim();
 

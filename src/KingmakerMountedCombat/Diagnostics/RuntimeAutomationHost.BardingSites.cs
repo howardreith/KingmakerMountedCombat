@@ -23,12 +23,6 @@ namespace KingmakerMountedCombat.Diagnostics
     // walk up to it, open it by the game's own click and take things out of the game's own loot window. The area's enemies are put out of the game first: that is a cleared place, no played one.
     internal sealed partial class RuntimeAutomationHost
     {
-        // The three containers in their scenes.
-        private static readonly Dictionary<string, string> SiteThings = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            { "Stagrunner", "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469" }, { "Cartguard", "9dc89475-b413-4bde-8811-651e7fe8e32c" }, { "LastOutrider", "904f4210-574a-44b1-8dbf-4e62b13c886f" }
-        };
-
         private IEnumerator PlanSite(Game game, JObject step, UnitEntityData unit, JObject result)
         {
             result["injected"] = true;
@@ -42,6 +36,15 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (!PlanPeace(game) || !fixtureAdmission.Away) throw new InvalidOperationException("There is no place to look at");
             var find = BardingFinds.All.Single(row => row.Suit == (string)step["find"]); var suit = BardingBlueprintIds.Guid(find.Suit);
+            if (act == "retire")
+            {
+                // As the story does with a place it has done with (MarkAreaFinished): what the game kept of it is thrown away, and its files stay. From another place only.
+                var kept = game.State.SavedAreaStates.Where(state => state.Blueprint != null && state.Blueprint.AssetGuid == find.Area).ToArray();
+                if (kept.Length != 1 || ReferenceEquals(kept[0], game.State.LoadedAreaState)) throw new InvalidOperationException("The game does not keep that place, or the party is in it");
+                result["named"] = new JArray(BardingSites.References(game).Select(name => (object)name).ToArray());
+                game.State.SavedAreaStates.Remove(kept[0]);
+                result["namedAfter"] = new JArray(BardingSites.References(game).Select(name => (object)name).ToArray()); yield break;
+            }
             var container = SiteContainer(game, find); var player = unit ?? game.Player.MainCharacter.Value;
             if (act == "quiet")
             {
@@ -66,7 +69,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static LootComponent SiteContainer(Game game, BardingFind find)
         {
             if (game.CurrentlyLoadedArea.AssetGuid != find.Area) throw new InvalidOperationException("This is another place");
-            return (LootComponent)game.State.MapObjects.Single(thing => thing.UniqueId == SiteThings[find.Suit]).View.GetComponent<LootComponent>();
+            return (LootComponent)game.State.MapObjects.Single(thing => thing.UniqueId == find.Container).View.GetComponent<LootComponent>();
         }
 
         private static JArray SiteItems(IEnumerable<ItemEntity> items) => new JArray(items.Select(item => new JObject { ["item"] = item.Blueprint.AssetGuid, ["name"] = item.Name, ["count"] = item.Count, ["id"] = CavalierPlanTrace.Id(item) }).ToArray());
@@ -137,7 +140,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     foreach (var order in game.Player.Party.SelectMany(member => member.Commands.Raw).OfType<UnitInteractWithObject>()) orders.Add(order);
                     return window.IsShow || elapsedSeconds - since > 3f && orders.All(order => order.IsFinished) && elapsedSeconds - since > 20f;
                 }, 60, "the opened container");
-                result["orders"] = new JArray(orders.Select(order => new JObject { ["by"] = order.Executor.UniqueId, ["result"] = order.Result.ToString() }).ToArray()); result["near"] = Math.Round(BannerDistance(player.Position, container.transform.position), 2);
+                result["orders"] = new JArray(orders.Select(order => new JObject { ["by"] = order.Executor.UniqueId, ["on"] = order.Interaction.MapObject.Data.UniqueId, ["result"] = order.Result.ToString() }).ToArray()); result["near"] = Math.Round(BannerDistance(player.Position, container.transform.position), 2);
                 if (!window.IsShow) throw new InvalidOperationException("The container did not open: " + locks.ToString(Newtonsoft.Json.Formatting.None));
                 yield return PlanFrames(60);
                 try
@@ -152,9 +155,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         var from = take == "suit" ? container.Loot : game.Player.Inventory; var to = take == "suit" ? game.Player.Inventory : container.Loot; Component widget = null;
                         yield return BardingFind(take == "suit" ? group : BardingMember(window, "m_Stash"), item => item.Blueprint.AssetGuid == suit && item.HoldingSlot == null, result, found => widget = found);
                         if (widget == null) throw new InvalidOperationException("The loot window does not show the suit");
-                        var thing = (ItemEntity)BardingMember(widget, "Item"); result["thing"] = CavalierPlanTrace.Id(thing); result["shown"] = thing.Name; result["identified"] = thing.IsIdentified;
+                        var thing = (ItemEntity)BardingMember(widget, "Item"); result["thing"] = CavalierPlanTrace.Id(thing); result["shown"] = thing.Name; result["identifiedBefore"] = thing.IsIdentified;
                         result["pick"] = BardingClick(widget, 1);
                         yield return PlanWait(() => ReferenceEquals(thing.Collection, to), 10, "the suit on the other side");
+                        result["shownAfter"] = thing.Name; result["identified"] = thing.IsIdentified;
                     }
                     else if (take == "all")
                     {
