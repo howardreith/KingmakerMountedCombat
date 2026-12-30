@@ -209,7 +209,7 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 fit.Mesh = RidingDogTackService.ToMesh(data, model.Skin, model.Bindposes); fit.Mesh.name = ObjectName;
-                fit.Material = Dye(source.sharedMaterial, key.Pattern);
+                fit.Material = Dye(model.Surface, source.sharedMaterial.shader, key.Pattern);
             }
             catch { Discard(fit); throw; }
             // One fit for this key: a spent one goes before it is replaced.
@@ -229,9 +229,10 @@ namespace KingmakerMountedCombat.Integration
                 var prefab = animal.Blueprint.Prefab?.Load();
                 var stored = prefab == null ? null : prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(item => item.sharedMesh == source.sharedMesh);
                 if (stored == null) model.Failure = "its stored model was not found";
+                else if (stored.sharedMaterial == null) model.Failure = "its stored model has no surface";
                 else
                 {
-                    string failure; model.Bindposes = stored.sharedMesh.isReadable ? stored.sharedMesh.bindposes : null;
+                    string failure; model.Surface = stored.sharedMaterial; model.Bindposes = stored.sharedMesh.isReadable ? stored.sharedMesh.bindposes : null;
                     model.Body = model.Bindposes != null ? MountSaddleService.Read(stored, prefab.transform, out model.Skin, out failure) : MountSaddleService.ReadBaked(stored, prefab.transform, out model.Skin, out model.Bindposes, out failure);
                     var anchor = Array.FindIndex(stored.bones, bone => bone != null && bone.name == place.Anchor);
                     if (model.Body == null || anchor < 0) model.Failure = failure ?? "its model has no " + place.Anchor + " bone";
@@ -315,13 +316,15 @@ namespace KingmakerMountedCombat.Integration
             if (view != null) view.MarkRenderersAndCollidersAreUpdated();
         }
 
-        // The animal's own material and shader, so light, fog and effects match, with pictures of our own.
-        private Material Dye(Material coat, BardingPattern pattern)
+        // The stored model's material and the shader its views have, so light, fog and effects match, with pictures of our own. Never the material of a view: that carries what the animal has on it at
+        // the moment, its blood above all, and every armor of this kind would have it from then on. What a view goes through, the game puts on that view's own copy.
+        private Material Dye(Material coat, Shader shader, BardingPattern pattern)
         {
             var picture = Picture(pattern); if (flat == null) flat = RidingDogTackTexture.CreateFlatNormal();
             var material = new Material(coat) { name = ObjectName + "_" + pattern };
             try
             {
+                if (material.shader != shader) material.shader = shader;
                 foreach (var property in material.GetTexturePropertyNames())
                 {
                     if (property != "_MainTex" && property != "_BumpMap") continue;
@@ -344,6 +347,9 @@ namespace KingmakerMountedCombat.Integration
 
         // The material a fit was made with, as against the game's copies of it.
         internal bool Owns(Material material) { foreach (var fit in fits.Values) if (ReferenceEquals(fit.Material, material)) return true; return false; }
+
+        // How many kept materials carry blood or stone, which is none.
+        internal int StainedCount => fits.Values.Count(fit => fit.Material != null && fit.Material.IsKeywordEnabled("PETRIFICATION_ON"));
 
         // Whether a drawn part other than this one shows that very material: the figure on the equipment page begins with the animal's own.
         internal bool Shown(Material material, BardingBinding but) { foreach (var item in live) if (item != null && !ReferenceEquals(item, but) && item.Renderer != null && item.Renderer.sharedMaterial == material) return true; return false; }
@@ -421,7 +427,7 @@ namespace KingmakerMountedCombat.Integration
 
         private sealed class Fitted { internal Mesh Mesh, Source; internal Material Material; }
         private sealed class Shaped { internal TackMeshData Data; internal string Failure; }
-        private sealed class Model { internal TackSourceMesh Body; internal Matrix4x4[] Skin, Bindposes; internal string[] Bones; internal bool[] Head; internal PoseVector3 Origin, Up, Forward; internal string Failure; }
+        private sealed class Model { internal TackSourceMesh Body; internal Matrix4x4[] Skin, Bindposes; internal string[] Bones; internal bool[] Head; internal Material Surface; internal PoseVector3 Origin, Up, Forward; internal string Failure; }
     }
 
     // Marks the one drawn armor of a view; Unity destroys it with the view.
