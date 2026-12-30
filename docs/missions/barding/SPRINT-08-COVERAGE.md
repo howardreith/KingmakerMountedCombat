@@ -44,14 +44,18 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 | Contract | How |
 |---|---|
 | BD08D1 | the table of animals and classes below, from the eleven plans of drawn armor and the save plan of Ekundayo's wolf |
-| BD08D2 | `bearboar-bear-saveplay` and its loading run on the combined build, now with what is drawn after the load; plan `barding-plain`: the same life of a suit as `barding-life`, and a charge, with the drawing switched off |
+| BD08D2 | `bearboar-bear-saveplay` and its loading run on the combined build, on the closing build; plan `barding-plain`: the same life of a suit as `barding-life` with the drawing switched off, on the Bear and on the Horse, and two charges on the Bear that must be alike to the rules, one with nothing drawn and one with the armor drawn: orders and what they were paid with, weapons and their damage, attack rolls with their bonus and its sources, buffs. A save made by the build before the drawing and loaded by this one was not played: the save plans load with the build that saved |
 | BD08D3 | plan `barding-seen`: two suited animals standing, on the page and in a fight, three times each with the armor drawn and not, in turn in one game; then ten changes of suit |
 | BD08D4 | the decisions below |
 
-`barding-seen` refuses a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, more than eight kilobytes a frame beyond a tenth more, an armor that
-took more than a tenth of a second to make, and anything that grows between the first change of suit and the tenth. Like `barding-cost` it also counts frames over a tenth of a second, compares the
+`barding-seen` refuses a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, all frames of a window together taking a tenth and half a millisecond more
+each, more than eight kilobytes a frame beyond a tenth more, any armor and any look at the animals that took more than a tenth of a second, an armor that comes more than a second after a suit whose kind was
+made before, and anything that is left over: with two suits on there is one material for each armor made and one for each worn, after the first change as after the tenth, and with none on only the first.
+It compares drawn with not drawn in one build, on two Horses; it does not compare with a build that has no drawing at all, nor measure a crowd, a long ride or a Monitor Lizard whose armor was refused. Like `barding-cost` it also counts frames over a tenth of a second, compares the
 wait for the page by itself, and wants two blows inside the measured frames of each fight. `scripts/Test-BardingCloseout.ps1` tries both readers on sound and broken runs.
 The fight has two enemies, because the older guard of the test plans allows no more; it is not a crowd.
 
 [EVIDENCE.json](EVIDENCE.json) now has all 68 criteria: the 44 of Sprints 01 to 06 with the decision on the equipment, and apart from them (`drawn`) the 24 of Sprints 07 and 08 with a
-decision of their own. The drawn armor on HOLD never holds up the equipment.
+decision of their own. The drawn armor on HOLD never holds up the equipment. Each of the 24
+rests on the games of its own animals, by a list in the reader (`BardingLedger.ps1`) and not in the ledger; a run that failed or left something behind stays in it and says what became of it before
+anything is READY.
