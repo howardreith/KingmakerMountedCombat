@@ -2,7 +2,7 @@
   "schema": 1,
   "name": "recovery-conditions",
   "purpose": "A rest that brings companions back takes no ailment off anybody that the game's own rest leaves on. The chosen Horse of a level 3 Cavalier and the stock Dog of a halfling have the same curse, the same fatigue and the same carried disease when they die; the Horse of the foundation save and the main character are cursed and tired too and live. The game ends a curse and fatigue with a death and leaves the carried disease; a night ends fatigue and leaves a curse. After a full camp in the wild the Horse has what the Dog has, the living have their curse, and the Horse is ridden.",
-  "cases": ["the Horse and the Dog die for good with the same ailments", "the camp is one full rest that brings back the dead alone", "the Horse comes back with what the stock Dog comes back with", "the living keep their curse and lose their fatigue", "the Horse is ridden and left again"],
+  "cases": ["the Horse and the Dog die for good with the same ailments", "the camp is one full rest that brings back the dead alone", "the Horse comes back with what the stock Dog comes back with", "the living lose their fatigue, the animal its curse too and the person not", "the Horse is ridden and left again"],
   "actors": {
     "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
     "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}

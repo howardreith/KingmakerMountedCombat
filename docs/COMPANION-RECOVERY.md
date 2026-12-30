@@ -52,7 +52,7 @@ For the repaired build there are more, each with a camp in the wild after deaths
 | `recovery-mammoth-wolf`, `recovery-bear-boar`, `recovery-elk-smilodon`, `recovery-leopard-monitorlizard` | the eight other animals a Cavalier may choose, grown, on level 7 Cavaliers; all ridden afterwards |
 | `recovery-druid-ranger` | a Druid's Horse and a Ranger's Riding Dog, each by the class's own choice; both ridden afterwards |
 | `recovery-wolf-centipede` | Ekundayo's Wolf, ridden afterwards, and the Giant Centipede, which nobody can ride |
-| `recovery-conditions` | Horse and stock Dog with the same curse, fatigue and carried disease; the living Horse and the main character cursed and tired |
+| `recovery-conditions` | Horse and stock Dog with the same curse, fatigue and carried disease; the living Horse and the main character cursed and tired. The game's rest frees every animal companion of a curse, a person only with the difficulty option for it |
 | `recovery-turns` | Horse and Riding Dog, killed by a hostile in its own turns of a fight in turns; ridden afterwards, then both riders reach level 4 and both companions take the growth of that rank |
 | `recovery-door` | Horse and stock Dog with the setting for Death's Door: up after the fight, dead for good by a second lethal wound, then the camp |
 | `recovery-spells` | Horse and stock Dog, finally dead: the game is asked whom Raise Dead and Resurrection would take, then the camp |

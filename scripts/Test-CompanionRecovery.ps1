@@ -129,7 +129,7 @@ function New-Record([string]$Name) {
                     foreach ($unit in $names) { if ($unit -cnotlike '*Mount') { $walk = 900 + $script:n; foreach ($phase in 'start','act','end') { Event 'command' @{ unit = $unit; phase = $phase; command = $walk; type = 'UnitApproachCamp'; action = 'Move'; free = $false; result = $(if ($phase -ceq 'start') { 'None' } else { 'Success' }); paid = @(0.0, 0.0, 0.0) } } } }
                     Log-Recovery $names $lives 'Camp' $false $null
                     $result.evening = All 1; $result.healedByParty = @($names); foreach ($unit in $names) { if ($unit -cnotlike '*Mount') { $result.evening[$unit] = Life $unit 'up' } }
-                    $doored = @(); foreach ($unit in $names) { $ails[$unit] = @($ails[$unit] | Where-Object { $_ -cne $tired }) }
+                    $doored = @(); foreach ($unit in $names) { $ails[$unit] = @($ails[$unit] | Where-Object { $_ -cne $tired -and ($_ -cne $curse -or $unit -cnotlike '*Mount') }) }
                     $script:f += 100; $result.phases = @(@(($script:f - 150), 'Rest/None/CampPreparing/False'), @($script:f, 'Rest/Sleep/CampProcess/False')); Log-Night $names $lives 'Sleep' $false; $script:f += 5; Log-End
                     $result.window = [ordered]@{ startsRest = $true }; $result.rations = [ordered]@{ needed = 6; had = 0; before = 6; after = 0 }
                 } else {
@@ -296,7 +296,9 @@ foreach ($case in @(
     @('recovery-druid-ranger','a Horse of the Druid still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
     @('recovery-wolf-centipede','a Centipede still dead after the camp','*secondMount back 0 times*',{ param($r) & $dead $r 'secondMount' }),
     @('recovery-conditions','a rest that cures the Horse of what the Dog keeps','*riderMount (after) has none of the ailments*',{ param($r) (Row $r 'camp').result.after.riderMount.buffs = @() }),
-    @('recovery-conditions','a rest that lifts a living curse','*ownerMount (woke) has none of the ailments*',{ param($r) (Row $r 'woke').result.life.ownerMount.buffs = @() }),
+    @('recovery-conditions','a rest that lifts the curse of a person','*main (woke) has none of the ailments*',{ param($r) (Row $r 'woke').result.life.main.buffs = @() }),
+    @('recovery-conditions','a rest that leaves a living animal its curse','*ownerMount (woke) has the curse*',{ param($r) (Row $r 'woke').result.life.ownerMount.buffs = @($curse) }),
+    @('recovery-conditions','a rest that leaves a living animal its fatigue','*ownerMount (woke) has fatigue, not none of the ailments*',{ param($r) (Row $r 'woke').result.life.ownerMount.buffs = @($tired) }),
     @('recovery-conditions','a Horse that lies cursed','*riderMount in death has the curse, the carried disease*',{ param($r) (Row $r 'lying').result.life.riderMount.buffs = @($curse, $carries) }),
     @('recovery-conditions','a camp that also tries to bring back the living Horse','*camp revived somebody who was alive: ''try'' of ownerMount in camp*',{ param($r) $row = (Logged $r.life 'camp' 'recover')[0]; Put $r.life $r.steps $row.n @{ k = 'try'; unit = 'ownerMount'; id = 'id-ownerMount'; recovery = $row.n } }),
     @('recovery-conditions','a camp that also brings back the main character','*camp revived somebody who was alive: ''resurrected'' of main in camp*',{ param($r) $row = (Logged $r.life 'camp' 'recover')[0]; Put $r.life $r.steps $row.n @{ k = 'resurrected'; unit = 'main'; id = 'id-main'; recovery = $row.n } }),

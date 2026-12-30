@@ -4,7 +4,7 @@ $curse = 'caae9592917719a41b601b678a8e6ddf'; $tired = 'e6f2fc5d73d88064583cb8288
 # Which of the plan's three ailments one look shows: the whole answer, so that one too many counts like one missing.
 function Assert-RecoveryAils($Life, [string[]]$Want, [string]$What) {
     $has = @($curse, $tired, $carries | Where-Object { @(Get-KmcPlanField $Life 'buffs') -ccontains $_ }); $names = @{ $curse = 'the curse'; $tired = 'fatigue'; $carries = 'the carried disease' }
-    if (($has -join ',') -cne (@($curse, $tired, $carries | Where-Object { $Want -ccontains $_ }) -join ',')) { throw "$What has $(if ($has.Count) { @($has | ForEach-Object { $names[$_] }) -join ', ' } else { 'none of the ailments' }), not $(@($Want | ForEach-Object { $names[$_] }) -join ', ')." }
+    if (($has -join ',') -cne (@($curse, $tired, $carries | Where-Object { $Want -ccontains $_ }) -join ',')) { throw "$What has $(if ($has.Count) { @($has | ForEach-Object { $names[$_] }) -join ', ' } else { 'none of the ailments' }), not $(if ($Want.Count) { @($Want | ForEach-Object { $names[$_] }) -join ', ' } else { 'none of the ailments' })." }
 }
 Case 'the Horse and the Dog die for good with the same ailments' {
     Assert-RecoveryPolicy $Run 'settings' $true $false
@@ -24,10 +24,13 @@ Case 'the Horse comes back with what the stock Dog comes back with' {
         Assert-RecoveryAils (Get-RecoverySeen $Run 'woke' $unit) @($carries) "$unit after the rest"
     }
 }
-Case 'the living keep their curse and lose their fatigue' {
+# The game's rest takes negative effects from every animal companion, whatever the difficulty, and from a person only with the option for it, which is off here
+# (UnitRestExtension.CanHealNegativeEffects).
+Case 'the living lose their fatigue, the animal its curse too and the person not' {
     foreach ($unit in 'ownerMount','main') {
+        $keeps = @($(if ($unit -ceq 'main') { $curse }))
         Assert-RecoveryAils (Get-RecoverySeen $Run 'lying' $unit) @($curse, $tired) "$unit before the rest"
-        foreach ($look in 'woke','end') { $life = Get-RecoverySeen $Run $look $unit; Assert-RecoveryAils $life @($curse) "$unit ($look)"; if ($life.dead -ne $false -or $life.conscious -ne $true) { throw "$unit ($look) is $($life.life)." } }
+        foreach ($look in 'woke','end') { $life = Get-RecoverySeen $Run $look $unit; Assert-RecoveryAils $life $keeps "$unit ($look)"; if ($life.dead -ne $false -or $life.conscious -ne $true) { throw "$unit ($look) is $($life.life)." } }
         Assert-RecoverySameAnimal (Get-RecoverySeen $Run 'alive' $unit) (Get-RecoverySeen $Run 'woke' $unit) "$unit after the rest"
     }
 }
