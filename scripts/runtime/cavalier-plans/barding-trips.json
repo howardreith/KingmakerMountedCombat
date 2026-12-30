@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "name": "barding-trips",
+  "purpose": "How long the way to the capital and home takes with two suited animals and with the same animals without suits, in the same run.",
+  "cases": [
+    "two suits are bought, worn on both ways they should be, and are there at the end",
+    "the journeys take with the suits what they take without them"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "purse", "do": "barding", "unit": "riderMount", "act": "purse"},
+    {"id": "shelf", "do": "barding", "unit": "riderMount", "act": "shelf"},
+    {"id": "buy-one", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-two", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "village-warm", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
+    {"id": "home-warm", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
+    {"id": "village-bare-1", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
+    {"id": "home-bare-1", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
+    {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "wear-other", "do": "barding", "unit": "ownerMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "village-worn-1", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
+    {"id": "home-worn-1", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
+    {"id": "village-worn-2", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
+    {"id": "home-worn-2", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"},
+    {"id": "off-other", "do": "barding", "unit": "ownerMount", "act": "off"},
+    {"id": "village-bare-2", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
+    {"id": "home-bare-2", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
+    {"id": "end", "do": "barding", "unit": "riderMount", "act": "look"}
+  ]
+}
