@@ -53,7 +53,7 @@ Try-Plain 'a Bear that charges for nothing with the armor drawn' 'the charge of 
 Try-Plain 'a rider who is ready again too soon' 'the charge of the rider' { $e = @($run.events | Where-Object { $_.step -ceq 'charge-again' -and $_.k -ceq 'command' -and $_.unit -ceq 'rider' -and $_.phase -ceq 'act' })[0]; $e.paid[0] -= 3.5 }
 Try-Plain 'three points more by the foe' 'the charge of the rider' { $c = @($run.events | Where-Object { $_.step -ceq 'charge-again' -and $_.k -ceq 'calc' -and $_.by -ceq 'rider' })[0]; $c.chunks[0].bonusTarget = 3; $c.chunks[0].rolled += 3; $c.chunks[0].after += 3; @($run.events | Where-Object { $_.k -ceq 'deal' -and $_.calc -eq $c.id })[0].damage += 3 }
 Try-Plain 'three points more that nobody reckoned' 'the charge of the rider' { @($run.events | Where-Object { $_.step -ceq 'charge-again' -and $_.k -ceq 'deal' -and $_.by -ceq 'rider' })[0].damage += 3 }
-Try-Plain 'a Bear that is better armored after its charge undrawn' 'the Bear after its charge' { (Row 'plain-charged').after.ac += 1 }
+Try-Plain 'a Bear that is better armored after its charge undrawn' 'plain-charged' { (Row 'plain-charged').after.ac += 1 }
 Try-Plain 'a better roll with the armor drawn' 'the charge of the rider' { @($run.events | Where-Object { $_.step -ceq 'charge-again' -and $_.k -ceq 'roll' -and $_.by -ceq 'rider' })[0].bonus = 12 }
 Try-Plain 'a second blow with the armor drawn' 'the charge of the rider' { $run.events += (Copy-Deep @($run.events | Where-Object { $_.step -ceq 'charge-again' -and $_.k -ceq 'attack' })[0]) }
 Try-Plain 'a charge nobody wrote down' 'has no record' { $run.events = @($run.events | Where-Object { $_.step -cnotlike 'charge*' -or $_.k -ceq 'attack' }) }
