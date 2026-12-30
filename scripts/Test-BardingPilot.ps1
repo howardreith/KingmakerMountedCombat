@@ -77,6 +77,7 @@ Try-Bodies 'another Bear than the owner has' 'the animal' { $run.units.riderMoun
 Try-Bodies 'a blow of the Bear nobody looked at' 'nobody looked while' { (Row 'after-light-bear').motion.PSObject.Properties.Remove('mountBlow') }
 Try-Bodies 'armor that is gone during a blow' 'looks at which there was no armor' { (Row 'after-medium-smilodon').always.missed = 1 }
 Try-Bodies 'a second swing of the Smilodon that nobody looked at' 'the blows that were looked at' { $a = (Row 'after-medium-smilodon').always; $a.to++; $run.events += [pscustomobject]@{ step = 'own-medium-smilodon'; k = 'attack'; n = $a.to; id = $a.to; parent = 0; by = 'riderMount'; to = 't-medium-smilodon'; weapon = 'W:1'; roll = 12 } }
+Try-Bodies 'a watch that ends before the last swing' 'the blows that were looked at' { $a = (Row 'after-heavy-smilodon').always; $a.blows = @($a.blows | Select-Object -First ($a.blows.Count - 1)); $a.to = @($a.blows)[-1] }
 Try-Bodies 'a panel in the animal at every blow, and out of it between them' 'at every ''mountBlow''' { (Row 'after-medium-smilodon').motion.mountBlow.lasts.buried = 0.9 }
 Try-Bodies 'plate the coat covers in every charge' 'at every ''charge''' { (Row 'after-heavy-bear').motion.charge.lasts.covered = 0.8 }
 Try-Bodies 'a knee in the plate for the whole ride' 'a leg is in the armor' { (Row 'after-heavy-smilodon').always.leg = 31 }
