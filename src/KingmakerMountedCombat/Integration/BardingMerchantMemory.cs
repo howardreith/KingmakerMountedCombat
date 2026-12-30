@@ -25,6 +25,10 @@ namespace KingmakerMountedCombat.Integration
         // True where everything about every table can be read: unknown is not clean.
         internal static bool Readable(SharedVendorTables shared) => shared != null && OpenedOf(shared) != null && RowsOf(shared) != null && RowsOf(shared).All(data => data != null && EntriesOf(data) != null && LootOf(data) != null);
 
+        // Whether this campaign has met the merchant with the mod's rows on his table. What cannot be read counts as "yes".
+        internal static bool Met(SharedVendorTables shared, BlueprintSharedVendorTable table) =>
+            shared != null && (!Readable(shared) || RowsOf(shared).Any(data => ReferenceEquals(Table?.GetValue(data), table) && (KnownOf(data)?.Keys.Any(Own) ?? false)));
+
         // What the mod has on the tables, for the log and the tests.
         internal static IEnumerable<string> Held(SharedVendorTables shared)
         {

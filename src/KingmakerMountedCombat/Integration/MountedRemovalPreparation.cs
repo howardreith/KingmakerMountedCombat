@@ -281,7 +281,7 @@ namespace KingmakerMountedCombat.Integration
             if (!BardingMerchantMemory.Readable(player.SharedVendorTables)) yield return "merchant stock [merchants] could not be read";
         }
 
-        private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.All.Any(identity => string.Equals(identity.Guid, item.AssetGuid, StringComparison.Ordinal));
+        private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.Names(item.AssetGuid);
 
         // The loaded world and the cross-scene characters (benched ones too), each once.
         private static IEnumerable<UnitEntityData> LoadedUnits(Game game)
@@ -330,7 +330,7 @@ namespace KingmakerMountedCombat.Integration
         private static bool IsLost(UnitDescriptor descriptor, BlueprintUnitFact ability) =>
             ability != null && Lendable.Value.Contains(ability.AssetGuid ?? "") && descriptor.GetFact(ability) == null;
         private static readonly Lazy<HashSet<string>> Registered = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids, StringComparer.Ordinal));
-        internal static bool IsRegistered(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && Registered.Value.Contains(blueprint.AssetGuid ?? "");
+        internal static bool IsRegistered(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && (Registered.Value.Contains(blueprint.AssetGuid ?? "") || BardingBlueprintIds.Names(blueprint.AssetGuid));
 
         private static readonly Lazy<HashSet<string>> Lendable = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids.Except(new[]
         {

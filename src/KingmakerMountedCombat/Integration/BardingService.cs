@@ -29,7 +29,14 @@ namespace KingmakerMountedCombat.Integration
             merchants = new BardingMerchants(logger);
         }
 
-        internal void Watch(bool servicesEnabled) => panel.Watch(servicesEnabled);
+        private bool on = true;
+
+        internal void Watch(bool servicesEnabled)
+        {
+            // The merchants follow at the next update.
+            if (servicesEnabled != on) { on = servicesEnabled; nextLook = 0f; }
+            panel.Watch(servicesEnabled);
+        }
 
         public void Dispose()
         {
@@ -42,6 +49,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal void Update()
         {
+            BardingMerchants.Keep();
             var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
             var texts = LocalizationManager.CurrentPack;
             if (active == null || active.Count == 0 || texts?.Strings == null) return;
@@ -59,7 +67,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 nextLook = Time.unscaledTime + 1;
                 if (!BardingBlueprints.Holds(Graph, active)) return false;
-                if (BardingOffer.Open) merchants.Publish(Graph, active);
+                if (BardingOffer.Open) merchants.Publish(Graph, active, on);
                 return true;
             }
             foreach (var item in Graph.Items.Values) return active.TryGetValue(item.AssetGuid, out var held) && ReferenceEquals(held, item);
@@ -92,7 +100,7 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             reported = null;
-            if (BardingOffer.Open) merchants.Publish(Graph, active);
+            if (BardingOffer.Open) merchants.Publish(Graph, active, on);
             logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants." : "Not offered in ordinary play."));
             return true;
         }
