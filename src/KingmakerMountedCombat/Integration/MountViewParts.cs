@@ -7,12 +7,11 @@ namespace KingmakerMountedCombat.Integration
     // after they have parted: the rider would vanish with an animal that fell into a pit. So the lists are made anew when the two part.
     internal static class MountViewParts
     {
-        // Parts in the lists of this view that do not hang below it: another unit's, once the two have parted.
+        // Drawn parts in the lists of this view that do not hang below it: another unit's, once the two have parted. The game fills the list of what can be clicked in the same breath.
         internal static int Strays(UnitEntityView view)
         {
             var count = 0; if (view == null) return count;
             if (view.Renderers != null) foreach (var part in view.Renderers) if (part != null && !part.transform.IsChildOf(view.transform)) count++;
-            if (view.Colliders != null) foreach (var part in view.Colliders) if (part != null && !part.transform.IsChildOf(view.transform)) count++;
             return count;
         }
 
