@@ -19,7 +19,7 @@ function Fell([string]$Step, [string]$Name, [string]$Life) {
 }
 function Woke([string]$Step, [string]$Name) { $r = Bard $Step; Same 'Conscious' $r.after.life "$Step, the animal"; Same $false $r.after.finally "$Step, death for good"; if ([int]$r.after.hp -lt 1) { throw "$Step`: it stands with $($r.after.hp) hit points." }; Held $r.before $Name "$Step, before"; Held $r.after $Name $Step }
 Case 'a companion that collapses keeps its suit and wakes in it' {
-    foreach ($n in $who) { $w = Bard "wear-$n"; if ($w.done -ne $true) { throw "The $n's suit did not go on." } }
+    foreach ($n in $who) { $w = Bard "wear-$n"; Offered $w 'Leather Barding' "the $n's suit"; Pictures $w 2; Moved $w "the $n's suit" ([string]$w.thing) '' '2' }
     foreach ($n in $who) { $d = Fell "down-$n" $n 'Unconscious'; Same 'False/False' "$($d.finally)/$($d.dead)" "down-$n, dead"; Woke "woke-$n" $n; Same (Numbers (Bard "wear-$n").after) (Numbers (Bard "woke-$n").after) "woke-$n, numbers" }
 }
 Case 'a companion killed at Death''s Door keeps its suit and wakes in it' {
@@ -36,5 +36,5 @@ Case 'a companion killed for good keeps its suit, and the game''s rest raises it
 Case 'each of them is ridden again, in the one suit' {
     foreach ($n in $who) { $r = (Bard "ridden-$n").after; Same $true $r.mounted "ridden-$n, mounted"; Held $r $n "ridden-$n"; Same (Numbers (Bard "wear-$n").after) (Numbers $r) "ridden-$n, numbers" }
     if ((Bard 'wear-horse').after.unit -ceq (Bard 'wear-bear').after.unit) { throw 'The Bear is the Horse.' }; Same 2 @((Bard 'ridden-bear').after.suits).Count 'suits at the end'
-    Same (Worn (Bard 'wear-dog').after 'id') (@((Bard 'ridden-bear').after.suits | Where-Object { $_.on -ceq (Bard 'wear-dog').after.unit })[0].id) 'the dog''s suit at the end'
+    Same (Worn (Bard 'wear-dog').after 'id') (@((Bard 'ridden-bear').after.suits | Where-Object { $_.on -ceq (Bard 'wear-dog').after.unit })[0].id) 'the dog''s suit at the end'; Whole $Run 'wear-bear'
 }

@@ -293,6 +293,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var overlay = MovementScreenshotCaptureCoordinator.AcquireClosedUmmLease();
             try
             {
+                // Behind a closing window the game goes back to whom the world has selected: this animal too, so that nothing but the window can refuse the answer.
+                if (answer == "closing") { Kingmaker.UI.Selection.SelectionManager.Instance.SelectUnit(unit.View, true, true, false); yield return PlanFrames(5); }
                 EventBus.RaiseEvent<IServiceWindowUIHandler>(handler => handler.HandleOpenInventory());
                 yield return PlanWait(() => tabs.IsShow && GroupController.Instance.FullScreenEnabled && (window = BardingWindow("Kingmaker.UI.ServiceWindow.Inventory")) != null, 20, "the inventory window");
                 yield return PlanFrames(60);
@@ -357,7 +359,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             GroupController.Instance.SelectUnit(unit); yield return PlanFrames(10);
                         }
                         // The answer comes in the very frame the window starts to close: the page behind it still counts as open for the game.
-                        else if (answer == "closing") { tabs.ToggleShow(); result["closing"] = new JObject { ["window"] = tabs.IsShow, ["page"] = ((Kingmaker.UI.ServiceWindow.UIWindow)window).IsShow }; }
+                        else if (answer == "closing") { tabs.ToggleShow(); result["closing"] = new JObject { ["window"] = tabs.IsShow, ["page"] = ((Kingmaker.UI.ServiceWindow.UIWindow)window).IsShow, ["current"] = GroupController.Instance.GetCurrentCharacter()?.UniqueId }; }
                         else if (answer == "locked") { slot.Lock.Retain(); locked = true; result["locks"] = locks(); }
                         // Only this very question gets an answer, whatever has happened since it was asked.
                         if (!BardingAsks()) throw new InvalidOperationException("Another question is shown: " + WindowWords(Kingmaker.UI.DialogMessageBox.Instance));
