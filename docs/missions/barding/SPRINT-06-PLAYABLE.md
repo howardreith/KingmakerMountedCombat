@@ -5,8 +5,20 @@ suits of the test plans exist only in a game that a test plan started, and the t
 
 **Decision and evidence:** [EVIDENCE.json](EVIDENCE.json). It names for each of the 44 criteria of Sprints 01 to 06 the runs and tests that carry it, or what is missing.
 `scripts/runtime/BardingLedger.ps1` refuses a ledger with a missing criterion, a run that failed or restored nothing, an older run that does not say so, or READY with something open. An older run counts only with a written reason why later changes do not touch it, and READY needs
-`barding-life`, `barding-wearers`, `barding-cost` and `bearboar-bear-saveplay` played with the finished build itself.
+`barding-life`, `barding-wearers`, `barding-cost` and `bearboar-bear-saveplay` played with the finished build, test host and plan themselves, and of every run that carries something the SHA-256 of its result and of
+the mod's file (of a save also of its loading run). Which criteria may do without the game, and which plans the whole rests on, is written in the reader and not in the ledger.
 A release needs the owner's own decision in any case.
+
+| Part | Decision | Why |
+|---|---|---|
+| Suits, wearers, training, numbers | HOLD | Everything written is in; some criteria are carried only in part (see the ledger), above all played ones |
+| Shops | HOLD | Oleg and, in the capital, **Verdel the smith**, the choice of [Sprint 04](SPRINT-04-COMMERCE.md). No campaign was played up to him by a player |
+| The three named suits | HOLD | Until the ledger has a passed game of all three places |
+| Beside other mods | HOLD | Call of the Wild was played; Better Vendors, Bag of Tricks, Tabletop and Craft Magic Items were read or tried alone, and never all together with the owner's own set |
+| Seeing the suits | later | Sprints 07 and 08. It holds nothing else up |
+
+Not tried at all, and no word of it should be read as tried: an old campaign of a player, a campaign whose only suits stand at a merchant, a suit whose definition is gone, going back to an older version, the
+worn save of a Riding Dog and a Mammoth, Ekundayo's own wolf (its template stands in for it), and a crowded fight.
 
 ## The parts of the candidate
 
@@ -29,7 +41,9 @@ A release needs the owner's own decision in any case.
   Cartguard goes from the Bear to the Horse and Stagrunner onto the Bear, and nothing of a gift stays when a suit comes off.
 - `bearboar-<animal>-saveworn` and its loading run for the eight other animals, Ekundayo's wolf among them: the grown, ridden animal in a bought suit, over a save and a new process.
 - `barding-cost`: what it costs. Three times in turn without and with leather on two animals, in one game: 1500 frames standing, 900 while the animal's page is opened again and again, 1500 in a fight, and
-  one journey to the capital and home each. It fails at a difference a player could notice (a quarter and a millisecond a frame) and prints every number. The fight is small: the older guard of the
+  one journey to the capital and home each. It fails at a difference a player could notice (a quarter and a millisecond a frame, a wait for the
+  page longer by a quarter and ten milliseconds, or many more frames over a tenth of a second) and prints every number. The memory is by how much the game's heap grew, no count of objects; there is no
+  run of the mod without barding to compare with. The fight is small: the older guard of the
   test plans allows two enemies. The window of 1500 frames is short for rare stutters.
 - `scripts/Test-BardingPlayable.ps1`: the readers of all these plans on made-up runs with planted faults, that an ordinary game offers the suits, and the ledger.
 
@@ -37,16 +51,20 @@ No plan that saves may fight or travel; that is an older guard of the test plans
 
 ## Play sheet
 
-About forty minutes. Use a **copy** of a campaign: a save made after this needs the mod for good. Any campaign that can reach Oleg will do; a cavalier with a mount is best.
+About forty minutes. Use a **copy** of a campaign and keep a save and the mod package from before: from the first save or autosave on the campaign may need this build, even if nothing is bought.
+You need an animal companion of one of the eleven kinds (or Ekundayo), 140 gold and a way to Oleg; a cavalier with a mount is best. In a very old campaign Oleg may not get the suits: the game adds new goods only to a
+table whose history it still has. If they are missing there, please note it.
 
 1. Visit Oleg. *Two Leather and two Studded Leather Barding stand among his goods, with a picture and a text you understand.* Buy one of each.
-2. Open the inventory and choose the animal. *The list "Barding" (or the button, beside Call of the Wild) shows both suits and what each would change.*
+2. Open the inventory and choose the animal. *The list "Barding" (or the button, beside Call of the Wild) shows both suits and what each would change.* Without any suit there is no list. A cavalier's mount may
+   wear both; another animal wears Leather untrained and is told "not trained" for the other.
 3. Put Leather on, then Studded Leather. *It asks before it exchanges them. Armor class goes up by what the list said. The first suit is back in your bags.*
 4. Mount, ride somewhere, fight something. *Charge, attacks and turns are as before. Point at an enemy's roll against the animal: "Armor" stands in its armor class.*
 5. Save, quit to Windows, load. *The suit is still on, once.*
 6. Go to the capital, if you have one. *Verdel, the smith, sells every kind.* Look at the heavier suits. *The list says "not trained" until the owner takes Barding Training.*
 7. Sell one suit, close the window, open it again, buy it back.
-8. If you can still go there: the cloak chest in the Stag Lord's fort, the cart in the Hodag's lair, the locked chest outside Armag's Tomb. *One named suit each.*
+8. If you can still go there: the cloak chest in the Stag Lord's fort, the cart in the Hodag's lair, the locked chest outside Armag's Tomb. *One named suit each.* A place that is closed to your campaign stays closed;
+   there is no other way to its suit.
 
 Please note: anything you had to look for, a text you had to read twice, a price that seems wrong, and whether you miss seeing the suit on the animal.
 
@@ -59,4 +77,6 @@ These are findings about use, not faults of the change. None is corrected here.
 3. Heavy barding makes a Horse slower than a Dog in leather. The list says so in numbers for this animal, the suit's text in the shop only as a rule.
 4. **A Horse or Riding Dog that dies for good is not raised by a rest**, unlike the game's own animals; it needs a revival spell. That is older than barding (the two were made without the
    game's `AddResurrectOnRest`), and it came to light in the test of what a dead animal does with its suit. The suit is not lost.
-5. A campaign that was in one of the three places needs this mod from then on, even if the suit was never taken.
+5. A campaign can need this mod without a suit ever being bought: Oleg's table once it was opened, the smith's deliveries in the capital, and a container at one of the three places while the game keeps it. The first
+   two are left out of the clean save (`KMC_CLEANUP`), the third is named as a reason against it.
+6. A companion of the story who leaves takes the animal along in its suit (Ekundayo's wolf). The game parts from both, and the suit is out of reach until they come back.
