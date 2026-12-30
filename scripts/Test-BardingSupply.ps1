@@ -22,13 +22,13 @@ $errands = Get-KmcPlanErrands (ConvertFrom-Json -InputObject ([IO.File]::ReadAll
 
 # ---- the shop
 New-World; $w.training.Horse = @('None','Light'); $home0 = 'c49315fe499f0e5468af6f19242499a2'; $village = '0eed7a8820af0c549a7eee0a6bd1feb9'; $stone = '1544f37490679e4459c458199ed47240'
-function Come([string[]]$Guids) { foreach ($g in $Guids) { $w.next++; $script:w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } } }
+$deliveries = 0; function Come([string[]]$Guids) { if ($Guids.Count -eq 3) { $script:deliveries++ }; foreach ($g in $Guids) { $w.next++; $script:w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } } }
 $plate = $F; $studded = '1a933910cf6030989a79e3e27a467754'; $chain = '78d27fca6e096596e89cf22056b5d743'; $studded3 = 'b2f8995b1ea94be4f526dbb7b4ea383a'; $breast2 = 'b13fcc277e2441a5ffb36d003bf9ea1b'
-$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; if ($k.worn -and $k.pet) { $g = ([string]$k.worn.item -split ':')[-1]; $k.worn.marks = @(if ($KmcSuits[$g][3]) { "Enhancement$($KmcSuits[$g][3])" }) }; return $k }
+$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; if ($k.worn -and $k.pet) { $g = ([string]$k.worn.item -split ':')[-1]; $k.worn.marks = @(if ($KmcSuits[$g][3]) { "ArmorEnhancementBonus$($KmcSuits[$g][3]):$($KmcMagic[$KmcSuits[$g][3]])" }) }; return $k }
 function Deal([string]$Id, [string]$Act, [string]$Suit = '') {
     if ($Act -ceq 'buy') { $w.money = [Math]::Max($w.money, $kinds[$Suit][1]) }
     $row = Act $Id 'Man' $Act $Suit; $row.do = 'square'; if ($Suit) { $row.result.name = $KmcSuits[$Suit][0] }
-    $row.result.talk = @{ from = 20.0; near = 2.5; clicked = $true; orders = 1; dialog = '4a5fb1e37cf69544f8cdd6ae50a2972a'; speaker = 'smith'; smith = 'smith'; goods = @{ reached = $true }; cue = '1ee0a3b7fbb8c434c8e7c98e43849db0'; end = @{ reached = $true } }; if ($Act -ceq 'shelf') { $row.result.Remove('left') }; return $row
+    $row.result.talk = @{ from = 20.0; near = 2.5; clicked = $true; orders = 1; dialog = '4a5fb1e37cf69544f8cdd6ae50a2972a'; speaker = 'smith'; smith = 'smith'; goods = @{ reached = $true }; cue = '1ee0a3b7fbb8c434c8e7c98e43849db0'; end = @{ reached = $true } }; $row.result.received = @(@('SmithVendorTable was given second', 'SmithVendorTable was given third') | Select-Object -First $script:deliveries); if ($Act -ceq 'shelf') { $row.result.Remove('left'); $row.result.others.kinds = 16 }; return $row
 }
 function Trip([string]$Id, [string]$To) { return @{ id = $Id; do = 'travel'; result = @{ area = $To; autoSave = 'None'; writes = 0 } } }
 function Begin([string]$Id) { return @{ id = $Id; do = 'square'; result = @{ was = 'None'; is = 'Started' } } }
@@ -40,6 +40,11 @@ $sound = @{ steps = $s }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-supply' $sound $What $Refusal $Change }
 function Shelf-Of([string]$Id, [string]$Guid) { return @((Row $Id).shelf | Where-Object { [string]$_.item -clike "*:$Guid" })[0] }
 Try-It 'a sound run' ''
+Try-It 'a delivery the campaign does not remember' 'the deliveries he has had' { (Row 'third-shelf').received = @() }
+Try-It 'a delivery it remembers twice' 'each of them once' { (Row 'fourth-shelf').received = @('SmithVendorTable was given second', 'SmithVendorTable was given second') }
+Try-It 'goods of the smith that the mod lost' 'goods of the game' { (Row 'first-shelf').others.kinds = 15 }
+Try-It 'gold that came between two visits' 'the gold between the visits' { foreach ($look in 'before','after') { (Row 'village-shelf').$look.money += 1000 } }
+Try-It 'magic of another kind' 'the magic of' { (Shelf-Of 'third-shelf' $breast2).enchantments = @("ArmorEnhancementBonus1:$($KmcMagic[1])") }
 Try-It 'a better suit too early' 'first-shelf' { (Row 'first-shelf').shelf = @((Row 'first-shelf').shelf) + (Copy-Deep (Shelf-Of 'third-shelf' $breast2)) }
 Try-It 'one of the basics missing' 'first-shelf' { (Row 'first-shelf').shelf = @((Row 'first-shelf').shelf | Where-Object { [string]$_.item -cnotlike "*:$chain" }) }
 Try-It 'goods of the smith that went missing' 'goods of the game' { (Row 'last-shelf').others.missing = @('Longsword') }

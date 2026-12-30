@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using Kingmaker;
 using Kingmaker.AreaLogic.QuestSystem;
-using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Items;
 using Kingmaker.Blueprints.Loot;
@@ -95,6 +94,8 @@ namespace KingmakerMountedCombat.Integration
                     if (!byId.TryGetValue(delivery.Quest, out var due) || !(due is BlueprintQuest quest)) throw new InvalidOperationException("the quest " + delivery.Quest + " is missing");
                     if (!byId.TryGetValue(delivery.Table, out var held) || !(held is BlueprintSharedVendorTable table)) continue; // Publish has said so
                     if (game.Player.QuestBook.GetQuestState(quest) == QuestState.None || BardingMerchantMemory.Given(shared, table, graph.Deliveries[delivery.Key])) continue;
+                    // The game writes down all rows as received with a delivery: those that have not come yet would never come. After the next load both do.
+                    if (BardingMerchantMemory.Behind(shared, table)) continue;
                     shared.AddLoot(table, graph.Deliveries[delivery.Key]);
                     logger?.Info("Barding: " + delivery.Suits.Count + " suits were delivered to " + table.name + " (" + delivery.Key + ").");
                 }

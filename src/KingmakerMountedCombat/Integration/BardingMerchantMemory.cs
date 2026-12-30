@@ -36,6 +36,9 @@ namespace KingmakerMountedCombat.Integration
         internal static bool Met(SharedVendorTables shared, BlueprintSharedVendorTable table) =>
             shared != null && (!Readable(shared) || RowsOf(shared).Any(data => ReferenceEquals(Table?.GetValue(data), table) && (KnownOf(data)?.Keys.Any(Own) ?? false)));
 
+        // Opened in this session before the mod's rows were on it (the mod was switched on since): the game looks for new rows when a table is opened after a load, and not again.
+        internal static bool Behind(SharedVendorTables shared, BlueprintSharedVendorTable table) => Readable(shared) && OpenedOf(shared).ContainsKey(table) && !Met(shared, table);
+
         // What the mod has on the tables, for the log and the tests.
         internal static IEnumerable<string> Held(SharedVendorTables shared)
         {

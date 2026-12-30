@@ -67,7 +67,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 nextLook = Time.unscaledTime + 1;
                 if (!BardingBlueprints.Holds(Graph, active)) return false;
-                if (BardingOffer.Open) { merchants.Publish(Graph, active, on); merchants.Deliver(Graph, active); }
+                if (BardingOffer.Open) { merchants.Publish(Graph, active, on); if (on) merchants.Deliver(Graph, active); }
                 return true;
             }
             foreach (var item in Graph.Items.Values) return active.TryGetValue(item.AssetGuid, out var held) && ReferenceEquals(held, item);

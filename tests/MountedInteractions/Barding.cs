@@ -838,7 +838,7 @@ static class Barding
 
     [Scenario("The capital's smith gets each delivery once, when its chapter has begun, and keeps what the player left",
         "chapter by chapter", "a campaign that is far on", "a chapter that is over", "bought out and sold back", "a campaign that knew him before the mod", "a table whose memory is gone",
-        "outside the capital", "while he trades", "while a cleanup save is written", "the cleanup save", "his table is missing", "a quest is missing")]
+        "outside the capital", "while the mod is switched off", "while he trades", "while a cleanup save is written", "the cleanup save", "his table is missing", "a quest is missing")]
     static void Delivered(string how)
     {
         var post = new Post(false); var player = GameWorld.Game.Player; var area = GameWorld.Game.CurrentlyLoadedArea; var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId;
@@ -862,6 +862,12 @@ static class Barding
             if (how == "his table is missing") byId.Remove(Smith); if (how == "a quest is missing") byId.Remove(Varnhold);
             if (how != "chapter by chapter" && how != "bought out and sold back") { quest(Varnhold, how == "a chapter that is over" ? over : started); if (how != "a chapter that is over") quest(Warlord, started); }
             var modes = (System.Collections.Generic.Stack<Kingmaker.GameModes.GameMode>)GameWorld.Game.Get("m_GameModes");
+            if (how == "while the mod is switched off")
+            {
+                stands(0, 0, "met before the mod offers anything"); post.Service.Call("Watch", false);
+                try { post.Offer(true); stands(0, 0, "off"); post.Reload(); stands(0, 0, "off, and loaded again"); } finally { post.Service.Call("Watch", true); }
+                post.Again(); stands(0, 0, "on again, not before his own rows"); post.Reload(); Same(2, has(Leather), "his own rows after the next load"); post.Again(); stands(1, 1, "and the deliveries"); post.Reload(); post.Again(); stands(1, 1, "once"); Same(2, has(Leather), "both"); return;
+            }
             if (how == "while he trades")
             {
                 modes.Push(new Kingmaker.GameModes.GameMode(Kingmaker.GameModes.GameModeType.FullScreenUi, new Kingmaker.Controllers.IController[0]));
