@@ -133,6 +133,23 @@ namespace KingmakerMountedCombat.Diagnostics
             .Where(pair => pair.Rider != null && pair.Mount != null && !ReferenceEquals(pair.Rider, rider))
             .Select(pair => { var row = BearBoarPair(game, pair.Rider, pair.Mount); row["slots"] = BearBoarSlots(pair.Rider); return (object)row; }).ToArray());
 
+        // The player drags Mount / Dismount onto the bar, into the last free place of the main bar. A rider whose companion was replaced has none there: with the companion the mod
+        // also forgets the place (MountedToolbarLifecycle, companion loss), and it sets the control by itself only once.
+        private IEnumerator PlanShortcut(UnitEntityData rider, JObject result)
+        {
+            result["injected"] = true;
+            yield return PlanWait(() => rider.Descriptor.Abilities.GetAbility(nativeControls.MountStateAbility)?.Active == true, 10, "the public control");
+            result["before"] = BearBoarSlots(rider);
+            if (((JArray)result["before"]).Count != 0) throw new InvalidOperationException("The bar holds a mounted control already");
+            var place = -1;
+            for (var index = 0; index < MountedControlSlotPolicy.MainBarSlotCount; index++) if (rider.UISettings.GetSlot(index, rider) is MechanicActionBarSlotEmpty) place = index;
+            if (place < 0) throw new InvalidOperationException("The main bar is full");
+            rider.UISettings.SetSlot(new MechanicActionBarSlotAbility { Unit = rider, Ability = rider.Descriptor.Abilities.GetAbility(nativeControls.MountStateAbility).Data }, place);
+            result["place"] = place;
+            yield return PlanFrames(5);
+            result["after"] = BearBoarSlots(rider);
+        }
+
         // Every place where the rider's bar holds the public Mount / Dismount control or one of the two abilities behind it, which belong on no bar. live: the slot casts
         // the very ability the rider has now, as the product asks of a binding (NativeMountedControlService.IsCallableLiveBinding).
         private static JArray BearBoarSlots(UnitEntityData unit)

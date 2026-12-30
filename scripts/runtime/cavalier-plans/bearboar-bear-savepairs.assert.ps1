@@ -16,5 +16,7 @@ Case 'the game wrote one save of both pairs' {
         if ($others[0].mounted -ne $true -or [string]$others[0].pairId -cne [string]$two.pair.id -or [string]$others[0].rider.id -cne [string]$Run.units.second.id -or [string]$others[0].mount.id -cne [string]$two.companion.id -or
             [string]$others[0].profile -cne [string]$two.companion.pairProfile -or $others[0].inCombat -ne $false) { throw "The other pair at the save is not the one measured ($name)." }
     }
-    [void](Get-KmcPublicControl (Get-KmcPlanField $r 'slotsAtSave') 'The first rider at the save'); [void](Get-KmcPublicControl $r.othersAtSave[0].slots 'The other rider at the save')
+    # The first rider's companion was replaced by the Bear, so the control stands where the plan put it, as a player would; the other's where the mod put it.
+    $bar = (Get-KmcPlanRow $Run 'bar').result; if (@($bar.before).Count -ne 0 -or (Get-KmcPublicControl $bar.after 'The first rider after the drag') -ne $bar.place) { throw 'The control did not stay where it was dragged.' }
+    if ((Get-KmcPublicControl (Get-KmcPlanField $r 'slotsAtSave') 'The first rider at the save') -ne $bar.place) { throw 'The first rider''s control moved before the save.' }; [void](Get-KmcPublicControl $r.othersAtSave[0].slots 'The other rider at the save')
 }

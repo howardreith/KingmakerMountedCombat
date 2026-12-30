@@ -16,13 +16,13 @@ $script:KmcPlanShapes = [ordered]@{
     charge = @('actor','target'),@('refuse','follow','opening','during','lane','item'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); shortcut = @('actor'),@(); scene = @('actor'),@()
     use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@()
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','use','scene','window')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','shortcut','use','scene','window')
 # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
 function Assert-KmcPlanInjected([string]$Id, [string]$Do, $Result) {
     if ((@(Get-KmcPlanNames $Result) -ccontains 'injected') -ne ($Do -cin $script:KmcPlanInjected)) { throw "Step $Id does not record its injected setup." }
@@ -215,6 +215,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'mount' {
                 $traced = Get-KmcPlanField $step 'traced'; $changes = @('loses','fades' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count; $of = Get-KmcPlanField $step 'of'; $left = Get-KmcPlanField $step 'left'
                 if ($null -ne (Get-KmcPlanField $step 'seatless') -and $null -ne $traced) { Fail "$where is seatless only as a refusal of the own companion." }
+                if ($null -ne (Get-KmcPlanField $step 'target') -and $null -ne $traced) { Fail "$where traces the way to the own companion, not to another animal." }
                 if ($null -eq $traced) {
                     if (@('fades','of','left' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count) { Fail "$where is not traced." }
                     if ($null -ne (Get-KmcPlanField $step 'target') -and (-not (Get-KmcPlanField $step 'refuse') -or [string]$step.target -cnotlike '*Mount')) { Fail "$where clicks another animal only to be refused." }

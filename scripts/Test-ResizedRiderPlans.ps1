@@ -129,6 +129,7 @@ function New-PairSave {
     $other = New-PairState $false $true 'Large' 2 90; $other.slots = $slotsTwo; $saved = @{ riderId = $riderId; mountId = $bearId; profile = 'medium-humanoid-bear-v1'; pairId = $pairOne; gameSeconds = 100.0; riderSize = 'Medium'; mountSize = 'Large'; mounted = $true; manual = @{ sha256 = $sha } }
     $rest = New-BearSeat 'Medium' 'Large' $true; $rest.companion.id = $bearId; $rest.pair.id = $pairOne
     return @{ units = @{ rider = @{ id = $riderId }; second = @{ id = $twoId } }; events = @(); finish = @{ mounted = 2 }; steps = @(@{ id = 'rest'; do = 'observe'; result = @{ seat = @($rest, (New-PartnerSeat)); shots = (New-Shots) } }
+        @{ id = 'bar'; do = 'shortcut'; result = @{ injected = $true; before = @(); place = 3; after = $slotsOne } }
         @{ id = 'save'; do = 'save'; result = @{ saved = $saved; atSave = (New-PairState $true $true 'Large' 2 90); committed = (New-PairState $true $true 'Large' 2 95); othersAtSave = @($other); othersCommitted = @($other); slotsAtSave = $slotsOne } }) }
 }
 function New-PairLoad {
@@ -145,7 +146,7 @@ function New-PairLoad {
 }
 # The whole verdict of the load, on copies with one thing changed.
 function Try-Load([string]$What, [string]$Why, [scriptblock]$Change) {
-    $c = ConvertFrom-Json (ConvertTo-Json (New-PairLoad) -Depth 15); $b = $c.bearBoarCold; $f = ConvertFrom-Json (ConvertTo-Json @{ plan = (New-PairSave) } -Depth 15); $save = $f.plan.steps[1].result
+    $c = ConvertFrom-Json (ConvertTo-Json (New-PairLoad) -Depth 15); $b = $c.bearBoarCold; $f = ConvertFrom-Json (ConvertTo-Json @{ plan = (New-PairSave) } -Depth 15); $save = @($f.plan.steps | Where-Object { $_.id -ceq 'save' })[0].result
     $q = ConvertFrom-Json (ConvertTo-Json @{ scenario = 'bearboar-cold'; runId = 'cav08-bearboar-cold-bear-savepairs-01'; cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-savepairs-01'; mainId = 'm'; ownerId = 'o'; petId = 'p'; manual = @{ sha256 = $sha; area = ('c' * 32) } }
         bearBoarCold = @{ riderId = $riderId; mountId = $bearId; profileId = 'medium-humanoid-bear-v1'; waitSeconds = 10; expect = 'on-foot'; transfer = 'lapse'; roof = $false } } -Depth 6)
     $game = [pscustomobject]@{ cavalierIsolatedCold = $c; registeredRelationshipShellCount = 1; relationshipProcessBindingCount = 1; nativeCastRequestCount = 1; dispatchAcceptedCount = 1; dispatchRejectedCount = 0 }; $said = $null
@@ -383,7 +384,11 @@ foreach ($c in @(
     @('the other pair not mounted', 'not the one measured', { (& $of 'save').othersCommitted[0].mounted = $false }),
     @('another pair at the save', 'not the one measured', { (& $of 'save').othersAtSave[0].pairId = 'x' }),
     @('a Bear without its growth', 'does not hold the first pair at its sizes', { (& $of 'save').saved.mountSize = 'Medium' }),
-    @('a bar without controls', 'holds the public Mount control 0 time(s)', { (& $of 'save').slotsAtSave = @() }),
+    @('a bar without controls', 'The first rider at the save holds the public Mount control 0 time(s)', { (& $of 'save').slotsAtSave = @() }),
+    @('a control that did not stay', 'after the drag holds the public Mount control 0 time(s)', { (& $of 'bar').after = @() }),
+    @('a control elsewhere than dragged', 'did not stay where it was dragged', { (& $of 'bar').place = 5 }),
+    @('a control there before the drag', 'did not stay where it was dragged', { (& $of 'bar').before = @([pscustomobject]@{ index = 0; id = $public; live = $true }) }),
+    @('a control moved before the save', 'moved before the save', { (& $of 'save').slotsAtSave[0].index = 0 }),
     @('a bar with the hidden Mount instead of the public control', 'holds the public Mount control 0 time(s) and 1 other', { (& $of 'save').slotsAtSave[0].id = 'x' }),
     @('the public control twice', 'holds the public Mount control 2 time(s)', { (& $of 'save').othersAtSave[0].slots = @((& $of 'save').othersAtSave[0].slots) + @([pscustomobject]@{ index = 5; id = $public; live = $true }) }),
     @('a dead control', 'dead Mount control', { (& $of 'save').othersAtSave[0].slots[0].live = $false }))) { Try-Plan 'bearboar-bear-savepairs' $c[0] $c[1] $c[2] }
