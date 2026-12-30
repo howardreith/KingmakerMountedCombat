@@ -54,6 +54,8 @@ For the repaired build there are more, each with a camp in the wild after deaths
 | `recovery-wolf-centipede` | Ekundayo's Wolf, ridden afterwards, and the Giant Centipede, which nobody can ride |
 | `recovery-conditions` | Horse and stock Dog with the same curse, fatigue and carried disease; the living Horse and the main character cursed and tired |
 
+Two more ask a separate question, a Horse that showed 15,000 experience after a retraining: `recovery-gendarme` and `recovery-gendarme-dead` retrain a level 3 Cavalier to Gendarme with the game's own retraining, once with a living Horse and once with a finally dead one, beside a Gendarme of the first level. They compare the owner's companion rank and the Horse's level and experience. They have no rest and no reload.
+
 Each save plan has a loading run, `cav08-recovery-cold-<animal>-<dead|well>save-0N`. In a fresh process it loads the save, checks that the load revived nobody, camps, rides, lets the companion die again, camps and rides once more. It may load a save that an earlier build wrote, because that is what a player's save is. No other loading run may.
 
 A companion counts as recovered when the game's own rest revived that very animal once, it stands healed when the party wakes and six seconds later, it kept its name, level, experience, features and equipment, it is its owner's only companion, and its owner can ride it again.
