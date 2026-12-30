@@ -216,19 +216,25 @@ static class Barding
     // Somebody listens to armor that is taken off, and puts it elsewhere.
     private sealed class Meddler : IUnitEquipmentHandler, IGlobalSubscriber { public Action<ItemSlot> Do; public void HandleEquipmentSlotUpdated(ItemSlot slot, ItemEntity previous) => Do(slot); }
 
-    [Scenario("A suit is said to be back only when it is", "its effects cannot be taken off", "somebody puts it on another animal")]
+    [Scenario("A suit is said to be back only when it is", "an effect cannot be taken off", "its magic cannot be read", "somebody puts it on another animal")]
     static void Hindered(string how)
     {
         var stable = new Stable(); var owner = stable.Owner("Rider"); var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light); var other = stable.Pet(stable.Owner("Second"), Animal("Dog"), ArmorProficiencyGroup.Light);
         var suit = stable.Suit(Leather); Check(PutOn(pet, suit), "the Horse wears it");
         var custody = Custody;
-        // A fact it gave its wearer that is of nobody: taking it back fails inside the game's own call.
-        if (how == "its effects cannot be taken off") suit.Set("m_FactsAppliedToWielder", new Kingmaker.Blueprints.Facts.Fact[] { null });
+        // Each makes the game's own OnWillUnequip fail, every time it is called, before it has let go of its wearer.
+        if (how == "an effect cannot be taken off") ((System.Collections.Generic.List<Kingmaker.EntitySystem.Stats.ModifiableValue.Modifier>)suit.Get("m_Modifiers")).Insert(0, null);
+        var magic = new Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantmentCollection(suit);
+        if (how == "its magic cannot be read") { magic.RawFacts.Add(null); suit.Set("m_Enchantments", magic); }
+        if (how != "somebody puts it on another animal") { var fails = false; try { suit.OnWillUnequip(); } catch (Exception) { fails = true; } Check(fails && ReferenceEquals(suit.Wielder, pet.Descriptor), "the game's own call fails and the wearer stays"); }
         var meddler = new Meddler { Do = slot => { if (slot != pet.Body.Armor || slot.HasItem) return; if (how.StartsWith("somebody puts")) other.Body.Armor.InsertItem(suit); } };
         using (EventBus.Subscribe(meddler)) pet.Descriptor.SetMaster(null);
         var elsewhere = how == "somebody puts it on another animal"; var bags = GameWorld.Game.Player.Inventory;
         Check(!pet.Descriptor.IsPet, "the Horse is let go"); Check(pet.Body.Armor.MaybeArmor == null, "its slot is empty"); Same(1, bags.Items.Count(item => ReferenceEquals(item, suit)), "the suit in the bags");
         Check(ReferenceEquals(suit.HoldingSlot, elsewhere ? other.Body.Armor : null) && ReferenceEquals(other.Body.Armor.MaybeArmor, elsewhere ? suit : null), "held by whom it is on"); Same(elsewhere ? 0 : 1, (int)custody.Get("Returned"), "suits returned");
+        Check(ReferenceEquals(suit.Wielder, elsewhere ? other.Descriptor : null), "and whose it is"); Same(0, pet.Stats.AC.Modifiers.Count(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor), "bonuses left on the Horse");
+        // The game writes its own error into its log for the enchantment that is none; that one is expected.
+        magic.RawFacts.Clear(); if (how == "its magic cannot be read") { Same(1, ErrorLog.Errors.Count, "errors of the game"); ErrorLog.Errors.Clear(); }
         if (!elsewhere) { Check(PutOn(other, suit), "and another animal can wear it"); Same(1, other.Stats.AC.Modifiers.Count(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor), "with one bonus"); }
     }
 

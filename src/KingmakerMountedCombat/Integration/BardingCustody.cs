@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Kingmaker;
 using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Facts;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Items;
 using Kingmaker.Items.Slots;
 using Kingmaker.PubSubSystem;
@@ -79,6 +83,8 @@ namespace KingmakerMountedCombat.Integration
             finally { ItemSlot.IgnoreLock.Release(); }
             if (ReferenceEquals(slot.MaybeArmor, suit)) { logger?.Error(suit.Name + " could not be taken off " + animal.CharacterName + "."); return; }
             if (ReferenceEquals(suit.HoldingSlot, slot)) suit.HoldingSlot = null;
+            if (ReferenceEquals(suit.Wielder, animal.Descriptor)) Loosen(suit);
+            if (ReferenceEquals(suit.Wielder, animal.Descriptor)) { logger?.Error(suit.Name + " is off " + animal.CharacterName + " and still tied to it."); return; }
             // Somebody who heard of it may have put it on another animal, or taken it out of the bags: then it is there.
             if (suit.HoldingSlot != null || !ReferenceEquals(suit.Collection, Game.Instance?.Player?.Inventory)) return;
             Returned++;
@@ -93,6 +99,28 @@ namespace KingmakerMountedCombat.Integration
             try { slot.RemoveItem(false); }
             catch (Exception exception) { Warn(suit, exception); }
             return !ReferenceEquals(slot.MaybeItem, suit);
+        }
+
+        // What the game's own OnWillUnequip did not get done, because something in it failed each time: every effect is taken off for itself, then the game finishes what is left.
+        private void Loosen(ItemEntityArmor suit)
+        {
+            const BindingFlags Own = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            var modifiers = typeof(ItemEntityArmor).GetField("m_Modifiers", Own); var facts = typeof(ItemEntity).GetField("m_FactsAppliedToWielder", Own);
+            var limit = typeof(ItemEntityArmor).GetField("m_DexBonusLimeterAC", Own); var wielder = suit.Wielder;
+            foreach (var modifier in (modifiers?.GetValue(suit) as IEnumerable<ModifiableValue.Modifier>)?.ToArray() ?? new ModifiableValue.Modifier[0]) Try(suit, () => modifier?.Remove());
+            Try(suit, () => (limit?.GetValue(suit) as ModifiableValueArmorClass.DexBonusLimiter)?.Remove());
+            foreach (var fact in facts?.GetValue(suit) as Fact[] ?? new Fact[0]) Try(suit, () => { if (fact != null) wielder.RemoveFact(fact); });
+            foreach (var field in new[] { modifiers, limit, facts }) field?.SetValue(suit, null);
+            Try(suit, suit.OnWillUnequip);
+            if (suit.Wielder == null) return;
+            Try(suit, () => suit.EnchantmentsCollection?.SetActive(false));
+            Try(suit, () => typeof(ItemEntity).GetProperty("Wielder")?.GetSetMethod(true)?.Invoke(suit, new object[] { null }));
+        }
+
+        private void Try(ItemEntity suit, Action part)
+        {
+            try { part(); }
+            catch (Exception exception) { Warn(suit, exception); }
         }
 
         private void Warn(ItemEntity suit, Exception exception) => logger?.Warning(suit.Name + " came off a companion that left with an error: " + exception.GetType().Name + ": " + exception.Message);
