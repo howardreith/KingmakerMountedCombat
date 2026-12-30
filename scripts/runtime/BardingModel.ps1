@@ -6,7 +6,7 @@ $KmcTables[84] = Digest @(10..93 | ForEach-Object { "goods-${_}x1" })
 $kindOf = @{ Horse = '4016c7db400ab721ff125aef9e65e202'; RidingDog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'; Bear = 'a207eff7953731b44acf1a3fa4354c2d'; Boar = '3eb6ad60c8b9fe34fafa32e1f429ff5b'; Mammoth = 'e7aa96d15a45238438ae4cfb476f6bb9'; Dog = '918939943bf32ba4a95470ea696c2ba5'; Wolf = 'eab864d9ca3415644a792792fd81bf87'
     Elk = '8e43d402ca1a2ad44ac9d2c9fe99f32c'; Smilodon = '8a6986e17799d7d4b90f0c158b31c5b9'; Leopard = '54cf380dee486ff42b803174d1b9da1b'; MonitorLizard = '57381165c3f4b4740a872e54f62c3a14' }
 $plans = Join-Path $PSScriptRoot 'cavalier-plans'; $script:passed = 0
-function Case([string]$Name, [scriptblock]$Body) { & $Body }
+$KmcTold = New-Object System.Collections.Generic.List[string]; function Case([string]$Name, [scriptblock]$Body) { $KmcTold.Add($Name); & $Body }
 function Pass([string]$What) { $script:passed++; Write-Output "PASS $What" }
 function Copy-Deep($Value) { return ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 20 -Compress -InputObject $Value) }
 
@@ -109,7 +109,9 @@ function As-Handed([string]$Plan, $Run) {
     foreach ($p in $Run.PSObject.Properties) { if (-not $handed.Contains($p.Name) -or $p.Name -cin 'id','plan') { throw "A made-up run brings its own $($p.Name)." }; $handed[$p.Name] = $p.Value }
     return [pscustomobject]$handed
 }
-function Test-Plan([string]$Plan, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed $Plan (Copy-Deep $Sound); & $Change; Try-Reader "${Plan}: $What" $Refusal { & "$plans/$Plan.assert.ps1" $run } }
+function Test-Plan([string]$Plan, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed $Plan (Copy-Deep $Sound); & $Change; $KmcTold.Clear(); Try-Reader "${Plan}: $What" $Refusal { & "$plans/$Plan.assert.ps1" $run }
+    # A game is refused if its reader asks other cases than the plan names, or in another order; so is a made-up run that is accepted.
+    if (-not $Refusal -and ($KmcTold -join '|') -cne (@($run.plan.cases) -join '|')) { throw "FAIL ${Plan}: its reader asks $($KmcTold.Count) cases that are not the $(@($run.plan.cases).Count) the plan names: $(@(Compare-Object @($run.plan.cases) $KmcTold | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join '; ')" } }
 # A wrong number that the sheet shows as well, so that only the rule itself can find it.
 function Truly($R, [string]$Number, [int]$Value) { $R.after.$Number = $Value; $R.sheet.$Number = "$Value" }
 function Row([string]$Id) { return @($run.steps | Where-Object { $_.id -ceq $Id })[0].result }
