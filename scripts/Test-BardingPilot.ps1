@@ -144,8 +144,7 @@ $sound.mammoth = Play 'barding-onmammoth'; function Try-Mammoth([string]$What, [
 Try-Mammoth 'a rider the armor pushes aside on the Mammoth' 'the seat on the mammoth: the rider sits 0.080 away' { @((Row 'seat-heavy-mammoth').seat)[0].seat.pelvis.x += 0.08 }
 Try-Mammoth 'a seat that says nothing of where it is' 'does not say where on the animal' { $x = @((Row 'seat-heavy-mammoth').seat)[0]; $x.presentation = $x.presentation.Replace('none(no animated saddle)', 'bareback') }
 Try-Mammoth 'a closed plate whose planted fault is none' 'does not find one panel that was sunk' { $x = (Row 'draw-heavy-mammoth').lies.sunk; $x.under = 0.093; $x.middle = 0.037; $x.far = 0.124 }
-Try-Mammoth 'an uncut panel under one foot of the breathing Mammoth''s rider, and once at both' '' { (Row 'after-medium-mammoth').rider.uncut.where = @{ LFoot = 3; RCalf = 35 } }
-Try-Mammoth 'an uncut panel that is never found at both legs' 'never finds a panel' { foreach ($x in 'ridden-medium-mammoth','after-medium-mammoth') { (Row $x).rider.uncut.where = @{ LFoot = 3; RCalf = 35 } } }
+Try-Mammoth 'an uncut panel that is found at one leg alone' 'does not find a panel' { (Row 'after-medium-mammoth').rider.uncut.where = @{ LFoot = 3; RCalf = 35 } }
 Try-Mammoth 'armor in the Mammoth''s rider' 'inside the rider' { (Row 'after-medium-mammoth').rider.worn.deep = 60 }
 Try-Mammoth 'a Mammoth with a hole in its back' 'the opening on the back' { (Of 'draw-heavy-mammoth').open = 0.95 }
 }
