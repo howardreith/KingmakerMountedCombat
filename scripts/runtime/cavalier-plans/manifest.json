@@ -221,6 +221,8 @@
     { "name": "mammoth-fades", "sha256": "f4b8583b2a8165b00b60fb040d91c7bf52899e644539a9dde9f6f6240874183a", "runs": ["cav07-plan-mammoth-fades-01", "cav07-plan-mammoth-fades-02", "cav07-plan-mammoth-fades-03", "cav07-plan-mammoth-fades-04"] },
     { "name": "bearboar-bear-saveboth", "sha256": "9870a3941445801ae6a6d90ed540b9d1294a756ebd7f98fd2af161e8c8be55c8", "runs": ["cav07-plan-bearboar-bear-saveboth-01", "cav07-plan-bearboar-bear-saveboth-02", "cav07-plan-bearboar-bear-saveboth-03", "cav07-plan-bearboar-bear-saveboth-04"] },
     { "name": "bearboar-bear-reduced", "sha256": "3371f30dd15d5b7011836e6b49bb65f3a5e755d8bc86efc88d2d33208abe212e", "runs": ["cav08-plan-bearboar-bear-reduced-01", "cav08-plan-bearboar-bear-reduced-02", "cav08-plan-bearboar-bear-reduced-03", "cav08-plan-bearboar-bear-reduced-04"] },
-    { "name": "small-enlarged", "sha256": "1bac91c38a67d6a8aa1d7c52bf5fb1198473635cdc1bff5148d8c535c9190e73", "runs": ["cav08-plan-small-enlarged-01", "cav08-plan-small-enlarged-02", "cav08-plan-small-enlarged-03", "cav08-plan-small-enlarged-04"] }
+    { "name": "small-enlarged", "sha256": "1bac91c38a67d6a8aa1d7c52bf5fb1198473635cdc1bff5148d8c535c9190e73", "runs": ["cav08-plan-small-enlarged-01", "cav08-plan-small-enlarged-02", "cav08-plan-small-enlarged-03", "cav08-plan-small-enlarged-04"] },
+    { "name": "horse-rear-large", "sha256": "fe5036fea95cdf03c661b9c5ccf941447888931252c5ae6ed8f09dc14e3c323e", "runs": ["cav08-plan-horse-rear-large-01", "cav08-plan-horse-rear-large-02", "cav08-plan-horse-rear-large-03", "cav08-plan-horse-rear-large-04"] },
+    { "name": "mammoth-rear-large", "sha256": "7cf51054e62aac8143729e2940254f92fc9831ac4135b65569404e01dda0ff58", "runs": ["cav07-plan-mammoth-rear-large-01", "cav07-plan-mammoth-rear-large-02", "cav07-plan-mammoth-rear-large-03", "cav07-plan-mammoth-rear-large-04"] }
   ]
 }
