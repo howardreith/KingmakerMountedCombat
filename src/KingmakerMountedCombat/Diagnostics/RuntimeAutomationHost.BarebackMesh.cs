@@ -24,6 +24,7 @@ namespace KingmakerMountedCombat.Diagnostics
             private const float Cell = 0.08f;
             private readonly Vector3[] points;
             private readonly int[] triangles;
+            internal void CoverWith(BootCover cover) => cover.Add(PlanFloats(points), triangles);
             private readonly Dictionary<long, List<int>> above = new Dictionary<long, List<int>>();
             private readonly Dictionary<long, List<int>> beside = new Dictionary<long, List<int>>();
             internal readonly Vector3 Minimum, Maximum;
@@ -116,6 +117,27 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally { UnityEngine.Object.Destroy(mesh); }
             }
             return skins;
+        }
+
+        private static float[] PlanFloats(Vector3[] points) => points.SelectMany(point => new[] { point.x, point.y, point.z }).ToArray();
+
+        // The animal's drawn skin and its drawn saddle, as one surface that can hide a boot (plan small-enlarged). Without its saddle there is nothing to judge.
+        private static BootCover PlanBootCover(UnitEntityData mount, List<PlanSkinGrid> skins, out int leather)
+        {
+            var root = mount.View.transform; var cover = new BootCover(); foreach (var skin in skins) skin.CoverWith(cover);
+            leather = -cover.Faces;
+            foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false).Where(value => value.enabled && value.sharedMesh != null && MountSaddleService.IsSaddle(value)))
+            {
+                var mesh = new Mesh();
+                try
+                {
+                    renderer.BakeMesh(mesh); var toWorld = Matrix4x4.TRS(renderer.transform.position, renderer.transform.rotation, Vector3.one);
+                    cover.Add(PlanFloats(mesh.vertices.Select(vertex => root.InverseTransformPoint(toWorld.MultiplyPoint3x4(vertex))).ToArray()), mesh.triangles);
+                }
+                finally { UnityEngine.Object.Destroy(mesh); }
+            }
+            leather += cover.Faces;
+            return cover;
         }
 
         // Where the older fixed seats hang from, sideways in the mount's own frame: the live source bone under the Horse's animated seat, the
@@ -241,6 +263,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     return "upper";
                 };
+                var boots = (string)planDocument?["name"] == "small-enlarged" ? new[] { new List<float[]>(), new List<float[]>() } : null;
                 float nearHead = float.MaxValue, nearKnee = float.MaxValue, nearFoot = float.MaxValue;
                 // movers: the bone that moves each point, or null where only the nearest bone can decide.
                 Action<Vector3[], bool, Transform[]> measure = (points, skinned, movers) =>
@@ -259,6 +282,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (weighted)
                         {
                             var part0 = classOf(movers[index]);
+                            if (boots != null && part0 == "boot") boots[movers[index].IsChildOf(feet[0]) ? 0 : 1].Add(new[] { point.x, point.y, point.z });
                             if (part0 == "shin" || part0 == "boot")
                                 for (var side = 0; side < 2; side++) if (movers[index].IsChildOf(knees[side])) below[side]++;
                             if (part0 != "upper")
@@ -358,6 +382,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["bakeCheck"] = new JObject { ["nearestToHead"] = PlanMeasure((float)Math.Sqrt(nearHead) * scale), ["nearestToKnee"] = PlanMeasure((float)Math.Sqrt(nearKnee) * scale),
                     ["nearestToFoot"] = PlanMeasure((float)Math.Sqrt(nearFoot) * scale) };
                 foreach (var part in parts) result[part.Key] = part.Value.Report();
+                if (boots != null)
+                {
+                    int leather; var cover = PlanBootCover(mount, skins, out leather); var row = new JObject { ["leather"] = leather, ["coat"] = cover.Faces - leather };
+                    for (var side = 0; side < 2; side++)
+                    {
+                        var seen = cover.Boot(boots[side], footAt[side].x >= footAt[1 - side].x ? 1 : -1, scale);
+                        row[side == 0 ? "left" : "right"] = new JObject { ["points"] = (int)seen[0], ["covered"] = (int)seen[1], ["deepest"] = Math.Round(seen[2], 4) };
+                    }
+                    result["bootCover"] = row;
+                }
                 if (otherHand != null)
                 {
                     // whole: every skin of the mount and every skinned mesh of the rider was read and every vertex classed by the bone that moves it. Otherwise the two hands' depths are not of

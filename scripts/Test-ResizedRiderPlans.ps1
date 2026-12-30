@@ -10,9 +10,9 @@ $bear = 'a207eff7953731b44acf1a3fa4354c2d'; $horse = '4016c7db400ab721ff125aef9e
 function Case([string]$Name, [scriptblock]$Body) { & $Body }
 function Axes([double]$Of) { return @{ x = $Of; y = $Of; z = $Of } }
 function New-Mesh { return @{ vertices = 4300; mountTriangles = 2400; skinCheck = @{ spineBoneDepth = 0.2; underBellyDepth = 0 }; bakeCheck = @{ nearestToHead = 0.05; nearestToKnee = 0.03; nearestToFoot = 0.02 }
-    bodyCheck = @{ skinned = $true; farthestFromBaked = 0.002 }; byNearest = 0; pointsBelowKnee = @(120, 120); shin = @{ deepest = 0.01; over5cm = 0 }; boot = @{ deepest = 0.02; over5cm = 0 } } }
+    bodyCheck = @{ skinned = $true; farthestFromBaked = 0.002 }; byNearest = 0; pointsBelowKnee = @(120, 120); bootCover = @{ leather = 900; coat = 3672; left = @{ points = 81; covered = 4; deepest = 0.03 }; right = @{ points = 82; covered = 0; deepest = 0.01 } }; shin = @{ deepest = 0.01; over5cm = 0 }; boot = @{ deepest = 0.02; over5cm = 0 } } }
 function New-Watch([int]$Moving) { return @{ frames = 40; moving = $Moving; fault = $null; headFrames = 40; headBoneFrames = 0; minimumHeadToTrunk = 0.4; framesHeadUnclear = 0; framesLegsOnOneSide = 0; maximumHipsInside = 0; maximumHipsAboveSurface = 0.24
-    maximumThighInside = 0; maximumKneeInside = 0; maximumShinInside = 0; maximumFootInside = 0; meshFrames = 40; meshFault = $null; meshDeepest = @{ shin = 0; boot = 0 }; meshWorst = @{ shin = 'a'; boot = 'b' }; maximumDeclaredTopError = 0.01; maximumRiderEntityDistance = 0.5 } }
+    maximumThighInside = 0; maximumKneeInside = 0; maximumShinInside = 0; maximumFootInside = 0; meshFrames = 40; meshFault = $null; meshDeepest = @{ shin = 0; boot = 0 }; meshWorst = @{ shin = 'a'; boot = 'b' }; bootCover = @{ frames = 40; left = 0.1; right = 0.05; leftAt = 'l'; rightAt = 'r' }; maximumDeclaredTopError = 0.01; maximumRiderEntityDistance = 0.5 } }
 # A Medium rider on the stock Bear. $Rider and $Mount are the sizes now; the Bear is Medium by nature and drawn 0.7, larger by 1/0.66 for each size.
 function New-BearSeat([string]$Rider, [string]$Mount, [bool]$Mounted) {
     $sizes = @{ Small = 0; Medium = 1; Large = 2; Huge = 3 }; $body = [Math]::Pow(0.66, 1 - $sizes[$Rider]); $scale = 0.7 * [Math]::Pow(0.66, 1 - $sizes[$Mount]); $due = $sizes[$Mount] -gt 1; $legal = $sizes[$Mount] -gt $sizes[$Rider]
@@ -67,7 +67,7 @@ function New-Enlarged([string[]]$Without = @()) {
         foreach ($key in 'dog','horse','grown') {
         New-Step "foot-$key" (New-HalflingSeat $key 'Medium' $false); @{ id = "on-$key"; result = @{ pair = @{ id = "pair-$key"; generation = 3; rider = $(if ($key -ceq 'dog') { 'owner' } else { 'two' }); mount = "pet-$key" } } }
         New-Step "seat-$key" (New-HalflingSeat $key 'Medium' $true); New-Step "back-$key" (New-HalflingSeat $key 'Small' $true); @{ id = "off-$key"; result = @{ dismounted = $true } }; New-Step "landed-$key" (New-HalflingSeat $key 'Small' $false) })
-    foreach ($step in $steps) { if ($step.result.ContainsKey('sinceLast')) { $n = $looks[$step.id]; $step.result.sinceLast = $(if ($null -eq $n) { $null } else { $w = New-Watch 0; $w.frames = $n; $w.meshFrames = $n; $w.headFrames = $n; $w }) } }
+    foreach ($step in $steps) { if ($step.result.ContainsKey('sinceLast')) { $n = $looks[$step.id]; $step.result.sinceLast = $(if ($null -eq $n) { $null } else { $w = New-Watch 0; $w.frames = $n; $w.meshFrames = $n; $w.bootCover.frames = $n; $w.headFrames = $n; $w }) } }
     return @{ units = @{ rider = @{ id = 'owner' }; second = @{ id = 'two' } }; events = @(); finish = @{ mounted = 0 }; steps = $steps }
 }
 function New-Saved {
@@ -116,28 +116,27 @@ foreach ($c in @(
     @('hips far above a Small rider''s seat', 'above the back', { (& $of 'back-dog').seat[0].seat.hipsAboveSurface = 0.4 }),
     @('hips far above an enlarged rider''s seat', 'above the back', { (& $of 'seat-dog').seat[0].seat.hipsAboveSurface = 0.5 }),
     @('a boot buried as the effect ended', 'the drawn boot lay 0.2', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.2 }),
-    @('a boot of the enlarged rider as deep in the grown Dog as its size makes it', '', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.1206 }),
-    @('the same in both rides', '', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.1206; (& $of 'plain-dog').sinceLast.meshDeepest.boot = 0.12 }),
-    @('a boot deeper than that', 'the drawn boot lay 0.16', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.16 }),
     @('the same depth in a Horse of its own size', 'the drawn boot lay 0.1206', { (& $of 'back-horse').sinceLast.meshDeepest.boot = 0.1206 }),
     @('no word of the boots', 'the drawn boot lay', { (& $of 'back-dog').sinceLast.meshDeepest.PSObject.Properties.Remove('boot') }),
     @('both legs on one side on the Dog', 'both legs were on one side in 5', { (& $of 'back-dog').sinceLast.framesLegsOnOneSide = 5 }),
     @('the same in the control', 'On the control both legs', { (& $of 'plain-dog').sinceLast.framesLegsOnOneSide = 5 }),
-    @('that depth on a Dog drawn at its own size', "drawn 1 times its own size", { foreach ($row in @($run.steps | Where-Object { $_.id -clike '*-dog' -or $_.id -clike '*-plain' } | ForEach-Object { if ($_.result.PSObject.Properties['seat']) { $_.result.seat[0] } })) { foreach ($a in 'x','y','z') { $row.companion.viewScale.$a = 0.9 } }; (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.12 }),
-    @('that depth with the ankle in the Dog for a moment', 'the maximumFootInside was 0.06', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.12; (& $of 'back-dog').sinceLast.maximumFootInside = 0.06 }),
-    @('that depth with the shin in the Dog for a moment', 'the maximumShinInside was 0.05', { (& $of 'back-dog').sinceLast.maximumShinInside = 0.05 }),
-    @('no word of the joints', 'the maximumKneeInside was', { (& $of 'back-dog').sinceLast.PSObject.Properties.Remove('maximumKneeInside') }),
     @('the middle of the Dog''s coat wandering under a rider in place, as recorded', '', { $x = (& $of 'seat-plain').seat[0].seat; $x.hips.x = -0.035; $x.surfaceCentre = 0.0305; $x.hipsBesideSeat = -0.0256 }),
     @('a rider set aside on the Dog, as recorded', 'back-dog hips are 0.0703 beside the middle', { (& $of 'back-dog').seat[0].seat.hipsBesideSeat = 0.0703 }),
     @('the same with the coat under him', 'back-dog hips are -0.0897 beside the middle', { $x = (& $of 'back-dog').seat[0].seat; $x.hips.x = -0.09; $x.surfaceCentre = -0.09; $x.hipsBesideSeat = -0.0897 }),
     @('no word of his place on the seat', 'does not say where the hips are beside the seat', { (& $of 'back-dog').seat[0].seat.hipsBesideSeat = $null }),
     @('the hips beside the Horse, by the old rule', 'seat-horse hips are 0.11 beside the middle', { (& $of 'seat-horse').seat[0].seat.hips.x = 0.11 }),
-    @('a boot in the coat of the larger Dog in a still look, as recorded', '', { (& $of 'plain-dog').seat[0].seat.riderMesh.boot.deepest = 0.0889 }),
-    @('the same under the resized rider', '', { (& $of 'back-dog').seat[0].seat.riderMesh.boot.deepest = 0.0889 }),
-    @('a boot too deep even for that Dog', 'back-dog drawn boot lies 0.13 m', { (& $of 'back-dog').seat[0].seat.riderMesh.boot.deepest = 0.13 }),
-    @('the same on the control', 'plain-dog drawn boot lies 0.13 m', { (& $of 'plain-dog').seat[0].seat.riderMesh.boot.deepest = 0.13 }),
-    @('that depth with the ankle under the skin', 'back-dog has its footInside at 0.04', { $x = (& $of 'back-dog').seat[0].seat; $x.riderMesh.boot.deepest = 0.0889; $x.footInside = 0.04 }),
-    @('no word of the knee', 'back-dog has its kneeInside at', { (& $of 'back-dog').seat[0].seat.kneeInside = $null }),
+    @('a boot deep in the coat of the grown Dog on the ride', 'the drawn boot lay 0.12', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.12 }),
+    @('the control as recorded, its right boot in the coat and the flap', 'plain-dog drawn boot lies 0.0889 m', { $x = (& $of 'plain-dog').seat[0].seat.riderMesh; $x.boot.deepest = 0.0889; $x.bootCover.right.covered = 60 }),
+    @('the rider as recorded after the spell, hardly in the coat and buried in the flap', 'back-dog has its right boot covered: 60 of 82', { $x = (& $of 'back-dog').seat[0].seat.riderMesh; $x.boot.deepest = 0.0518; $x.bootCover.right.covered = 60; $x.bootCover.right.deepest = 0.07 }),
+    @('the other boot of the control', 'seat-plain has its left boot covered: 21 of 81', { (& $of 'seat-plain').seat[0].seat.riderMesh.bootCover.left.covered = 21 }),
+    @('a toe in the fur', '', { (& $of 'back-dog').seat[0].seat.riderMesh.bootCover.left.covered = 20 }),
+    @('a record from before the boots were asked', 'seat-plain does not say whether the boots are covered', { foreach ($id in 'seat-plain','plain-dog','seat-dog','back-dog') { (& $of $id).seat[0].seat.riderMesh.PSObject.Properties.Remove('bootCover') } }),
+    @('boots measured without the saddle', 'back-dog does not say whether the boots are covered: 0 faces', { (& $of 'back-dog').seat[0].seat.riderMesh.bootCover.leather = 0 }),
+    @('a boot without points', 'back-dog has its right boot covered: 0 of 0', { $x = (& $of 'back-dog').seat[0].seat.riderMesh.bootCover.right; $x.points = 0; $x.covered = 0 }),
+    @('a boot covered for a moment of the change', 'On dog the right boot was covered to 0.6 (r)', { (& $of 'back-dog').sinceLast.bootCover.right = 0.6 }),
+    @('the same on the control', 'On the control the left boot was covered to 0.3', { (& $of 'plain-dog').sinceLast.bootCover.left = 0.3 }),
+    @('looks in which nobody asked', 'nobody asked whether the boots were covered in every look', { (& $of 'back-dog').sinceLast.bootCover.frames = 3 }),
+    @('no such word of the ride', 'On the control nobody asked whether the boots were covered.', { (& $of 'plain-dog').sinceLast.bootCover = $null }),
     @('that depth in the grown Horse', 'back-grown drawn boot lies 0.0889 m', { (& $of 'back-grown').seat[0].seat.riderMesh.boot.deepest = 0.0889 }),
     @('the legs judged from the standing place', 'judges the legs from the standing place', { (& $of 'back-dog').seat[0].seat.legsFrom = 'standing place' }),
     @('the same on the grown Horse', 'judges the legs from the standing place', { (& $of 'seat-grown').seat[0].seat.legsFrom = 'standing place' }),

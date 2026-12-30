@@ -139,8 +139,7 @@ function Assert-BarebackBothLegs($m, [string]$Step) {
 # the rider's own bones. A vertex counts with the bone that moves it, so a leg is held to a bound and gear that hangs beside
 # it (a scabbard, the flaps of a mail skirt) is recorded under its own bone for judgement. The seat of the trousers rests
 # in the coat by design, so only the legs below the knee are bounded.
-# $Growth: how many times its own size the run draws the animal. A leg whose knee, shin and ankle stay outside the skin may then lie as many times as deep (see Assert-EnlargedWatch).
-function Assert-BarebackMesh($Row, [string]$Step, [switch]$FixedSeat, [double]$Growth = 1) {
+function Assert-BarebackMesh($Row, [string]$Step, [switch]$FixedSeat) {
     $m = Get-KmcPlanField $Row.seat 'riderMesh'; $fault = Get-KmcPlanField $m 'fault'
     if ($null -eq $m -or $fault -or [int](Get-KmcPlanField $m 'vertices') -lt 2000 -or [int]$m.mountTriangles -lt 1000) { throw "$Step holds no measurement of the drawn rider: $fault" }
     $skin = Get-KmcPlanField $m 'skinCheck'
@@ -152,9 +151,7 @@ function Assert-BarebackMesh($Row, [string]$Step, [switch]$FixedSeat, [double]$G
     if ($null -eq $body -or $body.skinned -ne $true -or $null -eq $body.farthestFromBaked -or [double]$body.farthestFromBaked -gt 0.02) { throw "$Step drawn body is not the merged one: $($body.points) of $($body.merged) points, $($body.farthestFromBaked) m apart." }
     if ([int](Get-KmcPlanField $m 'byNearest') -ne 0) { throw "$Step holds $(Get-KmcPlanField $m 'byNearest') drawn meshes without bone weights: leg and gear cannot be told apart." }
     Assert-BarebackBothLegs $m $Step
-    if (-not ($Growth -ge 1 -and $Growth -le 1.6)) { throw "$Step has no size to hold the legs to: the animal is drawn $Growth times its own." }
-    if ($Growth -ne 1) { foreach ($part in 'kneeInside','shinInside','footInside') { $in = Get-KmcPlanField $Row.seat $part; if ($null -eq $in -or -not ([double]$in -le 0.03)) { throw "$Step has its $part at $in m." } } }
-    foreach ($part in 'shin','boot') { if ([double]$m.$part.deepest -gt 0.08 * $Growth) { throw "$Step drawn $part lies $($m.$part.deepest) m under the mount's skin ($($m.$part.over5cm) vertices deeper than 5 cm)." } }
+    foreach ($part in 'shin','boot') { if ([double]$m.$part.deepest -gt 0.08) { throw "$Step drawn $part lies $($m.$part.deepest) m under the mount's skin ($($m.$part.over5cm) vertices deeper than 5 cm)." } }
 }
 # Both legs on one side: of the back they sit on, which sways and rolls in the animal's own animations; a record from before that was asked tells it of the
 # animal's standing place only.
@@ -297,7 +294,7 @@ function Assert-BarebackStood($Watch, [string]$Step, [string]$Wait, [double]$Lea
     if ($when -cnotmatch ('^' + [Regex]::Escape($Wait) + '@\d+$')) { throw "Not exercised: before $Step the trunk turned most at '$when', not while the pair stood." }
 }
 # A Small rider on the released fixed seats: the Riding Dog and the Horse. $RiderSize is the size now; an enlarged one is drawn 1/0.66 times as large and sits that much higher.
-function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount, [string]$RiderSize = 'Small', [double]$Growth = 1) {
+function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount, [string]$RiderSize = 'Small') {
     $scale = $(if ($RiderSize -ceq 'Medium') { 1 / 0.66 } elseif ($RiderSize -ceq 'Small') { 1.0 } else { throw "No rule for a $RiderSize Halfling." })
     $dog = 'RidingDog'; $horse = '4016c7db400ab721ff125aef9e65e202'
     if ($Mount -ceq $dog) { if ([string]$Row.companion.pairProfile -cnotmatch '^small-halfling-(male|female)(-fat|-thin)?-ridingdog-v1$') { throw "$Step rides $($Row.companion.blueprintName) on $($Row.companion.pairProfile)." } }
@@ -318,5 +315,5 @@ function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount, [string]$RiderS
     if ($Mount -ceq $dog -and [string](Get-KmcPlanField $s 'legsFrom') -ceq 'saddle of the Riding Dog') { $off = Get-KmcPlanField $s 'hipsBesideSeat'; if ($off -isnot [ValueType]) { throw "$Step does not say where the hips are beside the seat." }; $aside = [double]$off }
     if (-not ([Math]::Abs($aside) -le $most)) { throw "$Step hips are $aside beside the middle." }
     if (Test-BarebackOneSide $s) { throw "$Step legs are on one side." }
-    Assert-BarebackMesh $Row $Step -Growth $Growth
+    Assert-BarebackMesh $Row $Step
 }

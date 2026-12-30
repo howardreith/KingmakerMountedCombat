@@ -290,7 +290,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["inCombat"] = game.Player.IsInCombat, ["inTurns"] = CombatController.IsInTurnBasedCombat(), ["passing"] = CombatController.IsPassing(), ["hasEnemy"] = controller.HasEnemyInCombat, ["hadEnemy"] = controller.HadEnemyAtSomePoint,
                 ["turn"] = turn?.Unit.UniqueId, ["status"] = turn?.Status.ToString(), ["roster"] = new JArray(controller.SortedUnits.Select(unit => unit.UniqueId)),
                 ["target"] = new JObject { ["life"] = state.LifeState.ToString(), ["finally"] = state.IsFinallyDead, ["killing"] = state.ForceKill, ["awake"] = game.State.AwakeUnits.Contains(target), ["inState"] = target.IsInState, ["inCombat"] = target.IsInCombat },
-                ["fighting"] = new JArray(game.State.Units.Where(unit => unit.IsInCombat).Select(unit => new JObject { ["id"] = unit.UniqueId, ["group"] = unit.GroupId, ["timer"] = unit.Group.LeaveCombatTimer, ["offensive"] = unit.HasOffensiveCommand() })),
+                ["fighting"] = new JArray(game.State.Units.Where(unit => unit.IsInCombat).Select(unit => new JObject { ["id"] = unit.UniqueId, ["offensive"] = unit.HasOffensiveCommand() })),
+                // The registered groups themselves, those without a fighter left included: a unit's own Group would join it to one again.
+                ["groups"] = new JArray(game.UnitGroups.Where(group => group.IsInCombat || Enumerable.Range(0, group.Count).Any(index => group[index]?.IsInCombat == true)).Select(group => new JObject { ["id"] = group.Id, ["inCombat"] = (bool)group.IsInCombat, ["timer"] = group.LeaveCombatTimer,
+                    ["units"] = group.Count, ["fighters"] = new JArray(Enumerable.Range(0, group.Count).Where(index => group[index]?.IsInCombat == true).Select(index => (object)group[index].UniqueId).ToArray()) })),
                 ["transition"] = nativeControls.HasUnsettledRelationshipTransition, ["poisoned"] = nativeControls.PoisonedExecutionContextCount, ["activation"] = pairedActivationPresentProvider(), ["partner"] = pairedPartnerContextPresentProvider() };
         }
 
@@ -321,8 +324,9 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 ResumeLoadedFight(game);
                 var over = target.Descriptor.State.IsDead && !game.Player.IsInCombat && PlanControlsSettled();
-                // Every one of the first frames, then one in thirty, and the last: a fight that does not end says why.
-                if (over || Time.frameCount - began < 10 || Time.frameCount % 30 == 0 && ending.Count < 200) ending.Add(ClosingEnding(game, target));
+                // Every one of the first frames, then one in thirty, and always the latest, also when the wait runs out: a fight that does not end says why.
+                var now = ClosingEnding(game, target); now["over"] = over; now["settled"] = PlanControlsSettled(); bearBoarCold["endingLatest"] = now;
+                if (over || Time.frameCount - began < 10 || Time.frameCount % 30 == 0 && ending.Count < 200) ending.Add(now.DeepClone());
                 return over;
             }, 40, "the end of the loaded fight");
             yield return PlanFrames(10);

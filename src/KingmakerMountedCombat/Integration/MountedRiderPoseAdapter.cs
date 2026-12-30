@@ -32,6 +32,9 @@ namespace KingmakerMountedCombat.Integration
         private float barebackAnchorScale, barebackAnchorLeg;
         // Horse and Mammoth: the measured back for a rider with short legs, and the back this frame's rider sits on, if any.
         private BarebackSeatProfile shortLegSeat, seatedBack;
+        // The Riding Dog's saddle, and how far the legs are laid over it: none while the Dog and its rider keep their usual proportion.
+        private BarebackSeatProfile outgrownSaddle;
+        private float outgrownShare;
         private Transform shortLegSource;
         internal BarebackSeatProfile SeatedBack => seatedBack;
         // Horse and Mammoth: the back the rider is refitted to while the animal is larger than usual, the anchor's place at the ordinary size, and how
@@ -457,6 +460,14 @@ namespace KingmakerMountedCombat.Integration
             baselineLease.PrimeFrame(ApplyPose);
         }
 
+        // Riding Dog: after its fixed seat is set up. Only the legs change, and only while the Dog is drawn larger for its rider than usual.
+        internal void LayLegsOverSaddle(BarebackSeatProfile saddled)
+        {
+            if (!configured || !animatedSaddleRequired || fixedSeatClearance == 0f || outgrownSaddle != null || saddled == null || saddleSource.name != saddled.AnchorBoneName)
+                throw new InvalidOperationException("Legs over a saddle require the fixed seat on that saddle's own bone.");
+            outgrownSaddle = saddled;
+        }
+
         // Horse and Mammoth: after the ordinary seat is set up. It moves no anchor, so the rider's place for the rules stays.
         internal void ConfigureShortLegSeat(Transform exactMountRoot, Transform exactSource, BarebackSeatProfile exactProfile)
         {
@@ -550,6 +561,7 @@ namespace KingmakerMountedCombat.Integration
             fittedSaddleSize = 0f;
             shortLegSeat = null;
             seatedBack = null;
+            outgrownSaddle = null; outgrownShare = 0f;
             grownBack = null; backFromSource = null; fixedSeatClearance = 0f; riderGrowth = relativeGrowth = grown = 1f; grownShare = 0f; grownRefitsSeat = false;
             shortLegSource = null;
             saddleMountRoot = null;
@@ -645,6 +657,8 @@ namespace KingmakerMountedCombat.Integration
             // Blend to the measured back as the mount becomes wider relative to the rider.
             grownShare = grownRefitsSeat && seatedBack == null && shortLegSeat != null && shortLegSource != null ? GrownMountSeat.MeasuredShare(relativeGrowth) : 0f;
             if (grownShare > 0f) ObserveBack(shortLegSeat, shortLegSource);
+            outgrownShare = outgrownSaddle != null ? GrownMountSeat.MeasuredShare(GrownMountSeat.Of(MountScale(), riderGrowth)) : 0f;
+            if (outgrownShare > 0f) ObserveBack(outgrownSaddle, saddleSource);
 
             ApplyLeg(leftLeg, profile.LeftLeg.On(IsMirrored()));
             ApplyLeg(rightLeg, profile.RightLeg.On(IsMirrored()));
@@ -772,6 +786,18 @@ namespace KingmakerMountedCombat.Integration
                 requestedTarget = share < 1f ? requestedTarget + (onBack - requestedTarget) * share : onBack;
                 bendHint = share < 1f ? bendHint + (bendOnBack - bendHint) * share : bendOnBack;
             }
+            else if (outgrownShare > 0f)
+            {
+                var mountScale = MountScale();
+                var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
+                side = SideByHips(binding, hip);
+                SaddleSeat.LegBesideDeclaredSeat(outgrownSaddle, barebackTop, barebackRight, barebackUp, barebackForward, hip, side,
+                    SaddleSeat.RidingDogScale * SaddleSeat.RidingDogLiftPerScale + fixedSeatClearance * riderGrowth / mountScale,
+                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, out var knee, out var foot);
+                requestedTarget += (saddleMountRoot.TransformPoint(ToUnity(foot)) - requestedTarget) * outgrownShare;
+                bendHint += (saddleMountRoot.TransformPoint(ToUnity(knee)) - bendHint) * outgrownShare;
+                evaluatedFootRotation = Quaternion.FromToRotation(saddleMountRoot.TransformDirection(Vector3.up), saddleMountRoot.TransformDirection(ToUnity(barebackUp))) * evaluatedFootRotation;
+            }
             var solution = TwoBonePoseSolver.Solve(
                 ToPose(root),
                 ToPose(requestedTarget),
@@ -794,15 +820,16 @@ namespace KingmakerMountedCombat.Integration
             binding.LowerLeg.rotation = Quaternion.FromToRotation(currentLowerDirection, desiredLowerDirection) * binding.LowerLeg.rotation;
             var footOffset = Quaternion.Euler(ToUnity(legProfile.FootEulerOffset));
             binding.Foot.rotation = evaluatedFootRotation * footOffset;
-            if (seatedBack != null && seatedBack == bareback && saddle.Share > 0f && binding.Toe != null)
+            var inSaddle = seatedBack != null && seatedBack == bareback ? saddle.Share : outgrownShare;
+            if (inSaddle > 0f && binding.Toe != null)
             {
                 var toes = binding.Toe.position - binding.Foot.position;
                 SaddleSeat.ToesAlong(ToPose(saddleMountRoot.InverseTransformDirection(toes)), barebackRight, barebackUp, barebackForward, side, out var level, out var turn);
                 binding.Foot.rotation = Quaternion.AngleAxis(turn, saddleMountRoot.TransformDirection(ToUnity(barebackUp))) *
                     Quaternion.FromToRotation(toes, saddleMountRoot.TransformDirection(ToUnity(level))) * binding.Foot.rotation;
             }
-            if (saddle.Share > 0f && saddle.Share < 1f)
-                binding.Foot.rotation = Quaternion.Slerp(animatedFootRotation * footOffset, binding.Foot.rotation, saddle.Share);
+            if (inSaddle > 0f && inSaddle < 1f)
+                binding.Foot.rotation = Quaternion.Slerp(animatedFootRotation * footOffset, binding.Foot.rotation, inSaddle);
 
             var footResidual = Vector3.Distance(binding.Foot.position, desiredTarget);
             var kneeResidual = Vector3.Distance(binding.LowerLeg.position, desiredJoint);

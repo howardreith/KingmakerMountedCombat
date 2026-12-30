@@ -562,6 +562,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
+            // Plan small-enlarged only: the largest share of either boot that coat or saddle covered, and in how many looks it was asked.
+            internal int CoverFrames; internal readonly double[] Covered = new double[2]; internal readonly string[] CoveredAt = new string[2];
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
             // The left-handed riders' plans only, one row a sampled frame: step, frame, the animal's clip and its time, the rider's clip and its
@@ -580,6 +582,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
+                ["bootCover"] = CoverFrames == 0 ? null : new JObject { ["frames"] = CoverFrames, ["left"] = Math.Round(Covered[0], 3), ["right"] = Math.Round(Covered[1], 3), ["leftAt"] = CoveredAt[0], ["rightAt"] = CoveredAt[1] },
                 ["meshWorst"] = new JObject(MeshWorst.Select(part => new JProperty(part.Key, part.Value))) };
         }
 
@@ -683,6 +686,16 @@ namespace KingmakerMountedCombat.Diagnostics
                         {
                             float deepestOf;
                             if (!watch.BoneDeepest.TryGetValue(moved.Name, out deepestOf) || (float)moved.Value > deepestOf) watch.BoneDeepest[moved.Name] = (float)moved.Value;
+                        }
+                        var cover = drawn["bootCover"] as JObject;
+                        if (cover != null)
+                        {
+                            watch.CoverFrames++;
+                            for (var side = 0; side < 2; side++)
+                            {
+                                var boot = cover[side == 0 ? "left" : "right"]; var share = (int)boot["points"] == 0 ? 1d : (double)(int)boot["covered"] / (int)boot["points"];
+                                if (watch.CoveredAt[side] == null || share > watch.Covered[side]) { watch.Covered[side] = share; watch.CoveredAt[side] = where; }
+                            }
                         }
                         foreach (var name in new[] { "thigh", "shin", "boot", "upper", "carried" })
                         {

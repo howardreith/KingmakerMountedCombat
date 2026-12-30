@@ -400,6 +400,12 @@ namespace KingmakerMountedCombat.Domain
         public const float RidingDogScale = 0.50f, RidingDogLiftPerScale = 0.05f;
         public static readonly PoseVector3 RidingDogSeatTop = new PoseVector3(-4.3727f, -10.6146f, 1.0435f),
             RidingDogUp = new PoseVector3(-0.0855f, -0.9963f, 0f), RidingDogForward = new PoseVector3(-0.9963f, 0.0855f, 0f);
+        // The Riding Dog's saddle grows with the Dog, its rider does not: on a Dog drawn half as large again a Halfling's fixed legs ended inside the flaps
+        // (cav08-plan-small-enlarged-01). The outline is that of the leather where the boots are, and of the coat below it, measured on the installed model
+        // through its own clips. The seat itself stays the declared one: only the legs of a rider smaller than the Dog's usual one are laid over it.
+        public static readonly BarebackSeatProfile RidingDogSaddled = new BarebackSeatProfile(RidingDogAnchor, RidingDogSeatTop, RidingDogUp, RidingDogForward,
+            new PoseVector3(0f, 0.89f, 0.12f), new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
+            new[] { 0.16f, 0.20f, 0.22f, 0.24f, 0.25f, 0.26f, 0.33f, 0.36f, 0.38f, 0.40f }, 0.18f, 0.97f, 0.05f, 0.05f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f), 0.20f, 100f);
         private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f, SoleClearance = 0.05f, ToeAhead = 0.60f, SoleFlat = 31f, WidestToes = 35f;
         // Hip height over the back as a share of what the bent leg reaches down, from the rider's lengths and its saddle alone. Measured in the game: every
         // human, elf, half-elf, half-orc, aasimar and tiefling 0.54 to 0.59; Gnome 0.63, Halfling 0.78 to 0.82, dwarf 0.83 to 0.90. The first group hangs
@@ -491,6 +497,16 @@ namespace KingmakerMountedCombat.Domain
                 foot = target + (foot - target) * saddleShare + up * lift;
                 knee = hint + (knee - hint) * saddleShare;
             }
+        }
+
+        // The legs of a rider whose hips rest at a declared height over the back, not at the height of a saddle of its own. The solver above asks for the size
+        // of that saddle; the one that would hold these hips is told by their height. It is the declared height, never the moment's.
+        internal static void LegBesideDeclaredSeat(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward, PoseVector3 hip, float side,
+            float hipsOverBack, float thighLength, float shinLength, float hipWidth, out PoseVector3 knee, out PoseVector3 foot)
+        {
+            var saddle = (hipsOverBack - HipPadPerThigh * thighLength) / LiftPerScale;
+            if (!(saddle > 0f)) throw new ArgumentException("A declared seat needs its hips above the back.");
+            Leg(back, backTop, right, up, forward, hip, side, saddle, thighLength, shinLength, hipWidth, out knee, out foot);
         }
 
         // Where a boot points in the saddle: its own heading, never inward and at most so far outward, its sole along the back. The game's animations are made for

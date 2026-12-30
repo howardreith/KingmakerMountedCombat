@@ -473,6 +473,7 @@ namespace KingmakerMountedCombat.Integration
         public BarebackSeatProfile Bareback;
         /* SETTLED_SEAT */
         /* SHORT_LEG_SEAT */
+        /* OUTGROWN_SADDLE */
         /* RESTING_SEAT */
         /* GROWN_BACK */
         /* ORDINARY_SCALE */
@@ -528,6 +529,7 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_BAREBACK_FIRST_ANCHOR */
         /* ADAPTER_BAREBACK_SEAT */
         /* ADAPTER_SHORT_LEG_CONFIGURE */
+        /* ADAPTER_OUTGROWN_CONFIGURE */
         /* ADAPTER_SHORT_LEGS */
         /* ADAPTER_MIRRORED */
         /* ADAPTER_OWN_SIDE */
@@ -1500,14 +1502,14 @@ internal static class Program
         {
             // Run 52252457084: 24 mountings on one Horse put the rider's point between 0.133 and 0.475 along the back, and what it threatens ahead between 1.74 and 2.08 m.
             Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> smallHorse = () => { var p = Small(); p.BlueprintGuid = Horse().BlueprintGuid; return p; };
-            Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> dog = () => { var p = Small(); p.BlueprintGuid = KingmakerMountedCombat.Integration.SupportedMountedProfiles.RidingDogBlueprintGuid; p.MountRootPositionOffset = new PoseVector3(0f, -0.40f, 0f); return p; };
-            var ok = true; var number = 0;
+            Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> dog = () => { var p = Small(); p.BlueprintGuid = KingmakerMountedCombat.Integration.SupportedMountedProfiles.RidingDogBlueprintGuid; p.MountRootPositionOffset = new PoseVector3(0f, -0.40f, 0f); p.SourceAnchorName = "UpperTorso"; return p; };
+            var ok = ReferenceEquals(dog().OutgrownSaddle, SaddleSeat.RidingDogSaddled) && Horse().OutgrownSaddle == null && smallHorse().OutgrownSaddle == null && Mammoth().OutgrownSaddle == null && Bear().OutgrownSaddle == null; var number = 0;
             foreach (var make in new[] { Horse, smallHorse, dog })
             {
                 var places = new List<Vector3>(); var seats = new List<Vector3>(); var declared = make();
                 foreach (var swing in new[] { Vector3.zero, new Vector3(0.0353f, -0.03f, -0.342f), new Vector3(-0.05f, 0.04f, 0.03f) })
                 {
-                    var mount = NewMount("horse-swing-" + number, "Chest", mountRoot);
+                    var mount = NewMount("horse-swing-" + number, declared.SourceAnchorName, mountRoot);
                     mount.Chest.localPosition = ChestLocal + swing;
                     var rider = NewRider("rider-back-" + number++, MountedRiderPoseProfiles.MediumHumanoidOnHorse, new Vector3(9f, 0f, 4f), IdleHeight);
                     var runtime = NewRuntime();

@@ -72,6 +72,8 @@ namespace KingmakerMountedCombat.Integration
         public BarebackSeatProfile GrownBack => Bareback != null ? null :
             BlueprintGuid == SupportedMountedProfiles.HorseBlueprintGuid ? MountedRiderPoseProfiles.HorseSaddle :
             BlueprintGuid == SupportedMountedProfiles.MammothBlueprintGuid && SmallRiderBody == null ? MountedRiderPoseProfiles.MammothBack : null;
+        // The Riding Dog's back with its saddle, for the legs of a rider it has outgrown. The seat stays the declared one.
+        public BarebackSeatProfile OutgrownSaddle => Bareback == null && SmallRiderBody != null && BlueprintGuid == SupportedMountedProfiles.RidingDogBlueprintGuid ? SaddleSeat.RidingDogSaddled : null;
         public float OrdinaryMountScale => BlueprintGuid == SupportedMountedProfiles.MammothBlueprintGuid ? MountedRiderPoseProfiles.MammothOrdinaryScale : 1f;
         public PoseVector3? RestingSeat => Bareback != null ? (PoseVector3?)null :
             BlueprintGuid == SupportedMountedProfiles.HorseBlueprintGuid ? MountedRiderPoseProfiles.HorseRestingSeat :

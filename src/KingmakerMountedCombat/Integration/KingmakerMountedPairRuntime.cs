@@ -675,6 +675,7 @@ namespace KingmakerMountedCombat.Integration
                     ToUnity(supportedProfile.AnimatedSeatCorrection), supportedProfile.SmallRiderBody != null,
                     supportedProfile.SettlesSeatFromIdlePose, positionAnchor,
                     supportedProfile.RestingSeat is PoseVector3 rest ? ToUnity(rest) : (Vector3?)null);
+                if (supportedProfile.OutgrownSaddle != null) poseAdapter.LayLegsOverSaddle(supportedProfile.OutgrownSaddle);
                 if (supportedProfile.SmallRiderBody != null && supportedProfile.GrownBack == null)
                 {
                     poseAdapter.CompensateMountScale(positionAnchor);
