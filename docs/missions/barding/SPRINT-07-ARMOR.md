@@ -114,7 +114,10 @@ The first game of the Horse alone (Sprint 07, `pilot`) and Codex's second review
 - **A fallen animal.** The armor had to be half as wide as the animal, but a fallen Horse stretches its legs far out. A fallen one is now asked how the armor lies on its coat, by the limits of motion, and whether it is the
   same armor.
 - **Plate on a closed back.** The planted fault moves a plate that hangs at one side only. Without a saddle opening there is none, and the Mammoth's game would have stopped there. It now moves the outer half of the longest band;
-  offline, on the stored models, the coat then covers all of it on the Mammoth.
+  offline, on the stored models, the coat then covers all of it on the Mammoth. `barding-onmammoth-01` (DATA, `cbd02ba7`; game passed, everything restored, **failed** at its reader) showed the same slip in the second planted
+  fault, the panel that is moved fifteen centimetres in, and it is repaired the same way: 0.09 of the moved panel was under the coat in the game, offline it is now 0.98.
+- **The Mammoth's seat.** Its rider sits at a place of their own that hangs on neither a saddle nor a measured back, and the question of the seat knew only those two. In that game the rider sat within 5 mm of the
+  place without armor. The question now takes the pelvis in the animal's own frame there, with the same limit.
 
 ### What the Smilodon's game found in the armor
 
