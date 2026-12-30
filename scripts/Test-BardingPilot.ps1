@@ -108,7 +108,7 @@ Try-Group 'a neighbour whose armor goes with another Dog''s' 'the neighbour at d
 Try-Group 'one color for two Dogs' 'share one material' { (Beside 'draw-light-dog').material = (Of 'draw-light-dog').material }
 Try-Group 'a neighbour nobody sees' 'the neighbour: wanted 1' { (Row 'ridden-heavy-dog').others = @() }
 Try-Group 'the Riding Dog in the Dog''s armor' 'wears the armor of' { (Of 'draw-light-ridingdog').mesh = (Of 'neighbour').mesh }
-Try-Group 'a suit that goes with its picture' 'its suit' { (Of 'unreadable-leopard').wears = $null }
+Try-Group 'a suit that goes with its picture' 'the suit' { (Of 'unreadable-leopard').wears = $null }
 Try-Group 'a suit that is worth nothing without its picture' 'its ac' { (Row 'unreadable-leopard').after.ac = 18 }
 Try-Group 'a saddle that goes with the armor' 'its saddle' { (Of 'unreadable-leopard').saddle.own = $false }
 Try-Group 'an armor that a journey leaves behind' 'back-leopard, armors in the whole game' { (Row 'back-leopard').service.parts = 3 }
