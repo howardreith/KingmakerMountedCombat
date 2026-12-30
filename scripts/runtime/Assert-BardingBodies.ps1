@@ -5,6 +5,8 @@
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 function Drawn([string]$Id) { $r = Bard $Id; if ($null -eq (Get-KmcPlanField $r 'drawn')) { throw "$Id does not say what is drawn." }; return $r.drawn }
 function Planned([string]$Id) { return @($Run.plan.steps | Where-Object { $_.id -ceq $Id }).Count -eq 1 }
+# The armor of another owner's animal, which some plans keep beside the others and nothing touches.
+$beside = $(if (Planned 'neighbour') { 1 } else { 0 })
 # Written here apart from the product (BardingWearerPolicy.cs).
 $kinds = @{ horse = '4016c7db400ab721ff125aef9e65e202'; ridingdog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'; bear = 'a207eff7953731b44acf1a3fa4354c2d'; boar = '3eb6ad60c8b9fe34fafa32e1f429ff5b'; mammoth = 'e7aa96d15a45238438ae4cfb476f6bb9'; dog = '918939943bf32ba4a95470ea696c2ba5'
     wolf = 'eab864d9ca3415644a792792fd81bf87'; elk = '8e43d402ca1a2ad44ac9d2c9fe99f32c'; smilodon = '8a6986e17799d7d4b90f0c158b31c5b9'; leopard = '54cf380dee486ff42b803174d1b9da1b'; monitorlizard = '57381165c3f4b4740a872e54f62c3a14' }
@@ -13,7 +15,7 @@ $suits = @{ light = '14a227093a21b7f73c8b5fe05329c937'; medium = '290dad4a3d51c1
 $who = @($Run.plan.steps | Where-Object { [string]$_.id -cmatch '^bare-' } | ForEach-Object { ([string]$_.id).Substring(5) }); if (-not $who.Count) { throw 'The plan names no animal.' }
 function Four([string]$Id) { $s = @((Bard $Id).shots); if ($s.Count -ne 4 -or @($s | Where-Object { (Get-KmcPlanField $_ 'error') -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' }).Count) { throw "$Id has no four pictures." } }
 # One armor on this animal, on a coat of its own kind, and no other in the whole game.
-function Whose([string]$Id, [string]$Look, [string]$Animal) { $d = Drawn $Id; One $d $Look $Id; Same $kinds[$Animal] $d.kind "$Id, the kind of animal"; Same (Drawn "bare-$Animal").unit $d.unit "$Id, the animal"; Same (Drawn "bare-$Animal").coat.points $d.coat.points "$Id, the coat's points"; Same 1 (Bard $Id).service.parts "$Id, armors in the whole game" }
+function Whose([string]$Id, [string]$Look, [string]$Animal) { $d = Drawn $Id; One $d $Look $Id; Same $kinds[$Animal] $d.kind "$Id, the kind of animal"; Same (Drawn "bare-$Animal").unit $d.unit "$Id, the animal"; Same (Drawn "bare-$Animal").coat.points $d.coat.points "$Id, the coat's points"; Same (1 + $beside) (Bard $Id).service.parts "$Id, armors in the whole game" }
 
 Case 'each class has a shape and a surface of its own on every animal' {
     $all = @{}
@@ -57,11 +59,30 @@ Case 'an animal too small for its rider, a grown one, a dead one and a raised on
         Whose "dead-$a" $looks.heavy $a; Four "dead-$a"; Same $true (Bard "dead-$a").after.dead "dead-${a}, a dead animal"; Whose "raised-$a" $looks.heavy $a; Same $false (Bard "raised-$a").after.dead "raised-${a}, a dead animal"
     }
 }
+if ($beside) {
+    Case 'a neighbour in leather keeps its own armor beside every other' {
+        $n = Drawn 'neighbour'; One $n $looks.light 'the neighbour'; Four 'neighbour'; Same $suits.light $n.wears 'the neighbour''s suit'; $times = 0
+        foreach ($s in @($Run.plan.steps | Where-Object { (Get-KmcPlanField $_ 'act') -ceq 'draw' -and $_.unit -ceq 'riderMount' })) {
+            $r = Bard $s.id; if ($r.drawn.unit -ceq $n.unit) { throw "$($s.id) looks at the neighbour." }; $o = @($r.others | Where-Object { [string]$_.unit -ceq $n.unit }); Same 1 $o.Count "$($s.id), the neighbour"
+            if ((Get-KmcPlanField $s 'by') -cnotin 'hidden','unreadable') { One $o[0] $looks.light "the neighbour at $($s.id)"; Same $n.mesh $o[0].mesh "the neighbour at $($s.id), its armor"; $times++ }
+            if ($r.drawn.count -and $o[0].count -and $r.drawn.material -eq $o[0].material) { throw "$($s.id): two animals share one material." }
+        }
+        One (Drawn 'neighbour-still') $looks.light 'the neighbour at the end'; None (Drawn 'neighbour-bare') 'the neighbour without its suit'; Same 0 (Bard 'neighbour-bare').service.parts 'armors in the whole game at the end'
+        "    the neighbour kept its armor in $times looks"
+    }
+}
+if (Planned "back-$($who[-1])") {
+    Case 'a model that cannot be read and a journey leave the suit and one armor' {
+        $a = $who[-1]; $lost = Drawn "unreadable-$a"; None $lost "the unreadable $a"; Same $suits.heavy $lost.wears "the unreadable $a, its suit"; Same (Drawn "raised-$a").saddle.own $lost.saddle.own "the unreadable $a, its saddle"
+        foreach ($f in 'ac','speed') { Same (Bard "raised-$a").after.$f (Bard "unreadable-$a").after.$f "the unreadable $a, its $f" }
+        foreach ($k in 'readable','back') { Whose "$k-$a" $looks.heavy $a }
+    }
+}
 Case 'taken off, nothing is left and nothing has piled up' {
-    foreach ($a in $who) { None (Drawn "draw-off-$a") "draw-off-$a"; Same 0 (Bard "draw-off-$a").service.parts "draw-off-${a}, armors in the whole game" }
+    foreach ($a in $who) { None (Drawn "draw-off-$a") "draw-off-$a"; Same $beside (Bard "draw-off-$a").service.parts "draw-off-${a}, armors in the whole game" }
     $last = (Bard "draw-off-$($who[-1])").service; Same 0 $last.refusals 'armors refused'
-    # One armor and one material for each fit; the game's own copies go with the part they were made for. Every fit of these plans is a class or a named suit on one animal, open or closed.
-    foreach ($f in 'meshes','materials') { if ($last.$f -gt $last.fits) { throw "$($last.$f) $f for $($last.fits) armors." } }; if ($last.fits -ne $last.builds) { throw "$($last.builds) armors were made for $($last.fits) that are kept." }
+    # One armor and one material for each fit; the game's own copies go with the part they were made for, so a neighbour that still wears its armor has one. Every fit of these plans is a class or a named suit on one animal, open or closed.
+    foreach ($f in 'meshes','materials') { if ($last.$f -gt $last.fits + $beside) { throw "$($last.$f) $f for $($last.fits) armors." } }; if ($last.fits -ne $last.builds) { throw "$($last.builds) armors were made for $($last.fits) that are kept." }
     if ($last.pictures -ne $(if (Planned 'draw-stagrunner') { 6 } else { 3 })) { throw "$($last.pictures) surfaces were made." }
     "    $($last.builds) armors made, $($last.attachments) put on; the last took $($last.lastFit) ms"
 }
