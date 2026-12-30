@@ -9,7 +9,7 @@ $mine = [string]$Run.units.riderMount.id; $other = [string]$Run.units.secondMoun
 $suit = @{ Leather = '14a227093a21b7f73c8b5fe05329c937'; Mail = '290dad4a3d51c1b1b7a1226f6fccf2ad'; Plate = '9ed54d2df18439da00c29efdca719e9a' }; $magic = '140991e7f20188d0db5b06a721749c8d'
 $looks = [ordered]@{ 'draw-leather' = 'Light/Leather'; 'draw-breastplate' = 'Medium/Mail'; 'draw-plate' = 'Heavy/Plate'; 'draw-magic' = 'Medium/Mail'; 'draw-leather-again' = 'Light/Leather'; 'draw-breastplate-again' = 'Medium/Mail'; 'draw-plate-again' = 'Heavy/Plate'
     'draw-ridden' = 'Heavy/Plate'; 'draw-ridden-on' = 'Heavy/Plate'; 'show' = 'Heavy/Plate'; 'readable' = 'Heavy/Plate'; 'apart-ridden' = 'Heavy/Plate'; 'apart' = 'Heavy/Plate'; 'again' = 'Heavy/Plate'; 'figure' = 'Heavy/Plate'; 'draw-back' = 'Heavy/Plate'; 'draw-grown' = 'Heavy/Plate' }
-$none = @('bare','hide','unreadable','stop','draw-off')
+$none = @('bare','hide','unreadable','misfit','misfit-over','stop','draw-off')
 Case 'one suit shows one armor, in the look of its class, and magic changes nothing' {
     foreach ($k in $looks.Keys) { $d = Drawn $k; Whom $d $Run.units.riderMount $horse $(if ($k -ceq 'draw-magic') { $magic } else { $suit[$looks[$k].Split('/')[1]] }) $k; One $d $looks[$k] $k; Lies (Bard $k) $k }
     $seen = @{}; foreach ($k in 'draw-leather','draw-breastplate','draw-plate') { $d = Drawn $k; foreach ($f in 'mesh','material','picture','points') { if ($seen.ContainsKey("$f$($d.$f)")) { throw "$k has the $f of $($seen["$f$($d.$f)"])." }; $seen["$f$($d.$f)"] = $k } }
@@ -24,8 +24,8 @@ Case 'worn a second time, no new armor is made and nothing piles up' {
     # Two animals wear armor then; a part that is thrown away is gone by the next look. As many shapes as were ever seen: two for the leather of the two animals, one for mail and one for plate.
     $shapes = @(@(@($looks.Keys) + 'other' | ForEach-Object { [string](Drawn $_).mesh }) | Sort-Object -Unique).Count; Same 4 $shapes 'shapes that were seen'
     foreach ($k in $looks.Keys) { Same 2 (Bard $k).service.parts "$k, armors in the whole game"; Same 2 (Bard $k).service.renderers "$k, drawn armors without a mark counted too" }
-    foreach ($k in @($looks.Keys | Where-Object { [Array]::IndexOf(@($looks.Keys), $_) -ge [Array]::IndexOf(@($looks.Keys), 'draw-magic') })) { Kept-Small $k (Bard $k).service 2 $shapes 3 }
-    $last = (Bard 'draw-nobody').service; Kept-Small 'draw-nobody' $last 0 $shapes 3
+    foreach ($k in @($looks.Keys | Where-Object { [Array]::IndexOf(@($looks.Keys), $_) -ge [Array]::IndexOf(@($looks.Keys), 'draw-magic') })) { Kept-Small $k (Bard $k).service 2 $shapes 3 $(if ($k -cin 'draw-back','draw-grown') { 1 } else { 0 }) }
+    $last = (Bard 'draw-nobody').service; Kept-Small 'draw-nobody' $last 0 $shapes 3 1
     "    one armor took $($first.lastFit) ms of the game's own time to make, the longest look at the animals $($last.longest) ms; $($last.builds) made, $($last.attachments) put on"
 }
 Case 'armor first made for a bleeding Horse is clean on a healthy one' {
@@ -44,9 +44,15 @@ Case 'the rider sits as before, and the armor stays out of the rider' {
 }
 Case 'switched off, unreadable or in another shape, the suit works and the Horse is drawn as it was' {
     foreach ($k in $none) { None (Drawn $k) $k; Whom (Drawn $k) $Run.units.riderMount $horse $(if ($k -cin 'bare','draw-off') { '' } else { $suit.Plate }) $k }
-    foreach ($k in 'hide','unreadable') { $r = Bard $k; Same (Numbers (Bard 'draw-ridden-on').after) (Numbers $r.after) "$k, everything the suit gives"; Same (Worn (Bard 'wear-plate-again').after 'id') (Worn $r.after 'id') "$k, the suit"; Same (Drawn 'draw-ridden-on').saddle.own (Drawn $k).saddle.own "$k, the saddle" }
+    foreach ($k in 'hide','unreadable','misfit','misfit-over') { $r = Bard $k; Same (Numbers (Bard 'draw-ridden-on').after) (Numbers $r.after) "$k, everything the suit gives"; Same (Worn (Bard 'wear-plate-again').after 'id') (Worn $r.after 'id') "$k, the suit"; Same (Drawn 'draw-ridden-on').saddle.own (Drawn $k).saddle.own "$k, the saddle" }
     $shape = Get-KmcPlanField (Bard 'shape').during 'drawn'; Same $true $shape.shaped 'its other shape'; Same $mine $shape.unit 'its other shape, the animal'; Same 0 $shape.count 'armors on its other shape'
     $big = Get-KmcPlanField (Bard 'grow').during 'drawn'; One $big 'Heavy/Plate' 'the grown Horse'; Whom $big $Run.units.riderMount $horse $suit.Plate 'the grown Horse'; Same 'Huge/Large' "$($big.size)/$((Drawn 'draw-grown').size)" 'its size, grown and after'
+}
+Case 'a skeleton that does not fit costs one animal its armor, until it has a new figure' {
+    # Refused once, for that figure alone: the fault is over at the next look and still nothing is tried again; the figure the game makes after another shape gets its armor.
+    foreach ($k in 'misfit','misfit-over') { Same 1 (Bard $k).service.refusals "$k, armors refused"; foreach ($f in 'parts','renderers') { Same 1 (Bard $k).service.$f "$k, $f in the whole game" }
+        $o = @((Bard $k).others | Where-Object { [string]$_.unit -ceq $other }); Same 1 $o.Count "$k, the Riding Dog"; One $o[0] 'Light/Leather' "the Riding Dog at $k"; Same (Drawn 'other').mesh $o[0].mesh "the Riding Dog at $k, its mesh"; Same (Drawn 'figure').view (Drawn $k).view "$k, the figure of the Horse" }
+    Same 0 (Bard 'figure').service.refusals 'armors refused before'; if ((Drawn 'draw-back').view -eq (Drawn 'misfit').view) { throw 'The Horse kept the figure that did not fit.' }; Same (Drawn 'figure').mesh (Drawn 'draw-back').mesh 'the armor on the new figure'
 }
 Case 'the rider stays their own in the saddle and after the ride, and the mod switched off takes the armor along at once' {
     # The armor was changed four times under the rider. The animal is hidden alone, first with its rider in the saddle, then on foot, and makes its lists anew while nobody sees it: the rider stays in sight, and can be clicked.
@@ -72,5 +78,5 @@ Case 'a second animal keeps its own look' {
 }
 Case 'taken off, nothing is left' {
     None (Drawn 'draw-off') 'the Horse without its suit'; None (Drawn 'draw-nobody') 'the Riding Dog without its suit'; Whom (Drawn 'draw-nobody') $Run.units.secondMount $dog '' 'the Riding Dog without its suit'; Same 0 (Bard 'draw-nobody').service.parts 'armors in the whole game'
-    foreach ($k in 'bare','other','draw-leather','draw-breastplate','draw-plate','draw-ridden') { $s = @((Bard $k).shots); if ($s.Count -ne 4 -or @($s | Where-Object { (Get-KmcPlanField $_ 'error') -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' }).Count) { throw "$k has no four pictures." } }
+    foreach ($k in 'bare','other','draw-leather','draw-breastplate','draw-plate','draw-ridden') { Four $k }
 }

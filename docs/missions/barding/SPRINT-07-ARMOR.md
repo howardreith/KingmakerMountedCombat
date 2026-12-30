@@ -15,8 +15,11 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
   stored model's with another picture, so light, fog and fading treat it like the animal; the animal's own material stays as it is. It is never copied from an animal in the game: the game puts blood
   on a wounded animal's material, and armor first made for that one would have kept the blood for every animal of its kind.
 - **The class makes the look.** Light is a leather or ring cloth, medium mail panels, heavy segmented plates. Magic alone changes nothing.
-- **The saddle keeps its place.** An animal with tack has an opening under saddle and thighs, of one size for its kind; one without has a closed back. The saddle itself is made larger or smaller
+- **The saddle keeps its place.** An animal with tack has an opening under saddle and thighs, of one size for its kind; one without has a closed back. The Mammoth never
+  has a saddle: its back is closed, and open only while somebody sits there, because the rider sits on the coat and not on the plates. The saddle itself is made larger or smaller
   for its rider and for a grown animal, and the opening is not: whether it is wide enough then is for the pictures and the measures against the rider.
+- **Each kind has its own place for it.** What is measured on a model is kept by the model and the kind of animal. The Riding Dog and the game's Dog have one body and two saddles, and the backs
+  their armor is cut from lie 18 cm apart.
 - **It is never the animal.** `RidingDogTackService.BodyRenderer`, which finds the coat for saddles and seats, and the test host's measures pass it over.
 - **When it cannot be done.** A model that cannot be read, other bones than the stored model's, a shape that is refused: one line in the log for each, no armor, and the suit works. An odd view
   is not tried again, the next view of that animal is. In another shape there is no armor, as the game switches the slot off. Whatever goes wrong with a drawing stays in the service, and the
@@ -38,7 +41,7 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 |---|---|
 | BD07A1 | plan `barding-drawn`: every class worn twice on a Horse on foot, plate ridden too, all taken off; a Riding Dog on foot in its own leather beside it; leather first made while the Horse bleeds, and clean on it afterwards. Where the game is told to show no blood, the plan says so and only looks at what the service keeps |
 | BD07A2 | the same plan: the seat's body and the rider's bones with and without armor; the armor's points inside the drawn rider, by leg and part of the leg, and the same for a panel that nobody cut open for the legs, which must be found at both; how far off the coat, or how deep under it, each of twelve parts and each connected panel of the armor lies, how much of each made piece the coat covers, and the same armor lifted and pressed and one side piece alone moved in and out on purpose, which must be refused; the animal's own lists with its rider in the saddle and after, and the rider in sight, with what can be clicked switched on, while the animal alone is hidden, both ways. Nobody clicked there |
-| BD07A3 | the same plan: drawing switched off, the mod's own switch, a model that counts as unreadable, another shape, grown; the figure on the equipment page; `tests/BardingShapeTests.cs`: bodies that must be refused. A model that was really exchanged for one with other bones is not among them |
+| BD07A3 | the same plan: drawing switched off, the mod's own switch, a model that counts as unreadable, the Horse alone refused as if its skeleton were another one with the Riding Dog dressed beside it, and healed with its next figure, another shape, grown; the figure on the equipment page; `tests/BardingShapeTests.cs`: bodies that must be refused. A model that was really exchanged for one with other bones is not among them |
 | BD07A4 | the same plan: meshes, materials, pictures and parts in the whole game, no more than the suits and animals that were shown, after repeated changes; drawn parts without a mark are counted too. Time and memory each frame with and without the drawing: `barding-seen` in Sprint 08. (Sprint 06's comparison is of bare and suited animals, so of rules and drawing together.) |
 
 `scripts/Test-BardingRenderer.ps1` tries the plan's reader on sound and broken records.
@@ -46,7 +49,8 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 ### The first three bodies
 
 `barding-onhorse`, `barding-onbear` and `barding-onsmilodon`, one game each, in each of the three classes: alone, ridden, riding and striking, and in plate also in a charge; the Bear and the Smilodon also while they are too
-small for their rider, all three grown, dead and raised, and the Horse in the three named suits. `scripts/runtime/Assert-BardingBodies.ps1` reads these plans and the later ones for the other
+small for their rider, and in the same leather through a growth for a moment and their lasting one, all three dead and raised, the Horse grown for a moment too (the game alone counts one change of size at a time, from the animal's own, so a spell
+adds nothing to a lasting growth), and the Horse in the three named suits. `scripts/runtime/Assert-BardingBodies.ps1` reads these plans and the later ones for the other
 animals, and `scripts/Test-BardingPilot.ps1` tries it on runs made up from each plan's own steps. They were one plan first: `cav08-plan-barding-pilot-01` (DATA, `ab9960f3`) **failed** at the Bear's
 first blow, because a retrained rider has no weapon in hand; so it showed the Bear in leather only and the Smilodon not at all, and it would not have fitted into the 480 seconds of a game either.
 
@@ -79,7 +83,7 @@ knee. It is seen in the close-up pictures only. The reins hang from the head and
 
 Commit `a726b4a0` (`cav08-plan-barding-drawn-01`, DATA): passed, everything restored. Worn, the armor lay up to 4 cm off the coat in the middle of each part and up to 11 at a hem; with the Horse
 hidden alone its former rider stayed in sight, with what can be clicked switched on; the mod switched off took every armor along at once; the equipment page's figure changed with the suit; a first suit cost 5 to 8
-milliseconds of the game's own time. The pictures showed skin coming through the mail at the chest, which the shape no longer allows, and the review asked for more: the rider in the saddle of
+milliseconds of the game's own time. The pictures showed skin coming through the mail at the chest, which the shape was changed for where the animal stands (between its corners and in motion, see below), and the review asked for more: the rider in the saddle of
 an animal that is hidden, each panel for itself, and what lasts through a whole ride. The code has changed for that since, so this game is not of the code as it is now either.
 
 ### The fourth game
@@ -88,6 +92,13 @@ Commit `462ab56c` (`cav08-plan-barding-drawn-02`, DATA): passed, everything rest
 rider's parts was in the Horse's lists. Worn, the armor lay up to 4 cm off the coat in the middle of a part and up to 11 at a hem; 8 of its 6284 points were more than 2 cm inside the rider, the
 deepest 3 cm. The mail at the chest is clean in the pictures. Read again by the review, this found the blood described above, and that a flat plate could sink under the coat unnoticed. The code and
 the questions have changed for both, so this game too is not of the code as it is now.
+
+### The fifth game
+
+Commit `d2957dd5` (`cav08-plan-barding-drawn-03`, DATA): passed, everything restored. No piece of armor on the Horse is covered by the coat by more than a twentieth. This PC's game shows no
+blood on characters, so it says nothing about the blood repair. The review then found two faults that this plan cannot show, and both are repaired since: the two dogs shared the place of
+whichever was dressed first, and the Mammoth had an opening for a saddle it never has. The plan now also has an armor refused on the Horse alone, because its skeleton counts as another one:
+the Horse keeps its suit and stands bare, the Riding Dog beside it keeps its armor, nothing is tried again, and the next figure the game makes of the Horse gets its armor.
 
 ### What the numbers are asked of
 

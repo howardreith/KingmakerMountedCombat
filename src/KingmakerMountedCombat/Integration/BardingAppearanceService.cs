@@ -27,12 +27,14 @@ namespace KingmakerMountedCombat.Integration
         internal static bool Hidden { get; set; }
         // For the same comparison where no armor can be fitted: every model counts as unreadable. Set only by a test run, and never saved.
         internal static bool Unreadable { get; set; }
+        // One animal whose view counts as another skeleton's, for the same purpose: its armor is refused as that of any odd view. Set only by a test run, and never saved.
+        internal static UnitEntityData Misfit { get; set; }
 
         private readonly IModLogger logger;
         private readonly List<BardingBinding> live = new List<BardingBinding>();
         private readonly Dictionary<FitKey, Fitted> fits = new Dictionary<FitKey, Fitted>();
-        // The stored pose of a model, read once for all kinds of armor.
-        private readonly Dictionary<Mesh, Model> models = new Dictionary<Mesh, Model>();
+        // The stored pose of a model and where the armor of one kind of animal hangs on it, read once for all kinds of armor. Two kinds may share a body, not the place: the two dogs do.
+        private readonly Dictionary<KeyValuePair<Mesh, BardingBodyFit>, Model> models = new Dictionary<KeyValuePair<Mesh, BardingBodyFit>, Model>();
         private readonly Dictionary<BardingPattern, Texture2D> pictures = new Dictionary<BardingPattern, Texture2D>();
         // Views on which it failed, never a whole kind for one odd view: the next view of the same animal is tried again. And the kinds of armor that did not fit a model.
         // A model that cannot be read is known as such in "models".
@@ -174,18 +176,17 @@ namespace KingmakerMountedCombat.Integration
             var place = refused.Contains(animal.View.GetInstanceID()) ? null : BardingFits.Of(animal.Blueprint.AssetGuid);
             var source = place == null || Unreadable ? null : RidingDogTackService.BodyRenderer(animal.View, true);
             if (source == null || source.sharedMaterial == null) { if (shown != null) Remove(shown); return; }
-            var key = new FitKey(source.sharedMesh, look.Style, look.Pattern, Saddled(animal) ? place.Saddle : 0f);
-            if (shown != null && shown.Key.Equals(key) && shown.Renderer != null && shown.Renderer.rootBone == source.rootBone && Same(shown.Bones, source.bones)) return;
+            var key = new FitKey(source.sharedMesh, place, look.Style, look.Pattern, place.Opening(Saddled(animal), MountedPatchController.RiderOf(animal) != null));
+            if (shown != null && !ReferenceEquals(Misfit, animal) && shown.Key.Equals(key) && shown.Renderer != null && shown.Renderer.rootBone == source.rootBone && Same(shown.Bones, source.bones)) return;
             // Still being computed: at the next look, which is soon. The armor it has stays until then.
             var fit = Fit(animal, source, place, key, out var later); if (later) { waiting = true; return; }
             if (shown != null) Remove(shown);
             if (fit != null) Attach(animal, source, fit, key);
         }
 
-        // The Horse, the Riding Dog and the Mammoth have tack of their own at any time; the others a saddle when they are large enough for their owner.
+        // The Horse and the Riding Dog have tack of their own at any time; the others a saddle when they are large enough for their owner, and the Mammoth none (BardingBodyFit.Bareback).
         private static bool Saddled(UnitEntityData animal) =>
-            animal.Blueprint.AssetGuid == HorseCompanionBlueprintService.UnitGuid || RidingDogTackService.IsRidingDog(animal) || !MountSaddleService.WearsSaddles(animal) && !IsSmallDog(animal) || MountSaddleService.IsDue(animal);
-        private static bool IsSmallDog(UnitEntityData animal) => animal.Blueprint.AssetGuid == "918939943bf32ba4a95470ea696c2ba5";
+            animal.Blueprint.AssetGuid == HorseCompanionBlueprintService.UnitGuid || RidingDogTackService.IsRidingDog(animal) || MountSaddleService.WearsSaddles(animal) && MountSaddleService.IsDue(animal);
 
         private Fitted Fit(UnitEntityData animal, SkinnedMeshRenderer source, BardingBodyFit place, FitKey key, out bool later)
         {
@@ -193,7 +194,7 @@ namespace KingmakerMountedCombat.Integration
             var model = ModelOf(animal, source, place);
             if (model.Failure != null) return null;
             // The view's bones must be the stored model's, one by one, for the weights to mean the same. Asked of every view, also of one whose armor is there already.
-            if (!SameBones(source.bones, model.Bones)) { Refuse(animal, "its bones differ from the stored model's"); return null; }
+            if (ReferenceEquals(Misfit, animal) || !SameBones(source.bones, model.Bones)) { Refuse(animal, "its bones differ from the stored model's"); return null; }
             if (fits.TryGetValue(key, out var known) && known.Mesh != null && known.Material != null) return known;
             if (unfit.Contains(key)) return null;
             if (!shaping.TryGetValue(key, out var work))
@@ -205,7 +206,7 @@ namespace KingmakerMountedCombat.Integration
             if (!Painted(key.Pattern) || !work.IsCompleted || fitted) { later = true; return null; }
             fitted = true; shaping.Remove(key); var clock = System.Diagnostics.Stopwatch.StartNew(); var shaped = work.GetAwaiter().GetResult(); var data = shaped.Data;
             if (data == null) { unfit.Add(key); Refusals++; logger?.Warning("No drawn barding for " + animal.Blueprint.name + ": " + shaped.Failure + ". The suit works all the same."); return null; }
-            var fit = new Fitted { Source = source.sharedMesh };
+            var fit = new Fitted { Source = source.sharedMesh, Back = model.Origin };
             try
             {
                 fit.Mesh = RidingDogTackService.ToMesh(data, model.Skin, model.Bindposes); fit.Mesh.name = ObjectName;
@@ -222,8 +223,8 @@ namespace KingmakerMountedCombat.Integration
         // Read from the blueprint's own prefab, never from the pose of the moment, so every view of one animal gets the same armor.
         private Model ModelOf(UnitEntityData animal, SkinnedMeshRenderer source, BardingBodyFit place)
         {
-            if (models.TryGetValue(source.sharedMesh, out var known)) return known;
-            var model = new Model(); models[source.sharedMesh] = model;
+            var at = new KeyValuePair<Mesh, BardingBodyFit>(source.sharedMesh, place); if (models.TryGetValue(at, out var known)) return known;
+            var model = new Model(); models[at] = model;
             try
             {
                 var prefab = animal.Blueprint.Prefab?.Load();
@@ -348,6 +349,10 @@ namespace KingmakerMountedCombat.Integration
         // The material a fit was made with, as against the game's copies of it.
         internal bool Owns(Material material) { foreach (var fit in fits.Values) if (ReferenceEquals(fit.Material, material)) return true; return false; }
 
+        // Whether this view gets no armor any more, and where the fit of a drawn one puts the animal's back, in the stored model.
+        internal bool Refuses(UnitEntityView view) => view != null && refused.Contains(view.GetInstanceID());
+        internal PoseVector3? BackOf(BardingBinding shown) => fits.TryGetValue(shown.Key, out var fit) ? fit.Back : (PoseVector3?)null;
+
         // How many kept materials carry blood or stone, which is none.
         internal int StainedCount => fits.Values.Count(fit => fit.Material != null && fit.Material.IsKeywordEnabled("PETRIFICATION_ON"));
 
@@ -384,7 +389,7 @@ namespace KingmakerMountedCombat.Integration
             foreach (var gone in fits.Where(item => item.Value.Source == null).ToList()) { Discard(gone.Value); fits.Remove(gone.Key); }
             unfit.RemoveWhere(key => key.Body == null);
             foreach (var gone in shaping.Keys.Where(key => key.Body == null).ToList()) shaping.Remove(gone);
-            foreach (var gone in models.Keys.Where(mesh => mesh == null).ToList()) models.Remove(gone);
+            foreach (var gone in models.Keys.Where(at => at.Key == null).ToList()) models.Remove(gone);
         }
 
         private static void Discard(Fitted fit) { if (fit.Mesh != null) Object.Destroy(fit.Mesh); if (fit.Material != null) Object.Destroy(fit.Material); }
@@ -408,10 +413,10 @@ namespace KingmakerMountedCombat.Integration
 
         internal struct FitKey : IEquatable<FitKey>
         {
-            internal FitKey(Mesh body, BardingStyle style, BardingPattern pattern, float saddle) { Body = body; Style = style; Pattern = pattern; Saddle = saddle; id = body.GetInstanceID(); }
-            internal readonly Mesh Body; internal readonly BardingStyle Style; internal readonly BardingPattern Pattern; internal readonly float Saddle;
+            internal FitKey(Mesh body, BardingBodyFit place, BardingStyle style, BardingPattern pattern, float saddle) { Body = body; Place = place; Style = style; Pattern = pattern; Saddle = saddle; id = body.GetInstanceID(); }
+            internal readonly Mesh Body; internal readonly BardingBodyFit Place; internal readonly BardingStyle Style; internal readonly BardingPattern Pattern; internal readonly float Saddle;
             private readonly int id;
-            public bool Equals(FitKey other) => id == other.id && Style == other.Style && Pattern == other.Pattern && Saddle == other.Saddle;
+            public bool Equals(FitKey other) => id == other.id && ReferenceEquals(Place, other.Place) && Style == other.Style && Pattern == other.Pattern && Saddle == other.Saddle;
             public override bool Equals(object other) => other is FitKey key && Equals(key);
             public override int GetHashCode() => unchecked(((id * 31 + (int)Style) * 31 + (int)Pattern) * 31 + Saddle.GetHashCode());
         }
@@ -425,7 +430,7 @@ namespace KingmakerMountedCombat.Integration
             internal bool Forgotten => view == null || view.isActiveAndEnabled && Time.frameCount > frame + 1;
         }
 
-        private sealed class Fitted { internal Mesh Mesh, Source; internal Material Material; }
+        private sealed class Fitted { internal Mesh Mesh, Source; internal Material Material; internal PoseVector3 Back; }
         private sealed class Shaped { internal TackMeshData Data; internal string Failure; }
         private sealed class Model { internal TackSourceMesh Body; internal Matrix4x4[] Skin, Bindposes; internal string[] Bones; internal bool[] Head; internal Material Surface; internal PoseVector3 Origin, Up, Forward; internal string Failure; }
     }
