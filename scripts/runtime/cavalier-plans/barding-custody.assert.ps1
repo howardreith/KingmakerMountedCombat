@@ -5,7 +5,7 @@ function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 $mark = (Bard 'mark').thing
 # Every suit of the party with its wearer and its mark; the numbers of who wears it are judged apart.
 function Held($Look) { return (@($Look.suits | ForEach-Object { "$($_.id)x$($_.count):$($_.on):$(@($_.marks).Count)" } | Sort-Object) -join ',') }
-function Marked($Look) { $s = @($Look.suits | Where-Object { $_.id -eq $mark }); Same 1 $s.Count 'the marked suit'; Same 1 @($s[0].marks).Count 'its mark'; return $s[0] }
+function Marked($Look) { $s = @($Look.suits | Where-Object { $_.id -eq $mark }); Same 1 $s.Count 'the marked suit'; if (@($s[0].marks).Count -ne 1 -or [string]@($s[0].marks)[0] -cnotlike '*:a9ea95c5e02f9b7468447bc1010fe152') { throw "its mark is $(@($s[0].marks) -join ' + ')." }; return $s[0] }
 function Wears($Look, [string]$What) {
     Same 3 @($Look.suits).Count "$What, suits"; Same $Look.unit (Marked $Look).on "$What, the wearer"; Same $mark $Look.worn.id "$What, the worn suit"; Same '3' ((@($Look.armor) | Measure-Object -Sum).Sum) "$What, the armor bonus with its mark"
 }
@@ -46,5 +46,5 @@ Case 'the class is lost: the very suit is back once, and the other companion''s 
 Case 'the same suit goes on the new Horse, and comes back when that one is replaced' {
     $n = Bard 'wear-new'; Listed $n 'Leather Barding: put on' 'the new Horse''s suit'; Pictures $n 2; Moved $n 'the new Horse''s suit' $mark '' '3'; if ( $n.after.unit -ceq (Bard 'wear-horse').after.unit) { throw 'No new Horse wears it.' }; Wears $n.after 'the new Horse'
     $look = (Bard 'replaced').after; $m = Marked $look; if ($m.worn -ne $false -or $null -ne $m.on -or $null -ne $look.worn -or $look.unit -ceq $n.after.unit) { throw 'The suit is not back after the replacement.' }
-    Same 3 @($look.suits).Count 'suits'; Same ([int]$n.after.returned + 1) $look.returned 'suits brought back'; Same 1 @($look.suits | Where-Object { $_.worn }).Count 'suits still worn'; Whole $Run 'lost','replaced'
+    Same 3 @($look.suits).Count 'suits'; Same ([int]$n.after.returned + 1) $look.returned 'suits brought back'; Same 1 @($look.suits | Where-Object { $_.worn }).Count 'suits still worn'; Whole $Run @{ lost = (Bard 'before-loss').after.unit; replaced = $n.after.unit }
 }

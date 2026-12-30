@@ -18,7 +18,7 @@ function Look([string]$Unit, [string]$Suit = '') {
         armor = @(if ($worn) { $k[0] } elseif ($Unit -ceq 'Man') { 5 }); worn = $(if ($worn) { @{ item = "KMC_Suit:$($worn.guid)"; id = $worn.id; wielder = $true; listed = $true; marks = @($worn.marks | Where-Object { $_ }) } } elseif ($Unit -ceq 'Man') { @{ item = 'Scalemail:0'; id = 77; wielder = $true; listed = $true; marks = @() } } else { $null })
         slot = @{ locked = $false; active = $true; polymorphed = $false; canRemove = $true }; training = $w.training[$Unit]; wearer = $(if ($Unit -ceq 'Man') { 'no animal' } else { $null })
         suits = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; worn = $null -ne $_.on; count = 1; marks = @($_.marks | Where-Object { $_ }); on = $_.on; onLives = $(if ($_.on) { $w.gone -cnotcontains $_.on } else { $null }) } })
-        stocked = @($w.stock | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; count = 1 } }); guarded = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { 'party inventory' }) }
+        stocked = @($w.stock | Group-Object { $_.guid } | ForEach-Object { @{ item = "Suit:$($_.Name)"; id = $_.Group[0].id; count = $_.Count } }); guarded = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { 'party inventory' }) }
     $look.armors = @(@{ item = 'Scalemail:0'; id = 77; worn = $true; count = 1; on = 'Man'; onLives = $true }) + @($w.suits | Where-Object { $_.guid -ceq $O } | ForEach-Object { @{ item = "Armor:$O"; id = $_.id; worn = $null -ne $_.on; count = 1; on = $_.on; onLives = $(if ($_.on) { $true } else { $null }) } })
     $kept = $w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on } | Select-Object -First 1
     if ($kept) { $t = $w.training[$Unit] -ccontains $kinds[$Suit][4]; $r = $Unit -cne 'Man'; $look.asks = @{ slotOpen = $true; slotTakesKind = $true; trained = $t; wearerRule = $r; itemTakes = $t -and $r; all = $t -and $r } }
@@ -38,7 +38,8 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [stri
     if ($Act -ceq 'fetch') { $x = $w.chest[0]; $r.thing = $x.id; $w.chest = @(); $w.suits += $x }
     if ($Act -cin 'buy','sell') {
         $buy = $Act -ceq 'buy'; $from = $(if ($buy) { $w.stock } else { $w.suits }); $thing = @($from | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $price = $(if ($buy) { $kinds[$Suit][1] } else { [int]($kinds[$Suit][1] / 4) })
-        if ($buy) { $w.stock = @($w.stock | Where-Object { $_.id -ne $thing.id }); $w.suits += $thing; $deal = -$price } else { $w.suits = @($w.suits | Where-Object { $_.id -ne $thing.id }); $w.stock += $thing; $deal = $price }
+        $goes = $thing; if ($buy -and @($from | Where-Object { $_.guid -ceq $Suit }).Count -gt 1) { $goes = @($from | Where-Object { $_.guid -ceq $Suit })[-1]; $w.next++; $goes.id = $w.next }
+        if ($buy) { $w.stock = @($w.stock | Where-Object { $_.id -ne $goes.id }); $w.suits += $goes; $deal = -$price } else { $w.suits = @($w.suits | Where-Object { $_.id -ne $thing.id }); $w.stock += $thing; $deal = $price }
         $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; listed = $true; thing = $thing.id; name = 'Suit'; price = $price; pick = $top; deal = $deal; shownDeal = @("$(if ($deal -gt 0) { '+' })$deal"); shownMoney = "$($w.money)"; button = $top; shots = Shots $Id 1; left = $true }
         $w.money += $deal; $r.shownMoneyAfter = "$($w.money)"
     }

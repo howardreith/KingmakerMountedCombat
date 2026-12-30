@@ -1,17 +1,20 @@
 using System;
+using System.Linq;
 using Kingmaker;
+using Kingmaker.Blueprints;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Items;
 using Kingmaker.Items.Slots;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.FactLogic;
 using KingmakerMountedCombat.Logging;
 
 namespace KingmakerMountedCombat.Integration
 {
     // A suit belongs to the party, not to the animal. The game empties the slots of a companion it retrains or dismisses, but not those of the
     // companion's animal, and a suit still held by an animal that is gone cannot be reached any more. So the very suit goes back to the inventory
-    // when the game lets the animal go: when its master is taken from it, and when it or its master is destroyed. Level-ups, reserve, detachment,
+    // when the game lets the animal go: when its master is taken from it for good, and when it or its master is destroyed. Level-ups, reserve, detachment,
     // death, other shapes and area changes release nobody, and nothing is done then. A story companion who leaves takes the animal and both their
     // gear along, and has it all if they come back: that is the game's own transfer and stays so.
     internal sealed class BardingCustody : IDisposable
@@ -28,10 +31,12 @@ namespace KingmakerMountedCombat.Integration
         internal static BardingCustody Current { get; private set; }
         internal int Returned { get; private set; }
 
-        // UnitDescriptor.SetMaster(null), before the game cuts the two apart.
+        // UnitDescriptor.SetMaster(null), before the game cuts the two apart. Nothing that goes wrong here may keep the game from doing so.
         internal void Releasing(UnitDescriptor animal, UnitEntityData master)
         {
-            if (master == null && animal != null && animal.IsPet) Return(animal.Unit);
+            if (master != null || disposed) return;
+            try { if (animal != null && animal.IsPet && !Renewed(animal)) Return(animal.Unit); }
+            catch (Exception exception) { Failed(exception); }
         }
 
         // From MountedLifecycleSubscriber, which hears it before the unit leaves the world. An error here must not keep the pair from its own cleanup.
@@ -42,8 +47,15 @@ namespace KingmakerMountedCombat.Integration
                 Return(unit);
                 Return(unit?.Descriptor?.Pet);
             }
-            catch (Exception exception) { logger?.Error("A suit of a companion that is gone was not returned: " + exception.GetType().Name + ": " + exception.Message); }
+            catch (Exception exception) { Failed(exception); }
         }
+
+        private void Failed(Exception exception) => logger?.Error("A suit of a companion that is gone was not returned: " + exception.GetType().Name + ": " + exception.Message);
+
+        // With a level, or another rank, the game takes each such feature off its owner and puts it on again in the same call; the one that grants the companion lets the animal go and
+        // takes the same one back. That is no farewell.
+        private static bool Renewed(UnitDescriptor animal) => animal.Master.Value?.Descriptor?.Progression?.Features?.Enumerable
+            .Any(feature => feature.IsReapplying && feature.Blueprint.GetComponent<AddPet>() != null) == true;
 
         // Only a suit of this mod, and only one out of the party's own inventory. It never leaves that inventory: what ends is that somebody holds it.
         private void Return(UnitEntityData animal)
@@ -52,19 +64,38 @@ namespace KingmakerMountedCombat.Integration
             var slot = animal?.Descriptor?.Body?.Armor;
             var suit = slot?.MaybeArmor;
             if (suit == null || !BardingEquipment.IsSuit(suit) || !ReferenceEquals(suit.Collection, Game.Instance?.Player?.Inventory)) return;
-            // The game's own way for a dismissed companion, which neither a lock nor a fight may stop: the animal does not come back.
+            // The game's own way for a dismissed companion, which neither a lock nor a fight may stop: the animal does not come back. Where taking the suit's effects off the animal
+            // fails, the slot is switched off and only then emptied: the game then leaves the effects alone.
             ItemSlot.IgnoreLock.Retain();
-            try { slot.RemoveItem(false); }
-            catch (Exception exception) { logger?.Error(suit.Name + " came off a companion that left with an error: " + exception.GetType().Name + ": " + exception.Message); }
+            try
+            {
+                if (!Emptied(slot, suit))
+                {
+                    try { slot.RetainDeactivateFlag(); } catch (Exception exception) { Warn(suit, exception); }
+                    Emptied(slot, suit);
+                    try { slot.ReleaseDeactivateFlag(); } catch (Exception exception) { Warn(suit, exception); }
+                }
+            }
             finally { ItemSlot.IgnoreLock.Release(); }
-            // Whatever went wrong on the animal, the suit is the party's and has to be within its reach.
-            if (suit.HoldingSlot != null) suit.HoldingSlot = null;
+            if (ReferenceEquals(slot.MaybeArmor, suit)) { logger?.Error(suit.Name + " could not be taken off " + animal.CharacterName + "."); return; }
+            if (ReferenceEquals(suit.HoldingSlot, slot)) suit.HoldingSlot = null;
+            // Somebody who heard of it may have put it on another animal, or taken it out of the bags: then it is there.
+            if (suit.HoldingSlot != null || !ReferenceEquals(suit.Collection, Game.Instance?.Player?.Inventory)) return;
             Returned++;
             logger?.Info(suit.Name + " of " + animal.CharacterName + " is back in the inventory.");
             var message = suit.Name + " is back in your inventory: " + animal.CharacterName + " is no longer your companion.";
             try { EventBus.RaiseEvent<IWarningNotificationUIHandler>(handler => handler.HandleWarning(message, true)); }
             catch (Exception exception) { logger?.Warning("The message about a returned suit failed: " + exception.Message); }
         }
+
+        private bool Emptied(ItemSlot slot, ItemEntity suit)
+        {
+            try { slot.RemoveItem(false); }
+            catch (Exception exception) { Warn(suit, exception); }
+            return !ReferenceEquals(slot.MaybeItem, suit);
+        }
+
+        private void Warn(ItemEntity suit, Exception exception) => logger?.Warning(suit.Name + " came off a companion that left with an error: " + exception.GetType().Name + ": " + exception.Message);
 
         public void Dispose()
         {

@@ -16,7 +16,7 @@ New-World; $w.training.Horse = @('Light'); $w.training.Dog = @('Light'); $w.unit
 function Seen([string]$Unit) { $l = Look $Unit $L; if ($null -ne $l.worn -and @($l.worn.marks).Count) { $l.armor = @(3); $l.ac++; $l.flatFooted++ }; return $l }
 function Again($Row, [string]$Unit) { $Row.result.after = Seen $Unit; if ($Row.result.ContainsKey('sheet')) { $Row.result.sheet.ac = "$($Row.result.after.ac)"; $Row.result.sheet.flatFooted = "$($Row.result.after.flatFooted)" }; return $Row }
 function Life([string]$Id, [string]$Unit, [string]$Act, $During) { return @{ id = $Id; do = 'barding'; result = @{ injected = $true; act = $Act; before = Seen $Unit; after = Seen $Unit; during = $During } } }
-$s = @(1..3 | ForEach-Object { Act "stock-$_" 'Horse' 'stock' $L }); $s += Act 'buy-1' 'Horse' 'buy' $L; $w.suits[0].marks = @('Plus1'); $m = Act 'mark' 'Horse' 'mark' $L; $m.result.thing = $w.suits[0].id; $s += $m
+$s = @(1..3 | ForEach-Object { Act "stock-$_" 'Horse' 'stock' $L }); $s += Act 'buy-1' 'Horse' 'buy' $L; $m = Act 'mark' 'Horse' 'mark' $L; $w.suits[0].marks = @('ArmorEnhancementBonus1:a9ea95c5e02f9b7468447bc1010fe152'); $m.result.after = Look 'Horse' $L; $m.result.thing = $w.suits[0].id; $s += $m
 $s += @((Act 'buy-2' 'Horse' 'buy' $L), (Act 'buy-3' 'Horse' 'buy' $L)); $s += Again (Act 'wear-horse' 'Horse' 'wear' $L) 'Horse'; $s += Act 'wear-dog' 'Dog' 'wear' $L
 $levelled = Life 'levelled' 'Horse' 'look' $null; $levelled.result.after.level = 2; $s += $levelled
 $s += Life 'cancel' 'Horse' 'cancel' @{ opened = 'Respec'; open = Seen 'Horse' }
@@ -53,6 +53,10 @@ Try-It 'the rider''s armor gone with a death' 'raise-horse, other armor' { $on =
 Try-It 'a first suit nobody clicked on' 'was not done by a player' { (Row 'wear-horse').click.reached = $false }
 Try-It 'a sheet that lags behind the dog''s suit' 'on the sheet' { (Row 'wear-dog').sheet.ac = (Row 'wear-dog').before.ac }
 Try-It 'the old Horse again' 'No new Horse' { $k = (Row 'wear-new').after; $k.unit = 'Horse'; foreach ($x in $k.suits) { if ($x.on -ceq 'Second') { $x.on = 'Horse' } } }
+Try-It 'another kind of magic from the first level on' 'its mark is' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'levelled' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($s.id -ceq 'lost') { $on = $false }; if ($on) { foreach ($x in $k.suits) { if (@($x.marks).Count) { $x.marks = @('ArmorEnhancementBonus1:758b77a97640fd747abf149f5bf538d0') } } } } } }
+Try-It 'magic on a second suit after the loss' 'plain suits' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'lost' -and [object]::ReferenceEquals($k, $s.result.before)) { $on = $true }; if ($on) { foreach ($x in $k.suits) { $x.marks = @('ArmorEnhancementBonus1:a9ea95c5e02f9b7468447bc1010fe152') } } } } }
+Try-It 'the dog''s suit on somebody else when the Horse is lost' 'suits' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'lost' -and [object]::ReferenceEquals($k, $s.result.before)) { $on = $true }; if ($on) { foreach ($x in $k.suits) { if ($x.on -ceq 'Dog') { $x.on = 'Man' } } } } } }
+Try-It 'a purchase that takes the whole stack''s name' 'No single new suit' { $r = Row 'buy-1'; $r.after.suits[0].id = $r.thing }
 Try-It 'a replaced Horse that keeps the suit' 'not back' { $x = Suit 'replaced' 0; $x.worn = $true; $x.on = 'Second' }
 
 # ---- fallen and raised
@@ -106,6 +110,9 @@ Test-Dead 'an empty chest' 'stash' { $c.rows.'loaded-horse'.after.stash = @() }
 Test-Dead 'a bonus twice after the rest' 'the armor bonus' { $c.rows.'cold-sleep'.after.armor = @(2, 2) }
 Test-Dead 'a rest that raises nobody' 'after the rest' { $c.rows.'cold-sleep'.after.life = 'Dead' }
 Test-Dead 'a bonus left behind' 'without its suit' { Truly $c.rows.'cold-off-horse' 'ac' 20 }
+Test-Dead 'the two suits exchanged by the rest' 'the suit of the Horse' { $a = $c.rows.'cold-sleep'.after; $n = $a.stash[0].id; $a.stash[0].id = $a.worn.id; $a.worn.id = $n; $a.suits[0].id = $n }
+Test-Dead 'the worn suit twice at the end' 'both suits at the end' { $x = $c.rows.'cold-fetch'.after.suits; $x[1].id = $x[0].id }
+Test-Dead 'another suit in the chest after the rest' 'the suit in the chest' { $c.rows.'cold-sleep'.after.stash[0].id = 99 }
 Test-Dead 'the chest''s suit twice' 'the chest at the end' { $c.rows.'cold-fetch'.after.stash = @($c.rows.'loaded-horse'.after.stash) }
 
 # ---- what releases a companion, with the game's own classes
