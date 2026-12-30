@@ -100,8 +100,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var rows = new JObject(); bearBoarCold["barding"] = rows; var leather = KingmakerMountedCombat.Domain.BardingBlueprintIds.Guid("Leather");
             var acts = new List<string[]> { new[] { "loaded-horse", "ownerMount", "look" }, new[] { "loaded-bear", "riderMount", "look" } };
             if (worn) acts.AddRange(new[] { new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear" }, new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-sell", "riderMount", "sell" } });
-            // Dead when it was saved, and raised by the game's own rest only now; the second suit lies in the capital's chest.
-            if (dead) acts.AddRange(new[] { new[] { "cold-sleep", "ownerMount", "sleep" }, new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-fetch", "ownerMount", "fetch" } });
+            // Dead when it was saved: the rest leaves this mod's Horse dead (it has no AddResurrectOnRest), the revival of the game's spells brings it back; the second suit lies in the capital's chest.
+            if (dead) acts.AddRange(new[] { new[] { "cold-sleep", "ownerMount", "sleep" }, new[] { "cold-raise", "ownerMount", "raise" }, new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-fetch", "ownerMount", "fetch" } });
             foreach (var act in acts)
             {
                 var row = new JObject(); rows[act[0]] = row;
@@ -184,10 +184,10 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (act == "sleep")
             {
-                // The game's own rest, as its scenes order it: it raises whom it may raise and heals the whole party.
-                during["dead"] = BardingLook(game, unit, suit);
+                // The game's own rest, as its scenes order it: it raises whoever carries its rule for that, and heals the living.
+                during["dead"] = BardingLook(game, unit, suit); var raises = (bool)unit.Descriptor.State.ResurrectOnRest; during["raises"] = raises;
                 game.RestController.StartScripted(true);
-                yield return PlanWait(() => unit.Descriptor.State.IsConscious && unit.IsInGame, 20, "the companion raised by the rest");
+                if (raises) yield return PlanWait(() => unit.Descriptor.State.IsConscious && unit.IsInGame, 20, "the companion raised by the rest"); else yield return PlanFrames(240);
                 if (planDocument != null) PlanLease(fixturePair.Concat(new[] { unit }).Distinct().ToArray());
                 yield return PlanFrames(60);
                 yield break;
@@ -196,6 +196,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 if (!unit.Descriptor.State.IsDead) throw new InvalidOperationException("Nobody is dead");
                 during["dead"] = BardingLook(game, unit, suit);
+                // What the game's own revival spells do (ContextActionResurrect).
                 unit.Descriptor.Resurrect(1f, true);
                 yield return PlanWait(() => !unit.Descriptor.State.IsDead && unit.Descriptor.State.IsConscious && unit.IsInGame, 20, "the raised companion");
                 yield return PlanFrames(60);
