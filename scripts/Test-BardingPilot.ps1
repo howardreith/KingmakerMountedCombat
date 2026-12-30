@@ -34,7 +34,7 @@ function Play([string]$Plan) {
             $by = Get-KmcPlanField $s 'by'; if ($by) { $m.hidden = $by -ceq 'hidden' }
             $r.drawn = Drawing $id; $r.after = @{ dead = $m.dead }; $r.others = @(); $f = $m.made.Count; $r.service = @{ attachments = $m.puts; builds = $f; refusals = 0; fits = $f; pictures = $m.pictures.Count; lastFit = 40.5; parts = $r.drawn.count; meshes = $f; materials = $f; textures = $m.pictures.Count + 1 }
             $r.seat = $(if ($m.riding) { @{ skins = 1; lost = 0; triangles = 8000; points = 700; bones = @{ Pelvis = @(0, 1.7, 0); Head = @(0, 2.4, 0); L_foot = @(-0.4, 1.1, 0.1); R_foot = @(0.4, 1.1, 0.1) } } } else { $null })
-            $r.rider = $(if ($m.riding -and $r.drawn.count) { @{ bodies = 1; unread = 0; points = 2077; worn = @{ inside = 6; deep = 1; deepest = 0.021; at = @(0, 0, 0) }; swollen = @{ inside = 300; deep = 180; deepest = 0.11; at = @(0, 0, 0) } } } else { $null })
+            $r.rider = $(if ($m.riding -and $r.drawn.count) { @{ bodies = 1; unread = 0; points = 2077; worn = @{ inside = 6; deep = 1; deepest = 0.021; at = @(0, 0, 0) }; uncut = @{ inside = 300; deep = 180; deepest = 0.11; at = @(0, 0, 0) } } } else { $null })
             if (Get-KmcPlanField $s 'marked') { $r.shots = Shots $id 4 }
         }
         $steps += @{ id = $id; do = [string]$s.do; result = $r }
@@ -57,7 +57,7 @@ Try-Bodies 'a named suit that looks like any other' 'the look it has' { (Of 'dra
 Try-Bodies 'a named suit in the shape of another class' 'the shape of its class' { (Of 'draw-outrider').points = 7 }
 Try-Bodies 'armor through the rider of the Bear' 'inside the rider' { (Row 'ridden-heavy-bear').rider.worn.deep = 90 }
 Try-Bodies 'armor through the rider in motion' 'inside the rider' { (Row 'after-light-smilodon').rider.worn.deepest = 0.09 }
-Try-Bodies 'a question that finds nothing' 'does not find an armor' { (Row 'ridden-light-horse').rider.swollen.deep = 3 }
+Try-Bodies 'a question that finds nothing' 'does not find a panel' { (Row 'ridden-light-horse').rider.uncut.deep = 3 }
 Try-Bodies 'a rider lifted by the armor' 'away from where it is' { (Row 'show-heavy-smilodon').seat.bones.Pelvis[1] = 1.8 }
 Try-Bodies 'armor that stays when it is switched off' 'hide-heavy-bear, armors' { $k = Row 'hide-heavy-bear'; $k.drawn = Copy-Deep (Row 'show-heavy-bear').drawn }
 Try-Bodies 'a seat that fell apart' 'no sound seat' { @((Row 'seat-heavy-bear').seat)[0].poseHealthy = $false }

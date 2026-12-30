@@ -115,8 +115,9 @@ namespace KingmakerMountedCombat.Diagnostics
             return new JObject { ["skins"] = skins.Count, ["lost"] = lost, ["triangles"] = skins.Sum(skin => skin.TriangleCount), ["points"] = PlanMountSurface(mount, rider).Points.Length, ["bones"] = bones };
         }
 
-        // The armor against its rider, asked without the seat's own measures: how many points of the drawn armor lie inside the rider's drawn body, and how deep. Then the same with
-        // each point moved outward by four, eight and twelve centimetres, the worst of which a sound check must find (a leg is thinner than a hand is broad); the game's own objects are not touched for that.
+        // The armor against its rider, asked without the seat's own measures: how many points of the drawn armor lie inside the rider's drawn body, and how deep. Then the same of a panel nobody
+        // cut open for the legs: a flat one on either side, as long and as high as the armor, a point every two centimetres, from the armor's outermost side inward by four centimetres at a time.
+        // It goes through a leg somewhere, and a sound check must find that. The game's own objects are not touched for it.
         private static JObject BardingAgainstRider(UnitEntityData mount, UnitEntityData rider)
         {
             var on = BardingAppearanceService.On(mount.View); if (on == null) return null;
@@ -134,11 +135,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 catch (Exception) { unread++; }
                 finally { UnityEngine.Object.Destroy(mesh); }
             }
-            var armor = BardingBaked(on.Renderer, root); var box = armor.Aggregate(Vector3.Min) + armor.Aggregate(Vector3.Max); var middle = box * 0.5f;
-            Func<Func<Vector3, Vector3>, JObject> against = moved =>
+            var armor = BardingBaked(on.Renderer, root); var least = armor.Aggregate(Vector3.Min); var most = armor.Aggregate(Vector3.Max);
+            Func<IEnumerable<Vector3>, JObject> against = asked =>
             {
                 int inside = 0, deep = 0; var deepest = 0f; var at = Vector3.zero;
-                foreach (var point in armor.Select(moved))
+                foreach (var point in asked)
                     foreach (var grid in grids)
                     {
                         var depth = grid.Depth(point) * scale; if (!(depth > 0f)) continue;
@@ -148,9 +149,15 @@ namespace KingmakerMountedCombat.Diagnostics
             };
             return new JObject
             {
-                ["bodies"] = grids.Count, ["unread"] = unread, ["points"] = armor.Length, ["worn"] = against(point => point),
-                ["swollen"] = new[] { 0.04f, 0.08f, 0.12f }.Select(by => against(point => point + new Vector3(point.x - middle.x, point.y - middle.y, 0f).normalized * (by / scale))).OrderByDescending(row => (int)row["deep"]).First()
+                ["bodies"] = grids.Count, ["unread"] = unread, ["points"] = armor.Length, ["worn"] = against(armor),
+                ["uncut"] = Enumerable.Range(0, 8).Select(step => against(BardingUncut(least, most, step * 0.04f / scale, 0.02f / scale))).OrderByDescending(row => (int)row["deep"]).First()
             };
+        }
+
+        private static IEnumerable<Vector3> BardingUncut(Vector3 least, Vector3 most, float inward, float apart)
+        {
+            for (var y = least.y; y <= most.y; y += apart)
+                for (var z = least.z; z <= most.z; z += apart) { yield return new Vector3(least.x + inward, y, z); yield return new Vector3(most.x - inward, y, z); }
         }
     }
 }
