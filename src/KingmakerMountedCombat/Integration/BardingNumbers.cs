@@ -19,20 +19,30 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo WornModifiers = Exact(typeof(ItemEntityArmor).GetField("m_Modifiers", BindingFlags.Instance | BindingFlags.NonPublic), 0x04004FFC);
         private static readonly FieldInfo DexterityLimits = Exact(typeof(ModifiableValueArmorClass).GetField("m_DexBonusLimiters", BindingFlags.Instance | BindingFlags.NonPublic), 0x0400537D);
 
-        // The game takes 10 feet from everybody who is not slower than 30; the tabletop table takes 15 from 50 and 20 from 60. The suit's own penalty is
-        // exchanged for the right one where the game keeps it, so it comes and goes with the suit, and only when the game gave one at all.
+        // The game takes 10 feet from everybody who is not slower than 30; the tabletop table takes 15 from 50 and 20 from 60. The one penalty the game has just given for this suit is
+        // set to the right number and stays the game's own: it comes and goes with the suit, whatever else happens while the speed is counted again, and nothing is given where the game gave none.
         internal static void CorrectSpeed(ItemEntityArmor suit)
         {
             var wearer = suit?.Wielder;
             if (wearer == null || !BardingEquipment.IsSuit(suit) || !ReferenceEquals(wearer.Body.Armor.MaybeArmor, suit)) return;
             var speed = wearer.Stats.Speed;
             var kept = WornModifiers?.GetValue(suit) as List<ModifiableValue.Modifier>;
-            var given = kept?.FirstOrDefault(modifier => ReferenceEquals(modifier.AppliedTo, speed));
+            var given = kept?.FirstOrDefault(modifier => ReferenceEquals(modifier.AppliedTo, speed) && ReferenceEquals(modifier.ItemSource, suit) && modifier.ModDescriptor == ModifierDescriptor.Armor && modifier.ModValue < 0);
             var right = BardingComparison.SpeedPenalty(speed.Racial);
-            if (given == null || given.ModValue == right) return;
-            kept.Remove(given);
-            given.Remove();
-            kept.Add(speed.AddItemModifier(right, suit, given.ModDescriptor));
+            if (given == null || given.ModValue == right || !speed.Modifiers.Contains(given)) return;
+            given.ModValue = right;
+            speed.UpdateValue();
+        }
+
+        // Everything the comparison starts from, in one number: when it is another, the list on the page is out of date. Asked in every frame of an open list, so nothing is made for it.
+        internal static int Stamp(UnitEntityData unit)
+        {
+            var wearer = unit?.Descriptor; var stats = wearer?.Stats; if (stats == null) return 0;
+            unchecked
+            {
+                var stamp = stats.AC.ModifiedValue; stamp = stamp * 397 + stats.Speed.ModifiedValue; stamp = stamp * 397 + stats.Speed.Racial; stamp = stamp * 397 + stats.Dexterity.Bonus; stamp = stamp * 397 + stats.Strength.ModifiedValue;
+                stamp = stamp * 397 + stats.AdditionalAttackBonus.ModifiedValue; stamp = stamp * 397 + stats.AC.DexterityBonus; return stamp * 397 + (int)wearer.Encumbrance;
+            }
         }
 
         // The change a suit would make, or null where it cannot be told without putting it on.
@@ -47,8 +57,8 @@ namespace KingmakerMountedCombat.Integration
             var stats = unit?.Descriptor?.Stats;
             if (stats == null || suit == null || DexterityLimits == null || !BardingEquipment.IsSuit(suit)) return null;
             var worn = BardingEquipment.Worn(unit);
-            // A trait of the animal that eases every armor has its say only once the armor is worn.
-            if (unit.Descriptor.Progression.Features.Enumerable.Any(Eases) || unit.Buffs.Enumerable.Any(Eases)) return null;
+            // A trait of the animal that looks at what it wears has its say only once the armor is worn.
+            if (unit.Descriptor.Progression.Features.Enumerable.Any(Depends) || unit.Buffs.Enumerable.Any(Depends)) return null;
 
             var limits = (DexterityLimits.GetValue(stats.AC) as List<ModifiableValueArmorClass.DexBonusLimiter> ?? new List<ModifiableValueArmorClass.DexBonusLimiter>()).ToArray();
             // The suit weighs on the animal itself: from the game's next look on, that may be another load than now.
@@ -82,16 +92,17 @@ namespace KingmakerMountedCombat.Integration
             var asIs = Math.Max(1, BardingComparison.Sum(stats.AC.BaseValue, stats.AC.Modifiers.Select(Plain)));
             var paceAsIs = Math.Max(5, BardingComparison.Sum(stats.Speed.BaseValue, stats.Speed.Modifiers.Select(Plain)));
             var bonusAsIs = limits.Select(limit => limit.Value).Concat(new[] { dexterity }).Min();
-            return asIs == change.ArmorClass && paceAsIs == change.Speed && bonusAsIs == stats.AC.DexterityBonus ? change : null;
+            var attackAsIs = BardingComparison.Sum(stats.AdditionalAttackBonus.BaseValue, stats.AdditionalAttackBonus.Modifiers.Select(Plain));
+            return asIs == change.ArmorClass && paceAsIs == change.Speed && bonusAsIs == stats.AC.DexterityBonus && attackAsIs == stats.AdditionalAttackBonus.ModifiedValue ? change : null;
         }
 
-        // The load of the animal in the other suit, or null where it stays as it is. In the capital the game counts no load.
+        // The load of the animal in the other suit, or null where that is the one its numbers have now. In the capital the game counts no load.
         private static Encumbrance? LoadIn(UnitDescriptor wearer, ItemEntityArmor worn, ItemEntityArmor suit)
         {
             if (Kingmaker.Game.Instance?.CurrentlyLoadedArea?.IsCapital == true) return null;
             var able = EncumbranceHelper.GetCarryingCapacity(wearer);
             var then = able.GetEncumbrance(able.CurrentWeight - (worn?.TotalWeight ?? 0f) + suit.TotalWeight);
-            return then == able.GetEncumbrance() ? (Encumbrance?)null : then;
+            return then == wearer.Encumbrance ? (Encumbrance?)null : then;
         }
 
         private static bool Slows(UnitDescriptor wearer, ItemEntityArmor suit)
@@ -104,7 +115,9 @@ namespace KingmakerMountedCombat.Integration
         private static int Shift(ItemEntityArmor suit, bool dexterity) => suit.Enchantments == null ? 0
             : suit.Enchantments.SelectMany(enchantment => enchantment.SelectComponents<Kingmaker.Designers.Mechanics.Facts.AdvanceArmorStats>()).Sum(part => dexterity ? part.MaxDexBonusShift : part.ArmorCheckPenaltyShift);
 
-        private static bool Eases(Fact fact) => fact.Active && fact.Components.Any(component => component is Kingmaker.Designers.Mechanics.Facts.MaxDexBonusIncrease || component is Kingmaker.Designers.Mechanics.Facts.ArmorCheckPenaltyIncrease);
+        // By what it listens to, so that another mod's own traits count as well: the two rules about an armor's limits, and any change of equipment.
+        private static bool Depends(Fact fact) => fact.Active && fact.Components.Any(component => component is Kingmaker.PubSubSystem.IUnitEquipmentHandler || component is Kingmaker.PubSubSystem.IUnitActiveEquipmentSetHandler ||
+            component is Kingmaker.PubSubSystem.IRulebookHandler<Kingmaker.RuleSystem.Rules.RuleCalculateArmorCheckPenalty> || component is Kingmaker.PubSubSystem.IRulebookHandler<Kingmaker.RuleSystem.Rules.RuleCalculateArmorMaxDexBonusLimit>);
 
         private static bool Of(ModifiableValue.Modifier modifier, ItemEntityArmor worn) => worn != null &&
             (ReferenceEquals(modifier.ItemSource, worn) || modifier.Source is Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment enchantment && ReferenceEquals(enchantment.Owner, worn));
