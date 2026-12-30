@@ -37,7 +37,7 @@ namespace KingmakerMountedCombat.Domain
             // Boar
             { "3eb6ad60c8b9fe34fafa32e1f429ff5b", Fit("MiddleTorso", V(0.0126f, -0.0977f, -0.3677f), V(0.0423f, -0.0479f, -0.9980f), V(0.0391f, 0.9982f, -0.0463f), 0.6f, -0.40f, 0.60f, -0.45f, -0.76f, -0.50f, -0.88f, 0.35f, false) },
             // Mammoth
-            { "e7aa96d15a45238438ae4cfb476f6bb9", Fit("Spine", V(-0.1563f, -0.7487f, 0f), V(-0.3274f, -0.9449f, 0f), V(-0.9459f, 0.3245f, 0f), 0.75f, -0.54f, 0.66f, -0.40f, -0.86f, -0.35f, -0.90f, 0.45f, true, true) },
+            { "e7aa96d15a45238438ae4cfb476f6bb9", Fit("Spine", V(-0.1563f, -0.7487f, 0f), V(-0.3274f, -0.9449f, 0f), V(-0.9459f, 0.3245f, 0f), 0.95f, -0.54f, 0.66f, -0.40f, -0.86f, -0.35f, -0.90f, 0.45f, true, true) },
             // Dog
             { "918939943bf32ba4a95470ea696c2ba5", Fit("LowerTorso", V(-13.159f, -11.2924f, 0f), V(-0.2084f, -0.978f, 0f), V(-0.978f, 0.2084f, 0f), 0.55f, -0.28f, 0.54f, -0.17f, -0.43f, -0.12f, -0.46f, 0.36f, false) },
             // Wolf, and Ekundayo's own
