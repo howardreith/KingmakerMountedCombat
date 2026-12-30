@@ -4,7 +4,8 @@ From this change on an ordinary game offers the suits (`BardingOffer.Open`). The
 suits of the test plans exist only in a game that a test plan started, and the test host shuts the offer again for the older plans, which arrange their own shelf (`BardingOffered`).
 
 **Decision and evidence:** [EVIDENCE.json](EVIDENCE.json). It names for each of the 44 criteria of Sprints 01 to 06 the runs and tests that carry it, or what is missing.
-`scripts/runtime/BardingLedger.ps1` refuses a ledger with a missing criterion, a run that failed or restored nothing, a run whose product has changed since, or READY with something open.
+`scripts/runtime/BardingLedger.ps1` refuses a ledger with a missing criterion, a run that failed or restored nothing, an older run that does not say so, or READY with something open. An older run counts only with a written reason why later changes do not touch it, and READY needs
+`barding-life`, `barding-wearers`, `barding-cost` and `bearboar-bear-saveplay` played with the finished build itself.
 A release needs the owner's own decision in any case.
 
 ## The parts of the candidate
