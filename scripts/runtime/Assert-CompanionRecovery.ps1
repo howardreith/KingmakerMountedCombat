@@ -158,8 +158,19 @@ function Assert-RecoveryLanding($Run, [string]$Step, [string]$Rider, [bool]$Safe
 # record of the lives. In the field that is one recovery of the dead in the evening of the player's camp, one night given to everybody alive, and the
 # rest's own end. At Oleg's the scene starts one scripted rest and is over; its one night and the rest's own end follow. Every dead companion of the plan lay
 # finally dead when it began, and from its death to the game's own recovery call nothing had brought it back, not for one frame.
-# -ForOne: asked on behalf of one animal, which is judged by what happened to it; whom else the rest touched is the rest's own case.
-function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead, [switch]$ForOne) {
+# Nobody else was brought back or tried, from this rest's start to the next one's or the end of the run: each row by itself, the very animal by its id.
+function Assert-RecoveryOnlyDead($Run, [string]$Camp) {
+    $log = Get-RecoveryLog $Run; $fallen = Get-RecoveryFallen $Run $Camp; $from = (Get-KmcPlanRow $Run $Camp).result.from
+    $next = @($Run.steps | Where-Object { [string]$_.do -ceq 'camp' } | ForEach-Object { Get-KmcPlanField $_.result 'from' } | Where-Object { (Test-KmcPlanInteger $_) -and $_ -gt $from } | Sort-Object)
+    foreach ($one in $log) {
+        if ([string]$one.k -cnotin 'try','resurrected' -or $one.n -le $from -or ($next.Count -and $one.n -gt $next[0])) { continue }
+        $unit = [string](Get-KmcPlanField $one 'unit')
+        if (-not $unit -or -not $fallen.Contains($unit)) { throw "$Camp revived somebody who was alive: '$($one.k)' of $(if ($unit) { $unit } else { 'a stranger' }) in $($one.step) (row $($one.n))." }
+        if ([string](Get-KmcPlanField $one 'id') -cne [string]$Run.units.$unit.id) { throw "$Camp revived another animal than $unit (row $($one.n))." }
+    }
+}
+# -Later: for a caller who first says what became of one animal and then asks Assert-RecoveryOnlyDead itself (Assert-RecoveryBack, and nobody else).
+function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead, [switch]$Later) {
     $row = Get-KmcPlanRow $Run $Camp; $r = $row.result; $at = [string]$r.at; $log = Get-RecoveryLog $Run
     if ([string]$row.do -cne 'camp' -or $null -eq $script:RecoveryAreas[$at] -or [string]$r.area -cne $script:RecoveryAreas[$at]) { throw "$Camp is no rest in a declared area." }
     $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq $Camp }); if ($want.Count -ne 1 -or [string](Get-KmcPlanField $want[0] 'at') -cne $at) { throw "$Camp is a rest at '$at', which the plan does not declare for it." }
@@ -227,16 +238,7 @@ function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead, [switch]$ForO
             if ($look.frame -ge $life.frame -or [string]$look.id -cne [string]$life.id) { throw "The start of $Camp is no later look at $unit than $($seen.id)." }
         }
     }
-    # Nobody else was brought back or tried, from this rest's start to the next one's or the end of the run: each row by itself, the very animal by its id.
-    if (-not $ForOne) {
-        $next = @($Run.steps | Where-Object { [string]$_.do -ceq 'camp' } | ForEach-Object { Get-KmcPlanField $_.result 'from' } | Where-Object { (Test-KmcPlanInteger $_) -and $_ -gt $from } | Sort-Object)
-        foreach ($one in $log) {
-            if ([string]$one.k -cnotin 'try','resurrected' -or $one.n -le $from -or ($next.Count -and $one.n -gt $next[0])) { continue }
-            $unit = [string](Get-KmcPlanField $one 'unit')
-            if (-not $unit -or -not $fallen.Contains($unit)) { throw "$Camp revived somebody who was alive: '$($one.k)' of $(if ($unit) { $unit } else { 'a stranger' }) in $($one.step) (row $($one.n))." }
-            if ([string](Get-KmcPlanField $one 'id') -cne [string]$Run.units.$unit.id) { throw "$Camp revived another animal than $unit (row $($one.n))." }
-        }
-    }
+    if (-not $Later) { Assert-RecoveryOnlyDead $Run $Camp }
     return [pscustomobject]@{ from = $from; to = $to; calls = $calls; night = $night; end = $(if ($at -ceq 'field') { $ends[0] } else { $scenes[0] }); endFrame = [int]$(if ($at -ceq 'field') { $ends[0].f } else { $night.f }) }
 }
 # Nobody came back in this rest, in or beside its own calls.
@@ -265,7 +267,7 @@ function Get-RecoveryRefusal($Rest, $Rows, [string]$Unit, [string]$Id) {
 # Brought back by this rest: once, by the game's own revival inside one of this rest's own recovery calls, and then given its night; up again and well
 # when the party woke, and still so six seconds later.
 function Assert-RecoveryBack($Run, [string]$Camp, [string]$Unit) {
-    $rest = Assert-RecoveryRest $Run $Camp -ForOne; $r = (Get-KmcPlanRow $Run $Camp).result; $log = Get-RecoveryLog $Run
+    $rest = Assert-RecoveryRest $Run $Camp -Later; $r = (Get-KmcPlanRow $Run $Camp).result; $log = Get-RecoveryLog $Run
     if (-not (Get-RecoveryFallen $Run $Camp).Contains($Unit)) { throw "$Unit was not dead before $Camp." }
     $lay = Get-RecoveryLife $r.before $Unit "The start of $Camp"
     # What the game's choice had before it: the pair at the start of the rest, and again in the very call that chooses.
@@ -306,6 +308,8 @@ function Assert-RecoveryBack($Run, [string]$Camp, [string]$Unit) {
     }
     # In the field the party sees it wake in the evening, before the night heals it: one hit point, or more by a spell of the party.
     if ([string]$r.at -ceq 'field') { $evening = Get-RecoveryLife $r.evening $Unit "The evening of $Camp"; if ($evening.dead -ne $false -or $evening.hp -lt 1 -or ($evening.hp -ne 1 -and @($r.healedByParty) -cnotcontains $Unit)) { throw "$Unit spent the evening of $Camp $($evening.life) with $($evening.hp) hit points." } }
+    # Its own recovery is sound; so must the rest be that gave it.
+    Assert-RecoveryOnlyDead $Run $Camp
 }
 
 # As it was before its death: the same animal, and its player's to command as before.

@@ -270,6 +270,14 @@ foreach ($case in @(
     $why = Judge 'recovery-horse' $records['recovery-horse'] $case[2]; $hit = @($why | Where-Object { $_ -clike $case[1] })
     Check ($hit.Count -ge 1) "refused: $($case[0])$(if (!$hit.Count) { ' - said: ' + ($why -join ' || ') })"
 }
+# Whom a rest may touch, on every route that judges one: the runs that save after it, and both rests of a run that loads.
+$extra = { param($r, [string]$Camp, [string]$Kind, [string]$Unit) $row = (Logged $r.life $Camp 'recover')[0]; Put $r.life $r.steps $row.n @{ k = $Kind; unit = $Unit; id = "id-$Unit"; recovery = $row.n } }
+foreach ($name in 'recovery-horse-wellsave','recovery-ridingdog-wellsave') { foreach ($one in @(@('try','ownerMount'), @('resurrected','main'))) {
+    $why = Judge $name $records[$name] { param($r) & $extra $r 'camp' $one[0] $one[1] }; $hit = @($why | Where-Object { $_ -clike "camp revived somebody who was alive: '$($one[0])' of $($one[1]) in camp*" })
+    Check ($hit.Count -eq 1 -and $why.Count -eq 1) "refused: ${name}: a camp before the save that also says '$($one[0])' of the living $($one[1])$(if ($why.Count -ne 1 -or !$hit.Count) { ' - said: ' + ($why -join ' || ') })"
+} }
+$why = Judge 'recovery-horse' $records['recovery-horse'] { param($r) & $dead $r 'riderMount'; & $extra $r 'camp' 'try' 'main' }
+$both = (@($why | Where-Object { $_ -clike '*riderMount back 0 times*it carries no mark*' }).Count -ge 1 -and @($why | Where-Object { $_ -clike '*revived somebody who was alive: ''try'' of main*' }).Count -ge 2); Check $both "an animal left dead keeps its own reason beside a wrong revival$(if (-not $both) { ' - said: ' + ($why -join ' || ') })"
 foreach ($case in @(
     @('recovery-olegs','a night at Oleg''s that one member did not have','*owner did not rest*',{ param($r) Mute $r.life 'camp' @('rest') 'owner' }),
     @('recovery-olegs','the Riding Dog still dead after Oleg''s','*riderMount back 0 times*still lies dead; the game skipped it*',{ param($r) Set-Unmarked $r.life (Row $r 'camp') 'riderMount' }),
@@ -408,6 +416,11 @@ foreach ($case in @(
     @('recovery-horse-deadsave','a load that revives','*a load revives nobody: *does not lie finally dead*',{ param($b) $l = (Row $b 'still').result.life.riderMount; $l.life = 'Conscious'; $l.dead = $false; $l.finallyDead = $false; $l.conscious = $true }),
     @('recovery-horse-deadsave','another Horse after the first rest','*the first rest: *not its owner''s one companion*',{ param($b) (Row $b 'woke').result.life.riderMount.id = 'id-new' }),
     @('recovery-horse-deadsave','a name lost over the restart','*loaded riderMount changed its customName*',{ param($b) foreach ($s in 'loaded','still') { (Row $b $s).result.life.riderMount.customName = $null } }),
+    @('recovery-horse-deadsave','a first rest that also tries the living Horse of the earlier save','*the first rest: camp revived somebody who was alive: ''try'' of ownerMount in camp*',{ param($b) & $extra $b 'camp' 'try' 'ownerMount' }),
+    @('recovery-ridingdog-deadsave','a first rest that also revives the main character','*the first rest: camp revived somebody who was alive: ''resurrected'' of main in camp*',{ param($b) & $extra $b 'camp' 'resurrected' 'main' }),
+    @('recovery-horse-deadsave','a second rest that also tries the living Horse of the earlier save','*the second rest: camp-again revived somebody who was alive: ''try'' of ownerMount in camp-again*',{ param($b) & $extra $b 'camp-again' 'try' 'ownerMount' }),
+    @('recovery-ridingdog-wellsave','a second rest that also revives the main character','*the second rest: camp-again revived somebody who was alive: ''resurrected'' of main in camp-again*',{ param($b) & $extra $b 'camp-again' 'resurrected' 'main' }),
+    @('recovery-horse-deadsave','a revival of the living after the last rest','*the second rest: camp-again revived somebody who was alive: ''resurrected'' of ownerMount in end*',{ param($b) Put $b.life $b.steps $b.life.rows[-1].n @{ k = 'resurrected'; step = 'end'; unit = 'ownerMount'; id = 'id-ownerMount' } }),
     @('recovery-horse-deadsave','a second rest that brings nobody back','*the second rest: *riderMount back 0 times*',{ param($b) Mute $b.life 'camp-again' @('try','resurrected') }),
     @('recovery-horse-deadsave','a Horse that lived for a moment while the save loaded','*a load revives nobody: riderMount was brought back in load*',{ param($b) Put $b.life $b.steps 0 @{ k = 'life'; step = 'load'; f = 900; s = 1.0; unit = 'riderMount'; id = 'id-riderMount'; state = 'Dead'; was = 'Conscious' }; Put $b.life $b.steps 0 @{ k = 'life'; step = 'load'; f = 900; s = 1.0; unit = 'riderMount'; id = 'id-riderMount'; state = 'Conscious'; was = 'Dead' } }),
     @('recovery-horse-deadsave','a Horse that lived for a moment on the way to the field','*a load revives nobody: riderMount was brought back in away*',{ param($b) Put $b.life $b.steps 0 @{ k = 'resurrected'; step = 'away'; f = 1030; s = 1.0; unit = 'riderMount'; id = 'id-riderMount' } }),
