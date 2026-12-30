@@ -79,7 +79,8 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
   extra-green-marker report is not attributed; a scripted scene that moves a seated rider during combat waits for the
   scene's own timeout (unsupported). Five developer test harnesses are stale and one needs missing evidence (T04–T09);
   they do not affect play.
-- **Not supported:** barding, enemy mounted AI, borrowed, summoned, flying or exotic mounts, Run, Mythic
+- **Barding** (in development, in no release yet): see [Barding](#barding). It is not drawn on the animal.
+- **Not supported:** enemy mounted AI, borrowed, summoned, flying or exotic mounts, Run, Mythic
   Mounted Archery, and six-pair combat (two pairs are tested in combat, six in exploration and saving).
 
 ## Install
@@ -107,6 +108,20 @@ The folder, mod ID and DLL are still named `KingmakerMountedCombat`; only the di
   companion's name is its own and is saved with your game. An empty name is refused; to go back to the original name,
   type it in.
 
+### Barding
+
+*In development; no release has it yet.* Barding is armor for your animal companion.
+
+- **Buying it:** Oleg sells Leather and Studded Leather. Verdel, the smith in your capital, sells every kind, and stronger ones as the
+  story goes on. Three named suits lie in places you can explore.
+- **Putting it on:** open the inventory and choose the animal. Where the game covers its equipment, the mod shows a list named
+  **Barding**; beside Call of the Wild a **Barding** button opens it. The list says what each suit changes and asks before it exchanges one for another.
+- **Who may wear it:** the companions you can ride and Ekundayo's wolf, whatever their size and whether or not they are ridden. No human wears it, and no summoned or borrowed animal.
+- **Training:** a cavalier's mount can wear light barding from the start. For any other animal, and for medium and heavy barding, its owner takes the feat
+  **Barding Training**, one step each time: light, medium, heavy.
+- **When the animal is lost or replaced,** its suit is back in your bags. A dead companion keeps its suit on.
+- **It is not drawn** on the animal yet. Its armor, speed and penalties count all the same.
+
 ## Settings
 
 The mod has no options page. Its UMM entry offers UMM's own controls (enable, disable, version) and one maintenance
@@ -129,8 +144,9 @@ any character has:
   Mount);
 - a Celestial Smite mark still active on any creature.
 
-The same holds for a suit of this mod's barding anywhere in the campaign: in your bags, on an animal, in a stash or on a
-merchant's table.
+The same holds for the Barding Training feat, for a suit of this mod's barding anywhere in the campaign (in your bags, on an animal,
+in a stash or sold to a merchant), and for a campaign whose party has been at the Stag Lord's fort, the Hodag's lair or outside
+Armag's Tomb with this mod: the game remembers for good what a container there held, also after you took it.
 
 Never edit a save to strip mod data. Removing the mod from such a campaign is not supported: the mod has no tool that
 removes its content from a campaign and no migration that does. Loading such a save without the mod has not been

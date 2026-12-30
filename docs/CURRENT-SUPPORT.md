@@ -313,7 +313,7 @@ present (`MountedRemovalPreparation`):
 - the Mounted Combat feat;
 - the Mounted Archery feat;
 - the Mounted Shield feat (since 0.2.16);
-- a suit of KMC barding in the party's bags, worn, in the shared stash or on a merchant's table (not released yet; nothing in ordinary play offers one);
+- a suit of KMC barding in the party's bags, worn, in the shared stash or sold to a merchant (not released yet);
 - one of the three places with a named suit of barding, if the party was there while the suits were offered, also after the suit was taken (not released yet);
 - the Barding Training feat (not released yet).
 
@@ -389,7 +389,7 @@ The same set as the [ledger](CURRENT-KNOWN-ISSUES.md#every-id):
 
 Not implemented, and not a commitment:
 
-- Barding; enemy mounted AI; borrowed, summoned, flying or exotic mounts; a full celestial template;
+- Barding that is drawn on the animal (the armor itself is in development and not released: [barding](missions/barding/SPRINT-06-PLAYABLE.md)); enemy mounted AI; borrowed, summoned, flying or exotic mounts; a full celestial template;
 - Run and Mythic Mounted Archery.
 - general removal of KMC content from dependent saves;
 - six-pair combat qualification.

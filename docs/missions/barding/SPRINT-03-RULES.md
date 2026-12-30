@@ -1,7 +1,7 @@
 # Barding, Sprint 03: who can wear it, and what it does
 
 Two changes on top of [Sprint 02](SPRINT-02-OWNERSHIP.md). `training`: which animal is trained for which armor. `combat`: protection, speed and the comparison
-in the list. Still nothing in ordinary play offers a suit.
+in the list. (Ordinary play offers suits since Sprint 06.)
 
 ## Training
 

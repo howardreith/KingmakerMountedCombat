@@ -1,7 +1,7 @@
 # Barding, Sprint 02: the list on the page, and whose suit it is
 
 Two changes on top of [Sprint 01](SPRINT-01-PROOF.md). `fitting`: the finished list in the inventory. `custody`: the suit survives whatever happens to
-the animal. Still nothing in ordinary play offers a suit.
+the animal. (Ordinary play offers suits since Sprint 06.)
 
 ## The list (`BardingInventoryPanel`)
 
