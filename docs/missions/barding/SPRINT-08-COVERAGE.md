@@ -16,7 +16,7 @@ seat steps take on the way.
 | BD08A1 | plans `barding-onridingdog` and `barding-ondog`, each with its own fit: the two have one body, and the backs their armor is cut from lie 18 cm apart. In the first game another owner's Dog is dressed before the Riding Dog, in the second another owner's Riding Dog before the Dog; whoever was first keeps armor, material and back, and the other gets its own |
 | BD08A2 | plan `barding-onwolf`; `bearboar-ekunwolf-saveworn` and its loading run for Ekundayo's wolf, by its own blueprint |
 | BD08A3 | plan `barding-onleopard`: while it is too small for its rider, grown, striking and charging, with the seat with and without the armor |
-| BD08A4 | the same plans: every class on every animal, taken off, and the Leopard unreadable and after a journey; a load in a fresh process, with the drawing before and after the suit comes off, is in the eight `saveworn` plans: Dog, Wolf, Ekundayo's wolf, Leopard, Boar, Elk, Smilodon and Monitor Lizard, all in leather. Horse, Riding Dog, Bear and Mammoth have no drawing after a load; their suits do |
+| BD08A4 | the same plans: every class on every animal, taken off, and the Leopard unreadable and after a journey; a load in a fresh process, with the drawing before and after the suit comes off, is in the eight `saveworn` plans: Dog, Wolf, Ekundayo's wolf, Leopard, Boar, Elk, Smilodon and Monitor Lizard, all in leather. Horse, Riding Dog, Bear and Mammoth have no drawing after a load. The Horse's and the Bear's suits were loaded without looking at a drawing; no suit was loaded on a Riding Dog or a Mammoth |
 
 **Limit for Ekundayo's wolf.** The test gives Ekundayo's companion to a hired character of the test campaign. Ekundayo's own story, a rename and a change of owner were not played: there is no such save among
 the test campaigns. Nothing of the mod looks at a name, a quest or an owner's identity to draw an armor.
@@ -28,7 +28,7 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 | BD08B1 | plan `barding-onboar`: the Boar strikes, charges, falls and is raised in armor; how the armor lies on chest and shoulders in those moments is for eyes |
 | BD08B2 | plan `barding-onelk`: the armor against its rider and the seat with and without it are asked apart; its armor ends before the neck, so head and antlers stay free |
 | BD08B3 | too small for its rider, grown, alone, ridden and riding in the same plans; `bearboar-boar-saveworn` and `bearboar-elk-saveworn` with their loading runs |
-| BD08B4 | every class on both; the Elk refused for a skeleton that counts as another one is the control of a fit that fails: no armor, the same suit, numbers and saddle, no second try on that figure, and its armor on the next |
+| BD08B4 | every class on both; the Elk refused for a skeleton that counts as another one is the control of a fit that fails (that a neighbour keeps its armor meanwhile is seen on the Horse, in `barding-drawn`): no armor, the same suit, numbers and saddle, no second try on that figure, and its armor on the next |
 
 ## Mammoth and Monitor Lizard
 
@@ -44,20 +44,20 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 | Contract | How |
 |---|---|
 | BD08D1 | the table of animals and classes below, from the eleven plans of drawn armor and the save plan of Ekundayo's wolf |
-| BD08D2 | `bearboar-bear-saveplay` and its loading run on the combined build, on the closing build; plan `barding-plain`: the same life of a suit as `barding-life` with the drawing switched off, on the Bear and on the Horse, and two charges on the Bear that must be alike to the rules, one with nothing drawn and one with the armor drawn: orders and what they were paid with, weapons and their damage, attack rolls with their bonus and its sources, buffs. A save made by the build before the drawing and loaded by this one was not played: the save plans load with the build that saved |
+| BD08D2 | `bearboar-bear-saveplay` and its loading run on the combined build, on the closing build; plan `barding-plain`: the same life of a suit as `barding-life` with the drawing switched off, on the Bear and on the Horse, and two charges on the Bear that must be alike to the rules, one with nothing drawn and one with the armor drawn: orders and after how long the two are free again, weapons, attack rolls with their bonus and its sources, damage from the dice to the wound, buffs; both attacks of a charge have the plan's own attack dice. A save made by the build before the drawing and loaded by this one was not played: the save plans load with the build that saved |
 | BD08D3 | plan `barding-seen`: two suited animals standing, on the page and in a fight, three times each with the armor drawn and not, in turn in one game; then ten changes of suit |
 | BD08D4 | the decisions below |
 
 `barding-seen` refuses a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, all frames of a window together taking a tenth and half a millisecond more
-each, more than eight kilobytes a frame beyond a tenth more, any armor and any look at the animals that took more than a tenth of a second, an armor that comes more than a second after a suit whose kind was
-made before, and anything that is left over: with two suits on there is one material for each armor made and one for each worn, after the first change as after the tenth, and with none on only the first.
+each, more than eight kilobytes a frame beyond a tenth more, any armor and any look at the animals that took more than a tenth of a second, an armor that comes more than a second after the game's slot holds the suit, and anything that is left over: with two suits on there is one material for each armor made and one for each worn, after the first change as after the tenth, and with none on only the first.
 It compares drawn with not drawn in one build, on two Horses; it does not compare with a build that has no drawing at all, nor measure a crowd, a long ride or a Monitor Lizard whose armor was refused. Like `barding-cost` it also counts frames over a tenth of a second, compares the
 wait for the page by itself, and wants two blows inside the measured frames of each fight. `scripts/Test-BardingCloseout.ps1` tries both readers on sound and broken runs.
 The fight has two enemies, because the older guard of the test plans allows no more; it is not a crowd.
 
 [EVIDENCE.json](EVIDENCE.json) now has all 68 criteria: the 44 of Sprints 01 to 06 with the decision on the equipment, and apart from them (`drawn`) the 24 of Sprints 07 and 08 with a
 decision of their own. The drawn armor on HOLD never holds up the equipment. Each of the 24
-rests on the games of its own animals, by a list in the reader (`BardingLedger.ps1`) and not in the ledger; a run that failed or left something behind stays in it and says what became of it before
+rests on the games of its own animals, by a list in the reader (`BardingLedger.ps1`) and not in the ledger, and for READY each on one run that is whole: passed, restored, of today's product, test host and
+readers, with its hashes; a run that failed or left something behind stays in it and says what became of it before
 anything is READY.
 
 ## Play sheet for the drawn armor
