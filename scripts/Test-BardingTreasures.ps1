@@ -49,13 +49,13 @@ function Hidden([string]$N, [int]$Die) {
 $s += Act 'wear-stag' 'Horse' 'wear' $stag; $s += Hidden 'stag' 11; $s += Act 'wear-studded' 'Horse' 'wear' $s1; $s += Hidden 'studded' 4; $s += Act 'stag-again' 'Horse' 'wear' $stag
 $w.riding = $true; $s += Act 'ridden' 'Horse' 'look'; $s += Act 'rider-beside-stag' 'Man' 'look'; $w.riding = $false; $s += Act 'on-foot' 'Horse' 'look'
 function Save-Of([string]$Id, [string]$Who, [string]$Type, [string]$Spell, [int]$Stat, [int]$Brave) { return @(@{ id = $Id; do = 'cast'; result = @{} }), @{ step = $Id; k = 'save'; by = $Who; type = $Type; source = "${Spell}:1"; stat = $Stat + $Brave; modifiers = @(if ($Brave) { @{ v = $Brave; d = 'Morale'; s = 'KingsHeartFeature:2' } }) } }
-# A spell's hit: the cast with its attack roll, and the damage that lands in the wait after it.
+# A spell's hit: the cast with its attack roll, and the damage, which lands before the cast is over (the snowball, for which the plan waits) or in the wait after it.
 $script:next = 100; $abilities = @{ Cold = 'Snowball:9f10909f0be1f5141bf1c102041f93d9'; Acid = 'AcidSplash:0c852a2405dd9f14a8bbcfaf245ff823' }
 function Hit-Of([string]$Id, [string]$Who, [string]$Type, [int]$Rolled, [int]$Less) {
-    $n = $script:next; $script:next += 10; $by = $(if ($Id -ceq 'snow-plate') { 't-cold-plate' } else { 't-cold-outrider' }); $off = [Math]::Min($Less, $Rolled)
+    $n = $script:next; $script:next += 10; $by = $(if ($Id -ceq 'snow-plate') { 't-cold-plate' } else { 't-cold-outrider' }); $off = [Math]::Min($Less, $Rolled); $at = $(if ($Type -ceq 'Cold') { $Id } else { "land-$Id" })
     return @(@{ id = $Id; do = 'cast'; result = @{} }, @{ id = "land-$Id"; do = 'wait'; result = @{} }), @(@{ n = $n; step = $Id; k = 'command'; phase = 'act'; type = 'UnitUseAbility'; unit = $by; to = $Who; ability = $abilities[$Type] },
-        @{ n = $n + 1; step = $Id; k = 'roll'; id = $n + 1; by = $by; to = $Who; hit = $true; attack = 0 }, @{ n = $n + 2; step = "land-$Id"; k = 'calc'; id = $n + 2; deal = $n + 3; by = $by; to = $Who; chunks = @(, @{ type = $Type; weapon = $false; before = $Rolled; reduction = $off; after = $Rolled - $off }) },
-        @{ n = $n + 3; step = "land-$Id"; k = 'deal'; id = $n + 3; calc = $n + 2; roll = $n + 1; attack = 0; fake = $false; by = $by; to = $Who; source = $abilities[$Type] })
+        @{ n = $n + 1; step = $Id; k = 'roll'; id = $n + 1; by = $by; to = $Who; hit = $true; attack = 0 }, @{ n = $n + 2; step = $at; k = 'calc'; id = $n + 2; deal = $n + 3; by = $by; to = $Who; chunks = @(, @{ type = $Type; weapon = $false; before = $Rolled; reduction = $off; after = $Rolled - $off }) },
+        @{ n = $n + 3; step = $at; k = 'deal'; id = $n + 3; calc = $n + 2; roll = $n + 1; attack = 0; fake = $false; by = $by; to = $Who; source = $abilities[$Type] })
 }
 function Add-Both($Pair) { $script:s += $Pair[0]; $script:e += $Pair[1] }
 $s += Act 'wear-cart' 'Horse' 'wear' $cart; Add-Both (Save-Of 'flare-cart' 'riderMount' 'Fortitude' 'Flare' 5 0); Add-Both (Save-Of 'fright-cart' 'riderMount' 'Will' 'CauseFear' 1 4); Add-Both (Save-Of 'fright-rider' 'rider' 'Will' 'CauseFear' 0 0)
@@ -65,7 +65,7 @@ $s += Act 'wear-plate' 'Horse' 'wear' $p3; Add-Both (Hit-Of 'snow-plate' 'riderM
 $sound = @{ steps = $s; events = $e; units = @{ riderMount = @{ id = 'Horse' }; rider = @{ id = 'Man' } } }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-treasures' $sound $What $Refusal $Change }
 function Event([string]$Id) { return @($run.events | Where-Object { $_.step -ceq $Id })[0] }
-function Landed([string]$Id, [string]$Kind = 'calc') { return @($run.events | Where-Object { $_.step -ceq "land-$Id" -and $_.k -ceq $Kind })[0] }
+function Landed([string]$Id, [string]$Kind = 'calc') { return @($run.events | Where-Object { $_.step -cin $Id, "land-$Id" -and $_.k -ceq $Kind })[0] }
 Try-It 'a sound run' ''
 Try-It 'a named suit without its gift' 'Stagrunner, its gift' { (Row 'wear-stag').after.gifts = @() }
 Try-It 'a gift that came twice' 'Cartguard, its gift' { (Row 'wear-cart').after.gifts = @('KingsHeartFeature', 'KingsHeartFeature') }
@@ -89,6 +89,10 @@ Try-It 'a hit too small to tell one resistance from two' 'too little to tell' { 
 Try-It 'a rider who is warm too' 'snow-rider, what is kept off' { (Landed 'snow-rider').chunks[0].reduction = 10 }
 Try-It 'a spell of another kind' 'the damage' { (Landed 'snow-outrider').chunks[0].type = 'Fire' }
 Try-It 'a hit too small to tell ten from thirty' 'too little to tell' { $c = (Landed 'snow-outrider').chunks[0]; $c.before = 9; $c.reduction = 9; $c.after = 0 }
+foreach ($bad in @(@('a cast that waits for no die', { param($c) $c.dice = @($c.dice | Where-Object { $_.roll -cne 'damage' }) }), @('a cast that says it does not wait', { param($c) $c.lands = $false }))) {
+    $copy = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/barding-treasures.json'))); & $bad[1] @($copy.steps | Where-Object { $_.id -ceq 'snow-outrider' })[0]
+    $said = ''; try { Assert-KmcCavalierPlanDocument $copy } catch { $said = $_.Exception.Message }; if ($said -cnotlike '*waits for nothing that lands*') { throw "FAIL $($bad[0]): '$said'" }; Pass "$($bad[0]) is refused"
+}
 Try-It 'a snowball that lands in the next cast' 'did not land once' { (Landed 'snow-outrider' 'deal').step = 'acid-outrider' }
 Try-It 'a snowball that lands twice' 'did not land once' { $run.events = @($run.events) + (Copy-Deep (Landed 'snow-rider' 'deal')) }
 Try-It 'a snowball that missed' 'is not one hit' { @($run.events | Where-Object { $_.step -ceq 'snow-plate' -and $_.k -ceq 'roll' })[0].hit = $false }
