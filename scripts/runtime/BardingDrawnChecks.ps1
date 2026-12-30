@@ -43,7 +43,8 @@ $KmcBardingCovered = 0.62
 # Offline, on the stored bodies of all eleven animals and in every stored animation, a panel's middle lies up to 7 cm off the standing coat and 10 cm off the moving one, its hem 13 and 19, and
 # up to 0.4 of a standing chest piece is under it, where the throat hangs over the piece. One side panel moved 15 cm in has 0.55 or more of it under the coat, and 30 cm out it lies 18 or more off.
 function Off-Panel($P, [double]$Middle = 0.10, [double]$Far = 0.20, [double]$Under = 0.50) {
-    if ($P.middle -gt $Middle) { "panel $($P.panel) lies $($P.middle) m off the coat" } elseif ($P.far -gt $Far) { "panel $($P.panel) stands $($P.far) m off the coat" } elseif ($P.under -gt $Under) { "panel $($P.panel) is under the coat with $($P.under) of it" }
+    # The planted one is a side of the armor and has no number.
+    $which = Get-KmcPlanField $P 'panel'; if ($P.middle -gt $Middle) { "panel $which lies $($P.middle) m off the coat" } elseif ($P.far -gt $Far) { "panel $which stands $($P.far) m off the coat" } elseif ($P.under -gt $Under) { "panel $which is under the coat with $($P.under) of it" }
 }
 # The armor against the rider's drawn body, by the test host's own question, which must find a panel that nobody cut open for the legs, at both legs.
 function At-Leg($Row, [string]$Side) { $n = 0; foreach ($p in @($Row.where.PSObject.Properties)) { if ($p.Name -clike "$Side*") { $n += [int]$p.Value } }; return $n }
