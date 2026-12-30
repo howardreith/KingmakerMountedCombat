@@ -114,6 +114,8 @@ namespace KingmakerMountedCombat.Integration
             foreach (var stat in wearer.Stats.GetList())
                 foreach (var modifier in new List<ModifiableValue.Modifier>(stat.Modifiers))
                     if (modifier.Source == null && ReferenceEquals(modifier.ItemSource, armor)) try { stat.RemoveModifier(modifier); } catch (Exception) { }
+            // The limit on Dexterity of a wearer who wears nothing now, by the game's own look for such ones.
+            try { wearer.Stats.AC.RemoveInvalidMaxDexBonuses(); } catch (Exception) { }
         }
 
         // The game puts a modifier on a stat, tells everybody, and only then notes it down for the armor. When a listener fails in between, the modifier is on the stat and the armor does not know
