@@ -1,14 +1,13 @@
 {
   "schema": 1,
   "name": "bearboar-bear-saveplay",
-  "purpose": "One suit's whole life with a player: two suits bought of Oleg, one put on the Bear, the better one instead after the question, a ride into a real fight, a journey to the capital and home, and the one save. The loading run takes it off the Bear, puts it on the Horse, sells it and buys it back.",
+  "purpose": "What a player does with two suits around a save: both bought of Oleg, one put on the Bear, the better one instead after the question, and the one save. The loading run takes it off the Bear, puts it on the Horse, sells it and buys it back.",
   "cases": [
     "the pair is mounted and measured before the save",
     "the game wrote one save of the mounted pair",
     "two suits are bought of Oleg at their price",
     "the comparison foretells both changes, and the better suit goes on after the question",
-    "the Bear is ridden into a fight, and a real blow meets the suit",
-    "the journey changes nothing"
+    "the better suit is on the Bear at the save"
   ],
   "actors": {
     "rider": {
@@ -17,12 +16,7 @@
       "mount": "Horse"
     }
   },
-  "targets": {
-    "foe": {
-      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
-      "hp": 3000
-    }
-  },
+  "targets": {},
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
@@ -30,12 +24,9 @@
     {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
     {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
     {"id": "grown", "do": "wait", "count": 5, "for": "seconds"},
-    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "lane", "do": "arena", "actor": "rider"},
     {"id": "learn-horse", "do": "inject", "unit": "ownerMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
     {"id": "learn-bear", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
-    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 900},
-    {"id": "hale", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 900},
     {"id": "bare", "do": "barding", "unit": "riderMount", "act": "look"},
     {"id": "purse", "do": "barding", "unit": "riderMount", "act": "purse"},
     {"id": "shelf", "do": "barding", "unit": "riderMount", "act": "shelf"},
@@ -43,19 +34,6 @@
     {"id": "buy-studded", "do": "barding", "unit": "riderMount", "act": "buy", "item": "1a933910cf6030989a79e3e27a467754"},
     {"id": "wear-leather", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "wear-studded", "do": "barding", "unit": "riderMount", "act": "wear", "item": "1a933910cf6030989a79e3e27a467754"},
-    {"id": "up", "do": "mount", "actor": "rider"},
-    {"id": "spawn-foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 7},
-    {"id": "ready-foe", "do": "wait", "for": "ready", "unit": "t-foe"},
-    {"id": "strike", "do": "attack", "actor": "rider", "target": "t-foe"},
-    {"id": "struck", "do": "attack", "actor": "t-foe", "target": "riderMount", "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [12]}]},
-    {"id": "clear-foe", "do": "remove", "unit": "t-foe"},
-    {"id": "calm", "do": "wait", "for": "seconds", "count": 3},
-    {"id": "foot", "do": "dismount", "actor": "rider"},
-    {"id": "fought", "do": "barding", "unit": "riderMount", "act": "look"},
-    {"id": "village", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
-    {"id": "home", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
-    {"id": "travelled", "do": "barding", "unit": "riderMount", "act": "look"},
-    {"id": "lane-home", "do": "arena", "actor": "rider"},
     {"id": "mount", "do": "mount", "actor": "rider"},
     {"id": "settle", "do": "wait", "count": 3, "for": "seconds"},
     {"id": "rest", "do": "observe", "units": ["rider"], "seat": "bear-saved-rig"},

@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
 . (Join-Path $PSScriptRoot 'runtime/BardingModel.ps1')
 . (Join-Path $PSScriptRoot 'runtime/BardingLedger.ps1')
-foreach ($n in 'barding-wearers','bearboar-bear-saveplay') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
+foreach ($n in 'barding-wearers','barding-life','bearboar-bear-saveplay') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
 $studded = '1a933910cf6030989a79e3e27a467754'
 # What a blow, a touch and a brilliant weapon meet, as the game's own rule says.
 $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; $k | Add-Member defense (Copy-Deep @{ blow = $k.ac; touch = $k.touch; brilliant = $k.ac - (@($k.armor) | Measure-Object -Sum).Sum }); return $k }
@@ -14,19 +14,19 @@ function Open-Shop { foreach ($g in $L, $L, $studded, $studded) { $w.next++; $w.
 $who = 'Horse','RidingDog','Bear','Boar','Mammoth','Dog','Wolf','Elk','Smilodon','Leopard','MonitorLizard'
 $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Domain/CavalierMounts.cs')); $names = @([regex]::Matches($text, 'new CavalierMount\("(\w+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
 Same ($names -join ',') (@($who | Sort-Object) -join ',') 'the animals of the product and those of the plan'; Pass 'the plan has every animal the product has'
-New-World; Open-Shop; $w.money = 1500; $e = @(); $place = 12; foreach ($n in $who) { $w.units[$n] = @($place, 11, ($place - 1), 40, 2, 3, 1, 1); $w.training[$n] = @('None','Light'); $place++ }
+New-World; $w.friends = ''; Open-Shop; $w.money = 1500; $e = @(); $last = 'Horse'; $place = 12; foreach ($n in $who) { $w.units[$n] = @($place, 11, ($place - 1), 40, 2, 3, 1, 1); $w.training[$n] = @('None','Light'); $place++ }
 $s = @((Act 'purse' 'Horse' 'purse'), (Act 'buy' 'Horse' 'buy' $L))
 foreach ($n in $who) {
-    $i = $n.ToLowerInvariant(); if ($n -cne 'Horse') { $s += @{ id = "take-$i"; do = 'retrain'; result = @{ mount = @($n) } } }
+    $i = $n.ToLowerInvariant(); if ($n -cne 'Horse') { $s += @{ id = "take-$i"; do = 'retrain'; result = @{ mount = @($last, $n) } }; $last = $n }
     $s += @((Act "bare-$i" $n 'look'), (Act "wear-$i" $n 'wear' $L)); $weapon = [string]@((Look $n).attacks)[0].weapon
     $s += @{ id = "hit-$i"; do = 'attack'; result = @{ attacks = 1 } }; $e += @{ step = "hit-$i"; k = 'attack'; by = 'riderMount'; to = "t-$i"; weapon = $weapon; roll = 5 }; $s += Act "off-$i" $n 'off'
 }
-$sound = @{ steps = $s; events = $e }
+$people = @{ rider = @{ id = 'Man' }; ownerMount = @{ id = 'Horse' }; riderMount = @{ id = 'Bear' } }; $sound = @{ steps = $s; events = $e; units = $people }
 function Try-All([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-wearers' $sound $What $Refusal $Change }
 Try-All 'a sound run' ''
-Try-All 'an animal that is the one before' 'is the' { foreach ($k in 'bare','wear','off') { foreach ($x in 'before','after') { $y = (Row "$k-boar").$x; $y.unit = 'Bear'; foreach ($p in @($y.suits)) { if ($p.on) { $p.on = 'Bear' } } } } }
+Try-All 'an animal that is the one before' 'bare-boar, the animal' { foreach ($k in 'bare','wear','off') { foreach ($x in 'before','after') { $y = (Row "$k-boar").$x; $y.unit = 'Bear'; foreach ($p in @($y.suits)) { if ($p.on) { $p.on = 'Bear' } } } } }
 Try-All 'an Elk that is a Wolf' 'its kind' { (Row 'bare-elk').after.kind = 'Wolf:eab864d9ca3415644a792792fd81bf87' }
-Try-All 'somebody else''s animal' 'its owner' { (Row 'bare-leopard').after.owner = 'Second' }
+Try-All 'somebody else''s animal' 'whose animal it is' { (Row 'bare-leopard').after.owner = 'Second' }
 Try-All 'a Smilodon the suit does nothing for' 'armor class' { Truly (Row 'wear-smilodon') 'ac' ([int](Row 'wear-smilodon').before.ac) }
 Try-All 'a slower Mammoth' 'speed' { Truly (Row 'wear-mammoth') 'speed' 30 }
 Try-All 'a sheet that says more than the rule' 'a blow' { (Row 'wear-dog').after.defense.blow -= 2 }
@@ -36,19 +36,17 @@ Try-All 'an attack that costs the suit''s armor' 'after its attack' { foreach ($
 Try-All 'a second suit from nowhere' 'the one suit' { foreach ($k in 'before','after') { (Row 'bare-elk').$k.suits = @((Row 'bare-elk').$k.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }
 Try-All 'armor left on the Boar' 'as before' { (Row 'off-boar').after.mobility -= 1 }
 
-# ---- one suit's life, up to the save and after the load
+# ---- one suit's life, in one game
 . (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
-New-World; Open-Shop; $w.training.Bear = @('None','Light'); $w.training.Horse = @('None','Light')
-$s = @((Act 'bare' 'Bear' 'look'), (Act 'purse' 'Bear' 'purse'), (Act 'shelf' 'Bear' 'shelf'), (Act 'buy-leather' 'Bear' 'buy' $L), (Act 'buy-studded' 'Bear' 'buy' $studded), (Act 'wear-leather' 'Bear' 'wear' $L), (Act 'wear-studded' 'Bear' 'wear' $studded))
+function New-Life { New-World; Open-Shop; $w.training.Bear = @('None','Light'); $w.training.Horse = @('None','Light') }
+$people.owner = @{ id = 'Man' }; New-Life
+$s = @(@{ id = 'take'; do = 'retrain'; result = @{ mount = @('Old', 'Bear') } }, (Act 'bare' 'Bear' 'look'), (Act 'purse' 'Bear' 'purse'), (Act 'shelf' 'Bear' 'shelf'), (Act 'buy-leather' 'Bear' 'buy' $L), (Act 'buy-studded' 'Bear' 'buy' $studded), (Act 'wear-leather' 'Bear' 'wear' $L), (Act 'wear-studded' 'Bear' 'wear' $studded))
 $ac = [int]$s[-1].result.after.ac; $s += @(@{ id = 'strike'; do = 'attack'; result = @{ attacks = 1 } }, @{ id = 'struck'; do = 'attack'; result = @{ attacks = 1 } }, (Act 'fought' 'Bear' 'look'))
-$there = { param($id, $area) @{ id = $id; do = 'travel'; result = @{ to = $area; area = $area; autoSave = 'None'; writes = 0 } } }; $s += @((& $there 'village' '0eed7a8820af0c549a7eee0a6bd1feb9'), (& $there 'home' 'c49315fe499f0e5468af6f19242499a2'), (Act 'travelled' 'Bear' 'look'), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look'))
+$there = { param($id, $area) @{ id = $id; do = 'travel'; result = @{ to = $area; area = $area; autoSave = 'None'; writes = 0 } } }; $s += @((& $there 'village' '0eed7a8820af0c549a7eee0a6bd1feb9'), (& $there 'home' 'c49315fe499f0e5468af6f19242499a2'), (Act 'travelled' 'Bear' 'look'))
+$s += @((Act 'off-bear' 'Bear' 'off'), (Act 'wear-horse' 'Horse' 'wear' $studded), (Act 'off-horse' 'Horse' 'off'), (Act 'sell' 'Bear' 'sell' $studded), (Act 'rebuy' 'Bear' 'buy' $studded), (Act 'shelf-end' 'Bear' 'shelf'))
 $e = @(@{ step = 'strike'; k = 'attack'; by = 'rider'; to = 't-foe' }, @{ step = 'struck'; k = 'roll'; by = 't-foe'; to = 'riderMount'; flatFooted = $false; ac = $ac; bonus = 9; hit = (12 + 9 -ge $ac); result = 'x'; acModifiers = @(@{ v = 3; d = 'Armor'; s = $null }) })
-$life = @{ steps = $s; events = $e }; $cold = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'a' 'Horse' 'look').result; 'loaded-bear' = (Act 'b' 'Bear' 'look').result; 'cold-off-bear' = (Act 'c' 'Bear' 'off').result; 'cold-wear-horse' = (Act 'd' 'Horse' 'wear' $studded).result
-    'cold-off-horse' = (Act 'e' 'Horse' 'off').result; 'cold-sell' = (Act 'f' 'Horse' 'sell' $studded).result; 'cold-buy' = (Act 'g' 'Horse' 'buy' $studded).result; 'cold-shelf' = (Act 'h' 'Horse' 'shelf').result } }
-# The seat and the save themselves are judged by the script every such plan has; here only the suit.
-$whole = [IO.File]::ReadAllText("$plans/bearboar-bear-saveplay.assert.ps1"); $line = @($whole -split "`r?`n" | Where-Object { $_ -clike '*Assert-BarebackSave.ps1*' }); if ($line.Count -ne 1) { throw 'The save is not judged.' }
-$body = [scriptblock]::Create($whole.Replace($line[0], '').Replace("`$PSScriptRoot '../", "'$((Join-Path $PSScriptRoot 'runtime') -replace "'", "''")' '"))
-function Try-Life([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed 'bearboar-bear-saveplay' (Copy-Deep $life); & $Change; Try-Reader "bearboar-bear-saveplay: $What" $Refusal { & $body $run } }
+$life = @{ steps = $s; events = $e; units = $people }
+function Try-Life([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-life' $life $What $Refusal $Change }
 Try-Life 'a sound run' ''
 Try-Life 'a shelf that somebody filled by hand' 'the shelf' { (Row 'shelf').shelf[0].count = 3 }
 Try-Life 'a price that is not the shown one' 'the price' { (Row 'buy-studded').price = 90 }
@@ -58,8 +56,24 @@ Try-Life 'a blow that met no armor' 'armor in that armor class' { @($run.events 
 Try-Life 'a blow against another number than the sheet''s' 'the armor class the blow met' { @($run.events | Where-Object { $_.k -ceq 'roll' })[0].ac = 14 }
 Try-Life 'a rider who struck nobody' 'struck nobody' { $run.events = @($run.events | Where-Object { $_.step -cne 'strike' }) }
 Try-Life 'a journey that ended elsewhere' 'the journey' { (Row 'village').area = 'c49315fe499f0e5468af6f19242499a2' }
-Try-Life 'gold gone on the way' 'gold' { foreach ($k in 'before','after') { foreach ($n in 'travelled','horse-at-save','bear-at-save') { (Row $n).$k.money -= 5 } } }
-Try-Life 'a Bear that came back without its suit' 'travelled' { foreach ($k in 'before','after') { $x = (Row 'travelled').$k; $x.worn = $null; $x.armor = @(); $x.ac -= 3; foreach ($p in @($x.suits)) { $p.worn = $false; $p.on = $null } } }
+Try-Life 'gold gone on the way' 'gold' { $on = $false; foreach ($x in $run.steps) { if ($x.id -ceq 'travelled') { $on = $true }; if ($on -and $x.do -ceq 'barding') { foreach ($k in 'before','after') { $x.result.$k.money -= 5 } } } }
+Try-Life 'a Bear that came back without its suit' 'at home again' { foreach ($k in 'before','after') { $x = (Row 'travelled').$k; $x.worn = $null; $x.armor = @(); $x.ac -= 3; foreach ($p in @($x.suits)) { $p.worn = $false; $p.on = $null } } }
+Try-Life 'the Horse in another suit' 'on the Horse' { (Row 'wear-horse').after.worn.id = 88 }
+Try-Life 'a suit bought back that he still has' 'the shelf at the end' { (Row 'shelf-end').shelf[-1].count = 2 }
+
+# ---- two suits around a save
+New-Life
+$s = @((Act 'bare' 'Bear' 'look'), (Act 'purse' 'Bear' 'purse'), (Act 'shelf' 'Bear' 'shelf'), (Act 'buy-leather' 'Bear' 'buy' $L), (Act 'buy-studded' 'Bear' 'buy' $studded), (Act 'wear-leather' 'Bear' 'wear' $L), (Act 'wear-studded' 'Bear' 'wear' $studded), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look'))
+$cold = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'a' 'Horse' 'look').result; 'loaded-bear' = (Act 'b' 'Bear' 'look').result; 'cold-off-bear' = (Act 'c' 'Bear' 'off').result; 'cold-wear-horse' = (Act 'd' 'Horse' 'wear' $studded).result
+    'cold-off-horse' = (Act 'e' 'Horse' 'off').result; 'cold-sell' = (Act 'f' 'Horse' 'sell' $studded).result; 'cold-buy' = (Act 'g' 'Horse' 'buy' $studded).result; 'cold-shelf' = (Act 'h' 'Horse' 'shelf').result } }
+# The seat and the save themselves are judged by the script every such plan has; here only the suit.
+$whole = [IO.File]::ReadAllText("$plans/bearboar-bear-saveplay.assert.ps1"); $line = @($whole -split "`r?`n" | Where-Object { $_ -clike '*Assert-BarebackSave.ps1*' }); if ($line.Count -ne 1) { throw 'The save is not judged.' }
+$body = [scriptblock]::Create($whole.Replace($line[0], '').Replace('(Join-Path $PSScriptRoot ''../Assert-BardingLife.ps1'')', "'$((Join-Path $PSScriptRoot 'runtime/Assert-BardingLife.ps1') -replace "'", "''")'"))
+$both = @{ steps = $s; units = @{ riderMount = @{ id = 'Bear' }; ownerMount = @{ id = 'Horse' } } }
+function Try-Save([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed 'bearboar-bear-saveplay' (Copy-Deep $both); & $Change; Try-Reader "bearboar-bear-saveplay: $What" $Refusal { & $body $run } }
+Try-Save 'a sound run' ''
+Try-Save 'gold gone before the save' 'the gold at the save' { foreach ($k in 'before','after') { foreach ($n in 'horse-at-save','bear-at-save') { (Row $n).$k.money -= 5 } } }
+Try-Save 'a Bear without its suit at the save' 'the Bear at the save' { foreach ($k in 'before','after') { $x = (Row 'bear-at-save').$k; $x.worn = $null; $x.armor = @(); $x.ac -= 3; foreach ($p in @($x.suits)) { $p.worn = $false; $p.on = $null } } }
 function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $cold; & $Change; Try-Reader "loading saveplay: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-saveplay-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
 Try-Load 'a sound run' ''
 Try-Load 'a Bear that comes back bare' 'the loaded Bear' { $x = $c.rows.'loaded-bear'.after; $x.worn = $null; $x.ac -= 3 }
@@ -71,8 +85,30 @@ Try-Load 'gold lost on the way to the merchant' 'the gold since the last step' {
 Try-Load 'a shelf that was filled up again' 'the shelf at the end' { $c.rows.'cold-shelf'.shelf[0].count = 2 }
 Try-Load 'the other suit gone as well' 'the two suits' { foreach ($n in 'cold-off-bear','cold-wear-horse','cold-off-horse') { foreach ($k in 'before','after') { $c.rows.$n.$k.suits = @($c.rows.$n.$k.suits | Where-Object { [string]$_.item -clike "*:$studded" }) } } }
 
+# ---- the other animals' saves in their suit
+foreach ($n in 'boar','dog','wolf','ekunwolf','elk','smilodon','leopard','monitorlizard') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/bearboar-$n-saveworn.json"))); Pass "bearboar-$n-saveworn is accepted as written" }
+New-World; Open-Shop; $w.training.Bear = @('None','Light'); $w.training.Horse = @('None','Light')
+$s = @((Act 'bare' 'Bear' 'look'), (Act 'purse' 'Bear' 'purse'), (Act 'buy' 'Bear' 'buy' $L), (Act 'wear' 'Bear' 'wear' $L), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look'))
+$worn = @{ steps = $s; units = $people }; $wornCold = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'a' 'Horse' 'look').result; 'loaded-bear' = (Act 'b' 'Bear' 'look').result; 'cold-off-bear' = (Act 'c' 'Bear' 'off').result } }
+function Try-Worn([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed 'bearboar-boar-saveworn' (Copy-Deep $worn); & $Change; Try-Reader "the save of a worn suit: $What" $Refusal { & (Join-Path $PSScriptRoot 'runtime/Assert-BardingWornSave.ps1') $run } }
+Try-Worn 'a sound run' ''
+Try-Worn 'an animal that saves without it' 'bear-at-save' { foreach ($k in 'before','after') { $x = (Row 'bear-at-save').$k; $x.worn = $null; $x.armor = @() } }
+Try-Worn 'a suit that weighs on it' 'speed' { Truly (Row 'wear') 'speed' 30 }
+Try-Worn 'a suit nobody paid for' 'the price' { (Row 'buy').price = 0 }
+function Try-WornLoad([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $wornCold; & $Change; Try-Reader "loading saveworn: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-boar-saveworn-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
+Try-WornLoad 'a sound run' ''
+Try-WornLoad 'an animal that comes back bare' 'the loaded Bear' { $x = $c.rows.'loaded-bear'.after; $x.worn = $null; $x.ac -= 2 }
+Try-WornLoad 'a second suit after the load' 'the bags' { foreach ($r in $c.rows.PSObject.Properties) { foreach ($k in 'before','after') { $r.Value.$k.suits = @($r.Value.$k.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }; foreach ($x in @($c.steps | Where-Object { $_.id -clike '*-at-save' })) { $x.result.after.suits = @($x.result.after.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }
+Try-WornLoad 'armor that stays when the suit is off' 'without the suit' { Truly $c.rows.'cold-off-bear' 'ac' 20 }
+
+Try-Reader 'a loading run whose word of a suit nobody reads' 'nothing here reads it' { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-boar-savenew-04' } } $(Copy-Deep @{ barding = $wornCold.rows }) $s }
+
 # ---- the ledger: every criterion once, no evidence without its run, and none that the product has left behind
 Test-KmcBardingLedgerFaults; Assert-KmcBardingLedger (Split-Path $PSScriptRoot -Parent); Pass 'the ledger of evidence is complete and true to this tree'
+
+# ---- a player's game offers the suits without being asked, and no older plan is disturbed by it
+$mod = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot '../bin/Release/KingmakerMountedCombat.dll'))); $offer = $mod.GetType('KingmakerMountedCombat.Integration.BardingOffer', $true).GetProperty('Open', [Reflection.BindingFlags]'Static,Public,NonPublic')
+if ($offer.GetValue($null) -ne $true) { throw 'An ordinary game offers nothing.' }; Pass 'an ordinary game offers the suits'
 
 # ---- what an ordinary game has, with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
