@@ -162,7 +162,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $far = $false
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $far = $false; $hidden = $null
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
         $do = [string]$step.do
@@ -227,10 +227,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'barding' {
                 # A suit in the game's own windows, out of combat; the merchant stands on the lane.
-                if ([string]$step.act -cnotin @('stock','purse','shelf','buy','sell','wear','off','look','pages','ordinary','mark','away','shape','grow','raise','cancel','woken','sleep','stash','fetch') -or $turns -or $live.Count) { Fail "$where needs a known act, real time and no hostile." }
+                if ([string]$step.act -cnotin @('stock','purse','shelf','buy','sell','wear','off','look','pages','ordinary','mark','away','shape','grow','raise','cancel','woken','sleep','stash','fetch','hide','show') -or $turns -or $live.Count) { Fail "$where needs a known act, real time and no hostile." }
                 if (([string]$step.act -cin @('stock','buy','sell','wear','pages','mark','ordinary','stash','fetch')) -and $null -eq (Get-KmcPlanField $step 'item')) { Fail "$where names no suit." }
                 if ($null -ne (Get-KmcPlanField $step 'marked') -and ($step.marked -isnot [bool] -or [string]$step.act -cne 'wear')) { Fail "$where picks no suit." }
-                if ([string]$step.act -cin @('away','shape','grow','raise','cancel','woken','sleep') -and ([string]$step.unit -cnotlike '*Mount' -or $ridden[([string]$step.unit) -creplace 'Mount$', ''])) { Fail "$where needs a companion on foot." }
+                if ([string]$step.act -cin @('hide','show')) { if (($null -ne $hidden) -eq ([string]$step.act -ceq 'hide') -or ([string]$step.act -ceq 'show' -and $hidden -cne [string]$step.unit)) { Fail "$where hides twice, or ends no hiding." }; $hidden = $(if ([string]$step.act -ceq 'hide') { [string]$step.unit }) }
+                if ([string]$step.act -cin @('away','shape','grow','raise','cancel','woken','sleep','hide','show') -and ([string]$step.unit -cnotlike '*Mount' -or $ridden[([string]$step.unit) -creplace 'Mount$', ''])) { Fail "$where needs a companion on foot." }
                 if ([string]$step.act -cin @('shelf','buy','sell') -and -not $arena) { Fail "$where needs an arena for its merchant." }
                 if ($null -ne (Get-KmcPlanField $step 'refuse') -and [string]$step.act -cnotin @('wear','off')) { Fail "$where refuses what is never refused." }
                 if ($null -ne (Get-KmcPlanField $step 'by') -and ([string]$step.by -cnotin @('slot','list','drag') -or [string]$step.act -cnotin @('wear','off') -or ([string]$step.by -ceq 'drag' -and [string]$step.act -cne 'wear'))) { Fail "$where goes an unknown way." }

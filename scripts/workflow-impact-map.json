@@ -1141,7 +1141,10 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BardingTravel.cs",
         "scripts/Test-BardingSupply.ps1",
         "scripts/runtime/cavalier-plans/barding-supply.assert.ps1",
-        "scripts/runtime/cavalier-plans/barding-supply.json"
+        "scripts/runtime/cavalier-plans/barding-supply.json",
+        "scripts/Test-BardingTreasures.ps1",
+        "scripts/runtime/cavalier-plans/barding-treasures.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-treasures.json"
       ],
       "focusedTests": [
         "Test-BardingProof.ps1",
@@ -1151,7 +1154,8 @@
         "Test-BardingCustody.ps1",
         "Test-BardingCatalog.ps1",
         "Test-BardingSaddler.ps1",
-        "Test-BardingSupply.ps1"
+        "Test-BardingSupply.ps1",
+        "Test-BardingTreasures.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [

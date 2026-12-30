@@ -508,6 +508,15 @@ public static class UnityStandIn
 
     // ---- Clock and application ----
 
+    // Pictures: none can be decoded here, which is what the mod has to live with as well.
+    [Native("UnityEngine.ImageConversion::LoadImage")] public static bool LoadImage(Texture2D picture, byte[] data, bool final) => false;
+    [Native("UnityEngine.SystemInfo::SupportsTextureFormatNative")] public static bool SupportsTextureFormat(TextureFormat format) => true;
+    [Native("UnityEngine.Experimental.Rendering.GraphicsFormatUtility::IsCompressedTextureFormat")] public static bool IsCompressed(TextureFormat format) => false;
+    [Native("UnityEngine.Experimental.Rendering.GraphicsFormatUtility::GetGraphicsFormat_Native_TextureFormat")]
+    public static UnityEngine.Experimental.Rendering.GraphicsFormat Format(TextureFormat format, bool isSRGB) => default(UnityEngine.Experimental.Rendering.GraphicsFormat);
+    [Native("UnityEngine.Texture2D::Internal_CreateImpl")]
+    public static bool CreatePicture(Texture2D picture, int width, int height, UnityEngine.Experimental.Rendering.GraphicsFormat format, UnityEngine.Experimental.Rendering.TextureCreationFlags flags, IntPtr nativeTex) => true;
+
     [Native("UnityEngine.Time::get_time")] public static float Time() => Now;
     [Native("UnityEngine.Time::get_unscaledTime")] public static float UnscaledTime() => Now;
     [Native("UnityEngine.Time::get_realtimeSinceStartup")] public static float RealTime() => Now;

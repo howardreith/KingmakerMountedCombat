@@ -51,7 +51,8 @@ function Supplied($Run, $Row) {
     if ($act -cne 'ordinary') { Same (Armors $r.before) (Armors $r.after) "$id, other armor" } else { [void](OneMore $r.before.armors $r.after.armors $kind $false "$id, other armor") }
     if ($act -cin 'stock','ordinary') { Same (Suits $r.before) (Suits $r.after) "$id, the party's suits" }
     if ($act -ceq 'ordinary') { Same (Table $r.before) (Table $r.after) "$id, the merchant and the gold"; return }
-    if ($act -ceq 'stock') { Same ([Math]::Max(2000, [long]$r.before.money)) $r.after.money "$id, the plan's gold"; [void](OneMore $r.before.stocked $r.after.stocked $kind $true "$id, the merchant"); return }
+    # The plan gives gold for a dear suit and 2000 more.
+    if ($act -ceq 'stock') { $dear = $(if ($KmcSuits.Contains($kind)) { [int]$KmcSuits[$kind][1] } else { 0 }); Same ([Math]::Max($(if ($dear -gt 2000) { $dear + 2000 } else { 2000 }), [long]$r.before.money)) $r.after.money "$id, the plan's gold"; [void](OneMore $r.before.stocked $r.after.stocked $kind $true "$id, the merchant"); return }
     $buy = $act -ceq 'buy'; Same ([long]$r.before.money + $(if ($buy) { -1 } else { 1 }) * [int]$r.price) $r.after.money "$id, the gold"
     # Sold is bought the other way round.
     $was, $is = $(if ($buy) { $r.before, $r.after } else { $r.after, $r.before }); [void](OneMore $was.suits $is.suits $kind $false "$id, the party's suits"); [void](OneMore $is.stocked $was.stocked $kind $true "$id, the merchant")
@@ -181,6 +182,8 @@ $KmcSuits = [ordered]@{
     '290dad4a3d51c1b1b7a1226f6fccf2ad' = @('Breastplate Barding', 800, 60, 0); '140991e7f20188d0db5b06a721749c8d' = @('Breastplate Barding +1', 1950, 60, 1); 'b13fcc277e2441a5ffb36d003bf9ea1b' = @('Breastplate Barding +2', 4950, 60, 2)
     'da97c92b5073976ad9e2037611d7c348' = @('Breastplate Barding +3', 9950, 60, 3); '9ed54d2df18439da00c29efdca719e9a' = @('Full Plate Barding', 6000, 100, 0); '464f3a69800f5f1fc8ce193608eca1e1' = @('Full Plate Barding +1', 7150, 100, 1)
     'db33640e24e63539be9ec990739c9dc5' = @('Full Plate Barding +2', 10150, 100, 2); '41578dd782d10d293291e378b8a222cc' = @('Full Plate Barding +3', 15150, 100, 3)
+    # The three named ones, which nobody sells.
+    '9f02805c56462ebf2ee3a783439e6c66' = @('Stagrunner', 2250, 40, 1); '9b5900e0cc020332de6430ac46ee0509' = @('Cartguard', 2950, 60, 1); 'df4f8d2cd280e075d5b3c6e307d66731' = @('The Last Outrider', 18150, 100, 3)
 }
 # What a merchant's window shows of the suits: just these, each as the catalog has it, and all of the game's own goods beside them.
 function Shelf($R, $Wanted, [string]$What) {

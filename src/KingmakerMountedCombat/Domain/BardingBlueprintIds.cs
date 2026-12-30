@@ -39,6 +39,10 @@ namespace KingmakerMountedCombat.Domain
             new BardingBlueprintId("FullPlate.1", "464f3a69800f5f1fc8ce193608eca1e1"),
             new BardingBlueprintId("FullPlate.2", "db33640e24e63539be9ec990739c9dc5"),
             new BardingBlueprintId("FullPlate.3", "41578dd782d10d293291e378b8a222cc"),
+            // The three named ones, each found in one place of the campaign.
+            new BardingBlueprintId("Stagrunner", "9f02805c56462ebf2ee3a783439e6c66"),
+            new BardingBlueprintId("Cartguard", "9b5900e0cc020332de6430ac46ee0509"),
+            new BardingBlueprintId("LastOutrider", "df4f8d2cd280e075d5b3c6e307d66731"),
             // What the capital's smith gets later (BardingStock.Deliveries): his table in a save names these from then on.
             new BardingBlueprintId("Stock.2", "2b015e7e5f67cd3d5b51066fc4680123"),
             new BardingBlueprintId("Stock.3", "bb35fb4b160eb2d7a8147609099ec8dc"),

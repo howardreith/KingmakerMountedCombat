@@ -66,6 +66,17 @@ namespace KingmakerMountedCombat.Integration
             return false;
         }
 
+        // A picture that cannot be read costs nobody a suit: it keeps the picture of its kind.
+        private UnityEngine.Sprite Picture(string resource, ICollection<UnityEngine.Object> created)
+        {
+            try { return HorseCompanionBlueprintService.CreateEmbeddedSprite(resource, "KMC_" + resource, created); }
+            catch (Exception exception)
+            {
+                logger.Warning("A suit keeps the picture of its kind: " + exception.GetBaseException().Message);
+                return null;
+            }
+        }
+
         private bool TryRegister(IDictionary<string, BlueprintScriptableObject> active)
         {
             if (ReferenceEquals(active, library) && Time.unscaledTime < nextTry) return false;
@@ -81,7 +92,7 @@ namespace KingmakerMountedCombat.Integration
                     value.name = name;
                     value.hideFlags = HideFlags.HideAndDontSave;
                     return value;
-                }, value => value == null ? "<destroyed>" : value.name, CavalierClassService.NewText));
+                }, value => value == null ? "<destroyed>" : value.name, CavalierClassService.NewText) { OwnPicture = resource => Picture(resource, created) });
             }
             catch (Exception exception)
             {

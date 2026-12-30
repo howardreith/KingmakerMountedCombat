@@ -66,10 +66,49 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["thing"] = CavalierPlanTrace.Id(item);
                 from.Transfer(item, to);
             }
+            else if (act == "hide")
+            {
+                // As the stealth button does for a chosen companion; the game's own controller then rolls, and asks every enemy that can see it.
+                unit.Stealth.WantEnterStealth = true;
+                yield return PlanWait(() => unit.Descriptor.State.IsInStealth, 5, "the animal's hiding");
+                planWatch?.Dispose(); planWatch = new BardingWatch(unit);
+                result["hidden"] = new JObject { ["roll"] = unit.Stealth.CachedRoll, ["stealth"] = unit.Stats.SkillStealth.ModifiedValue };
+            }
+            else if (act == "show")
+            {
+                result["watched"] = planWatch.Rows; planWatch.Dispose(); planWatch = null;
+                unit.Stealth.WantEnterStealth = false;
+                yield return PlanWait(() => !unit.Descriptor.State.IsInStealth, 5, "the end of its hiding");
+            }
             else if (act != "look") throw new InvalidOperationException("Unknown act " + act);
             yield return PlanFrames(5);
             result["after"] = BardingLook(game, unit, suit);
         }
+
+        private BardingWatch planWatch;
+
+        // How the game itself asks an enemy whether it notices a hidden animal: each different question once, with what went into it.
+        private sealed class BardingWatch : IDisposable, Kingmaker.PubSubSystem.IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.RuleCachedPerceptionCheck>, Kingmaker.PubSubSystem.IGlobalRulebookSubscriber
+        {
+            private readonly UnitEntityData hidden;
+            private readonly IDisposable subscription;
+            internal readonly JArray Rows = new JArray();
+
+            internal BardingWatch(UnitEntityData hidden) { this.hidden = hidden; subscription = Kingmaker.PubSubSystem.EventBus.Subscribe(this); }
+            public void Dispose() => subscription.Dispose();
+            public void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.RuleCachedPerceptionCheck rule) { }
+            public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleCachedPerceptionCheck rule)
+            {
+                if (Rows.Count >= 20 || !hidden.Descriptor.State.IsInStealth || Rows.Any(row => (string)row["by"] == rule.Initiator.UniqueId && (int)row["dc"] == rule.DC && (int)row["d20"] == (int)rule.D20)) return;
+                Rows.Add(new JObject { ["by"] = rule.Initiator.UniqueId, ["dc"] = rule.DC, ["d20"] = (int)rule.D20, ["perception"] = rule.StatValue, ["passed"] = rule.IsPassed, ["roll"] = hidden.Stealth.CachedRoll,
+                    ["stealth"] = hidden.Stats.SkillStealth.ModifiedValue, ["penalty"] = (int)hidden.Stealth.NearEnemyPenalty, ["increment"] = Kingmaker.Utility.GameConsts.StealthDCIncrement.Meters,
+                    ["metres"] = hidden.DistanceTo(rule.Initiator.Position) - hidden.View.Corpulence - rule.Initiator.View.Corpulence });
+            }
+        }
+
+        // What the wearer has of the three gifts: each competence bonus to Stealth, and how often the two features.
+        private static JArray BardingGifts(UnitEntityData unit) => new JArray(unit.Stats.SkillStealth.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Competence).Select(m => (object)("Stealth " + m.ModValue))
+            .Concat(unit.Descriptor.Logic.RawFacts.Where(f => f.Active && (f.Blueprint.AssetGuid == "b278f7e92319eb74389cbb801480a45d" || f.Blueprint.AssetGuid == "71aaf33acc890ea4283d8868afbe56df")).Select(f => (object)f.Blueprint.name)).ToArray());
 
         private static JObject BardingDefense(UnitEntityData unit)
         {
@@ -135,6 +174,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["training"] = new JArray(unit.Descriptor.Proficiencies.ArmorProficiencies.Select(group => group.ToString()).Distinct().OrderBy(name => name).Select(name => (object)name).ToArray()),
                 // The armor class the game's own rule holds against a blow, a touch and a brilliant weapon (which passes armor and shield).
                 ["defense"] = BardingDefense(unit),
+                ["gifts"] = BardingGifts(unit),
                 // How often its owner has taken Barding Training.
                 ["trainingRank"] = unit.Descriptor.Master.Value?.Descriptor.Progression.Features.GetRank(PlanBlueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(Domain.BardingBlueprintIds.Guid("Training"))) ?? 0,
                 ["wearer"] = BardingWearerRestriction.Refusal(unit),

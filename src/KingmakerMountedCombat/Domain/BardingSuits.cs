@@ -14,6 +14,8 @@ namespace KingmakerMountedCombat.Domain
         internal float Weight;
         // The game's own +1 to +3 for armor, or 0. It also eases the check penalty by one.
         internal int Enhancement;
+        // A named suit: one more enchantment of the game's own armor, what the item's text says of it, and the suit's own picture.
+        internal string GiftGuid, Gift, Picture;
         internal string EnchantmentGuid => Enhancement == 0 ? null : BardingSuits.EnhancementGuids[Enhancement - 1];
         // The second line of a merchant's list, in the words of the game's own armor: "Light Armor - Studded".
         internal string TypeName => new[] { "Light", "Light", "Medium", "Heavy" }[Group] + " Barding \u2014 " + BardingSuits.All.First(suit => suit.Key == Kind).Name.Replace(" Barding", "");
@@ -22,11 +24,12 @@ namespace KingmakerMountedCombat.Domain
         // The item's text: what it is, and what it costs its wearer.
         internal string Text => Description + (Enhancement == 0 ? "" : " Its magic adds " + Enhancement + " to the armor bonus and eases the armor check penalty by 1.") +
             " At most +" + MaxDexterity + " of the wearer's Dexterity bonus counts toward its Armor Class." +
+            (Gift == null ? "" : " " + Gift) +
             (EffectiveCheckPenalty == 0 ? "" : " The armor check penalty applies to its Mobility, Athletics and Stealth.") +
             (Group < 2 ? "" : " It slows the wearer: 30 feet to 20, 40 to 30, 50 to 35, 60 to 40.");
     }
 
-    // The fourteen ordinary suits: five kinds, three of them also with +1 to +3. Prices and weights are those of a large animal's barding by the rules;
+    // The suits. Fourteen ordinary ones: five kinds, three of them also with +1 to +3. Prices and weights are those of a large animal's barding by the rules;
     // magic adds 150 gold for the work and 1,000 times the square of the bonus.
     internal static class BardingSuits
     {
@@ -42,7 +45,30 @@ namespace KingmakerMountedCombat.Domain
             Kind("FullPlate", "Full Plate Barding", "afd9065539b3ac5499eddca923654c4b", "559b0b6f194656c428c403a000ceee78", 3, 9, 1, -6, 6000, 100f, "Plate that covers an animal companion from head to tail.")
         };
 
-        internal static readonly IReadOnlyList<BardingSuit> All = Basic.SelectMany(suit => suit.Key == "Leather" || suit.Key == "ChainShirt" ? new[] { suit } : new[] { suit, Magic(suit, 1), Magic(suit, 2), Magic(suit, 3) }).ToArray();
+        internal static readonly IReadOnlyList<BardingSuit> Ordinary = Basic.SelectMany(suit => suit.Key == "Leather" || suit.Key == "ChainShirt" ? new[] { suit } : new[] { suit, Magic(suit, 1), Magic(suit, 2), Magic(suit, 3) }).ToArray();
+
+        // The three named suits. Nobody sells them, and each lies in one place of the campaign. Their gifts are enchantments the game puts on armor for people, priced as there.
+        internal static readonly IReadOnlyList<BardingSuit> Named = new[]
+        {
+            // ShadowArmor. An animal sneaks with its own Stealth, and the party is found by its worst.
+            Find("Stagrunner", "Stagrunner", "StuddedLeather", 1, 2250, "d64d7aa52626bc24da3906dce17dbc7d", "The wearer has a +5 competence bonus to Stealth.",
+                "Dark leather with close rows of rivets, worked for a rider who hunted along the Stag Lord's woods and did not wish to be heard."),
+            // KingsHeartEnchant: a morale bonus, as that of the spell Remove Fear, so the two do not add up.
+            Find("Cartguard", "Cartguard", "Breastplate", 1, 2950, "35c2191e8fb0e1749b79fdb5a4b5e5ed", "The wearer has a +4 morale bonus on saving throws against fear.",
+                "A breastplate with a cartwheel on the shoulder. The animal that wore it was trained to stand by its wagon whatever came out of the trees."),
+            // ColdResistance10Enchant.
+            Find("LastOutrider", "The Last Outrider", "FullPlate", 3, 18150, "c872314ecfab32949ad2e0eebd834919", "The wearer has cold resistance 10.",
+                "Blackened plate that is never quite free of frost. It belonged to the last of the outriders who followed Armag's people into the north.")
+        };
+
+        internal static readonly IReadOnlyList<BardingSuit> All = Ordinary.Concat(Named).ToArray();
+
+        private static BardingSuit Find(string key, string name, string kind, int bonus, int cost, string gift, string what, string tale)
+        {
+            var suit = Magic(Basic.First(basic => basic.Key == kind), bonus);
+            suit.Key = suit.Picture = key; suit.Name = name; suit.Cost = cost; suit.GiftGuid = gift; suit.Gift = what; suit.Description = tale + " " + suit.Description.Substring(suit.Description.IndexOf("It adjusts", StringComparison.Ordinal));
+            return suit;
+        }
 
         private static BardingSuit Kind(string key, string name, string type, string item, int group, int armor, int dexterity, int check, int cost, float weight, string what) => new BardingSuit
         {

@@ -21,6 +21,9 @@ static class Barding
     private static readonly string[] Magic = { "a9ea95c5e02f9b7468447bc1010fe152", "758b77a97640fd747abf149f5bf538d0", "9448d3026111d6d49b31fc85e7f3745a" };
     private const string Studded = "1a933910cf6030989a79e3e27a467754", Oleg = "f720440559fc00949900bfa1575196ac", Smith = "7de959347266092448d8a72089ef9778", Wares = "0123456789abcdef0123456789abcde1";
 
+    private const string Shadow = "d64d7aa52626bc24da3906dce17dbc7d", Courage = "b278f7e92319eb74389cbb801480a45d", Warmth = "71aaf33acc890ea4283d8868afbe56df";
+    private static readonly string[] Named = { "9f02805c56462ebf2ee3a783439e6c66", "9b5900e0cc020332de6430ac46ee0509", "df4f8d2cd280e075d5b3c6e307d66731" };
+
     private sealed class Stable
     {
         public readonly GameWorld World = new GameWorld(Table.ModPath);
@@ -32,6 +35,13 @@ static class Barding
                 Native("afd9065539b3ac5499eddca923654c4b", "559b0b6f194656c428c403a000ceee78"), Native("aae2cb63162d6334b9a9150398124d46", "afbe88d27a0eb544583e00fa78ffb2c7"),
                 Native("7467b0ab8641d8f43af7fc46f2108a1a", "c65f6fc979d5556489b20e478189cbdd") };
             for (var bonus = 1; bonus <= 3; bonus++) { var parts = Enhancement(bonus).ComponentsArray; World.Blueprint<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment>(Magic[bonus - 1], e => e.ComponentsArray = parts); }
+            // What the three named suits have of the game's own: a bonus on the wearer itself, and two that come as a feature.
+            Gift<Kingmaker.Designers.Mechanics.EquipmentEnchants.AddStatBonusEquipment>(Shadow, part => { part.Descriptor = Kingmaker.Enums.ModifierDescriptor.Competence; part.Stat = StatType.SkillStealth; part.Value = 5; });
+            foreach (var pair in new[] { new[] { "35c2191e8fb0e1749b79fdb5a4b5e5ed", Courage }, new[] { "c872314ecfab32949ad2e0eebd834919", Warmth } })
+            {
+                var feature = World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(pair[1], f => { f.name = "Gift " + pair[1]; f.Ranks = 10; });
+                Gift<Kingmaker.Designers.Mechanics.EquipmentEnchants.AddUnitFeatureEquipment>(pair[0], part => part.Feature = feature);
+            }
             // As in the game: the mod's own feat is in the library before the suits.
             World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>("9f3393cb3f9c5c7504be719aab878698", feat => feat.name = "KMC_BardingTraining");
             // The registration waits for the texts; the other services of the mod need far more of the library and are not asked.
@@ -42,6 +52,12 @@ static class Barding
 
         public object Root => Engine.Field(Mod.GetType("KingmakerMountedCombat.Main"), "root").GetValue(null);
         private static System.Reflection.Assembly Mod => AppDomain.CurrentDomain.GetAssemblies().Last(assembly => assembly.GetName().Name == "KingmakerMountedCombat");
+
+        private void Gift<T>(string guid, Action<T> fill) where T : BlueprintComponent
+        {
+            var part = UnityEngine.ScriptableObject.CreateInstance<T>(); part.name = "$Gift"; fill(part);
+            World.Blueprint<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment>(guid, e => e.ComponentsArray = new BlueprintComponent[] { part });
+        }
 
         private BlueprintArmorType Native(string typeGuid, string itemGuid)
         {
@@ -596,27 +612,29 @@ static class Barding
         finally { post.Offer(false); }
     }
 
-    [Scenario("The fourteen suits are the game's own armor items with their own numbers, and a failed registration leaves nothing", "sound", "a missing donor", "another enhancement", "a taken identity")]
+    [Scenario("The seventeen suits are the game's own armor items with their own numbers, and a failed registration leaves nothing", "sound", "a missing donor", "another enhancement", "a taken identity")]
     static void Catalog(string how)
     {
         var stable = new Stable(); var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; var service = stable.Root.Get("barding");
         var suits = ((System.Collections.IDictionary)service.Get("Graph").Get("Items")).Values.Cast<BlueprintItemArmor>().ToArray();
         if (how == "sound")
         {
-            Same(14, suits.Length, "suits"); Check(suits.Select(s => s.AssetGuid).Distinct().Count() == 14 && suits.Select(s => s.Cost).Distinct().Count() == 14, "all are different");
+            Same(17, suits.Length, "suits"); Check(suits.Select(s => s.AssetGuid).Distinct().Count() == 17 && suits.Select(s => s.Cost).Distinct().Count() == 17 && suits.Select(s => s.Name).Distinct().Count() == 17, "all are different");
             Check(suits.Select(s => s.Type).Distinct().Count() == 5 && suits.All(s => s.Type.ArmorBonus != 77 && s.Weight > 0 && s.Weight < 777 && !s.IsNonRemovable && s.TrashLootTypes.Length == 0), "own kinds, own weight, removable, no random loot");
             // Better Vendors fills this same table from every armor of the library with one enhancement and neither description nor flavor text (its 2.0.8, GetFilterArmors).
             Check(suits.All(s => !string.IsNullOrEmpty(s.Description)), "each has a description, so that no mod takes it for a plain magic armor");
-            Check(suits.All(s => s.Enchantments.Count <= 1 && s.IsMagic == (s.Enchantments.Count == 1)) && suits.Count(s => s.IsMagic) == 9, "nine have the game's enhancement, once");
+            var named = suits.Where(s => Named.Contains(s.AssetGuid)).ToArray(); var ordinary = suits.Except(named).ToArray();
+            Check(ordinary.All(s => s.Enchantments.Count <= 1 && s.IsMagic == (s.Enchantments.Count == 1)) && ordinary.Count(s => s.IsMagic) == 9, "nine have the game's enhancement, once");
+            Check(named.Length == 3 && named.All(s => s.IsMagic && s.Enchantments.Count == 2 && s.Enchantments.Distinct().Count() == 2 && !s.IsNotable), "three have it and one gift more");
             Check(suits.All(s => s.GetComponents<Kingmaker.Blueprints.Items.Components.EquipmentRestriction>().Count() == 1), "each has the wearer rule and no other");
             Check(string.Join("|", suits.Select(s => s.SubtypeName).Distinct().OrderBy(name => name, StringComparer.Ordinal).ToArray()) == "Heavy Barding \u2014 Full Plate|Light Barding \u2014 Chain Shirt|Light Barding \u2014 Leather|Light Barding \u2014 Studded Leather|Medium Barding \u2014 Breastplate", "each says what armor it is: " + suits[0].SubtypeName);
             var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy); pet.Stats.Dexterity.BaseValue = 12;
             var bare = Numbers(pet);
             foreach (var kind in suits)
             {
-                var suit = stable.Suit(kind.AssetGuid); var plus = kind.IsMagic ? int.Parse(kind.name.Substring(kind.name.Length - 1)) : 0;
+                var suit = stable.Suit(kind.AssetGuid); var plus = Named.Contains(kind.AssetGuid) ? kind.AssetGuid == Named[2] ? 3 : 1 : kind.IsMagic ? int.Parse(kind.name.Substring(kind.name.Length - 1)) : 0;
                 Check(PutOn(pet, suit), kind.name + " goes on"); var worn = Numbers(pet);
-                Same(bare[0] + kind.ArmorBonus + plus, worn[0], kind.name + ", armor class"); Same(bare[2] + Math.Min(0, kind.ArmorChecksPenalty + (plus > 0 ? 1 : 0)), worn[2], kind.name + ", check penalty");
+                Same(bare[0] + kind.ArmorBonus + plus, worn[0], kind.name + ", armor class"); var eased = Math.Min(0, kind.ArmorChecksPenalty + (plus > 0 ? 1 : 0)); Same(bare[2] + eased, worn[2], kind.name + ", check penalty"); Same(bare[4] + eased + (kind.AssetGuid == Named[0] ? 5 : 0), worn[4], kind.name + ", stealth");
                 Check(TakeOff(pet) && Numbers(pet).SequenceEqual(bare), kind.name + " comes off without a trace");
             }
             return;
@@ -631,6 +649,28 @@ static class Barding
         service.Set("nextTry", 0f); service.Set("nextLook", 0f); service.Call("Update");
         Check(service.Get("Graph") == null && byId.Keys.Count(ids.Contains) == (how == "a taken identity" ? 1 : 0) && !ResourcesLibrary.LibraryObject.GetAllBlueprints().Any(b => ids.Contains(b.AssetGuid)), "nothing is half registered");
         Reported(how == "a missing donor" ? "c65f6fc979d5556489b20e478189cbdd" : how == "another enhancement" ? Magic[1] : "41578dd782d10d293291e378b8a222cc");
+    }
+
+    // Of the wearer: the bonus of the shadows on its Stealth, and how often it has each of the two features. An item's feature is among the facts of the unit itself, not of its levels.
+    private static int Has(UnitEntityData unit, string feature) => unit.Descriptor.Logic.RawFacts.Count(f => f.Blueprint.AssetGuid == feature && f.Active);
+    private static string Gifts(UnitEntityData unit) => string.Join(",", unit.Stats.SkillStealth.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Competence).Sum(m => m.ModValue),
+        Has(unit, Courage), Has(unit, Warmth));
+
+    [Scenario("The gift of a named suit is with its wearer alone, once, and goes with the suit", "Stagrunner", "Cartguard", "The Last Outrider")]
+    static void Gifted(string name)
+    {
+        var stable = new Stable(); var which = name == "Stagrunner" ? 0 : name == "Cartguard" ? 1 : 2; var wanted = new[] { "5,0,0", "0,1,0", "0,0,1" }[which]; const string none = "0,0,0";
+        var owner = stable.Owner("Rider"); var all = new[] { ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy };
+        var horse = stable.Pet(owner, Animal("Horse"), all); var bear = stable.Pet(stable.Owner("Second"), Animal("Bear"), all); var bare = Numbers(horse);
+        ItemEntityArmor suit = stable.Suit(Named[which]), plain = stable.Suit(new[] { "5be12256ce91e8322911a0c8d7a3d1b9", "140991e7f20188d0db5b06a721749c8d", "41578dd782d10d293291e378b8a222cc" }[which]);
+        Check(suit.Blueprint.Name == name && suit.Blueprint.Cost > plain.Blueprint.Cost && suit.Blueprint.Type == plain.Blueprint.Type && Gifts(horse) == none, "a suit of its kind, dearer, in the bags for nothing");
+        Check(PutOn(horse, plain) && Gifts(horse) == none, "the like of it gives no gift"); var like = Numbers(horse);
+        Check(PutOn(horse, suit), "the named one goes on"); Check(Gifts(horse) == wanted && Gifts(owner) == none && Gifts(bear) == none, "the gift is with the Horse alone: " + Gifts(horse));
+        var worn = Numbers(horse); for (var n = 0; n < 4; n++) Same(like[n], worn[n], "as its like, number " + n); Same(like[4] + (which == 0 ? 5 : 0), worn[4], "stealth");
+        Check(!PutOn(owner, suit) && Gifts(owner) == none, "nobody else can wear it");
+        horse.Body.Armor.PreSave(); suit.PreSave(); suit.PostLoad(); horse.Body.Armor.PostLoad(); Check(Gifts(horse) == wanted && Numbers(horse).SequenceEqual(worn), "once after a load: " + Gifts(horse));
+        Check(PutOn(horse, plain) && Gifts(horse) == none && Numbers(horse).SequenceEqual(like), "it goes with the suit: " + Gifts(horse));
+        Check(PutOn(bear, suit) && Gifts(bear) == wanted && Gifts(horse) == none, "to the Bear"); Check(TakeOff(bear) && Gifts(bear) == none && TakeOff(horse) && Numbers(horse).SequenceEqual(bare), "and nothing stays");
     }
 
     [Scenario("Of a sold suit a save keeps its kind and number on the merchant's table, and nothing of the item", "bought in this session", "worn when it was loaded")]

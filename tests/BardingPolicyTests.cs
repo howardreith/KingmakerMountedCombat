@@ -43,12 +43,12 @@ namespace KingmakerMountedCombat.Tests
                 var wanted = new[] { "Leather Light0 +2 6 0 40 30 0", "StuddedLeather Light1 +3 5 -1 100 40 0", "StuddedLeather.1 Light1 +3 5 -1 1250 40 1", "StuddedLeather.2 Light1 +3 5 -1 4250 40 2", "StuddedLeather.3 Light1 +3 5 -1 9250 40 3",
                     "ChainShirt Light1 +4 4 -2 400 50 0", "Breastplate Light2 +6 3 -4 800 60 0", "Breastplate.1 Light2 +6 3 -4 1950 60 1", "Breastplate.2 Light2 +6 3 -4 4950 60 2", "Breastplate.3 Light2 +6 3 -4 9950 60 3",
                     "FullPlate Light3 +9 1 -6 6000 100 0", "FullPlate.1 Light3 +9 1 -6 7150 100 1", "FullPlate.2 Light3 +9 1 -6 10150 100 2", "FullPlate.3 Light3 +9 1 -6 15150 100 3" };
-                var found = BardingSuits.All.Select(s => s.Key + " Light" + s.Group + " +" + s.ArmorBonus + " " + s.MaxDexterity + " " + s.CheckPenalty + " " + s.Cost + " " + s.Weight + " " + s.Enhancement).ToArray();
+                var found = BardingSuits.Ordinary.Select(s => s.Key + " Light" + s.Group + " +" + s.ArmorBonus + " " + s.MaxDexterity + " " + s.CheckPenalty + " " + s.Cost + " " + s.Weight + " " + s.Enhancement).ToArray();
                 TestRunner.True(found.SequenceEqual(wanted), "The catalog is " + string.Join("; ", found.Except(wanted)) + ".");
-                TestRunner.True(BardingSuits.All.Select(s => s.Name).Distinct().Count() == 14 && BardingSuits.All.Select(s => s.Text).Distinct().Count() == 14, "Two suits read the same.");
-                TestRunner.True(BardingSuits.All.All(s => BardingBlueprintIds.All.Count(i => i.Key == s.Key) == 1 && BardingBlueprintIds.All.Count(i => i.Key == "Type." + s.Kind) == 1), "A suit has no identity.");
-                TestRunner.True(BardingBlueprintIds.Suits.Count() == 14 + 5 + BardingStock.Deliveries.Count, "An identity belongs to no suit and no delivery.");
-                TestRunner.True(BardingSuits.All.Where(s => s.Enhancement > 0).All(s => s.EffectiveCheckPenalty == s.CheckPenalty + 1 && s.Name.EndsWith(" +" + s.Enhancement)), "A magic suit is not told from the plain one.");
+                TestRunner.True(BardingSuits.All.Select(s => s.Name).Distinct().Count() == 17 && BardingSuits.All.Select(s => s.Text).Distinct().Count() == 17, "Two suits read the same.");
+                TestRunner.True(BardingSuits.Ordinary.All(s => BardingBlueprintIds.All.Count(i => i.Key == s.Key) == 1 && BardingBlueprintIds.All.Count(i => i.Key == "Type." + s.Kind) == 1), "A suit has no identity.");
+                TestRunner.True(BardingBlueprintIds.Suits.Count() == 14 + 3 + 5 + BardingStock.Deliveries.Count, "An identity belongs to no suit and no delivery.");
+                TestRunner.True(BardingSuits.Ordinary.Where(s => s.Enhancement > 0).All(s => s.EffectiveCheckPenalty == s.CheckPenalty + 1 && s.Name.EndsWith(" +" + s.Enhancement)), "A magic suit is not told from the plain one.");
             });
             runner.Run("Oleg sells the two starter suits and nothing else", () =>
             {
@@ -56,9 +56,22 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(string.Join(",", BardingStock.Rows.Where(r => r.Table == BardingStock.Smith).Select(r => r.Suit + "x" + r.Count)) == "Leatherx2,StuddedLeatherx2,ChainShirtx2,Breastplatex2,FullPlatex2,StuddedLeather.1x1,Breastplate.1x1,FullPlate.1x1", "The smith's rows changed.");
                 TestRunner.True(BardingStock.Rows.All(r => r.Table == BardingStock.Oleg || r.Table == BardingStock.Smith) && BardingStock.Deliveries.All(d => d.Table == BardingStock.Smith && BardingBlueprintIds.Guid(d.Key) != null), "Suits are sold somewhere else.");
                 TestRunner.True(BardingStock.Rows.Where(r => r.Table == BardingStock.Smith).Select(r => r.Suit).Concat(BardingStock.Deliveries.SelectMany(d => d.Suits)).OrderBy(s => s, StringComparer.Ordinal)
-                    .SequenceEqual(BardingSuits.All.Select(s => s.Key).OrderBy(s => s, StringComparer.Ordinal)), "The smith does not get each of the fourteen by one way only.");
-                TestRunner.True(BardingStock.Deliveries.All(d => BardingSuits.All.Where(s => d.Suits.Contains(s.Key)).All(s => s.Enhancement == int.Parse(d.Key.Substring(6)))), "A delivery holds another enhancement than its name says.");
-                TestRunner.True(BardingStock.Rows.All(r => r.Count > 0 && BardingSuits.All.Any(s => s.Key == r.Suit)) && BardingStock.Rows.GroupBy(r => r.Table + r.Suit).All(g => g.Count() == 1), "A row names no suit, or one twice.");
+                    .SequenceEqual(BardingSuits.Ordinary.Select(s => s.Key).OrderBy(s => s, StringComparer.Ordinal)), "The smith does not get each of the fourteen by one way only.");
+                TestRunner.True(BardingStock.Deliveries.All(d => BardingSuits.Ordinary.Where(s => d.Suits.Contains(s.Key)).All(s => s.Enhancement == int.Parse(d.Key.Substring(6)))), "A delivery holds another enhancement than its name says.");
+                TestRunner.True(BardingStock.Rows.All(r => r.Count > 0 && BardingSuits.Ordinary.Any(s => s.Key == r.Suit)) && BardingStock.Rows.GroupBy(r => r.Table + r.Suit).All(g => g.Count() == 1), "A row names no suit, or one twice.");
+            });
+            runner.Run("the three named suits are of their kind, have one gift of the game's own armor each, and nobody sells them", () =>
+            {
+                var named = BardingSuits.Named.Select(s => s.Key + "/" + s.Name + " " + s.Kind + " +" + s.Enhancement + " " + s.Cost + " " + s.GiftGuid).ToArray();
+                TestRunner.True(named.SequenceEqual(new[] { "Stagrunner/Stagrunner StuddedLeather +1 2250 d64d7aa52626bc24da3906dce17dbc7d", "Cartguard/Cartguard Breastplate +1 2950 35c2191e8fb0e1749b79fdb5a4b5e5ed",
+                    "LastOutrider/The Last Outrider FullPlate +3 18150 c872314ecfab32949ad2e0eebd834919" }), "The named suits are " + string.Join("; ", named) + ".");
+                TestRunner.True(BardingSuits.All.Count == 17 && BardingSuits.Named.All(s => BardingBlueprintIds.Guid(s.Key) != null && s.Text.Contains(s.Gift) && s.Text.Contains("animal companion") && s.Text.Contains("Barding Training")), "A named suit does not say what it is.");
+                foreach (var suit in BardingSuits.Named)
+                {
+                    var like = BardingSuits.Ordinary.Single(s => s.Kind == suit.Kind && s.Enhancement == suit.Enhancement);
+                    TestRunner.True(like.Group == suit.Group && like.ArmorBonus == suit.ArmorBonus && like.MaxDexterity == suit.MaxDexterity && like.CheckPenalty == suit.CheckPenalty && like.Weight == suit.Weight && like.GiftGuid == null && like.Cost < suit.Cost, suit.Name + " is not a " + like.Name + " with a gift.");
+                    TestRunner.True(BardingStock.Rows.All(r => r.Suit != suit.Key) && BardingStock.Deliveries.All(d => !d.Suits.Contains(suit.Key)), suit.Name + " is for sale.");
+                }
             });
             runner.Run("medium and heavy barding slow by the tabletop table", () =>
             {

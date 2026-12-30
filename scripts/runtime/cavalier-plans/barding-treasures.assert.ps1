@@ -1,0 +1,64 @@
+param($Run)
+# The three named suits on a Horse, beside the ordinary suits of the same kind and enhancement (BardingSuits.cs): the gifts are enchantments of the game's own.
+. (Join-Path $PSScriptRoot '../BardingChecks.ps1')
+function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
+function Gifts($Look) { return (@($Look.gifts) -join ',') }
+$stealthy = 'Stealth 5'; $brave = 'KingsHeartFeature'; $warm = 'ColdResistance10Feature'
+# Each suit: its step, its like, the gift, armor class, speed and check penalty over the bare Horse.
+$suits = @(@('stag', 'studded', $stealthy, 4, 0, 0), @('cart', 'breast', $brave, 7, -15, -3), @('outrider', 'plate', $warm, 12, -15, -5))
+Unbroken $Run @{ 'rider-beside-stag' = 'rider' }
+Case 'each named suit has the numbers of its like, its own picture and price, and one gift more' {
+    $bare = (Bard 'bare').after; Same '' (Gifts $bare) 'the gifts of the bare Horse'
+    foreach ($s in $suits) {
+        foreach ($n in $s[0], $s[1]) {
+            $guid = Declared $Run "wear-$n" 'item'; $suit = $KmcSuits[$guid]; Traded (Bard "buy-$n") $suit[1] $true; $r = Bard "wear-$n"; $a = $r.after; Offered $r $suit[0] $suit[0]; if ($r.done -ne $true) { throw "$($suit[0]) did not go on." }
+            $more = $(if ($n -ceq 'stag') { 5 } else { 0 }); Same $(if ($n -ceq $s[0]) { $s[2] } else { '' }) (Gifts $a) "$($suit[0]), its gift"
+            Same ([int]$bare.ac + $s[3]) $a.ac "$($suit[0]), armor class"; Same $bare.touch $a.touch "$($suit[0]), touch"; Same ([int]$bare.speed + $s[4]) $a.speed "$($suit[0]), speed"; Same (Attacks $bare) (Attacks $a) "$($suit[0]), attacks"
+            foreach ($k in 'mobility','athletics') { Same ([int]$bare.$k + $s[5]) $a.$k "$($suit[0]), $k" }; Same ([int]$bare.stealth + $s[5] + $more) $a.stealth "$($suit[0]), stealth"
+            Same $(if ($n -ceq $s[0]) { 2 } else { 1 }) @($a.worn.marks).Count "$($suit[0]), its magic"
+        }
+    }
+}
+Case 'a hidden Horse in Stagrunner is harder to notice by five' {
+    # The game asks an enemy whether it notices: its die and Perception against the Horse's own die and Stealth, and one more for every ten feet.
+    foreach ($n in 'stag','studded') {
+        $h = (Bard "hide-$n").hidden; $rows = @((Bard "show-$n").watched | Where-Object { $_.by -ceq (Get-KmcPlanRow $Run "spawn-look-$n").result.target.id }); if ($rows.Count -lt 1) { throw "Nobody looked for the Horse in $n." }
+        Same (Bard "wear-$n").after.stealth $h.stealth "$n, the stealth it hides with"
+        foreach ($q in $rows) {
+            Same $h.roll $q.roll "$n, the die it hid with"; Same $h.stealth $q.stealth "$n, its stealth when it was looked for"; $far = [int][Math]::Round([double]$q.metres / [double]$q.increment)
+            Same ([int]$q.roll + [int]$q.stealth + $far - [int]$q.penalty) $q.dc "$n, how hard it is to notice"; Same ([int]$q.d20 + [int]$q.perception -ge [int]$q.dc) $q.passed "$n, whether it was noticed"
+        }
+        "    in ${n}: $($rows[0].dc) (die $($rows[0].roll), stealth $($rows[0].stealth), $([Math]::Round([double]$rows[0].metres, 1)) m); the enemy had $([int]$rows[0].d20 + [int]$rows[0].perception)"
+    }
+    Same ([int](Bard 'hide-studded').hidden.stealth + 5) (Bard 'hide-stag').hidden.stealth 'the difference'
+}
+# The one save of a step: of whom, of which kind, and the morale bonus in it.
+function Saved([string]$Id, [string]$Unit, [string]$Type, [string]$Source) {
+    $all = @(Get-KmcPlanEvents $Run $Id 'save' @{ by = $Unit }); if ($all.Count -ne 1 -or $all[0].type -cne $Type -or [string]$all[0].source -cnotlike "$Source*") { throw "$Id is not one $Type save of $Unit against $Source." }
+    if (@($all[0].modifiers | Where-Object { [string]$_.s -clike 'Shaken*' -or [string]$_.s -clike 'Frightened*' }).Count) { throw "$Unit was still frightened in $Id." }; return $all[0]
+}
+function Morale($Save) { return (@($Save.modifiers | Where-Object { $_.d -ceq 'Morale' } | ForEach-Object { "$(([string]$_.s -split ':')[0]) $($_.v)" }) -join ',') }
+Case 'a Horse in Cartguard saves better against fear and against nothing else' {
+    $with = Saved 'fright-cart' 'riderMount' 'Will' 'CauseFear'; $without = Saved 'fright-breast' 'riderMount' 'Will' 'CauseFear'
+    Same "$brave 4" (Morale $with) 'the bonus against fear'; Same '' (Morale $without) 'the bonus of a plain suit'; Same ([int]$without.stat + 4) $with.stat 'the save against fear'
+    $flare = Saved 'flare-cart' 'riderMount' 'Fortitude' 'Flare'; Same '' (Morale $flare) 'the bonus against a flare'; Same (Saved 'flare-breast' 'riderMount' 'Fortitude' 'Flare').stat $flare.stat 'the save against a flare'
+    "    against fear $($with.stat) and $($without.stat), against a flare $($flare.stat)"
+}
+# The one hit of a step: what kind of damage, how much of it, and what was kept off.
+function Struck([string]$Id, [string]$Unit, [string]$Type) {
+    $all = @(Get-KmcPlanEvents $Run $Id 'calc' @{ to = $Unit }); if ($all.Count -ne 1 -or @($all[0].chunks).Count -ne 1) { throw "$Id is not one hit on $Unit." }
+    $c = @($all[0].chunks)[0]; Same $Type $c.type "$Id, the damage"; if ([int]$c.before -lt 1) { throw "$Id did no damage." }; return $c
+}
+function Kept-Off([string]$Id, [string]$Unit, [string]$Type, [int]$Less) { $c = Struck $Id $Unit $Type; Same $Less $c.reduction "$Id, what is kept off"; Same ([Math]::Max(0, [int]$c.before - $Less)) $c.after "$Id, what goes through"; return "    ${Id}: $($c.before) $Type, $($c.after) through" }
+Case 'a Horse in The Last Outrider takes ten less from cold and no less from acid' {
+    Kept-Off 'snow-outrider' 'riderMount' 'Cold' 10; Kept-Off 'snow-plate' 'riderMount' 'Cold' 0; Kept-Off 'acid-outrider' 'riderMount' 'Acid' 0
+}
+Case 'a stronger resistance counts alone' { Kept-Off 'snow-warmer' 'riderMount' 'Cold' 30 }
+Case 'the gift is the wearer''s and not its rider''s' {
+    Same '' (Gifts (Bard 'rider-beside-stag').after) 'the gifts of the rider'; Same '' (Morale (Saved 'fright-rider' 'rider' 'Will' 'CauseFear')) 'the rider against fear'; Kept-Off 'snow-rider' 'rider' 'Cold' 0
+}
+Case 'riding changes nothing about it' {
+    $on = (Bard 'stag-again').after; foreach ($id in 'ridden','on-foot') { Same (Gifts $on) (Gifts (Bard $id).after) "$id, the gift"; Same $on.stealth (Bard $id).after.stealth "$id, stealth"; Same $on.ac (Bard $id).after.ac "$id, armor class" }
+    Same $true (Bard 'ridden').after.mounted 'riding'
+}
+Case 'nothing is left behind' { $end = (Bard 'off').after; Same (Numbers (Bard 'bare').after) (Numbers $end) 'the bare Horse'; Same '' (Gifts $end) 'the gifts of the bare Horse'; Same 6 @($end.suits).Count 'suits'; Same 0 @($end.suits | Where-Object { $_.worn }).Count 'worn suits' }

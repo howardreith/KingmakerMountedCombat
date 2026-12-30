@@ -37,7 +37,7 @@ Case "the town's smith has the village's shelf, and the fourth chapter brings th
     Bought 'buy-best' $studded3; Stands 'last-shelf' (With (With $first $second) $third @{ $breast = -1; $plate = -2; $breast2 = -1; $studded3 = -1 })
 }
 Case 'every one of the fourteen stood on his shelf, and nothing else of the mod' {
-    $seen = @('first-shelf','third-shelf','fourth-shelf' | ForEach-Object { (Bard $_).shelf } | ForEach-Object { ([string]$_.item -split ':')[-1] } | Sort-Object -Unique); Same (@($KmcSuits.Keys | Sort-Object) -join ' ') ($seen -join ' ') 'the suits he offered'
+    $seen = @('first-shelf','third-shelf','fourth-shelf' | ForEach-Object { (Bard $_).shelf } | ForEach-Object { ([string]$_.item -split ':')[-1] } | Sort-Object -Unique); Same (@($KmcSuits.Keys | Where-Object { $KmcSuits[$_][0] -clike "*Barding*" } | Sort-Object) -join ' ') ($seen -join ' ') 'the suits he offered'
 }
 Case 'the best suit comes home and goes on the Horse' {
     $r = Bard 'home'; Same 'c49315fe499f0e5468af6f19242499a2/None/0' "$($r.area)/$($r.autoSave)/$($r.writes)" 'home'; Same (Suits (Bard 'last-shelf').after) (Suits (Bard 'back').after) 'the suits at home'

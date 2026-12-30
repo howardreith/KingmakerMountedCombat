@@ -1,0 +1,86 @@
+# Barding, Sprint 05, treasures (docs/missions/barding/SPRINT-05-LOOT.md). Offline: the pictures of the three named suits, the rules and the reader of their plan on made-up runs, and
+# their gifts with the installed game's own classes. Not a game run: that is the plan barding-treasures itself.
+$ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
+. (Join-Path $PSScriptRoot 'runtime/BardingModel.ps1')
+$repo = Split-Path $PSScriptRoot -Parent; $assets = Join-Path $repo 'src/KingmakerMountedCombat/Assets'; $dll = Join-Path $repo 'bin/Release/KingmakerMountedCombat.dll'
+if (-not (Test-Path -LiteralPath $dll)) { throw 'Build the mod first.' }
+
+# ---- each has a picture of its own, in the mod and like no other
+$held = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($dll)).GetManifestResourceNames(); $prints = @{}; foreach ($file in Get-ChildItem -LiteralPath $assets -Filter '*.png') { $prints[$file.Name] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
+Add-Type -AssemblyName System.Drawing
+foreach ($n in 'Stagrunner','Cartguard','LastOutrider') {
+    if ($held -cnotcontains "KingmakerMountedCombat.Assets.Barding$n.png") { throw "The mod has no picture of $n." }
+    if (@($prints.Values | Where-Object { $_ -ceq $prints["Barding$n.png"] }).Count -ne 1) { throw "The picture of $n is another one's." }
+    $image = New-Object Drawing.Bitmap (Join-Path $assets "Barding$n.png")
+    try { if ($image.Width -ne 128 -or $image.Height -ne 128 -or $image.GetPixel(1, 1).A -ne 0 -or $image.GetPixel(64, 70).A -ne 255) { throw "The picture of $n is no cut-out of 128 by 128." } } finally { $image.Dispose() }
+    Pass "$n has a picture of its own"
+}
+
+# ---- the rules of the plan
+function Refused([string]$What, [string]$Refusal, [scriptblock]$Change) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-treasures.json")); & $Change; $said = $null; try { Assert-KmcCavalierPlanDocument $plan } catch { $said = $_.Exception.Message }
+    if ([string]$said -cnotlike "*$Refusal*" -or ($null -ne $said -and -not $Refusal)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }; Pass $What
+}
+function Step([string]$Id) { return @($plan.steps | Where-Object { $_.id -ceq $Id })[0] }
+Refused 'barding-treasures is accepted as written' '' { }
+Refused 'a hiding that never ends before the next' 'hides twice' { $plan.steps = @($plan.steps | Where-Object { $_.id -cne 'show-stag' }) }
+Refused 'the end of a hiding nobody began' 'ends no hiding' { $plan.steps = @($plan.steps | Where-Object { $_.id -cne 'hide-stag' }) }
+Refused 'a person who hides' 'companion on foot' { (Step 'hide-stag').unit = 'rider'; (Step 'show-stag').unit = 'rider' }
+
+# ---- the plan's reader
+$stag = '9f02805c56462ebf2ee3a783439e6c66'; $cart = '9b5900e0cc020332de6430ac46ee0509'; $out = 'df4f8d2cd280e075d5b3c6e307d66731'; $s1 = '5be12256ce91e8322911a0c8d7a3d1b9'; $b1 = '140991e7f20188d0db5b06a721749c8d'; $p3 = '41578dd782d10d293291e378b8a222cc'
+$kinds[$stag] = @(4, 2250, 0, 0, 'Light'); $kinds[$b1] = @(7, 1950, -3, 1, 'Medium'); $kinds[$cart] = @(7, 2950, -3, 1, 'Medium'); $kinds[$p3] = @(12, 15150, -5, 1, 'Heavy'); $kinds[$out] = @(12, 18150, -5, 1, 'Heavy')
+New-World; $w.training.Horse = @('None','Light','Medium','Heavy'); $gift = @{ $stag = 'Stealth 5'; $cart = 'KingsHeartFeature'; $out = 'ColdResistance10Feature' }
+$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') {
+    $k = & $plain $Unit $Suit; $on = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; Add-Member -InputObject $k -NotePropertyName gifts -NotePropertyValue @(if ($on -and $gift.ContainsKey($on)) { $gift[$on] })
+    if ($on) { $k.worn.marks = @('Enhancement') + @(if ($gift.ContainsKey($on)) { 'Gift' }); if ($on -ceq $stag) { $k.stealth = [int]$k.stealth + 5 } }; return $k
+}
+$s = @(); $e = @(); $order = @(@('stag', $stag), @('studded', $s1), @('cart', $cart), @('breast', $b1), @('outrider', $out), @('plate', $p3))
+foreach ($r in $order) { $s += Act "stock-$($r[0])" 'Horse' 'stock' $r[1]; $b = Act "buy-$($r[0])" 'Horse' 'buy' $r[1]; $s += $b }
+$s += Act 'bare' 'Horse' 'look'
+function Hidden([string]$N, [int]$Die) {
+    $look = Look 'Horse'; $a = Act "hide-$N" 'Horse' 'hide'; $a.result.hidden = @{ roll = $Die; stealth = $look.stealth }; $b = Act "show-$N" 'Horse' 'show'
+    $b.result.watched = @(, @{ by = "foe-$N"; dc = $Die + [int]$look.stealth + 2; d20 = 9; perception = 6; passed = (15 -ge $Die + [int]$look.stealth + 2); roll = $Die; stealth = $look.stealth; penalty = 0; increment = 3.048; metres = 6.9 })
+    return @($a, @{ id = "spawn-look-$N"; do = 'spawn'; result = @{ target = @{ id = "foe-$N" } } }, $b)
+}
+$s += Act 'wear-stag' 'Horse' 'wear' $stag; $s += Hidden 'stag' 11; $s += Act 'wear-studded' 'Horse' 'wear' $s1; $s += Hidden 'studded' 4; $s += Act 'stag-again' 'Horse' 'wear' $stag
+$w.riding = $true; $s += Act 'ridden' 'Horse' 'look'; $s += Act 'rider-beside-stag' 'Man' 'look'; $w.riding = $false; $s += Act 'on-foot' 'Horse' 'look'
+function Save-Of([string]$Id, [string]$Who, [string]$Type, [string]$Spell, [int]$Stat, [int]$Brave) { return @(@{ id = $Id; do = 'cast'; result = @{} }), @{ step = $Id; k = 'save'; by = $Who; type = $Type; source = "${Spell}:1"; stat = $Stat + $Brave; modifiers = @(if ($Brave) { @{ v = $Brave; d = 'Morale'; s = 'KingsHeartFeature:2' } }) } }
+function Hit-Of([string]$Id, [string]$Who, [string]$Type, [int]$Rolled, [int]$Less) { return @(@{ id = $Id; do = 'cast'; result = @{} }), @{ step = $Id; k = 'calc'; by = 't'; to = $Who; chunks = @(, @{ type = $Type; before = $Rolled; reduction = $Less; after = [Math]::Max(0, $Rolled - $Less) }) } }
+function Add-Both($Pair) { $script:s += $Pair[0]; $script:e += $Pair[1] }
+$s += Act 'wear-cart' 'Horse' 'wear' $cart; Add-Both (Save-Of 'flare-cart' 'riderMount' 'Fortitude' 'Flare' 5 0); Add-Both (Save-Of 'fright-cart' 'riderMount' 'Will' 'CauseFear' 1 4); Add-Both (Save-Of 'fright-rider' 'rider' 'Will' 'CauseFear' 0 0)
+$s += Act 'wear-breast' 'Horse' 'wear' $b1; Add-Both (Save-Of 'flare-breast' 'riderMount' 'Fortitude' 'Flare' 5 0); Add-Both (Save-Of 'fright-breast' 'riderMount' 'Will' 'CauseFear' 1 0)
+$s += Act 'wear-outrider' 'Horse' 'wear' $out; Add-Both (Hit-Of 'snow-outrider' 'riderMount' 'Cold' 17 10); Add-Both (Hit-Of 'acid-outrider' 'riderMount' 'Acid' 2 0); Add-Both (Hit-Of 'snow-rider' 'rider' 'Cold' 14 0); Add-Both (Hit-Of 'snow-warmer' 'riderMount' 'Cold' 19 30)
+$s += Act 'wear-plate' 'Horse' 'wear' $p3; Add-Both (Hit-Of 'snow-plate' 'riderMount' 'Cold' 16 0); $s += Act 'off' 'Horse' 'off'
+$sound = @{ steps = $s; events = $e; units = @{ riderMount = @{ id = 'Horse' }; rider = @{ id = 'Man' } } }
+function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-treasures' $sound $What $Refusal $Change }
+function Event([string]$Id) { return @($run.events | Where-Object { $_.step -ceq $Id })[0] }
+Try-It 'a sound run' ''
+Try-It 'a named suit without its gift' 'Stagrunner, its gift' { (Row 'wear-stag').after.gifts = @() }
+Try-It 'a gift that came twice' 'Cartguard, its gift' { (Row 'wear-cart').after.gifts = @('KingsHeartFeature', 'KingsHeartFeature') }
+Try-It 'a gift that stayed behind' 'its gift' { (Row 'wear-studded').after.gifts = @('Stealth 5') }
+Try-It 'a named suit that also protects better' 'the announced armor class' { Truly (Row 'wear-outrider') 'ac' ([int](Row 'wear-outrider').after.ac + 1) }
+Try-It 'a named suit sold as its like' 'buy-cart, the gold' { (Row 'buy-cart').price = 1950 }
+Try-It 'a stealth that shows and does not count' 'how hard it is to notice' { (Row 'show-stag').watched[0].dc -= 5 }
+Try-It 'nobody who looked' 'Nobody looked' { (Row 'show-stag').watched = @() }
+Try-It 'somebody else who looked' 'Nobody looked' { (Row 'show-stag').watched[0].by = 'the Horse of another' }
+Try-It 'an enemy that notices what it cannot' 'whether it was noticed' { $q = (Row 'show-stag').watched[0]; $q.passed = -not $q.passed }
+Try-It 'a save against fear without the bonus' 'the bonus against fear' { (Event 'fright-cart').modifiers = @() }
+Try-It 'a bonus that is listed and does not count' 'the save against fear' { (Event 'fright-cart').stat = 1 }
+Try-It 'a bonus against everything' 'the bonus against a flare' { (Event 'flare-cart').modifiers = @(, [pscustomobject]@{ v = 4; d = 'Morale'; s = 'KingsHeartFeature:2' }) }
+Try-It 'a Horse still frightened by the spell before' 'was still frightened' { (Event 'fright-breast').modifiers = @(, [pscustomobject]@{ v = -2; d = 'FearPenalty'; s = 'Shaken:3' }) }
+Try-It 'a rider who is braver too' 'the rider against fear' { (Event 'fright-rider').modifiers = @(, [pscustomobject]@{ v = 4; d = 'Morale'; s = 'KingsHeartFeature:2' }) }
+Try-It 'cold that goes through' 'snow-outrider, what is kept off' { (Event 'snow-outrider').chunks[0].reduction = 0 }
+Try-It 'a reduction that takes nothing off' 'snow-outrider, what goes through' { (Event 'snow-outrider').chunks[0].after = 17 }
+Try-It 'a suit against every element' 'acid-outrider, what is kept off' { (Event 'acid-outrider').chunks[0].reduction = 10 }
+Try-It 'two resistances that add up' 'snow-warmer, what is kept off' { (Event 'snow-warmer').chunks[0].reduction = 40 }
+Try-It 'a rider who is warm too' 'snow-rider, what is kept off' { (Event 'snow-rider').chunks[0].reduction = 10 }
+Try-It 'a spell of another kind' 'the damage' { (Event 'snow-outrider').chunks[0].type = 'Fire' }
+Try-It 'a gift lost in the saddle' 'ridden, the gift' { (Row 'ridden').after.gifts = @(); (Row 'ridden').before.gifts = @() }
+Try-It 'a gift left on the bare Horse' 'the gifts of the bare Horse' { (Row 'off').after.gifts = @('ColdResistance10Feature') }
+
+# ---- the gifts with the game's own classes
+& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
+if ($LASTEXITCODE -ne 0) { throw 'The suits or their gifts failed.' }
+"Barding treasures: $($script:passed) checks passed."
