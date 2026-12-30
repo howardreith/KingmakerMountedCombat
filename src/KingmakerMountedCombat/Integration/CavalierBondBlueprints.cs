@@ -485,6 +485,33 @@ namespace KingmakerMountedCombat.Integration
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
 
+        // A retraining brings the new animal at its first level, but the game puts it into the world only after the last one: until then the copy that is
+        // asked about cannot find it by its id, and for one level the link itself may be gone (CavalierHorseRetraining). The feature of the character
+        // who is levelled still holds the very animal it brought. Null wherever that is not certain. For a choice that only asks which animal it is;
+        // the bond, which would take the animal over, keeps waiting for the link.
+        internal static AddPet HeldBackSource(UnitDescriptor unit, FeatureSelectionState selectionState, out UnitDescriptor pet)
+        {
+            pet = null;
+            Tuple<UnitDescriptor, UnitDescriptor, string> builder;
+            try { builder = BuilderLookup?.Invoke(); } catch (Exception) { return null; }
+            var levelled = builder?.Item1;
+            if (levelled?.Unit == null || unit.Pet != null || !ReferenceEquals(unit, levelled) && !ReferenceEquals(unit, builder.Item2)) return null;
+            var selected = selectionState?.SelectedItem?.Feature;
+            var asked = unit.Progression.Features.Enumerable.Where(fact => fact.Get<AddPet>() != null && !ReferenceEquals(fact.Blueprint, selected)).Take(2).ToArray();
+            var held = levelled.Progression.Features.Enumerable.Where(fact => fact.Get<AddPet>() != null).Take(2).ToArray();
+            if (asked.Length != 1 || held.Length != 1 || !ReferenceEquals(asked[0].Blueprint, held[0].Blueprint)) return null;
+            AddPet source = asked[0].Get<AddPet>(), own = held[0].Get<AddPet>();
+            var id = SpawnedPetId(own);
+            if (string.IsNullOrEmpty(id) || SpawnedPetId(source) != id || !Links(unit, id) || !Links(levelled, id)) return null;
+            var animal = own.SpawnedPet;
+            if (animal?.Descriptor == null || animal.Destroyed || animal.ShouldBeDestroyed || animal.UniqueId != id || !ReferenceEquals(animal.Blueprint, source.Pet) ||
+                !ReferenceEquals(animal.Descriptor.Master.Value, levelled.Unit)) return null;
+            pet = animal.Descriptor;
+            return source;
+        }
+
+        private static bool Links(UnitDescriptor unit, string id) => string.IsNullOrEmpty(unit.PetUniqueId) || unit.PetUniqueId == id;
+
         // The native builder's leveling unit, its preview and the leveling unit's id (null when no builder is open); only this
         // external lookup is replaceable for detached tests.
         internal static Func<Tuple<UnitDescriptor, UnitDescriptor, string>> BuilderLookup = NativeBuilder;
