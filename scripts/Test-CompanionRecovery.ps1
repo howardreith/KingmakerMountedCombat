@@ -63,6 +63,8 @@ function Set-Refused($Record, $Row, [string]$Unit) {
 }
 # The game's choice of one unit, in the evening's call.
 function Asked($Record, [string]$Step, [string]$Unit) { return @((Logged $Record $Step 'recover')[0].roster | Where-Object { $_.unit -ceq $Unit })[0] }
+# A curse, fatigue and a carried disease: only the last outlives a death, only the curse a night of the living.
+$curse = 'caae9592917719a41b601b678a8e6ddf'; $tired = 'e6f2fc5d73d88064583cb828801212f4'; $carries = 'd97e60ae53bb37742beb787678cb9552'
 # A record of the plan as a world without fault would write it.
 function New-Record([string]$Name) {
     $plan = Read-Plan $Name; $frame = 100; $n = 0; $time = 1000.0
@@ -71,7 +73,7 @@ function New-Record([string]$Name) {
     # The companion a plan gives a retrained Fighter by the game's own companion feature.
     foreach ($step in $plan.steps) { $gift = @{ 'e992949eba096644784592dc7f51a5c7' = 'ef4e6551044872b4cb99dff10f707971'; 'f9ef7717531f5914a9b6ecacfad63f46' = 'f9df16ffd0c8cec4d99a0ae6f025a3f8' }[[string](Get-KmcPlanField $step 'fact')]; if ($gift) { $units[[string]$step.unit + 'Mount'].blueprint = $gift } }
     $names = @($units.Keys); $names_ = @{}; $lives = @{}; $events = New-Object 'System.Collections.Generic.List[object]'; $steps = @(); $permanent = $true; $ridden = @{}; $pairs = 0
-    foreach ($unit in $names) { $lives[$unit] = 'up' }; $script:log = New-Object 'System.Collections.Generic.List[object]'
+    $ails = @{}; foreach ($unit in $names) { $lives[$unit] = 'up'; $ails[$unit] = @() }; $script:log = New-Object 'System.Collections.Generic.List[object]'
     function Life([string]$Unit, [string]$State, [int]$Hp = 30) {
         $up = $State -ceq 'up'; $pet = $Unit -clike '*Mount'; $master = $(if ($pet) { 'id-' + ($Unit -creplace 'Mount$', '') } else { $null })
         return [ordered]@{ n = $script:log.Count; isPet = $pet; party = $true; listed = $true; awake = $up; nonLethal = 0; constitution = 14; negativeLevels = 0; conditions = @($(if (-not $up) { 'Unconscious' })); generation = $null
@@ -79,7 +81,7 @@ function New-Record([string]$Name) {
             life = $(if ($up) { 'Conscious' } else { 'Dead' }); conscious = $up; dead = -not $up; finallyDead = ($State -ceq 'gone'); deathDoor = $false; resurrectOnRest = 1; forceKill = $false
             hp = $(if ($up) { $Hp } else { -200 }); damage = $(if ($up) { 30 - $Hp } else { 230 }); maxHp = 30; attributeDamage = 0; attributeDrain = 0; controllable = $up; inGame = $true; inState = $true; hidden = $false; view = $true
             at = @(0.0, 0.0, 0.0); level = 3; experience = 5000; master = $master; pet = $(if (-not $pet -and $Unit -cne 'main') { "id-${Unit}Mount" } else { $null }); petsOfMaster = $(if ($pet) { @("id-$Unit") } else { $null })
-            features = @('one:1','two:2'); buffs = @(); equipment = @() }
+            features = @('one:1','two:2'); buffs = @($ails[$Unit]); equipment = @() }
     }
     function All([int]$Hp = 30) { $rows = [ordered]@{}; foreach ($unit in $names) { $rows[$unit] = Life $unit $lives[$unit] $Hp }; return $rows }
     function Event([string]$Kind, [hashtable]$With) { $script:n++; $row = [ordered]@{ n = $script:n; f = $script:f; k = $Kind; step = [string]$step.id }; foreach ($key in $With.Keys) { $row[$key] = $With[$key] }; $events.Add($row) }
@@ -103,7 +105,7 @@ function New-Record([string]$Name) {
             'dismount' { $result.dismounted = $true }
             'move' { foreach ($unit in [string]$step.actor, ([string]$step.actor + 'Mount')) { $before += [ordered]@{ unit = $unit; at = @(0.0, 0.0, 0.0) }; $after += [ordered]@{ unit = $unit; at = @(7.0, 0.0, 0.0) } } }
             'remove' { if (-not $permanent) { foreach ($unit in $names) { if ($lives[$unit] -cne 'up') { $lives[$unit] = 'up'; Event 'life' @{ unit = $unit; state = 'Conscious'; hp = 3 }; $null = Log 'life' @{ unit = $unit; id = "id-$unit"; state = 'Conscious'; was = 'Dead' } } } } }
-            'inject' { if ([string]$step.id -ceq 'collapse') { Event 'life' @{ unit = 'riderMount'; state = 'Unconscious'; hp = -5 }; $null = Log 'life' @{ unit = 'riderMount'; id = 'id-riderMount'; state = 'Unconscious'; was = 'Conscious' }; $null = Log 'life' @{ unit = 'riderMount'; id = 'id-riderMount'; state = 'Conscious'; was = 'Unconscious' } } }
+            'inject' { $gift = [string](Get-KmcPlanField $step 'fact'); if ($gift -cin $curse, $tired, $carries) { $ails[[string]$step.unit] += $gift }; if ([string]$step.id -ceq 'collapse') { Event 'life' @{ unit = 'riderMount'; state = 'Unconscious'; hp = -5 }; $null = Log 'life' @{ unit = 'riderMount'; id = 'id-riderMount'; state = 'Unconscious'; was = 'Conscious' }; $null = Log 'life' @{ unit = 'riderMount'; id = 'id-riderMount'; state = 'Conscious'; was = 'Unconscious' } } }
             'attack' {
                 Event 'roll' @{ by = [string]$step.actor; to = [string]$step.target; id = 500 + $script:n; hit = $true }
                 Event 'deal' @{ by = [string]$step.actor; to = [string]$step.target; roll = 499 + $script:n; damage = 120; fake = $false }
@@ -115,6 +117,7 @@ function New-Record([string]$Name) {
                     foreach ($unit in $names) { if ($unit -cnotlike '*Mount') { $walk = 900 + $script:n; foreach ($phase in 'start','act','end') { Event 'command' @{ unit = $unit; phase = $phase; command = $walk; type = 'UnitApproachCamp'; action = 'Move'; free = $false; result = $(if ($phase -ceq 'start') { 'None' } else { 'Success' }); paid = @(0.0, 0.0, 0.0) } } } }
                     Log-Recovery $names $lives 'Camp' $false $null
                     $result.evening = All 1; $result.healedByParty = @($names); foreach ($unit in $names) { if ($unit -cnotlike '*Mount') { $result.evening[$unit] = Life $unit 'up' } }
+                    foreach ($unit in $names) { $ails[$unit] = @($ails[$unit] | Where-Object { $_ -cne $tired }) }
                     $script:f += 100; $result.phases = @(@(($script:f - 150), 'Rest/None/CampPreparing/False'), @($script:f, 'Rest/Sleep/CampProcess/False')); Log-Night $names $lives 'Sleep' $false; $script:f += 5; Log-End
                     $result.window = [ordered]@{ startsRest = $true }; $result.rations = [ordered]@{ needed = 6; had = 0; before = 6; after = 0 }
                 } else {
@@ -127,6 +130,7 @@ function New-Record([string]$Name) {
         }
         if ($dies) {
             $both = @(($dies -creplace 'Mount$', ''), $dies); $result.hurt = [ordered]@{}; foreach ($unit in $both) { $result.hurt[$unit] = Life $unit $lives[$unit] }
+            $ails[$dies] = @($ails[$dies] | Where-Object { $_ -ceq $carries })  # The game ends every other buff with a death.
             $lives[$dies] = $(if ($permanent) { 'gone' } else { 'dead' }); Log-Death $dies $permanent; Event 'life' @{ unit = $dies; state = 'Dead'; hp = -200 }; $result.killed = Life $dies $lives[$dies]
             $result.left = [ordered]@{}; foreach ($unit in $both) { $result.left[$unit] = Life $unit $lives[$unit] }
         }
@@ -150,7 +154,7 @@ function Judge([string]$Name, [string]$Record, [scriptblock]$Edit) {
 }
 function Row($Run, [string]$Id) { return @($Run.steps | Where-Object { $_.id -ceq $Id })[0] }
 $records = @{}
-foreach ($name in 'recovery-horse','recovery-ridingdog','recovery-olegs','recovery-rise','recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave','recovery-mammoth-wolf','recovery-bear-boar','recovery-elk-smilodon','recovery-leopard-monitorlizard','recovery-druid-ranger','recovery-wolf-centipede') {
+foreach ($name in 'recovery-horse','recovery-ridingdog','recovery-olegs','recovery-rise','recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave','recovery-mammoth-wolf','recovery-bear-boar','recovery-elk-smilodon','recovery-leopard-monitorlizard','recovery-druid-ranger','recovery-wolf-centipede','recovery-conditions') {
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (Read-Plan $name) })) "${name}: the plan is accepted$(' ' + (Reason { Assert-KmcCavalierPlanDocument (Read-Plan $name) }))"
     $records[$name] = New-Record $name; $why = Judge $name $records[$name] $null
     Check ($why.Count -eq 0 -and ($script:ran -join '|') -ceq (@((Read-Plan $name).cases) -join '|')) "${name}: a right record passes every declared case$(if ($why.Count) { ' - said: ' + ($why -join ' || ') })"
@@ -265,6 +269,9 @@ foreach ($case in @(
     @('recovery-leopard-monitorlizard','a Leopard still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
     @('recovery-druid-ranger','a Horse of the Druid still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
     @('recovery-wolf-centipede','a Centipede still dead after the camp','*secondMount back 0 times*',{ param($r) & $dead $r 'secondMount' }),
+    @('recovery-conditions','a rest that cures the Horse of what the Dog keeps','*riderMount (after) has none of the ailments*',{ param($r) (Row $r 'camp').result.after.riderMount.buffs = @() }),
+    @('recovery-conditions','a rest that lifts a living curse','*ownerMount (woke) has none of the ailments*',{ param($r) (Row $r 'woke').result.life.ownerMount.buffs = @() }),
+    @('recovery-conditions','a Horse that lies cursed','*riderMount in death has the curse, the carried disease*',{ param($r) (Row $r 'lying').result.life.riderMount.buffs = @($curse, $carries) }),
     @('recovery-olegs','a night that no scene started','*does not belong to the scene*',{ param($r) (Logged $r.life 'camp' 'interval')[0].scripted = $false }),
     @('recovery-olegs','a night that began before its scene was over','*does not belong to the scene*',{ param($r) $n = (Logged $r.life 'camp' 'interval')[0]; (Logged $r.life 'camp' 'scene')[0].done = $n.n }),
     @('recovery-olegs','a scene whose rest never ended','*came to its end 0 times*',{ param($r) Mute $r.life 'camp' @('finished') }),
