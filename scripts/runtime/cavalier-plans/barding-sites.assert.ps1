@@ -1,0 +1,65 @@
+param($Run)
+# The three places of the named suits (BardingFinds.cs, BardingSites.cs), entered by the game's own test starts and with their enemies put out of the game (RuntimeAutomationHost.BardingSites.cs).
+# What it proves is the container: which one, what lies in it, how it opens, who takes it, and that no second suit ever comes. The road there and the fights are no part of it.
+. (Join-Path $PSScriptRoot '../BardingChecks.ps1')
+function Got([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
+$fort = @{ suit = '9f02805c56462ebf2ee3a783439e6c66'; name = 'Stagrunner'; list = '666567493e164a441abe48a38f06957b'; area = '083fa331576e43047b3159d32c3474e5'; box = 'ef1ca02a-1fc3-4a2c-a3c6-b5197e038469'; place = "the Stag Lord's Fort" }
+$hodag = @{ suit = '9b5900e0cc020332de6430ac46ee0509'; name = 'Cartguard'; list = 'da9b19f85f722ea41bf67489b01c35ed'; area = 'b73e04776eac5e7499b1dbfd1690f4cd'; box = '9dc89475-b413-4bde-8811-651e7fe8e32c'; place = "the Hodag's lair" }
+$armag = @{ suit = 'df4f8d2cd280e075d5b3c6e307d66731'; name = 'The Last Outrider'; list = '2d63e87d70f79884ab344b2487ff511a'; area = 'f0e41714d8f2bc14bb604bc0d4cfe40d'; box = '904f4210-574a-44b1-8dbf-4e62b13c886f'; place = "Armag's Tomb" }
+$cloak = '4aea6773c1da01c42bd382c1b7c384bc'; $cure = 'd52566ae8cbe8dc4dae977ef51c27d91'; $heroism = '42f01c3ad12d4f84c93f89e165384780'; $all = @($fort.suit, $hodag.suit, $armag.suit)
+# What lies in a container beside the suits, as text; and the suits in it.
+function Rest($Items) { return (@($Items | Where-Object { $null -ne $_ -and $all -cnotcontains $_.item } | ForEach-Object { "$($_.item)x$($_.count)" } | Sort-Object) -join ',') }
+function Named($Items) { return (@($Items | Where-Object { $null -ne $_ -and $all -ccontains $_.item } | ForEach-Object { "$($_.item)x$($_.count)" } | Sort-Object) -join ',') }
+# The container of that place, and nothing of the mod in any other there.
+function Box($Look, $Of, [string]$What) {
+    Same $Of.area $Look.area "$What, the area"; Same $Of.box $Look.container "$What, the container"; Same $Of.list (@($Look.lists) -join ',') "$What, its lists"; Same 0 @($Look.elsewhere).Count "$What, suits elsewhere in the place"
+    foreach ($n in @($Look.neighbours)) { if ($n.id -ceq $Of.box -or (Named $n.items)) { throw "$What`: a neighbour has a suit." } }; return $Look
+}
+function Seen([string]$Id, $Of, [string]$Suits) { $l = Box (Got $Id).before $Of $Id; Same $Suits (Named $l.items) "$Id, suits in the container"; return $l }
+# A member of the party opens it by the game's own click and takes the one suit by one click in the game's own window.
+function Opened([string]$Id, $Of) {
+    $r = Got $Id; $b = Box $r.before $Of "$Id, before"; $a = Box $r.after $Of "$Id, after"
+    if ($r.available -ne $true -or $r.clicked -ne $true -or $r.window.own -ne $true -or $r.window.containers -ne 1 -or $r.pick.reached -ne $true) { throw "$Id`: not opened by a player: $(ConvertTo-Json $r.window -Compress)" }
+    if ($r.mounted -ne $true -and ($r.walk.joined -ne $true -or $r.walk.result -cne 'Success' -or $r.walk.arrived -ne $true)) { throw "$Id`: nobody walked there: $(ConvertTo-Json $r.walk -Compress)" }
+    if (@($r.orders | Where-Object { $_.result -ceq 'Success' }).Count -ne 1) { throw "$Id`: no order of the game opened it." }
+    # The game closes the window by itself when nothing is left in it: then there is no second picture.
+    $shots = @($r.shots).Count; if ($shots -notin 1, 2 -or ($shots -eq 1 -and @($a.items).Count)) { throw "$Id has $shots pictures." }; Pictures $r $shots; return $r
+}
+function Took([string]$Id, $Of) {
+    $r = Opened $Id $Of; $b = $r.before; $a = $r.after; Same "$($Of.suit)x1" (Named $b.items) "$Id, suits in the container before"; Same '' (Named $a.items) "$Id, suits in the container after"; Same (Rest $b.items) (Rest $a.items) "$Id, the rest of the container"
+    $new = @($a.bags | Where-Object { $_.id -eq $r.thing }); if ($new.Count -ne 1 -or $new[0].item -cne $Of.suit -or $new[0].count -ne 1 -or @($b.bags | Where-Object { $_.id -eq $r.thing }).Count) { throw "$Id`: the suit did not come into the bags." }
+    Same (@($b.bags).Count + 1) @($a.bags).Count "$Id, suits in the bags"; Same $b.money $a.money "$Id, the gold"; Same $Of.name $r.shown "$Id, its name"; Same $true $r.identified "$Id, identified"
+    $lock = @($r.checks | ForEach-Object { "$($_.stat) $($_.value)+$($_.d20) against $($_.dc)" }) -join '; '
+    return "    ${Id}: $(if ($r.mounted -eq $true) { 'from the saddle' } else { "walked in $($r.walk.seconds) s" })$(if ($lock) { "; $lock" }); $(@($b.items).Count) things in it"
+}
+function Came([string]$Id, [string]$To) { $r = Got $Id; Same "$To>$To" "$($r.to)>$($r.area)" "$Id, the journey"; Same 'None/0' "$($r.autoSave)/$($r.writes)" "$Id, saves" }
+foreach ($trip in @(@('fort-before', $fort), @('hodag-before', $hodag), @('fort', $fort), @('armag', $armag), @('hodag', $hodag), @('fort-again', $fort), @('armag-again', $armag), @('hodag-again', $hodag), @('fort-last', $fort))) { Came $trip[0] $trip[1].area }
+Case 'before the offer no container has a suit, and what the game put there is there' {
+    $l = Seen 'look-fort-before' $fort ''; Same "${cloak}x1" (Rest $l.items) 'the chest in the Fort'; $c = Seen 'look-hodag-before' $hodag ''
+    Same "${heroism}x1,${cure}x4" (Rest $c.items) 'the cart'; foreach ($x in $l, $c) { Same 0 (@($x.remembers).Count + @($x.references).Count) 'names of the mod' }
+    $e = Opened 'empty' $hodag; Same 0 @($e.after.items).Count 'the emptied cart'
+    foreach ($x in $l, $c) { "    $($x.name): $($x.kind), locks $(@($x.locks | ForEach-Object { "$($_.kind) $($_.dc)" }) -join '; '), trap $($x.trap), $($x.foes) enemies in the place" }
+}
+Case 'from the offer on each of the three lists has one suit, once' {
+    $o = Got 'offer'; Same 0 @($o.before).Count 'rows before the offer'; Same (@($fort, $hodag, $armag | ForEach-Object { "$($_.list) $($_.suit) 1" } | Sort-Object) -join ',') (@($o.after | Sort-Object) -join ',') 'rows after it'
+}
+Case 'a chest seen before the offer has the one suit beside its cloak, and a player opens it and takes it' { $l = Seen 'look-fort' $fort "$($fort.suit)x1"; Same "${cloak}x1" (Rest $l.items) 'the cloak'; Took 'take-stag' $fort }
+Case 'a cart emptied before the offer has the one suit, and a rider takes it from the saddle' { $l = Seen 'look-hodag' $hodag "$($hodag.suit)x1"; Same '' (Rest $l.items) 'the rest of the emptied cart'; Same $true $l.usable 'the emptied cart can be opened'; Same $true (Got 'take-cart').mounted 'riding'; Took 'take-cart' $hodag }
+Case 'a chest never seen before has the one suit beside its gold, and a player opens it and takes it' { $l = Seen 'look-armag' $armag "$($armag.suit)x1"; if (-not (Rest $l.items)) { throw 'The chest has nothing of its own.' }; Took 'take-outrider' $armag; "    $($l.name): $($l.kind), locks $(@($l.locks | ForEach-Object { "$($_.kind) $($_.dc)" }) -join '; '), trap $($l.trap)" }
+Case 'a suit that was put back is there once, and is taken again' {
+    $r = Opened 'return-stag' $fort; Same '' (Named $r.before.items) 'the chest before'; Same "$($fort.suit)x1" (Named $r.after.items) 'the chest after'; Same (Got 'take-stag').thing $r.thing 'the very suit'; Same (Got 'take-stag').thing (@($r.after.items | Where-Object { $_.item -ceq $fort.suit })[0].id) 'the very suit in the chest'
+    $l = Seen 'look-fort-again' $fort "$($fort.suit)x1"; Same "${cloak}x1" (Rest $l.items) 'the cloak'; Took 'take-stag-again' $fort
+}
+Case 'no place has a second suit, and nothing else in it was touched' {
+    foreach ($q in @(@('look-armag-again', $armag, 'take-outrider'), @('look-hodag-again', $hodag, 'take-cart'), @('look-fort-last', $fort, 'take-stag-again'))) { $l = Seen $q[0] $q[1] ''; Same (Rest (Got $q[2]).after.items) (Rest $l.items) "$($q[0]), the rest"; Same (@($all | Sort-Object | ForEach-Object { "${_}x1" }) -join ',') (Named $l.bags) "$($q[0]), the suits in the bags" }
+}
+Case 'the check before removing the mod names each place' {
+    # Here, before it is taken; then the places left behind, by their areas.
+    if (@((Got 'look-armag').before.references | Where-Object { $_ -clike "*$($armag.box)*holds $($armag.name)*" }).Count -ne 1) { throw 'The suit that lies here is not named.' }
+    $last = @((Got 'look-fort-last').before.references); foreach ($p in $hodag, $armag) { if (@($last | Where-Object { $_ -ceq "$($p.place) [$($p.area)] remembers $($p.name)" }).Count -ne 1) { throw "$($p.place) is not named: $($last -join ' / ')" } }
+    if (@($last | Where-Object { $_ -clike "*$($fort.box)*remembers $($fort.name)*" }).Count -ne 1) { throw "The chest of this place is not named: $($last -join ' / ')" }
+}
+Case 'the found suit is worn at home' {
+    Same 'c49315fe499f0e5468af6f19242499a2' (Got 'home').area 'home'; $w = Got 'wear'; $thing = [string](Got 'take-stag-again').thing; Offered $w 'Stagrunner' 'Stagrunner'; Pictures $w 2; Moved $w 'the suit' $thing '' (@($w.after.armor) -join ','); Same 4 ((@($w.after.armor) | Measure-Object -Sum).Sum) 'its armor bonus'; Same 3 @($w.after.suits).Count 'suits'
+    Same $thing (Worn (Got 'worn').after 'id') 'the worn suit'; Moved (Got 'off') 'taking it off' '' $thing ''; Same (Numbers (Got 'bare').after) (Numbers (Got 'off').after) 'the Horse without it'
+}

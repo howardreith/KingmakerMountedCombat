@@ -1,0 +1,187 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Loot;
+using Kingmaker.Controllers.Clicks.Handlers;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Items;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.View;
+using Kingmaker.View.MapObjects;
+using Kingmaker.View.MapObjects.InteractionRestrictions;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // Barding, Sprint 05: the three places with a named suit, entered by the game's own test start of the area. The step "site" looks at the one container, and lets a member of the party
+    // walk up to it, open it by the game's own click and take things out of the game's own loot window. The area's enemies are put out of the game first: that is a cleared place, no played one.
+    internal sealed partial class RuntimeAutomationHost
+    {
+        // The three containers in their scenes.
+        private static readonly Dictionary<string, string> SiteThings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "Stagrunner", "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469" }, { "Cartguard", "9dc89475-b413-4bde-8811-651e7fe8e32c" }, { "LastOutrider", "904f4210-574a-44b1-8dbf-4e62b13c886f" }
+        };
+
+        private IEnumerator PlanSite(Game game, JObject step, UnitEntityData unit, JObject result)
+        {
+            result["injected"] = true;
+            var act = (string)step["act"]; result["act"] = act;
+            if (act == "offer")
+            {
+                // From here on the mod offers its suits, as if it had only now been added to the campaign.
+                result["before"] = SiteRows(); BardingOffer.Open = true;
+                yield return PlanWait(() => SiteRows().Count == 3, 10, "the rows of the three finds");
+                result["after"] = SiteRows(); yield break;
+            }
+            if (!PlanPeace(game) || !fixtureAdmission.Away) throw new InvalidOperationException("There is no place to look at");
+            var find = BardingFinds.All.Single(row => row.Suit == (string)step["find"]); var suit = BardingBlueprintIds.Guid(find.Suit);
+            var container = SiteContainer(game, find); var player = unit ?? game.Player.MainCharacter.Value;
+            if (act == "quiet")
+            {
+                var foes = game.State.Units.Where(foe => SquareStands(foe) && foe.IsPlayersEnemy).ToArray();
+                result["foes"] = new JArray(foes.Select(foe => (object)foe.CharacterName).ToArray());
+                foreach (var foe in foes) foe.IsInGame = false;
+                yield return PlanFrames(30); yield break;
+            }
+            result["before"] = SiteLook(game, find, container, player);
+            if (act == "look") yield break;
+            if (act != "open") throw new InvalidOperationException("Unknown act " + act);
+            result["mounted"] = PlanMounted(player);
+            if (!PlanMounted(player)) yield return PlanSiteWalk(player, container, result);
+            yield return PlanSiteOpen(game, player, container, (string)step["take"], suit, (string)step["id"], result);
+            result["after"] = SiteLook(game, find, container, player);
+        }
+
+        // Which of the game's lists has which of the mod's suits.
+        private static JArray SiteRows() => new JArray(BardingFinds.All.SelectMany(find => (ResourcesLibrary.TryGetBlueprint<BlueprintLoot>(find.Loot)?.Items ?? new LootEntry[0]).Where(entry => BardingOwn(entry?.Item))
+            .Select(entry => (object)(find.Loot + " " + entry.Item.AssetGuid + " " + entry.Count))).ToArray());
+
+        private static LootComponent SiteContainer(Game game, BardingFind find)
+        {
+            if (game.CurrentlyLoadedArea.AssetGuid != find.Area) throw new InvalidOperationException("This is another place");
+            return (LootComponent)game.State.MapObjects.Single(thing => thing.UniqueId == SiteThings[find.Suit]).View.GetComponent<LootComponent>();
+        }
+
+        private static JArray SiteItems(IEnumerable<ItemEntity> items) => new JArray(items.Select(item => new JObject { ["item"] = item.Blueprint.AssetGuid, ["name"] = item.Name, ["count"] = item.Count, ["id"] = CavalierPlanTrace.Id(item) }).ToArray());
+
+        private static JObject SiteLook(Game game, BardingFind find, LootComponent container, UnitEntityData player)
+        {
+            var thing = container.MapObject.Data; var at = container.transform.position;
+            var containers = game.State.MapObjects.Select(other => new { other.UniqueId, Loot = other.View == null ? null : other.View.GetComponent<LootComponent>() }).Where(other => other.Loot != null).ToArray();
+            var foes = game.State.Units.Where(foe => SquareStands(foe) && foe.IsPlayersEnemy).ToArray();
+            return new JObject
+            {
+                ["area"] = game.CurrentlyLoadedArea.AssetGuid, ["container"] = thing.UniqueId, ["name"] = container.name, ["at"] = StrikeXYZ(at), ["player"] = StrikeXYZ(player.Position), ["distance"] = Math.Round(BannerDistance(player.Position, at), 2),
+                ["lists"] = new JArray(container.LootTables.Select(list => (object)list.Get()?.AssetGuid).ToArray()), ["revealed"] = thing.IsRevealed, ["noticed"] = thing.IsPerceptionCheckPassed, ["usable"] = container.CanInteract(), ["kind"] = container.LootContainerType.ToString(),
+                ["unlocked"] = container.Data.AlreadyUnlocked, ["trap"] = container.Trap == null ? null : container.Trap.name,
+                ["locks"] = new JArray(container.GetComponents<InteractionRestriction>().Select(SiteLock).ToArray()),
+                ["items"] = SiteItems(container.Loot), ["remembers"] = new JArray(BardingSites.Names((LootComponent.LootPersistentData)container.Data).Select(name => (object)name).ToArray()),
+                // Wherever else in this place a suit of the mod lies.
+                ["elsewhere"] = new JArray(containers.Where(other => other.UniqueId != thing.UniqueId && other.Loot.Loot.Any(item => BardingOwn(item.Blueprint))).Select(other => (object)other.UniqueId).ToArray()),
+                ["neighbours"] = new JArray(containers.Where(other => other.UniqueId != thing.UniqueId && BannerDistance(other.Loot.transform.position, at) < 12f).Select(other => new JObject { ["id"] = other.UniqueId, ["at"] = StrikeXYZ(other.Loot.transform.position), ["items"] = SiteItems(other.Loot.Loot) }).ToArray()),
+                ["bags"] = SiteItems(game.Player.Inventory.Where(item => BardingOwn(item.Blueprint))), ["money"] = game.Player.Money,
+                ["foes"] = foes.Length, ["foesNear"] = foes.Count(foe => BannerDistance(foe.Position, at) < 20f),
+                ["references"] = new JArray(BardingSites.References(game).Select(name => (object)name).ToArray())
+            };
+        }
+
+        private static JObject SiteLock(InteractionRestriction held)
+        {
+            var data = BardingMember(held, "Data"); var pick = held as DisableDeviceRestriction;
+            return new JObject { ["kind"] = held.GetType().Name, ["dc"] = pick == null ? (int?)null : ((DisableDeviceRestriction.DisableDeviceRestrictionData)data).DCOverride == 0 ? pick.DC : ((DisableDeviceRestriction.DisableDeviceRestrictionData)data).DCOverride };
+        }
+
+        // One ordinary walk to an arm's length from the container. Where the way is shut, the walk says so and the member is set there; the reader does not take that for a way.
+        private IEnumerator PlanSiteWalk(UnitEntityData player, LootComponent container, JObject result)
+        {
+            var at = container.transform.position; var walked = new JObject(); result["walk"] = walked;
+            var goals = Enumerable.Range(0, 72).Select(turn => PlanOnSurface(at + Quaternion.Euler(0f, turn * 15f, 0f) * Vector3.forward * (1.2f + turn / 24 * .5f))).Where(point => BannerDistance(point, at) < 3f).ToArray();
+            var open = goals.Where(point => PlanJoined(player.Position, point)).OrderBy(point => BannerDistance(point, at)).ThenBy(point => BannerDistance(point, player.Position)).ToArray();
+            walked["from"] = StrikeXYZ(player.Position); walked["joined"] = open.Length != 0;
+            if (open.Length != 0)
+            {
+                var goal = open[0]; walked["goal"] = StrikeXYZ(goal); var begun = elapsedSeconds; var still = begun; var last = player.Position; var walk = new UnitMoveTo(goal, .3f) { CreatedByPlayer = true };
+                player.Commands.Run(walk);
+                yield return PlanWait(() =>
+                {
+                    if (BannerDistance(last, player.Position) > .5f) { last = player.Position; still = elapsedSeconds; }
+                    if (!walk.IsFinished && elapsedSeconds - still > 8f) player.Commands.InterruptAll();
+                    return walk.IsFinished && player.Commands.Empty;
+                }, 140, "the walk to the container");
+                walked["result"] = walk.Result.ToString(); walked["seconds"] = Math.Round(elapsedSeconds - begun, 1); walked["left"] = Math.Round(BannerDistance(player.Position, goal), 2);
+            }
+            walked["arrived"] = BannerDistance(player.Position, at) < 3.5f;
+            if (!(bool)walked["arrived"]) { var carried = new JObject(); walked["carried"] = carried; yield return PlanPlace(player, goals.First(), carried); }
+            yield return PlanFrames(30);
+        }
+
+        private IEnumerator PlanSiteOpen(Game game, UnitEntityData player, LootComponent container, string take, string suit, string id, JObject result)
+        {
+            var window = game.UI.LootWindowController; var shots = new JArray(); result["shots"] = shots; var view = container.MapObject;
+            Kingmaker.UI.Selection.SelectionManager.Instance.SelectUnit(player.View, true, true, false); yield return PlanFrames(5);
+            result["available"] = ClickMapObjectHandler.HasAvailableInteractions(view.gameObject);
+            var orders = new HashSet<UnitInteractWithObject>(); var locks = new JArray(); result["checks"] = locks;
+            using (Kingmaker.PubSubSystem.EventBus.Subscribe(new SiteLockWatch(locks)))
+            using (var overlay = MovementScreenshotCaptureCoordinator.AcquireClosedUmmLease())
+            {
+                result["clicked"] = new ClickMapObjectHandler().OnClick(view.gameObject, view.transform.position, 0); var since = elapsedSeconds;
+                yield return PlanWait(() =>
+                {
+                    foreach (var order in game.Player.Party.SelectMany(member => member.Commands.Raw).OfType<UnitInteractWithObject>()) orders.Add(order);
+                    return window.IsShow || elapsedSeconds - since > 3f && orders.All(order => order.IsFinished) && elapsedSeconds - since > 20f;
+                }, 60, "the opened container");
+                result["orders"] = new JArray(orders.Select(order => new JObject { ["by"] = order.Executor.UniqueId, ["result"] = order.Result.ToString() }).ToArray()); result["near"] = Math.Round(BannerDistance(player.Position, container.transform.position), 2);
+                if (!window.IsShow) throw new InvalidOperationException("The container did not open: " + locks.ToString(Newtonsoft.Json.Formatting.None));
+                yield return PlanFrames(60);
+                try
+                {
+                    var collector = BardingMember(window, "m_Collector"); var row = ((IEnumerable)BardingMember(collector, "ContextLoot")).Cast<object>().ToArray();
+                    result["window"] = new JObject { ["mode"] = window.WindowMode.ToString(), ["containers"] = row.Length, ["own"] = row.Length == 1 && ReferenceEquals(BardingMember(row[0], "ItemCollections"), container.Loot), ["title"] = (string)BardingMember(row[0], "DisplayName") };
+                    var group = ((IEnumerable)BardingMember(collector, "m_LootObjects")).Cast<object>().First(held => (bool)BardingMember(held, "HasObject"));
+                    yield return PlanWindowShot(overlay, shots, id, "barding");
+                    if (take == "suit" || take == "back")
+                    {
+                        // The suit alone by one click on it; or it goes back from the bags beside, the same way.
+                        var from = take == "suit" ? container.Loot : game.Player.Inventory; var to = take == "suit" ? game.Player.Inventory : container.Loot; Component widget = null;
+                        yield return BardingFind(take == "suit" ? group : BardingMember(window, "m_Stash"), item => item.Blueprint.AssetGuid == suit && item.HoldingSlot == null, result, found => widget = found);
+                        if (widget == null) throw new InvalidOperationException("The loot window does not show the suit");
+                        var thing = (ItemEntity)BardingMember(widget, "Item"); result["thing"] = CavalierPlanTrace.Id(thing); result["shown"] = thing.Name; result["identified"] = thing.IsIdentified;
+                        result["pick"] = BardingClick(widget, 1);
+                        yield return PlanWait(() => ReferenceEquals(thing.Collection, to), 10, "the suit on the other side");
+                    }
+                    else if (take == "all")
+                    {
+                        var button = (Component)BardingMember(collector, "m_ButtonCollectAll"); result["pick"] = BardingTop(button);
+                        if ((bool?)result["pick"]["reached"] != true) throw new InvalidOperationException("The button that takes everything is covered");
+                        CavalierPublicSteps.PointerClick(button);
+                        yield return PlanWait(() => !container.Loot.Any(item => item.IsLootable), 10, "the empty container");
+                    }
+                    yield return PlanFrames(30);
+                    if (window.IsShow) yield return PlanWindowShot(overlay, shots, id + "-then", "barding");
+                }
+                finally { if (window.IsShow) window.OnButtonClose(); }
+                yield return PlanWait(() => !window.IsShow && !window.gameObject.activeSelf, 10, "the closed loot window");
+            }
+            yield return PlanWait(() => PlanIdle(), 20, "the end of the order");
+        }
+
+        // The game's own checks at a lock.
+        private sealed class SiteLockWatch : Kingmaker.PubSubSystem.IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.RuleSkillCheck>, Kingmaker.PubSubSystem.IGlobalRulebookSubscriber
+        {
+            private readonly JArray rows;
+            internal SiteLockWatch(JArray rows) { this.rows = rows; }
+            public void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.RuleSkillCheck rule) { }
+            public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleSkillCheck rule)
+            {
+                if (rows.Count < 20) rows.Add(new JObject { ["by"] = rule.Initiator.UniqueId, ["stat"] = rule.StatType.ToString(), ["dc"] = rule.DC, ["d20"] = (int)rule.D20, ["value"] = rule.StatValue, ["passed"] = rule.IsPassed });
+            }
+        }
+    }
+}

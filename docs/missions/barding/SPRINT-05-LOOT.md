@@ -32,3 +32,46 @@ list says why. Sold, they bring 562, 737 and 4,537 gold.
   riding and on foot.
 - `scripts/Test-BardingTreasures.ps1`: pictures, that plan's rules and reader, and with the game's own item classes: the gift is there once, on the wearer alone, over a load of the item, on
   another animal, and gone with the suit. The tests before it hold that none is on a merchant's table.
+
+## Sites: where they lie
+
+For players, without giving much away: a hunter's light suit is with something else worth stealing in the stronghold of your first great enemy; a carter's suit was left where a beast
+took the cart; the last of the three waits outside a barbarian king's grave, behind a lock.
+
+| | Stagrunner | Cartguard | The Last Outrider |
+|---|---|---|---|
+| Area | `StagLordFort` 083fa331576e43047b3159d32c3474e5 | `MonsterLairHodag` b73e04776eac5e7499b1dbfd1690f4cd | `ArmagsTomb` f0e41714d8f2bc14bb604bc0d4cfe40d (outside) |
+| Container | the chest with the Cloak of Resistance +1, ef1ca02a-1fc3-4a2c-a3c6-b5197e038469 at (-23.45, -0.04, 18.63) | the cart with four Cure Light Wounds and a Heroism, 9dc89475-b413-4bde-8811-651e7fe8e32c at (10.89, 0.74, 0.35) | the locked chest with the 589 gold, 904f4210-574a-44b1-8dbf-4e62b13c886f at (8.31, 0.68, 15.16) |
+| Its list of loot | `Forest_BarrikadedChest2#2` 666567493e164a441abe48a38f06957b | `Forest_LootPoor` da9b19f85f722ea41bf67489b01c35ed | `Barbarians_PoorLootLockedRoot` 2d63e87d70f79884ab344b2487ff511a |
+| Beside it | Tabletop Expansion's Paper Lantern, two metres off in a chest of its own | its Moonlit Fork, elsewhere in the lair | its Thunder at the Gate, in the next heap |
+
+Each of the three lists is named by exactly one of the game's 1,421 scenes and by no other blueprint, so one row in the list is one suit in one container. `BardingSites` adds that row once
+the suits are offered (`BardingOffer`), checks list, name and area first, leaves every other row and every other mod's row alone, and writes nothing twice. A list that is not the one that was
+checked gets nothing, and the log says so. No suit is given by a script, no container is filled again, and nothing looks for things by name.
+
+### Campaigns that are already under way
+
+The game remembers for every container it has shown which rows its list had, and compares them when the area is loaded again (`LootComponent.LootPersistentData.UpdateLoot`):
+
+| The container | What the player finds |
+|---|---|
+| never seen | the suit beside the rest |
+| seen before, looted or not | the suit once, by the game's own rule for a new row, the next time the party is there |
+| taken, sold, put into the stash or put back | what the player did; no second one |
+| seen, but without the game's memory of it (saves from before the game had one) | nothing: the game adds nothing to such a container, and neither does the mod |
+
+The Fort, the lair and the outside of the tomb can be visited again as long as the game's own map shows them. A campaign that can no longer get there has no other way to these three suits.
+
+### Before this mod is removed
+
+A container keeps the name of the suit in that memory **for good**, also after the suit was taken and sold. A save in which one of these three areas was entered while the suits were offered
+therefore needs this mod from then on: without it the game cannot load that area ("Failed to load blueprint by guid"). The check before removing the mod names each such place, by reading the
+areas the party left as well. The row is never withdrawn for this reason either: the game would take the suit out of the container and, if the row came back, put a new one in.
+
+### How the sites are tested
+
+- `barding-sites` (native plan): the Fort and the lair seen before the offer, the cart emptied before it; then the offer; then each suit taken out of the game's own loot window after a walk, the
+  one in the cart from the saddle; Stagrunner put back and taken again; every place seen once more. The areas are entered by the game's own test starts and their enemies are taken out of the
+  game first: it proves the containers, not the way there.
+- `scripts/Test-BardingSites.ps1`: that plan's rules and reader with made-up faults; with the game's own classes the row added once, beside other mods' rows, nothing on a list that differs, and the
+  removal check over the files of areas that were left.

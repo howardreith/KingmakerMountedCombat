@@ -1,0 +1,101 @@
+# Barding, Sprint 05, sites (docs/missions/barding/SPRINT-05-LOOT.md). Offline: what a plan may do at the place of a find, the reader of barding-sites on made-up runs, and the rules of the
+# three rows with the installed game's own classes (scenario Barding). Not a game run: that is the plan barding-sites itself.
+$ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
+. (Join-Path $PSScriptRoot 'runtime/BardingModel.ps1')
+function Plan-Of { return ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-sites.json")) }
+function Refused([string]$What, [string]$Refusal, [scriptblock]$Change) {
+    $plan = Plan-Of; & $Change; $said = $null; try { Assert-KmcCavalierPlanDocument $plan } catch { $said = $_.Exception.Message }
+    if ([string]$said -cnotlike "*$Refusal*") { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }; Pass $What
+}
+function Without([string[]]$Ids) { $plan.steps = @($plan.steps | Where-Object { $Ids -cnotcontains $_.id }) }
+function Step([string]$Id) { return @($plan.steps | Where-Object { $_.id -ceq $Id })[0] }
+Assert-KmcCavalierPlanDocument (Plan-Of); Pass 'barding-sites is accepted as written'
+Refused 'a find looked for in another place' 'not at the place of that find' { (Step 'look-fort').find = 'Cartguard' }
+Refused 'a find looked for at home' 'not at the place of that find' { Without 'fort-before' }
+Refused 'an unknown find' 'not at the place of that find' { (Step 'look-fort').find = 'Rainhoof' }
+Refused 'an offer that begins twice' 'more than once' { (Step 'look-fort').act = 'offer'; $x = Step 'look-fort'; $x.PSObject.Properties.Remove('find') }
+Refused 'a container the Horse opens' 'no single thing' { (Step 'take-stag').unit = 'riderMount' }
+Refused 'something else taken' 'no single thing' { (Step 'take-stag').take = 'cloak' }
+Refused 'a look that takes' 'no single thing' { (Step 'take-stag').act = 'look' }
+Refused 'an attack at the place of a find' "away from the plan's own area" { $x = Step 'fingers'; $x.do = 'stop'; $x.PSObject.Properties.Remove('unit'); $x.PSObject.Properties.Remove('stat'); $x.PSObject.Properties.Remove('set'); $x | Add-Member actor 'rider' }
+Refused 'a journey in the saddle' 'needs a party on foot' { Without 'foot' }
+Refused 'an end away from home' 'does not lead home' { Without 'home','wear','worn','off' }
+
+# ---- the plan's reader
+New-World; $w.training.Horse = @('None','Light'); $stag = '9f02805c56462ebf2ee3a783439e6c66'; $kinds[$stag] = @(4, 2250, 0, 0, 'Light')
+$cloak = '4aea6773c1da01c42bd382c1b7c384bc'; $cure = 'd52566ae8cbe8dc4dae977ef51c27d91'; $heroism = '42f01c3ad12d4f84c93f89e165384780'; $scale = '1f1e2f7a4c5b4d1f9d1b2c3d4e5f6071'
+$places = [ordered]@{
+    fort = @{ suit = $stag; name = 'Stagrunner'; list = '666567493e164a441abe48a38f06957b'; area = '083fa331576e43047b3159d32c3474e5'; box = 'ef1ca02a-1fc3-4a2c-a3c6-b5197e038469'; place = "the Stag Lord's Fort"; things = @(@{ item = $cloak; count = 1; id = 11 }); known = $false; seen = $false }
+    hodag = @{ suit = '9b5900e0cc020332de6430ac46ee0509'; name = 'Cartguard'; list = 'da9b19f85f722ea41bf67489b01c35ed'; area = 'b73e04776eac5e7499b1dbfd1690f4cd'; box = '9dc89475-b413-4bde-8811-651e7fe8e32c'; place = "the Hodag's lair"; things = @(@{ item = $cure; count = 4; id = 12 }, @{ item = $heroism; count = 1; id = 13 }); known = $false; seen = $false }
+    armag = @{ suit = 'df4f8d2cd280e075d5b3c6e307d66731'; name = 'The Last Outrider'; list = '2d63e87d70f79884ab344b2487ff511a'; area = 'f0e41714d8f2bc14bb604bc0d4cfe40d'; box = '904f4210-574a-44b1-8dbf-4e62b13c886f'; place = "Armag's Tomb"; things = @(@{ item = $scale; count = 2; id = 14 }); known = $false; seen = $false }
+}
+$script:bags = @(); $script:offered = $false; $script:here = $null; $script:new = 500; $s = @()
+function Site-Look([string]$At) {
+    $p = $places[$At]; $refs = @(foreach ($i in $bags) { }) ; if ($p.known) { $refs += @(if (@($p.things | Where-Object { $_.item -ceq $p.suit }).Count) { "a container here [$($p.box)] holds $($p.name)" }) + "a container here [$($p.box)] remembers $($p.name)" }
+    foreach ($o in $places.Keys) { if ($o -cne $At -and $places[$o].known) { $refs += "$($places[$o].place) [$($places[$o].area)] remembers $($places[$o].name)" } }
+    return Copy-Deep @{ area = $p.area; container = $p.box; name = "Box$At"; at = @(1, 0, 1); player = @(9, 0, 9); distance = 11.3; lists = @($p.list); revealed = $true; noticed = $true; usable = $true; kind = 'Chest'; unlocked = $false; trap = $null; locks = @(@{ kind = 'DisableDeviceRestriction'; dc = 20 }); items = @($p.things)
+        remembers = @(if ($p.known) { "remembers $($p.name)" }); elsewhere = @(); neighbours = @(@{ id = 'near'; at = @(2, 0, 2); items = @(@{ item = $cure; count = 1; id = 9; name = 'Cure' }) }); bags = @($bags); money = 2000; foes = 3; foesNear = 0; references = $refs }
+}
+function Go([string]$Id, [string]$At) {
+    $from = $(if ($here) { $places[$here].area } else { 'c49315fe499f0e5468af6f19242499a2' }); $script:here = $At; $p = $places[$At]; $script:s += @{ id = $Id; do = 'travel'; result = @{ injected = $true; from = $from; to = $p.area; area = $p.area; autoSave = 'None'; loads = 1; writes = 0; seconds = 20.0 } }
+    if ($offered -and -not $p.known) { $script:new++; $p.things = @($p.things) + @{ item = $p.suit; count = 1; id = $script:new; name = $p.name }; $p.known = $true }
+    $script:s += @{ id = "look-$Id"; do = 'site'; result = @{ injected = $true; act = 'look'; before = Site-Look $At } }
+}
+function Quiet([string]$Id) { $script:s += @{ id = "quiet-$Id"; do = 'site'; result = @{ injected = $true; act = 'quiet'; foes = @('Bandit') } } }
+function Open-It([string]$Id, [string]$Take, [bool]$Mounted = $false) {
+    $p = $places[$here]; $r = @{ injected = $true; act = 'open'; mounted = $Mounted; before = Site-Look $here; available = $true; clicked = $true; orders = @(@{ by = 'Man'; result = 'Success' }); near = 1.4; checks = @(@{ by = 'Man'; stat = 'SkillThievery'; dc = 20; d20 = 7; value = 40; passed = $true })
+        window = @{ mode = 'Default'; containers = 1; own = $true; title = 'Chest' }; pick = @{ reached = $true; met = @('Slot') }; shots = Shots $Id 2 }
+    if (-not $Mounted) { $r.walk = @{ joined = $true; result = 'Success'; seconds = 6.1; left = 0.1; arrived = $true } }
+    if ($Take -ceq 'all') { $p.things = @() }
+    if ($Take -ceq 'suit') { $x = @($p.things | Where-Object { $_.item -ceq $p.suit })[0]; $r.thing = $x.id; $r.shown = $p.name; $r.identified = $true; $p.things = @($p.things | Where-Object { $_.id -ne $x.id }); $script:bags = @($bags) + $x }
+    if ($Take -ceq 'back') { $x = @($bags | Where-Object { $_.item -ceq $p.suit })[0]; $r.thing = $x.id; $r.shown = $p.name; $r.identified = $true; $script:bags = @($bags | Where-Object { $_.id -ne $x.id }); $p.things = @($p.things) + $x }
+    $r.after = Site-Look $here; $script:s += @{ id = $Id; do = 'site'; result = $r }
+}
+$s += Act 'bare' 'Horse' 'look'
+Go 'fort-before' 'fort'; Go 'hodag-before' 'hodag'; Quiet 'hodag-before'; Open-It 'empty' 'all'
+$script:offered = $true; $s += @{ id = 'offer'; do = 'site'; result = @{ injected = $true; act = 'offer'; before = @(); after = @($places.Values | ForEach-Object { "$($_.list) $($_.suit) 1" }) } }
+Go 'fort' 'fort'; Quiet 'fort'; Open-It 'take-stag' 'suit'; Open-It 'return-stag' 'back'; Go 'armag' 'armag'; Quiet 'armag'; Open-It 'take-outrider' 'suit'; Go 'hodag' 'hodag'; Quiet 'hodag'; Open-It 'take-cart' 'suit' $true
+Go 'fort-again' 'fort'; Quiet 'fort-again'; Open-It 'take-stag-again' 'suit'; Go 'armag-again' 'armag'; Go 'hodag-again' 'hodag'; Go 'fort-last' 'fort'
+$home0 = 'c49315fe499f0e5468af6f19242499a2'; $s += @{ id = 'home'; do = 'travel'; result = @{ injected = $true; from = $places.fort.area; to = $home0; area = $home0; autoSave = 'None'; loads = 1; writes = 0; seconds = 20.0 } }
+foreach ($b in $bags) { $kinds[$b.item] = $(if ($b.item -ceq $stag) { $kinds[$stag] } else { @(7, 2950, -3, -15, 'Medium') }); $w.suits += @{ guid = $b.item; id = $b.id; on = $null; marks = @() } }
+$s += Act 'wear' 'Horse' 'wear' $stag; $s += Act 'worn' 'Horse' 'look'; $s += Act 'off' 'Horse' 'off'
+$sound = @{ steps = $s }
+function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-sites' $sound $What $Refusal $Change }
+function In-It([string]$Id, [string]$When = 'before') { return (Row $Id).$When }
+Try-It 'a sound run' ''
+Try-It 'a suit there before the offer' 'suits in the container' { (In-It 'look-fort-before').items = @((In-It 'look-fort-before').items) + (Copy-Deep @{ item = $stag; count = 1; id = 3 }) }
+Try-It 'a list with two rows' 'rows after it' { (Row 'offer').after = @((Row 'offer').after) + (Row 'offer').after[0] }
+Try-It 'a list that lost its row' 'rows after it' { (Row 'offer').after = @((Row 'offer').after[0..1]) }
+Try-It 'two suits in one chest' 'suits in the container' { foreach ($x in (In-It 'look-fort').items) { if ($x.item -ceq $stag) { $x.count = 2 } } }
+Try-It 'no suit in the emptied cart' 'suits in the container' { (In-It 'look-hodag').items = @() }
+Try-It 'a cart that filled again' 'the rest of the emptied cart' { (In-It 'look-hodag').items = @((In-It 'look-hodag').items) + (Copy-Deep @{ item = $cure; count = 4; id = 12 }) }
+Try-It 'an emptied cart nobody can open' 'can be opened' { (In-It 'look-hodag').usable = $false }
+Try-It 'a cloak that is gone' 'the cloak' { (In-It 'look-fort').items = @((In-It 'look-fort').items | Where-Object { $_.item -cne $cloak }) }
+Try-It 'the suit in a neighbour as well' 'a neighbour has a suit' { (In-It 'look-armag').neighbours[0].items[0].item = 'df4f8d2cd280e075d5b3c6e307d66731' }
+Try-It 'the suit somewhere else in the place' 'elsewhere' { (In-It 'look-armag').elsewhere = @('far') }
+Try-It 'another container' 'the container' { (In-It 'take-outrider').container = 'other' }
+Try-It 'another place' 'the journey' { (Row 'armag').area = $places.fort.area }
+Try-It 'a journey that saves' 'saves' { (Row 'armag').writes = 1 }
+Try-It 'a member who was carried there' 'nobody walked there' { (Row 'take-stag').walk.arrived = $false }
+Try-It 'a window over two containers' 'not opened by a player' { (Row 'take-stag').window.containers = 2 }
+Try-It 'a click on something above it' 'not opened by a player' { (Row 'take-stag').pick.reached = $false }
+Try-It 'a window nobody ordered' 'no order of the game' { (Row 'take-stag').orders = @() }
+Try-It 'the cloak taken with it' 'the rest of the container' { (Row 'take-stag').after.items = @() }
+Try-It 'a suit that is copied' 'suits in the container after' { (Row 'take-stag').after.items = (Row 'take-stag').before.items }
+Try-It 'another suit than the one taken' 'did not come into the bags' { (Row 'take-outrider').after.bags[-1].id = 99 }
+Try-It 'gold with it' 'the gold' { (Row 'take-outrider').after.money = 2589 }
+Try-It 'a suit without its name' 'its name' { (Row 'take-outrider').shown = 'Full Plate' }
+Try-It 'a rider on foot at the cart' 'riding' { $x = Row 'take-cart'; $x.mounted = $false }
+Try-It 'a second suit beside the one put back' 'suits in the container' { foreach ($x in (In-It 'look-fort-again').items) { if ($x.item -ceq $stag) { $x.count = 2 } } }
+Try-It 'another suit put back' 'the very suit' { (Row 'return-stag').thing = 99 }
+Try-It 'a chest that filled again' 'look-armag-again, suits' { (In-It 'look-armag-again').items = @((In-It 'look-armag').items) }
+Try-It 'a chest robbed of the rest' 'look-armag-again, the rest' { (In-It 'look-armag-again').items = @() }
+Try-It 'a suit lost on the way' 'the suits in the bags' { (In-It 'look-fort-last').bags = @((In-It 'look-fort-last').bags[0..1]) }
+Try-It 'a place the check forgets' 'is not named' { (In-It 'look-fort-last').references = @((In-It 'look-fort-last').references | Where-Object { $_ -cnotlike '*Hodag*' }) }
+Try-It 'a suit here the check forgets' 'is not named' { (In-It 'look-armag').references = @() }
+Try-It 'another suit worn at home' 'the worn suit' { (Row 'worn').after.worn.id = 99 }
+
+& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
+if ($LASTEXITCODE -ne 0) { throw 'The rows of the three finds failed.' }
+Write-Output "Barding sites: $($script:passed) checks passed."
