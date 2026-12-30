@@ -280,7 +280,8 @@ static class Barding
     // Somebody listens to armor that is taken off, and puts it elsewhere.
     private sealed class Meddler : IUnitEquipmentHandler, IGlobalSubscriber { public Action<ItemSlot> Do; public void HandleEquipmentSlotUpdated(ItemSlot slot, ItemEntity previous) => Do(slot); }
 
-    [Scenario("A suit is said to be back only when it is", "an effect cannot be taken off", "its magic cannot be read", "somebody puts it on another animal", "an effect cannot be taken off and somebody puts it on another animal", "its magic cannot be read and somebody puts it on another animal")]
+    [Scenario("A suit is said to be back only when it is", "an effect cannot be taken off", "its magic cannot be read", "somebody puts it on another animal", "an effect cannot be taken off and somebody puts it on another animal", "its magic cannot be read and somebody puts it on another animal",
+        "an effect cannot be taken off, its slot off", "its magic cannot be read, its slot off", "an effect cannot be taken off, its slot off and somebody puts it on another animal", "its magic cannot be read, its slot off and somebody puts it on another animal")]
     static void Hindered(string how)
     {
         var stable = new Stable(); var owner = stable.Owner("Rider"); var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light); var other = stable.Pet(stable.Owner("Second"), Animal("Dog"), ArmorProficiencyGroup.Light);
@@ -290,15 +291,17 @@ static class Barding
         var elsewhere = how.EndsWith("somebody puts it on another animal"); var effect = how.StartsWith("an effect"); var unread = how.StartsWith("its magic");
         if (effect) ((System.Collections.Generic.List<Kingmaker.EntitySystem.Stats.ModifiableValue.Modifier>)suit.Get("m_Modifiers")).Insert(0, null);
         var magic = new Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantmentCollection(suit); Kingmaker.Blueprints.Facts.Fact plus = null;
-        if (unread) { suit.Set("m_Enchantments", magic); var kind = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment>(); kind.ComponentsArray = new BlueprintComponent[0]; plus = magic.AddEnchantment(kind, new Kingmaker.UnitLogic.Mechanics.MechanicsContext(owner, owner.Descriptor, kind)); magic.RawFacts.Add(null); }
+        if (unread) { suit.Set("m_Enchantments", magic); var kind = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment>(); kind.ComponentsArray = new BlueprintComponent[0]; plus = magic.AddEnchantment(kind, new Kingmaker.UnitLogic.Mechanics.MechanicsContext(owner, owner.Descriptor, kind)); magic.RawFacts.Add(null); Same(2, suit.Enchantments.Count, "the list the game keeps of them"); }
         if (effect || unread) { var fails = false; try { suit.OnWillUnequip(); } catch (Exception) { fails = true; } Check(fails && ReferenceEquals(suit.Wielder, pet.Descriptor), "the game's own call fails and the wearer stays"); }
+        var off = how.Contains("its slot off"); if (off) { try { pet.Body.Armor.RetainDeactivateFlag(); } catch (Exception) { } Check(!pet.Body.Armor.Active && ReferenceEquals(suit.Wielder, pet.Descriptor), "the slot is off and the wearer stays"); }
         var meddler = new Meddler { Do = slot => { if (slot != pet.Body.Armor || slot.HasItem) return; if (elsewhere) other.Body.Armor.InsertItem(suit); } };
         using (EventBus.Subscribe(meddler)) pet.Descriptor.SetMaster(null);
         var bags = GameWorld.Game.Player.Inventory;
         Check(!pet.Descriptor.IsPet, "the Horse is let go"); Check(pet.Body.Armor.MaybeArmor == null, "its slot is empty"); Same(1, bags.Items.Count(item => ReferenceEquals(item, suit)), "the suit in the bags");
         Check(ReferenceEquals(suit.HoldingSlot, elsewhere ? other.Body.Armor : null) && ReferenceEquals(other.Body.Armor.MaybeArmor, elsewhere ? suit : null), "held by whom it is on"); Same(elsewhere ? 0 : 1, (int)custody.Get("Returned"), "suits returned");
         Check(ReferenceEquals(suit.Wielder, elsewhere ? other.Descriptor : null), "and whose it is"); Same(0, pet.Stats.AC.Modifiers.Count(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor), "bonuses left on the Horse");
-        if (unread) { Check(magic.RawFacts.Count == 1 && ReferenceEquals(magic.RawFacts[0], plus), "its real enchantment stays, and only that"); }
+        if (unread) { Check(magic.RawFacts.Count == 1 && ReferenceEquals(magic.RawFacts[0], plus), "its real enchantment stays, and only that"); Check(suit.Enchantments.Count == 1 && ReferenceEquals(suit.Enchantments[0], plus), "in the list the game keeps as well"); }
+        Check(pet.Body.Armor.Active != off, "the slot is switched as it was");
         if (!elsewhere) Check(PutOn(other, suit), "and another animal can wear it, just as it came back");
         { Same(1, other.Stats.AC.Modifiers.Count(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor), "with one bonus"); Check(((System.Collections.Generic.List<Kingmaker.EntitySystem.Stats.ModifiableValue.Modifier>)suit.Get("m_Modifiers")).All(m => m != null), "and a finished fitting"); }
     }
