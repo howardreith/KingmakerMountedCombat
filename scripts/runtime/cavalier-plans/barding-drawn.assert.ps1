@@ -48,9 +48,9 @@ Case 'the rider sits as before, and the armor stays out of the rider' {
     foreach ($k in 'draw-ridden','draw-ridden-on','show') {
         $r = (Bard $k).rider; if ($null -eq $r -or $r.bodies -lt 1 -or $r.unread) { throw "$k does not say how the armor stands to its rider." }
         if ($r.worn.deep -gt 0.01 * $r.points -or $r.worn.deepest -gt 0.06) { throw "${k}: $($r.worn.deep) points of the armor are inside the rider, the deepest $($r.worn.deepest) m." }
-        # The same armor swollen by up to a hand's breadth must be found, or the question finds nothing.
-        if ($r.swollen.deep -le $r.worn.deep + 10 -or $r.swollen.deepest -le 0.02) { throw "${k}: the question does not find an armor that is far too wide ($($r.swollen.deep) points)." }
-        "    ${k}: $($r.worn.inside) of $($r.points) points inside the rider, $($r.worn.deep) of them deep; swollen $($r.swollen.deep)"
+        # That panel goes through a leg and must be found, or the question finds nothing.
+        if ($r.uncut.deep -le $r.worn.deep + 10 -or $r.uncut.deepest -le 0.02) { throw "${k}: the question does not find a panel that goes through the legs ($($r.uncut.deep) points)." }
+        "    ${k}: $($r.worn.inside) of $($r.points) points inside the rider, $($r.worn.deep) of them deep; an uncut panel $($r.uncut.deep)"
     }
 }
 Case 'switched off, unreadable or in another shape, the suit works and the Horse is drawn as it was' {
