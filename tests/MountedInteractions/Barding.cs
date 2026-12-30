@@ -605,6 +605,8 @@ static class Barding
         {
             Same(14, suits.Length, "suits"); Check(suits.Select(s => s.AssetGuid).Distinct().Count() == 14 && suits.Select(s => s.Cost).Distinct().Count() == 14, "all are different");
             Check(suits.Select(s => s.Type).Distinct().Count() == 5 && suits.All(s => s.Type.ArmorBonus != 77 && s.Weight > 0 && s.Weight < 777 && !s.IsNonRemovable && s.TrashLootTypes.Length == 0), "own kinds, own weight, removable, no random loot");
+            // Better Vendors fills this same table from every armor of the library with one enhancement and neither description nor flavor text (its 2.0.8, GetFilterArmors).
+            Check(suits.All(s => !string.IsNullOrEmpty(s.Description)), "each has a description, so that no mod takes it for a plain magic armor");
             Check(suits.All(s => s.Enchantments.Count <= 1 && s.IsMagic == (s.Enchantments.Count == 1)) && suits.Count(s => s.IsMagic) == 9, "nine have the game's enhancement, once");
             Check(suits.All(s => s.GetComponents<Kingmaker.Blueprints.Items.Components.EquipmentRestriction>().Count() == 1), "each has the wearer rule and no other");
             Check(string.Join("|", suits.Select(s => s.SubtypeName).Distinct().OrderBy(name => name, StringComparer.Ordinal).ToArray()) == "Heavy Barding \u2014 Full Plate|Light Barding \u2014 Chain Shirt|Light Barding \u2014 Leather|Light Barding \u2014 Studded Leather|Medium Barding \u2014 Breastplate", "each says what armor it is: " + suits[0].SubtypeName);

@@ -68,6 +68,8 @@ Limits, by the game's own way with rows:
 - Without the table or without a quest, that part stays away and the log says so once. The mod never looks for another merchant by itself.
 
 Other shops: no suit is in any random loot of the game, and Oleg and Verdel are the only tables the mod writes to.
+Better Vendors 2.0.8 (read, not run with this) adds goods to Verdel's table when a kingdom rank rises: every magic armor of the library that has *no* description. Every suit has one, so it takes
+none; a test holds that. A player who names a suit in that mod's own search can still add one by hand.
 
 ### How it is tested
 
