@@ -47,7 +47,7 @@ Case 'a human cannot wear a suit' {
     if ($null -eq $r.before.worn -or $r.after.worn.item -clike 'KMC_*' -or @($r.after.armor).Count -eq 0) { throw 'The human wears no armor of their own that could have been lost.' }
 }
 Case 'the breastplate goes on over the leather suit, which comes back' {
-    $r = Bard 'swap'; Asked $r 'Leather Barding' 'Breastplate Barding'; Same 2 @($r.after.suits).Count 'suits'; Same 1 @($r.after.suits | Where-Object { $_.worn }).Count 'worn suits'
+    $r = Bard 'swap'; Asked $r 'Leather Barding' 'Breastplate Barding' ([string]$r.animal); Same 2 @($r.after.suits).Count 'suits'; Same 1 @($r.after.suits | Where-Object { $_.worn }).Count 'worn suits'
     if ($r.after.worn.item -cnotlike "*:$KmcBreastplateSuit" -or $r.done -ne $true) { throw 'The breastplate is not worn.' }
     Same '6' (@($r.after.armor) -join ',') 'the armor bonus'; Same ([int]$r.before.ac + 4) $r.after.ac 'armor class'; Same ([int]$r.before.speed - 15) $r.after.speed 'speed'
     foreach ($n in 'mobility','athletics','stealth') { Same ([int]$r.before.$n - 4) $r.after.$n $n }
