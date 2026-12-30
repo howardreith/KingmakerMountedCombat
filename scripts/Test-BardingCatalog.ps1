@@ -24,7 +24,7 @@ $s = @((Act 'purse' 'Horse' 'purse'), (Act 'first-shelf' 'Horse' 'shelf'), (Act 
 foreach ($row in @(@('chain', '78d27fca6e096596e89cf22056b5d743'), @('studded1', '5be12256ce91e8322911a0c8d7a3d1b9'), @('studded3', 'b2f8995b1ea94be4f526dbb7b4ea383a'), @('breast2', 'b13fcc277e2441a5ffb36d003bf9ea1b'), @('plate3', '41578dd782d10d293291e378b8a222cc'))) {
     $s += Act "stock-$($row[0])" 'Horse' 'stock' $row[1]; $s += Act "buy-$($row[0])" 'Horse' 'buy' $row[1]; $s += Act "wear-$($row[0])" 'Horse' 'wear' $row[1]
 }
-$s += Act 'off' 'Horse' 'off'; $sound = @{ steps = $s }
+$s += Act 'off' 'Horse' 'off'; $sound = @{ steps = $s; units = @{ riderMount = @{ id = 'Horse' }; ownerMount = @{ id = 'Bear' } } }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-shop' $sound $What $Refusal $Change }
 Try-It 'a sound run' ''
 Try-It 'rows put there twice' 'the first shelf' { (Row 'first-shelf').shelf[0].count = 4 }
@@ -65,6 +65,10 @@ Try-It 'a penalty that turned into a bonus' 'mobility' { (Row 'wear-studded1').a
 function Since([string]$Id, [scriptblock]$Do) { $on = $false; foreach ($r in $run.steps) { if ($r.id -ceq $Id) { $on = $true }; if ($on) { foreach ($look in 'before','after') { & $Do $r.result.$look } } } }
 Try-It 'a suit that turns into another while the player looks at the Horse' 'bare, the books: the suits' { $id = Brought (Row 'buy-two'); $turn = { param($k) foreach ($x in @($k.suits)) { if ([string]$x.id -ceq $id) { $x.item = "Suit:$studded" } } }; Since 'wear-studded' $turn; & $turn (Row 'bare').after }
 Try-It 'his table filled up again later on' 'buy-chain, the books: the table since the last step' { Since 'buy-chain' { param($k) foreach ($x in @($k.stocked)) { if ([string]$x.item -clike "*$L") { $x.count = 2 } } } }
+Try-It 'a second suit that a purchase puts into the chest' 'buy-chain, the books: other armor and the chest' { $k = $run.steps | Where-Object { $_.id -ceq 'buy-chain' }; $k.result.after.stash = @(Copy-Deep @{ item = "Suit:$L"; id = 981; count = 1; marks = @() }); Since 'wear-chain' { param($k) $k.stash = @(Copy-Deep @{ item = "Suit:$L"; id = 981; count = 1; marks = @() }) } }
+Try-It 'a purchase that puts a spare suit on another animal' 'buy-chain, the books' { $do = { param($k) $x = @($k.suits | Where-Object { [string]$_.item -clike "*$L" -and -not $_.worn })[0]; if ($x) { $x.worn = $true; $x.on = 'Bear'; $x.onLives = $true } }; & $do (Row 'buy-chain').after; Since 'wear-chain' $do }
+Try-It 'an exchange that takes the rider''s own armor' 'the pieces (armors)' { foreach ($k in (Row 'wear-plate3').after, (Row 'off').before, (Row 'off').after) { $k.armors = @() } }
+Try-It 'another Horse than the one the plan names' 'the books: the animal' { foreach ($r in $run.steps) { foreach ($k in 'before','after') { $l = $r.result.$k; $l.unit = 'Dog'; foreach ($x in @($l.suits)) { if ($x.on) { $x.on = 'Dog' } } } } }
 Try-It 'a suit left behind' 'speed on the sheet' { (Row 'off').after.speed -= 15 }
 
 # ---- the shop over a save
@@ -83,16 +87,19 @@ Test-Load 'gold that came after the last purchase' 'the gold between the visits'
 Test-Load 'magic that comes to a suit in the bags over the load' 'the loaded Horse, suits' { foreach ($r in $c.rows.PSObject.Properties) { foreach ($look in 'before','after') { foreach ($x in @($r.Value.$look.suits)) { if ([string]$x.item -clike "*$L") { $x.marks = @("ArmorEnhancementBonus3:$($KmcMagic[3])") } } } } }
 Test-Load 'magic that his suit loses over the load' 'the loaded Horse, stocked' { foreach ($r in $c.rows.PSObject.Properties) { foreach ($look in 'before','after') { foreach ($x in @($r.Value.$look.stocked)) { $x.marks = @() } } } }
 Test-Load 'magic that comes to his suits while the Bear is looked at' 'while it is looked at' { $r = $c.rows.'loaded-bear'; foreach ($x in @($r.before.stocked)) { $x.marks = @("ArmorEnhancementBonus2:$($KmcMagic[2])") } }
+Test-Load 'a suit on somebody who is gone, before and after the load' 'is on somebody who is gone' { $do = { param($k) foreach ($x in @($k.suits)) { if ([string]$x.item -clike "*$studded") { $x.worn = $true; $x.on = 'Ghost'; $x.onLives = $false } } }; foreach ($r in @($c.steps | Where-Object { $_.id -clike '*-at-save' } | ForEach-Object { $_.result }) + @($c.rows.PSObject.Properties | ForEach-Object { $_.Value })) { foreach ($look in 'before','after') { & $do $r.$look } } }
 Test-Load 'gold changed by the load' 'gold' { $c.rows.'loaded-horse'.after.money -= 40 }
 
 # And up to the save. The seat and the save themselves are judged by the script every such plan has; here only the suits.
 $whole = [IO.File]::ReadAllText("$plans/bearboar-bear-saveshop.assert.ps1"); $line = @($whole -split "`r?`n" | Where-Object { $_ -clike '*Assert-BarebackSave.ps1*' }); if ($line.Count -ne 1) { throw 'The save is not judged.' }
-$body = [scriptblock]::Create($whole.Replace($line[0], '').Replace('(Join-Path $PSScriptRoot ''../BardingChecks.ps1'')', "'$((Join-Path $PSScriptRoot 'runtime/BardingChecks.ps1') -replace "'", "''")'")); $before = @{ steps = $load.steps }; $breast1 = '140991e7f20188d0db5b06a721749c8d'
+$body = [scriptblock]::Create($whole.Replace($line[0], '').Replace('(Join-Path $PSScriptRoot ''../BardingChecks.ps1'')', "'$((Join-Path $PSScriptRoot 'runtime/BardingChecks.ps1') -replace "'", "''")'")); $before = @{ steps = $load.steps; units = @{ ownerMount = @{ id = 'Horse' }; riderMount = @{ id = 'Bear' } } }; $breast1 = '140991e7f20188d0db5b06a721749c8d'
 function Try-Save([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed 'bearboar-bear-saveshop' (Copy-Deep $before); & $Change; Try-Reader "bearboar-bear-saveshop: $What" $Refusal { & $body $run } }
 Try-Save 'a sound run' ''
 Try-Save 'a bought suit that is gone after the last sale' 'the books: the suits since the last step' { Since 'horse-at-save' { param($k) $k.suits = @($k.suits | Where-Object { [string]$_.item -cnotlike "*$studded" }) } }
 Try-Save 'a suit of his exchanged between two sales' 'sell-leather, the books: the table since the last step' { Since 'sell-leather' { param($k) foreach ($x in @($k.stocked)) { if ([string]$x.item -clike "*$breast1") { $x.id = 995 } } } }
 Try-Save 'a magic suit that comes without its magic' 'buy-magic, the books: the magic' { $r = Row 'buy-magic'; foreach ($look in 'before','after') { foreach ($x in @($r.$look.suits) + @($r.$look.stocked)) { if ([string]$x.item -clike "*$breast1") { $x.marks = @() } } } }
+Try-Save 'a second suit in the chest after a sale' 'the books: other armor and the chest since the last step' { Since 'horse-at-save' { param($k) $k.stash = @(Copy-Deep @{ item = "Suit:$L"; id = 982; count = 1; marks = @() }) } }
+Try-Save 'a sale that puts another suit on somebody who is gone' 'is on somebody who is gone' { $do = { param($k) foreach ($x in @($k.suits)) { if ([string]$x.item -clike "*$studded") { $x.worn = $true; $x.on = 'Ghost'; $x.onLives = $false } } }; & $do (Row 'sell-leather').after; Since 'horse-at-save' $do }
 Try-Save 'gold that comes with the last look' 'the books: the gold since the last step' { Since 'bear-at-save' { param($k) $k.money += 5 } }
 
 # ---- the rows and the suits, with the game's own classes
