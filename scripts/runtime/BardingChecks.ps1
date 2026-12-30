@@ -253,8 +253,8 @@ function Traded($R, [int]$Price, [bool]$Bought) {
         $new = @($R.after.$to | Where-Object { $_.item -ceq $item -and @($R.before.$to | ForEach-Object { $_.id }) -notcontains $_.id })
         if ($Bought -and ($new.Count -ne 1 -or $new[0].count -ne 1 -or $new[0].id -eq $R.thing -or @($R.after.$from | Where-Object { $_.id -eq $R.thing }).Count -ne 1)) { throw 'No single new suit came off the stack.' }
     }
-    # One piece keeps its identity; only on a merchant's table may it go into a stack of its kind.
-    elseif (@($R.after.$to | Where-Object { $_.id -eq $R.thing }).Count -ne 1 -and ($Bought -or (Pieces (& $kind $R.before.$to $item)) -eq 0)) { throw 'Another suit than the chosen one arrived.' }
+    # One piece keeps its identity; only on a merchant's table may it go into a stack of its kind, which is then one more.
+    elseif (@($R.after.$to | Where-Object { $_.id -eq $R.thing }).Count -ne 1 -and $grew -ne 1) { throw 'Another suit than the chosen one arrived.' }
     Same ($sign * $Price) (([string](@($R.shownDeal) -join '')) -replace '[^\d-]', '') 'the deal the window shows'
     if ($R.trader.ownTable -ne $true -or $R.pick.reached -ne $true -or $R.button.reached -ne $true) { throw 'The trade was not made at that table by its own buttons.' }
     Pictures $R 1
@@ -278,6 +278,9 @@ function Suit-Of($Look) { return ([string](Worn $Look 'item') -split ':')[-1] }
 $KmcMagic = @('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a')
 # From one visit to the next the party's gold is the same. A plan that pays for a dear suit says so: it fills the purse up to that very price before the purchase.
 function Purse($Was, $Is, [string]$What, [int]$Filled = 0) { Same ([Math]::Max([long]$Was.after.money, $Filled)) $Is.before.money "$What, the gold between the visits" }
+# And the suits in the bags and on his table are the same pieces with the same magic.
+function Onward($Was, $Is, [string]$What) { Same (Suits $Was.after) (Suits $Is.before) "$What, the suits between the visits"; Same (Goods $Was.after) (Goods $Is.before) "$What, his table between the visits" }
+function Goods($Look) { return (@($Look.stocked | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.id):$($_.item)x$($_.count):$(Spell $_)" } | Sort-Object) -join ',') }
 # The game's own rows of Oleg (84) and of the capital's smith (16), item and number, sorted, as the untouched game data of 2.1.7b have them.
 if (-not (Test-Path variable:KmcTables)) { $KmcTables = @{ 84 = '31f39c2d8d6aec3c7b9ae90181e7fa247d7d01c1277d3cd99cc63090eb472156'; 16 = 'e7786a431574de6102eb3bc4aa551fb516d7a71a1715491fb23e4fdad8b3d3fa' } }
 function Digest([string[]]$Rows) { $sha = [Security.Cryptography.SHA256]::Create(); try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Rows -join "`n"))) -replace '-', '').ToLowerInvariant() } finally { $sha.Dispose() } }
@@ -293,17 +296,18 @@ function Shelf($R, $Wanted, [string]$What, [int]$Goods = 84) {
         if ($null -eq $row.drawn -or $row.drawn.icon -cne $row.icon -or [string]$row.drawn.number -cne [string]$row.count -and -not ($null -eq $row.drawn.number -and $row.count -eq 1)) { throw "$What`: the window draws $($s[0]) as $(ConvertTo-Json $row.drawn -Compress)." }
     }
     $stood = { param($list) @($list | Where-Object { $null -ne $_ } | Group-Object item | ForEach-Object { "$(([string]$_.Name -split ':')[-1]) x$(Pieces $_.Group)" } | Sort-Object) -join ', ' }
-    foreach ($look in 'before','after') { Same (& $stood $rows) (& $stood $R.$look.stocked) "$What, his table $look" }
+    foreach ($look in 'before','after') { Same (& $stood $rows) (& $stood $R.$look.stocked) "$What, his table $look"; foreach ($x in @($R.$look.stocked | Where-Object { $null -ne $_ })) { Same $KmcMagic[$KmcSuits[([string]$x.item -split ':')[-1]][3]] (Magic $x) "$What, the magic of $($x.item) on his table $look" } }
     if ([int]$R.others.kinds -ne $Goods -or @($R.others.missing).Count) { throw "$What`: of $($R.others.kinds) goods of the game's own, $(@($R.others.missing) -join ', ') changed." }
     Same $KmcTables[$Goods] (Digest @($R.others.rows)) "$What, the game's own rows"
     if ($R.trader.ownTable -ne $true) { throw "$What`: that is not his table." }; Same (Suits $R.before) (Suits $R.after) "$What, the suits in the bags"; Same (Table $R.before) (Table $R.after) "$What, his table while the player looks"; Same $R.before.money $R.after.money "$What, gold"; Pictures $R 1
 }
 # The same animal as it was: numbers, suit and the party's gold and suits.
 function Kept($Was, $Is, [string]$What) {
+    $line = { param($list) @($list | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.item)x$($_.count):$(Get-KmcPlanField $_ 'worn'):$(Get-KmcPlanField $_ 'on'):$(Spell $_)" } | Sort-Object) -join ',' }
     Same (Numbers $Was) (Numbers $Is) "$What, numbers"; Same $Was.money $Is.money "$What, gold"; Same (@($Was.armor) -join ',') (@($Is.armor) -join ',') "$What, armor bonus"
     Same (Worn $Was 'item') (Worn $Is 'item') "$What, worn"; Same (@($Was.training) -join ',') (@($Is.training) -join ',') "$What, training"
     foreach ($n in 'life','finally','hp') { Same (Get-KmcPlanField $Was $n) (Get-KmcPlanField $Is $n) "$What, $n" }
-    foreach ($list in 'suits','stocked','stash') { Same (@($Was.$list | ForEach-Object { "$($_.item)x$($_.count):$(Get-KmcPlanField $_ 'worn'):$(Get-KmcPlanField $_ 'on')" } | Sort-Object) -join ',') (@($Is.$list | ForEach-Object { "$($_.item)x$($_.count):$(Get-KmcPlanField $_ 'worn'):$(Get-KmcPlanField $_ 'on')" } | Sort-Object) -join ',') "$What, $list" }
+    foreach ($list in 'suits','stocked','stash') { Same (& $line $Was.$list) (& $line $Is.$list) "$What, $list" }
 }
 # At the save the one suit is on the dead Horse and the other in the chest, each the one that was bought for it, whichever animal is looked at.
 function SavedDead([scriptblock]$Said) {
@@ -362,7 +366,7 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
         Shelf $Rows.'loaded-shelf' @{ $leather = 1; $studded = 1; '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the load'; Same $horse.money $Rows.'cold-buy'.before.money 'the gold before the last purchase'; Traded $Rows.'cold-buy' 100 $true; Purse $Rows.'cold-buy' $Rows.'cold-shelf' 'the last shelf'; Shelf $Rows.'cold-shelf' @{ $leather = 1; '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the last one'
         Same 1 @($Rows.'loaded-horse'.after.suits | Where-Object { [string]$_.item -clike "*$leather" }).Count 'leather suits in the bags'
         # Nothing comes or goes between two steps of the loading run: gold, suits and the merchant, piece by piece.
-        $last = $null
+        $last = $null; foreach ($step in 'loaded-horse','loaded-bear') { $r = $Rows.$step; Same (Suits $r.before) (Suits $r.after) "$step, the suits while it is looked at"; Same (Table $r.before) (Table $r.after) "$step, the merchant while it is looked at" }
         foreach ($step in $names -split ',') { if ($last) { Same $last.money $Rows.$step.before.money "$step, the gold since the last step"; Same (Suits $last) (Suits $Rows.$step.before) "$step, the suits since the last step"; Same (Table $last) (Table $Rows.$step.before) "$step, the merchant since the last step" }; $last = $Rows.$step.after }
         return
     }
