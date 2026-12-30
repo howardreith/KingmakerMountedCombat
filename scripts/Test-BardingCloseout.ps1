@@ -21,7 +21,7 @@ function Play([string]$Plan, [string]$Mine, [string]$Other, [int]$Money) {
         switch ($step.do) {
             'barding' {
                 if ($act -cne 'draw') { $steps += Act $id $on $act ([string](Get-KmcPlanField $step 'item')); if ($act -ceq 'wear') { $steps[-1].result.drawnAfter = 0.35 }; continue }
-                $by = Get-KmcPlanField $step 'by'; if ($by) { $m.hidden = $by -cne 'shown' }; $a = Act $id $on 'look'; $own = Drawing $on; $next = Drawing $(if ($on -ceq $Mine) { $Other } else { $Mine }); $n = $m.made.Count
+                $by = Get-KmcPlanField $step 'by'; if ($by -and $by -cne 'count') { $m.hidden = $by -cne 'shown' }; $a = Act $id $on 'look'; $own = Drawing $on; $next = Drawing $(if ($on -ceq $Mine) { $Other } else { $Mine }); $n = $m.made.Count
                 $a.result.act = 'draw'; $a.result += @{ waited = 0.4; drawn = $own; others = @($next); service = @{ attachments = $m.puts; builds = $n; fits = $n; refusals = 0; pictures = $m.pictures.Count; lastFit = 41.5; longest = 44.0; parts = $own.count + $next.count; renderers = $own.count + $next.count; meshes = $n; materials = $n + $own.count + $next.count; textures = $m.pictures.Count } }; $steps += $a }
             'retrain' { $steps += @{ id = $id; do = 'retrain'; result = @{ mount = @('Old', $Mine) } } }
             { $_ -cin 'attack','charge' } { $steps += @{ id = $id; do = [string]$step.do; result = @{ attacks = 1 } }; $events += @{ step = $id; k = 'attack'; by = [string]$step.actor; to = [string]$step.target; weapon = 'Sword:1'; charge = $step.do -ceq 'charge'; opportunity = $false; full = $false; number = 0; count = 1 }
