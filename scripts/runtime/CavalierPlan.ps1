@@ -254,7 +254,9 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.act -cin @('shelf','buy','sell') -and -not $arena) { Fail "$where needs an arena for its merchant." }
                 if ($null -ne (Get-KmcPlanField $step 'refuse') -and [string]$step.act -cnotin @('wear','off')) { Fail "$where refuses what is never refused." }
                 # How armor is drawn is changed for this run alone, and set back before the plan ends.
-                if ([string]$step.act -ceq 'draw' -and $null -ne (Get-KmcPlanField $step 'by')) { if ([string]$step.by -cnotin @('hidden','unreadable','shown')) { Fail "$where draws in an unknown way." }; $veiled = [string]$step.by -cne 'shown' }
+                if ([string]$step.act -ceq 'draw' -and $null -ne (Get-KmcPlanField $step 'by')) { $way = [string]$step.by; if ($way -cnotin @('hidden','unreadable','stopped','shown','apart','figure','watch')) { Fail "$where draws in an unknown way." }
+                    # The animal alone and the figure of it are looked at on foot, with armor drawn; what is watched is a ride.
+                    if ($way -cin 'apart','figure','watch') { if ($veiled -or [bool]$ridden[([string]$step.unit) -creplace 'Mount$', ''] -ne ($way -ceq 'watch')) { Fail "$where looks at nothing." } } else { $veiled = $way -cne 'shown' } }
                 elseif ($null -ne (Get-KmcPlanField $step 'by') -and ([string]$step.by -cnotin @('slot','list','drag') -or [string]$step.act -cnotin @('wear','off') -or ([string]$step.by -ceq 'drag' -and [string]$step.act -cne 'wear'))) { Fail "$where goes an unknown way." }
                 if ($null -ne (Get-KmcPlanField $step 'answer') -and ([string]$step.answer -cnotin @('no','late','locked','closing') -or ([string]$step.answer -ceq 'locked' -and [string](Get-KmcPlanField $step 'by') -cne 'list') -or [string]$step.act -cne 'wear' -or -not (Get-KmcPlanField $step 'refuse'))) { Fail "$where answers a question nobody asks." }
             }

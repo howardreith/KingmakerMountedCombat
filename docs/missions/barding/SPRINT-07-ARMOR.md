@@ -1,7 +1,7 @@
 # Sprint 07: the armor as it is drawn
 
-Looks only. The suit in the animal's armor slot is the whole of the rules (Sprints 02 to 06), and every number, order, save and trade is the same with and without the picture of it. Nothing
-here holds up an equipment release; a body on which no armor fits is drawn as it was.
+Looks only. The suit in the animal's armor slot is the whole of the rules (Sprints 02 to 06), and nothing here writes a number, an order, a save or a trade. Nothing here holds up an
+equipment release; a body on which no armor fits is drawn as it was.
 
 ## Renderer: one armor, on and off
 
@@ -14,20 +14,27 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 - **The surfaces are original.** `BardingPaint` draws them with code: leather, rings, mail and plate, and one each for Stagrunner, Cartguard and The Last Outrider. The material is a copy of the
   animal's own with another picture, so light, fog and fading treat it like the animal; the animal's own material stays as it is.
 - **The class makes the look.** Light is a leather or ring cloth, medium mail panels, heavy segmented plates. Magic alone changes nothing.
-- **The saddle keeps its place.** An animal with tack has an opening under saddle and thighs, measured from its saddle size; one without has a closed back.
+- **The saddle keeps its place.** An animal with tack has an opening under saddle and thighs, of one size for its kind; one without has a closed back. The saddle itself is made larger or smaller
+  for its rider and for a grown animal, and the opening is not: whether it is wide enough then is for the pictures and the measures against the rider.
 - **It is never the animal.** `RidingDogTackService.BodyRenderer`, which finds the coat for saddles and seats, and the test host's measures pass it over.
 - **When it cannot be done.** A model that cannot be read, other bones than the stored model's, a shape that is refused: one line in the log for each, no armor, and the suit works. An odd view
-  is not tried again, the next view of that animal is. In another shape there is no armor, as the game switches the slot off.
-- **What it costs.** One mesh for each kind of animal, class and opening, one picture for each surface, made the first time and kept. A picture is computed beside the game,
-  so the first suit shows about half a second later and the game does not stop for it. The game copies the material for every part of a view and throws no copy away; the service does that for
-  its own parts. No work each frame.
+  is not tried again, the next view of that animal is. In another shape there is no armor, as the game switches the slot off. Whatever goes wrong with a drawing stays in the service, and the
+  other services of the mod go on.
+- **Off with the mod.** Switching the mod off (Ctrl+F10) takes all drawn armor off at once, because a mod that is off is asked nothing any more; switching it on draws it again.
+- **The figure on the equipment page.** The game shows an animal there as a copy of its view, where another mod opens that page for animals. The copy wears what the animal wears, also when the
+  suit is changed with the page open.
+- **Rider and mount stay two.** A view keeps lists of its parts, and one that is told of a new part lists everything below it, a rider included. When the two part, the animal's lists are made
+  anew (`MountViewParts`), so an animal that is hidden later does not take its former rider along. That holds for the saddles too, which had the same fault.
+- **What it costs.** One mesh for each kind of animal, class and opening, one picture for each surface, made the first time and kept. Shape and picture are computed beside the game, so the
+  first suit shows about half a second later. Reading the animal's model once and handing mesh and picture to the graphics card is the game's own time: one new armor for each look, so several
+  animals do not add up. Plan and log say how long. The game copies the material for every part of a view and throws no copy away; the service does that for its own parts. No work each frame.
 
 | Contract | How |
 |---|---|
 | BD07A1 | plan `barding-drawn`: every class worn twice, ridden and alone, taken off; a Riding Dog in its own leather beside it |
-| BD07A2 | the same plan: the seat's body and the rider's bones with and without armor, the armor's points inside the drawn rider, and the same for a panel that nobody cut open for the legs, which must be found |
-| BD07A3 | the same plan: drawing switched off, a model that counts as unreadable, another shape, grown; `tests/BardingShapeTests.cs`: bodies that must be refused |
-| BD07A4 | the same plan: counts of meshes, materials, pictures and parts in the whole game after repeated changes. Time and memory each frame: with Sprint 06's comparison |
+| BD07A2 | the same plan: the seat's body and the rider's bones with and without armor; the armor's points inside the drawn rider, by leg and part of the leg, and the same for a panel that nobody cut open for the legs, which must be found at both; how far off the coat, or how deep under it, each of twelve parts of the armor lies, and the same armor lifted and pressed on purpose, which must be refused; the animal's own lists after its rider got off, and the rider in sight and clickable while the animal alone is hidden |
+| BD07A3 | the same plan: drawing switched off, the mod's own switch, a model that counts as unreadable, another shape, grown; the figure on the equipment page; `tests/BardingShapeTests.cs`: bodies that must be refused. A model that was really exchanged for one with other bones is not among them |
+| BD07A4 | the same plan: meshes, materials, pictures and parts in the whole game, no more than the suits and animals that were shown, after repeated changes; drawn parts without a mark are counted too. Time and memory each frame with and without the drawing: `barding-seen` in Sprint 08. (Sprint 06's comparison is of bare and suited animals, so of rules and drawing together.) |
 
 `scripts/Test-BardingRenderer.ps1` tries the plan's reader on sound and broken records.
 
@@ -49,5 +56,12 @@ knee. It is seen in the close-up pictures only. The reins hang from the head and
 
 ### Not shown by these
 
-A cold load and an area change with armor on (the save plans of Sprint 02 carry a suit over both and will record what is drawn), and how it looks: that is for eyes, on the pictures of a run.
-The armor against the rider is asked of standing and riding poses, not of every frame.
+How it looks: that is for eyes, on the pictures of a run. An area change with armor on. The Riding Dog wears leather only here, and the Horse is ridden in plate only; the other classes and
+animals follow in the next parts. The armor against the rider is asked standing, and on a ride three times a second, not in every frame.
+
+### After the review
+
+Neither game above is of the code as it is now. The review of Sprint 07 found the three faults that the paragraphs on switching off, the figure and the two lists describe, and that a floating or a
+sunken armor could pass the plan's reader. Offline, on the stored poses of all eleven animals, the fitted armor lies up to four centimetres off the coat in the middle of each part and up to thirteen at a hem, with less than a quarter of
+any part under the coat; lifted by forty centimetres it lies 31 to 39 off in the upper parts, and pressed to half its width more than half of some part is under the coat. The reader's limits
+stand between those.

@@ -1,0 +1,58 @@
+# What must hold of armor drawn on an animal (BardingAppearanceService.cs), for every plan that looks at it. Needs BardingChecks.ps1.
+# One armor, whole and in its look, on the animal's own bones, in its view's own list; nothing of it for a coat.
+function One($D, [string]$Look, [string]$What) {
+    Same 1 $D.count "$What, armors"; Same $Look $D.due "$What, the look it is due"; Same $Look (Get-KmcPlanField $D 'style') "$What, the look it has"
+    foreach ($f in 'adopted','seen','layer','bones','marked') { Same $true $D.$f "$What, $f" }; Same "KMC_Barding_$($Look.Split('/')[1])" $D.picture "$What, its surface"
+    Coat $D $What; $a = @($D.armorBox); $c = @($D.coatBox); if ($a.Count -ne 6 -or $c.Count -ne 6) { throw "$What has no size." }
+    # Nowhere more than a hand outside the animal, and at least half as wide as the animal. How it lies on the coat is asked by Lies.
+    foreach ($i in 0..2) { if ($a[$i] -lt $c[$i] - 0.12 -or $a[$i + 3] -gt $c[$i + 3] + 0.12) { throw "$What stands out of the animal ($($a -join ', ') against $($c -join ', '))." } }
+    if ($a[3] - $a[0] -lt 0.5 * ($c[3] - $c[0]) -or $a[5] - $a[2] -lt 0.25 * ($c[5] - $c[2])) { throw "$What is too small for the animal ($($a -join ', ') against $($c -join ', '))." }
+}
+# Also: the view's lists hold no part of anybody who is no longer in the saddle (MountViewParts).
+function Coat($D, [string]$What) { if ($null -eq $D.coat) { throw "$What has no coat." }; Same $false $D.coat.armor "$What, armor taken for a coat"; Same $true ($D.coat.points -gt 500) "$What, a whole coat"; Same 0 $D.strays "$What, another's parts in its lists" }
+function None($D, [string]$What) { Same 0 $D.count "$What, armors"; Same '' (Get-KmcPlanField $D 'style') "$What, a look"; Coat $D $What }
+# Which animal this is, by the plan's own list of units, of which kind, and what it wears.
+function Whom($D, $Unit, [string]$Kind, [string]$Suit, [string]$What) { Same $Unit.id $D.unit "$What, the animal"; Same $Kind $D.kind "$What, the kind of animal"; Same $Suit $D.wears "$What, the suit" }
+# Where the armor does not lie on the coat: by twelve parts of it, in metres. A well fitted one lies one to four centimetres off the standing coat in the middle, hems a little more.
+function Off-The-Coat($Parts, [double]$Middle = 0.07, [double]$Far = 0.20, [double]$Under = 0.30) {
+    return @(@($Parts) | Where-Object { $_.points -ge 8 } | ForEach-Object { if ($_.middle -gt $Middle) { "$($_.part) lies $($_.middle) m off the coat" } elseif ($_.far -gt $Far) { "$($_.part) stands $($_.far) m off the coat" } elseif ($_.under -gt $Under) { "$($_.part) is under the coat with $($_.under) of it" } })
+}
+function Lies($R, [string]$What) {
+    $l = Get-KmcPlanField $R 'lies'; if ($null -eq $l -or @($l.worn | Where-Object { $_.points -ge 8 }).Count -lt 8) { throw "$What does not say how the armor lies on the coat." }
+    foreach ($place in 'rear','middle','front') { if (-not @($l.worn | Where-Object { $_.points -ge 8 -and $_.part -clike "$place-*" }).Count) { throw "$What`: nothing of it at the $place." } }
+    $wrong = @(Off-The-Coat $l.worn); if ($wrong.Count) { throw "$What`: $($wrong -join '; ')." }
+    # The same armor lifted by forty centimetres, and pressed to half its width, must be refused, or the question finds nothing.
+    foreach ($bad in 'lifted','pressed') { if (@(Off-The-Coat $l.$bad).Count -lt 2) { throw "$What`: the question does not find an armor that was $bad." } }
+}
+# The armor against the rider's drawn body, by the test host's own question, which must find a panel that nobody cut open for the legs, at both legs.
+function At-Leg($Row, [string]$Side) { $n = 0; foreach ($p in @($Row.where.PSObject.Properties)) { if ($p.Name -clike "$Side*") { $n += [int]$p.Value } }; return $n }
+function Apart($R, [string]$What) {
+    $r = Get-KmcPlanField $R 'rider'; if ($null -eq $r -or $r.bodies -lt 1 -or $r.unread) { throw "$What does not say how the armor stands to its rider." }
+    $where = @(@($r.worn.where.PSObject.Properties) | ForEach-Object { "$($_.Name) $($_.Value)" }) -join ', '
+    if ($r.worn.deep -gt [Math]::Max(12, 0.004 * $r.points) -or $r.worn.deepest -gt 0.05) { throw "${What}: $($r.worn.deep) points of the armor are inside the rider ($where), the deepest $($r.worn.deepest) m." }
+    if ((At-Leg $r.uncut 'L') -lt 10 -or (At-Leg $r.uncut 'R') -lt 10 -or $r.uncut.deepest -le 0.02) { throw "${What}: the question does not find a panel that goes through both legs ($(At-Leg $r.uncut 'L') and $(At-Leg $r.uncut 'R') points)." }
+    "    ${What}: $($r.worn.inside) of $($r.points) points inside the rider, $($r.worn.deep) of them deep$(if ($where) { " ($where)" }); an uncut panel $(At-Leg $r.uncut 'L') at the left leg and $(At-Leg $r.uncut 'R') at the right"
+}
+# What was seen three times a second while the pair moved and struck, by what it did. In motion hems swing and knees press: the limits are wider, and a panel through a leg or off the body still fails.
+function Moves($R, [string[]]$Kinds, [string]$What) {
+    $m = Get-KmcPlanField $R 'motion'; if ($null -eq $m) { throw "$What does not say what happened in motion." }
+    foreach ($k in $Kinds) { if ($null -eq (Get-KmcPlanField $m $k)) { throw "$What`: nobody looked while the pair was at '$k'." } }
+    foreach ($p in @($m.PSObject.Properties)) {
+        $k = $p.Name; $v = $p.Value; if ($v.unread -or $v.asked -lt 200 -or $v.looks -lt 1) { throw "$What, $k`: a look that saw nothing." }
+        if ($v.deep -gt 0.02 * $v.asked -or $v.deepest -gt 0.08) { throw "$What, $k`: the armor goes into the rider ($($v.deep) of $($v.asked) points, $($v.deepest) m)." }
+        if ($v.middle -gt 0.14 -or $v.under -gt 0.55) { throw "$What, $k`: the armor leaves the coat ($($v.middle) m off, $($v.under) under)." }
+        "    ${What}, ${k}: $($v.looks) looks, at worst $($v.deep) of $($v.asked) points in the rider by $($v.deepest) m, $($v.middle) m off the coat"
+    }
+}
+# The seat with armor and without: the same body is measured, and the rider sits where they sat.
+function Sits($With, $Without, [string]$What) {
+    foreach ($s in $With, $Without) { if ($null -eq $s) { throw "${What}: nobody rides." }; Same 0 $s.lost "$What, bodies nobody could read"; if ($s.skins -lt 1 -or $s.triangles -lt 500 -or $s.points -lt 100) { throw "${What}: no body was measured." } }
+    foreach ($f in 'skins','triangles','points') { Same $Without.$f $With.$f "$What, the body the seat is measured on, $f" }
+    foreach ($b in 'Pelvis','L_foot','R_foot') { foreach ($i in 0..2) { $far = [Math]::Abs([double]@($With.bones.$b)[$i] - [double]@($Without.bones.$b)[$i]); if ($far -gt 0.05) { throw "${What}: the rider's $b is $($far.ToString('F3')) away from where it is without armor." } } }
+}
+# Everything of the drawing that is in the game: parts, by their mark and by their mesh; and no more shapes, materials and surfaces than the suits, animals and saddles that the run has shown.
+function Kept-Small([string]$Id, $Service, [int]$Parts, [int]$Shapes, [int]$Surfaces) {
+    foreach ($f in 'parts','renderers') { Same $Parts $Service.$f "$Id, $f in the whole game" }; Same 0 $Service.refusals "$Id, armors refused"
+    foreach ($f in 'fits','builds','meshes') { Same $Shapes $Service.$f "$Id, $f" }; foreach ($f in 'pictures','textures') { Same $Surfaces $Service.$f "$Id, $f" }
+    if ($Service.materials -gt $Shapes + $Parts) { throw "$Id`: $($Service.materials) materials for $Shapes armors, $Parts of them worn." }
+}
