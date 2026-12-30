@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "recovery-wolf-centipede",
+  "purpose": "The game's two companions that no Cavalier can choose: Ekundayo's Wolf, grown by the game's own upgrade, and the Giant Centipede, both given to disposable Fighters by the game's own companion features. Both die by wounds, lie dead when the party makes a full camp in the wild and come back as they were. The Wolf is ridden; the Centipede has no seat, so nobody gets a Mount control for it and nobody rides it. The Horse of the foundation save dies and comes back beside them.",
+  "cases": ["the three companions die for good", "the camp is one full rest of the party", "the Wolf of Ekundayo comes back as it was and is ridden", "the Centipede comes back as it was", "the Horse of the earlier save comes back as it was"],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 3, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "wolf", "do": "inject", "unit": "rider", "fact": "e992949eba096644784592dc7f51a5c7"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "fb27e69b4ca4e904bac8e97833c4a12c"},
+    {"id": "fighter-second", "do": "retrain", "actor": "second", "class": "Fighter"},
+    {"id": "centipede", "do": "inject", "unit": "second", "fact": "f9ef7717531f5914a9b6ecacfad63f46"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "dies", "do": "inject", "unit": "riderMount", "damage": 900, "kills": true},
+    {"id": "dies-second", "do": "inject", "unit": "secondMount", "damage": 900, "kills": true},
+    {"id": "dies-owner", "do": "inject", "unit": "ownerMount", "damage": 900, "kills": true},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "first-lane", "do": "arena", "actor": "rider"},
+    {"id": "first-up", "do": "mount", "actor": "rider"},
+    {"id": "first-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "first-off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "e992949eba096644784592dc7f51a5c7"},
+    {"id": "release-second", "do": "inject", "unit": "second", "remove": "f9ef7717531f5914a9b6ecacfad63f46"}
+  ]
+}
