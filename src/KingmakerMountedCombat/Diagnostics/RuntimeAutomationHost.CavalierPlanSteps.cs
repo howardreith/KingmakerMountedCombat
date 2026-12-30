@@ -919,9 +919,22 @@ namespace KingmakerMountedCombat.Diagnostics
                 var seconds = (double?)step["seconds"];
                 var alone = d.Pet == null;
                 if (buff == null) d.AddFact(fact);
-                // "level": as a caster of that level gives it, for a spell that grows with its caster.
-                else d.AddBuff(buff, step["caster"] == null ? unit : PlanUnit(step["caster"]), seconds == null ? (TimeSpan?)null : TimeSpan.FromSeconds(seconds.Value),
-                    step["level"] == null ? null : new Kingmaker.UnitLogic.Abilities.AbilityParams { CasterLevel = (int)step["level"] });
+                else
+                {
+                    var caster = step["caster"] == null ? unit : PlanUnit(step["caster"]); var lasts = seconds == null ? (TimeSpan?)null : TimeSpan.FromSeconds(seconds.Value);
+                    if (step["level"] == null) d.AddBuff(buff, caster, lasts);
+                    else
+                    {
+                        // As a caster of that level gives it, for a spell that grows with its caster. The level comes with the context of the cast: the game's own call that takes it
+                        // beside a caster forgets it.
+                        var cast = new Kingmaker.UnitLogic.Mechanics.MechanicsContext(caster, d, buff);
+                        typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext).GetField("m_Params", BindingFlags.Instance | BindingFlags.NonPublic)
+                            .SetValue(cast, new Kingmaker.UnitLogic.Abilities.AbilityParams { CasterLevel = (int)step["level"] });
+                        var given = d.Buffs.AddBuff(buff, cast, lasts);
+                        result["level"] = given?.Context.Params.CasterLevel;
+                        if ((int?)result["level"] != (int)step["level"]) throw new InvalidOperationException("The spell did not keep its caster's level");
+                    }
+                }
                 if (!d.HasFact(fact)) throw new InvalidOperationException("The unit did not keep " + fact.name);
                 // A companion feature on a unit without a companion: the game's own AddPet makes the pet, and the plan names it.
                 if (buff == null && alone) return PlanAdopt(unit, result);

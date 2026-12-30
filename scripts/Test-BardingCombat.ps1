@@ -141,7 +141,7 @@ function Look([string]$Unit, [string]$Suit = '') {
 }
 $s = @(); $e = @(); foreach ($row in @(@('leather', $L), @('breast', $B))) { $s += Act "stock-$($row[0])" 'Horse' 'stock' $row[1]; $s += Act "buy-$($row[0])" 'Horse' 'buy' $row[1] }
 $mark = Act 'mark' 'Horse' 'mark' $B; $x = @($w.suits | Where-Object { $_.guid -ceq $B })[0]; $x.marks = @('ArmorEnhancementBonus1:a9ea95c5e02f9b7468447bc1010fe152'); $kinds[$B] = @(7, $six[1], ($six[2] + 1)) + $six[3..4]; $mark.result.after = Look 'Horse' $B; $mark.result.thing = $x.id; $s += $mark
-$s += @((Act 'bare' 'Horse' 'look'), (Act 'breast' 'Horse' 'wear' $B)); $h.vest = 5; $s += Act 'vested' 'Horse' 'look'; $h.vest = 0; $s += Act 'unvested' 'Horse' 'look'
+$s += @((Act 'bare' 'Horse' 'look'), (Act 'breast' 'Horse' 'wear' $B)); $h.vest = 5; $s += @{ id = 'vest'; do = 'inject'; result = @{ injected = $true; level = 20 } }; $s += Act 'vested' 'Horse' 'look'; $h.vest = 0; $s += Act 'unvested' 'Horse' 'look'
 $h.grown = 1; $s += @((Act 'big' 'Horse' 'look'), (Act 'big-off' 'Horse' 'off'), (Act 'big-on' 'Horse' 'wear' $B)); $h.grown = 0; $s += @((Act 'small' 'Horse' 'look'), (Act 'small-off' 'Horse' 'off'))
 $h.weak = 1; $s += @((Act 'weak' 'Horse' 'look'), (Act 'weak-leather' 'Horse' 'wear' $L), (Act 'weak-breast' 'Horse' 'wear' $B), (Act 'weak-off' 'Horse' 'off')); $h.weak = 0; $s += Act 'strong' 'Horse' 'look'
 $h.shield = 2; $w.riding = $true; $s += Act 'guard-bare' 'Horse' 'look'; $w.riding = $false; $s += Act 'guard-breast' 'Horse' 'wear' $B; $w.riding = $true; $s += Act 'guarded' 'Horse' 'look'
@@ -154,6 +154,7 @@ foreach ($level in 0, 21, 2.5, 'high') {
     $d = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-wards.json")); @($d.steps | Where-Object { $_.id -ceq 'vest' })[0].level = $level; $said = ''; try { Assert-KmcCavalierPlanDocument $d } catch { $said = $_.Exception.Message }
     if ($said -cnotlike '*no level from 1 to 20*') { throw "FAIL a spell of level ${level}: $said" }; Pass "barding-wards: a spell of level $level is refused"
 }
+Try-It 'a spell without its caster''s level' 'the level the spell was cast at' { (Row 'vest').level = 0 }
 Try-It 'a spell that gives nothing' 'the spell of +5' { (Row 'vested').after.ac -= 5 }
 Try-It 'a suit whose magic does not count' 'the announced armor class' { Truly (Row 'breast') 'ac' 24 }
 Try-It 'a spell that replaces the suit''s magic' 'the spell of +5' { (Row 'vested').after.ac -= 1 }
