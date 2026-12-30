@@ -1367,8 +1367,8 @@ function Assert-KmcPlanFinalControls($Game, $Request) {
     }
 }
 
-# The party walks to its own camp by the game's one group order for it.
-function Test-KmcPlanCampWalk([string]$Type, [string]$Do) { return $Type -ceq 'UnitApproachCamp' -and $Do -ceq 'camp' }
+# The party walks to its own camp by the game's one group order for it, and there the game sends each member to its post (CampPositionsSelector.MoveParty).
+function Test-KmcPlanCampWalk([string]$Type, [string]$Do) { return $Type -cin 'UnitApproachCamp','UnitMoveTo' -and $Do -ceq 'camp' }
 function Test-KmcPlanFirstSwing($Start, $Act, $Paid) {
     if (-not (Test-KmcPlanNumber $Paid) -or -not ([double]$Paid -gt 0)) { return $false }
     if ($null -ne (Get-KmcPlanField $Start 'turn')) { return $true }
