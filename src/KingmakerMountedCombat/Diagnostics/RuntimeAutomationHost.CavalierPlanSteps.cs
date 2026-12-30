@@ -947,6 +947,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 // A party member leaves the AI lease first, so its native death cannot fail the others' restoration.
                 if (fixturePair.Contains(unit)) PlanLease(fixturePair.Where(member => member != unit).ToArray());
+                (planKilled = planKilled ?? new HashSet<UnitEntityData>()).Add(unit);
                 d.State.ForceKill = true;
                 return PlanWait(() => d.State.IsDead, 10, "the native death");
             }
