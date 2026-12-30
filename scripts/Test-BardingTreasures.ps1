@@ -123,6 +123,9 @@ Try-It 'another enhancement than the suit has' 'the magic of the worn suit' {
     foreach ($row in @($run.steps | Where-Object { $_.do -ceq 'barding' })) { foreach ($look in $row.result.before, $row.result.after) { foreach ($x in @($look.suits) + @($look.stocked) + @($look.worn)) { if ($x -and [string]$x.item -clike '*41578dd782d10d293291e378b8a222cc') { $x.marks = @("ArmorEnhancementBonus3:$($KmcMagic[1])") } } } } }
 Try-It 'a gift lost in the saddle' 'ridden, the gift' { (Row 'ridden').after.gifts = @(); (Row 'ridden').before.gifts = @() }
 Try-It 'a gift left on the bare Horse' 'off, the gift at every look' { (Row 'off').after.gifts = @('ColdResistance10Feature') }
+Try-It 'the last suit exchanged as it comes off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -ceq [string]$r.before.worn.id })[0]; $x.id = 994 }
+Try-It 'the last suit without its magic once it is off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -ceq [string]$r.before.worn.id })[0]; $x.marks = @('Other:0') }
+Try-It 'a suit in the bags changed as the last one comes off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -cne [string]$r.before.worn.id })[0]; $x.marks = @('Other:0') }
 Try-It 'a rider who had the gift for a moment' 'the gifts of the rider' { $r = Row 'rider-beside-stag'; $r.before.gifts = (Row 'ridden').after.gifts }
 
 # ---- the gifts with the game's own classes
