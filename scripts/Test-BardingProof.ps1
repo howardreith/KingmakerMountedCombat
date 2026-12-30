@@ -20,8 +20,8 @@ $w.riding = $true; $steps += Act 'ridden' 'Horse' 'look'; $w.riding = $false; $s
 $w.training.Horse = @('None','Light','Medium'); $steps += @((Act 'swap' 'Horse' 'wear' $B), (Act 'sell' 'Horse' 'sell' $L), (Act 'take-off' 'Horse' 'off'))
 $horse = @{ steps = $steps }
 New-World
-$steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L)); $steps += Act 'wear' 'Horse' 'wear' $L; $w.suits[0].on = $null; $steps += Act 'after-retrain' 'Man' 'look'
-$retrain = @{ steps = $steps }
+$steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L)); $steps += Act 'wear' 'Horse' 'wear' $L; $w.suits[0].on = $null; $steps += @{ id = 'retrain'; do = 'retrain'; result = @{ mount = @('Horse', $null) } }; $steps += Act 'after-retrain' 'Man' 'look'
+$retrain = @{ steps = $steps; units = @{ rider = @{ id = 'Man' } } }
 
 Test-Plan 'barding-horse' $horse 'a sound run' ''
 Test-Plan 'barding-horse' $horse 'a locked slot' 'not open' { (Row 'bare').after.slot.locked = $true }
@@ -89,6 +89,8 @@ Test-Load 'savesuit' $suit 'gold changed by the load' 'gold' { $c.rows.'loaded-h
 Test-Load 'savesuit' $suit 'another suit on the Bear' 'the suit' { $c.rows.'cold-wear-bear'.thing = 9 }
 Test-Load 'savesuit' $suit 'a slower Bear' 'speed' { Truly $c.rows.'cold-wear-bear' 'speed' 30 }
 Test-Load 'savesuit' $suit 'a bonus left on the Bear' 'without the suit' { Truly $c.rows.'cold-off-bear' 'ac' 17 }
+Test-Load 'savesuit' $suit 'a suit on somebody who is not there after the load' 'somebody who is gone' { foreach ($k in 'before','after') { $c.rows.'loaded-bear'.$k.suits[0].onLives = $null } }
+Test-Load 'savesuit' $suit 'an armor bonus that stays when the suit is off' 'an armor bonus without armor' { $c.rows.'cold-off-bear'.after.armor = @(2) }
 Test-Load 'savesuit' $suit 'a suit both sold and kept' 'suits' { $c.rows.'cold-sell'.after.suits = @($c.rows.'cold-sell'.before.suits) }
 Test-Load 'savesold' $sold 'a sound run' ''
 Test-Load 'savesold' $sold 'the sold suit back in the bag' 'suits' { $c.rows.'loaded-horse'.after.suits = @(@{ item = 'x'; id = 1; count = 1; worn = $false; on = $null }) }
