@@ -26,8 +26,8 @@ function Play([string]$Plan, [string]$Mine, [string]$Other, [int]$Money) {
             'retrain' { $steps += @{ id = $id; do = 'retrain'; result = @{ mount = @('Old', $Mine) } } }
             { $_ -cin 'attack','charge' } { $steps += @{ id = $id; do = [string]$step.do; result = @{ attacks = 1 } }; $events += @{ step = $id; k = 'attack'; by = [string]$step.actor; to = [string]$step.target }
                 if ($id -ceq 'struck') { $ac = [int](Look $Mine).ac; $events += @{ step = $id; k = 'roll'; by = 't-foe'; to = 'riderMount'; flatFooted = $false; ac = $ac; bonus = 9; hit = (12 + 9 -ge $ac); result = 'x'; acModifiers = @(@{ v = 3; d = 'Armor'; s = $null }) } } }
-            'measure' { $steps += @{ id = $id; do = 'measure'; result = @{ injected = $true; cap = 60; sync = 1; ms = @(1..$step.frames | ForEach-Object { 8 + ($_ % 10) / 10 }); counted = $step.frames - 1; collections = 1; bytes = 20480 * ($step.frames - 1); visits = $(if (Get-KmcPlanField $step 'page') { 10 } else { 0 }); warmup = 60 } }
-                if ($id -clike 'fight-*') { $events += @{ step = $id; k = 'attack'; by = 'rider'; to = 't-first' } } }
+            'measure' { $steps += @{ id = $id; do = 'measure'; result = @{ injected = $true; cap = 60; sync = 1; ms = @(1..$step.frames | ForEach-Object { 8 + ($_ % 10) / 10 }); counted = $step.frames - 1; collections = 1; bytes = 20480 * ($step.frames - 1); visits = $(if (Get-KmcPlanField $step 'page') { 10 } else { 0 }); pages = @(if (Get-KmcPlanField $step 'page') { 1..10 | ForEach-Object { $Mine } }); from = 1000; to = 1000 + $step.frames; warmup = 60 } }
+                if ($id -clike 'fight-*') { $events += @(1100, 1300 | ForEach-Object { @{ step = $id; f = $_; k = 'attack'; by = 'rider'; to = 't-first' } }) } }
             'travel' { $to = $(if ($id -ceq 'home') { $camp } else { '0eed7a8820af0c549a7eee0a6bd1feb9' }); $steps += @{ id = $id; do = 'travel'; result = @{ to = $to; area = $to; autoSave = 'None'; writes = 0; seconds = 14.5 } } }
         }
     }
@@ -53,6 +53,9 @@ function Try-Seen([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
 function Slower([string]$Like, [double]$By) { foreach ($x in $run.steps) { if ($x.id -clike $Like) { $x.result.ms = @($x.result.ms | ForEach-Object { $_ * $By }) } } }
 Try-Seen 'a sound run' ''
 Try-Seen 'drawn armor that makes a fight slower' 'fight: a frame takes' { Slower 'fight-drawn-*' 1.6 }
+Try-Seen 'a fight that was over before it was measured' 'Fewer than two blows' { foreach ($x in $run.events) { if ([string]$x.step -clike 'fight-*') { $x.f = 990 } } }
+Try-Seen 'somebody else''s page' 'whose page was shown' { (Row 'page-drawn-2').pages = @(1..10 | ForEach-Object { 'Man' }) }
+Try-Seen 'frames that stop the fight now and then' 'frames over 100 ms' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 50, 150, 350) { $x.result.ms[$i] = 250 } } } }
 Try-Seen 'one slow window among three' '' { Slower 'still-drawn-2' 1.6 }
 Try-Seen 'drawn armor that asks for memory in every frame' 'still: a frame asks for' { foreach ($x in $run.steps) { if ($x.id -clike 'still-drawn-*') { $x.result.bytes = $x.result.bytes * 4 } } }
 Try-Seen 'a window that compares nothing' 'draw-drawn-2, armors' { (Row 'draw-drawn-2').drawn.count = 0 }

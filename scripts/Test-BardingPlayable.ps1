@@ -34,6 +34,8 @@ Try-All 'a Monitor Lizard that only stands there' 'did not attack' { $run.events
 Try-All 'an attack with another weapon' 'attacked with' { @($run.events | Where-Object { $_.step -ceq 'hit-wolf' })[0].weapon = 'Longsword:0' }
 Try-All 'an attack that costs the suit''s armor' 'after its attack' { foreach ($k in 'before') { (Row 'off-bear').$k.ac -= 2 } }
 Try-All 'a second suit from nowhere' 'the one suit' { foreach ($k in 'before','after') { (Row 'bare-elk').$k.suits = @((Row 'bare-elk').$k.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }
+Try-All 'a copy of the suit in the chest' 'the chest' { $on = $false; foreach ($x in $run.steps) { if ($x.do -ceq 'barding') { foreach ($k in 'before','after') { if ($x.id -ceq 'buy' -and $k -ceq 'after') { $on = $true }; if ($on) { $x.result.$k.stash = @(Copy-Deep @{ item = "Suit:$L"; id = 98; count = 1; marks = @() }) } } } } }
+Try-All 'an attack that costs what the sheet does not show' 'after its attack' { (Row 'off-dog').before.defense.blow -= 2 }
 Try-All 'armor left on the Boar' 'as before' { (Row 'off-boar').after.mobility -= 1 }
 
 # ---- one suit's life, in one game
@@ -58,6 +60,10 @@ Try-Life 'a rider who struck nobody' 'struck nobody' { $run.events = @($run.even
 Try-Life 'a journey that ended elsewhere' 'the journey' { (Row 'village').area = 'c49315fe499f0e5468af6f19242499a2' }
 Try-Life 'gold gone on the way' 'gold' { $on = $false; foreach ($x in $run.steps) { if ($x.id -ceq 'travelled') { $on = $true }; if ($on -and $x.do -ceq 'barding') { foreach ($k in 'before','after') { $x.result.$k.money -= 5 } } } }
 Try-Life 'a Bear that came back without its suit' 'at home again' { foreach ($k in 'before','after') { $x = (Row 'travelled').$k; $x.worn = $null; $x.armor = @(); $x.ac -= 3; foreach ($p in @($x.suits)) { $p.worn = $false; $p.on = $null } } }
+function Onward-From([string]$From, [scriptblock]$Do) { $on = $false; foreach ($x in $run.steps) { if ($x.do -cne 'barding') { continue }; foreach ($k in 'before','after') { if ("$($x.id)/$k" -ceq $From) { $on = $true }; if ($on) { & $Do $x.result.$k $x } } } }
+Try-Life 'an exchange that leaves a copy in the chest' 'the chest' { Onward-From 'wear-studded/after' { param($k) $k.stash = @(Copy-Deep @{ item = "Suit:$studded"; id = 98; count = 1; marks = @() }) } }
+Try-Life 'a rule that forgets the suit on the way home' 'at home again' { foreach ($k in 'before','after') { (Row 'travelled').$k.defense.blow -= 3 } }
+Try-Life 'a suit that teaches the Horse to bite' 'the Horse, attacks' { foreach ($a in @((Row 'wear-horse').after.attacks)) { $a.bonus += 5 } }
 Try-Life 'the Horse in another suit' 'on the Horse' { (Row 'wear-horse').after.worn.id = 88 }
 Try-Life 'a suit bought back that he still has' 'the shelf at the end' { (Row 'shelf-end').shelf[-1].count = 2 }
 
@@ -67,8 +73,8 @@ foreach ($step in (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans
     $id = [string]$step.id; $on = $(if ((Get-KmcPlanField $step 'unit') -ceq 'ownerMount') { 'Bear' } else { 'Horse' })
     switch ($step.do) {
         'barding' { $s += Act $id $on $step.act ([string](Get-KmcPlanField $step 'item')) }
-        'measure' { $n = 0; $page = $null -ne (Get-KmcPlanField $step 'page'); $s += @{ id = $id; do = 'measure'; result = @{ injected = $true; cap = 60; sync = 1; ms = @(1..$step.frames | ForEach-Object { 8 + ($_ % 10) / 10 }); counted = $step.frames - 1; collections = 1; bytes = 20480 * ($step.frames - 1); visits = $(if ($page) { 10 } else { 0 }); warmup = 60 } }
-            if ($id -clike 'fight-*') { $e += @{ step = $id; k = 'attack'; by = 'rider'; to = 't-first'; weapon = 'W:1'; roll = 5 } } }
+        'measure' { $n = 0; $page = $null -ne (Get-KmcPlanField $step 'page'); $s += @{ id = $id; do = 'measure'; result = @{ injected = $true; cap = 60; sync = 1; ms = @(1..$step.frames | ForEach-Object { 8 + ($_ % 10) / 10 }); counted = $step.frames - 1; collections = 1; bytes = 20480 * ($step.frames - 1); visits = $(if ($page) { 10 } else { 0 }); pages = @(if ($page) { 1..10 | ForEach-Object { 'Horse' } }); from = 1000; to = 1000 + $step.frames; warmup = 60 } }
+            if ($id -clike 'fight-*') { $e += @(1100, 1300, 1500 | ForEach-Object { @{ step = $id; f = $_; k = 'attack'; by = 'rider'; to = 't-first'; weapon = 'W:1'; roll = 5 } }) } }
         'travel' { $s += @{ id = $id; do = 'travel'; result = @{ seconds = 14.5 } } }
     }
 }
@@ -83,7 +89,13 @@ Try-Cost 'hitches while the page is open' 'page: a frame takes' { foreach ($x in
 Try-Cost 'a window that lost frames' 'did not time' { (Row 'still-bare-2').ms = @(1, 2, 3) }
 Try-Cost 'a page nobody opened' 'opened the page' { (Row 'page-worn-1').visits = 0 }
 Try-Cost 'memory nobody counted' 'counted the memory' { (Row 'fight-bare-3').counted = 20 }
-Try-Cost 'a fight without a blow' 'Nobody struck' { $run.events = @($run.events | Where-Object { $_.step -cne 'fight-worn-1' }) }
+Try-Cost 'a fight without a blow' 'Fewer than two blows' { $run.events = @($run.events | Where-Object { $_.step -cne 'fight-worn-1' }) }
+Try-Cost 'a fight that was over before it was measured' 'Fewer than two blows' { foreach ($x in $run.events) { $x.f = 990 } }
+Try-Cost 'somebody else''s page' 'whose page was shown' { (Row 'page-worn-2').pages = @(1..10 | ForEach-Object { 'Man' }) }
+Try-Cost 'one animal looked at twice' 'the animal' { foreach ($x in $run.steps) { if ($x.id -like 'wear-other-*' -or $x.id -like 'off-other-*') { foreach ($k in 'before','after') { $x.result.$k = Copy-Deep (Row ($x.id -replace 'other-', '')).$k } } } }
+Try-Cost 'collections in every frame' 'counted the memory' { foreach ($x in $run.steps) { if ($x.do -ceq 'measure') { $x.result.counted = 0; $x.result.collections = @($x.result.ms).Count } } }
+Try-Cost 'a page that takes a second to open' 'page: 30 frames over 100 ms' { foreach ($x in $run.steps) { if ($x.id -clike 'page-worn-*') { $n = -1; $x.result.ms = @($x.result.ms | ForEach-Object { $n++; if ($n % 90 -eq 1) { 1000 } else { $_ } }) } } }
+Try-Cost 'a page that opens a little later every time' 'the player waits' { foreach ($x in $run.steps) { if ($x.id -clike 'page-worn-*') { $n = -1; $x.result.ms = @($x.result.ms | ForEach-Object { $n++; if ($n % 90 -eq 31) { 60 } else { $_ } }) } } }
 Try-Cost 'a window without the suits it should have' 'put nothing on' { (Row 'wear-other-2').after.worn = $null }
 Try-Cost 'a journey nobody timed' 'took no time' { (Row 'home-worn').seconds = 0 }
 
@@ -100,8 +112,17 @@ function Try-Save([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
 Try-Save 'a sound run' ''
 Try-Save 'gold gone before the save' 'the gold at the save' { foreach ($k in 'before','after') { foreach ($n in 'horse-at-save','bear-at-save') { (Row $n).$k.money -= 5 } } }
 Try-Save 'a Bear without its suit at the save' 'the Bear at the save' { foreach ($k in 'before','after') { $x = (Row 'bear-at-save').$k; $x.worn = $null; $x.armor = @(); $x.ac -= 3; foreach ($p in @($x.suits)) { $p.worn = $false; $p.on = $null } } }
-function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $cold; & $Change; Try-Reader "loading saveplay: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-saveplay-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
+$cold.first = @{ horse = $cold.rows.'loaded-horse'.after; bear = $cold.rows.'loaded-bear'.after }
+function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $cold; & $Change; Try-Reader "loading saveplay: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-saveplay-04' } } $(Copy-Deep @{ barding = $c.rows; bardingFirst = $c.first }) $c.steps } }
 Try-Load 'a sound run' ''
+function Later([string]$From, [scriptblock]$Do) { $on = $false; foreach ($n in @($c.rows.PSObject.Properties.Name)) { foreach ($k in 'before','after') { if ("$n/$k" -ceq $From) { $on = $true }; if ($on) { & $Do $c.rows.$n.$k } } } }
+Try-Load 'the same Bear in the Horse''s place' 'the books: the animal' { foreach ($n in 'cold-wear-horse','cold-off-horse') { foreach ($k in 'before','after') { $x = $c.rows.$n.$k; $x.unit = 'Bear'; foreach ($p in @($x.suits)) { if ($p.on) { $p.on = 'Bear' } } } } }
+Try-Load 'a Horse that comes back as the Bear' 'the loaded Horse' { foreach ($k in 'before','after') { $c.rows.'loaded-horse'.$k = Copy-Deep $c.rows.'loaded-bear'.$k } }
+Try-Load 'the rider''s own armor gone over the load' 'armors' { $c.first.horse.armors = @(); $c.first.bear.armors = @(); Later 'loaded-horse/before' { param($k) $k.armors = @() } }
+Try-Load 'a sale that leaves a copy in the chest' 'other armor and the chest' { Later 'cold-sell/after' { param($k) $k.stash = @(Copy-Deep @{ item = "Suit:$studded"; id = 98; count = 1; marks = @() }) } }
+Try-Load 'a sale that puts the leather on somebody else' 'the other suits' { Later 'cold-sell/after' { param($k) foreach ($p in @($k.suits | Where-Object { [string]$_.item -clike "*:$L" })) { $p.worn = $true; $p.on = 'Dog'; $p.onLives = $true } } }
+Try-Load 'a Bear that is bare until it is dismounted' 'the first look at the horse, suits' { $x = $c.first.bear; $x.worn = $null; $x.armor = @(); $x.ac -= 3; foreach ($k in 'horse','bear') { foreach ($p in @($c.first.$k.suits)) { $p.worn = $false; $p.on = $null } } }
+Try-Load 'a rule that forgets the suit after the load' 'the first look at the bear, numbers' { $c.first.bear.defense.blow -= 3 }
 Try-Load 'a Bear that comes back bare' 'the loaded Bear' { $x = $c.rows.'loaded-bear'.after; $x.worn = $null; $x.ac -= 3 }
 Try-Load 'another suit on the Horse' 'the slot and the bags' { $c.rows.'cold-wear-horse'.after.worn.id = 88 }
 Try-Load 'a suit of two points on the Horse' 'the armor bonus' { $c.rows.'cold-wear-horse'.after.armor = @(2) }
@@ -117,6 +138,7 @@ New-World; Open-Shop; $w.training.Bear = @('None','Light'); $w.training.Horse = 
 $s = @((Act 'bare' 'Bear' 'look'), (Act 'purse' 'Bear' 'purse'), (Act 'buy' 'Bear' 'buy' $L), (Act 'wear' 'Bear' 'wear' $L), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look'))
 $worn = @{ steps = $s; units = $people }; $wornCold = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'a' 'Horse' 'look').result; 'loaded-bear' = (Act 'b' 'Bear' 'look').result; 'loaded-drawn' = (Act 'x' 'Bear' 'look').result; 'cold-off-bear' = (Act 'c' 'Bear' 'off').result; 'cold-drawn' = (Act 'y' 'Bear' 'look').result } }
 # What is drawn of the one suit, after the load and without it.
+foreach ($n in 'loaded-drawn','cold-drawn') { $wornCold.rows.$n.act = 'draw' }
 $bare = @{ unit = 'Bear'; due = $null; count = 0; coat = @{ points = 3000; armor = $false } }; $wornCold.rows.'cold-drawn'.drawn = $bare; $wornCold.rows.'cold-drawn'.service = @{ parts = 0; refusals = 0 }
 $wornCold.rows.'loaded-drawn'.drawn = @{ unit = 'Bear'; due = 'Light/Leather'; style = 'Light/Leather'; count = 1; coat = $bare.coat; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true; picture = 'KMC_Barding_Leather'; armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
 $wornCold.rows.'loaded-drawn'.service = @{ parts = 1; refusals = 0 }
@@ -125,10 +147,13 @@ Try-Worn 'a sound run' ''
 Try-Worn 'an animal that saves without it' 'bear-at-save' { foreach ($k in 'before','after') { $x = (Row 'bear-at-save').$k; $x.worn = $null; $x.armor = @() } }
 Try-Worn 'a suit that weighs on it' 'speed' { Truly (Row 'wear') 'speed' 30 }
 Try-Worn 'a suit nobody paid for' 'the price' { (Row 'buy').price = 0 }
-function Try-WornLoad([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $wornCold; & $Change; Try-Reader "loading saveworn: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-boar-saveworn-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
+$wornCold.first = @{ horse = $wornCold.rows.'loaded-horse'.after; bear = $wornCold.rows.'loaded-bear'.after }
+function Try-WornLoad([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $wornCold; & $Change; Try-Reader "loading saveworn: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-boar-saveworn-04' } } $(Copy-Deep @{ barding = $c.rows; bardingFirst = $c.first }) $c.steps } }
 Try-WornLoad 'a sound run' ''
+Try-WornLoad 'a merchant with more suits once it is taken off' 'the books: the table' { foreach ($p in @($c.rows.'cold-off-bear'.after.stocked)) { $p.count = 23 } }
+Try-WornLoad 'an animal that is bare when it is first looked at' 'the slot and the bags' { $c.rows.'loaded-bear'.before.worn = $null }
 Try-WornLoad 'an animal that comes back bare' 'the loaded Bear' { $x = $c.rows.'loaded-bear'.after; $x.worn = $null; $x.ac -= 2 }
-Try-WornLoad 'a second suit after the load' 'the bags' { foreach ($r in $c.rows.PSObject.Properties) { foreach ($k in 'before','after') { $r.Value.$k.suits = @($r.Value.$k.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }; foreach ($x in @($c.steps | Where-Object { $_.id -clike '*-at-save' })) { $x.result.after.suits = @($x.result.after.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }
+Try-WornLoad 'a second suit after the load' 'the bags' { foreach ($r in $c.rows.PSObject.Properties) { foreach ($k in 'before','after') { $r.Value.$k.suits = @($r.Value.$k.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }; foreach ($k in 'horse','bear') { $c.first.$k.suits = @($c.first.$k.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) }; foreach ($x in @($c.steps | Where-Object { $_.id -clike '*-at-save' })) { $x.result.after.suits = @($x.result.after.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }
 Try-WornLoad 'a suit that is not drawn after the load' 'after the load, armors' { $c.rows.'loaded-drawn'.drawn.count = 0 }
 Try-WornLoad 'an armor drawn twice after the load' 'armors in the whole game' { $c.rows.'loaded-drawn'.service.parts = 2 }
 Try-WornLoad 'an armor drawn on without the suit' 'the suit off, armors' { $c.rows.'cold-drawn'.drawn.count = 1 }

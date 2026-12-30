@@ -11,8 +11,10 @@ Case 'two suits are bought, worn whenever they should be, and are there at the e
         foreach ($x in "off-$k", "off-other-$k") { $r = Bard $x; if ($null -eq $r.before.worn -or $null -ne $r.after.worn) { throw "$x took nothing off." } }
     }
     Stand (Bard 'end').after.suits "${KmcLeatherSuit}x1,${KmcLeatherSuit}x1" 'the bags at the end'
+    # Two animals, each the one its step names, and nothing else changes in all that time.
+    if ([string]$Run.units.riderMount.id -ceq [string]$Run.units.ownerMount.id) { throw 'The two animals are one.' }; Accounted $Run
 }
-Case 'every window counted its frames and its memory' { Whole-Windows $read; Struck @('bare-1','bare-2','bare-3','worn-1','worn-2','worn-3' | ForEach-Object { "fight-$_" }) }
+Case 'every window counted its frames and its memory' { Whole-Windows $read; Struck $read @('bare-1','bare-2','bare-3','worn-1','worn-2','worn-3' | ForEach-Object { "fight-$_" }) }
 Case 'standing, a page and a fight cost with the suits what they cost without them' { Same-Cost $read 'bare' 'worn' 'the suits' }
 Case 'the journeys are timed' {
     foreach ($k in 'warm','bare','worn') { $t = @(foreach ($way in 'village','home') { [double](Bard "$way-$k").seconds }); if (@($t | Where-Object { $_ -le 0 }).Count) { throw "The journey $k took no time." }; "    ${k}: to the capital $($t[0].ToString('F1')) s, home $($t[1].ToString('F1')) s" }

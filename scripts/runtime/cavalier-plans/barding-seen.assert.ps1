@@ -14,7 +14,7 @@ Case 'three suits are bought, and two are worn through every window' {
         }
     }
 }
-Case 'every window counted its frames and its memory' { Whole-Windows $read; Struck @(foreach ($n in 1..3) { "fight-plain-$n"; "fight-drawn-$n" }) }
+Case 'every window counted its frames and its memory' { Whole-Windows $read; Struck $read @(foreach ($n in 1..3) { "fight-plain-$n"; "fight-drawn-$n" }) }
 Case 'standing, a page and a fight cost with the armor drawn what they cost without it' { Same-Cost $read 'plain' 'drawn' 'the armor drawn' }
 Case 'the first armor of a kind is made quickly, once, and nothing piles up over ten changes' {
     # A tenth of a second is where one begins to see that a game stops.
