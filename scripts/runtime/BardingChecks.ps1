@@ -278,8 +278,9 @@ $KmcMagic = @('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5
 function Purse($Was, $Is, [string]$What, [int]$Filled = 0) { Same ([Math]::Max([long]$Was.after.money, $Filled)) $Is.before.money "$What, the gold between the visits" }
 # And the suits in the bags and on his table are the same pieces with the same magic.
 function Onward($Was, $Is, [string]$What) { Same (Suits $Was.after) (Suits $Is.before) "$What, the suits between the visits"; Same (Goods $Was.after) (Goods $Is.before) "$What, his table between the visits" }
-# The magic a suit of this kind has, and no other: the game's own enhancement of its number.
-function Kind-Magic([string]$Guid) { if (-not $KmcSuits.Contains($Guid)) { throw "Nobody knows a suit $Guid." }; return $KmcMagic[$KmcSuits[$Guid][3]] }
+# The magic a suit of this kind has, and no other: the game's own enhancement of its number, and of a named suit its gift.
+$KmcGiftMagic = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'd64d7aa52626bc24da3906dce17dbc7d'; '9b5900e0cc020332de6430ac46ee0509' = '35c2191e8fb0e1749b79fdb5a4b5e5ed'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'c872314ecfab32949ad2e0eebd834919' }
+function Kind-Magic([string]$Guid) { if (-not $KmcSuits.Contains($Guid)) { throw "Nobody knows a suit $Guid." }; return (@($KmcMagic[$KmcSuits[$Guid][3]], $KmcGiftMagic[$Guid] | Where-Object { $_ } | Sort-Object) -join '+') }
 # The books of a whole plan in which suits are only looked at, laid out, traded, put on and taken off: from its first step to its last every piece, its magic and the gold are accounted for.
 function Accounted($Run) {
     $last = $null
