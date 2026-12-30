@@ -60,8 +60,9 @@ namespace KingmakerMountedCombat.Integration
             if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Suit = suit, Trained = trained, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
             now.Pass = pass;
             if (now.Wait > 0) { now.Wait--; return; }
-            // A count that throws has not been done: it is done again after a while.
-            if (!now.Counted) { now.Wait = Patience; Recount(armor); now.Counted = true; }
+            // A count that throws has not been done: it is done again after a while. Armor whose numbers already say what its wearer's training asks for is left alone: counting makes every number
+            // of the armor anew, and the game takes an equal one of another item away with it.
+            if (!now.Counted) { if (Owed(armor, wearer, trained)) { now.Wait = Patience; Recount(armor); } now.Counted = true; }
             now.Wait = Patience;
             // Only this mod's suits, and only what the game itself would refuse to put on: with Call of the Wild an untrained animal may go on wearing its suit, at its penalty.
             if (trained || !suit || MayWear(armor, wearer)) { now.Settled = true; now.Wait = 0; return; }
@@ -75,7 +76,20 @@ namespace KingmakerMountedCombat.Integration
             }
             seen.Remove(animal.UniqueId);
             logger?.Info(armor.Name + " came off " + animal.CharacterName + ", no longer trained for it.");
-            var message = armor.Name + " is back in your inventory: " + animal.CharacterName + " is no longer trained for " + armor.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor.";
+            Tell(armor.Name + " is back in your inventory: " + animal.CharacterName + " is no longer trained for " + armor.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor.");
+        }
+
+        // The penalty for an untrained wearer is one of the armor's own modifiers on the attack: there without a reason, or missing with one.
+        private static bool Owed(ItemEntityArmor armor, UnitDescriptor wearer, bool trained)
+        {
+            var lowered = false;
+            foreach (var modifier in wearer.Stats.AdditionalAttackBonus.Modifiers) lowered |= ReferenceEquals(modifier.ItemSource, armor);
+            return trained ? lowered : !lowered && armor.Blueprint.ArmorChecksPenalty < 0;
+        }
+
+        // By itself, so that a look that has nothing to say makes nothing.
+        private void Tell(string message)
+        {
             try { EventBus.RaiseEvent<IWarningNotificationUIHandler>(handler => handler.HandleWarning(message, true)); }
             catch (Exception exception) { logger?.Warning("The message about a suit that came off failed: " + exception.Message); }
         }
