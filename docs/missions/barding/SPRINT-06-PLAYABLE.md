@@ -25,6 +25,8 @@ A release needs the owner's own decision in any case.
   ridden into a fight in which a real blow meets it, taken to the capital and home, worn by another animal, sold and bought back. The journey uses the game's own test start of the capital.
 - `barding-wearers`: all eleven animals a cavalier can choose, each by the game's own retraining, in the one suit: bare, in it, attacking in it, without it.
 - `bearboar-bear-saveplay` and its loading run: two suits, the exchange and the one save; after the load the suit goes from the Bear to the Horse, over the counter and back.
+- `bearboar-bear-savegifts` and its loading run: the three named suits, The Last Outrider on the Horse, Cartguard on the ridden Bear, Stagrunner in the bags; after the load each gift is there once,
+  Cartguard goes from the Bear to the Horse and Stagrunner onto the Bear, and nothing of a gift stays when a suit comes off.
 - `bearboar-<animal>-saveworn` and its loading run for the eight other animals, Ekundayo's wolf among them: the grown, ridden animal in a bought suit, over a save and a new process.
 - `barding-cost`: what it costs. Three times in turn without and with leather on two animals, in one game: 1500 frames standing, 900 while the animal's page is opened again and again, 1500 in a fight, and
   one journey to the capital and home each. It fails at a difference a player could notice (a quarter and a millisecond a frame) and prints every number. The fight is small: the older guard of the
