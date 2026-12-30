@@ -287,24 +287,33 @@ function Kind-Magic([string]$Guid) { if (-not $KmcSuits.Contains($Guid)) { throw
 function Accounted($Run) {
     $last = $null
     foreach ($row in @($Run.steps | Where-Object { $_.do -ceq 'barding' })) {
-        $id = [string]$row.id; $r = $row.result; $act = Declared $Run $id 'act'; $kind = Declared $Run $id 'item'
-        foreach ($look in $r.before, $r.after) { foreach ($x in @($look.suits) + @($look.stocked) | Where-Object { $null -ne $_ }) { $guid = ([string]$x.item -split ':')[-1]; Same (Kind-Magic $guid) (Magic $x) "$id, the books: the magic of $($KmcSuits[$guid][0])" } }
-        if ($last) { Same $last.money $r.before.money "$id, the books: the gold since the last step"; Same (Suits $last) (Suits $r.before) "$id, the books: the suits since the last step"; Same (Goods $last) (Goods $r.before) "$id, the books: the table since the last step" }; $last = $r.after
+        $id = [string]$row.id; $r = $row.result; $act = Declared $Run $id 'act'; $kind = Declared $Run $id 'item'; $unit = [string]$Run.units.(Declared $Run $id 'unit').id
+        # The animal the plan names, what it wears in its slot as in the bags, and nobody else's clothes or chest touched by any of it.
+        foreach ($look in $r.before, $r.after) { Same $unit $look.unit "$id, the books: the animal"; Seated $look "$id, the books"; Same (Elsewhere $r.before) (Elsewhere $look) "$id, the books: other armor and the chest"
+            foreach ($x in @($look.suits) + @($look.stocked) | Where-Object { $null -ne $_ }) { $guid = ([string]$x.item -split ':')[-1]; Same (Kind-Magic $guid) (Magic $x) "$id, the books: the magic of $($KmcSuits[$guid][0])" } }
+        if ($last) { Same $last.money $r.before.money "$id, the books: the gold since the last step"; Same (Suits $last) (Suits $r.before) "$id, the books: the suits since the last step"; Same (Goods $last) (Goods $r.before) "$id, the books: the table since the last step"; Same (Elsewhere $last) (Elsewhere $r.before) "$id, the books: other armor and the chest since the last step" }; $last = $r.after
         if ($act -cin 'stock','buy','sell') {
             if ($act -cne 'stock') { Same $(if ($act -ceq 'buy') { $KmcSuits[$kind][1] } else { [Math]::Floor($KmcSuits[$kind][1] / 4) }) $r.price "$id, the books: the price" } else { Same (Suits $r.before) (Suits $r.after) "$id, the books: the suits"; $due = $KmcSuits[$kind][1]; Same ([Math]::Max($(if ($due -gt 2000) { $due + 2000 } else { 2000 }), [long]$r.before.money)) $r.after.money "$id, the books: the plan's gold" }
             Entered $r $kind $act $id; continue
         }
         if ($act -cnotin 'look','shelf','purse','wear','off','hide','show') { throw "$id, the books: nobody can account for $act." }
         Same (Goods $r.before) (Goods $r.after) "$id, the books: the table"; if ($act -ceq 'purse') { Same ([Math]::Max(2000, [long]$r.before.money)) $r.after.money "$id, the books: the purse" } else { Same $r.before.money $r.after.money "$id, the books: the gold" }
-        $all = { param($look) @($look.suits | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.id):$($_.item)x$($_.count)$(if ($act -cnotin 'wear','off') { ":$($_.worn):$($_.on)" })" } | Sort-Object) -join ',' }; Same (& $all $r.before) (& $all $r.after) "$id, the books: the suits"
+        $changed = $(if ($act -cin 'wear','off') { @((Worn $r.before 'id'), (Worn $r.after 'id')) } else { @() })
+        $all = { param($look) @($look.suits | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.id):$($_.item)x$($_.count)$(if ($changed -cnotcontains [string]$_.id) { ":$($_.worn):$($_.on)" })" } | Sort-Object) -join ',' }; Same (& $all $r.before) (& $all $r.after) "$id, the books: the suits"
+        # What comes off is off everybody. (What goes on is on this animal: Seated.)
+        foreach ($x in @($r.after.suits | Where-Object { $null -ne $_ -and $changed -ccontains [string]$_.id -and [string]$_.id -cne (Worn $r.after 'id') })) { if ($x.worn -eq $true -or $x.on) { throw "$id, the books: $($x.item) went from one animal to another." } }
     }
     if (-not $last) { throw 'There are no books to read.' }
 }
+# What no step of such a plan touches: armor of the game's own with its wearers, and the capital's chest.
+function Elsewhere($Look) { if ($null -eq $Look.PSObject.Properties['stash']) { throw 'A look does not say what is in the chest.' }; return "armor=$(Armors $Look) chest=$(@($Look.stash | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.id):$($_.item)x$($_.count):$(Spell $_)" } | Sort-Object) -join ',')" }
 # One piece of the kind comes to one side and, in a trade, leaves the other; all others stay what they are. Off a pile the game may split a piece with a name of its own.
 function Entered($R, [string]$Kind, [string]$Act, [string]$What) {
     $moves = @{ stock = @{ stocked = 1 }; buy = @{ suits = 1; stocked = -1 }; sell = @{ suits = -1; stocked = 1 } }[$Act]
+    # A piece that anybody wears is no part of a trade, and stays on whoever has it.
+    $line = { param($x) $on = [string](Get-KmcPlanField $x 'on'); "$($x.id):$($x.item)$(if ($on -or (Get-KmcPlanField $x 'worn') -eq $true) { " on $on" })" }
     foreach ($side in @($moves.Keys)) {
-        $count = @{}; foreach ($x in @($R.before.$side) | Where-Object { $null -ne $_ }) { $count["$($x.id):$($x.item)"] = -[int]$x.count }; foreach ($x in @($R.after.$side) | Where-Object { $null -ne $_ }) { $count["$($x.id):$($x.item)"] += [int]$x.count }
+        $count = @{}; foreach ($x in @($R.before.$side) | Where-Object { $null -ne $_ }) { $count[(& $line $x)] = -[int]$x.count }; foreach ($x in @($R.after.$side) | Where-Object { $null -ne $_ }) { $count[(& $line $x)] += [int]$x.count }
         $moved = @($count.Keys | Where-Object { $count[$_] -ne 0 }); if ($moved.Count -ne 1 -or $count[$moved[0]] -ne $moves[$side] -or $moved[0] -cnotlike "*:$Kind") { throw "$What, the books: $(@($moved | ForEach-Object { "$_ $($count[$_])" }) -join ', ') ($side)." }
     }
 }
@@ -412,7 +421,7 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
         if ($names -cne 'loaded-horse,loaded-bear,loaded-shelf,cold-buy,cold-shelf') { throw "The loading run did $names." }
         $leather = '14a227093a21b7f73c8b5fe05329c937'; $studded = '1a933910cf6030989a79e3e27a467754'
         # One left is one left, and of a kind that was bought out only what was sold to him is there, as is the magic suit he bought.
-        Shelf $Rows.'loaded-shelf' @{ $leather = 1; $studded = 1; '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the load'; Same $horse.money $Rows.'cold-buy'.before.money 'the gold before the last purchase'; Traded $Rows.'cold-buy' 100 $true; Purse $Rows.'cold-buy' $Rows.'cold-shelf' 'the last shelf'; Shelf $Rows.'cold-shelf' @{ $leather = 1; '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the last one'
+        Shelf $Rows.'loaded-shelf' @{ $leather = 1; $studded = 1; '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the load'; Same $horse.money $Rows.'cold-buy'.before.money 'the gold before the last purchase'; Traded $Rows.'cold-buy' 100 $true; Purse $Rows.'cold-buy' $Rows.'cold-shelf' 'the last shelf'; Shelf $Rows.'cold-shelf' @{ $leather = 1; '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the last one'; Strictly
         Same 1 @($Rows.'loaded-horse'.after.suits | Where-Object { [string]$_.item -clike "*$leather" }).Count 'leather suits in the bags'
         # Nothing comes or goes between two steps of the loading run: gold, suits and the merchant, piece by piece.
         $last = $null; foreach ($step in 'loaded-horse','loaded-bear') { $r = $Rows.$step; Same (Suits $r.before) (Suits $r.after) "$step, the suits while it is looked at"; Same (Table $r.before) (Table $r.after) "$step, the merchant while it is looked at" }
