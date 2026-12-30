@@ -435,11 +435,11 @@ function Assert-KmcPlanEqual($Actual, $Expected, [string]$What) {
 function Assert-KmcPlanTrue([bool]$Condition, [string]$What) { if (-not $Condition) { throw $What } }
 # The value used: a plain die, or the first entry of a native reroll's list.
 # A creature that looks for somebody who hides throws one die and keeps it until it notices (RuleCachedPerceptionCheck): the later checks show that die again. By the number of the event.
-# Its own first throw must stand before the check: thrown by the same creature, for this very rule, a plain number from 1 to 20, and for Perception.
+# Its own first throw must stand before the check: one die, thrown by the same creature, for this very rule, a plain number from 1 to 20, and for Perception.
 function Get-KmcPlanRecalled($Events) {
     $kept = @{}; $recalled = @{}
     foreach ($e in @($Events | Where-Object { $_.k -ceq 'skill' -and [string](Get-KmcPlanField $_ 'source') -ceq 'RuleCachedPerceptionCheck' -and [string](Get-KmcPlanField $_ 'stat') -ceq 'SkillPerception' -and (Test-KmcPlanInteger $_.d20) } | Sort-Object { [int]$_.n })) {
-        $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and $_.roll -ceq 'skill' -and [int]$_.n -lt [int]$e.n -and [string]$_.by -ceq [string]$e.by -and (Test-KmcPlanInteger $_.value) -and $_.value -in 1..20 }); $who = [string]$e.by
+        $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and (Get-KmcPlanField $_ 'rolls') -eq 1 -and $_.roll -ceq 'skill' -and [int]$_.n -lt [int]$e.n -and [string]$_.by -ceq [string]$e.by -and (Test-KmcPlanInteger $_.value) -and $_.value -in 1..20 }); $who = [string]$e.by
         if ($own.Count -eq 1 -and $own[0].value -eq $e.d20) { $kept[$who] = $own[0].value } elseif ($own.Count) { $kept.Remove($who) } elseif ($kept.ContainsKey($who) -and $kept[$who] -eq $e.d20) { $recalled[[int]$e.n] = $true }
         if ($e.passed) { $kept.Remove($who) }
     }
