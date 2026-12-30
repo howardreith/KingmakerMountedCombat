@@ -30,6 +30,8 @@ function Rest([string]$From, [string]$To, $More = @{}) {
     $r = Bard $To; $price = $(if ($r.act -ceq 'buy') { [int]$r.price } else { 0 }); Purse (Bard $From) $r "from $From to $To" $price
     $shelf = { param($look) $h = [ordered]@{}; foreach ($x in @($look.stocked | Where-Object { $null -ne $_ })) { $g = ([string]$x.item -split ':')[-1]; $h[$g] = [int]$h[$g] + $x.count }; return $h }; $line = { param($h) @($h.Keys | Sort-Object | ForEach-Object { "$_ x$($h[$_])" }) -join ', ' }
     Same (& $line (With (& $shelf $was) $More)) (& $line (& $shelf $is)) "from $From to $To, his shelf"
+    # And what stood there before is still the same pieces with the same magic, beside the delivery.
+    $old = @($is.stocked | Where-Object { $null -ne $_ -and $More.Keys -cnotcontains ([string]$_.item -split ':')[-1] }); Same (Goods $was) (Goods @{ stocked = $old }) "from $From to $To, piece by piece"
 }
 $now = With $first @{}
 Case 'the smith offers his first eight suits beside all of his own goods' { Stands 'first-shelf' $first 0 }

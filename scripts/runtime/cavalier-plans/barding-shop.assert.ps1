@@ -9,8 +9,8 @@ Case 'a suit is bought for its price and is gone from his table' {
 }
 Case 'a suit sold back stands on his table and nothing is filled up again' {
     Traded (Bard 'sell-one') 10 $false; Shelf (Bard 'last-shelf') @{ $leather = 1; $studded = 1 } 'the last shelf'
-    # And no gold came or went between the visits.
-    $was = 'first-shelf'; foreach ($is in 'buy-one','buy-two','buy-studded','sold-out','sell-one','last-shelf','bare') { Purse (Bard $was) (Bard $is) $is; $was = $is }
+    # And no gold and no suit came or went between the visits.
+    $was = 'first-shelf'; foreach ($is in 'buy-one','buy-two','buy-studded','sold-out','sell-one','last-shelf','bare') { Purse (Bard $was) (Bard $is) $is; Onward (Bard $was) (Bard $is) $is; $was = $is }
 }
 Case 'each class and each enhancement goes on with its own numbers' {
     $bare = (Bard 'bare').after; $worn = ''
