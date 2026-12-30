@@ -36,6 +36,8 @@ $ids = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domai
 $own = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs')), 'const string (?:Unit|Feature|Upgrade|RidingDog\w+)Guid = "([0-9a-f]{32})"') | ForEach-Object { $_.Groups[1].Value })
 $own += [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs')), 'const string RidingDogBlueprintGuid = "([0-9a-f]{32})"').Groups[1].Value
 $own += @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/BardingBlueprintIds.cs')), 'BardingBlueprintId\("[A-Za-z.0-9]+", "([0-9a-f]{32})"\)') | ForEach-Object { $_.Groups[1].Value })
+# And its feats that a plan gives or watches.
+foreach ($feat in 'Combat','Shield') { $own += [regex]::Match([IO.File]::ReadAllText((Join-Path $root "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.Mounted${feat}Feat.cs")), "const string Mounted${feat}FeatureGuid = `"([0-9a-f]{32})`"").Groups[1].Value }
 $native = 'C:/Dev/KingmakerBuffPlannerLab/native-blueprints-2.1.7b/extracted/Blueprints.txt'
 $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native) } else { $null }
 # The feat lists these plans use, at the levels that offer them (CavalierProgressionTable), and the two of the one Paladin plan. The Fighter's list is not among them.
@@ -148,7 +150,7 @@ Check ($null -eq (Reason { & powershell.exe -NoProfile -ExecutionPolicy Bypass -
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 29 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 31 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 15 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and
