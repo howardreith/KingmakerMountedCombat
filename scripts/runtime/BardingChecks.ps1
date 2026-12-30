@@ -28,11 +28,8 @@ function Table($Look) { return "gold=$($Look.money) table=$(@($Look.stocked | Fo
 function Carried($Look) { return "worn=$(Worn $Look 'id') held=$(Holds $Look) bonus=$(Bonus $Look)" }
 # What the mod's list says once the order is through.
 function Settled($R, [string]$Wanted, [string]$What) { Same $Wanted (@($R.shownThen.list) -join ' / ') "$What, the list afterwards" }
-# What the plan's own file says of a step: the item it names, for one.
-function Declared($Run, [string]$Id, [string]$Field) {
-    $path = Join-Path $PSScriptRoot "cavalier-plans/$($Run.identity.name).json"
-    return [string](Get-KmcPlanField @((ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path))).steps | Where-Object { $_.id -ceq $Id })[0] $Field)
-}
+# What the plan says of a step: the item it names, for one.
+function Declared($Run, [string]$Id, [string]$Field) { return [string](Get-KmcPlanField (Get-KmcPlanRow $Run.plan $Id) $Field) }
 # One piece of one kind more than there was, off everybody, and every other piece the same one, as many and in the same place. Only a merchant may put it
 # on a pile of its kind. The new piece's number.
 function OneMore($Was, $Is, [string]$Kind, [bool]$Pile, [string]$What) {
@@ -49,7 +46,7 @@ function OneMore($Was, $Is, [string]$Kind, [bool]$Pile, [string]$What) {
 }
 # What the plan lays out, buys and sells is one piece of the kind it names, for the gold it says, and nothing else changes for it.
 function Supplied($Run, $Row) {
-    $r = $Row.result; $id = [string]$Row.id; $kind = Declared $Run $id 'item'; $act = [string]$r.act; Same (Declared $Run $id 'act') $act "$id, what it does"
+    $r = $Row.result; $id = [string]$Row.id; $kind = Declared $Run $id 'item'; $act = [string]$r.act
     Same (Numbers $r.before) (Numbers $r.after) "$id, numbers"; Same (Carried $r.before) (Carried $r.after) "$id, what the animal wears"
     if ($act -cne 'ordinary') { Same (Armors $r.before) (Armors $r.after) "$id, other armor" } else { [void](OneMore $r.before.armors $r.after.armors $kind $false "$id, other armor") }
     if ($act -cin 'stock','ordinary') { Same (Suits $r.before) (Suits $r.after) "$id, the party's suits" }
@@ -63,7 +60,7 @@ function Supplied($Run, $Row) {
 function Unbroken($Run, $Units) {
     $last = $null; $seen = @{}
     foreach ($row in @($Run.steps | Where-Object { $_.do -ceq 'barding' })) {
-        $r = $row.result; foreach ($look in $r.before, $r.after) { if ($null -eq $look.PSObject.Properties['armors'] -or $null -eq $look.PSObject.Properties['suits']) { throw "$($row.id) does not say what the party has." } }
+        $r = $row.result; Same (Declared $Run ([string]$row.id) 'act') $r.act "$($row.id), what it does"; foreach ($look in $r.before, $r.after) { if ($null -eq $look.PSObject.Properties['armors'] -or $null -eq $look.PSObject.Properties['suits']) { throw "$($row.id) does not say what the party has." } }
         $name = $Units[[string]$row.id]; if (-not $name) { $name = 'riderMount' }
         foreach ($look in $r.before, $r.after) { Same $Run.units.$name.id $look.unit "$($row.id), the animal" }
         # Nobody wears anything without being there, and a step leaves its animal as the next one at the same animal finds it.
