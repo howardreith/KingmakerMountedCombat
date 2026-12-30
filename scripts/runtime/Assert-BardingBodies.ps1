@@ -57,7 +57,7 @@ if (Planned 'draw-stagrunner') {
 }
 Case 'ridden, the armor stays out of the rider, who sits as without it' {
     foreach ($a in $who) {
-        foreach ($k in $looks.Keys) { Whose "ridden-$k-$a" $looks[$k] $a; Four "ridden-$k-$a"; Opened "ridden-$k-$a" $a $true; Apart (Bard "ridden-$k-$a") "ridden-$k-$a" }
+        foreach ($k in $looks.Keys) { Whose "ridden-$k-$a" $looks[$k] $a; Four "ridden-$k-$a"; Opened "ridden-$k-$a" $a $true; Apart (Bard "ridden-$k-$a") "ridden-$k-$a" ($a -ceq 'mammoth') }
         Bare "hide-heavy-$a" $a $suits.heavy; Whose "show-heavy-$a" $looks.heavy $a; Sits (Bard "show-heavy-$a").seat (Bard "hide-heavy-$a").seat "the seat on the $a"
         Same-Seat (Bard "seat-heavy-$a") (Bard "seat-hidden-$a") "the seat on the $a"
     }
@@ -66,7 +66,8 @@ Case 'riding, striking and charging leave the armor on the animal, whole and nea
     foreach ($a in $who) {
         foreach ($k in $looks.Keys) {
             foreach ($by in 'rider','riderMount') { if (-not @(Get-KmcPlanEvents $Run "hit-$k-$a" 'attack' @{ by = $by; to = "t-$k-$a" }).Count -and -not @(Get-KmcPlanEvents $Run "own-$k-$a" 'attack' @{ by = $by; to = "t-$k-$a" }).Count) { throw "In $k on the $a the $by did not strike." } }
-            Whose "after-$k-$a" $looks[$k] $a; Apart (Bard "after-$k-$a") "after-$k-$a"
+            Whose "after-$k-$a" $looks[$k] $a; Apart (Bard "after-$k-$a") "after-$k-$a" ($a -ceq 'mammoth')
+            if (-not (Legs-Found (Bard "ridden-$k-$a")) -and -not (Legs-Found (Bard "after-$k-$a"))) { throw "The $a in ${k}: the question never finds a panel that goes through both legs." }
             # Not only once it is over: three times a second since the ride began, and in the frame of every blow.
             Moves "after-$k-$a" $(if ($k -ceq 'heavy') { 'moves','riderBlow','mountBlow','charge' } else { 'moves','riderBlow','mountBlow' }) "$a in $k"
         }
