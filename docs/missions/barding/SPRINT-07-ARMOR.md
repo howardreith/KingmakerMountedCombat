@@ -116,6 +116,12 @@ The first game of the Horse alone (Sprint 07, `pilot`) and Codex's second review
 - **Plate on a closed back.** The planted fault moves a plate that hangs at one side only. Without a saddle opening there is none, and the Mammoth's game would have stopped there. It now moves the outer half of the longest band;
   offline, on the stored models, the coat then covers all of it on the Mammoth.
 
+### What the Smilodon's game found in the armor
+
+`barding-onsmilodon-01` (DATA, `20c080f0`): the game passed and everything was restored, the reader refused it, and rightly. In leather, 0.32 of the armor's lower left rear part lay more than three centimetres under the
+coat of the standing cat, where 0.30 is allowed: it reached back to the hind legs, and these press through its edge when the cat stands low. The Smilodon's armor now ends eight centimetres (in the animal's own measure)
+further forward. Offline, on the stored model in both standing poses, that part goes from at most 0.27 to at most 0.09. The limit is unchanged, the failed run stays failed, and the plan is played again.
+
 A change of suit is also timed from the moment the game's slot holds the new one until the animal wears its armor, no longer from the next step of the plan.
 
 ### What the numbers are asked of
