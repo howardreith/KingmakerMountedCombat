@@ -200,6 +200,8 @@ function Offered($R, [string]$Name, [string]$What) {
     if ($text -cmatch 'effect shown once worn') { throw "$What`: the list cannot tell what the suit does." }
     foreach ($m in [regex]::Matches($text, '(AC|speed|attack) ([+-]\d+)')) { $said[$m.Groups[1].Value] = [int]$m.Groups[2].Value }
     if ($said.AC -eq 0 -and $text -cnotmatch 'no AC gain|no change') { throw "$What`: a suit without a gain does not say so: $text." }
+    $gifts = [regex]::Match($text, '(?:gains|loses) .*$').Value; $new = @($KmcSuits.Keys | Where-Object { $KmcSuits[$_][0] -ceq $Name }); if ($new.Count) { Same (Gift-Text (Suit-Of $R.before) $new[0]) $gifts "$What, the announced gifts" }
+    if ($gifts -and $text -cmatch 'no change') { throw "$What`: a gift is no change: $text." }
     if ($R.done -eq $true) { Same ([int]$R.after.ac - [int]$R.before.ac) $said.AC "$What, the announced armor class"; Same ([int]$R.after.speed - [int]$R.before.speed) $said.speed "$What, the announced speed"; Same ([int]$R.after.attack - [int]$R.before.attack) $said.attack "$What, the announced attack" }
 }
 # The sheet beside the page says what is true after the click, not what was true before it.
@@ -215,7 +217,8 @@ function Question($R, [string]$Old, [string]$New, [string]$Animal) {
     if (($R.asked -join ' ') -cnotmatch 'Armor Class (\d+) to (\d+), speed (\d+) to (\d+)\.') { throw "The question names no numbers: $($R.asked -join ' / ')." }
     $n = @($Matches[1], $Matches[2], $Matches[3], $Matches[4]); Same $R.before.ac $n[0] 'the armor class in the question'; Same $R.before.speed $n[2] 'the speed in the question'
     if ($R.done -eq $true) { Same $R.after.ac $n[1] 'the promised armor class'; Same $R.after.speed $n[3] 'the promised speed' }
-    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -ceq "Put $New on $Animal instead of ${Old}? Armor Class $($n[0]) to $($n[1]), speed $($n[2]) to $($n[3]). $Old goes back to your inventory." })
+    $guid = { param($name) $KmcSuits.Keys | Where-Object { $KmcSuits[$_][0] -ceq $name } | Select-Object -First 1 }; $gifts = Gift-Text (& $guid $Old) (& $guid $New); if ($gifts) { $gifts = " $($gifts.Substring(0, 1).ToUpperInvariant())$($gifts.Substring(1))." }
+    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -ceq "Put $New on $Animal instead of ${Old}? Armor Class $($n[0]) to $($n[1]), speed $($n[2]) to $($n[3]).$gifts $Old goes back to your inventory." })
     if ($said.Count -ne 1) { throw "The question was $($R.asked -join ' / ')." }
 }
 function Traded($R, [int]$Price, [bool]$Bought) {
@@ -251,6 +254,10 @@ $KmcSuits = [ordered]@{
     # The three named ones, which nobody sells.
     '9f02805c56462ebf2ee3a783439e6c66' = @('Stagrunner', 2250, 40, 1); '9b5900e0cc020332de6430ac46ee0509' = @('Cartguard', 2950, 60, 1); 'df4f8d2cd280e075d5b3c6e307d66731' = @('The Last Outrider', 18150, 100, 3)
 }
+# The three gifts in the words of the list, and what it says of an exchange (guids, or nothing): what comes, then what goes.
+$KmcGifts = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'Stealth +5'; '9b5900e0cc020332de6430ac46ee0509' = '+4 on saves against fear'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'cold resistance 10' }
+function Gift-Text([string]$Old, [string]$New) { $was = $(if ($Old) { $KmcGifts[$Old] }); $is = $(if ($New) { $KmcGifts[$New] }); if ($was -ceq $is) { return '' }; return (@($(if ($is) { "gains $is" }), $(if ($was) { "loses $was" }) | Where-Object { $_ }) -join ', ') }
+function Suit-Of($Look) { return ([string](Worn $Look 'item') -split ':')[-1] }
 $KmcMagic = @('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a')
 # From one visit to the next the party's gold is the same. A plan that pays for a dear suit says so: it fills the purse up to that very price before the purchase.
 function Purse($Was, $Is, [string]$What, [int]$Filled = 0) { Same ([Math]::Max([long]$Was.after.money, $Filled)) $Is.before.money "$What, the gold between the visits" }
