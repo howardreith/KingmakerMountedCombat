@@ -217,6 +217,22 @@ static class Barding
         Check(Numbers(pet).SequenceEqual(before), "nothing of it stays behind");
     }
 
+    [Scenario("The question before an exchange is known to the test host for what it is", "no gift", "one that goes", "one that comes", "one for another")]
+    static void Asked(string how)
+    {
+        var stable = new Stable(); var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy);
+        const string stag = "9f02805c56462ebf2ee3a783439e6c66", cart = "9b5900e0cc020332de6430ac46ee0509";
+        ItemEntityArmor old = stable.Suit(how == "one that goes" || how == "one for another" ? stag : Leather), suit = stable.Suit(how == "one that comes" || how == "one for another" ? cart : Breastplate);
+        Check(PutOn(pet, old), "the first suit goes on");
+        var asked = (string)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingInventoryPanel").Call("Question", pet, suit, old);
+        Check(asked.Contains("Armor Class ") && asked.Contains("Stealth +5") == (old.Blueprint.AssetGuid == stag) && asked.Contains("saves against fear") == (suit.Blueprint.AssetGuid == cart), "what it says: " + asked);
+        var host = Orders.Assembly.GetType("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost");
+        string plain = "Put " + suit.Name + " on " + pet.CharacterName + " instead of " + old.Name + "? " + old.Name + " goes back to your inventory.", boxed = "<size=140%>" + asked[0] + "</size>" + asked.Substring(1);
+        var bare = (string)host.Call("BardingBareQuestion", boxed); Check(bare == plain, "known by the host: " + bare);
+        // Another sentence in the same box is another question.
+        Check((string)host.Call("BardingBareQuestion", boxed + " Sell it?") != plain && (string)host.Call("BardingBareQuestion", boxed.Replace("goes back", "never goes back")) != plain, "another question");
+    }
+
     // Each number the suit changes, changed by one modifier of its own, and none when it is off.
     private static ModifiableValue.Modifier[] Gives(UnitEntityData unit, ItemEntity suit, ModifiableValue stat) => stat.Modifiers.Where(modifier => ReferenceEquals(modifier.ItemSource, suit)).ToArray();
     private static void Once(UnitEntityData unit, ItemEntityArmor suit)

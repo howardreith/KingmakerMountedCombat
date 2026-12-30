@@ -228,9 +228,12 @@ namespace KingmakerMountedCombat.Integration
         {
             if (takeOff) Carry(ticket, unit, suit, () => BardingEquipment.TakeOff(unit, suit), SlotAction.Take);
             else if (worn == null) Carry(ticket, unit, suit, () => BardingEquipment.PutOn(unit, suit, null), SlotAction.Put);
-            else if (CompanionNameService.Current?.Dialog.OpenConfirm("Put " + suit.Name + " on " + unit.CharacterName + " instead of " + worn.Name + "?\n" + Totals(unit, suit) + worn.Name + " goes back to your inventory.",
+            else if (CompanionNameService.Current?.Dialog.OpenConfirm(Question(unit, suit, worn),
                 yes => { if (yes) Carry(ticket, unit, suit, () => open ? BardingEquipment.Exchange(unit, suit, worn) : BardingEquipment.PutOn(unit, suit, worn), SlotAction.Put); else LastOutcome = "cancelled"; }) != true) LastOutcome = "not asked";
         }
+
+        internal static string Question(UnitEntityData unit, ItemEntityArmor suit, ItemEntityArmor worn) =>
+            "Put " + suit.Name + " on " + unit.CharacterName + " instead of " + worn.Name + "?\n" + Totals(unit, suit) + worn.Name + " goes back to your inventory.";
 
         private static string Totals(UnitEntityData unit, ItemEntityArmor suit)
         {
