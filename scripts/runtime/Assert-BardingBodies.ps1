@@ -23,14 +23,16 @@ function Taken([string]$Animal) {
 function Bare([string]$Id, [string]$Animal, [string]$Suit) { None (Drawn $Id) $Id; Whom (Drawn $Id) (Taken $Animal) $kinds[$Animal] $Suit $Id }
 # The game with this mod alone counts one change of size at a time, always from the animal's own: Animal Growth adds nothing to a companion's lasting growth.
 function Larger([string]$Animal) { $sizes = 'Small','Medium','Large','Huge'; return $sizes[[Array]::IndexOf($sizes, [string](Drawn "bare-$Animal").size) + 1] }
-# The Mammoth never has a saddle: its armor is closed on the back, and open under a rider. Every other one is open for its saddle.
-function Opened([string]$Id, [string]$Animal, [bool]$Due) { Same $Due ([double](Drawn $Id).open -gt 0) "$Id, an opening on the back" }
+# The Mammoth never has a saddle: its armor is closed on the back, and open under a rider. Every other one is open for its saddle. How wide, is each animal's own (BardingFits.cs).
+$openings = @{ horse = 1.0; ridingdog = 0.5; bear = 0.594; boar = 0.6; mammoth = 0.75; dog = 0.55; wolf = 0.6; elk = 0.5; smilodon = 0.65; leopard = 0.45; monitorlizard = 0.6 }
+function Wide($D, [string]$What, [string]$Animal, [bool]$Due) { $wide = $(if ($Due) { $openings[$Animal] } else { 0.0 }); if ([Math]::Abs([double]$D.open - $wide) -gt 0.006) { throw "$What`: the opening on the back is $($D.open) wide, not $wide." } }
+function Opened([string]$Id, [string]$Animal, [bool]$Due) { Wide (Drawn $Id) $Id $Animal $Due }
 # One armor on this animal and no other in the whole game: the animal the plan gave, of its kind, on its own coat, in that very suit, and lying on the coat. A dead one lies as it fell.
 $named = @{ 'Light/Stagrunner' = '9f02805c56462ebf2ee3a783439e6c66'; 'Medium/Cartguard' = '9b5900e0cc020332de6430ac46ee0509'; 'Heavy/LastOutrider' = 'df4f8d2cd280e075d5b3c6e307d66731' }
 function Suit-Of([string]$Look) { if ($named.ContainsKey($Look)) { return $named[$Look] }; return $suits[@($looks.Keys | Where-Object { $looks[$_] -ceq $Look })[0]] }
 function Whose([string]$Id, [string]$Look, [string]$Animal, [bool]$Fallen = $false) {
-    $d = Drawn $Id; One $d $Look $Id; Whom $d (Taken $Animal) $kinds[$Animal] (Suit-Of $Look) $Id; Same (Drawn "bare-$Animal").coat.points $d.coat.points "$Id, the coat's points"
-    foreach ($f in 'parts','renderers') { Same (1 + $beside) (Bard $Id).service.$f "$Id, armors in the whole game" }; if (-not $Fallen) { Lies (Bard $Id) $Id }
+    $d = Drawn $Id; One $d $Look $Id $Fallen; Whom $d (Taken $Animal) $kinds[$Animal] (Suit-Of $Look) $Id; Same (Drawn "bare-$Animal").coat.points $d.coat.points "$Id, the coat's points"
+    foreach ($f in 'parts','renderers') { Same (1 + $beside) (Bard $Id).service.$f "$Id, armors in the whole game" }; if ($Fallen) { Fell (Bard $Id) $Id; Same (Drawn "draw-heavy-$Animal").mesh $d.mesh "$Id, the armor it wore standing" } else { Lies (Bard $Id) $Id }
 }
 
 Case 'each class has a shape and a surface of its own on every animal' {
@@ -57,7 +59,7 @@ Case 'ridden, the armor stays out of the rider, who sits as without it' {
     foreach ($a in $who) {
         foreach ($k in $looks.Keys) { Whose "ridden-$k-$a" $looks[$k] $a; Four "ridden-$k-$a"; Opened "ridden-$k-$a" $a $true; Apart (Bard "ridden-$k-$a") "ridden-$k-$a" }
         Bare "hide-heavy-$a" $a $suits.heavy; Whose "show-heavy-$a" $looks.heavy $a; Sits (Bard "show-heavy-$a").seat (Bard "hide-heavy-$a").seat "the seat on the $a"
-        foreach ($s in "seat-heavy-$a", "seat-hidden-$a") { $r = Bard $s; if (@($r.seat).Count -ne 1 -or @($r.seat)[0].mounted -ne $true -or @($r.seat)[0].poseHealthy -ne $true) { throw "$s holds no sound seat." } }
+        Seated (Bard "seat-heavy-$a") (Bard "seat-hidden-$a") "the seat on the $a"
     }
 }
 Case 'riding, striking and charging leave the armor on the animal, whole and near it' {
@@ -75,9 +77,11 @@ Case 'an animal too small for its rider, a grown one, a dead one and a raised on
     foreach ($a in $who) {
         if (Planned "draw-small-$a") { Whose "draw-small-$a" $looks.light $a; Four "draw-small-$a"; $sat = $short -and $a -cne 'leopard'; Same $sat ([double](Drawn "draw-small-$a").open -gt 0) "the small ${a}, an opening for a saddle"; Same $sat (Drawn "draw-small-$a").saddle.own "the small ${a}, a saddle"
             # In its leather through a growth for a moment and through the lasting one: nobody takes it off, and the armor grows with it.
-            $up = Get-KmcPlanField (Bard "grow-small-$a").during 'drawn'; One $up $looks.light "the small $a, grown for a moment"; Whom $up (Taken $a) $kinds[$a] $suits.light "the small $a, grown for a moment"; Same (Larger $a) $up.size "the small $a, grown for a moment, its size"
+            $up = Get-KmcPlanField (Bard "grow-small-$a").during 'drawn'; One $up $looks.light "the small $a, grown for a moment"; Whom $up (Taken $a) $kinds[$a] $suits.light "the small $a, grown for a moment"; Same (Larger $a) $up.size "the small $a, grown for a moment, its size"; Same (Drawn "bare-$a").size (Bard "grow-small-$a").after.size "the small $a once that moment is over, its size"
             Same (Larger $a) (Drawn "draw-light-$a").size "the $a after its lasting growth, its size" } else { Same (Drawn "bare-$a").size (Drawn "draw-light-$a").size "the $a, its size" }
         $big = Get-KmcPlanField (Bard "grow-$a").during 'drawn'; One $big $looks.heavy "the grown $a"; Whom $big (Taken $a) $kinds[$a] $suits.heavy "the grown $a"
+        # It was ridden in this very suit and stands alone again: the Mammoth's back has closed.
+        Wide $big "the grown $a, alone after the ride" $a ($a -cne 'mammoth'); Same (Drawn "after-heavy-$a").size (Bard "grow-$a").after.size "the $a once that moment is over, its size"
         Same (Larger $a) $big.size "the grown $a, its size"; Same (Drawn "after-heavy-$a").size (Drawn "raised-$a").size "the $a after it, its size"
         Whose "dead-$a" $looks.heavy $a $true; Four "dead-$a"; Same $true (Bard "dead-$a").after.dead "dead-${a}, a dead animal"; Whose "raised-$a" $looks.heavy $a; Same $false (Bard "raised-$a").after.dead "raised-${a}, a dead animal"
     }
