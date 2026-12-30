@@ -130,18 +130,27 @@ Test-Plan 'barding-beside' $run1 'a slot that is wrong after the late answer' 't
 Test-Plan 'barding-beside' $run1 'a slot out of reach after the late answer' 'could not be reached' { (Row 'late').slotReached = $false }
 # What the loaded companion holds, for the runner's last check: beside Call of the Wild one feature of that mod more, exactly once, and alone nothing more.
 $cotw = @{ fact = 'CavalierMountSelection'; feature = 'ShareFavoredEnemyPet'; featureGuid = 'cd7b831693c0f3947b019321c0510915'; claimsPet = $true; claimCount = 1; petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }
-function Loaded([string]$What, [string]$Id, [bool]$Fits, [object[]]$Rows, [scriptblock]$Change = { }) {
+# A cavalier's mount holds the bond's light armor training after every load, whether its save already had it or not.
+$light = @{} + $cotw; $light.feature = 'LightArmorProficiency'; $light.featureGuid = '6d3728d4e9c9898458fe5e9532951132'
+function Loaded([string]$What, [string]$Id, [bool]$Fits, [object[]]$Rows, [scriptblock]$Change = { }, [object[]]$Saved = @()) {
     $order = 'fact','feature','featureGuid','claimsPet','claimCount','petHolds','petRank','petSource','petEarns','nativeGrants'; $list = @(foreach ($r in $Rows) { $o = [ordered]@{}; foreach ($k in $order) { $o[$k] = $r[$k] }; & $Change $o; $o })
-    $made = ConvertFrom-Json '{"r":[]}'; $got = ConvertFrom-Json (ConvertTo-Json -Depth 6 -InputObject @{ r = $list })
+    $made = ConvertFrom-Json (ConvertTo-Json -Depth 6 -InputObject @{ r = @(foreach ($r in $Saved) { $o = [ordered]@{}; foreach ($k in $order) { $o[$k] = $r[$k] }; $o }) }); $got = ConvertFrom-Json (ConvertTo-Json -Depth 6 -InputObject @{ r = $list })
     if ((Test-KmcLoadedBenefits $Id $made.r $got.r) -ne $Fits) { throw "FAIL loaded companion: $What" }; Pass "loaded companion: $What"
 }
-Loaded 'the other mod''s one feature' 'cav08-plan-barding-beside-04' $true @(,$cotw)
-Loaded 'none beside the other mod' 'cav08-plan-barding-beside-04' $false @()
-Loaded 'that feature twice' 'cav08-plan-barding-beside-04' $false @($cotw, $cotw)
-Loaded 'two claims to it' 'cav08-plan-barding-beside-04' $false @(,$cotw) { param($o) $o.claimCount = 2 }
-Loaded 'a claim the companion does not hold' 'cav08-plan-barding-beside-04' $false @(,$cotw) { param($o) $o.petHolds = $false }
-Loaded 'nothing more, alone' 'cav08-plan-barding-fitting-04' $true @()
-Loaded 'the feature without the other mod' 'cav08-plan-barding-fitting-04' $false @(,$cotw)
+Loaded 'the other mod''s one feature' 'cav08-plan-barding-beside-04' $true @($light, $cotw)
+Loaded 'the other mod''s feature and no training' 'cav08-plan-barding-beside-04' $false @(,$cotw)
+Loaded 'none beside the other mod' 'cav08-plan-barding-beside-04' $false @(,$light)
+Loaded 'that feature twice' 'cav08-plan-barding-beside-04' $false @($light, $cotw, $cotw)
+Loaded 'two claims to it' 'cav08-plan-barding-beside-04' $false @($light, $cotw) { param($o) if ($o.feature -ceq 'ShareFavoredEnemyPet') { $o.claimCount = 2 } }
+Loaded 'a claim the companion does not hold' 'cav08-plan-barding-beside-04' $false @($light, $cotw) { param($o) if ($o.feature -ceq 'ShareFavoredEnemyPet') { $o.petHolds = $false } }
+Loaded 'the training a save of an older release receives' 'cav08-plan-barding-fitting-04' $true @(,$light)
+Loaded 'no training after the load' 'cav08-plan-barding-fitting-04' $false @()
+Loaded 'the training twice' 'cav08-plan-barding-fitting-04' $false @($light, $light)
+Loaded 'the training twice where the save had it' 'cav08-plan-barding-fitting-04' $false @($light, $light) { } @(,$light)
+Loaded 'two claims to the training' 'cav08-plan-barding-fitting-04' $false @(,$light) { param($o) $o.claimCount = 2 }
+Loaded 'the training a save already had' 'cav08-plan-barding-fitting-04' $true @(,$light) { } @(,$light)
+Loaded 'the training a save had, lost by the load' 'cav08-plan-barding-fitting-04' $false @() { } @(,$light)
+Loaded 'the feature without the other mod' 'cav08-plan-barding-fitting-04' $false @($light, $cotw)
 Test-Plan 'barding-beside' $run1 'a list still there after the late answer' 'still over the page' { (Row 'late').shownThen.list = @('Barding') }
 Test-Plan 'barding-beside' $run1 'the ordinary armor gone from the drag on' 'between' { foreach ($id in 'drag', 'off') { foreach ($k in (Row $id).before, (Row $id).after) { $k.armors = @($k.armors | Where-Object { $_.id -eq 77 }) } } }
 Test-Plan 'barding-beside' $run1 'an armor bonus twice after the lock' 'the armor bonus' { (Row 'locked').after.armor = @(2, 2) }

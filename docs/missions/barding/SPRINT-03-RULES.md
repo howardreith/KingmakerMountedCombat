@@ -15,7 +15,7 @@ The game asks one question before armor goes on: does the unit have the proficie
 - **Leather needs no training.** It is light armor without a check penalty, and by the rules an animal without the proficiency then wears it at no cost. The
   suit has the group "none", so nothing is unlocked and no rule of the game is changed.
 - **A cavalier's mount** gets the game's own Light Armor Proficiency from the bond, in the same way as its other benefits. A Paladin's or Ranger's
-  mount does not: their classes say nothing about it.
+  mount does not: their classes say nothing about it. A campaign saved with an older release gets it with its first load, once.
 - **Barding Training** is a feat of the owner: an animal of this game chooses no feats. It stands in the same lists as Mounted Shield and can be taken up to three
   times. Each time teaches the current companion the next kind it does not know: light, then medium, then heavy. On a cavalier's mount the first one is medium.
 - The feat is offered only to the owner of an animal that barding fits, and only while there is something left to teach.
