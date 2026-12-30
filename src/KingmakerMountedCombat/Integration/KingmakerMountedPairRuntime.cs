@@ -645,6 +645,7 @@ namespace KingmakerMountedCombat.Integration
             try { riderAttachmentLease.Acquire(riderView.transform, positionAnchor); }
             catch { ObserveAttachmentBoundary("acquire-failed"); throw; }
             ObserveAttachmentBoundary("acquire-after");
+            MountViewParts.Joined(mountView, riderView);
             riderOverride.Configure(
                 mount,
                 positionAnchor,
