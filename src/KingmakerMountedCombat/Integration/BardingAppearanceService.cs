@@ -68,7 +68,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var body = animal?.Descriptor?.Body; if (Hidden || body == null || body.IsPolymorphed) return null;
             var worn = body.Armor?.MaybeArmor;
-            return worn == null || !ReferenceEquals(worn.Wielder, animal.Descriptor) || !BardingEquipment.IsSuit(worn) ? null : BardingLook.Of(worn.Blueprint.AssetGuid);
+            return worn == null || !ReferenceEquals(worn.Wielder, animal.Descriptor) || !BardingEquipment.IsSuit(worn) ? null : BardingLook.Of(BardingBlueprints.Origin(worn.Blueprint)?.AssetGuid);
         }
 
         internal void Update()
