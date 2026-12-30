@@ -1,4 +1,4 @@
-# The drawn armor on one animal in every class (the plans barding-on-<animal>). Which animal, the plan's own steps say; a plan may name more than one.
+# The drawn armor on one animal in every class (the plans barding-on<animal>). Which animal, the plan's own steps say; a plan may name more than one.
 # How it looks is for eyes: the pictures are kept with the run. Dot-sourced by each plan's reader with $Run.
 . (Join-Path $PSScriptRoot 'BardingChecks.ps1')
 . (Join-Path $PSScriptRoot 'BardingDrawnChecks.ps1')
