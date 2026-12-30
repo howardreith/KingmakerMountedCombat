@@ -54,7 +54,7 @@ function Rows([string]$Unit, [bool]$Laid = $false, [bool]$Locked = $false) {
 }
 function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [string]$Answer = '', [string]$By = '') {
     $r = @{ injected = $true; act = $Act; before = Look $Unit $Suit }; $top = @{ reached = $true; met = @('Slot') }
-    if ($Act -ceq 'stock') { $w.next++; $w.stock += @{ guid = $Suit; id = $w.next; on = $null; marks = @() }; $w.money = [Math]::Max(2000, $w.money) }
+    if ($Act -ceq 'stock') { $w.next++; $w.stock += @{ guid = $Suit; id = $w.next; on = $null; marks = @() }; $w.money = [Math]::Max($(if ($kinds[$Suit][1] -gt 2000) { $kinds[$Suit][1] + 2000 } else { 2000 }), $w.money) }
     if ($Act -ceq 'purse') { $w.money = [Math]::Max($w.money, 2000) }
     if ($Act -ceq 'shelf') {
         $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; shots = Shots $Id 1; left = $true; others = @{ kinds = 84; missing = @(); rows = @(10..93 | ForEach-Object { "goods-${_}x1" }) }
