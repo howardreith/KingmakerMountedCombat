@@ -511,9 +511,10 @@ namespace KingmakerMountedCombat.Diagnostics
         // The one message box a plan expects: this step's own question before an exchange, word for word, and only while the step waits for it. Any
         // other dialog still ends the run (RuntimeAutomationHost.CavalierIsolatedCold.cs).
         private string bardingQuestion;
-        // The numbers in the question are left out here; the reader compares them with the sheet.
+        // The numbers and the gifts in the question are left out here; the reader compares them with the sheet and with the suits.
         private bool BardingAsks() => bardingQuestion != null && !Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog) && NativeTextDialog.IsShown &&
-            PlainWords(System.Text.RegularExpressions.Regex.Replace(WindowText(BardingMember(Kingmaker.UI.DialogMessageBox.Instance, "m_Messagelabel")) ?? "", @"Armor Class \d+ to \d+, speed \d+ to \d+\.", " ")) == PlainWords(bardingQuestion);
+            BardingBareQuestion(WindowText(BardingMember(Kingmaker.UI.DialogMessageBox.Instance, "m_Messagelabel"))) == PlainWords(bardingQuestion);
+        private static string BardingBareQuestion(string text) => System.Text.RegularExpressions.Regex.Replace(PlainWords(text), @"(?<=\?) Armor Class \d+ to \d+, speed \d+ to \d+\.( (Gains|Loses) [^.?]+\.)?(?= )", "");
         // The box gives the first letter a tag of its own.
         private static string PlainWords(string text) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(text ?? "", "<[^>]*>", ""), "\\s+", " ").Trim();
 
