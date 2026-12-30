@@ -151,6 +151,8 @@ public static class MountedPresentationProbe {
   p.Owner=Activator.CreateInstance(ownerType,F,null,new object[]{new object(),"campaign",p.Rider,p.Mount,Id(p.Rider),Id(p.Mount),generation,p.Relationship,yes,yes,yes,null},null);
   Set(p.Relationship,"<PairOwner>k__BackingField",p.Owner);
   var actors=(IDictionary)Get(registry,"actors");actors[Id(p.Rider)]=p.Owner;actors[Id(p.Mount)]=p.Owner;
+  // As the registry's own admission does: the owner is in the index and in the list of owners.
+  ((IList)Get(registry,"owners")).Add(p.Owner);
   // The pair's participant: its paired activation (principal rider, partner mount) and its mount's private context.
   var participantType=mod.GetType("KingmakerMountedCombat.Integration.MountedPairTurnParticipant",true);
   p.Participant=Blank(participantType);
@@ -609,7 +611,7 @@ public static class MountedPresentationProbe {
  static object badgeSprite;
  static Pair pa,pb;
  static void FreshPairs(){
-  pairs.Clear();Set(world,"pairSnapshot",null);((IDictionary)Get(registry,"actors")).Clear();
+  pairs.Clear();Set(world,"pairSnapshot",null);((IDictionary)Get(registry,"actors")).Clear();((IList)Get(registry,"owners")).Clear();
   pa=NewPair("u04a",1,Mounted());pb=NewPair("u04b",6,Mounted());Fold(pa,false);Fold(pb,false);
   Set(combat,"<RoundNumber>k__BackingField",3);
  }
@@ -631,8 +633,14 @@ public static class MountedPresentationProbe {
   var ownerType=c.Owner.GetType();Func<bool> yes=()=>true;
   c.Owner=Activator.CreateInstance(ownerType,F,null,new object[]{new object(),"campaign",a.Rider,c.Mount,Id(a.Rider),Id(c.Mount),1L,c.Relationship,yes,yes,yes,null},null);
   Set(c.Relationship,"<PairOwner>k__BackingField",c.Owner);
+  // As after a real replacement: the first pair's owner is gone from the registry, the new one stands in both of its records.
+  var index=(IDictionary)Get(registry,"actors");var owners=(IList)Get(registry,"owners");
+  foreach(var key in index.Keys.Cast<object>().Where(k=>!ReferenceEquals(index[k],b.Owner)).ToArray())index.Remove(key);
+  foreach(var old in owners.Cast<object>().Where(o=>!ReferenceEquals(o,b.Owner)).ToArray())owners.Remove(old);
+  owners.Add(c.Owner);index[Id(a.Rider)]=c.Owner;index[Id(c.Mount)]=c.Owner;
   Check(mountOf(a.Rider)==Id(c.Mount),"U04 cases 9 and 11: a replaced pair or another mount moves the badge to the new mount");
   pairs.Remove(c.Services);pairs.Add(a.Services);Set(world,"pairSnapshot",null);
+  owners.Remove(c.Owner);index.Remove(Id(c.Mount));owners.Add(a.Owner);index[Id(a.Rider)]=a.Owner;index[Id(a.Mount)]=a.Owner;
   // Hover through native's own pass. Native tracker entries: the folded mounts have none of their own.
   var tracker=Tracker(Unit("enemy"),b.Rider,a.Rider,Unit("ally"));var before=Order(tracker);
   var counters=new[]{"TrackerMountFilterCount","RedundantMountTurnSkipCount"}.Select(n=>Prop(a.Participant,n)).ToArray();

@@ -7,6 +7,11 @@ function Worn($Look, [string]$Field) { if ($null -eq $Look.worn) { return '' }; 
 function Numbers($Look) { return ((@('ac','touch','flatFooted','dexterity','speed','mobility','athletics','stealth','attack') | ForEach-Object { "$_=$($Look.$_)" }) -join ' ') + ' attacks=' + (Attacks $Look) }
 # Each weapon with its own attack bonus.
 function Attacks($Look) { return (@($Look.attacks | ForEach-Object { "$($_.weapon)=$($_.bonus)" }) -join ',') }
+# What the suit itself gives, modifier by modifier: each once. Of two that are the same the sums on the sheet show nothing.
+function Given($Look, [int]$Armor, [int]$Speed, [int]$Check, [string]$What) {
+    $due = @($(if ($Armor) { "AC $Armor" }), $(if ($Speed) { "Speed $Speed" })) + @($(if ($Check) { 'SkillAthletics','SkillMobility','SkillStealth' | ForEach-Object { "$_ $Check" } }))
+    Same (@($due | Where-Object { $_ } | Sort-Object) -join ', ') (@($Look.given | Where-Object { $_ } | Sort-Object) -join ', ') "$What, what the suit gives"
+}
 # Suits on one side of a trade: a merchant's table stacks what the party's bags keep apart.
 function Pieces($List) { return [int](@($List) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_.count } | Measure-Object -Sum).Sum }
 function Suits($Look) { return (@($Look.suits | ForEach-Object { "$($_.id):$($_.item)x$($_.count):$($_.worn):$($_.on)" } | Sort-Object) -join ',') }

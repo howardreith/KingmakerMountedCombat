@@ -13,7 +13,9 @@ namespace Kingmaker.EntitySystem.Entities
     {
         internal string UniqueId = Guid.NewGuid().ToString("N");
         internal int Standard = 6, Move = 3, Swift = 6;
+        internal UnitEntityView View;
     }
+    internal sealed class UnitEntityView { internal object AgentOverride; }
 }
 namespace Kingmaker
 {
@@ -27,6 +29,27 @@ namespace KingmakerMountedCombat.Integration
     internal sealed class MountedCombatController { }
     internal sealed class NativeRuntime { internal bool NoPreparedPairResidue = true; }
     internal sealed class Coordinator { internal RelationshipState State = RelationshipState.Unmounted; }
+    internal sealed class NoStick : IMountedContinuousDriveHost
+    {
+        private static NotSupportedException Asked() => new NotSupportedException("No stick movement takes part in this check.");
+        public bool PairMounted => throw Asked();
+        public long PairGeneration => throw Asked();
+        public int Frame => throw Asked();
+        public bool StickInputGated => throw Asked();
+        public object Mount => throw Asked();
+        public object ViewOf(object unit) => throw Asked();
+        public object ExecutorOf(object command) => throw Asked();
+        public bool IsFinished(object command) => throw Asked();
+        public bool InMountMoveSlot(object command) => throw Asked();
+        public bool IsHeld(object command) => throw Asked();
+        public object OverrideOf(object view) => throw Asked();
+        public bool IsContinuousAgent(object agent) => throw Asked();
+        public void Interrupt(object command, bool raiseEndEvent) => throw Asked();
+        public void ClearOverride(object view) => throw Asked();
+        public void Forget(object command) => throw Asked();
+        public void ReleaseRiderHold() => throw Asked();
+        public void Report(MountedContinuousDriveSettlement settlement, string reason, bool warning) => throw Asked();
+    }
     internal sealed partial class GameMountedRelationshipService
     {
         private long mountedPairGeneration;
@@ -34,6 +57,13 @@ namespace KingmakerMountedCombat.Integration
         private readonly NativeRuntime runtime = new NativeRuntime();
         private readonly Coordinator coordinator = new Coordinator();
         internal long MountedPairGeneration => mountedPairGeneration;
+        // The production owner of stick movement and the production rule of what an unfinished cleanup holds
+        // (GameMountedRelationshipService.ContinuousDrive.cs). Nobody uses a stick here, so its native host is never asked.
+        private readonly MountedContinuousDriveOwner continuousDrive = new MountedContinuousDriveOwner(new NoStick());
+        internal bool ContinuousDriveCleanupPending => continuousDrive.ResidueCount != 0;
+        private bool RetainsWorldCleanupObligations => MountedCleanupCompletionPolicy.OwnerHoldsWorld(cleanupRetryRequired, !runtime.NoPreparedPairResidue);
+        private bool RetainsCleanupObligations => MountedCleanupCompletionPolicy.OwnerRetainsCleanup(
+            cleanupRetryRequired, !runtime.NoPreparedPairResidue, ContinuousDriveCleanupPending);
         internal UnitEntityData Rider, Mount;
         internal int Attachments;
         internal bool Retained, SaveReady = true, TeardownReady = true;

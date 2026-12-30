@@ -56,6 +56,8 @@ it, too: the game writes that as well). What it cannot read counts as not clean.
   every row of the table above but the falls, the dismissal, the story companion and the area change, beside two plain ones, one of them on a second rider's dog.
 - `barding-fall`: a Horse, a Riding Dog and a Bear are brought down three times each by an enemy's own hits: collapsed, dead at Death's Door, dead for good. The plan orders the hits,
   the game's own rest and, for the Horse and the dog, which a rest leaves dead, the call of the game's revival spells; the waking is the game's. Afterwards each is ridden again in the same suit.
+  Two things the first reader did not know, and refused a sound record for: an animal strikes back at its attacker by itself until it falls, and with the game's weak criticals on the party an enemy's critical multiplies
+  the dice and not the bonus. The reader knows both now, for that animal and that enemy, and for blows at the party, reckoned one way in the whole run. Both verdicts are in the pull request.
 - `bearboar-bear-savedead`: saved with the Horse dead in its suit and a second suit in the shared chest; a fresh process loads it, sleeps, revives the Horse by the call of the game's spells, takes the suit off and fetches the other.
 - `bearboar-bear-savesuit`, loaded with its pair carried on: the rider goes to another area by the game's own call, and both animals are looked at there.
 - The dismissal runs the game's own `Player.DismissCompanion` and the story companion its own list of those who left, both offline (`tests/MountedInteractions/Barding.cs`).

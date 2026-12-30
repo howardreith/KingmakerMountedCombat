@@ -17,10 +17,14 @@ namespace KingmakerMountedCombat.Integration
     internal sealed partial class NativeMountedControlService
     {
         private MountedToolbarLifecycle<UnitEntityData> toolbar;
+        private ToolbarRoster toolbarRoster;
         private bool areaSuspended;
 
-        private void CreateToolbarLifecycle() =>
+        private void CreateToolbarLifecycle()
+        {
+            toolbarRoster = new ToolbarRoster(this);
             toolbar = new MountedToolbarLifecycle<UnitEntityData>(new ToolbarHost(this));
+        }
 
         // The open native slot operation's unit, owned by the lifecycle alone (released when it settles or is discarded).
         internal bool HoldsNativeOperationUnit => toolbar.NativeOperationUnit != null;
@@ -29,10 +33,14 @@ namespace KingmakerMountedCombat.Integration
         {
             if (serializationSuspended) throw new InvalidOperationException("Area unload overlaps native save serialization.");
             areaSuspended = true;
-            ClearTargetingPresentation("area-unloading");
-            CancelPendingNativeControls(CleanupTrigger.ModDisabled);
-            // Every bar is observed before the sweep empties it; the public slots stay pending for the resume.
-            toolbar.SuspendArea();
+            try
+            {
+                ClearTargetingPresentation("area-unloading");
+                CancelPendingNativeControls(CleanupTrigger.ModDisabled);
+                // Every bar is observed before the sweep empties it; the public slots stay pending for the resume.
+                toolbar.SuspendArea();
+            }
+            finally { toolbarRoster.Release(); }
         }
 
         internal void ResumeAreaControls()
@@ -83,11 +91,150 @@ namespace KingmakerMountedCombat.Integration
                     AddUnique(result, unit?.Descriptor?.Pet);
                 }
             }
-            foreach (var owner in relationship.Ownership.Owners)
+            var ownership = relationship.Ownership;
+            for (var index = 0; index < ownership.OwnerCount; index++)
             {
+                var owner = ownership.OwnerAt(index);
                 AddUnique(result, owner.Rider); AddUnique(result, owner.Mount);
             }
             return result;
+        }
+
+        // The current riders and the reserve owners, as one view. Every request reads the rosters they come from again and
+        // compares each reference with the ones the view was built from: the same rosters give the same two lists without
+        // building anything, any difference (a member, its order, a pet, a pair's rider or mount, a former companion, the
+        // player) builds two new ones. So no caller needs to report a change, and a list already handed out never changes.
+        // The view holds only units of the player it was read from and is released with that player, at an area unload, at
+        // disable and at disposal. While the service is off, its area is gone or there is no player, nothing is kept.
+        private sealed class ToolbarRoster
+        {
+            private static readonly object Separator = new object();
+            private readonly NativeMountedControlService service;
+            // Empty between requests; a request inside another one (a game getter called back) takes its own.
+            private List<object> spare = new List<object>();
+            private List<object> inputs = new List<object>();
+            private List<UnitEntityData> riders, reserve;
+            private object player;
+
+            internal ToolbarRoster(NativeMountedControlService service) { this.service = service; }
+
+            internal bool Holds => riders != null || reserve != null || inputs.Count != 0 || spare != null && spare.Count != 0 || player != null;
+
+            internal List<UnitEntityData> Riders
+            {
+                get { Refresh(); var current = riders; if (!Keeps) Release(); return current; }
+            }
+
+            internal List<UnitEntityData> Reserve
+            {
+                get { Refresh(); var current = reserve; if (!Keeps) Release(); return current; }
+            }
+
+            private bool Keeps => player != null && ReferenceEquals(player, Game.Instance?.Player) &&
+                service.enabled && !service.disposed && !service.areaSuspended;
+
+            // The player world as it is now; a view of another one is dropped here (the lifecycle asks first at every update,
+            // before the service's own gates).
+            internal object CurrentPlayer()
+            {
+                var current = Game.Instance?.Player;
+                if (player != null && !ReferenceEquals(player, current)) Release();
+                return current;
+            }
+
+            internal void Release()
+            {
+                riders = null;
+                reserve = null;
+                player = null;
+                inputs.Clear();
+            }
+
+            // The lists are built from the very references they are compared by, so whatever a getter changes meanwhile (or
+            // changes and changes back), a view that is still found equal is the roster.
+            private void Refresh()
+            {
+                var read = spare ?? new List<object>();
+                spare = null;
+                try
+                {
+                    var current = Game.Instance?.Player;
+                    Read(current, read);
+                    if (riders != null && ReferenceEquals(player, current) && Same(read, inputs)) return;
+                    Release();
+                    riders = new List<UnitEntityData>();
+                    reserve = new List<UnitEntityData>();
+                    Build(read, riders, reserve);
+                    player = current;
+                    inputs.AddRange(read);
+                }
+                finally
+                {
+                    read.Clear();
+                    spare = read;
+                }
+            }
+
+            private static bool Same(List<object> one, List<object> other)
+            {
+                if (one.Count != other.Count) return false;
+                for (var index = 0; index < one.Count; index++)
+                    if (!ReferenceEquals(one[index], other[index])) return false;
+                return true;
+            }
+
+            // current: CollectCurrentCandidateUnits. others: the current world's player characters on the reserve (remote) roster
+            // or detached that are not among them and did not leave for good.
+            private static void Build(List<object> read, List<UnitEntityData> current, List<UnitEntityData> others)
+            {
+                var index = 0;
+                for (var section = 0; section < 2; section++, index++)
+                    for (; index < read.Count && !ReferenceEquals(read[index], Separator); index++) AddUnique(current, (UnitEntityData)read[index]);
+                var gone = read.LastIndexOf(Separator);
+                for (; index < gone; index++)
+                {
+                    if (ReferenceEquals(read[index], Separator)) continue;
+                    var unit = (UnitEntityData)read[index];
+                    if (read[++index] == null || current.Contains(unit) || others.Contains(unit)) continue;
+                    if (read.FindIndex(gone, former => ReferenceEquals(former, unit)) < 0) others.Add(unit);
+                }
+            }
+
+            // The party with its pets, the pairs, the reserve, the detached and the former companions, each of the last three with
+            // its id: five parts in one fixed order, each but the first behind a separator.
+            private void Read(Player current, List<object> read)
+            {
+                if (current?.PartyCharacters != null)
+                    foreach (var reference in current.PartyCharacters)
+                    {
+                        var unit = reference.Value;
+                        read.Add(unit);
+                        read.Add(unit?.Descriptor?.Pet);
+                    }
+                read.Add(Separator);
+                var ownership = service.relationship.Ownership;
+                for (var index = 0; index < ownership.OwnerCount; index++)
+                {
+                    var owner = ownership.OwnerAt(index);
+                    read.Add(owner.Rider);
+                    read.Add(owner.Mount);
+                }
+                ReadList(read, current?.RemoteCompanions);
+                ReadList(read, current?.DetachedPartyCharacters);
+                ReadList(read, current?.ExCompanions);
+            }
+
+            private static void ReadList(List<object> read, List<UnitReference> list)
+            {
+                read.Add(Separator);
+                if (list == null) return;
+                foreach (var reference in list)
+                {
+                    var unit = reference.Value;
+                    read.Add(unit);
+                    read.Add(unit?.UniqueId);
+                }
+            }
         }
 
         // Current riders and the previously reconciled units whose departure cleanup has not run yet.
@@ -181,6 +328,44 @@ namespace KingmakerMountedCombat.Integration
         private void PrepareRider(UnitEntityData unit)
         {
             ReconcileRetiredPrimaryReferences(unit);
+            if (!ControlFactsSettled(unit)) RepairControlFacts(unit);
+            MigrateLegacyChargeSlots(unit, false);
+        }
+
+        // One read of the unit's ability facts against every registered control: true when each control the unit gets now has
+        // exactly one fact, an active one, and no other control has any. Nothing is written or allocated here, and the
+        // answer is never remembered: the next update reads the facts again.
+        private bool ControlFactsSettled(UnitEntityData unit)
+        {
+            var abilities = unit?.Descriptor?.Abilities;
+            var present = 0;
+            for (var index = 0; abilities != null && index < abilities.Count; index++)
+            {
+                // Anything that is no ability is the repair's to judge, too: its typed enumeration refuses it.
+                if (!(abilities[index] is Ability fact)) return false;
+                var blueprint = fact.Blueprint;
+                for (var at = 0; at < RegisteredControlCount; at++)
+                {
+                    var control = RegisteredControl(at);
+                    if (!ReferenceEquals(blueprint, control) || control == null) continue;
+                    var bit = 1 << at;
+                    // A duplicate or an inactive fact is the repair's to judge.
+                    if ((present & bit) != 0 || !fact.Active) return false;
+                    present |= bit;
+                }
+            }
+            for (var at = 0; at < RegisteredControlCount; at++)
+            {
+                var control = RegisteredControl(at);
+                if (control != null && ShouldLease(unit, ResolveKind(control)) != ((present & (1 << at)) != 0)) return false;
+            }
+            return true;
+        }
+
+        // Something differs: each control in registration order, its facts collected completely before the first is removed,
+        // and each decision read again right before its own writes (a fact callback may have changed what the next one needs).
+        private void RepairControlFacts(UnitEntityData unit)
+        {
             foreach (var ability in EnumerateBlueprints())
             {
                 var kind = ResolveKind(ability);
@@ -195,7 +380,6 @@ namespace KingmakerMountedCombat.Integration
                     throw new InvalidOperationException("The exact native control fact could not be leased: " + ability.name + ".");
                 logger.Info("Native mounted control fact leased: ability=" + ability.name + "; unitId=" + unit.UniqueId + ".");
             }
-            MigrateLegacyChargeSlots(unit, false);
         }
 
         // F2: an older Mounted Charge binding becomes the rider's own stock Charge in the same slot (when that Charge is
@@ -361,28 +545,15 @@ namespace KingmakerMountedCombat.Integration
         {
             var player = Game.Instance?.Player;
             if (player == null || unit == null) return false;
-            bool Holds(List<UnitReference> list) => list != null && list.Any(reference => ReferenceEquals(reference.Value, unit));
-            return !Holds(player.ExCompanions) &&
-                (Holds(player.PartyCharacters) || Holds(player.RemoteCompanions) || Holds(player.DetachedPartyCharacters));
+            return !Holds(player.ExCompanions, unit) &&
+                (Holds(player.PartyCharacters, unit) || Holds(player.RemoteCompanions, unit) || Holds(player.DetachedPartyCharacters, unit));
         }
 
-        // The current world's player characters on the reserve (remote) roster or detached, that are not candidates now.
-        private static List<UnitEntityData> ReserveRosterUnits(List<UnitEntityData> candidates)
+        private static bool Holds(List<UnitReference> list, UnitEntityData unit)
         {
-            var result = new List<UnitEntityData>();
-            var player = Game.Instance?.Player;
-            if (player == null) return result;
-            foreach (var list in new[] { player.RemoteCompanions, player.DetachedPartyCharacters })
-            {
-                if (list == null) continue;
-                foreach (var reference in list)
-                {
-                    var unit = reference.Value;
-                    if (unit?.UniqueId == null || candidates.Contains(unit) || result.Contains(unit) || !IsOnPlayerRoster(unit)) continue;
-                    result.Add(unit);
-                }
-            }
-            return result;
+            if (list == null) return false;
+            foreach (var reference in list) if (ReferenceEquals(reference.Value, unit)) return true;
+            return false;
         }
 
         // CTRL-03: the native new-ability placement reads the visible main bar through native GetSlot (which also runs
@@ -411,11 +582,11 @@ namespace KingmakerMountedCombat.Integration
 
             internal ToolbarHost(NativeMountedControlService service) { this.service = service; }
 
-            public object CurrentWorld => Game.Instance?.Player;
+            public object CurrentWorld => service.toolbarRoster.CurrentPlayer();
 
-            public IList<UnitEntityData> CurrentRiders() => service.CollectCurrentCandidateUnits();
+            public IList<UnitEntityData> CurrentRiders() => service.toolbarRoster.Riders;
 
-            public IList<UnitEntityData> ReserveOwners() => ReserveRosterUnits(service.CollectCurrentCandidateUnits());
+            public IList<UnitEntityData> ReserveOwners() => service.toolbarRoster.Reserve;
 
             public UnitEntityData PersistentPet(UnitEntityData owner)
             {
@@ -435,8 +606,14 @@ namespace KingmakerMountedCombat.Integration
             {
                 var characters = Game.Instance?.Player?.AllCharacters;
                 if (characters == null || !MountedSaveData.ActorId(actorId)) return null;
-                var matches = characters.Where(unit => unit != null && unit.UniqueId == actorId).Take(2).ToArray();
-                return matches.Length == 1 ? matches[0] : null;
+                UnitEntityData match = null;
+                foreach (var unit in characters)
+                {
+                    if (unit == null || unit.UniqueId != actorId) continue;
+                    if (match != null) return null;
+                    match = unit;
+                }
+                return match;
             }
 
             public bool ControlDesired(UnitEntityData unit) =>

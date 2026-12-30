@@ -60,7 +60,12 @@ $campaigns=@(
       Sources=@($domain+@($adapter,'src/KingmakerMountedCombat/Domain/CleanupTrigger.cs','tests/Chunk7Diagnostics/ToolbarAdapterWiringFixture.cs'))}
 )
 
-function Invoke-Variant([hashtable]$Campaign,[string]$Label,[hashtable]$Texts){
+# Every variant has its own directory, compiler process and test process and shares nothing with another, so several run at
+# the same time; the verdicts below are read in the declared order.
+$variant={
+    param([hashtable]$Campaign,[string]$Label,[hashtable]$Texts,[string]$root,[string]$compiler,[string]$framework)
+    $ErrorActionPreference='Stop'
+    Set-StrictMode -Version Latest
     $dir=Join-Path $root ($Campaign.Name+'-'+$Label);[void][IO.Directory]::CreateDirectory($dir)
     $files=@()
     foreach($path in $Campaign.Sources){$target=Join-Path $dir ([IO.Path]::GetFileName($path));[IO.File]::WriteAllText($target,$Texts[$path],[Text.UTF8Encoding]::new($false));$files+=$target}
@@ -68,11 +73,23 @@ function Invoke-Variant([hashtable]$Campaign,[string]$Label,[hashtable]$Texts){
     $exe=Join-Path $dir 'ToolbarMutation.exe'
     $references=@('mscorlib.dll','System.dll','System.Core.dll'|ForEach-Object{'/reference:'+(Join-Path $framework $_)})
     $compile=@(& $compiler /noconfig /nologo /target:exe /langversion:7.3 /nostdlib+ /warnaserror+ ('/out:'+$exe) @references @files 2>&1)
-    if($LASTEXITCODE-ne0){$compile|ForEach-Object{Write-Host ('  '+$_)};throw ($Campaign.Name+' '+$Label+' did not compile.')}
+    if($LASTEXITCODE-ne0){throw ($Campaign.Name+' '+$Label+' did not compile: '+($compile-join' | '))}
     $output=@(& $exe 2>&1);$exit=$LASTEXITCODE
     $failed=@($output|ForEach-Object{[string]$_}|Where-Object{$_-cmatch'^FAIL '})
     $passed=@($output|ForEach-Object{[string]$_}|Where-Object{$_-cmatch'^PASS '})
     [pscustomobject]@{Exit=$exit;Failed=$failed;Passed=$passed.Count;Output=$output}
+}
+$pool=[RunspaceFactory]::CreateRunspacePool(1,[Math]::Max(1,[Math]::Min(8,[int][Math]::Floor([Environment]::ProcessorCount/2))));$pool.Open()
+$shells=New-Object 'System.Collections.Generic.List[object]'
+function Start-Variant([hashtable]$Campaign,[string]$Label,[hashtable]$Texts){
+    $shell=[PowerShell]::Create();$shell.RunspacePool=$pool;$shells.Add($shell)
+    [void]$shell.AddScript($variant).AddArgument($Campaign).AddArgument($Label).AddArgument($Texts).AddArgument($root).AddArgument($compiler).AddArgument($framework)
+    [pscustomobject]@{Shell=$shell;Pending=$shell.BeginInvoke()}
+}
+function Complete-Variant($Started){
+    $result=@($Started.Shell.EndInvoke($Started.Pending))
+    if($result.Count-ne1){throw 'A variant returned no single result.'}
+    $result[0]
 }
 
 # Campaign; name; file; exact production text (must occur once); its replacement; checks that must fail.
@@ -124,7 +141,7 @@ $mutations=@(
       Needle="            toolbar.BeginSave();`n";Replace="            // mutation: save scope not forwarded`n"
       Expect=@('a remote owner in pair custody')},
     @{Campaign='wiring';Name='W2 the roster adapter omits the detached roster';File=$adapter
-      Needle="new[] { player.RemoteCompanions, player.DetachedPartyCharacters }";Replace="new[] { player.RemoteCompanions }"
+      Needle="                ReadList(read, current?.DetachedPartyCharacters);`n";Replace="                ReadList(read, null);`n"
       Expect=@('a remote owner in pair custody')},
     @{Campaign='wiring';Name='W3 the native slot prefix stops forwarding to the lifecycle';File=$adapter
       Needle="            return toolbar.BeginNativeSlotOperation(owner, slotIndex);`n";Replace="            return null; // mutation: native prefix not forwarded`n"
@@ -134,7 +151,7 @@ $mutations=@(
       Replace="                return pet?.Descriptor != null && pet.Descriptor.IsPet && pet.Descriptor.Master.Value == null ? pet : null;`n"
       Expect=@('a remote owner in pair custody')},
     @{Campaign='wiring';Name='W5 the host reports no reserve or detached owners';File=$adapter
-      Needle="public IList<UnitEntityData> ReserveOwners() => ReserveRosterUnits(service.CollectCurrentCandidateUnits());"
+      Needle="public IList<UnitEntityData> ReserveOwners() => service.toolbarRoster.Reserve;"
       Replace="public IList<UnitEntityData> ReserveOwners() => new List<UnitEntityData>();"
       Expect=@('a remote owner in pair custody')},
     # Round-3 repairs (review of 6251885): each mutation disconnects one repaired boundary.
@@ -223,13 +240,74 @@ $mutations=@(
       Expect=@('review R3-F2')},
     @{Campaign='wiring';Name='W9 native GetSlot''s unit argument is ignored (R3-F2)';File=$adapter
       Needle="            if (unit != null && ReferenceEquals(unit.UISettings, settings)) return unit;`n";Replace="            // mutation: unit argument ignored`n"
-      Expect=@('review R3-F2')}
+      Expect=@('review R3-F2')},
+    # Lower overhead: what a settled update no longer rebuilds must still notice every change of the same size.
+    @{Campaign='lifecycle';Name='M9a a copy replaced by another slot object at the same index passes as settled';File=$lifecycle
+      Needle="                if (!arrangement.IsCopyObject(index, host.SlotIdentity(unit, index))) return false;`n"
+      Replace="                if (!arrangement.Copies.ContainsKey(index)) return false;`n"
+      Expect=@('a settled bar keeps its records')},
+    @{Campaign='lifecycle';Name='M9b a replaced slot object at the chosen slot passes as settled';File=$lifecycle
+      Needle="                    arrangement.IsChoiceObject(host.SlotIdentity(unit, arrangement.Slot));`n"
+      Replace="                    arrangement.ChoiceIdentity != null;`n"
+      Expect=@('a settled bar keeps its records')},
+    @{Campaign='lifecycle';Name='M9c a filled pending slot passes as settled';File=$lifecycle
+      Needle="                (arrangement.Pending ? arrangement.Slot >= 0 && choice == MountedToolbarSlot.Empty : "
+      Replace="                (arrangement.Pending ? arrangement.Slot >= 0 : "
+      Expect=@('a settled pending slot')},
+    @{Campaign='lifecycle';Name='M9d a recorded reference is pointed at the new slot object';File=$intent
+      Needle="                else if (!IsChoiceObject(identity)) ChoiceIdentity = new WeakReference(identity);`n"
+      Replace="                else if (ChoiceIdentity == null) ChoiceIdentity = new WeakReference(identity); else ChoiceIdentity.Target = identity;`n"
+      Expect=@('a settled bar keeps its records')},
+    @{Campaign='wiring';Name='W12 the roster view compares only how many references it read';File=$adapter
+      Needle="                    if (!ReferenceEquals(one[index], other[index])) return false;`n";Replace="                    if (ReferenceEquals(one[index], Separator) != ReferenceEquals(other[index], Separator)) return false;`n"
+      Expect=@('the roster view equals a fresh reading')},
+    @{Campaign='wiring';Name='W13 a duplicate or inactive control fact passes as settled';File=$adapter
+      Needle="                    if ((present & bit) != 0 || !fact.Active) return false;`n";Replace="                    // mutation: any fact will do`n"
+      Expect=@('a duplicate, inactive, missing or unwanted control fact')},
+    @{Campaign='wiring';Name='W14 a missing control fact passes as settled';File=$adapter
+      Needle="ShouldLease(unit, ResolveKind(control)) != ((present & (1 << at)) != 0)";Replace="!ShouldLease(unit, ResolveKind(control)) && (present & (1 << at)) != 0"
+      Expect=@('a duplicate, inactive, missing or unwanted control fact')},
+    @{Campaign='wiring';Name='W16 the roster view is kept while the service is off';File=$adapter
+      Needle="                service.enabled && !service.disposed && !service.areaSuspended;`n";Replace="                true;`n"
+      Expect=@('a save while the service is off')},
+    @{Campaign='wiring';Name='W18 the roster view of a player that left meanwhile is kept';File=$adapter
+      Needle="player != null && ReferenceEquals(player, Game.Instance?.Player) &&`n";Replace="player != null &&`n"
+      Expect=@('a roster asked for while it is being read')},
+    @{Campaign='wiring';Name='W17 the roster view is kept without a player';File=$adapter
+      Needle="private bool Keeps => player != null && ";Replace="private bool Keeps => "
+      Expect=@('no unit is kept without a player')},
+    @{Campaign='wiring';Name='W20 the reserve is kept when the roster view is released';File=$adapter
+      Needle="                reserve = null;`n";Replace=""
+      Expect=@('a save while the service is off')},
+    @{Campaign='wiring';Name='W21 a save sweeps nothing while the service is off or its area gone';File=$adapter
+      Needle="            toolbar.BeginSave();`n";Replace="            if (enabled && !areaSuspended) toolbar.BeginSave();`n"
+      Expect=@('a save while the service is off')},
+    @{Campaign='lifecycle';Name='M10a a rider that leaves during the update is not finished in it';File=$lifecycle
+      Needle="ReconcileRider(riders[index], riders, reserve);`n";Replace="if (host.CurrentRiders().Contains(riders[index])) ReconcileRider(riders[index], riders, reserve);`n"
+      Expect=@('a roster changed during a rider')},
+    @{Campaign='lifecycle';Name='M10b a rider that leaves during the update is swept in it';File=$lifecycle
+      Needle="            ProcessDepartures(riders);`n            SweepReserve(riders);`n";Replace="            riders = host.CurrentRiders() ?? new List<TUnit>();`n            ProcessDepartures(riders);`n            SweepReserve(riders);`n"
+      Expect=@('a roster changed during a rider')},
+    @{Campaign='wiring';Name='W22 a duplicate or inactive control fact stays beside the new one';File=$adapter
+      Needle="                foreach (var fact in facts) unit.Descriptor.Abilities.RemoveFact(fact);`n";Replace="                if (!desired) foreach (var fact in facts) unit.Descriptor.Abilities.RemoveFact(fact);`n"
+      Expect=@('a duplicate, inactive, missing or unwanted control fact')},
+    @{Campaign='wiring';Name='W19 a former companion counts as reserve';File=$adapter
+      Needle="if (read.FindIndex(gone, former => ReferenceEquals(former, unit)) < 0) others.Add(unit);";Replace="others.Add(unit);"
+      Expect=@('the roster view equals a fresh reading')},
+    @{Campaign='lifecycle';Name='M9e the companion is not asked for again after a settled bar was read';File=$lifecycle
+      Needle="                if (CompanionLost(unit, known)) RetireAndClear(unit); else records.MarkPlaced(id);`n";Replace="                records.MarkPlaced(id);`n"
+      Expect=@('a settled pending slot')},
+    @{Campaign='wiring';Name='W15 the roster view outlives its player';File=$adapter
+      Needle="                if (player != null && !ReferenceEquals(player, current)) Release();`n";Replace="                // mutation: nothing released with the player`n"
+      Expect=@('the roster view equals a fresh reading')}
 )
 
 $problems=New-Object 'System.Collections.Generic.List[string]'
 $baselines=@{}
+try{
+foreach($campaign in $campaigns){$campaign.Started=Start-Variant $campaign 'baseline' $original}
 foreach($campaign in $campaigns){
-    $result=Invoke-Variant $campaign 'baseline' $original
+    $result=Complete-Variant $campaign.Started
     $baselines[$campaign.Name]=$result.Passed
     Write-Output ('BASELINE '+$campaign.Name+' exit='+$result.Exit+' pass='+$result.Passed+' fail='+$result.Failed.Count)
     $result.Failed|ForEach-Object{Write-Output ('  '+$_)}
@@ -238,18 +316,29 @@ foreach($campaign in $campaigns){
 $index=0
 foreach($mutation in $mutations){
     $index++
+    $mutation.Started=$null
     $campaign=$campaigns|Where-Object{$_.Name-ceq$mutation.Campaign}
     $text=$original[$mutation.File]
     $first=$text.IndexOf($mutation.Needle,[StringComparison]::Ordinal)
     if($first-lt0-or$first-ne$text.LastIndexOf($mutation.Needle,[StringComparison]::Ordinal)){$problems.Add($mutation.Name+': production text absent or not unique');Write-Output ('MUTATION '+$mutation.Name+' NOT APPLIED (text absent or not unique)');continue}
     $texts=@{};foreach($path in $all){$texts[$path]=$original[$path]}
     $texts[$mutation.File]=$text.Substring(0,$first)+$mutation.Replace+$text.Substring($first+$mutation.Needle.Length)
-    $result=Invoke-Variant $campaign ('m'+$index) $texts
+    $mutation.Started=Start-Variant $campaign ('m'+$index) $texts
+}
+foreach($mutation in $mutations){
+    if($null-eq$mutation.Started){continue}
+    $campaign=$campaigns|Where-Object{$_.Name-ceq$mutation.Campaign}
+    $result=Complete-Variant $mutation.Started
     $missing=@($mutation.Expect|Where-Object{$expected=$_;-not($result.Failed|Where-Object{$_-clike($campaign.Prefix+$expected+'*')})})
     $verdict=if($result.Exit-ne0-and$missing.Count-eq0){'KILLED'}else{'SURVIVED'}
     Write-Output ('MUTATION '+$mutation.Name+' -> '+$verdict+' (exit='+$result.Exit+', failing checks='+$result.Failed.Count+')')
     $result.Failed|ForEach-Object{Write-Output ('  '+($_ -replace '^(FAIL [^:]+:[^:]+):.*$','$1'))}
     if($verdict-ne'KILLED'){$problems.Add($mutation.Name+': expected failures missing: '+($missing-join'; '))}
+}
+}finally{
+    # Also when one variant could not be judged: no other keeps running.
+    foreach($shell in $shells){try{$shell.Stop()}catch{};$shell.Dispose()}
+    $pool.Close();$pool.Dispose()
 }
 # The worktree's production files are unchanged (the mutations lived in the temp copies only).
 foreach($path in $all){
