@@ -34,7 +34,7 @@ namespace KingmakerMountedCombat.Integration
         private BarebackSeatProfile shortLegSeat, seatedBack;
         // The Riding Dog's saddle, and how far the legs are laid over it: none while the Dog and its rider keep their usual proportion.
         private BarebackSeatProfile outgrownSaddle;
-        private float outgrownShare, outgrown = 1f;
+        private float outgrownTurn, outgrown = 1f;
         private Transform shortLegSource;
         internal BarebackSeatProfile SeatedBack => seatedBack;
         // Horse and Mammoth: the back the rider is refitted to while the animal is larger than usual, the anchor's place at the ordinary size, and how
@@ -561,7 +561,7 @@ namespace KingmakerMountedCombat.Integration
             fittedSaddleSize = 0f;
             shortLegSeat = null;
             seatedBack = null;
-            outgrownSaddle = null; outgrownShare = 0f; outgrown = 1f;
+            outgrownSaddle = null; outgrownTurn = 0f; outgrown = 1f;
             grownBack = null; backFromSource = null; fixedSeatClearance = 0f; riderGrowth = relativeGrowth = grown = 1f; grownShare = 0f; grownRefitsSeat = false;
             shortLegSource = null;
             saddleMountRoot = null;
@@ -658,8 +658,8 @@ namespace KingmakerMountedCombat.Integration
             grownShare = grownRefitsSeat && seatedBack == null && shortLegSeat != null && shortLegSource != null ? GrownMountSeat.MeasuredShare(relativeGrowth) : 0f;
             if (grownShare > 0f) ObserveBack(shortLegSeat, shortLegSource);
             outgrown = outgrownSaddle != null ? GrownMountSeat.Proportion(MountScale(), Math.Abs(riderView.transform.localScale.y), Math.Abs(riderView.OriginalScale.y)) : 1f;
-            outgrownShare = SaddleSeat.OutgrownShare(outgrown);
-            if (outgrownShare > 0f) ObserveBack(outgrownSaddle, saddleSource);
+            outgrownTurn = SaddleSeat.OutgrownTurn(outgrown);
+            if (SaddleSeat.IsOutgrown(outgrown)) ObserveBack(outgrownSaddle, saddleSource);
 
             ApplyLeg(leftLeg, profile.LeftLeg.On(IsMirrored()));
             ApplyLeg(rightLeg, profile.RightLeg.On(IsMirrored()));
@@ -787,12 +787,13 @@ namespace KingmakerMountedCombat.Integration
                 requestedTarget = share < 1f ? requestedTarget + (onBack - requestedTarget) * share : onBack;
                 bendHint = share < 1f ? bendHint + (bendOnBack - bendHint) * share : bendOnBack;
             }
-            else if (outgrownShare > 0f)
+            else if (SaddleSeat.IsOutgrown(outgrown))
             {
-                side = SideByHips(binding, ToPose(saddleMountRoot.InverseTransformPoint(root)));
-                requestedTarget = saddleMountRoot.TransformPoint(ToUnity(SaddleSeat.OnLeather(ToPose(saddleMountRoot.InverseTransformPoint(requestedTarget)), barebackTop, barebackRight, barebackUp,
-                    side, outgrown)));
-                evaluatedFootRotation = Quaternion.FromToRotation(saddleMountRoot.TransformDirection(Vector3.up), saddleMountRoot.TransformDirection(ToUnity(barebackUp))) * evaluatedFootRotation;
+                var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
+                side = SideByHips(binding, hip);
+                requestedTarget = saddleMountRoot.TransformPoint(ToUnity(SaddleSeat.OnLeather(ToPose(saddleMountRoot.InverseTransformPoint(requestedTarget)), hip, barebackTop, barebackRight, barebackUp,
+                    barebackForward, side, (firstLengthBefore + secondLengthBefore) / MountScale(), outgrown)));
+                if (outgrownTurn > 0f) evaluatedFootRotation = Quaternion.FromToRotation(saddleMountRoot.TransformDirection(Vector3.up), saddleMountRoot.TransformDirection(ToUnity(barebackUp))) * evaluatedFootRotation;
             }
             var solution = TwoBonePoseSolver.Solve(
                 ToPose(root),
@@ -816,7 +817,7 @@ namespace KingmakerMountedCombat.Integration
             binding.LowerLeg.rotation = Quaternion.FromToRotation(currentLowerDirection, desiredLowerDirection) * binding.LowerLeg.rotation;
             var footOffset = Quaternion.Euler(ToUnity(legProfile.FootEulerOffset));
             binding.Foot.rotation = evaluatedFootRotation * footOffset;
-            var inSaddle = seatedBack != null && seatedBack == bareback ? saddle.Share : outgrownShare;
+            var inSaddle = seatedBack != null && seatedBack == bareback ? saddle.Share : outgrownTurn;
             if (inSaddle > 0f && binding.Toe != null)
             {
                 var toes = binding.Toe.position - binding.Foot.position;
