@@ -25,9 +25,19 @@ namespace KingmakerMountedCombat.Integration
         // True where everything about every table can be read: unknown is not clean.
         internal static bool Readable(SharedVendorTables shared) => shared != null && OpenedOf(shared) != null && RowsOf(shared) != null && RowsOf(shared).All(data => data != null && EntriesOf(data) != null && LootOf(data) != null);
 
+        // Whether this delivery is on the merchant's table of this campaign, sold or not. A table that cannot be read counts as "yes": nothing is given twice.
+        internal static bool Given(SharedVendorTables shared, BlueprintSharedVendorTable table, BlueprintUnitLoot delivery) =>
+            !Readable(shared) || RowsOf(shared).Where(data => ReferenceEquals(Table?.GetValue(data), table)).Any(data => LootOf(data).Contains(delivery));
+
+        // While a cleanup save is written the tables lack what they had; nobody may take that for a delivery that never came.
+        internal static bool Withholding { get; private set; }
+
         // Whether this campaign has met the merchant with the mod's rows on his table. What cannot be read counts as "yes".
         internal static bool Met(SharedVendorTables shared, BlueprintSharedVendorTable table) =>
             shared != null && (!Readable(shared) || RowsOf(shared).Any(data => ReferenceEquals(Table?.GetValue(data), table) && (KnownOf(data)?.Keys.Any(Own) ?? false)));
+
+        // Opened in this session before the mod's rows were on it (the mod was switched on since): the game looks for new rows when a table is opened after a load, and not again.
+        internal static bool Behind(SharedVendorTables shared, BlueprintSharedVendorTable table) => Readable(shared) && OpenedOf(shared).ContainsKey(table) && !Met(shared, table);
 
         // What the mod has on the tables, for the log and the tests.
         internal static IEnumerable<string> Held(SharedVendorTables shared)
@@ -43,10 +53,23 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // The same by identity, for the test host: which deliveries each table has had, and how many of each suit the game remembers as given, sold or not.
+        internal static IEnumerable<string> Record(SharedVendorTables shared)
+        {
+            if (!Readable(shared)) { yield return "unreadable"; yield break; }
+            foreach (var data in RowsOf(shared))
+            {
+                var table = (Table?.GetValue(data) as BlueprintSharedVendorTable)?.AssetGuid;
+                foreach (var loot in LootOf(data).Where(Own)) yield return table + " had " + loot.AssetGuid;
+                foreach (var known in KnownOf(data)?.Where(pair => Own(pair.Key)).ToArray() ?? new KeyValuePair<BlueprintItem, int>[0]) yield return table + " knows " + known.Key.AssetGuid + "x" + known.Value;
+            }
+        }
+
         internal void Withhold(SharedVendorTables shared)
         {
             if (shared == null) return;
             if (!Readable(shared)) throw new InvalidOperationException("The merchants' tables could not be read.");
+            Withholding = true;
             foreach (var table in OpenedOf(shared)) Take(table.Value.Items, item => Own(item.Blueprint));
             foreach (var data in RowsOf(shared))
             {
@@ -60,6 +83,7 @@ namespace KingmakerMountedCombat.Integration
         {
             for (var index = back.Count - 1; index >= 0; index--) back[index]();
             back.Clear();
+            Withholding = false;
         }
 
         // Out of the list without a word to anybody: nothing was bought, sold or lost. Written back from the last to the first, each to its own place.

@@ -39,11 +39,14 @@ namespace KingmakerMountedCombat.Domain
             new BardingBlueprintId("FullPlate.1", "464f3a69800f5f1fc8ce193608eca1e1"),
             new BardingBlueprintId("FullPlate.2", "db33640e24e63539be9ec990739c9dc5"),
             new BardingBlueprintId("FullPlate.3", "41578dd782d10d293291e378b8a222cc"),
+            // What the capital's smith gets later (BardingStock.Deliveries): his table in a save names these from then on.
+            new BardingBlueprintId("Stock.2", "2b015e7e5f67cd3d5b51066fc4680123"),
+            new BardingBlueprintId("Stock.3", "bb35fb4b160eb2d7a8147609099ec8dc"),
             // The feat (HorseCompanionBlueprintService.BardingTraining.cs): the save of a character who took it names it.
             new BardingBlueprintId("Training", "9f3393cb3f9c5c7504be719aab878698")
         };
 
-        // Those of the suits. The feat is registered with the other feats and is in the library before them.
+        // Those of the suits and of the deliveries. The feat is registered with the other feats and is in the library before them.
         internal static IEnumerable<string> Suits => All.Where(identity => identity.Key != "Training").Select(identity => identity.Guid);
 
         // A copy of a blueprint that another mod keeps under a longer name of the same identity: Craft Magic Items writes "<identity>#CraftMagicItems(...)" for a suit that was enchanted there.

@@ -26,6 +26,8 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         // Oleg as he stands in his trading post, and his table.
         private const string BardingTrader = "5db389e0409ef534d81358555e6ab99d", BardingTable = "f720440559fc00949900bfa1575196ac";
+        // The merchant's table the plan trades at: Oleg's, or in the capital the smith's.
+        private string planTable = BardingTable;
 
         private IEnumerator PlanBarding(Game game, JObject step, UnitEntityData unit, JObject result)
         {
@@ -145,7 +147,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["suits"] = new JArray(inventory.Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["worn"] = item.HoldingSlot != null, ["count"] = item.Count, ["marks"] = BardingMarks(item),
                     // On whom, and whether that one is still part of the world: a suit held by an animal that is gone is lost to the player.
                     ["on"] = item.HoldingSlot?.Owner?.Unit?.UniqueId, ["onLives"] = item.HoldingSlot?.Owner?.Unit?.IsInState }).ToArray()),
-                ["stocked"] = new JArray(game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable)).Items.Where(item => BardingOwn(item.Blueprint))
+                ["stocked"] = new JArray(game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(planTable)).Items.Where(item => BardingOwn(item.Blueprint))
                     .Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count, ["marks"] = BardingMarks(item) }).ToArray()),
                 ["stash"] = new JArray(game.Player.SharedStash.Items.Where(item => BardingOwn(item.Blueprint)).Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count, ["marks"] = BardingMarks(item) }).ToArray()),
                 ["guarded"] = new JArray(MountedRemovalPreparation.BardingReferences(game).Select(text => (object)text).ToArray())
@@ -250,16 +252,17 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- the trade window
 
-        private IEnumerator PlanBardingTrade(Game game, bool buy, BlueprintItemArmor suit, string id, JObject result)
+        private IEnumerator PlanBardingTrade(Game game, bool buy, BlueprintItemArmor suit, string id, JObject result, UnitEntityData seller = null)
         {
-            var trader = game.EntityCreator.SpawnUnit(PlanBlueprint<BlueprintUnit>(BardingTrader), PlanOnSurface(planHome.HasValue ? PlanLanePoint(4f) : game.Player.MainCharacter.Value.Position + Vector3.right * 2f), Quaternion.identity, game.State.LoadedAreaState.MainState);
+            var trader = seller ?? game.EntityCreator.SpawnUnit(PlanBlueprint<BlueprintUnit>(BardingTrader), PlanOnSurface(planHome.HasValue ? PlanLanePoint(4f) : game.Player.MainCharacter.Value.Position + Vector3.right * 2f), Quaternion.identity, game.State.LoadedAreaState.MainState);
             var shots = new JArray(); result["shots"] = shots; Component window = null;
             var overlay = MovementScreenshotCaptureCoordinator.AcquireClosedUmmLease();
             try
             {
                 yield return PlanFrames(5);
-                result["trader"] = new JObject { ["name"] = trader.CharacterName, ["blueprint"] = CavalierPlanTrace.Of(trader.Blueprint), ["ownTable"] = ReferenceEquals(trader.VendorInventory, game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable))) };
-                EventBus.RaiseEvent<IVendorUIHandler>(handler => handler.HandleTradeStarted(trader));
+                result["trader"] = new JObject { ["name"] = trader.CharacterName, ["blueprint"] = CavalierPlanTrace.Of(trader.Blueprint), ["ownTable"] = ReferenceEquals(trader.VendorInventory, game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(planTable))) };
+                if (seller == null) EventBus.RaiseEvent<IVendorUIHandler>(handler => handler.HandleTradeStarted(trader));
+                else yield return PlanSquareTalk(game, seller, result);
                 yield return PlanWait(() => game.Vendor.IsTrading && (window = BardingWindow("Kingmaker.UI.Vendor.VendorUI")) != null, 20, "the trade window");
                 yield return PlanFrames(60);
                 var group = BardingMember(window, buy ? "Store" : "PlayerStash");
@@ -292,16 +295,17 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 overlay.Dispose();
                 if (window != null) ReturnWhenClear("Barding trade window", () => ((Kingmaker.UI.ServiceWindow.UIWindow)window).Show(false));
-                ReturnWhenClear("Barding trader", trader.Destroy);
+                if (seller == null) ReturnWhenClear("Barding trader", trader.Destroy);
             }
-            yield return PlanWait(() => !game.Vendor.IsTrading && !trader.IsInState, 10, "the closed trade");
+            yield return PlanWait(() => !game.Vendor.IsTrading && (seller != null || !trader.IsInState), 10, "the closed trade");
+            if (seller != null) yield return PlanSquareLeave(game);
             result["left"] = true;
         }
 
         // The suits a merchant has, each with what the window has to show of it, and whether everything the game itself put on his table is there.
         private IEnumerator PlanBardingShelf(Game game, UnitEntityData trader, object group, JObject result)
         {
-            var table = PlanBlueprint<BlueprintSharedVendorTable>(BardingTable); var seen = new HashSet<string>(StringComparer.Ordinal); var drawn = new Dictionary<string, JObject>(StringComparer.Ordinal); var scroll = BardingMember(group, "Scroll") as Component;
+            var table = PlanBlueprint<BlueprintSharedVendorTable>(planTable); var seen = new HashSet<string>(StringComparer.Ordinal); var drawn = new Dictionary<string, JObject>(StringComparer.Ordinal); var scroll = BardingMember(group, "Scroll") as Component;
             Func<ItemEntity[]> suits = () => trader.VendorInventory.Items.Where(item => BardingOwn(item.Blueprint)).ToArray();
             for (var notches = 0; notches < 140 && !suits().All(item => seen.Contains(item.Blueprint.AssetGuid)); notches++)
             {

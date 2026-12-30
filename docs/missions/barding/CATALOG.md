@@ -44,4 +44,4 @@ The pictures are the game's own item pictures, used by reference in the running 
 |---|---|---|
 | Oleg, at the first visit and later | `f720440559fc00949900bfa1575196ac` | two Leather, two Studded Leather |
 
-The rest comes with the merchant of the capital. Until the whole is ready the rows stay shut (`BardingOffer.Open`): an ordinary game has no suit for sale.
+The rest is with Verdel, the smith of the capital ([SPRINT-04-COMMERCE.md](SPRINT-04-COMMERCE.md)). Until the whole is ready the rows stay shut (`BardingOffer.Open`): an ordinary game has no suit for sale.

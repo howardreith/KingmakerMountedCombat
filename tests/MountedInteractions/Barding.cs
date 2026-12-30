@@ -20,7 +20,7 @@ static class Barding
 
     private const System.Reflection.BindingFlags Static = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
     private static readonly string[] Magic = { "a9ea95c5e02f9b7468447bc1010fe152", "758b77a97640fd747abf149f5bf538d0", "9448d3026111d6d49b31fc85e7f3745a" };
-    private const string Studded = "1a933910cf6030989a79e3e27a467754", Oleg = "f720440559fc00949900bfa1575196ac", Wares = "0123456789abcdef0123456789abcde1";
+    private const string Studded = "1a933910cf6030989a79e3e27a467754", Oleg = "f720440559fc00949900bfa1575196ac", Smith = "7de959347266092448d8a72089ef9778", Wares = "0123456789abcdef0123456789abcde1";
 
     private sealed class Stable
     {
@@ -756,6 +756,7 @@ static class Barding
         public readonly Kingmaker.Blueprints.Items.BlueprintSharedVendorTable Table;
         public readonly BlueprintItemArmor Goods;
         public readonly BlueprintComponent Theirs;
+        public readonly Kingmaker.Blueprints.Items.BlueprintSharedVendorTable Smithy;
         public SharedVendorTables Shared => GameWorld.Game.Player.SharedVendorTables;
 
         public Post(bool open = true)
@@ -763,6 +764,7 @@ static class Barding
             Goods = Stable.World.Blueprint<BlueprintItemArmor>(Wares, i => i.Set("m_Type", Stable.NativeTypes[0]).Set("m_VisualParameters", new ArmorVisualParameters()).Set("m_Enchantments", new Kingmaker.Blueprints.Items.Ecnchantments.BlueprintEquipmentEnchantment[0]));
             Theirs = Row(Goods, 5);
             Table = Stable.World.Blueprint<Kingmaker.Blueprints.Items.BlueprintSharedVendorTable>(Oleg, t => { t.name = "C11_OlegVendorTable"; t.ComponentsArray = new[] { Theirs }; });
+            Smithy = Stable.World.Blueprint<Kingmaker.Blueprints.Items.BlueprintSharedVendorTable>(Smith, t => { t.name = "SmithVendorTable"; t.ComponentsArray = new[] { Theirs }; });
             if (open) Offer(true);
         }
 
@@ -838,6 +840,85 @@ static class Barding
             for (var again = 0; again < 3; again++) post.Again();
             Check(ours.All(row => table.ComponentsArray.Count(held => held == row) == 1), "each of our rows is there once");
             Check(table.ComponentsArray.Contains(post.Theirs) && (how == "again and again" || table.ComponentsArray.Contains(added)), "the others are all there");
+        }
+        finally { post.Offer(false); }
+    }
+
+    // The capital's smith: his own rows, and what a chapter brings.
+    private static readonly string[] Second = { "53e859268b33afad169a1474b1aa0653", "b13fcc277e2441a5ffb36d003bf9ea1b", "db33640e24e63539be9ec990739c9dc5" },
+        Third = { "b2f8995b1ea94be4f526dbb7b4ea383a", "da97c92b5073976ad9e2037611d7c348", "41578dd782d10d293291e378b8a222cc" };
+    private const string Varnhold = "d17bf30b5c2e33544be4524d3b43c4ff", Warlord = "d0b158c96db81964f91208edc540cd6b";
+
+    [Scenario("The capital's smith gets each delivery once, when its chapter has begun, and keeps what the player left",
+        "chapter by chapter", "a campaign that is far on", "a chapter that is over", "bought out and sold back", "a campaign that knew him before the mod", "a table whose memory is gone",
+        "outside the capital", "while the mod is switched off", "while he trades", "while a cleanup save is written", "the cleanup save", "his table is missing", "a quest is missing")]
+    static void Delivered(string how)
+    {
+        var post = new Post(false); var player = GameWorld.Game.Player; var area = GameWorld.Game.CurrentlyLoadedArea; var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId;
+        var quests = new[] { Varnhold, Warlord }.ToDictionary(id => id, id => post.Stable.World.Blueprint<Kingmaker.Blueprints.Quests.BlueprintQuest>(id, q => q.name = "Quest " + id.Substring(0, 4)));
+        if (player.QuestBook == null) player.Set("m_QuestBook", new Kingmaker.AreaLogic.QuestSystem.QuestBook());
+        var book = (System.Collections.IDictionary)player.QuestBook.Get("m_Quests");
+        Action<string, Kingmaker.AreaLogic.QuestSystem.QuestState> quest = (id, state) =>
+            book[quests[id]] = ((Kingmaker.AreaLogic.QuestSystem.Quest)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.AreaLogic.QuestSystem.Quest))).Set("m_State", state);
+        Func<string, int> has = guid => post.Shared.GetTable(post.Smithy).Count(Kind(guid));
+        Action<int, int, string> stands = (second, third, when) =>
+        {
+            foreach (var guid in Second) Same(second, has(guid), when + ", +2 " + guid); foreach (var guid in Third) Same(third, has(guid), when + ", +3 " + guid);
+            Same(5, post.Shared.GetTable(post.Smithy).Count(post.Goods), when + ", his own goods");
+        };
+        var started = Kingmaker.AreaLogic.QuestSystem.QuestState.Started; var over = Kingmaker.AreaLogic.QuestSystem.QuestState.Completed; var memory = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingMerchantMemory");
+        try
+        {
+            if (how != "outside the capital") area.Set("m_CapitalCompanion", UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.TempMapCode.Capital.CapitalCompanionLogic>());
+            if (how == "a campaign that knew him before the mod") { stands(0, 0, "before the mod"); post.Reload(); }
+            if (how == "a table whose memory is gone") { stands(0, 0, "before the mod"); post.Reload(); ((System.Collections.IEnumerable)post.Shared.Get("m_PersistentTables")).Cast<object>().Single().Set("KnownItems", null); }
+            if (how == "his table is missing") byId.Remove(Smith); if (how == "a quest is missing") byId.Remove(Varnhold);
+            if (how != "chapter by chapter" && how != "bought out and sold back") { quest(Varnhold, how == "a chapter that is over" ? over : started); if (how != "a chapter that is over") quest(Warlord, started); }
+            var modes = (System.Collections.Generic.Stack<Kingmaker.GameModes.GameMode>)GameWorld.Game.Get("m_GameModes");
+            if (how == "while the mod is switched off")
+            {
+                stands(0, 0, "met before the mod offers anything"); post.Service.Call("Watch", false);
+                try { post.Offer(true); stands(0, 0, "off"); post.Reload(); stands(0, 0, "off, and loaded again"); } finally { post.Service.Call("Watch", true); }
+                post.Again(); stands(0, 0, "on again, not before his own rows"); post.Reload(); Same(2, has(Leather), "his own rows after the next load"); post.Again(); stands(1, 1, "and the deliveries"); post.Reload(); post.Again(); stands(1, 1, "once"); Same(2, has(Leather), "both"); return;
+            }
+            if (how == "while he trades")
+            {
+                modes.Push(new Kingmaker.GameModes.GameMode(Kingmaker.GameModes.GameModeType.FullScreenUi, new Kingmaker.Controllers.IController[0]));
+                try { post.Offer(true); stands(0, 0, "in his window"); } finally { modes.Pop(); }
+                post.Again(); stands(1, 1, "after it"); return;
+            }
+            post.Offer(true);
+            if (how == "his table is missing") { post.Again(); Reported(Smith); Same(2, post.Has(Kind(Leather)), "Oleg has his leather all the same"); return; }
+            if (how == "a quest is missing") { post.Again(); Reported(Varnhold); foreach (var guid in Third) Same(1, has(guid), "the other delivery"); foreach (var guid in Second) Same(0, has(guid), "the delivery without its quest"); return; }
+            if (how == "outside the capital") { stands(0, 0, "elsewhere"); return; }
+            if (how == "chapter by chapter")
+            {
+                Same(2, has(Leather), "leather"); Same(2, has("78d27fca6e096596e89cf22056b5d743"), "chain shirts"); Same(2, has("9ed54d2df18439da00c29efdca719e9a"), "full plate"); Same(1, has("464f3a69800f5f1fc8ce193608eca1e1"), "full plate +1"); stands(0, 0, "the first two chapters");
+                quest(Varnhold, started); post.Again(); stands(1, 0, "the third chapter"); post.Again(); post.Reload(); post.Again(); stands(1, 0, "a later visit");
+                quest(Varnhold, over); quest(Warlord, started); post.Again(); stands(1, 1, "the fourth chapter"); post.Reload(); post.Again(); post.Again(); stands(1, 1, "at the end"); return;
+            }
+            if (how == "bought out and sold back")
+            {
+                quest(Varnhold, started); post.Again(); var table = post.Shared.GetTable(post.Smithy); foreach (var guid in Second) table.Remove(Kind(guid), 1); table.Remove(Kind(Leather), 2);
+                post.Again(); post.Reload(); post.Again(); stands(0, 0, "bought out"); Same(0, has(Leather), "leather"); table = post.Shared.GetTable(post.Smithy); table.Add(Kind(Second[0])); table.Add(Kind(Second[0]));
+                quest(Warlord, started); post.Again(); post.Reload(); post.Again(); Same(2, has(Second[0]), "two sold back"); Same(0, has(Second[1]), "one that was not"); foreach (var guid in Third) Same(1, has(guid), "the next delivery"); return;
+            }
+            if (how == "a table whose memory is gone")
+            {
+                // The game takes a table without a memory as it stands, whoever added a row: the rows stay away, the deliveries come.
+                Same(0, has(Leather), "rows the game does not make up for"); stands(1, 1, "deliveries"); post.Reload(); post.Again(); Same(0, has(Leather), "rows at the next load"); stands(1, 1, "deliveries at the next load"); return;
+            }
+            if (how == "while a cleanup save is written")
+            {
+                stands(1, 1, "before"); var own = Activator.CreateInstance(memory, true); own.Call("Withhold", post.Shared); post.Again(); stands(0, 0, "in the save"); own.Call("Restore"); post.Again(); stands(1, 1, "afterwards"); return;
+            }
+            if (how == "the cleanup save")
+            {
+                var own = Activator.CreateInstance(memory, true); own.Call("Withhold", post.Shared); post.Shared.PreSave(); Same(0, ((System.Collections.Generic.IEnumerable<string>)memory.Call("Held", post.Shared)).Count(), "names in the save"); own.Call("Restore");
+                Same(0, post.Stable.Guarded.Length, "a delivery nobody bought is not in the way"); return;
+            }
+            var third = how == "a chapter that is over" ? 0 : 1; stands(1, third, "the first visit"); post.Again(); post.Reload(); post.Again(); stands(1, third, "the next");
+            Same(2, has(Leather), "his own rows"); Same(1, has("464f3a69800f5f1fc8ce193608eca1e1"), "full plate +1");
         }
         finally { post.Offer(false); }
     }
@@ -952,6 +1033,8 @@ static class Barding
         {
             Same(14, suits.Length, "suits"); Check(suits.Select(s => s.AssetGuid).Distinct().Count() == 14 && suits.Select(s => s.Cost).Distinct().Count() == 14, "all are different");
             Check(suits.Select(s => s.Type).Distinct().Count() == 5 && suits.All(s => s.Type.ArmorBonus != 77 && s.Weight > 0 && s.Weight < 777 && !s.IsNonRemovable && s.TrashLootTypes.Length == 0), "own kinds, own weight, removable, no random loot");
+            // Better Vendors fills this same table from every armor of the library with one enhancement and neither description nor flavor text (its 2.0.8, GetFilterArmors).
+            Check(suits.All(s => !string.IsNullOrEmpty(s.Description)), "each has a description, so that no mod takes it for a plain magic armor");
             Check(suits.All(s => s.Enchantments.Count <= 1 && s.IsMagic == (s.Enchantments.Count == 1)) && suits.Count(s => s.IsMagic) == 9, "nine have the game's enhancement, once");
             Check(suits.All(s => s.GetComponents<Kingmaker.Blueprints.Items.Components.EquipmentRestriction>().Count() == 1), "each has the wearer rule and no other");
             Check(string.Join("|", suits.Select(s => s.SubtypeName).Distinct().OrderBy(name => name, StringComparer.Ordinal).ToArray()) == "Heavy Barding \u2014 Full Plate|Light Barding \u2014 Chain Shirt|Light Barding \u2014 Leather|Light Barding \u2014 Studded Leather|Medium Barding \u2014 Breastplate", "each says what armor it is: " + suits[0].SubtypeName);
@@ -966,7 +1049,7 @@ static class Barding
             }
             return;
         }
-        var ids = suits.Select(s => s.AssetGuid).Concat(suits.Select(s => s.Type.AssetGuid)).Distinct().ToArray();
+        var ids = ((System.Collections.IEnumerable)service.Get("Graph").Get("All")).Cast<BlueprintScriptableObject>().Select(own => own.AssetGuid).ToArray();
         foreach (var id in ids) byId.Remove(id);
         ResourcesLibrary.LibraryObject.GetAllBlueprints().RemoveAll(b => ids.Contains(b.AssetGuid));
         ((System.Collections.IList)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingBlueprints").GetField("Retained", Static).GetValue(null)).Clear();

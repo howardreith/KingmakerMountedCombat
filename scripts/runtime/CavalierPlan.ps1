@@ -17,7 +17,7 @@ $script:KmcPlanShapes = [ordered]@{
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
-    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at')
+    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at','chapter','trade','item')
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
@@ -51,6 +51,11 @@ function Get-KmcPlanHash([string]$Text) {
 }
 function Test-KmcPlanInteger($Value) { return $Value -is [int] -or $Value -is [long] }
 function Test-KmcPlanNumber($Value) { return (Test-KmcPlanInteger $Value) -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single] }
+# A look at a square with "at" sends the main character there, and a click on the merchant sends that same one to talk to him: that one order, and nobody else's.
+function Get-KmcPlanErrands($Steps) {
+    $errands = @{}; foreach ($want in $Steps) { if ($want.do -ceq 'square') { if ($null -ne (Get-KmcPlanField $want 'at')) { $errands[[string]$want.id] = 'main:UnitMoveTo' } elseif ($null -ne (Get-KmcPlanField $want 'trade')) { $errands[[string]$want.id] = 'main:UnitInteractWithUnit' } } }
+    return $errands
+}
 function Get-KmcPlanNames($Value) { if ($null -eq $Value) { return @() }; return @($Value.PSObject.Properties | ForEach-Object { $_.Name }) }
 function Get-KmcPlanField($Value, [string]$Name) { if ($null -eq $Value) { return $null }; $p = $Value.PSObject.Properties[$Name]; if ($null -eq $p) { return $null }; return $p.Value }
 
@@ -215,6 +220,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'square' {
                 $at = Get-KmcPlanField $step 'at'
                 if (-not $far -or ($null -ne $at -and ([string]$at -cnotin @('spot','smith') -or $null -ne (Get-KmcPlanField $step 'irlene')))) { Fail "$where looks at no square." }
+                # One thing at a time: a look, a walk, a chapter that begins, or a trade at the smith's.
+                $trade = Get-KmcPlanField $step 'trade'; $chapter = Get-KmcPlanField $step 'chapter'; $item = Get-KmcPlanField $step 'item'
+                if (@('irlene','at','chapter','trade' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -gt 1 -or ($null -ne $chapter -and $chapter -cnotin @(3, 4)) -or ($null -ne $trade -and [string]$trade -cnotin @('shelf','buy','sell')) -or
+                    ($null -ne $item) -ne ([string]$trade -cin @('buy','sell'))) { Fail "$where does no single thing at the square." }
             }
             'window' {
                 # The level-up window of an owner on foot who is no Cavalier yet; the page of a human's orders and animals.
@@ -1637,10 +1646,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
         # A held order belongs to its pair from its own step to the stop, whatever steps lie between.
         $holders = @{}; $held = $null
-        # A look at a square with "at" sends the main character there, and nobody else.
-        $walkers = @{}; foreach ($want in $plan.steps) { if ($want.do -ceq 'square' -and $null -ne (Get-KmcPlanField $want 'at')) { $walkers[[string]$want.id] = 'main' } }
+        $errands = Get-KmcPlanErrands $plan.steps
         foreach ($want in $plan.steps) { if ($want.do -ceq 'attack' -and (Get-KmcPlanField $want 'hold')) { $held = [string]$want.actor }; if ($held) { $holders[[string]$want.id] = $held }; if ($want.do -ceq 'stop') { $held = $null } }
-        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and -not ([string]$e.unit -ceq [string]$walkers[[string]$e.step] -and [string]$e.type -ceq 'UnitMoveTo') -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
+        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and "$($e.unit):$($e.type)" -cne [string]$errands[[string]$e.step] -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
         foreach ($e in @($run.events | Where-Object { $_.k -ceq 'attack' -and $party -ccontains [string]$_.by -and -not $_.opportunity })) {
             $holder = $holders[[string]$e.step]; if ($holder -and [string]$e.by -cin @($holder, ($holder + 'Mount'))) { continue }
             if ($kinds[[string]$e.step] -cnotin @('attack','charge')) { throw "$($e.by) attacked in the step $($e.step)." }

@@ -56,3 +56,32 @@ Irlene's own scene has a place for her at (12.1, -0.2, 64.6) in both squares, wi
 | BD04B2 | does not apply: nobody was built. Clicks on the existing seller belong to supply |
 | BD04B3 | not proven; it is the reason for the decision |
 | BD04B4 | the existing seller, with the absence check |
+
+## Supply: what the capital's smith sells, and when
+
+Verdel sells all fourteen suits from his own table. He has two of each of the five plain suits and one of each +1 suit from the first visit on: those are rows, as Oleg's.
+The +2 suits come once Varnhold Vanished (`d17bf30b5c2e33544be4524d3b43c4ff`, third chapter) has begun and the +3 suits once The Twice-Born Warlord
+(`d0b158c96db81964f91208edc540cd6b`, fourth chapter) has, one of each. A quest that is over counts as begun.
+
+Those two are **deliveries** (`BardingStock.Deliveries`, `BardingMerchants.Deliver`): a list of goods of the mod's own that is added to his table by the game's own call, just as the game's capital
+adds goods to another merchant in the third chapter. The save keeps which deliveries a table has had, sold or not, and that is the only record: no flag and no counter of the mod's own. So
+each comes once, a campaign that is already in the fourth chapter gets both with the first visit, and nothing is ever filled up again. The mod looks once a second, only in the capital, and never
+in a trade, a load or a save.
+
+Limits, by the game's own way with rows:
+
+- A table saved by a game version that did not yet remember its rows gets no plain and no +1 suits: the game takes such a table as it stands. The deliveries still come.
+- The mod taken out and put back: a row that was sold out comes back once (see above), and a delivery comes again, because the save for removing the mod forgets it.
+- Without the table or without a quest, that part stays away and the log says so once. The mod never looks for another merchant by itself.
+
+Other shops: no suit is in any random loot of the game, and Oleg and Verdel are the only tables the mod writes to.
+Better Vendors 2.0.8 (read, not run with this) adds goods to Verdel's table when a kingdom rank rises: every magic armor of the library that has *no* description. Every suit has one, so it takes
+none; a test holds that. A player who names a suit in that mod's own search can still add one by hand.
+
+### How it is tested
+
+- `barding-supply` (native plan): a player clicks on Verdel, asks for his goods in his own talk and trades in his window: the first eight suits, a light, a medium and a heavy one bought, the last of
+  a kind, a chapter that begins, a +2 suit, one sold back, the town's square with the same shelf, the fourth chapter, a +3 suit, and home, where it goes on the Horse. The squares are the
+  game's own test starts and a chapter begins by the first task of its quest alone. **No played campaign, no real upgrade of the capital.**
+- `scripts/Test-BardingSupply.ps1`: that plan's rules and reader, and with the game's own table classes: chapter by chapter, a campaign far on, one that knew Verdel before the mod, a chapter
+  that is over, bought out and sold back over loads, a table without a memory, outside the capital, during a trade, the save for removing the mod, a missing table and a missing quest.
