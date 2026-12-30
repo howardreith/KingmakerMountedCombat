@@ -26,7 +26,8 @@ function Bonus($Look) { return (@($Look.armor) -join ',') }
 function Holds($Look) { if ($null -eq $Look.worn) { return '' }; return "$($Look.worn.wielder):$($Look.worn.listed)" }
 # What each suit gives without magic.
 $KmcSuitArmor = @{ $KmcLeatherSuit = 2; $KmcBreastplateSuit = 6; '9ed54d2df18439da00c29efdca719e9a' = 9; '1a933910cf6030989a79e3e27a467754' = 3; '5be12256ce91e8322911a0c8d7a3d1b9' = 3; '53e859268b33afad169a1474b1aa0653' = 3; 'b2f8995b1ea94be4f526dbb7b4ea383a' = 3; '78d27fca6e096596e89cf22056b5d743' = 4
-    '140991e7f20188d0db5b06a721749c8d' = 6; 'b13fcc277e2441a5ffb36d003bf9ea1b' = 6; 'da97c92b5073976ad9e2037611d7c348' = 6; '464f3a69800f5f1fc8ce193608eca1e1' = 9; 'db33640e24e63539be9ec990739c9dc5' = 9; '41578dd782d10d293291e378b8a222cc' = 9 }
+    '140991e7f20188d0db5b06a721749c8d' = 6; 'b13fcc277e2441a5ffb36d003bf9ea1b' = 6; 'da97c92b5073976ad9e2037611d7c348' = 6; '464f3a69800f5f1fc8ce193608eca1e1' = 9; 'db33640e24e63539be9ec990739c9dc5' = 9; '41578dd782d10d293291e378b8a222cc' = 9
+    '9f02805c56462ebf2ee3a783439e6c66' = 3; '9b5900e0cc020332de6430ac46ee0509' = 6; 'df4f8d2cd280e075d5b3c6e307d66731' = 9 }
 # The looks a step takes in between, by what it does. One that is missing, or does not say what the party has, is no look.
 $KmcBetween = @{ cancel = @('open'); away = @('reserve','rejoined','detachment'); shape = @('on'); grow = @('on'); raise = @('dead'); sleep = @('dead') }
 # Every look a step took: before, after and in between, all at the one animal.
