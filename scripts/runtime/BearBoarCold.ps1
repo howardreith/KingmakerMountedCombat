@@ -504,7 +504,7 @@ function Assert-KmcBearBoarNames($At, $Cold) {
 # What a suit's loading run did. The checks bring names of their own ($L, $B), so they are read in a scope apart: PowerShell does not tell $B from $b.
 function Assert-KmcBearBoarBarding($Request, $b, $Steps) {
     $producer = [string]$Request.cavalierCold.producerRunId
-    if ($producer -cnotmatch '-save(suit|sold|dead|shop)-0[1-4]$') { return }
+    if ($producer -cnotmatch '-save(suit|sold|dead|shop|train)-0[1-4]$') { return }
     & { . (Join-Path $PSScriptRoot 'BardingChecks.ps1'); Assert-KmcBardingCold $args[0] $args[1] $args[2] } $producer (Get-KmcPlanField $b 'barding') $Steps
 }
 function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
