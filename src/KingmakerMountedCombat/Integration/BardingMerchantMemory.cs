@@ -32,6 +32,10 @@ namespace KingmakerMountedCombat.Integration
         // While a cleanup save is written the tables lack what they had; nobody may take that for a delivery that never came.
         internal static bool Withholding { get; private set; }
 
+        // Whether this campaign has met the merchant with the mod's rows on his table. What cannot be read counts as "yes".
+        internal static bool Met(SharedVendorTables shared, BlueprintSharedVendorTable table) =>
+            shared != null && (!Readable(shared) || RowsOf(shared).Any(data => ReferenceEquals(Table?.GetValue(data), table) && (KnownOf(data)?.Keys.Any(Own) ?? false)));
+
         // What the mod has on the tables, for the log and the tests.
         internal static IEnumerable<string> Held(SharedVendorTables shared)
         {

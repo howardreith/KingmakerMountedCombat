@@ -49,6 +49,12 @@ namespace KingmakerMountedCombat.Domain
         // Those of the suits and of the deliveries. The feat is registered with the other feats and is in the library before them.
         internal static IEnumerable<string> Suits => All.Where(identity => identity.Key != "Training").Select(identity => identity.Guid);
 
+        // A copy of a blueprint that another mod keeps under a longer name of the same identity: Craft Magic Items writes "<identity>#CraftMagicItems(...)" for a suit that was enchanted there.
+        internal static bool IsCopy(string guid, string of) => guid != null && of != null && guid.Length > of.Length && guid[of.Length] == '#' && guid.StartsWith(of, StringComparison.Ordinal);
+
+        // Whether a save that holds this name needs the mod for it.
+        internal static bool Names(string guid) => All.Any(identity => string.Equals(identity.Guid, guid, StringComparison.Ordinal) || IsCopy(guid, identity.Guid));
+
         internal static string Guid(string key) => All.Single(identity => string.Equals(identity.Key, key, StringComparison.Ordinal)).Guid;
     }
 }
