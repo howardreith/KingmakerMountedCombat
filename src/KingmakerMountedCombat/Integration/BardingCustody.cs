@@ -73,6 +73,8 @@ namespace KingmakerMountedCombat.Integration
             ItemSlot.IgnoreLock.Retain();
             try
             {
+                // A slot that is switched off already lets go of the suit without that call, whatever is left of it.
+                if (!slot.Active && ReferenceEquals(suit.Wielder, animal.Descriptor)) Loosen(suit);
                 if (!Emptied(slot, suit))
                 {
                     try { slot.RetainDeactivateFlag(); } catch (Exception exception) { Warn(suit, exception); }
@@ -113,6 +115,8 @@ namespace KingmakerMountedCombat.Integration
             foreach (var field in new[] { modifiers, limit, facts }) field?.SetValue(suit, null);
             // An enchantment that is none would fail every later fitting as well; the real ones stay.
             suit.EnchantmentsCollection?.RawFacts.RemoveAll(fact => fact == null);
+            // The game answers with a list it keeps beside them.
+            suit.Enchantments.RemoveAll(mark => mark == null);
             Try(suit, suit.OnWillUnequip);
             if (suit.Wielder == null) return;
             Try(suit, () => suit.EnchantmentsCollection?.SetActive(false));

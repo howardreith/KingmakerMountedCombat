@@ -24,15 +24,32 @@ function Body($Look) { return "size=$($Look.size) shape=$($Look.slot.polymorphed
 function Bonus($Look) { return (@($Look.armor) -join ',') }
 # Whether the worn piece belongs to its wearer and to the party's bags.
 function Holds($Look) { if ($null -eq $Look.worn) { return '' }; return "$($Look.worn.wielder):$($Look.worn.listed)" }
-# Every look a step took: before, after and in between.
-function Looks($R) {
-    $during = Get-KmcPlanField $R 'during'; $list = @($R.before); if ($null -ne $during) { $list += @($during.PSObject.Properties | ForEach-Object { $_.Value } | Where-Object { $_ -is [Management.Automation.PSCustomObject] -and $null -ne $_.PSObject.Properties['suits'] }) }
-    return $list + @($R.after)
+# What each suit gives without magic.
+$KmcSuitArmor = @{ $KmcLeatherSuit = 2; $KmcBreastplateSuit = 6; '9ed54d2df18439da00c29efdca719e9a' = 9; '1a933910cf6030989a79e3e27a467754' = 3; '5be12256ce91e8322911a0c8d7a3d1b9' = 3; '53e859268b33afad169a1474b1aa0653' = 3; 'b2f8995b1ea94be4f526dbb7b4ea383a' = 3; '78d27fca6e096596e89cf22056b5d743' = 4
+    '140991e7f20188d0db5b06a721749c8d' = 6; 'b13fcc277e2441a5ffb36d003bf9ea1b' = 6; 'da97c92b5073976ad9e2037611d7c348' = 6; '464f3a69800f5f1fc8ce193608eca1e1' = 9; 'db33640e24e63539be9ec990739c9dc5' = 9; '41578dd782d10d293291e378b8a222cc' = 9 }
+# The looks a step takes in between, by what it does. One that is missing, or does not say what the party has, is no look.
+$KmcBetween = @{ cancel = @('open'); away = @('reserve','rejoined','detachment'); shape = @('on'); grow = @('on'); raise = @('dead'); sleep = @('dead') }
+# Every look a step took: before, after and in between, all at the one animal.
+function Looks($R, [string]$What) {
+    $list = @($R.before); $between = $KmcBetween[[string]$R.act]; if ($between) { $during = Get-KmcPlanField $R 'during'; foreach ($name in $between) { $list += @(Get-KmcPlanField $during $name) } }; $list += @($R.after)
+    if ($list.Count -ne 2 + @($between | Where-Object { $_ }).Count) { throw "$What does not say how the animal stands in between." }
+    foreach ($look in $list) {
+        foreach ($field in 'unit','suits','armors','stocked','stash','slot','worn','armor') { if ($null -eq $look -or $null -eq $look.PSObject.Properties[$field]) { throw "$What does not say what the party has ($field)." } }
+        Same $R.before.unit $look.unit "$What, the animal"
+    }
+    return $list
 }
-# The slot and the bags say the same: the piece in the animal's slot is the one piece of the bags that is on this animal, and its own while the slot works.
+# What must hold of any look. The slot and the bags say the same: the piece in the animal's slot is the one piece of the bags that is on this animal. The slot works but in another
+# shape. The piece is its wearer's own and gives its one armor bonus while the slot works, and nothing does without one. Nobody wears anything without being there.
 function Seated($Look, [string]$What) {
+    foreach ($piece in @($Look.suits) + @($Look.armors)) { if ($null -ne $piece -and $piece.worn -eq $true -and ($piece.onLives -ne $true -or -not $piece.on)) { throw "${What}: $($piece.item) is on somebody who is gone." } }
     Same (Worn $Look 'id') (@(@($Look.suits) + @($Look.armors) | Where-Object { $null -ne $_ -and $_.worn -eq $true -and [string]$_.on -ceq [string]$Look.unit } | ForEach-Object { $_.id }) -join ',') "$What, the slot and the bags"
-    if ($null -ne $Look.worn) { Same "$($Look.slot.active):True" (Holds $Look) "$What, whose the worn piece is" }
+    $works = $Look.slot.polymorphed -ne $true; Same $works $Look.slot.active "$What, whether the slot works"
+    if ($null -eq $Look.worn) { Same '' (Bonus $Look) "$What, an armor bonus without armor"; return }
+    Same "${works}:True" (Holds $Look) "$What, whose the worn piece is"; $own = $KmcSuitArmor[([string]$Look.worn.item -split ':')[-1]]
+    if (-not $works) { Same '' (Bonus $Look) "$What, the armor bonus in another shape" }
+    elseif ($null -eq $own) { Same 1 @($Look.armor).Count "$What, armor bonuses" }
+    else { foreach ($mark in @($Look.worn.marks)) { if ([string]$mark -cmatch 'Enhancement(?:Bonus)?(\d)(?::|$)') { $own += [int]$Matches[1] } }; Same $own (Bonus $Look) "$What, the armor bonus" }
 }
 # Everything the party has of suits, other armor and gold, and what stands at the merchant.
 function Stock($Look) { return "suits=$(Suits $Look) armor=$(Armors $Look) $(Table $Look)" }
@@ -67,9 +84,9 @@ function Supplied($Run, $Row) {
     if ($act -ceq 'stock') { Same ([Math]::Max(2000, [long]$r.before.money)) $r.after.money "$id, the plan's gold"; [void](OneMore $r.before.stocked $r.after.stocked $kind $true "$id, the merchant"); return }
     $buy = $act -ceq 'buy'; Same ([long]$r.before.money + $(if ($buy) { -1 } else { 1 }) * [int]$r.price) $r.after.money "$id, the gold"
     # Sold is bought the other way round.
-    $was, $is = $(if ($buy) { $r.before, $r.after } else { $r.after, $r.before }); $moved = OneMore $was.suits $is.suits $kind $false "$id, the party's suits"; [void](OneMore $is.stocked $was.stocked $kind $true "$id, the merchant")
+    $was, $is = $(if ($buy) { $r.before, $r.after } else { $r.after, $r.before }); $moved = OneMore $was.suits $is.suits $kind $false "$id, the party's suits"; $shelf = OneMore $is.stocked $was.stocked $kind $true "$id, the merchant"
     # It is the chosen one that goes over; only off a pile of its kind the game splits a new piece.
-    $pile = $(if ($buy) { @($r.before.stocked | Where-Object { [string]$_.id -ceq [string]$r.thing -and [int]$_.count -gt 1 }).Count -gt 0 } else { $false }); if ($pile -eq ($moved -ceq [string]$r.thing)) { throw "$id`: another suit than the chosen one went over." }
+    $pile = $(if ($buy) { @($r.before.stocked | Where-Object { [string]$_.id -ceq [string]$r.thing -and [int]$_.count -gt 1 }).Count -gt 0 } else { $false }); if ($pile -eq ($moved -ceq [string]$r.thing) -or ($shelf -cne [string]$r.thing -and ($buy -or -not @($r.before.stocked | Where-Object { $null -ne $_ -and [string]$_.id -ceq $shelf }).Count))) { throw "$id`: another suit than the chosen one went over." }
 }
 # Nothing comes or goes between two steps, and each step looked at the animal it names (whose own name in the run is given by its plan).
 function Unbroken($Run, $Units) {
@@ -78,8 +95,7 @@ function Unbroken($Run, $Units) {
         $r = $row.result; Same (Declared $Run ([string]$row.id) 'act') $r.act "$($row.id), what it does"; foreach ($look in $r.before, $r.after) { if ($null -eq $look.PSObject.Properties['armors'] -or $null -eq $look.PSObject.Properties['suits']) { throw "$($row.id) does not say what the party has." } }
         $name = $Units[[string]$row.id]; if (-not $name) { $name = 'riderMount' }
         foreach ($look in $r.before, $r.after) { Same $Run.units.$name.id $look.unit "$($row.id), the animal"; Seated $look $row.id }
-        # Nobody wears anything without being there, and a step leaves its animal as the next one at the same animal finds it.
-        foreach ($look in $r.before, $r.after) { foreach ($piece in @($look.suits) + @($look.armors)) { if ($null -ne $piece -and $piece.worn -eq $true -and ($piece.onLives -ne $true -or -not $piece.on)) { throw "$($row.id): $($piece.item) is on somebody who is gone." } } }
+        # A step leaves its animal as the next one at the same animal finds it.
         if ($seen.ContainsKey($name)) { Same (Carried $seen[$name]) (Carried $r.before) "$($row.id), the animal since its last step" }; $seen[$name] = $r.after
         # Looking moves nothing, and only a trade touches the merchant or the gold.
         if ([string]$r.act -cin 'look','pages') { Unmoved $r "$($row.id), looking" }
@@ -94,15 +110,12 @@ function Unbroken($Run, $Units) {
 # retraining releases). The game's own retraining takes the retrained rider's armor off, and may give some: none may be missing.
 # $Released names each step after which a companion is gone, and that companion: its own suit is back in the bags, and nobody else's was touched.
 function Whole($Run, $Released = @{}) {
-    $ids = { param($list) (@($list | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.id):$($_.item)x$($_.count)" } | Sort-Object) -join ',') }; $last = $null; $retrained = $false
+    $ids = { param($list) (@($list | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.id):$($_.item)x$($_.count)" } | Sort-Object) -join ',') }; $last = $null; $retrained = $false; $seen = @{}
     foreach ($row in @($Run.steps)) {
-        if ($row.do -ceq 'retrain') { $retrained = $true }; if ($row.do -cne 'barding') { continue }
-        $r = $row.result; $id = [string]$row.id; $act = [string]$r.act; Same (Declared $Run $id 'act') $act "$id, what it does"; $looks = @(Looks $r)
-        foreach ($look in $looks) {
-            if ($null -eq $look.PSObject.Properties['armors']) { throw "$id does not say what the party has." }
-            foreach ($piece in @($look.suits) + @($look.armors)) { if ($null -ne $piece -and $piece.worn -eq $true -and ($piece.onLives -ne $true -or -not $piece.on)) { throw "${id}: $($piece.item) is on somebody who is gone." } }
-            Seated $look $id
-        }
+        if ($row.do -ceq 'retrain') { $retrained = $true; $seen = @{} }; if ($row.do -cne 'barding') { continue }
+        $r = $row.result; $id = [string]$row.id; $act = [string]$r.act; Same (Declared $Run $id 'act') $act "$id, what it does"; $looks = @(Looks $r $id); foreach ($look in $looks) { Seated $look $id }
+        # The same animal as at its last step, but where a retraining may have brought another.
+        $name = Declared $Run $id 'unit'; if ($seen.ContainsKey($name)) { Same $seen[$name] $r.before.unit "$id, the animal" }; $seen[$name] = [string]$r.before.unit
         if ($null -ne $last) {
             Same (Table $last.result.after) (Table $r.before) "between $($last.id) and $id, the merchant and the gold"
             $then = Copy-Look $last.result.after
@@ -263,8 +276,9 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
         # Every look of the loading run, the Bear's too: the bags hold the one, the chest the other, and the Horse wears its own until it is taken off.
         $on = $true
         foreach ($step in $names -split ',') {
-            foreach ($look in (Looks $Rows.$step)) {
-                Seated $look $step; if ($step -ceq 'cold-off-horse' -and [object]::ReferenceEquals($look, $o.after)) { $on = $false }; if ([object]::ReferenceEquals($look, $f.after)) { continue }
+            Same @{ 'loaded-horse' = 'look'; 'loaded-bear' = 'look'; 'cold-sleep' = 'sleep'; 'cold-off-horse' = 'off'; 'cold-fetch' = 'fetch' }[$step] $Rows.$step.act "$step, what it does"
+            foreach ($look in (Looks $Rows.$step $step)) {
+                Seated $look $step; Same $(if ($step -ceq 'loaded-bear') { $bear.unit } else { $horse.unit }) $look.unit "$step, the animal"; if ($step -ceq 'cold-off-horse' -and [object]::ReferenceEquals($look, $o.after)) { $on = $false }; if ([object]::ReferenceEquals($look, $f.after)) { continue }
                 Same $l.worn.id (@($look.suits | ForEach-Object { $_.id }) -join ',') "$step, the suit in the bags, by name"; Same @($l.stash)[0].id (@($look.stash | ForEach-Object { $_.id }) -join ',') "$step, the suit in the chest, by name"
                 Stand $look.suits "${KmcLeatherSuit}x1" "$step, the bags, one by one"; Stand $look.stash "${KmcLeatherSuit}x1" "$step, the chest, one by one"
                 Same $(if ($on) { "True:$($l.unit)" } else { 'False:' }) "$($look.suits[0].worn):$($look.suits[0].on)" "$step, who wears it"
