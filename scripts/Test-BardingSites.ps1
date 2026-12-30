@@ -51,7 +51,7 @@ function Quiet([string]$Id) { $script:s += @{ id = "quiet-$Id"; do = 'site'; res
 function Open-It([string]$Id, [string]$Take, [bool]$Mounted = $false) {
     $p = $places[$here]; $r = @{ injected = $true; act = 'open'; mounted = $Mounted; before = Site-Look $here; available = $true; clicked = $true; orders = @(@{ by = 'Man'; on = $p.box; result = 'Success' }); near = 1.4; checks = @(if (-not $p.ContainsKey('open') -and $here -cne 'hodag') { @{ by = 'Man'; stat = 'SkillThievery'; dc = $dcs[$here]; d20 = 7; value = 40; passed = $true } })
         window = @{ mode = 'Default'; containers = 1; own = $true; bags = $false; title = 'Chest' }; pick = @{ reached = $true; met = @('Slot') }; shots = Shots $Id 2 }
-    if (-not $Mounted) { $r.walk = @{ joined = $true; result = 'Success'; seconds = 6.1; left = 0.1; arrived = $true } }
+    if (-not $Mounted) { $r.walk = @{ joined = $true; result = 'Success'; seconds = 6.1; left = 0.1; arrived = $true; from = @(9, 0, 9); goal = @(1, 0, 2) }; if ($Id -ceq 'take-stag') { $r.walk.entry = @{ injected = $true; name = 'StagLordFort_StagFortIn' } } }
     $p.open = $true; if ($Take -ceq 'all') { $p.things = @() }
     if ($Take -ceq 'suit') { $x = @($p.things | Where-Object { $_.item -ceq $p.suit })[0]; $r.thing = $x.id; $r.shown = $p.name; $r.shownAfter = $p.name; $r.identifiedBefore = $false; $r.identified = $true; $p.things = @($p.things | Where-Object { $_.id -ne $x.id }); $script:bags = @($bags) + $x }
     if ($Take -ceq 'nothing') { $r.Remove('pick') }
@@ -85,6 +85,8 @@ Try-It 'another container' 'the container' { (In-It 'take-outrider').container =
 Try-It 'another place' 'the journey' { (Row 'armag').area = $places.fort.area }
 Try-It 'a journey that saves' 'saves' { (Row 'armag').writes = 1 }
 Try-It 'a member who was carried there' 'nobody walked there' { (Row 'take-stag').walk.arrived = $false }
+Try-It 'a member who was put beside the chest' 'did not begin at an entry' { (Row 'take-stag').walk.from = @(1, 0, 3) }
+Try-It 'a member put somewhere at the tomb' 'did not begin at an entry' { (Row 'take-outrider').walk | Add-Member entry ([pscustomobject]@{ name = 'ArmagsTomb_Enter' }) }
 Try-It 'a window over two containers' 'not opened by a player' { (Row 'take-stag').window.containers = 2 }
 Try-It 'a click on something above it' 'not opened by a player' { (Row 'take-stag').pick.reached = $false }
 Try-It 'a window nobody ordered' 'no order of the game' { (Row 'take-stag').orders = @() }
