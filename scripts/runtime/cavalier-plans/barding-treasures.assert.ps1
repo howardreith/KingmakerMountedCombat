@@ -9,6 +9,16 @@ $stealthy = 'Stealth 5'; $brave = 'KingsHeartFeature'; $warm = 'ColdResistance10
 # Each suit: its step, its like, the gift, armor class, speed and check penalty over the bare Horse.
 $suits = @(@('stag', 'studded', $stealthy, 4, 0, 0), @('cart', 'breast', $brave, 7, -15, -3), @('outrider', 'plate', $warm, 12, -15, -5))
 Unbroken $Run @{ 'rider-beside-stag' = 'rider' }
+# At every look the Horse has the gift of the suit it wears and no other, and that suit has the game's own magic: the enhancement of its number, and its gift.
+$gift = @{ '9f02805c56462ebf2ee3a783439e6c66' = @($stealthy, 'd64d7aa52626bc24da3906dce17dbc7d'); '9b5900e0cc020332de6430ac46ee0509' = @($brave, '35c2191e8fb0e1749b79fdb5a4b5e5ed'); 'df4f8d2cd280e075d5b3c6e307d66731' = @($warm, 'c872314ecfab32949ad2e0eebd834919') }
+function At-Every-Look {
+    foreach ($row in @($Run.steps | Where-Object { $_.do -ceq 'barding' -and $_.id -cne 'rider-beside-stag' })) {
+        foreach ($look in $row.result.before, $row.result.after) {
+            $on = Suit-Of $look; $has = $(if ($on) { $gift[$on] }); Same $(if ($has) { $has[0] } else { '' }) (Gifts $look) "$($row.id), the gift at every look"
+            if ($on) { Same (@($KmcMagic[$KmcSuits[$on][3]], $(if ($has) { $has[1] }) | Where-Object { $_ } | Sort-Object) -join '+') (Magic $look.worn) "$($row.id), the magic of the worn suit" }
+        }
+    }
+}
 Case 'each named suit has the numbers of its like, its own picture and price, and one gift more' {
     $bare = (Bard 'bare').after; Same '' (Gifts $bare) 'the gifts of the bare Horse'
     foreach ($s in $suits) {
@@ -68,7 +78,8 @@ Case 'the gift is the wearer''s and not its rider''s' {
 }
 Case 'riding changes nothing about it' {
     # From the second time it went on: the gift again, with the numbers of the first time, and the suit before it left nothing.
+    $r = Bard 'stag-again'; Offered $r 'Stagrunner' 'Stagrunner again'; if ($r.done -ne $true) { throw 'Stagrunner did not go on again.' }; Question $r $KmcSuits[(Suit-Of $r.before)][0] 'Stagrunner' (Named-In $r)
     $on = (Bard 'stag-again').after; Same $stealthy (Gifts $on) 'on again, the gift'; Same (Numbers (Bard 'wear-stag').after) (Numbers $on) 'on again, the numbers'; foreach ($id in 'ridden','on-foot') { Same (Gifts $on) (Gifts (Bard $id).after) "$id, the gift"; Same $on.stealth (Bard $id).after.stealth "$id, stealth"; Same $on.ac (Bard $id).after.ac "$id, armor class" }
     Same $true (Bard 'ridden').after.mounted 'riding'
 }
-Case 'nothing is left behind' { $end = (Bard 'off').after; Same (Numbers (Bard 'bare').after) (Numbers $end) 'the bare Horse'; Same '' (Gifts $end) 'the gifts of the bare Horse'; Same 6 @($end.suits).Count 'suits'; Same 0 @($end.suits | Where-Object { $_.worn }).Count 'worn suits' }
+Case 'nothing is left behind' { At-Every-Look; $end = (Bard 'off').after; Same (Numbers (Bard 'bare').after) (Numbers $end) 'the bare Horse'; Same '' (Gifts $end) 'the gifts of the bare Horse'; Same 6 @($end.suits).Count 'suits'; Same 0 @($end.suits | Where-Object { $_.worn }).Count 'worn suits' }
