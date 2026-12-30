@@ -38,7 +38,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (act == "stock")
             {
                 game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable)).Add(suit, 1);
-                if (game.Player.Money < 2000) game.Player.GainMoney(2000 - game.Player.Money);
+                var gold = suit.Cost > 2000 ? suit.Cost + 2000 : 2000;
+                if (game.Player.Money < gold) game.Player.GainMoney(gold - game.Player.Money);
             }
             else if (act == "buy" || act == "sell") yield return PlanBardingTrade(game, act == "buy", suit, (string)step["id"], result);
             else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["answer"], (string)step["id"], result, (bool?)step["marked"] == true, (string)step["by"]);
@@ -64,6 +65,18 @@ namespace KingmakerMountedCombat.Diagnostics
             else if (act != "look") throw new InvalidOperationException("Unknown act " + act);
             yield return PlanFrames(5);
             result["after"] = BardingLook(game, unit, suit);
+        }
+
+        private static JObject BardingDefense(UnitEntityData unit)
+        {
+            var against = Game.Instance.Player.MainCharacter.Value; var row = new JObject();
+            foreach (var kind in new[] { "blow", "touch", "brilliant" })
+            {
+                var rule = new Kingmaker.RuleSystem.Rules.RuleCalculateAC(against, unit, kind == "touch" ? Kingmaker.RuleSystem.AttackType.Touch : Kingmaker.RuleSystem.AttackType.Melee);
+                if (kind == "brilliant") rule.BrilliantEnergy = unit.Descriptor.Progression.Features.Enumerable.First();
+                row[kind] = Kingmaker.RuleSystem.Rulebook.Trigger(rule).TargetAC;
+            }
+            return row;
         }
 
         // A companion brought down by a real hit: it leaves the plan's hold on the party's own minds first, as for every declared death.
@@ -106,8 +119,12 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 ["frame"] = Time.frameCount, ["money"] = game.Player.Money, ["mounted"] = PlanMounted(unit), ["pet"] = unit.Descriptor.IsPet, ["kind"] = CavalierPlanTrace.Of(unit.Blueprint), ["unit"] = unit.UniqueId, ["level"] = unit.Descriptor.Progression.CharacterLevel, ["size"] = unit.Descriptor.State.Size.ToString(),
                 ["dead"] = unit.Descriptor.State.IsDead, ["life"] = unit.Descriptor.State.LifeState.ToString(), ["finally"] = unit.Descriptor.State.IsFinallyDead, ["door"] = unit.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.DeathDoor), ["hp"] = unit.HPLeft, ["whole"] = unit.Damage == 0, ["owner"] = unit.Descriptor.Master.UniqueId, ["present"] = unit.IsInGame, ["returned"] = BardingCustody.Current?.Returned,
-                ["ac"] = stats.AC.ModifiedValue, ["touch"] = stats.AC.Touch, ["flatFooted"] = stats.AC.FlatFooted, ["dexterity"] = stats.Dexterity.Bonus,
+                ["ac"] = stats.AC.ModifiedValue, ["touch"] = stats.AC.Touch, ["flatFooted"] = stats.AC.FlatFooted, ["dexterity"] = stats.Dexterity.Bonus, ["load"] = unit.Descriptor.Encumbrance.ToString(),
                 ["armor"] = new JArray(stats.AC.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor).Select(m => (object)m.ModValue).ToArray()),
+                // What suits give, modifier by modifier: of two that are the same the sums show nothing. A suit that is off gives nothing here.
+                ["given"] = new JArray(new Kingmaker.EntitySystem.Stats.ModifiableValue[] { stats.AC, stats.Speed, stats.SkillMobility, stats.SkillAthletics, stats.SkillStealth, stats.AdditionalAttackBonus }
+                    .SelectMany(stat => stat.Modifiers.Where(m => BardingOwn(m.ItemSource?.Blueprint as BlueprintItemArmor)).Select(m => (object)(stat.Type + " " + m.ModValue))).ToArray()),
+                ["chargeRange"] = Math.Round(MountedChargeGeometry.MaximumRange(unit), 3),
                 ["speed"] = stats.Speed.ModifiedValue, ["mobility"] = stats.SkillMobility.ModifiedValue, ["athletics"] = stats.SkillAthletics.ModifiedValue, ["stealth"] = stats.SkillStealth.ModifiedValue,
                 ["attack"] = stats.BaseAttackBonus.ModifiedValue + stats.AdditionalAttackBonus.ModifiedValue, ["weapon"] = CavalierPlanTrace.Of(unit.GetFirstWeapon()?.Blueprint),
                 // Every weapon in hand or grown, with the attack bonus the game's own rule gives it: the plain bonus above knows neither strength nor a weapon's own part.
@@ -116,6 +133,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["worn"] = worn == null ? null : new JObject { ["item"] = CavalierPlanTrace.Of(worn.Blueprint), ["id"] = CavalierPlanTrace.Id(worn), ["wielder"] = ReferenceEquals(worn.Wielder, unit.Descriptor), ["listed"] = ReferenceEquals(worn.Collection, game.Player.Inventory), ["marks"] = BardingMarks(worn) },
                 ["slot"] = new JObject { ["locked"] = (bool)slot.Lock, ["active"] = slot.Active, ["polymorphed"] = unit.Body.IsPolymorphed, ["canRemove"] = slot.CanRemoveItem() },
                 ["training"] = new JArray(unit.Descriptor.Proficiencies.ArmorProficiencies.Select(group => group.ToString()).Distinct().OrderBy(name => name).Select(name => (object)name).ToArray()),
+                // The armor class the game's own rule holds against a blow, a touch and a brilliant weapon (which passes armor and shield).
+                ["defense"] = BardingDefense(unit),
                 // How often its owner has taken Barding Training.
                 ["trainingRank"] = unit.Descriptor.Master.Value?.Descriptor.Progression.Features.GetRank(PlanBlueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(Domain.BardingBlueprintIds.Guid("Training"))) ?? 0,
                 ["wearer"] = BardingWearerRestriction.Refusal(unit),
@@ -418,8 +437,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // The one message box a plan expects: this step's own question before an exchange, word for word, and only while the step waits for it. Any
         // other dialog still ends the run (RuntimeAutomationHost.CavalierIsolatedCold.cs).
         private string bardingQuestion;
+        // The numbers in the question are left out here; the reader compares them with the sheet.
         private bool BardingAsks() => bardingQuestion != null && !Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog) && NativeTextDialog.IsShown &&
-            PlainWords(WindowText(BardingMember(Kingmaker.UI.DialogMessageBox.Instance, "m_Messagelabel"))) == PlainWords(bardingQuestion);
+            PlainWords(System.Text.RegularExpressions.Regex.Replace(WindowText(BardingMember(Kingmaker.UI.DialogMessageBox.Instance, "m_Messagelabel")) ?? "", @"Armor Class \d+ to \d+, speed \d+ to \d+\.", " ")) == PlainWords(bardingQuestion);
         // The box gives the first letter a tag of its own.
         private static string PlainWords(string text) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(text ?? "", "<[^>]*>", ""), "\\s+", " ").Trim();
 

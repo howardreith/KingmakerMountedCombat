@@ -35,7 +35,7 @@ function Way([string]$Id, [string]$By, [int]$Count) {
     foreach ($seen in $r.shownThen.slot, $r.slotShows) { Same (Worn $r.after 'id') $seen "$Id, the game's own slot" }
     if ($By -ceq 'list' -and $Id -cne 'late') { Same (Worn $r.after 'id') $r.shownThen.wornRow "$Id, the list beside the slot"
         # Everything the list says once the answer is through: no order it would refuse.
-        Settled $r $(if ((Worn $r.after 'item') -cnotlike "*:$ordinary") { 'Back to the equipment / Leather Barding: worn, take off' } else { "Back to the equipment / Leather Armor: worn; not barding / Leather Barding: $(if ($Id -ceq 'locked') { 'its armor cannot be changed now' } else { 'put on instead' })" }) $Id }
+        Settled $r $(if ((Worn $r.after 'item') -cnotlike "*:$ordinary") { 'Back to the equipment / Leather Barding: worn, take off' } else { "Back to the equipment / Leather Armor: worn; not barding / Leather Barding: $(if ($Id -ceq 'locked') { 'its armor cannot be changed now' } else { 'put on: no change' })" }) $Id }
     # The list leaves every lock as it was; the page itself, filled again for another portrait, is the game's and the other mod's affair.
     if ($By -ceq 'list' -and $Id -cne 'late') { Same (@($r.locks) -join ' ') (@($r.locksAfter) -join ' ') "$Id, the locks of the slots" }
     return $r
@@ -49,7 +49,7 @@ Case 'the list on the same page names it, and a cancelled exchange leaves it on'
     $r = Way 'keep' 'list' 4; Question $r 'Leather Armor' 'Leather Barding' $horse; Unmoved $r 'the cancelled exchange'
     if ($r.done -ne $false -or [string]$r.after.worn.item -cnotlike "*:$ordinary") { throw 'The ordinary armor did not stay on.' }
     Same 'cancelled' $r.outcome 'the answer'
-    foreach ($text in 'Leather Armor: worn; not barding','Leather Barding: put on instead') { if (@($r.rows) -cnotcontains $text) { throw "The list says $($r.rows -join ' / ')." } }
+    foreach ($text in 'Leather Armor: worn; not barding','Leather Barding: put on: no change') { if (@($r.rows) -cnotcontains $text) { throw "The list says $($r.rows -join ' / ')." } }
 }
 Case 'a lock that came with the question holds, and one asked before another portrait was shown is void' {
     $r = Way 'locked' 'list' 4; Question $r 'Leather Armor' 'Leather Barding' $horse; Unmoved $r 'the locked slot'; Same 'its armor cannot be changed now' $r.outcome 'the answer'

@@ -5,7 +5,7 @@ param($Run)
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 Case 'two feats taught the Bear, and it wears the bought breastplate' {
     Trained (Bard 'untaught').after '' 0 'before the feats'; Trained (Bard 'taught').after 'Light,Medium' 2 'after them'
-    Traded (Bard 'buy') 800 $true; $r = Bard 'wear-bear'; Listed $r 'Breastplate Barding: put on' 'the suit'; if ($r.done -ne $true) { throw 'The breastplate did not go on.' }
+    Traded (Bard 'buy') 800 $true; $r = Bard 'wear-bear'; Offered $r 'Breastplate Barding' 'the suit'; if ($r.done -ne $true) { throw 'The breastplate did not go on.' }
     Same (Bard 'buy').after.suits[0].id $r.after.worn.id 'the bought suit'; Same (Attacks $r.before) (Attacks $r.after) 'attacks'; Same '6' (@($r.after.armor) -join ',') 'the armor bonus'
     $s = (Bard 'bear-at-save').after; Same $r.after.worn.id $s.worn.id 'the suit at the save'; Trained $s 'Light,Medium' 2 'at the save'
 }

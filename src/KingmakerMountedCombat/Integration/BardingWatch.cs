@@ -16,7 +16,7 @@ namespace KingmakerMountedCombat.Integration
     // long after whatever changed is done: its numbers are made again by the game's own count, and a suit its wearer may no longer wear goes back to the bags.
     internal sealed class BardingWatch
     {
-        private sealed class Seen { internal ItemEntityArmor Armor; internal bool Suit, Trained, Counted, Settled, Doubted, Reported; internal int Wait; internal uint Pass; }
+        private sealed class Seen { internal ItemEntityArmor Armor; internal bool Suit, Trained, Counted, Settled, Doubted, Reported; internal int Wait, Racial; internal uint Pass; }
         // A training may be away for a moment while the game lays a character's features out again; what failed or was refused is not tried on every update either.
         private const int Patience = 30;
 
@@ -69,8 +69,13 @@ namespace KingmakerMountedCombat.Integration
             // slot would let it go into nobody's hands. Until then nothing about it is settled.
             var suit = now != null && ReferenceEquals(now.Armor, armor) ? now.Suit : BardingEquipment.IsSuit(armor);
             if (suit && BardingEquipment.Home(animal, armor) != null) return;
+            if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Suit = suit, Trained = trained, Racial = -1, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
+            // The tabletop table goes by the animal's own speed. When that changes, the one penalty the suit has is set anew; the rest of its numbers do not depend on it, and counting them all again
+            // could take an equal penalty of another item along (the game knows two such modifiers without a source as one). The speed is remembered before it is set: whoever hears of the
+            // change may change the animal's own speed once more, and then it is set again on the next look. An animal seen for the first time may have changed while nobody looked.
+            var racial = wearer.Stats.Speed.Racial;
+            if (suit && now.Racial != racial) { now.Racial = racial; BardingNumbers.CorrectSpeed(armor); }
             if (known && now.Settled) { now.Pass = pass; return; }
-            if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Suit = suit, Trained = trained, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
             now.Pass = pass;
             if (now.Wait > 0) { now.Wait--; return; }
             // A count that throws has not been done: it may have left the armor without half of its numbers, so it is done again after a while whatever they say then. Armor whose numbers already say what its wearer's training asks for is left alone: counting makes every number

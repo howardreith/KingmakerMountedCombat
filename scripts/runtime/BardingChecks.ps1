@@ -7,6 +7,11 @@ function Worn($Look, [string]$Field) { if ($null -eq $Look.worn) { return '' }; 
 function Numbers($Look) { return ((@('ac','touch','flatFooted','dexterity','speed','mobility','athletics','stealth','attack') | ForEach-Object { "$_=$($Look.$_)" }) -join ' ') + ' attacks=' + (Attacks $Look) }
 # Each weapon with its own attack bonus.
 function Attacks($Look) { return (@($Look.attacks | ForEach-Object { "$($_.weapon)=$($_.bonus)" }) -join ',') }
+# What the suit itself gives, modifier by modifier: each once. Of two that are the same the sums on the sheet show nothing.
+function Given($Look, [int]$Armor, [int]$Speed, [int]$Check, [string]$What) {
+    $due = @($(if ($Armor) { "AC $Armor" }), $(if ($Speed) { "Speed $Speed" })) + @($(if ($Check) { 'SkillAthletics','SkillMobility','SkillStealth' | ForEach-Object { "$_ $Check" } }))
+    Same (@($due | Where-Object { $_ } | Sort-Object) -join ', ') (@($Look.given | Where-Object { $_ } | Sort-Object) -join ', ') "$What, what the suit gives"
+}
 # Suits on one side of a trade: a merchant's table stacks what the party's bags keep apart.
 function Pieces($List) { return [int](@($List) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_.count } | Measure-Object -Sum).Sum }
 function Suits($Look) { return (@($Look.suits | ForEach-Object { "$($_.id):$($_.item)x$($_.count):$($_.worn):$($_.on)" } | Sort-Object) -join ',') }
@@ -27,7 +32,7 @@ function Holds($Look) { if ($null -eq $Look.worn) { return '' }; return "$($Look
 # The magic of a piece, by the identity of each enchantment.
 function Magic($Piece) { return (@($Piece.marks | Where-Object { $_ } | ForEach-Object { ([string]$_ -split ':')[-1] } | Sort-Object) -join '+') }
 # What each suit gives without magic.
-$KmcSuitArmor = @{ $KmcLeatherSuit = 2; $KmcBreastplateSuit = 6 }
+$KmcSuitArmor = @{ $KmcLeatherSuit = 2; $KmcBreastplateSuit = 6; '9ed54d2df18439da00c29efdca719e9a' = 9 }
 # The looks a step takes in between, by what it does. One that is missing, or does not say what the party has, is no look.
 $KmcBetween = @{ cancel = @('open'); away = @('reserve','rejoined','detachment'); shape = @('on'); grow = @('on'); raise = @('dead'); sleep = @('dead') }
 # Every look a step took: before, after and in between, all at the one animal.
@@ -185,16 +190,29 @@ function Listed($R, [string]$Text, [string]$What) {
     if (@($R.rows | Where-Object { [string]$_ -clike $Text }).Count -lt 1) { throw "$What`: the list says $($R.rows -join ' / ')." }
     Written $R $What
 }
+# A suit offered to be put on, with what it changes; where it was put on, the sheet has changed by just that much.
+function Offered($R, [string]$Name, [string]$What) {
+    Listed $R "$Name`: put on: *" $What
+    $text = @($R.rows | Where-Object { [string]$_ -clike "$Name`: put on: *" })[0]; $said = @{ AC = 0; speed = 0; attack = 0 }
+    if ($text -cmatch 'effect shown once worn') { throw "$What`: the list cannot tell what the suit does." }
+    foreach ($m in [regex]::Matches($text, '(AC|speed|attack) ([+-]\d+)')) { $said[$m.Groups[1].Value] = [int]$m.Groups[2].Value }
+    if ($said.AC -eq 0 -and $text -cnotmatch 'no AC gain|no change') { throw "$What`: a suit without a gain does not say so: $text." }
+    if ($R.done -eq $true) { Same ([int]$R.after.ac - [int]$R.before.ac) $said.AC "$What, the announced armor class"; Same ([int]$R.after.speed - [int]$R.before.speed) $said.speed "$What, the announced speed"; Same ([int]$R.after.attack - [int]$R.before.attack) $said.attack "$What, the announced attack" }
+}
 # The sheet beside the page says what is true after the click, not what was true before it.
 function Written($R, [string]$What) { if ($R.portrait -ne $true) { throw "$What`: the row of portraits lacks the animal." }; foreach ($n in 'ac','touch','flatFooted','speed') { Same $R.after.$n (([string]$R.sheet.$n) -replace '\D', '') "$What, $n on the sheet" } }
 # One suit for another: asked first, with both names, and nothing moves before the answer.
 function Asked($R, [string]$Old, [string]$New, [string]$Animal) {
-    Listed $R "${New}: put on instead" 'the exchange'; Pictures $R 3; Question $R $Old $New $Animal
+    Offered $R $New 'the exchange'; Pictures $R 3; Question $R $Old $New $Animal
 }
 # The whole message, word for word, once.
 function Question($R, [string]$Old, [string]$New, [string]$Animal) {
     if ($R.heldWhileAsked -ne $true -or $R.answer.reached -ne $true -or -not @($R.asked | Where-Object { [string]$_ -clike "*$New*$Old*" }).Count) { throw "The question was $($R.asked -join ' / ')." }
-    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -ceq "Put $New on $Animal instead of ${Old}? $Old goes back to your inventory." })
+    # The numbers in the question: what the sheet says now, and what it says once the answer was yes.
+    if (($R.asked -join ' ') -cnotmatch 'Armor Class (\d+) to (\d+), speed (\d+) to (\d+)\.') { throw "The question names no numbers: $($R.asked -join ' / ')." }
+    $n = @($Matches[1], $Matches[2], $Matches[3], $Matches[4]); Same $R.before.ac $n[0] 'the armor class in the question'; Same $R.before.speed $n[2] 'the speed in the question'
+    if ($R.done -eq $true) { Same $R.after.ac $n[1] 'the promised armor class'; Same $R.after.speed $n[3] 'the promised speed' }
+    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -ceq "Put $New on $Animal instead of ${Old}? Armor Class $($n[0]) to $($n[1]), speed $($n[2]) to $($n[3]). $Old goes back to your inventory." })
     if ($said.Count -ne 1) { throw "The question was $($R.asked -join ' / ')." }
 }
 function Traded($R, [int]$Price, [bool]$Bought) {
@@ -284,13 +302,13 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
         $l = $Rows.'loaded-bear'.after; $o = $Rows.'cold-off-bear'; $n = $Rows.'cold-wear-bear'
         foreach ($look in $l, $o.after, $n.after) { Trained $look 'Light,Medium' 2 'the Bear after the load'; Stand $look.suits "${KmcBreastplateSuit}x1" 'the bags'; Same $horse.money $look.money 'the gold' }
         if ($null -eq $l.worn -or $l.worn.wielder -ne $true -or $l.worn.listed -ne $true) { throw 'The loaded Bear does not wear its suit.' }
-        Moved $o 'taking the suit off' '' ([string]$l.worn.id) ''; Listed $n 'Breastplate Barding: put on' 'the suit again'; if ($n.done -ne $true) { throw 'The breastplate did not go on again.' }
+        Moved $o 'taking the suit off' '' ([string]$l.worn.id) ''; Offered $n 'Breastplate Barding' 'the suit again'; if ($n.done -ne $true) { throw 'The breastplate did not go on again.' }
         Same $l.worn.id $n.after.worn.id 'the suit again'; Same (Numbers $l) (Numbers $n.after) 'the Bear in its suit again'; Same (Attacks $l) (Attacks $o.after) 'the attacks without the suit'; Same (Attacks $l) (Attacks $n.after) 'the attacks in it again'
         Strictly; return
     }
     if ($names -cne 'loaded-horse,loaded-bear,cold-off-horse,cold-wear-bear,cold-off-bear,cold-sell') { throw "The loading run did $names." }
     $w = $Rows.'loaded-horse'.after.worn; if ($null -eq $w -or $w.wielder -ne $true -or $w.listed -ne $true) { throw 'The loaded Horse does not wear its suit.' }
-    foreach ($id in 'cold-off-horse','cold-wear-bear','cold-off-bear') { $r = $Rows.$id; Listed $r $(if ($id -clike '*wear*') { 'Leather Barding: put on' } else { 'Leather Barding: worn, take off' }) $id; if ($r.done -ne $true) { throw "$id did not happen." }; Same $w.id $r.thing "$id, the suit"; Pictures $r 2; Same 1 @($r.after.suits).Count "$id, suits"; Same $horse.money $r.after.money "$id, gold" }
+    foreach ($id in 'cold-off-horse','cold-wear-bear','cold-off-bear') { $r = $Rows.$id; Listed $r $(if ($id -clike '*wear*') { 'Leather Barding: put on: AC +2' } else { 'Leather Barding: worn, take off' }) $id; if ($r.done -ne $true) { throw "$id did not happen." }; Same $w.id $r.thing "$id, the suit"; Pictures $r 2; Same 1 @($r.after.suits).Count "$id, suits"; Same $horse.money $r.after.money "$id, gold" }
     Same (Numbers (& $said 'bare').after) (Numbers $Rows.'cold-off-horse'.after) 'the Horse without its suit'
     $on = $Rows.'cold-wear-bear'; Same ([int]$on.before.ac + 2) $on.after.ac 'the Bear''s armor class'; Same '2' (@($on.after.armor) -join ',') 'the Bear''s armor bonus'
     foreach ($n in 'touch','speed','mobility','athletics','stealth','attack','weapon') { Same $on.before.$n $on.after.$n "the Bear's $n" }; Same (Attacks $on.before) (Attacks $on.after) 'the Bear''s attacks'

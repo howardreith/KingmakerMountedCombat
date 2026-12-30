@@ -19,7 +19,7 @@ function Fell([string]$Step, [string]$Name, [string]$Life) {
 }
 function Woke([string]$Step, [string]$Name) { $r = Bard $Step; Same 'Conscious' $r.after.life "$Step, the animal"; Same $false $r.after.finally "$Step, death for good"; if ([int]$r.after.hp -lt 1) { throw "$Step`: it stands with $($r.after.hp) hit points." }; Held $r.before $Name "$Step, before"; Held $r.after $Name $Step }
 Case 'a companion that collapses keeps its suit and wakes in it' {
-    foreach ($n in $who) { $w = Bard "wear-$n"; Listed $w 'Leather Barding: put on' "the $n's suit"; Pictures $w 2; Moved $w "the $n's suit" ([string]$w.thing) '' '2' }
+    foreach ($n in $who) { $w = Bard "wear-$n"; Offered $w 'Leather Barding' "the $n's suit"; Pictures $w 2; Moved $w "the $n's suit" ([string]$w.thing) '' '2' }
     foreach ($n in $who) { $d = Fell "down-$n" $n 'Unconscious'; Same 'False/False' "$($d.finally)/$($d.dead)" "down-$n, dead"; Woke "woke-$n" $n; Same (Numbers (Bard "wear-$n").after) (Numbers (Bard "woke-$n").after) "woke-$n, numbers" }
 }
 Case 'a companion killed at Death''s Door keeps its suit and wakes in it' {

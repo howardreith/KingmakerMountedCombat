@@ -18,7 +18,7 @@ function Page([string]$What, [string]$On, $Rows) {
 }
 New-World; $w.training.Horse = @('None','Light','Medium')
 $steps = @((Act 'stock-one' 'Horse' 'stock' $L), (Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-leather' 'Horse' 'buy' $L), (Act 'buy-plate' 'Horse' 'buy' $B), (Act 'wear' 'Horse' 'wear' $L), (Act 'keep' 'Horse' 'wear' $B 'no'), (Act 'late' 'Horse' 'wear' $B 'late'), (Act 'closing' 'Horse' 'wear' $B 'closing'), (Act 'swap' 'Horse' 'wear' $B))
-$look = Act 'pages' 'Horse' 'look' $L; $own = @('Barding', 'Breastplate Barding: worn, take off', 'Leather Barding: put on instead'); $again = 'Leather Barding: put on instead'
+$look = Act 'pages' 'Horse' 'look' $L; $own = @('Barding', 'Breastplate Barding: worn, take off', 'Leather Barding: put on: AC -4, speed +15'); $again = 'Leather Barding: put on: AC -4, speed +15'
 $first = @($own[0], $own[1]) + @(1..6 | ForEach-Object { $again }) + 'More suits (1/2)'
 $look.result.act = 'pages'; $look.result += @{ seen = @((Page 'rider0' 'Man' @()), (Page 'animal0' 'Horse' $own), (Page 'rider0-again' 'Man' @()), (Page 'animal0-again' 'Horse' $own), (Page 'rider1' 'Man' @()), (Page 'animal1' 'Horse' $own), (Page 'rider1-again' 'Man' @()), (Page 'animal1-again' 'Horse' $own), (Page 'long' 'Horse' $first), (Page 'turned' 'Horse' @('Barding', $again, $again, $again, 'More suits (2/2)')), (Page 'small' 'Horse' $first))
     tooltip = @('Breastplate Barding', 'Medium armor'); next = @{ reached = $true }; shots = Shots 'pages' 3 }
@@ -44,6 +44,9 @@ Test-Plan 'barding-fitting' $run0 'a merchant''s other suit exchanged during a p
 Test-Plan 'barding-fitting' $run0 'a cancelled exchange that happened' 'the cancelled exchange' { $k = Row 'keep'; $k.after = Copy-Deep (Row 'swap').after; $k.sheet = Copy-Deep (Row 'swap').sheet }
 Test-Plan 'barding-fitting' $run0 'a suit taken off before the answer' 'The question was' { (Row 'keep').heldWhileAsked = $false }
 Test-Plan 'barding-fitting' $run0 'a question without the suit given up' 'The question was' { (Row 'swap').asked = @('Put Breastplate Barding on?') }
+Test-Plan 'barding-fitting' $run0 'a promise the exchange does not keep' 'the promised speed' { (Row 'swap').asked = @((Row 'swap').asked | ForEach-Object { $_ -replace 'to 35', 'to 40' }) }
+Test-Plan 'barding-fitting' $run0 'a row that promises too much' 'the announced armor class' { (Row 'swap').rows = @('Barding', 'Leather Barding: worn, take off', 'Breastplate Barding: put on: AC +6, speed -15') }
+Test-Plan 'barding-fitting' $run0 'a row that cannot tell' 'cannot tell' { (Row 'swap').rows = @('Barding', 'Leather Barding: worn, take off', 'Breastplate Barding: put on: effect shown once worn') }
 Test-Plan 'barding-fitting' $run0 'an answer nobody could click' 'The question was' { (Row 'swap').answer.reached = $false }
 Test-Plan 'barding-fitting' $run0 'the old suit lost' 'the pieces (suits)' { (Row 'swap').after.suits = @((Row 'swap').after.suits | Where-Object { $_.worn }) }
 Test-Plan 'barding-fitting' $run0 'a list on the rider''s page' 'has a list' { (Seen 'rider1').lists = 1 }
@@ -51,9 +54,9 @@ Test-Plan 'barding-fitting' $run0 'a list on the rider''s page the second time' 
 Test-Plan 'barding-fitting' $run0 'a portrait the row does not have' 'The row of portraits lacks' { (Seen 'animal0-again').portrait = $false }
 Test-Plan 'barding-fitting' $run0 'a page left out' 'the pages looked at' { (Row 'pages').seen = @((Row 'pages').seen | Where-Object { $_.what -cne 'rider1-again' }) }
 Test-Plan 'barding-fitting' $run0 'a late answer that counts' 'the answer (late)' { $k = Row 'late'; $k.after = Copy-Deep (Row 'swap').after; $k.sheet = Copy-Deep (Row 'swap').sheet }
-Test-Plan 'barding-fitting' $run0 'a question that promises something else' 'The question was' { (Row 'swap').asked = @("Put Breastplate Barding on Horse instead of Leather Barding?`nLeather Barding will be destroyed.") }
-Test-Plan 'barding-fitting' $run0 'a question with a word more' 'The question was' { (Row 'swap').asked = @("Put Breastplate Barding on Horse instead of Leather Barding?`nYou lose your saddle.`nLeather Barding goes back to your inventory.") }
-Test-Plan 'barding-fitting' $run0 'a question about another animal' 'The question was' { (Row 'swap').asked = @("Put Breastplate Barding on Bear instead of Leather Barding?`nLeather Barding goes back to your inventory.") }
+Test-Plan 'barding-fitting' $run0 'a question that promises something else' 'The question was' { $q = Row 'swap'; $q.asked = @($q.asked | ForEach-Object { ([string]$_).Replace("Leather Barding goes back to your inventory.", "Leather Barding will be destroyed.") }) }
+Test-Plan 'barding-fitting' $run0 'a question with a word more' 'The question was' { $q = Row 'swap'; $q.asked = @($q.asked | ForEach-Object { ([string]$_).Replace("`nArmor Class", "`nYou lose your saddle.`nArmor Class") }) }
+Test-Plan 'barding-fitting' $run0 'a question about another animal' 'The question was' { $q = Row 'swap'; $q.asked = @($q.asked | ForEach-Object { ([string]$_).Replace("on Horse instead", "on Bear instead") }) }
 Test-Plan 'barding-fitting' $run0 'an answer behind a closing window that counts' 'the answer (closing)' { $k = Row 'closing'; $k.after = Copy-Deep (Row 'swap').after; $k.sheet = Copy-Deep (Row 'swap').sheet }
 Test-Plan 'barding-fitting' $run0 'a window that did not close' 'was not closing' { (Row 'closing').closing.window = $true }
 Test-Plan 'barding-fitting' $run0 'a list behind a closed window' 'outlived it' { (Row 'closing').shownThen.list = @('Barding') }
@@ -82,7 +85,7 @@ Test-Plan 'barding-fitting' $run0 'the suit on somebody else' 'where Suit' { @((
 Test-Plan 'barding-fitting' $run0 'an armor bonus that is there twice' 'the armor bonus' { (Row 'swap').after.armor = @(6, 2) }
 Test-Plan 'barding-fitting' $run0 'the rider''s own armor gone' 'the pieces (armors)' { (Row 'swap').after.armors = @() }
 Test-Plan 'barding-fitting' $run0 'two lists after the window was opened again' 'has 2 lists' { (Seen 'animal1').lists = 2 }
-Test-Plan 'barding-fitting' $run0 'a stale row' 'visit 1' { (Seen 'animal1').rows = @('Barding', 'Leather Barding: put on', 'Breastplate Barding: put on') }
+Test-Plan 'barding-fitting' $run0 'a stale row' 'visit 1' { (Seen 'animal1').rows = @('Barding', 'Leather Barding: put on: AC +2', 'Breastplate Barding: put on: AC +6, speed -15') }
 Test-Plan 'barding-fitting' $run0 'a row without its picture' 'pictures' { (Seen 'animal0').pictures = 1 }
 Test-Plan 'barding-fitting' $run0 'an empty tooltip' 'The tooltip says' { (Row 'pages').tooltip = @() }
 Test-Plan 'barding-fitting' $run0 'a page that does not turn' 'the second page' { (Seen 'turned').buttons = 9 }

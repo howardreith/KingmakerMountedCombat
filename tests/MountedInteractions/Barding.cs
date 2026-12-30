@@ -16,7 +16,7 @@ using Kingmaker.UnitLogic.Parts;
 // are stand-ins with absurd numbers, so a number taken from one would show.
 static class Barding
 {
-    private const string Leather = "14a227093a21b7f73c8b5fe05329c937", Breastplate = "290dad4a3d51c1b1b7a1226f6fccf2ad", RidingDog = "Riding Dog";
+    private const string Leather = "14a227093a21b7f73c8b5fe05329c937", Breastplate = "290dad4a3d51c1b1b7a1226f6fccf2ad", FullPlate = "9ed54d2df18439da00c29efdca719e9a", RidingDog = "Riding Dog";
 
     private sealed class Stable
     {
@@ -25,7 +25,8 @@ static class Barding
 
         public Stable()
         {
-            NativeTypes = new[] { Native("c850ba40ed3a61b489b438a5ffa71de9", "9f76e9a3353e914479c5ddb4b4a82fb4"), Native("d326c3c61a84c6f40977c84fab41503d", "9809987cc12d94545a64ff20e6fdb216") };
+            NativeTypes = new[] { Native("c850ba40ed3a61b489b438a5ffa71de9", "9f76e9a3353e914479c5ddb4b4a82fb4"), Native("d326c3c61a84c6f40977c84fab41503d", "9809987cc12d94545a64ff20e6fdb216"),
+                Native("afd9065539b3ac5499eddca923654c4b", "559b0b6f194656c428c403a000ceee78") };
             // As in the game: the mod's own feat is in the library before the suits.
             World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>("9f3393cb3f9c5c7504be719aab878698", feat => feat.name = "KMC_BardingTraining");
             // The registration waits for the texts; the other services of the mod need far more of the library and are not asked.
@@ -114,23 +115,190 @@ static class Barding
         Check(Numbers(pet).SequenceEqual(before), "nothing of it stays behind");
     }
 
-    [Scenario("A breastplate is refused without medium training and has its full numbers with it")]
-    static void Medium()
+    [Scenario("Heavier barding is refused without its training and has its full numbers with it", "Breastplate", "Full Plate")]
+    static void Trained(string which)
     {
+        bool heavy = which == "Full Plate"; int more = heavy ? 7 : 4, check = heavy ? 6 : 4;
         var stable = new Stable();
         var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light);
-        ItemEntityArmor leather = stable.Suit(Leather), plate = stable.Suit(Breastplate);
+        ItemEntityArmor leather = stable.Suit(Leather), plate = stable.Suit(heavy ? FullPlate : Breastplate);
+        pet.Stats.Dexterity.BaseValue = 12;
+        if (heavy) pet.Descriptor.Proficiencies.Add(ArmorProficiencyGroup.Medium);
         Check(PutOn(pet, leather), "leather goes on");
         var before = Numbers(pet);
-        Check(!PutOn(pet, plate), "the breastplate is refused");
+        Check(!PutOn(pet, plate), "the heavier suit is refused");
         Check(pet.Body.Armor.MaybeArmor == leather && plate.HoldingSlot == null && stable.Suits == 2 && Numbers(pet).SequenceEqual(before), "the refusal changes nothing");
-        pet.Descriptor.Proficiencies.Add(ArmorProficiencyGroup.Medium);
+        pet.Descriptor.Proficiencies.Add(heavy ? ArmorProficiencyGroup.Heavy : ArmorProficiencyGroup.Medium);
         Check(PutOn(pet, plate), "trained, it goes on over the other");
         Check(pet.Body.Armor.MaybeArmor == plate && leather.HoldingSlot == null && leather.Collection == GameWorld.Game.Player.Inventory && stable.Suits == 2, "the other is back in the inventory");
         var worn = Numbers(pet);
-        Same(before[0] + 4, worn[0], "armor class");
-        Same(before[1] - 10, worn[1], "speed");
-        for (var index = 2; index < before.Length; index++) Same(before[index] - 4, worn[index], "check penalty, number " + index);
+        Same(before[0] + more, worn[0], "armor class");
+        Same(before[1] - Slowed(before[1]), worn[1], "speed");
+        for (var index = 2; index < before.Length; index++) Same(before[index] - check, worn[index], "check penalty, number " + index);
+    }
+
+    // By the tabletop table: 30 feet to 20, 40 to 30, 50 to 35, 60 to 40.
+    private static int Slowed(int speed) => speed >= 60 ? 20 : speed >= 50 ? 15 : speed >= 30 ? 10 : 5;
+    private static Type NumbersOf => Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingNumbers");
+
+    private static Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment Enhancement(int bonus)
+    {
+        var better = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Items.Ecnchantments.ArmorEnhancementBonus>(); better.EnhancementValue = bonus; better.name = "$Enhancement";
+        var eases = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.Mechanics.Facts.AdvanceArmorStats>(); eases.ArmorCheckPenaltyShift = 1; eases.name = "$Eases";
+        var made = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment>(); made.ComponentsArray = new BlueprintComponent[] { better, eases };
+        return made;
+    }
+
+    [Scenario("The list foretells what a suit does, whatever else counts", "nothing else", "slow", "fast", "agile", "clumsy", "mage armor", "greater mage armor", "barkskin", "haste", "loaded", "marked", "in leather", "immune", "in plate", "agile in plate", "weak", "agile and weak", "weak in leather", "agile and weak in plate")]
+    static void Foretold(string how)
+    {
+        var stable = new Stable();
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy);
+        ItemEntityArmor leather = stable.Suit(Leather), plate = stable.Suit(how.EndsWith("in plate") ? FullPlate : Breastplate);
+        var stats = pet.Descriptor.Stats;
+        pet.Stats.Speed.BaseValue = how == "slow" ? 20 : how == "fast" ? 60 : 50;
+        pet.Stats.Dexterity.BaseValue = how.StartsWith("agile") ? 24 : how == "clumsy" ? 6 : 14;
+        if (how == "mage armor") stats.AC.AddModifier(4, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Armor);
+        if (how == "greater mage armor") stats.AC.AddModifier(8, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Armor);
+        if (how == "barkskin") stats.AC.AddModifier(3, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.NaturalArmorEnhancement);
+        if (how == "haste") { stats.Speed.AddModifier(30, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Enhancement); stats.AC.AddModifier(1, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Dodge); }
+        if (how == "loaded") pet.Descriptor.Ensure<UnitPartEncumbrance>().Init(Kingmaker.UnitLogic.Encumbrance.Heavy);
+        // What the game's own look at every load does on each frame, also behind the open inventory.
+        // The others carry any suit lightly, so that only what they are named for counts.
+        pet.Stats.Strength.BaseValue = how.Contains("weak") ? 7 : 24;
+        Action loads = () => { var load = Kingmaker.UnitLogic.EncumbranceHelper.GetEncumbrance(pet.Descriptor); pet.Descriptor.Encumbrance = load; if (load == Kingmaker.UnitLogic.Encumbrance.Light) pet.Descriptor.Remove<UnitPartEncumbrance>(); else pet.Descriptor.Ensure<UnitPartEncumbrance>().Init(load); };
+        if (how.Contains("weak")) loads();
+        if (how == "marked") plate.AddEnchantment(Enhancement(2), new Kingmaker.UnitLogic.Mechanics.MechanicsContext(null, pet.Descriptor, plate.Blueprint));
+        if (how == "immune") pet.Descriptor.State.Features.ImmuneToArmorSpeedPenalty.Retain();
+        if (how.EndsWith("in leather")) { Check(PutOn(pet, leather), "leather goes on"); if (how.Contains("weak")) loads(); }
+        var before = Numbers(pet);
+        foreach (var suit in new[] { plate, leather })
+        {
+            if (pet.Body.Armor.MaybeArmor == suit) continue;
+            var was = Numbers(pet); var change = NumbersOf.Call("Compare", pet, suit);
+            Check(change != null, "the change can be told");
+            Same(was[0], (int)change.Get("ArmorClass"), "armor class now"); Same(was[1], (int)change.Get("Speed"), "speed now");
+            Check(Numbers(pet).SequenceEqual(was), "looking changes nothing");
+            Check(PutOn(pet, suit), "the suit goes on"); if (how.Contains("weak")) loads();
+            var worn = Numbers(pet);
+            Same(worn[0], (int)change.Get("NewArmorClass"), "the foretold armor class"); Same(worn[1], (int)change.Get("NewSpeed"), "the foretold speed"); Same(0, (int)change.Get("Attack"), "the attack of a trained animal");
+            var bare = pet.Stats.Speed.BaseValue;
+            if (suit == plate && how != "haste") Same(how == "immune" ? bare : bare - Slowed(bare), worn[1], "speed in the breastplate");
+        }
+        for (var again = 0; again < 3; again++) pet.Body.Armor.MaybeArmor.RecalculateStats();
+        Check(PutOn(pet, plate) || pet.Body.Armor.MaybeArmor == plate, "the breastplate again");
+        var last = Numbers(pet); for (var again = 0; again < 3; again++) plate.RecalculateStats();
+        Check(Numbers(pet).SequenceEqual(last), "counting again counts nothing twice"); Once(pet, plate);
+        Check(TakeOff(pet), "it comes off");
+        if (how.EndsWith("in leather")) Check(PutOn(pet, leather), "back into the leather");
+        if (how.Contains("weak")) loads();
+        Check(Numbers(pet).SequenceEqual(before), "nothing of it stays behind");
+    }
+
+    // Each number the suit changes, changed by one modifier of its own, and none when it is off.
+    private static ModifiableValue.Modifier[] Gives(UnitEntityData unit, ItemEntity suit, ModifiableValue stat) => stat.Modifiers.Where(modifier => ReferenceEquals(modifier.ItemSource, suit)).ToArray();
+    private static void Once(UnitEntityData unit, ItemEntityArmor suit)
+    {
+        var on = ReferenceEquals(unit.Body.Armor.MaybeArmor, suit); var check = suit.Blueprint.ArmorChecksPenalty < 0;
+        foreach (var stat in new ModifiableValue[] { unit.Stats.AC, unit.Stats.SkillMobility, unit.Stats.SkillAthletics, unit.Stats.SkillStealth }) Check(Gives(unit, suit, stat).Length <= (on && (check || stat == unit.Stats.AC) ? 1 : 0), "the suit counts once in " + stat.Type);
+        Check(Gives(unit, suit, unit.Stats.Speed).Length <= (on ? 1 : 0), "the suit counts once in the speed");
+    }
+
+    [Scenario("The one speed penalty of a suit is the right one and goes with it", "taken off while it is set", "counted again while it is set", "beside another armor's penalty", "beside a load", "another own speed", "another own speed for a while", "another own speed under haste", "another own speed beside another item's penalty", "a look left out beside another item's penalty", "nearly no speed for a while", "another own speed, taken back at once", "another own speed while nobody looked")]
+    static void Slows(string how)
+    {
+        var stable = new Stable(); var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy);
+        var suit = stable.Suit(Breastplate); var speed = pet.Stats.Speed; speed.BaseValue = 50; pet.Stats.Strength.BaseValue = 24;
+        var naked = Numbers(pet);
+        if (how.EndsWith("while it is set"))
+        {
+            // The game tells everybody of the new speed while the mod is still at it. At that very moment somebody else takes the suit off, or has it counted again.
+            var heard = 0; Action<ModifiableValue, int> meddle = null;
+            meddle = (stat, was) => { if (stat.ModifiedValue != 35 || heard++ != 0) return; if (how.StartsWith("taken")) Check(pet.Body.Armor.RemoveItem(), "it comes off"); else suit.RecalculateStats(); };
+            speed.OnChanged += meddle; try { Orders.Call("PutOn", pet, suit, null); } finally { speed.OnChanged -= meddle; }
+            Check(heard > 0, "somebody heard of it");
+            if (how.StartsWith("taken")) { Check(!pet.Body.Armor.HasArmor && suit.HoldingSlot == null, "the suit is off"); Once(pet, suit); Check(Numbers(pet).SequenceEqual(naked), "and nothing of it stays"); return; }
+            Same(35, speed.ModifiedValue, "speed"); Once(pet, suit);
+        }
+        else
+        {
+            // Not ten feet: the game takes two that are alike and have no source for one and the same.
+            var other = how == "beside another armor's penalty" ? speed.AddModifier(-5, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Armor) : how == "beside a load" ? speed.AddModifier(-10, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Encumbrance) : null;
+            if (how.EndsWith("haste")) speed.AddModifier(30, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Enhancement);
+            var fast = how.EndsWith("haste") ? 30 : 0; Check(PutOn(pet, suit), "the suit goes on"); Same(35 + fast, speed.ModifiedValue, "speed"); Once(pet, suit);
+            if (other != null) { Check(other.ModValue == (how == "beside a load" ? -10 : -5) && ReferenceEquals(other.AppliedTo, speed), "the other penalty is untouched"); Check(TakeOff(pet), "it comes off"); Same(50 + other.ModValue, speed.ModifiedValue, "the other penalty alone"); other.Remove(); }
+            else
+            {
+                var open = true; var watch = Activator.CreateInstance(Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingWatch"), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new object[] { null, (Func<bool>)(() => open) }, null);
+                Action<int> look = times => { for (var i = 0; i < times; i++) { watch.Call("Begin"); watch.Call("Look", pet); } };
+                look(40);
+                if (how.StartsWith("nearly")) { speed.BaseValue = 10; look(2); Same(10, speed.ModifiedValue, "speed of an animal that can hardly walk"); speed.BaseValue = 50; look(2); Same(35, speed.ModifiedValue, "speed when that is over"); Once(pet, suit); Check(TakeOff(pet), "it comes off"); Same(50, speed.ModifiedValue, "speed without it"); return; }
+                if (how.EndsWith("taken back at once"))
+                {
+                    var heard = 0; Action<ModifiableValue, int> undo = (stat, was) => { if (stat.ModifiedValue == 40 && heard++ == 0) stat.BaseValue = 50; };
+                    speed.BaseValue = 60; speed.OnChanged += undo; try { look(2); } finally { speed.OnChanged -= undo; }
+                    Check(heard > 0, "somebody heard of it"); look(2); Same(35, speed.ModifiedValue, "speed by what the animal has in the end"); Once(pet, suit); Check(TakeOff(pet), "it comes off"); Same(50, speed.ModifiedValue, "speed without it"); return;
+                }
+                if (how.EndsWith("nobody looked")) { open = false; look(1); speed.BaseValue = 60; look(1); open = true; look(2); Same(40, speed.ModifiedValue, "speed once somebody looks again"); Once(pet, suit); Check(TakeOff(pet), "it comes off"); Same(60, speed.ModifiedValue, "speed without it"); return; }
+                if (how.StartsWith("a look left out"))
+                {
+                    var foreign = speed.AddModifier(-10, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Armor); open = false; look(1); open = true; look(40);
+                    Check(speed.Modifiers.Contains(foreign) && foreign.ModValue == -10, "the other item's penalty is still there"); Same(35, speed.ModifiedValue, "speed, by the larger of the two"); Once(pet, suit);
+                    Check(TakeOff(pet), "it comes off"); Same(40, speed.ModifiedValue, "speed under the other item's penalty"); return;
+                }
+                if (how.EndsWith("item's penalty"))
+                {
+                    // As large as the game's own for this suit, and like it without a source: the game would take the two for one if it counted the suit again.
+                    var foreign = speed.AddModifier(-10, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Armor); look(2); speed.BaseValue = 60; look(2);
+                    Same(40, speed.ModifiedValue, "speed, by the larger of the two"); Check(speed.Modifiers.Contains(foreign) && foreign.ModValue == -10, "the other item's penalty is still there"); Once(pet, suit);
+                    Check(TakeOff(pet), "it comes off"); Same(50, speed.ModifiedValue, "speed under the other item's penalty"); Once(pet, suit); return;
+                }
+                speed.BaseValue = 60; look(2); Same(40 + fast, speed.ModifiedValue, "speed of an animal that became faster"); Once(pet, suit);
+                if (how.EndsWith("for a while")) { speed.BaseValue = 50; look(2); Same(35, speed.ModifiedValue, "speed when that is over"); Once(pet, suit); }
+                Check(TakeOff(pet), "it comes off"); Same((how.EndsWith("for a while") ? 50 : 60) + fast, speed.ModifiedValue, "speed without it"); Once(pet, suit); return;
+            }
+        }
+        if (pet.Body.Armor.HasArmor) Check(TakeOff(pet), "it comes off"); Once(pet, suit); Check(Numbers(pet).SequenceEqual(naked), "nothing of it stays behind");
+    }
+
+    [Scenario("An open list is out of date as soon as something counts that shows nothing now", "a spell under plate", "a spell that ends under plate", "a trait", "a load", "nothing")]
+    static void Dated(string how)
+    {
+        var stable = new Stable(); var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy);
+        ItemEntityArmor plate = stable.Suit(FullPlate), leather = stable.Suit(Leather); pet.Stats.Strength.BaseValue = 24; pet.Stats.Dexterity.BaseValue = 24; Check(PutOn(pet, plate), "plate goes on");
+        Func<int> stamp = () => (int)NumbersOf.Call("Stamp", pet); Func<int> loses = () => (int)NumbersOf.Call("Compare", pet, leather).Get("NewArmorClass"); Func<ModifiableValue.Modifier> spell = () => pet.Stats.AC.AddModifier(4, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Armor);
+        var ends = how.Contains("ends") ? spell() : null; int was = stamp(), then = loses(); var sheet = Numbers(pet);
+        Same(was, stamp(), "asked twice, the same answer");
+        if (how == "a spell under plate") spell(); else if (ends != null) ends.Remove(); else if (how == "a load") pet.Descriptor.Encumbrance = Kingmaker.UnitLogic.Encumbrance.Medium;
+        else if (how == "a trait") { var trait = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.BlueprintFeature>(); trait.name = "KMC_TestTrait"; trait.ComponentsArray = new BlueprintComponent[0]; pet.Descriptor.Progression.Features.AddFeature(trait); }
+        Check(Numbers(pet).SequenceEqual(sheet), "the sheet shows no difference"); Check(stamp() == was == (how == "nothing"), "the list is made again when it has to be");
+        if (how.Contains("spell")) Same(ends == null ? 2 : -2, loses() - then, "what leather would be worth instead");
+    }
+
+    // Another mod's own trait: it eases the limits of what is worn, by the game's rule and not by the game's classes.
+    private sealed class ForeignTrait : RuleInitiatorLogicComponent<Kingmaker.RuleSystem.Rules.RuleCalculateArmorCheckPenalty>
+    {
+        public override void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.RuleCalculateArmorCheckPenalty rule) { }
+        public override void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleCalculateArmorCheckPenalty rule) { }
+    }
+
+    [Scenario("What a suit does is not foretold where something waits for it", "a bonus for one kind of armor", "a pace for one kind of armor", "another mod's own trait", "something nobody can add up in the attack", "untrained")]
+    static void Untold(string how)
+    {
+        var stable = new Stable(); var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light);
+        ItemEntityArmor suit = stable.Suit(Breastplate), leather = stable.Suit(Leather); pet.Stats.Strength.BaseValue = 24;
+        Check(NumbersOf.Call("Compare", pet, suit) != null, "before that it is foretold");
+        if (how == "untrained")
+        {
+            // What Call of the Wild takes from an untrained wearer's attacks: the check penalty, once; leather has none.
+            Same(-4, (int)NumbersOf.Call("Compare", pet, suit).Get("Attack"), "the attack in it"); Same(0, (int)NumbersOf.Call("Compare", pet, leather).Get("Attack"), "the attack in leather");
+            pet.Descriptor.Proficiencies.Add(ArmorProficiencyGroup.Medium); Check(PutOn(pet, suit), "it goes on"); pet.Descriptor.Proficiencies.Remove(ArmorProficiencyGroup.Medium); suit.Call("AddModifier", pet.Stats.AdditionalAttackBonus, -4);
+            Same(4, (int)NumbersOf.Call("Compare", pet, leather).Get("Attack"), "the attack in leather instead"); return;
+        }
+        if (how == "something nobody can add up in the attack") { typeof(ModifiableValue).GetProperty("ModifiedValue").GetSetMethod(true).Invoke(pet.Stats.AdditionalAttackBonus, new object[] { 7 }); Check(NumbersOf.Call("Compare", pet, suit) == null, "it says that it cannot tell"); return; }
+        var part = how == "another mod's own trait" ? (BlueprintComponent)UnityEngine.ScriptableObject.CreateInstance<ForeignTrait>() : how == "a bonus for one kind of armor" ? UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.Mechanics.Buffs.ArmorFocus>() : (BlueprintComponent)UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.Mechanics.Buffs.SpeedBonusInArmorCategory>();
+        part.name = "$Waits"; var trait = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.BlueprintFeature>(); trait.name = "KMC_TestTrait"; trait.ComponentsArray = new[] { part };
+        pet.Descriptor.Progression.Features.AddFeature(trait); Check(NumbersOf.Call("Compare", pet, suit) == null && NumbersOf.Call("Compare", pet, leather) == null, "it says that it cannot tell");
     }
 
     [Scenario("A suit that is on follows what its wearer can wear", "learns beside another mod", "forgets beside another mod", "forgets", "forgets for a moment", "forgets in a fight", "forgets while the game saves", "forgets while switched off",
@@ -496,14 +664,14 @@ static class Barding
         Check(PutOn(pet, suit) && other.HoldingSlot == null && other.Collection == GameWorld.Game.Player.Inventory, "one given for this suit does, and the suit is kept");
     }
 
-    [Scenario("A suit whose place in the library somebody else took is noticed, whichever it is", "Leather", "Breastplate")]
+    [Scenario("A suit whose place in the library somebody else took is noticed, whichever it is", "Leather", "Breastplate", "Full Plate")]
     static void Replaced(string which)
     {
-        var stable = new Stable(); var service = stable.Root.Get("barding"); var id = which == "Leather" ? Leather : Breastplate;
+        var stable = new Stable(); var service = stable.Root.Get("barding"); var id = which == "Leather" ? Leather : which == "Breastplate" ? Breastplate : FullPlate;
         var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; var ours = byId[id];
         var stranger = UnityEngine.ScriptableObject.CreateInstance<BlueprintItemArmor>().Set("m_Type", stable.NativeTypes[0]).Set("m_Enchantments", new Kingmaker.Blueprints.Items.Ecnchantments.BlueprintEquipmentEnchantment[0]); stranger.AssetGuid = id;
         // One that was bought while all was well, on a trained animal, and one that is worn already.
-        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium); var other = stable.Pet(stable.Owner("Second"), Animal("Bear"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium);
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy); var other = stable.Pet(stable.Owner("Second"), Animal("Bear"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy);
         ItemEntityArmor bought = stable.Suit(id), worn = stable.Suit(id);
         Check(PutOn(other, worn), "a suit goes on while all is well");
         byId[id] = stranger;

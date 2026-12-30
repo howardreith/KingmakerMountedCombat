@@ -54,4 +54,48 @@ The rules are in `BardingTrainingPolicy`, `BardingTraining`, `BardingWatch` (wha
 Not run in the game: the loss of training with the suit on, a grant of another mod that overlaps the feat, a third rank of the feat, and a level-up given up after the
 feat was already chosen. These rest on the tests above.
 
+## Combat
+
+Armor class, the limit on dexterity and the check penalty are the game's own work on its own armor slot. Three things are the mod's:
+
+- **Speed.** The game takes 10 feet for medium and heavy armor from everybody. The rules take 15 from 50 feet and 20 from 60. The one penalty the game
+  gives for a suit is set to the right number and stays the game's own (`BardingNumbers.CorrectSpeed`, after `ItemEntityArmor.RecalculateStats`): it goes with the suit, also when somebody takes it off
+  at that very moment, and a load does not add to it. When the animal's own speed changes while it wears the suit, that one penalty is set anew and nothing else is
+  counted again, because the game would take an equal penalty of another item along. No other armor is touched. This stays so while the mod is switched off
+  in the mod manager: a saved suit keeps its numbers as it keeps its name, and nothing changes on the animal by that switch.
+- **The comparison.** Each suit in the list says what it changes on this animal now: "AC +4, speed -15", or "no AC gain, speed -15" for plate on an animal
+  that is quicker than plate allows. The question before an exchange gives the totals. It is worked out, never tried on; where the sum over what is there now does not
+  give the present numbers, or where the animal has a trait that waits for armor or eases it (Armor Focus, for example, or one of another mod), the list says "effect shown once worn". The open list follows
+  the animal: the game counts a new load a moment after the suit is on, and the rows change with it, also for a spell or a trait that shows nothing on the sheet now but would count in another suit. A suit weighs on the animal that wears it: where that makes a burden (a chain shirt on a weak animal), the list counts it.
+- **The text** of a suit names its limit on dexterity, its check penalty with the number, the skills it touches and what it does to speed.
+
+`FullPlate` is registered here so that heavy armor can be tested. The rest of the catalog comes with Sprint 04.
+
+| Suit | Armor | Dexterity up to | Check | 40 ft. | 50 ft. | 60 ft. |
+|---|---|---|---|---|---|---|
+| Leather | +2 | 6 | 0 | 40 | 50 | 60 |
+| Breastplate | +6 | 3 | -4 | 30 | 35 | 40 |
+| Full plate | +9 | 1 | -6 | 30 | 35 | 40 |
+
+Known and left alone, because it is the game's rule for people as well: a brilliant weapon passes every armor bonus on the sheet, also one that does not count
+beside a larger one. Mage Armor under plate then costs its wearer the smaller of the two bonuses against such a weapon. And Magical Vestment adds its bonus to the
+magic a suit has of its own, where the rules take the larger of the two. An animal has no slot for bracers; a bonus of their kind (armor) behaves like Mage Armor.
+
+### How it is tested
+
+- `barding-combat` (native plan, real time): the three suits on a Horse, quick, slow, with Mage Armor, Barkskin and Haste; a real blow; the pace of a ride; a charge just inside
+  and just outside the shorter range.
+- `barding-wards` (native plan): a suit of +1 under Magical Vestment, on a grown Horse and after the growth, on a weak one, beside its rider's Mounted Shield; a five-foot step
+  and an attack from a few metres away in turns.
+- `barding-turns` (native plan, turn-based): the same fight bare and in a breastplate, the rider first and the mount first in initiative.
+- `scripts/Test-BardingCombat.ps1` (the three readers against made-up faults, and the sums with the installed game's own classes).
+
+Not shown by any of these, and open for the playable build or a later one: a full table of dexterity by suit; real touch and brilliant attacks (the sheet's numbers are read instead); heavy armor on an
+animal of 50 or 60 feet over a real distance; walking while growth or a spell ends; a saved and loaded penalty of 15 or 20; a second defense in one round; a dismount in the fight; the same fights in real
+time and by an unmounted animal.
+
 Commit, machine and result of every run are in the pull requests.
+
+`barding-combat-02` (DATA, commit 1016398b) ran to its end, and its first reader refused two of its own readings: it took the dexterity score for the part of it that counts in plate, and it
+wanted both foes to meet the Horse on the same footing, while the first blow found it flat-footed. The recorded numbers are 27 in plate, 26 in a breastplate and 27 bare at dexterity 30, and 25
+flat-footed in plate. The reader corrected for that accepted the same record; both verdicts are kept. The reader of today asks for more than that run recorded.

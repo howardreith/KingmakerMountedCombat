@@ -62,6 +62,7 @@ namespace KingmakerMountedCombat.Integration
         internal GameObject OpenButton { get; private set; }
         internal GameObject NextPage { get; private set; }
         internal string LastOutcome { get; private set; }
+        private int stamp;
 
         // The sheet beside the page has just been filled: the game does that right after it decided about the drawing.
         internal void Refresh(CharacterScreenController sheet)
@@ -82,7 +83,9 @@ namespace KingmakerMountedCombat.Integration
         internal void Watch(bool servicesEnabled)
         {
             enabled = servicesEnabled;
-            if ((last != null || panel != null || OpenButton != null) && (!enabled || !Open)) End();
+            if ((last != null || panel != null || OpenButton != null) && (!enabled || !Open)) { End(); return; }
+            // The game counts the load a little later than the suit goes on, and refills the sheet without this page: what the rows foretell has to follow.
+            if (Shown != null && BardingNumbers.Stamp(Shown) != stamp) Make();
         }
 
         private void End()
@@ -121,9 +124,9 @@ namespace KingmakerMountedCombat.Integration
             var area = (RectTransform)panel.transform;
             area.SetParent(host, false);
             // The left margin of the page, beside the drawn arms.
-            area.anchorMin = new Vector2(.07f, .08f); area.anchorMax = new Vector2(.36f, .92f);
+            area.anchorMin = new Vector2(.07f, .08f); area.anchorMax = new Vector2(.39f, .92f);
             area.offsetMin = area.offsetMax = Vector2.zero;
-            Shown = unit;
+            Shown = unit; stamp = BardingNumbers.Stamp(unit);
             var ticket = Ticket(unit);
             Add(closes ? "Back to the equipment" : "Barding", null, false, null, closes ? () => Turn(() => opened = false) : (Action)null);
             // What it wears first, then what it can wear, then the rest with the reason.
@@ -134,11 +137,15 @@ namespace KingmakerMountedCombat.Integration
             page = Math.Min(page, pages - 1);
             foreach (var line in lines.Skip(page * PageRows).Take(PageRows))
             {
-                var state = line.TakeOff ? (line.Refusal == null ? "worn, take off" : "worn; " + line.Refusal) : line.Refusal ?? (worn == null ? "put on" : "put on instead") + (BardingEquipment.Trained(unit, line.Suit) ? "" : ", untrained");
+                var state = line.TakeOff ? (line.Refusal == null ? "worn, take off" : "worn; " + line.Refusal) : line.Refusal ?? Offer(unit, line.Suit);
                 Add(state, line.Suit, line.TakeOff, line.Refusal, line.Refusal != null ? (Action)null : () => Order(ticket, unit, line.Suit, line.TakeOff, worn, closes));
             }
             if (pages > 1) NextPage = Add("More suits (" + (page + 1) + "/" + pages + ")", null, false, null, () => Turn(() => page = (page + 1) % pages));
         }
+
+        // What changes on the sheet if the suit goes on now, whatever the animal wears at the moment.
+        private static string Offer(UnitEntityData unit, ItemEntityArmor suit) =>
+            (BardingEquipment.Trained(unit, suit) ? "put on: " : "untrained: ") + (BardingNumbers.Compare(unit, suit)?.Text ?? "effect shown once worn");
 
         private GameObject Add(string text, ItemEntityArmor suit, bool takeOff, string refusal, Action action)
         {
@@ -221,8 +228,14 @@ namespace KingmakerMountedCombat.Integration
         {
             if (takeOff) Carry(ticket, unit, suit, () => BardingEquipment.TakeOff(unit, suit), SlotAction.Take);
             else if (worn == null) Carry(ticket, unit, suit, () => BardingEquipment.PutOn(unit, suit, null), SlotAction.Put);
-            else if (CompanionNameService.Current?.Dialog.OpenConfirm("Put " + suit.Name + " on " + unit.CharacterName + " instead of " + worn.Name + "?\n" + worn.Name + " goes back to your inventory.",
+            else if (CompanionNameService.Current?.Dialog.OpenConfirm("Put " + suit.Name + " on " + unit.CharacterName + " instead of " + worn.Name + "?\n" + Totals(unit, suit) + worn.Name + " goes back to your inventory.",
                 yes => { if (yes) Carry(ticket, unit, suit, () => open ? BardingEquipment.Exchange(unit, suit, worn) : BardingEquipment.PutOn(unit, suit, worn), SlotAction.Put); else LastOutcome = "cancelled"; }) != true) LastOutcome = "not asked";
+        }
+
+        private static string Totals(UnitEntityData unit, ItemEntityArmor suit)
+        {
+            var change = BardingNumbers.Compare(unit, suit);
+            return change == null ? "" : "Armor Class " + change.ArmorClass + " to " + change.NewArmorClass + ", speed " + change.Speed + " to " + change.NewSpeed + ".\n";
         }
 
         private void Carry(BardingTicket ticket, UnitEntityData unit, ItemEntityArmor suit, Func<string> order, SlotAction sound)

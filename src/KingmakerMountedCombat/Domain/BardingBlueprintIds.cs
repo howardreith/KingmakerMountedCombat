@@ -24,6 +24,8 @@ namespace KingmakerMountedCombat.Domain
             // Suits: every save with a suit in it names these.
             new BardingBlueprintId("Leather", "14a227093a21b7f73c8b5fe05329c937"),
             new BardingBlueprintId("Breastplate", "290dad4a3d51c1b1b7a1226f6fccf2ad"),
+            new BardingBlueprintId("Type.FullPlate", "5cd1d86ca38540aaadd9907b28ee686b"),
+            new BardingBlueprintId("FullPlate", "9ed54d2df18439da00c29efdca719e9a"),
             // The feat (HorseCompanionBlueprintService.BardingTraining.cs): the save of a character who took it names it.
             new BardingBlueprintId("Training", "9f3393cb3f9c5c7504be719aab878698")
         };
