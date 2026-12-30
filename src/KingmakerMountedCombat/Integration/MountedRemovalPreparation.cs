@@ -205,7 +205,7 @@ namespace KingmakerMountedCombat.Integration
             var shown = references.GroupBy(reference => reference.Substring(0, reference.IndexOf(']') + 1)).Select(creature => creature.First()).Take(ShownReferences).ToArray();
             return "This campaign still uses KMC content (" + string.Join("; ", shown) + (references.Count > shown.Length ? "; and " + (references.Count - shown.Length) + " more, listed in the mod log" : "") +
                 "). A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign." +
-                (references.Any(reference => reference.Contains("] remembers ")) ? " A chest that had one of the named suits of barding goes on naming it, taken or not: this campaign needs KMC for as long as the game keeps that place." : "");
+                (references.Any(reference => reference.Contains("] remembers ")) ? " A chest that had one of the named suits of barding goes on naming it, taken or not, for as long as the game keeps that place. Whether the game could open the place without KMC when only the name is left was not tried." : "");
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);

@@ -59,9 +59,12 @@ The game remembers for every container it has shown which rows its list had, and
 |---|---|
 | never seen | the suit beside the rest |
 | seen before, looted or not | the suit once, by the game's own rule for a new row, the next time the party is there |
-| taken, sold, put into the stash or put back | what the player did; no second one |
+| taken, then worn, sold or put into the stash | what the player did; no second one |
 | seen, but without the game's memory of it (saves from before the game had one) | nothing: the game adds nothing to such a container, and neither does the mod |
 | thrown away by the story and made again | the place's own treasure once more, as the game does it, and no suit |
+
+Nothing can be put back into these three containers: the game opens them in its small window, which has no side for the bags. (Whether the window at the edge of an area, which gathers what was
+left behind, would take something back was not tried. Offline, a suit that is back in its container stays there once.)
 
 The Fort, the lair and the outside of the tomb can be visited again as long as the game's own map shows them. A campaign that can no longer get there has no other way to these three suits.
 
@@ -75,13 +78,14 @@ The story does throw places away: the Fort at the start of the troll chapter, al
 makes the place anew. The mod sees that the party has been there and that the container is not among what the game kept, and takes the second suit out before anybody can open it. A campaign
 whose place was thrown away untouched gets none there either.
 
-While the mod is switched off, a place this campaign has not been to has no suit. Where the party has been the row stays: the game would otherwise take the suit out of the container and, when
-the row came back, put a new one in.
+While the mod is switched off, only a container that already had its suit keeps the row: the game would otherwise take the suit out and, when the row came back, put a new one in. Every other
+container gets nothing, also in a place the party has been to before, so playing on with the mod switched off does not make a campaign need it. The rows are set at the moment of the switch and
+again before every place is made; the mod loader gives a mod that is switched off no other turn. Switched on again, the finds come by the rules above.
 
 ### How the sites are tested
 
 - `barding-sites` (native plan): the Fort and the lair seen before the offer, the cart emptied before it; then the offer; then each suit taken out of the game's own loot window after a walk, the
-  one in the cart from the saddle; Stagrunner put back and taken again; every place seen once more; the tomb thrown away as the story does it, entered again and found without a second suit. The areas are entered by the game's own test starts and their enemies are taken out of the
+  one in the cart from the saddle; the Fort's chest opened and shut again, then emptied; every place seen once more; the tomb thrown away as the story does it, entered again and found without a second suit. The areas are entered by the game's own test starts and their enemies are taken out of the
   game first, and the click on the container is handed to the game without the pointer: it proves the containers, not the way there.
 - `scripts/Test-BardingSites.ps1`: that plan's rules and reader with made-up faults; with the game's own classes the row added once, beside other mods' rows, nothing on a list that differs, a
   place made again, the mod switched off, and the removal check over the files of areas that were left.
