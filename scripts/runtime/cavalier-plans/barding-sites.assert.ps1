@@ -117,6 +117,8 @@ Case 'the found suit is worn at home' {
     # The three the party had at its last look are the three it has at home, with their own magic, until the end.
     Same (@((Got 'look-armag-anew').before.bags | ForEach-Object { "$($_.id):$($_.item)" } | Sort-Object) -join ',') (@((Got 'wear').before.suits | ForEach-Object { "$($_.id):$(([string]$_.item -split ':')[-1])" } | Sort-Object) -join ',') 'the suits on the way home'
     Same (Got 'look-armag-anew').before.money (Got 'wear').before.money 'the gold on the way home'
+    # No find is ordinary armor and none goes into the capital's chest: both are what they were before the first journey.
+    Same (Elsewhere (Got 'bare').after) (Elsewhere (Got 'wear').before) 'other armor and the chest over all the journeys'
     Accounted ([pscustomobject]@{ plan = $Run.plan; units = $Run.units; steps = @($Run.steps | Where-Object { $_.id -cin 'wear','worn','off' }) })
     Same 'c49315fe499f0e5468af6f19242499a2' (Got 'home').area 'home'; $w = Got 'wear'; $thing = [string](Got 'take-stag').thing; Offered $w 'Stagrunner' 'Stagrunner'; Pictures $w 2; Moved $w 'the suit' $thing '' (@($w.after.armor) -join ','); Same 4 ((@($w.after.armor) | Measure-Object -Sum).Sum) 'its armor bonus'; Same 3 @($w.after.suits).Count 'suits'
     Same $thing (Worn (Got 'worn').after 'id') 'the worn suit'; Moved (Got 'off') 'taking it off' '' $thing ''; Same (Numbers (Got 'bare').after) (Numbers (Got 'off').after) 'the Horse without it'

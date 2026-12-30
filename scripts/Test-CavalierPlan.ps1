@@ -36,6 +36,8 @@ $ids = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domai
 $own = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs')), 'const string (?:Unit|Feature|Upgrade|RidingDog\w+)Guid = "([0-9a-f]{32})"') | ForEach-Object { $_.Groups[1].Value })
 $own += [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs')), 'const string RidingDogBlueprintGuid = "([0-9a-f]{32})"').Groups[1].Value
 $own += @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/BardingBlueprintIds.cs')), 'BardingBlueprintId\("[A-Za-z.0-9]+", "([0-9a-f]{32})"\)') | ForEach-Object { $_.Groups[1].Value })
+# And its feats that a plan gives or watches.
+foreach ($feat in 'Combat','Shield') { $own += [regex]::Match([IO.File]::ReadAllText((Join-Path $root "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.Mounted${feat}Feat.cs")), "const string Mounted${feat}FeatureGuid = `"([0-9a-f]{32})`"").Groups[1].Value }
 $native = 'C:/Dev/KingmakerBuffPlannerLab/native-blueprints-2.1.7b/extracted/Blueprints.txt'
 $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native) } else { $null }
 # The feat lists these plans use, at the levels that offer them (CavalierProgressionTable), and the two of the one Paladin plan. The Fighter's list is not among them.
