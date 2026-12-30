@@ -99,15 +99,18 @@ if ($beside) {
     }
 }
 if (Planned "back-$($who[-1])") {
-    Case 'a model that cannot be read and a journey leave the suit and one armor' {
+    Case 'a model that cannot be read, a skeleton that does not fit and a journey leave the suit and one armor' {
         $a = $who[-1]; $lost = Drawn "unreadable-$a"; Bare "unreadable-$a" $a $suits.heavy; Same (Drawn "raised-$a").saddle.own $lost.saddle.own "the unreadable $a, its saddle"
         foreach ($f in 'ac','speed') { Same (Bard "raised-$a").after.$f (Bard "unreadable-$a").after.$f "the unreadable $a, its $f" }
         foreach ($k in 'readable','back') { Whose "$k-$a" $looks.heavy $a }
+        # Refused by the service's own rule for an odd figure: once, and not tried again on that figure; the one the game makes after another shape has its armor.
+        foreach ($k in "misfit-$a","misfit-over-$a") { Bare $k $a $suits.heavy; Same 1 (Bard $k).service.refusals "$k, armors refused"; Same $beside (Bard $k).service.parts "$k, armors in the whole game"; Same (Drawn "raised-$a").saddle.own (Drawn $k).saddle.own "$k, the saddle"; foreach ($f in 'ac','speed') { Same (Bard "raised-$a").after.$f (Bard $k).after.$f "$k, its $f" } }
+        Same (Drawn "readable-$a").view (Drawn "misfit-over-$a").view "the $a, its figure"; if ((Drawn "back-$a").view -eq (Drawn "misfit-$a").view) { throw "The $a kept the figure that did not fit." }
     }
 }
 Case 'taken off, nothing is left and nothing has piled up' {
     foreach ($a in $who) { Bare "draw-off-$a" $a ''; Same $beside (Bard "draw-off-$a").service.parts "draw-off-${a}, armors in the whole game" }
-    $last = (Bard "draw-off-$($who[-1])").service; Same 0 $last.refusals 'armors refused'
+    $last = (Bard "draw-off-$($who[-1])").service; Same $(if (Planned "misfit-$($who[-1])") { 1 } else { 0 }) $last.refusals 'armors refused'
     # No more shapes than were seen, and two that may have come and gone between two looks; one material for each and one for each armor that is still worn; and nothing drawn without its mark.
     $seen = @(@($Run.plan.steps | Where-Object { $_.do -ceq 'barding' -and $_.act -cin 'draw','grow' } | ForEach-Object { $r = Bard $_.id; $r; Get-KmcPlanField $r 'during' }) | ForEach-Object { Get-KmcPlanField $_ 'drawn' } | Where-Object { $_ -and $_.count } | ForEach-Object { [string]$_.mesh } | Sort-Object -Unique).Count
     # And no more were seen than the plan can show: three classes on each animal, leather once more on a small one, the three named suits, and the neighbour's.
