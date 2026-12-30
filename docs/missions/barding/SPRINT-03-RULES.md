@@ -45,7 +45,7 @@ Armor class, the limit on dexterity and the check penalty are the game's own wor
   does not add to it, and it goes with the suit. No other armor is touched.
 - **The comparison.** Each suit in the list says what it changes on this animal now: "AC +4, speed -15", or "no AC gain, speed -15" for plate on an animal
   that is quicker than plate allows. The question before an exchange gives the totals. It is worked out, never tried on; where the sum over what is there now does not
-  give the present numbers, the list says "effect shown once worn".
+  give the present numbers, the list says "effect shown once worn". A suit weighs on the animal that wears it: where that makes a burden (a chain shirt on a weak animal), the list counts it.
 - **The text** of a suit names its limit on dexterity, its check penalty and what it does to speed.
 
 `FullPlate` is registered here so that heavy armor can be tested. The rest of the catalog comes with Sprint 04.
@@ -57,12 +57,15 @@ Armor class, the limit on dexterity and the check penalty are the game's own wor
 | Full plate | +9 | 1 | -6 | 30 | 35 | 40 |
 
 Known and left alone, because it is the game's rule for people as well: a brilliant weapon passes every armor bonus on the sheet, also one that does not count
-beside a larger one. Mage Armor under plate then costs its wearer the smaller of the two bonuses against such a weapon.
+beside a larger one. Mage Armor under plate then costs its wearer the smaller of the two bonuses against such a weapon. And Magical Vestment adds its bonus to the
+magic a suit has of its own, where the rules take the larger of the two. An animal has no slot for bracers; a bonus of their kind (armor) behaves like Mage Armor.
 
 ### How it is tested
 
 - `barding-combat` (native plan, real time): the three suits on a Horse, quick, slow, with Mage Armor, Barkskin and Haste; a real blow; the pace of a ride; a charge just inside
   and just outside the shorter range.
+- `barding-wards` (native plan): a suit of +1 under Magical Vestment, on a grown Horse and after the growth, on a weak one, beside its rider's Mounted Shield; a five-foot step
+  and an attack from a few metres away in turns.
 - `barding-turns` (native plan, turn-based): the same fight bare and in a breastplate, the rider first and the mount first in initiative.
 - `scripts/Test-BardingCombat.ps1` (both readers against made-up faults, and the sums with the installed game's own classes).
 

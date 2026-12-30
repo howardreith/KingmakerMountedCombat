@@ -1132,7 +1132,9 @@
         "src/KingmakerMountedCombat/Integration/BardingNumbers.cs",
         "scripts/Test-BardingCombat.ps1",
         "scripts/runtime/cavalier-plans/barding-combat.assert.ps1",
-        "scripts/runtime/cavalier-plans/barding-turns.assert.ps1"
+        "scripts/runtime/cavalier-plans/barding-turns.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-wards.json",
+        "scripts/runtime/cavalier-plans/barding-wards.assert.ps1"
       ],
       "focusedTests": [
         "Test-BardingProof.ps1",

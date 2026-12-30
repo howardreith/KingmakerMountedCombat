@@ -148,7 +148,7 @@ static class Barding
         return made;
     }
 
-    [Scenario("The list foretells what a suit does, whatever else counts", "nothing else", "slow", "fast", "agile", "clumsy", "mage armor", "greater mage armor", "barkskin", "haste", "loaded", "marked", "in leather", "immune", "in plate", "agile in plate")]
+    [Scenario("The list foretells what a suit does, whatever else counts", "nothing else", "slow", "fast", "agile", "clumsy", "mage armor", "greater mage armor", "barkskin", "haste", "loaded", "marked", "in leather", "immune", "in plate", "agile in plate", "weak", "agile and weak", "weak in leather", "agile and weak in plate")]
     static void Foretold(string how)
     {
         var stable = new Stable();
@@ -162,9 +162,14 @@ static class Barding
         if (how == "barkskin") stats.AC.AddModifier(3, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.NaturalArmorEnhancement);
         if (how == "haste") { stats.Speed.AddModifier(30, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Enhancement); stats.AC.AddModifier(1, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Dodge); }
         if (how == "loaded") pet.Descriptor.Ensure<UnitPartEncumbrance>().Init(Kingmaker.UnitLogic.Encumbrance.Heavy);
+        // What the game's own look at every load does on each frame, also behind the open inventory.
+        // The others carry any suit lightly, so that only what they are named for counts.
+        pet.Stats.Strength.BaseValue = how.Contains("weak") ? 7 : 24;
+        Action loads = () => { var load = Kingmaker.UnitLogic.EncumbranceHelper.GetEncumbrance(pet.Descriptor); if (load == Kingmaker.UnitLogic.Encumbrance.Light) pet.Descriptor.Remove<UnitPartEncumbrance>(); else pet.Descriptor.Ensure<UnitPartEncumbrance>().Init(load); };
+        if (how.Contains("weak")) loads();
         if (how == "marked") plate.AddEnchantment(Enhancement(2), new Kingmaker.UnitLogic.Mechanics.MechanicsContext(null, pet.Descriptor, plate.Blueprint));
         if (how == "immune") pet.Descriptor.State.Features.ImmuneToArmorSpeedPenalty.Retain();
-        if (how == "in leather") Check(PutOn(pet, leather), "leather goes on");
+        if (how.EndsWith("in leather")) { Check(PutOn(pet, leather), "leather goes on"); if (how.Contains("weak")) loads(); }
         var before = Numbers(pet);
         foreach (var suit in new[] { plate, leather })
         {
@@ -173,7 +178,7 @@ static class Barding
             Check(change != null, "the change can be told");
             Same(was[0], (int)change.Get("ArmorClass"), "armor class now"); Same(was[1], (int)change.Get("Speed"), "speed now");
             Check(Numbers(pet).SequenceEqual(was), "looking changes nothing");
-            Check(PutOn(pet, suit), "the suit goes on");
+            Check(PutOn(pet, suit), "the suit goes on"); if (how.Contains("weak")) loads();
             var worn = Numbers(pet);
             Same(worn[0], (int)change.Get("NewArmorClass"), "the foretold armor class"); Same(worn[1], (int)change.Get("NewSpeed"), "the foretold speed"); Same(0, (int)change.Get("Attack"), "the attack of a trained animal");
             var bare = pet.Stats.Speed.BaseValue;
@@ -184,7 +189,8 @@ static class Barding
         var last = Numbers(pet); for (var again = 0; again < 3; again++) plate.RecalculateStats();
         Check(Numbers(pet).SequenceEqual(last), "counting again counts nothing twice");
         Check(TakeOff(pet), "it comes off");
-        if (how == "in leather") { Check(PutOn(pet, leather), "back into the leather"); }
+        if (how.EndsWith("in leather")) Check(PutOn(pet, leather), "back into the leather");
+        if (how.Contains("weak")) loads();
         Check(Numbers(pet).SequenceEqual(before), "nothing of it stays behind");
     }
 
