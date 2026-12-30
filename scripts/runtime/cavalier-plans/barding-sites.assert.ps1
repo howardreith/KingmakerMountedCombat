@@ -90,7 +90,7 @@ Case 'from the offer on each of the three lists has one suit, once' {
 }
 Case 'the boxes before the chest in the Fort give way to a check, and only then can anybody get to it' {
     $r = Got 'clear-boxes'; $man = [string]$Run.units.rider.id; Same '16f9b2b9-f291-4b31-9c6a-dc6eaa0f7846' $r.pile.id 'the boxes'; Same 'False/False' "$($r.pile.used)/$($r.pile.passed)" 'the boxes before'; Same $true $r.passed 'the check'
-    # From one of the game's own entry points behind the gate, on foot to the boxes; before the check nobody gets close enough to the chest, after it the member does.
+    # From one of the game's own entry points behind the gate, on foot to the boxes; before the check there is no way from there to the chest, and after the game's own scene, which also moves the party, there is one.
     $in = Get-KmcPlanField $r.walk 'entry'; $way = @($r.walk.entries | Where-Object { $null -ne $_ -and $in -and $_.name -ceq $in.name -and $_.joined -eq $true })
     if ($way.Count -ne 1 -or (Apart-From $way[0].at $r.walk.from) -gt 1.5 -or $r.walk.joined -ne $true -or $r.walk.result -cne 'Success' -or $r.walk.arrived -ne $true -or [double]$r.walk.left -gt 1 -or (Apart-From $r.walk.goal $r.walk.from) -lt 5 -or (Apart-From $r.walk.goal $r.pile.at) -gt 3) { throw "Nobody walked to the boxes: $(ConvertTo-Json $r.walk -Compress -Depth 5)" }
     Same 0 $r.reach 'ways to the chest before'; if ($r.reachAfter -lt 1) { throw 'The boxes still bar the way.' }
