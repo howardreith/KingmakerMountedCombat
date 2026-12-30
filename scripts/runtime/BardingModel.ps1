@@ -47,6 +47,7 @@ function Look([string]$Unit, [string]$Suit = '') {
     return Copy-Deep $look
 }
 function Shots([string]$Id, [int]$Count) { return @(1..$Count | ForEach-Object { @{ name = "$Id$_"; file = "movement-visuals/barding-$Id$_.png"; sha256 = 'a' * 64 } }) }
+function Views([string]$Id) { return @('side','front','rear','play' | ForEach-Object { @{ name = "bareback-barding-$Id-$_"; file = "movement-visuals/sprint5-bareback-barding-$Id-$_.png"; sha256 = ([string][char](97 + [Array]::IndexOf(@('side','front','rear','play'), $_))) * 64; error = $null } }) }
 # The list as the mod makes it: what the animal wears first, then each spare suit.
 function Rows([string]$Unit, [bool]$Laid = $false, [bool]$Locked = $false) {
     $own = { param($guid) $(if ($guid -ceq $O) { 'Leather Armor' } else { $KmcSuits[$guid][0] }) }; $list = @($w.suits | Where-Object { -not $_.on -or $_.on -ceq $Unit } | Sort-Object { $_.on -cne $Unit })
