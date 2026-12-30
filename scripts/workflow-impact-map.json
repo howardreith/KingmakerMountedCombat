@@ -817,6 +817,7 @@
         "scripts/Test-CompanionAttackReader.ps1",
         "scripts/Test-MountedPounceReader.ps1",
         "scripts/Test-MountedPounceSelection.ps1",
+        "scripts/Test-MountedPounceStart.ps1",
         "scripts/Test-LeftHandSeatReader.ps1",
         "scripts/Test-PlanStepUnits.ps1",
         "scripts/Test-GrowingMountReader.ps1"
@@ -828,6 +829,7 @@
         "Test-CompanionAttackReader.ps1",
         "Test-MountedPounceReader.ps1",
         "Test-MountedPounceSelection.ps1",
+        "Test-MountedPounceStart.ps1",
         "Test-LeftHandSeatReader.ps1",
         "Test-PlanStepUnits.ps1",
         "Test-GrowingMountReader.ps1",
