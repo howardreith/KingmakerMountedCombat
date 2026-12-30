@@ -8,7 +8,7 @@
     "a lock that came with the question holds, and one asked before another portrait was shown is void",
     "the confirmed exchange gives the ordinary armor back, and both views agree",
     "the ordinary armor goes on again in the game's own slot, and the list will not take it off",
-    "a suit drawn onto the slot goes on, and a double click takes it off"
+    "a suit drawn onto the slot goes on, stays on under a rider, and a double click takes it off"
   ],
   "actors": {
     "rider": {
@@ -35,6 +35,9 @@
     {"id": "not-ours", "do": "barding", "unit": "riderMount", "act": "off", "by": "list", "refuse": true},
     {"id": "ordinary-off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"},
     {"id": "drag", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "by": "drag"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "ridden", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "foot", "do": "dismount", "actor": "rider"},
     {"id": "off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"}
   ]
 }

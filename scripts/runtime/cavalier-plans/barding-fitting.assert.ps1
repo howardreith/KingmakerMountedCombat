@@ -6,7 +6,7 @@ function Seen([string]$What) { return @((Bard 'pages').seen | Where-Object { $_.
 $leather = [string](Bard 'buy-leather').thing; $plate = [string](Bard 'buy-plate').thing
 $horse = [string](Bard 'wear').animal
 Case 'the cancelled exchange leaves everything as it was' {
-    Traded (Bard 'buy-leather') 40 $true; Traded (Bard 'buy-plate') 800 $true; Moved (Bard 'wear') 'the first suit' $leather '' '2'
+    Traded (Bard 'buy-leather') 40 $true; Traded (Bard 'buy-plate') 800 $true; Listed (Bard 'wear') 'Leather Barding: put on' 'the first suit'; Pictures (Bard 'wear') 2; Moved (Bard 'wear') 'the first suit' $leather '' '2'
     foreach ($id in 'wear','keep','late') { Settled (Bard $id) 'Barding / Leather Barding: worn, take off / Breastplate Barding: put on instead' $id }
     $r = Bard 'keep'; Asked $r 'Leather Barding' 'Breastplate Barding' $horse; Unmoved $r 'the cancelled exchange'
     if ($r.done -ne $false -or (Worn $r.after 'item') -cnotlike "*:$KmcLeatherSuit") { throw 'The Horse does not keep its leather suit.' }

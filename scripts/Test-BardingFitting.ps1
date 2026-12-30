@@ -23,9 +23,24 @@ $first = @($own[0], $own[1]) + @(1..6 | ForEach-Object { $again }) + 'More suits
 $look.result += @{ seen = @((Page 'rider0' 'Man' @()), (Page 'animal0' 'Horse' $own), (Page 'rider0-again' 'Man' @()), (Page 'animal0-again' 'Horse' $own), (Page 'rider1' 'Man' @()), (Page 'animal1' 'Horse' $own), (Page 'rider1-again' 'Man' @()), (Page 'animal1-again' 'Horse' $own), (Page 'long' 'Horse' $first), (Page 'turned' 'Horse' @('Barding', $again, $again, $again, 'More suits (2/2)')), (Page 'small' 'Horse' $first))
     tooltip = @('Breastplate Barding', 'Medium armor'); next = @{ reached = $true }; shots = Shots 'pages' 3 }
 $steps += @($look, (Act 'young' 'Dog' 'wear' $L), (Act 'horse-still' 'Horse' 'look'), (Act 'young-off' 'Dog' 'off'), (Act 'off' 'Horse' 'off'))
-$units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = 'Horse' }; secondMount = @{ id = 'Dog' } }; $run0 = @{ units = $units; steps = $steps }
+$units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = 'Horse' }; secondMount = @{ id = 'Dog' } }; $run0 = @{ identity = @{ name = 'barding-fitting' }; units = $units; steps = $steps }
+# One piece's number wherever it stands, as if another piece had been there.
+function Renumber($Of, $From, $To) {
+    foreach ($p in @($Of.PSObject.Properties)) {
+        if ($p.Name -cin 'id','thing','wornRow','slotShows' -or ($p.Name -ceq 'slot' -and $p.Value -isnot [Management.Automation.PSCustomObject])) { if ([string]$p.Value -ceq [string]$From) { $p.Value = $To } }
+        else { foreach ($part in @($p.Value)) { if ($part -is [Management.Automation.PSCustomObject]) { Renumber $part $From $To } } }
+    }
+}
+function Set-Riding([bool]$On, $Step) { foreach ($k in $Step.result.before, $Step.result.after) { $k.mounted = $On }; return $Step }
 function Seen([string]$What) { return @((Row 'pages').seen | Where-Object { $_.what -ceq $What })[0] }
 Test-Plan 'barding-fitting' $run0 'a sound run' ''
+Test-Plan 'barding-fitting' $run0 'a first suit nobody clicked on' 'was not done by a player' { (Row 'wear').click.reached = $false }
+Test-Plan 'barding-fitting' $run0 'a first suit without its pictures' 'pictures' { (Row 'wear').shots = @() }
+Test-Plan 'barding-fitting' $run0 'a second breastplate laid out unasked' 'stock-plate, the merchant' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'stock-plate' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.stocked = @($k.stocked) + @([pscustomobject]@{ item = "Suit:$B"; id = 97; count = 1 }) } } } }
+Test-Plan 'barding-fitting' $run0 'gold from nowhere while a suit is laid out' 'the plan''s gold' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'stock-plate' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.money += 50 } }; foreach ($shown in 'shownMoney','shownMoneyAfter') { if ($on -and $s.result.PSObject.Properties[$shown]) { $s.result.$shown = [string]([int]$s.result.$shown + 50) } } } }
+Test-Plan 'barding-fitting' $run0 'a second suit with a purchase' 'suits in all' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'buy-plate' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.suits = @($k.suits) + @([pscustomobject]@{ item = "Suit:$L"; id = 98; worn = $false; count = 1; on = $null; onLives = $null }) } } } }
+Test-Plan 'barding-fitting' $run0 'the leather suit gone with the next purchase' 'suits in all' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'buy-plate' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.suits = @($k.suits | Where-Object { $_.item -cnotlike "*:$L" }) } } } }
+Test-Plan 'barding-fitting' $run0 'a merchant''s other suit exchanged during a purchase' 'buy-leather, the merchant' { $was = (Row 'buy-plate').thing; $on = $false; foreach ($s in $run.steps) { if ($on) { Renumber $s.result $was 95 }; if ($s.id -ceq 'buy-leather') { Renumber $s.result.after $was 95; $on = $true } } }
 Test-Plan 'barding-fitting' $run0 'a cancelled exchange that happened' 'the cancelled exchange' { $k = Row 'keep'; $k.after = Copy-Deep (Row 'swap').after; $k.sheet = Copy-Deep (Row 'swap').sheet }
 Test-Plan 'barding-fitting' $run0 'a suit taken off before the answer' 'The question was' { (Row 'keep').heldWhileAsked = $false }
 Test-Plan 'barding-fitting' $run0 'a question without the suit given up' 'The question was' { (Row 'swap').asked = @('Put Breastplate Barding on?') }
@@ -80,9 +95,17 @@ $beside = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-
 (@($beside.steps | Where-Object { $_.id -ceq 'off' })[0]).by = 'drag'; $said = $null; try { Assert-KmcCavalierPlanDocument $beside } catch { $said = $_.Exception.Message }
 if ([string]$said -cnotlike '*an unknown way*') { throw "FAIL a suit drawn off: $said" }; Pass 'refused: a suit drawn off'
 New-World; $w.training.Horse = @('Light')
-$run1 = @{ units = $units; steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'ordinary' 'Horse' 'ordinary' $O), (Act 'bare' 'Horse' 'look'), (Act 'wear-ordinary' 'Horse' 'wear' $O '' 'slot'), (Act 'keep' 'Horse' 'wear' $L 'no' 'list'), (Act 'locked' 'Horse' 'wear' $L 'locked' 'list'), (Act 'late' 'Horse' 'wear' $L 'late' 'list'), (Act 'swap' 'Horse' 'wear' $L '' 'list'),
-    (Act 'return' 'Horse' 'wear' $O '' 'slot'), (Act 'not-ours' 'Horse' 'off' '' '' 'list'), (Act 'ordinary-off' 'Horse' 'off' '' '' 'slot'), (Act 'drag' 'Horse' 'wear' $L '' 'drag'), (Act 'off' 'Horse' 'off' '' '' 'slot')) }
+$run1 = @{ identity = @{ name = 'barding-beside' }; units = $units; steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'ordinary' 'Horse' 'ordinary' $O), (Act 'bare' 'Horse' 'look'), (Act 'wear-ordinary' 'Horse' 'wear' $O '' 'slot'), (Act 'keep' 'Horse' 'wear' $L 'no' 'list'), (Act 'locked' 'Horse' 'wear' $L 'locked' 'list'), (Act 'late' 'Horse' 'wear' $L 'late' 'list'), (Act 'swap' 'Horse' 'wear' $L '' 'list'),
+    (Act 'return' 'Horse' 'wear' $O '' 'slot'), (Act 'not-ours' 'Horse' 'off' '' '' 'list'), (Act 'ordinary-off' 'Horse' 'off' '' '' 'slot'), (Act 'drag' 'Horse' 'wear' $L '' 'drag'), $(Set-Riding $true (Act 'ridden' 'Horse' 'look')), (Act 'off' 'Horse' 'off' '' '' 'slot')) }
 Test-Plan 'barding-beside' $run1 'a sound run' ''
+Test-Plan 'barding-beside' $run1 'a second suit that came with the ordinary armor' 'ordinary, the party''s suits' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.suits = @($k.suits) + @([pscustomobject]@{ item = "Suit:$L"; id = 98; worn = $false; count = 1; on = $null; onLives = $null }) } } } }
+Test-Plan 'barding-beside' $run1 'two ordinary armors for one' 'ordinary, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors) + @([pscustomobject]@{ item = "Armor:$O"; id = 96; worn = $false; count = 1; on = $null; onLives = $null }) } } } }
+Test-Plan 'barding-beside' $run1 'the rider''s armor gone with the purchase' 'buy, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'buy' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors | Where-Object { $_.id -ne 77 }) } } } }
+Test-Plan 'barding-beside' $run1 'gold gone with the ordinary armor' 'ordinary, the merchant and the gold' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.money -= 10 } } } }
+Test-Plan 'barding-beside' $run1 'a locked list that still offers the exchange' 'locked, the list afterwards' { (Row 'locked').shownThen.list = (Row 'keep').shownThen.list }
+Test-Plan 'barding-beside' $run1 'a list over the page without its way back' 'the list afterwards' { $s = Row 'keep'; $s.shownThen.list = @('Barding') + @($s.shownThen.list | Select-Object -Skip 1) }
+Test-Plan 'barding-beside' $run1 'a Horse nobody rode' 'the ridden Horse' { (Row 'ridden').after.mounted = $false }
+Test-Plan 'barding-beside' $run1 'a suit that slows the ridden Horse' 'the ridden Horse, numbers' { foreach ($k in (Row 'ridden').before, (Row 'ridden').after) { $k.speed -= 10 } }
 Test-Plan 'barding-beside' $run1 'a slot that shows the old armor after an exchange' 'the game''s own slot' { (Row 'swap').slotShows = (Row 'wear-ordinary').slotShows }
 Test-Plan 'barding-beside' $run1 'a list that stays over the page' 'open and close' { (Row 'swap').closed = $false }
 Test-Plan 'barding-beside' $run1 'a cancelled exchange that happened' 'the cancelled exchange' { $k = Row 'keep'; $s = Copy-Deep (Row 'swap'); $k.after = $s.after; $k.sheet = $s.sheet; $k.slotShows = $s.slotShows; $k.shownThen = $s.shownThen }
@@ -102,7 +125,7 @@ Test-Plan 'barding-beside' $run1 'a list still there after the late answer' 'sti
 Test-Plan 'barding-beside' $run1 'the ordinary armor gone from the drag on' 'between' { foreach ($id in 'drag', 'off') { foreach ($k in (Row $id).before, (Row $id).after) { $k.armors = @($k.armors | Where-Object { $_.id -eq 77 }) } } }
 Test-Plan 'barding-beside' $run1 'an armor bonus twice after the lock' 'the armor bonus' { (Row 'locked').after.armor = @(2, 2) }
 Test-Plan 'barding-beside' $run1 'the rider''s armor gone from a look on' 'bare, looking, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($on) { $k.armors = @($k.armors | Where-Object { $_.id -ne 77 }) }; if ($s.id -ceq 'bare') { $on = $true } } } }
-Test-Plan 'barding-beside' $run1 'a list that still names the ordinary armor' 'what the list says is worn' { (Row 'swap').shownThen.list = (Row 'keep').shownThen.list }
+Test-Plan 'barding-beside' $run1 'a list that still names the ordinary armor' 'swap, the list afterwards' { (Row 'swap').shownThen.list = (Row 'keep').shownThen.list }
 Test-Plan 'barding-beside' $run1 'a double click in place of the drag' 'the gesture' { (Row 'drag').gesture = 'double click' }
 Test-Plan 'barding-beside' $run1 'a drag of nothing' 'held nothing' { (Row 'drag').drawn = $false }
 Test-Plan 'barding-beside' $run1 'a covered slot' 'could not be reached' { (Row 'wear-ordinary').place.reached = $false }

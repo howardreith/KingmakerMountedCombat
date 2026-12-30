@@ -28,6 +28,37 @@ function Table($Look) { return "gold=$($Look.money) table=$(@($Look.stocked | Fo
 function Carried($Look) { return "worn=$(Worn $Look 'id') held=$(Holds $Look) bonus=$(Bonus $Look)" }
 # What the mod's list says once the order is through.
 function Settled($R, [string]$Wanted, [string]$What) { Same $Wanted (@($R.shownThen.list) -join ' / ') "$What, the list afterwards" }
+# What the plan's own file says of a step: the item it names, for one.
+function Declared($Run, [string]$Id, [string]$Field) {
+    $path = Join-Path $PSScriptRoot "cavalier-plans/$($Run.identity.name).json"
+    return [string](Get-KmcPlanField @((ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path))).steps | Where-Object { $_.id -ceq $Id })[0] $Field)
+}
+# One piece of one kind more than there was, off everybody, and every other piece the same one, as many and in the same place. Only a merchant may put it
+# on a pile of its kind. The new piece's number.
+function OneMore($Was, $Is, [string]$Kind, [bool]$Pile, [string]$What) {
+    $line = { param($p) "$($p.item):$(Get-KmcPlanField $p 'worn'):$(Get-KmcPlanField $p 'on')" }; $was = @($Was | Where-Object { $null -ne $_ }); $is = @($Is | Where-Object { $null -ne $_ }); $new = @()
+    foreach ($side in $was, $is) { Same $side.Count @($side | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count "$What, pieces of their own" }
+    foreach ($piece in $is) {
+        $old = @($was | Where-Object { [string]$_.id -ceq [string]$piece.id })
+        if ($old.Count) { Same (& $line $old[0]) (& $line $piece) "$What, $($piece.item)"; if ([int]$piece.count -eq [int]$old[0].count) { continue }; if (-not $Pile) { throw "$What`: there are $($piece.count) of one piece." } }
+        Same 1 ([int]$piece.count - $(if ($old.Count) { [int]$old[0].count } else { 0 })) "$What, pieces of $($piece.item)"; $new += $piece
+    }
+    foreach ($piece in $was) { if (-not @($is | Where-Object { [string]$_.id -ceq [string]$piece.id }).Count) { throw "$What`: $($piece.item) is gone." } }
+    if ($new.Count -ne 1 -or [string]$new[0].item -cnotlike "*:$Kind" -or (Get-KmcPlanField $new[0] 'worn') -eq $true) { throw "$What`: $($new.Count) new pieces ($(@($new | ForEach-Object { $_.item }) -join ', '))." }
+    return [string]$new[0].id
+}
+# What the plan lays out, buys and sells is one piece of the kind it names, for the gold it says, and nothing else changes for it.
+function Supplied($Run, $Row) {
+    $r = $Row.result; $id = [string]$Row.id; $kind = Declared $Run $id 'item'; $act = [string]$r.act; Same (Declared $Run $id 'act') $act "$id, what it does"
+    Same (Numbers $r.before) (Numbers $r.after) "$id, numbers"; Same (Carried $r.before) (Carried $r.after) "$id, what the animal wears"
+    if ($act -cne 'ordinary') { Same (Armors $r.before) (Armors $r.after) "$id, other armor" } else { [void](OneMore $r.before.armors $r.after.armors $kind $false "$id, other armor") }
+    if ($act -cin 'stock','ordinary') { Same (Suits $r.before) (Suits $r.after) "$id, the party's suits" }
+    if ($act -ceq 'ordinary') { Same (Table $r.before) (Table $r.after) "$id, the merchant and the gold"; return }
+    if ($act -ceq 'stock') { Same ([Math]::Max(2000, [long]$r.before.money)) $r.after.money "$id, the plan's gold"; [void](OneMore $r.before.stocked $r.after.stocked $kind $true "$id, the merchant"); return }
+    $buy = $act -ceq 'buy'; Same ([long]$r.before.money + $(if ($buy) { -1 } else { 1 }) * [int]$r.price) $r.after.money "$id, the gold"
+    # Sold is bought the other way round.
+    $was, $is = $(if ($buy) { $r.before, $r.after } else { $r.after, $r.before }); [void](OneMore $was.suits $is.suits $kind $false "$id, the party's suits"); [void](OneMore $is.stocked $was.stocked $kind $true "$id, the merchant")
+}
 # Nothing comes or goes between two steps, and each step looked at the animal it names (whose own name in the run is given by its plan).
 function Unbroken($Run, $Units) {
     $last = $null; $seen = @{}
@@ -41,6 +72,7 @@ function Unbroken($Run, $Units) {
         # Looking moves nothing, and only a trade touches the merchant or the gold.
         if ([string]$r.act -cin 'look','pages') { Unmoved $r "$($row.id), looking" }
         if ([string]$r.act -cin 'look','pages','wear','off') { Same (Table $r.before) (Table $r.after) "$($row.id), the merchant and the gold" }
+        if ([string]$r.act -cin 'stock','ordinary','buy','sell') { Supplied $Run $row }
         if ($null -ne $last) { Same (Stock $last.result.after) (Stock $r.before) "between $($last.id) and $($row.id)" }
         $last = $row
     }
