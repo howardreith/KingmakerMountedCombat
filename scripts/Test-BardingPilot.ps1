@@ -48,7 +48,7 @@ function Play([string]$Plan) {
     return @{ steps = $steps; events = $events; units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = "$($m.animal)$($m.nr)" } } }
 }
 foreach ($name in @(Get-ChildItem $plans -Filter 'barding-*.assert.ps1' | Where-Object { [IO.File]::ReadAllText($_.FullName) -clike '*Assert-BardingBodies.ps1*' } | ForEach-Object { $_.Name -creplace '\.assert\.ps1$', '' })) {
-    Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$name.json"))); Pass "$name is accepted as written"; Test-Plan $name (Play $name) 'a sound run' ''
+    Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$name.json"))); Pass "$name is accepted as written"; if (-not (Test-KmcOrdinaryRun "cav08-plan-$name-01")) { throw "No game of $name would be let in." }; Pass "$name may be played"; Test-Plan $name (Play $name) 'a sound run' ''
 }
 # Each fault goes into the run of the animal it names.
 $sound = @{}; foreach ($a in 'horse','bear','smilodon') { $sound[$a] = Play "barding-on$a" }
