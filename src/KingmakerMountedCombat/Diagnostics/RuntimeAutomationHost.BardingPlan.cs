@@ -148,8 +148,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     // On whom, and whether that one is still part of the world: a suit held by an animal that is gone is lost to the player.
                     ["on"] = item.HoldingSlot?.Owner?.Unit?.UniqueId, ["onLives"] = item.HoldingSlot?.Owner?.Unit?.IsInState }).ToArray()),
                 ["stocked"] = new JArray(game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(planTable)).Items.Where(item => BardingOwn(item.Blueprint))
-                    .Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count }).ToArray()),
-                ["stash"] = new JArray(game.Player.SharedStash.Items.Where(item => BardingOwn(item.Blueprint)).Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count }).ToArray()),
+                    .Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count, ["marks"] = BardingMarks(item) }).ToArray()),
+                ["stash"] = new JArray(game.Player.SharedStash.Items.Where(item => BardingOwn(item.Blueprint)).Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count, ["marks"] = BardingMarks(item) }).ToArray()),
                 ["guarded"] = new JArray(MountedRemovalPreparation.BardingReferences(game).Select(text => (object)text).ToArray())
             };
             // The party's other armor, piece by piece as well: what an exchange gives back has to be the same one.
@@ -305,12 +305,17 @@ namespace KingmakerMountedCombat.Diagnostics
         // The suits a merchant has, each with what the window has to show of it, and whether everything the game itself put on his table is there.
         private IEnumerator PlanBardingShelf(Game game, UnitEntityData trader, object group, JObject result)
         {
-            var table = PlanBlueprint<BlueprintSharedVendorTable>(planTable); var seen = new HashSet<string>(StringComparer.Ordinal); var scroll = BardingMember(group, "Scroll") as Component;
+            var table = PlanBlueprint<BlueprintSharedVendorTable>(planTable); var seen = new HashSet<string>(StringComparer.Ordinal); var drawn = new Dictionary<string, JObject>(StringComparer.Ordinal); var scroll = BardingMember(group, "Scroll") as Component;
             Func<ItemEntity[]> suits = () => trader.VendorInventory.Items.Where(item => BardingOwn(item.Blueprint)).ToArray();
             for (var notches = 0; notches < 140 && !suits().All(item => seen.Contains(item.Blueprint.AssetGuid)); notches++)
             {
                 foreach (var slot in ((IEnumerable)BardingMember(group, "Slots")).Cast<Component>().Where(slot => slot != null && slot.gameObject.activeInHierarchy && BardingMember(slot, "Item") is ItemEntity item && BardingOwn(item.Blueprint)))
-                    if ((bool)BardingTop(slot)["reached"]) seen.Add(((ItemEntity)BardingMember(slot, "Item")).Blueprint.AssetGuid);
+                    if ((bool)BardingTop(slot)["reached"])
+                    {
+                        // What the window draws there, from the window: its picture, and its number if it shows one. The game shows none on armor, however many there are.
+                        var shown = ((ItemEntity)BardingMember(slot, "Item")).Blueprint.AssetGuid; var label = BardingMember(slot, "CountLabel") as Component; var image = BardingMember(slot, "ItemImage"); seen.Add(shown);
+                        drawn[shown] = new JObject { ["number"] = label != null && label.gameObject.activeInHierarchy ? WindowText(label) : null, ["icon"] = (image?.GetType().GetProperty("sprite")?.GetValue(image, null) as Sprite)?.name };
+                    }
                 if (scroll == null) break;
                 var up = notches >= 60;
                 WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, up ? 1f : -1f), null));
@@ -319,12 +324,12 @@ namespace KingmakerMountedCombat.Diagnostics
             result["shelf"] = new JArray(suits().Select(item => (object)new JObject
             {
                 ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["count"] = item.Count, ["name"] = item.Name, ["text"] = item.Blueprint.Description, ["kind"] = item.Blueprint.SubtypeName, ["icon"] = item.Blueprint.Icon?.name, ["weight"] = item.Blueprint.Weight,
-                ["price"] = game.Vendor.GetItemBuyPrice(item), ["back"] = game.Vendor.GetItemSellPrice(item), ["reached"] = seen.Contains(item.Blueprint.AssetGuid), ["enchantments"] = BardingMarks(item)
+                ["price"] = game.Vendor.GetItemBuyPrice(item), ["back"] = game.Vendor.GetItemSellPrice(item), ["reached"] = seen.Contains(item.Blueprint.AssetGuid), ["drawn"] = drawn.TryGetValue(item.Blueprint.AssetGuid, out var picture) ? picture : null, ["enchantments"] = BardingMarks(item)
             }).ToArray());
             // What the game's own rows would give a new campaign, against what stands there. Nothing in this run buys or sells any of it.
             var given = new List<Kingmaker.Blueprints.Loot.LootEntry>();
             foreach (var row in table.ComponentsArray.OfType<Kingmaker.Blueprints.Loot.LootItemsPackFixed>().Where(row => !BardingOwn(row.Item.Item))) row.AddItemsTo(given);
-            result["others"] = new JObject { ["kinds"] = given.Count, ["missing"] = new JArray(given.Where(entry => trader.VendorInventory.Count(entry.Item) != entry.Count).Select(entry => (object)CavalierPlanTrace.Of(entry.Item)).ToArray()) };
+            result["others"] = new JObject { ["kinds"] = given.Count, ["rows"] = new JArray(given.Select(entry => entry.Item.AssetGuid + "x" + entry.Count).OrderBy(row => row, StringComparer.Ordinal).Select(row => (object)row).ToArray()), ["missing"] = new JArray(given.Where(entry => trader.VendorInventory.Count(entry.Item) != entry.Count).Select(entry => (object)CavalierPlanTrace.Of(entry.Item)).ToArray()) };
         }
 
         // ---- the inventory window
