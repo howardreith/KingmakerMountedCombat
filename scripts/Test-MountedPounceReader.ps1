@@ -34,7 +34,8 @@ function New-Charge([string]$Plan, [string]$Step, [int]$Made, [int]$Planned, [bo
             Command 2 'riderMount' 'act' $t $to $more
         }
         $cause = if ($Made -eq $Planned) { 'Unrecorded' } elseif ($null -ne $change -and $change.do -ceq 'stop') { 'Cancelled' } else { 'TargetInvalid' }
-        Command 2 'riderMount' 'end' ($from + 0.6 + 0.8 * ($Made - 1)) $to @{ result = $(if ($Made -eq $Planned) { 'Success' } else { 'Interrupt' }); cause = $cause; lost = ($cause -ceq 'TargetInvalid'); life = $(if ($cause -ceq 'TargetInvalid') { 'Dead' } else { 'Conscious' }); able = $true; asked = $false }
+        if ($Made -eq $Planned) { Command 2 'riderMount' 'end' ($from + 0.6 + 0.8 * ($Made - 1)) $to @{ result = 'Success'; cause = $cause } }
+        else { Command 2 'riderMount' 'end' ($from + 0.6 + 0.8 * ($Made - 1)) $to @{ result = 'Interrupt'; cause = $cause; lost = ($cause -ceq 'TargetInvalid'); life = $(if ($cause -ceq 'TargetInvalid') { 'Dead' } else { 'Conscious' }); able = $true; asked = $false } }
     }
     Command 1 'rider' 'start' 10 $foe @{ owed = 5.4; waiting = $false }
     if ($Together) { . $mount }

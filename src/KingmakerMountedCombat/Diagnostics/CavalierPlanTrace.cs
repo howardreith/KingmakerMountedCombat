@@ -1077,14 +1077,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["owed"] = Round(command.Executor.CombatState.Cooldown.StandardAction);
                 row["waiting"] = command.Executor.CombatState.IsWaitingInitiative;
             }
-            // The game ends an attack on a lost target too, before the pair does, and gives no reason: what held at that moment is kept beside the cause.
+            // The game ends an attack on a lost target too, before the pair does, and gives no reason: what held at that moment is kept beside
+            // the cause of an attack that did not succeed.
             if (phase == "end" && command is MountedPairAttackCommand over)
             {
                 row["cause"] = over.ObservedEndCause.ToString();
-                row["lost"] = over.TargetInvalidNow();
-                row["life"] = over.Target?.Descriptor.State.LifeState.ToString();
-                row["able"] = over.Executor.IsInState && over.Executor.Descriptor.State.CanAct;
-                row["asked"] = over.InterruptAsSoonAsPossible || over.ShouldBeInterrupted;
+                if (over.Result != UnitCommand.ResultType.Success)
+                {
+                    row["lost"] = over.TargetInvalidNow();
+                    row["life"] = over.Target?.Descriptor.State.LifeState.ToString();
+                    row["able"] = over.Executor.IsInState && over.Executor.Descriptor.State.CanAct;
+                    row["asked"] = over.InterruptAsSoonAsPossible || over.ShouldBeInterrupted;
+                }
             }
             // The mount's charge strike: the plan this command runs, the one admitted before it, and the live feature the native replan saw when it began.
             if (phase == "act" && command is MountedPairAttackCommand strike && strike.MountPounceAtStart.HasValue)
