@@ -93,7 +93,7 @@ Try-Drawn 'a question nobody asked of the coat' 'what the coat covers' { (Row 'd
 Try-Drawn 'a piece the coat covers at every step of the ride' 'at every ''moves''' { (Row 'draw-ridden-on').motion.moves.lasts.covered = 0.8 }
 Try-Drawn 'a knee in the armor at every step, and out of it at rest' 'at every ''moves''' { (Row 'draw-ridden-on').motion.moves.lasts.leg = 20 }
 Try-Drawn 'a piece the coat covers through the whole ride' 'all the while' { (Row 'draw-ridden-on').always.covered = 0.6 }
-Try-Drawn 'a blow nobody looked at' 'the blows that were looked at' { $run.events = @([pscustomobject]@{ k = 'attack'; by = 'riderMount'; n = 7 }); (Row 'draw-ridden-on').always.to = 9 }
+Try-Drawn 'a blow nobody looked at' 'the blows that were looked at' { $run.events = @([pscustomobject]@{ step = 'ride'; k = 'attack'; by = 'riderMount'; n = 7 }) }
 Try-Drawn 'a game that shows no blood' '' { (Row 'draw-leather').drawn.blood.coat = $false; (Row 'draw-leather').drawn.blood.armor = $false }
 Try-Drawn 'blood that stays on the leather' 'blood on the coat and the armor' { (Row 'draw-leather-again').drawn.blood.armor = $true }
 Try-Drawn 'blood in what the service keeps' 'kept materials' { (Row 'draw-leather').service.stained = 1 }
