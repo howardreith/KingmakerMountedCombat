@@ -40,6 +40,12 @@ function Assert-KmcClosingHeld($Is, $Right, [string]$What) {
     foreach ($k in @(@($Right.Keys) + @($Is.Keys) | Sort-Object -Unique)) { $a = $(if ($Is.ContainsKey($k)) { $Is[$k] } else { 'gone' }); $b = $(if ($Right.ContainsKey($k)) { $Right[$k] } else { 'nowhere' })
         if ($a -cne $b) { throw "$What has $k as $a, not $b." } }
 }
+# The initiative bonus and Dexterity, or the hash, of everybody in the order, by which the game parts two with one initiative; empty where a record says nothing of it.
+function Get-KmcClosingTies($State, $Roster, [int[]]$At) {
+    $ties = Get-KmcPlanField $State 'ties'; $of = [ordered]@{}; if ($null -eq $ties) { return $of }
+    foreach ($id in @($Roster | ForEach-Object { [string]$_.ActorId } | Sort-Object)) { $v = @(Get-KmcPlanField $ties $id); if ($v.Count -eq 3) { $of[$id] = @($At | ForEach-Object { [long]$v[$_] }) } }
+    return $of
+}
 # The fight as the product saves it: its clocks, round, whose turn, the order, and everybody's own state.
 function Get-KmcClosingFight($State, [string]$What) {
     $f = Get-KmcPlanField $State 'fight'
@@ -52,12 +58,13 @@ function Get-KmcClosingFight($State, [string]$What) {
         list = @(@($f.Roster) | ForEach-Object { [string]$_.ActorId })
         order = @(@($f.Roster) | ForEach-Object { "$($_.ActorId)|$($_.Sequence)|$($_.InitiativeProcessed)|$($_.Surprising)|$($_.Surprised)|$($_.ActingSurprise)|$($_.InitiativeOverride)" })
         actors = @(@($f.Actors) | Sort-Object { [string]$_.Native.Id } | ForEach-Object { $n = $_.Native
-            [ordered]@{ id = [string]$n.Id; fights = [bool]$_.InCombat; prepared = [bool]$_.Prepared; struck = [bool]$_.HitThisRound; initiative = "$($_.InitiativeRoll)|$($_.CachedInitiative)"; roll = [int]$_.InitiativeRoll; swings = [int]$_.ExecutedAttacks
+            [ordered]@{ id = [string]$n.Id; fights = [bool]$_.InCombat; prepared = [bool]$_.Prepared; struck = [bool]$_.HitThisRound; initiative = "$($_.InitiativeRoll)|$($_.CachedInitiative)"; roll = [int]$_.InitiativeRoll; random = [int]$_.InitiativeRandom; swings = [int]$_.ExecutedAttacks
                 left = (Get-KmcClosingActions @($n.Standard, $n.Move, $n.Swift)); waits = [Math]::Round([double]$n.Initiative, 3); reaction = [Math]::Round([double]$n.Reaction, 3); reactions = [int]$n.ReactionsRemaining } })
         paired = $(if ($null -eq $f.Paired) { $null } else { [ordered]@{ rider = [string]$f.Paired.RiderId; mount = [string]$f.Paired.MountId; release = [int]$f.Paired.SplitReleaseRound; pending = [int]$f.Paired.PendingSplitRound
                 split = $(if ($null -eq $f.Paired.Activation) { $null } else { [bool]$f.Paired.Activation.Split })
                 # The Bear's part of the rider's turn, which the product keeps after the dismount and ends with that turn (partnerContext, FinishPairedActivation).
                 part = [bool]($f.Paired.BoundaryIsCurrent -eq $true -and $null -ne $f.Paired.Partner -and [string]$f.Paired.Partner.ActorId -ceq [string]$f.Paired.MountId) } })
+        ties = (Get-KmcClosingTies $State $f.Roster @(0, 1)); hash = (Get-KmcClosingTies $State $f.Roster @(2))
         held = (Get-KmcClosingHeld $f)
     }
 }
@@ -125,7 +132,9 @@ function Get-KmcClosingAll($All, [int]$Fields = 8) {
 
 # The turns the saved order still owes until the rider's next one, by the game's own rule (CombatController.ChooseNextUnit and StartRound): down the order from him in
 # this round, then from its top in the next. The Bear had its part of this round with him; standing before him it has its own turn in the next, standing after him it
-# does not come to it. The next round is sorted by the same initiatives, so an order that is not in that sequence, or that a surprise or a delay bent, is not this case.
+# does not come to it. The rest of this round goes on in the saved order. The game sorts the next one anew (CombatController.StartRound): by the same initiatives and
+# sequence, but between two that share both by what they are then, and the end of the growth has changed the Bear. An order that is not by initiative, or that a surprise or a
+# delay bent, is not this case.
 function Get-KmcClosingDue($Saved, [string]$RiderId, [string]$MountId, [string]$What) {
     $list = @($Saved.list); $at = [Array]::IndexOf($list, $RiderId); $rolls = @{}; foreach ($a in $Saved.actors) { $rolls[$a.id] = $a.roll }
     if ($at -lt 0 -or [Array]::IndexOf($list, $MountId) -lt 0 -or @($list | Sort-Object -Unique).Count -ne $list.Count) { throw "$What has an order without the two, or with somebody twice." }
@@ -134,8 +143,19 @@ function Get-KmcClosingDue($Saved, [string]$RiderId, [string]$MountId, [string]$
     for ($i = 1; $i -lt $list.Count; $i++) { if ($rolls[$list[$i]] -gt $rolls[$list[$i - 1]]) { throw "Not exercised: the order of $What is not by initiative." } }
     $r = [int]$Saved.round; $due = New-Object 'System.Collections.Generic.List[string]'; $due.Add("$r|$RiderId")
     for ($i = $at + 1; $i -lt $list.Count; $i++) { if ($list[$i] -cne $MountId) { $due.Add("$r|$($list[$i])") } }
-    for ($i = 0; $i -le $at; $i++) { $due.Add("$($r + 1)|$($list[$i])") }
+    foreach ($id in (Get-KmcClosingOrder $Saved $What)) { $due.Add("$($r + 1)|$id"); if ($id -ceq $RiderId) { break } }
     return ,$due.ToArray()
+}
+
+# The order of the next round as the game will sort it (CombatController.UnitsOrderComaprer, once surprises and delays are cleared): the higher initiative, the lower sequence,
+# the higher bonus, Dexterity, random number and hash. Told from what everybody is once the growth is over, never from the turns that came.
+function Get-KmcClosingOrder($Saved, [string]$What) {
+    $all = @($Saved.order | ForEach-Object { $row = ([string]$_).Split('|'); $id = $row[0]; $a = @($Saved.actors | Where-Object { $_.id -ceq $id })[0]
+        [pscustomobject]@{ id = $id; roll = $a.roll; sequence = [int]$row[1]; random = $a.random; tie = $(if ($Saved.ties.Contains($id) -and $Saved.hash.Contains($id)) { @($Saved.ties[$id]) + @($Saved.hash[$id]) } else { @($null, $null, $null) }) } })
+    foreach ($same in @($all | Group-Object roll, sequence | Where-Object { $_.Count -gt 1 })) { foreach ($one in $same.Group) { if ($null -eq $one.tie[0]) { throw "$What does not say what parts $($one.id) from another with its initiative." } } }
+    if (@($all | Group-Object { "$($_.roll)|$($_.sequence)|$($_.tie -join '|')|$($_.random)" } | Where-Object { $_.Count -gt 1 }).Count) { throw "Not exercised: nothing parts two in the order of $What." }
+    $down = { param($By) @{ Expression = $By; Descending = $true } }
+    return @($all | Sort-Object (& $down { $_.roll }), sequence, (& $down { $_.tie[0] }), (& $down { $_.tie[1] }), (& $down { $_.random }), (& $down { $_.tie[2] }) | ForEach-Object { $_.id })
 }
 
 # Nobody acts after the save: no order is given, the party's AI is off and the enemy's brain asleep, and both are saved so. An action or a reaction is no part of this case.
@@ -374,7 +394,7 @@ function Assert-KmcClosingColdEvidence($Request, $Cold, [switch]$PassThru) {
     $events = @(Get-KmcClosingEvents (Get-KmcPlanField $b 'events') 'The load')
     if ($turns) {
         $was = Get-KmcClosingFight $b.loaded 'The loaded fight'; $is = Get-KmcClosingFight $b.later 'The loaded fight, settled'
-        foreach ($field in 'clock','round','turn','actors') { Assert-KmcClosingSame $is.$field $was.$field "As the load settled the fight's $field" }; Assert-KmcClosingHeld $is.held $was.held 'As the load settled the fight'
+        foreach ($field in 'clock','round','turn','actors','ties','hash') { Assert-KmcClosingSame $is.$field $was.$field "As the load settled the fight's $field" }; Assert-KmcClosingHeld $is.held $was.held 'As the load settled the fight'
         if ([string]$was.turn.of -cne [string]$pick.riderId) { throw 'The loaded fight is not in the rider''s turn.' }
         Assert-KmcClosingSplit $is ([string]$pick.riderId) ([string]$pick.mountId) 'The loaded fight'
         # From the first frame of the process on: the load itself prepares nobody.
@@ -409,13 +429,16 @@ function Assert-KmcClosingCold($Request, $Cold, $ProducerFixture) {
         $was = Get-KmcClosingFight $done 'The saved fight'; $is = Get-KmcClosingFight $b.loaded 'The loaded fight'
         # What the pair's turn held before the dismount is what both processes have to go on with: two that lost the same agree with each other.
         Assert-KmcClosingKept (Get-KmcClosingFight $r.before 'The fight before the save') $was ([string]$pick.riderId) ([string]$pick.mountId) 'After the wait the saved fight'
-        foreach ($field in @($was.Keys | Where-Object { $_ -cne 'held' })) { Assert-KmcClosingSame $is.$field $was.$field "The loaded fight's $field" }; Assert-KmcClosingHeld $is.held $was.held 'The loaded fight'
+        foreach ($field in @($was.Keys | Where-Object { $_ -cnotin 'held','hash' })) { Assert-KmcClosingSame $is.$field $was.$field "The loaded fight's $field" }; Assert-KmcClosingHeld $is.held $was.held 'The loaded fight'
         $kept = @($done.owners)[0]; Assert-KmcClosingOwners $b.loaded.owners @{ rider = $kept.rider; mount = $kept.mount; id = $kept.id; generation = $kept.generation } 'The loaded fight'
         # The rest of the round is that of the world that was never loaded: the same turns, begun with the same actions.
         Assert-KmcClosingSame (Get-KmcClosingAll $b.loaded.row.all 7) (Get-KmcClosingAll $done.row.all 7) 'The loaded fight: what everybody owes'
         # The six seconds of each one's own round stand still in turns; the frames of the load before the turns are back may move them on by a little, never back.
         foreach ($p in $done.row.all.PSObject.Properties) { $on = ([double]@($b.loaded.row.all.($p.Name))[7] - [double]@($p.Value)[7] + 6.0) % 6.0; if ($on -gt 0.25 -and $on -lt 5.999) { throw "The loaded fight: $($p.Name) is $($on) s further into its six seconds than it was saved." } }
-        Assert-KmcClosingSame (Get-KmcClosingRound $b.round $is $b.loaded.row.all $b.events 0 ([string]$pick.riderId) ([string]$pick.mountId) ([string]$saved.foeId) 'The round after the load') (Get-KmcClosingRound $r.round $was $done.row.all $r.events $r.rows[0].f ([string]$pick.riderId) ([string]$pick.mountId) ([string]$saved.foeId) 'The round after the save') 'The loaded round'
+        $after = Get-KmcClosingRound $b.round $is $b.loaded.row.all $b.events 0 ([string]$pick.riderId) ([string]$pick.mountId) ([string]$saved.foeId) 'The round after the load'
+        $then = Get-KmcClosingRound $r.round $was $done.row.all $r.events $r.rows[0].f ([string]$pick.riderId) ([string]$pick.mountId) ([string]$saved.foeId) 'The round after the save'
+        # Two whom nothing but the hash of their objects parts may come in either order in either process: everything before it is held equal above, and each round against its own order.
+        if ((@(Get-KmcClosingOrder $is 'The loaded fight') -join ',') -ceq (@(Get-KmcClosingOrder $was 'The saved fight') -join ',')) { Assert-KmcClosingSame $after $then 'The loaded round' }
         Write-Host ("Saved fight: round $($was.round), turn of the rider, owed $(@($done.row.rider) -join '/'); loaded the same, on foot, $(@($b.round.turns).Count) turns to the next one of the rider"); return
     }
     # In real time what is owed has run off by the time that passed between the two looks, for everybody, and whatever anybody began since was announced.

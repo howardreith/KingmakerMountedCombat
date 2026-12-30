@@ -28,19 +28,22 @@ $over = 'This Bear is Medium now. The mount must be at least one size category l
 function New-Unit([string]$Id, [string]$Blueprint, [string]$Size, $Actions, [int]$Hp) { return @{ id = $Id; name = $Id; customName = $null; blueprint = $Blueprint; size = $Size; originalSize = 'Medium'; level = 1; hp = $Hp; reactions = 1; conscious = $true; dead = $false; inGame = $true; actions = $Actions } }
 $wait = 'PairOwnership: dismount after a size change is pending'
 # Standard, move and swift action, initiative, reaction, reactions left and at most, the clock of the own round.
-function New-All([double]$Gone = 0) { $all = [ordered]@{}; foreach ($u in @($foe, 1.0, 0.0, 0.5), @('bear', 4.0, 3.0, 5.0), @('rider', 4.0, 0.0, 2.5)) {
+# With $Horse another of the party fights too: it shares the Bear's initiative, and both come before the rider.
+$script:Horse = $false; $script:BearRandom = 18
+function New-All([double]$Gone = 0) { $all = [ordered]@{}; foreach ($u in @(@($foe, 1.0, 0.0, 0.5), @('bear', 4.0, 3.0, 5.0), @('rider', 4.0, 0.0, 2.5)) + @(if ($script:Horse) { ,@('horse', 4.0, 0.0, 1.5) })) {
     $all[$u[0]] = @([Math]::Max(0.0, $u[1] - $Gone), [Math]::Max(0.0, $u[2] - $Gone), 0.0, 0.0, 0.0, 1, 1, (($u[3] + $Gone) % 6)) }; return $all }
 function New-Event([int]$N, [string]$Kind, [string]$Unit, [int]$Frame, [int]$Round, [long]$Ticks = 0) { return @{ n = $N; f = $Frame; ticks = $Ticks; k = $Kind; unit = $Unit; round = $Round; current = $Unit; left = @(0.0, 0.0, 0.0); reactions = 1; most = 1 } }
 function Add-Event($Of, $Event) { $Of.events = @(@($Of.events) + @(Copy-Json $Event) | Sort-Object { [int]$_.f }); $n = 0; foreach ($e in $Of.events) { $n++; $e.n = $n } }
 function New-Row([string]$At, [int]$Frame, [string]$Bear, $Pair, [int]$Deferred, $Why, [bool]$Turns, $Wait = $null, [bool]$Scope = $false) { return @{ at = $At; f = $Frame; ticks = 4320000000; paused = -not $Turns; pair = $Pair; sizes = @('Medium', $Bear); deferred = $Deferred; waitsFor = $Why; wait = $Wait; scope = $Scope
     round = $(if ($Turns) { 2 } else { 0 }); turn = $(if ($Turns) { 'rider' } else { $null }); status = $(if ($Turns) { 'Acting' } else { $null }); rider = @(4.0, 0.0, 0.0); mount = @(4.0, 3.0, 0.0); all = (New-All) } }
 function New-Fight($Paired, [bool]$Turns) {
-    $actor = { param($Id, $S, $M, $Roll, $Blows = 0) @{ Native = @{ Id = $Id; Standard = $S; Move = $M; Swift = 0.0; Initiative = 0.0; Reaction = 0.0; ReactionsRemaining = 1 }; InCombat = $true; Prepared = $true; HitThisRound = $Blows -gt 0; InitiativeRoll = $Roll; CachedInitiative = $Roll; ExecutedAttacks = $Blows } }
+    $actor = { param($Id, $S, $M, $Roll, $Blows = 0, $Random = 10) @{ InitiativeRandom = $Random; Native = @{ Id = $Id; Standard = $S; Move = $M; Swift = 0.0; Initiative = 0.0; Reaction = 0.0; ReactionsRemaining = 1 }; InCombat = $true; Prepared = $true; HitThisRound = $Blows -gt 0; InitiativeRoll = $Roll; CachedInitiative = $Roll; ExecutedAttacks = $Blows } }
     $move = @{ TimeMoved = 0.5; TimeForced = 0.0; TimeStepped = 0.0; MetresStepped = 0.0 }
     $fight = @{ TurnBased = $Turns; Round = 2; NextActor = $null; HasSurpriseRound = $true; StartTicks = 4230000000; RoundStartTicks = 4300000000; TurnStartTicks = 4310000000; TimeSinceStart = 9.0; TimeToNextRound = 4.0; Current = $(if ($Turns) { @{ ActorId = 'rider'; Status = 2; Movement = $move; ActingSurprise = $false } } else { $null })
         Roster = @(@('rider', 1), @('bear', 3), @($foe, 2) | ForEach-Object { @{ ActorId = $_[0]; Sequence = $_[1]; InitiativeProcessed = $true; Surprising = $false; Surprised = $false; ActingSurprise = $false; InitiativeOverride = $null } })
         Actors = @((& $actor 'rider' 4.0 0.0 14 1), (& $actor 'bear' 4.0 3.0 12), (& $actor $foe 1.0 0.0 5)); Paired = $Paired; HasEnemy = $true; HadEnemy = $true; BeforeCombatSelected = 'rider'
         Engagements = @(@{ From = $foe; To = 'bear'; SinceTicks = 4310000000 }); Allocations = @(foreach ($id in 'rider','bear') { @{ ActorId = $id; Round = 2; RoundStartTicks = 4300000000; GrantId = ('e' * 32) + ':1'; Prepared = $true; MoveObserved = $(if ($id -ceq 'bear') { 3.0 } else { 0.0 }); StandardCommitted = $true; Movement = $move } }) }
+    if ($script:Horse) { $fight.Actors[1] = & $actor 'bear' 4.0 3.0 19 0 $script:BearRandom; $fight.Actors += & $actor 'horse' 4.0 0.0 19; $fight.Roster = @(@{ ActorId = 'horse'; Sequence = 3; InitiativeProcessed = $true; Surprising = $false; Surprised = $false; ActingSurprise = $false; InitiativeOverride = $null }, $fight.Roster[1], $fight.Roster[0], $fight.Roster[2]) }
     # In real time the product saves the fighters and whom they threaten, and nothing of turns (NativeCombatTurnPersistence.Capture).
     if (-not $Turns) { $fight = @{ TurnBased = $false; Actors = $fight.Actors; Engagements = $fight.Engagements; Roster = @(); Allocations = @() } }
     return New-Recorded $fight
@@ -60,6 +63,7 @@ function New-State([bool]$Mounted, [bool]$Turns, [bool]$Fighting = $true, [bool]
     return @{ frame = 900; gameSeconds = 43200.5; paused = $Fighting -and -not $Turns; inCombat = $Fighting; mode = $(if ($Turns) { 'Default' } else { 'Pause' }); rider = (New-Unit 'rider' ('a' * 32) 'Medium' @(4.0, 0.0, 0.0) 280); mount = (New-Unit 'bear' $bear $size @(4.0, 3.0, 0.0) 290); petOfRider = 'bear'; masterOfMount = 'rider'
         activePair = $Mounted; pairState = $(if ($Mounted) { 'Mounted' } else { $null }); mounted = $Mounted; pairId = $(if ($Mounted) { $pair } else { $null }); pairGeneration = $(if ($Mounted) { 1 } else { $null }); pairRider = $(if ($Mounted) { 'rider' } else { $null }); pairMount = $(if ($Mounted) { 'bear' } else { $null })
         profile = $(if ($Mounted) { $profileId } else { $null }); refusal = $(if (-not $Mounted) { $over } else { $null }); residue = @{ views = $true; poses = [int]$Mounted; carried = $Mounted; points = [int]$Mounted; owned = $owners.Count; held = $(if ($Fresh) { $null } else { $Mounted }) }; owners = $owners
+        ties = $(if ($script:Horse) { @{ rider = @(2, 14, 400); bear = @([int](-not $Mounted), $(if ($Mounted) { 11 } else { 13 }), 300); horse = @(1, 13, 200); $foe = @(1, 12, 100) } } else { @{ rider = @(2, 14, 400); bear = @([int](-not $Mounted), $(if ($Mounted) { 11 } else { 13 }), 300); $foe = @(1, 12, 100) } })
         row = (New-Row 'state' 900 $size $(if ($Mounted) { 'Mounted' } else { $null }) ([int](-not $Mounted)) $null $Turns $(if (-not $Mounted) { 'ReadyToSerialize' } else { $null })); fight = $fight; deferred = [int](-not $Mounted); damage = @{ rider = 0; mount = 0 } }
 }
 # A saved fight in which the product holds no part of the Bear's in the rider's turn.
@@ -111,7 +115,11 @@ function Set-BearFirst($Fight, $Of) {
 }
 # The rider and the enemy with one initiative, the Bear after them; $Swapped: the fights in which the enemy now stands before the rider, though nothing else tells of it.
 function Set-Tied($Fights, $Swapped = @()) { foreach ($f in $Fights) { $f.Actors[2].InitiativeRoll = 14; $f.Actors[2].CachedInitiative = 14; $one, $two, $three = $f.Roster; $f.Roster = @($one, $three, $two) }; foreach ($f in $Swapped) { $one, $two, $three = $f.Roster; $f.Roster = @($two, $one, $three) } }
-$behind = @(@(3, $foe), @(3, 'rider'))
+$behind = @(@(3, $foe), @(3, 'rider')); $alone = @(,@(3, 'rider'))
+# DATA, run cav08-plan-bearboar-bear-saveturns-01, had the grown Bear seconds behind the other Horse. With one roll less for that Horse they share an initiative: the Horse comes first
+# for its bonus until the growth is over, and in the next round the Bear for its random number (18 against 10; not with 8).
+$changed = @(@(2, $foe), @(3, 'bear'), @(3, 'horse'), @(3, 'rider')); $unchanged = @(@(2, $foe), @(3, 'horse'), @(3, 'bear'), @(3, 'rider'))
+function New-Four([string]$Of, $Plan, [int]$Random = 18) { $script:Horse = $true; $script:BearRandom = $Random; try { $x = $(if ($Of -ceq 'save') { New-Save $true } else { New-Load $true }); Set-Round $(if ($Of -ceq 'save') { $x } else { $x.bearBoarCold }) $Plan; $x = Copy-Json $x; return $(if ($Of -ceq 'save') { $x } else { $x.bearBoarCold }) } finally { $script:Horse = $false } }
 # In a record of a fight in turns, somebody's clocks from the start of turn $From on, wherever they are looked at.
 function Set-Later($Of, [int]$From, [string]$Unit, [int]$Field, [double]$Value) {
     for ($i = $From; $i -lt @($Of.round.turns).Count; $i++) { $t = $Of.round.turns[$i]; if ($i) { @($Of.events | Where-Object { $_.k -ceq 'turn' })[$i - 1].all.$Unit[$Field] = $Value; $Of.round.turns[$i - 1].over.all.$Unit[$Field] = $Value }
@@ -124,7 +132,7 @@ function New-Save([bool]$Turns) {
     return $save
 }
 # The last look, at peace: the pair and the register, without the fight.
-function New-Last([bool]$Turns) { $s = New-State $false $Turns $false $true; foreach ($name in 'row','fight','deferred','damage') { $s.Remove($name) }; return $s }
+function New-Last([bool]$Turns) { $s = New-State $false $Turns $false $true; foreach ($name in 'row','fight','ties','deferred','damage') { $s.Remove($name) }; return $s }
 # In real time the load is looked at a fifth of a second of game time after the save.
 function New-Load([bool]$Turns) {
     $states = @(foreach ($i in 0, 1) { New-State $false $Turns $true $true })
@@ -241,6 +249,21 @@ foreach ($c in @(
     @('a cost noted before already', 'turns', '', { $s.before.fight.Paired.Activation.Mount.MoveObserved = 3.0 }),
     @('another choice of the pointer', 'turns', '', { $s.committed.fight.Paired.Partner.AttackMode = 1; $s.committed.fight.Paired.Partner.SmartIndex = 2 }),
     @('two with one initiative', 'turns', '', { Set-Tied @($s.before.fight, $s.committed.fight) }),
+    @('two of the party with one initiative, the Bear first once its growth is over', 'turns', '', { $s = New-Four 'save' $changed }),
+    @('the old order kept in the next round', 'turns', 'has the turns', { $s = New-Four 'save' $unchanged }),
+    @('nothing to exchange them', 'turns', '', { $s = New-Four 'save' $unchanged 8 }),
+    @('exchanged without a reason', 'turns', 'has the turns', { $s = New-Four 'save' $changed 8 }),
+    @('exchanged in the saved round already', 'turns', 'the fight has Roster.0.ActorId as bear', { $s = New-Four 'save' $changed; $r = $s.committed.fight.Roster; $s.committed.fight.Roster = @($r[1], $r[0], $r[2], $r[3]) }),
+    @('exchanged, and the Horse has no turn', 'turns', 'has the turns', { $s = New-Four 'save' @($changed[0], $changed[1], $changed[3]) }),
+    @('exchanged, and the Bear has two', 'turns', 'has the turns', { $s = New-Four 'save' @($changed[0], $changed[1], $changed[2], $changed[1], $changed[3]) }),
+    @('exchanged, and the Bear is not prepared', 'turns', 'native preparations', { $s = New-Four 'save' $changed; $s.events = @($s.events | Where-Object { -not ($_.k -ceq 'prepared' -and $_.unit -ceq 'bear') }); $n = 0; foreach ($e in $s.events) { $n++; $e.n = $n } }),
+    @('exchanged, and the Bear is prepared twice', 'turns', 'native preparations', { $s = New-Four 'save' $changed; Add-Event $s @($s.events | Where-Object { $_.k -ceq 'prepared' -and $_.unit -ceq 'bear' })[0] }),
+    @('one initiative, and no word of what parts them', 'turns', 'does not say what parts', { $s = New-Four 'save' $changed; $s.committed.PSObject.Properties.Remove('ties') }),
+    @('one initiative, and the bonus as before the end of the growth', 'turns', 'has the turns', { $s = New-Four 'save' $changed; $s.committed.ties.bear = @(0, 11, 300) }),
+    @('two alike to the last number, told by the hash', 'turns', '', { $s = New-Four 'save' $changed 10 }),
+    @('two alike to the last number, against the hash', 'turns', 'has the turns', { $s = New-Four 'save' $unchanged 10 }),
+    @('two alike in all', 'turns', 'Not exercised', { $s = New-Four 'save' $changed 10; $s.committed.ties.bear = @(1, 13, 200) }),
+    @('no word of the ties where there is none', 'turns', '', { foreach ($x in $s.before, $s.committed) { $x.PSObject.Properties.Remove('ties') } }),
     @('two with one initiative, exchanged by the dismount: the enemy loses its turn', 'turns', 'the fight has Roster.0.ActorId as 99999999', { Set-Tied @($s.before.fight, $s.committed.fight) @($s.committed.fight); Set-Round $s $behind }),
     @('the enemy gone from the order', 'turns', 'the fight', { $s.committed.fight.Roster = @($s.committed.fight.Roster[0], $s.committed.fight.Roster[1]) }),
     @('a movement given back by the dismount', 'turns', 'has Allocations.bear.MoveObserved as 0', { $s.committed.fight.Allocations[1].MoveObserved = 0.0 }),
@@ -380,8 +403,19 @@ foreach ($c in @(
     @('the same, the Bear first: it would have its turn at the fourth second', 'turns', "the saved fight has Paired.Partner as nothing", { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b); Set-Partless @($s.committed.fight, $b.loaded.fight, $b.later.fight); foreach ($r in $s, $b) { Set-Round $r $first -Open } }),
     @('the Bear first, with its part paid for', 'turns', '', { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b) }),
     @('two with one initiative, in both', 'turns', '', { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) }),
-    @('two with one initiative, exchanged by the dismount, and in both', 'turns', 'the saved fight has Roster.0.ActorId as 99999999', { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s.committed.fight, $b.loaded.fight, $b.later.fight); foreach ($r in $s, $b) { Set-Round $r $behind } }),
-    @('two with one initiative, exchanged by the load', 'turns', "loaded fight's list", { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($b.loaded.fight, $b.later.fight); Set-Round $b $behind }),
+    @('two with one initiative, exchanged by the dismount, and in both', 'turns', 'the saved fight has Roster.0.ActorId as 99999999', { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s.committed.fight, $b.loaded.fight, $b.later.fight); foreach ($r in $s, $b) { Set-Round $r $alone } }),
+    @('two of the party with one initiative, the Bear first once its growth is over', 'turns', '', { $s = New-Four 'save' $changed; $b = $l.bearBoarCold = New-Four 'load' $changed }),
+    @('the old order kept in the next round of both', 'turns', 'The round after the load has the turns', { $s = New-Four 'save' $unchanged; $b = $l.bearBoarCold = New-Four 'load' $unchanged }),
+    @('nothing to exchange them', 'turns', '', { $s = New-Four 'save' $unchanged 8; $b = $l.bearBoarCold = New-Four 'load' $unchanged 8 }),
+    @('exchanged without a reason after the load', 'turns', 'The round after the load has the turns', { $s = New-Four 'save' $unchanged 8; $b = $l.bearBoarCold = New-Four 'load' $changed 8 }),
+    @('exchanged by the load in the saved round already', 'turns', "loaded fight's list", { $s = New-Four 'save' $changed; $b = $l.bearBoarCold = New-Four 'load' $changed; foreach ($x in $b.loaded, $b.later) { $r = $x.fight.Roster; $x.fight.Roster = @($r[1], $r[0], $r[2], $r[3]) } }),
+    @('exchanged, and the Horse has no turn after the load', 'turns', 'The round after the load has the turns', { $s = New-Four 'save' $changed; $b = $l.bearBoarCold = New-Four 'load' @($changed[0], $changed[1], $changed[3]) }),
+    @('exchanged, and the Bear is prepared twice after the load', 'turns', 'native preparations', { $s = New-Four 'save' $changed; $b = $l.bearBoarCold = New-Four 'load' $changed; Add-Event $b @($b.events | Where-Object { $_.k -ceq 'prepared' -and $_.unit -ceq 'bear' })[0] }),
+    @('another Dexterity after the load', 'turns', "loaded fight's ties", { $s = New-Four 'save' $changed; $b = $l.bearBoarCold = New-Four 'load' $changed; foreach ($x in $b.loaded, $b.later) { $x.ties.bear = @(1, 14, 300) } }),
+    @('another random number after the load', 'turns', "loaded fight's actors", { $s = New-Four 'save' $changed; $b = $l.bearBoarCold = New-Four 'load' $changed 19 }),
+    @('alike to the last number, and another hash after the load', 'turns', '', { $s = New-Four 'save' $changed 10; $b = $l.bearBoarCold = New-Four 'load' $unchanged 10; foreach ($x in $b.loaded, $b.later) { $x.ties.bear = @(1, 13, 100); $x.ties.$foe = @(1, 12, 150) } }),
+    @('alike to the last number, and against that hash', 'turns', 'The round after the load has the turns', { $s = New-Four 'save' $changed 10; $b = $l.bearBoarCold = New-Four 'load' $unchanged 10 }),
+    @('two with one initiative, exchanged by the load', 'turns', "loaded fight's list", { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($b.loaded.fight, $b.later.fight); Set-Round $b $alone }),
     @('two with one initiative, exchanged as the load settled', 'turns', 'As the load settled the fight has Roster.0.ActorId', { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($b.later.fight) }),
     @('the Bear''s part lost as the load settled', 'turns', 'As the load settled the fight has Paired.Partner', { Set-Partless @($b.later.fight) }),
     @('the Bear let go as the load settled', 'turns', 'As the load settled the fight has Paired.SplitReleaseRound as 0', { $b.later.fight.Paired.SplitReleaseRound = 0 }),

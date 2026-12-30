@@ -100,6 +100,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["state"] = owner.State.ToString(), ["rider"] = owner.Rider?.UniqueId, ["mount"] = owner.Mount?.UniqueId }));
         }
 
+        // What decides between two with one initiative as the game sorts each new round, and the saved fight does not hold: the initiative bonus, Dexterity and, last, the hash of
+        // the object, which is another in every process (CombatController.UnitsOrderComaprer).
+        private static JObject ClosingTies(Game game)
+        {
+            var all = new JObject();
+            foreach (var unit in game.State.Units.Where(unit => unit.IsInCombat && unit.IsInState).OrderBy(unit => unit.UniqueId, StringComparer.Ordinal))
+                all[unit.UniqueId] = new JArray(unit.Stats.Initiative.ModifiedValue, unit.Stats.Dexterity.ModifiedValue, unit.GetHashCode());
+            return all;
+        }
+
         // The pair, and the fight in the product's own saved form: roster, round, turn and what everybody has left. A pure read.
         private JObject ClosingState(Game game, UnitEntityData rider, UnitEntityData mount)
         {
@@ -107,6 +117,7 @@ namespace KingmakerMountedCombat.Diagnostics
             state["row"] = ClosingRow(game, rider, mount, "state");
             state["fight"] = ClosingFightRecord.Of(persistence.ObserveCombat());
             state["owners"] = ClosingOwners();
+            state["ties"] = ClosingTies(game);
             // The end of a growth takes Constitution, and hit points with it: a hurt is told by the damage.
             state["damage"] = new JObject { ["rider"] = rider.Damage, ["mount"] = mount.Damage };
             state["deferred"] = persistence.DeferredSaveCount;
