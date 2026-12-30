@@ -439,13 +439,14 @@ function Test-KmcPlanRend($Run, $Deal) {
     return @($Run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake -and $_.attack -eq 0 -and $_.parent -eq $second.id }).Count -eq 1
 }
 # Every delivered damage recomputed from its own dice, bonuses and multipliers (RuleCalculateDamage, RuleDealDamage 2.1.7b).
-# A companion on foot that an enemy is ordered to bring down strikes back by the game's own judgement until it falls, in real time. It, at that enemy, and nobody else.
-function Test-KmcPlanFightsBack($Want, $Attack) {
+# A companion on foot that an enemy is ordered to bring down strikes back by the game's own judgement until it falls, in real time. It, at that enemy, before it is down, and nobody else.
+function Test-KmcPlanFightsBack($Run, $Want, $Attack) {
+    if (@($Run.events | Where-Object { $_.k -ceq 'life' -and $_.step -ceq $Attack.step -and [string]$_.unit -ceq [string]$Attack.by -and [string]$_.state -cne 'Conscious' -and [int]$_.n -lt [int]$Attack.n }).Count) { return $false }
     return $Want.do -ceq 'attack' -and $null -ne (Get-KmcPlanField $Want 'fells') -and [string]$Want.actor -clike 't-*' -and [string]$Attack.by -ceq [string]$Want.target -and [string]$Attack.to -ceq [string]$Want.actor
 }
 # With "crits on the party" set to weak, an enemy's critical on a member of the party multiplies the dice and not a bonus that adds (RuleCalculateDamage.CountDamageValue).
-# The trace does not name the setting; it is one for the whole run, so every such blow has to be reckoned the same way: $Crits holds the first one's.
-function Assert-KmcPlanDelivery($Run, $Deal, [hashtable]$Crits = @{}) {
+# The trace does not name the setting; it is one for the whole run, so every such blow has to be reckoned the same way: $Crits holds the first one's, and who the plan's hostiles are.
+function Assert-KmcPlanDelivery($Run, $Deal, [hashtable]$Crits = @{ foes = @() }) {
     $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id })
     if ($calc.Count -ne 1 -or $calc[0].chunks -isnot [array] -or $calc[0].chunks.Count -eq 0) { throw "delivery $($Deal.n) has no single calculation." }
     if ($calc[0].to -cne $Deal.to -or $calc[0].by -cne $Deal.by -or $calc[0].step -cne $Deal.step) { throw "delivery $($Deal.n) is not its own calculation's." }
@@ -465,8 +466,10 @@ function Assert-KmcPlanDelivery($Run, $Deal, [hashtable]$Crits = @{}) {
         }
         $f = @($chunk.factors | ForEach-Object { [double]$_ })
         $adds = $times
-        if ($times -gt 1 -and $Run.party -cnotcontains [string]$Deal.by -and $Run.party -ccontains [string]$Deal.to -and $null -eq $chunk.preRolled -and [int]$chunk.bonus -ne 0 -and [int]$chunk.bonus + [int]$chunk.bonusTarget -ge 0) {
-            $how = $(if ($chunk.rolled -eq [Math]::Truncate(($sum + [int]$chunk.bonus) * $f[0])) { 'weak' } else { 'normal' }); if (-not $Crits.ContainsKey('how')) { $Crits.how = $how }
+        # Both bonuses, the one on the weapon and the one against this target, or neither; where they add nothing the two ways are one.
+        if ($times -gt 1 -and $Crits.foes -ccontains [string]$Deal.by -and $Run.party -ccontains [string]$Deal.to -and $null -eq $chunk.preRolled -and [int]$chunk.bonus + [int]$chunk.bonusTarget -ge 0 -and ([int]$chunk.bonus -ne 0 -or [int]$chunk.bonusTarget -ne 0)) {
+            $once = ($sum + [int]$chunk.bonus) * $f[0]; $whole = [Math]::Max(1, [Math]::Floor([Math]::Max(1.0, ($once + [int]$chunk.bonusTarget * $f[0]) * $f[3]) * $f[1] * $f[2]))
+            $how = $(if ($chunk.rolled -eq [Math]::Truncate($once) -and $chunk.before -eq $whole) { 'weak' } else { 'normal' }); if (-not $Crits.ContainsKey('how')) { $Crits.how = $how }
             if ($Crits.how -cne $how) { throw "delivery $($Deal.n) reckons a critical on the party in another way than the one before it." }
             if ($how -ceq 'weak') { $adds = 1 }
         }
@@ -1613,7 +1616,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             if ($kinds[[string]$e.step] -cnotin @('attack','charge')) { throw "$($e.by) attacked in the step $($e.step)." }
             # A charge is its rider's strike, with his mount's own after it where the plan says so; an ordinary order of a mounted pair belongs to both.
             $want = @($plan.steps | Where-Object { $_.id -ceq $e.step })[0]; $actor = [string]$want.actor
-            if (Test-KmcPlanFightsBack $want $e) { continue }
+            if (Test-KmcPlanFightsBack $run $want $e) { continue }
             if ($e.by -cne $actor -and $e.by -cne [string](Get-KmcPlanField $want 'also') -and -not ($kinds[[string]$e.step] -ceq 'attack' -and $e.by -ceq $actor + 'Mount') -and
                 -not ((Get-KmcPlanFollow (Get-KmcPlanRow $run ([string]$e.step)) $want) -ceq 'attack' -and $e.by -ceq $actor + 'Mount')) { throw "$($e.by) attacked in the step $($e.step) of $actor." } }
         $heldTarget = $null
@@ -1655,7 +1658,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         }
     }
     Step 'arithmetic' {
-        $crits = @{}
+        $crits = @{ foes = @($plan.steps | Where-Object { $_.do -ceq 'spawn' } | ForEach-Object { [string]$_.as }) }
         foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) {
             Assert-KmcPlanDelivery $run $deal $crits
         }
