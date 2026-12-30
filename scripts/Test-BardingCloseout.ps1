@@ -7,7 +7,7 @@ $studded = '1a933910cf6030989a79e3e27a467754'; $chain = '78d27fca6e096596e89cf22
 $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; $k | Add-Member defense (Copy-Deep @{ blow = $k.ac; touch = $k.touch; brilliant = $k.ac - (@($k.armor) | Measure-Object -Sum).Sum }); return $k }
 function Drawing([string]$Unit) {
     $worn = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $due = $(if ($worn -and -not $m.hidden) { $looks[$worn] } else { $null })
-    $d = @{ unit = $Unit; kind = $kindOf[$Unit]; wears = $worn; due = $due; count = [int]($null -ne $due); coat = @{ name = 'coat'; points = 3000; armor = $false } }; if (-not $due) { return $d }
+    $d = @{ unit = $Unit; kind = $kindOf[$Unit]; wears = $worn; strays = 0; due = $due; count = [int]($null -ne $due); coat = @{ name = 'coat'; points = 3000; armor = $false } }; if (-not $due) { return $d }
     $m.made["$Unit $due"] = 1; $m.pictures[$due] = 1; $m.puts++
     return $d + @{ style = $due; open = 0.6; points = 2100; mesh = 1; material = $m.puts; picture = "KMC_Barding_$($due.Split('/')[1])"; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true; armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
 }
