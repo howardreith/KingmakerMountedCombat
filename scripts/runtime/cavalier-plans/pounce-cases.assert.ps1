@@ -46,6 +46,31 @@ Case 'when both have Pounce each makes its own full attack and pays once' {
     Assert-PounceCharge $Run 'both' $PounceSmilodon $true $true 3; Assert-KmcPlanEqual @(Assert-KmcPlanChargePaid $Run 'both').Count 3 'the blows his ability paid'
 }
 Case 'a staggered Smilodon bites once' { Assert-PounceCharge $Run 'staggered' 'Bite' $false $true; $p = Get-PouncePlan $Run 'staggered'; Assert-KmcPlanEqual $p.feature $true 'the feature'; Assert-KmcPlanEqual $p.staggered $true 'staggered' }
+# On turns, with the mount first in initiative.
+# Every blow of a charge fell in one turn, the rider's own, and each of the two paid one whole Standard action in it.
+function Get-ChargeTurn([string]$Step) {
+    $turns = @(@(Get-PounceSwings $Run $Step 'rider') + @(Get-PounceSwings $Run $Step 'riderMount') | ForEach-Object { @(Get-KmcPlanField $_ 'turn') -join '/' } | Select-Object -Unique)
+    if ($turns.Count -ne 1 -or $turns[0].Split('/')[1] -cne 'rider') { throw "The blows of $Step fell in the turn(s) $($turns -join ', ')." }
+    Assert-KmcPlanEqual (Get-KmcPlanState $Run $Step 'riderMount' -Before).actions[0] 0 "$Step mount's Standard before"; Assert-KmcPlanEqual (Get-KmcPlanState $Run $Step 'riderMount').actions[0] 6 "$Step mount's Standard after"
+    return $turns[0]
+}
+$turn = @{}
+Case 'with the mount first in initiative the rider''s turn still brings one blow of his and the Smilodon''s five' {
+    Assert-PounceInitiative $Run 'mount-first' $true
+    [void](Assert-KmcPlanChargePaid $Run 'mount-first'); Assert-PounceCharge $Run 'mount-first' $PounceSmilodon $true $true; $turn.first = Get-ChargeTurn 'mount-first'
+}
+Case 'on a turn with Pounce on both each makes its own full attack and pays once' {
+    $rider = @(Assert-KmcPlanChargePaid $Run 'turn-again'); Assert-PounceCharge $Run 'turn-again' $PounceSmilodon $true $true 3; $turn.both = Get-ChargeTurn 'turn-again'
+    Assert-KmcPlanEqual $rider.Count 3 'the blows his ability paid'; Assert-PounceTurns $Run 'mount-first' 'turn-again'
+    if ([int]$turn.both.Split('/')[0] -ne [int]$turn.first.Split('/')[0] + 1) { throw "The next charge was in the turn $($turn.both) after $($turn.first)." }
+}
+Case 'after a ride the mount''s ordinary attack has neither Pounce nor the bonus of a charge' {
+    $ride = [Math]::Abs([double](Get-KmcPlanState $Run 'ride' 'riderMount').at[0] - [double](Get-KmcPlanState $Run 'ride' 'riderMount' -Before).at[0]) + [Math]::Abs([double](Get-KmcPlanState $Run 'ride' 'riderMount').at[2] - [double](Get-KmcPlanState $Run 'ride' 'riderMount' -Before).at[2])
+    if ($ride -lt 1.5) { throw "The mount rode $ride m." }
+    $blows = @(Assert-PounceOrdinary $Run @('hit','own','stop') 't-turns'); if ($blows.Count -ne 1 -or $blows[0].full -ne $false) { throw "After its ride the mount made $($blows.Count) blow(s), full $($blows[0].full)." }
+    Assert-PounceTurns $Run 'turn-again' 'hit' -Later
+    if ([int]@($blows[0].turn)[0] -ne [int]$turn.both.Split('/')[0] + 1) { throw 'The ordinary attack was not in the next turn.' }
+}
 Case 'the bull rush waits for the last claw and comes once' {
     Assert-PounceCharge $Run 'rush' $PounceSmilodon $true $true
     $m = @(Get-KmcPlanEvents $Run 'rush' 'maneuver' | Where-Object { $_.by -ceq 'rider' }); $last = (Get-PounceSwings $Run 'rush' 'riderMount')[-1]

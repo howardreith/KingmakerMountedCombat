@@ -216,7 +216,6 @@
     { "name": "chosen-turns", "sha256": "9cbac776beec99374a07d86404bac53fcf153ac26a87680533e667e968572357", "runs": ["cav08-plan-chosen-turns-01", "cav08-plan-chosen-turns-02", "cav08-plan-chosen-turns-03", "cav08-plan-chosen-turns-04", "cav07-plan-chosen-turns-01", "cav07-plan-chosen-turns-02", "cav07-plan-chosen-turns-03", "cav07-plan-chosen-turns-04"] },
     { "name": "chosen-window", "sha256": "cb57d8f19f1049b42b68a38a55f81b2cc123e6eeccd1c0fe22eae8aa65277578", "runs": ["cav08-plan-chosen-window-01", "cav08-plan-chosen-window-02", "cav08-plan-chosen-window-03", "cav08-plan-chosen-window-04"] },
     { "name": "pounce-late", "sha256": "b0e2e01fe1153c97c577c258bc18bda875c0124875a4d2ba3a56d3a3b7911aef", "runs": ["cav08-plan-pounce-late-01", "cav08-plan-pounce-late-02", "cav08-plan-pounce-late-03", "cav08-plan-pounce-late-04"] },
-    { "name": "pounce-loss", "sha256": "96de6a02b8339c74d2982f641c7313dddbc00aebf677b7fd53834db31a5876df", "runs": ["cav08-plan-pounce-loss-01", "cav08-plan-pounce-loss-02", "cav08-plan-pounce-loss-03", "cav08-plan-pounce-loss-04"] },
-    { "name": "pounce-turns", "sha256": "0d4a5639b0ae88c18f4088b98a0175a88bdd26442997b3f3fa1fd83f7875f366", "runs": ["cav08-plan-pounce-turns-01", "cav08-plan-pounce-turns-02", "cav08-plan-pounce-turns-03", "cav08-plan-pounce-turns-04"] }
+    { "name": "pounce-cases", "sha256": "00480fae018fd26ac5129a5e2f848598759e2bcbbe7e0637ed70cf6cf07a248e", "runs": ["cav08-plan-pounce-cases-01", "cav08-plan-pounce-cases-02", "cav08-plan-pounce-cases-03", "cav08-plan-pounce-cases-04"] }
   ]
 }

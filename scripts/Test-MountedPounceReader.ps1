@@ -4,14 +4,14 @@
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1'); . (Join-Path $PSScriptRoot 'runtime/MountedPounceChecks.ps1')
 $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'; $passed = 0; $docs = @{}
-foreach ($name in 'pounce-late','pounce-loss','pounce-turns','chosen-pounce','bearboar-smilodon-charge') { $docs[$name] = [IO.File]::ReadAllText((Join-Path $plans "$name.json")) }
+foreach ($name in 'pounce-late','pounce-cases','chosen-pounce','bearboar-smilodon-charge') { $docs[$name] = [IO.File]::ReadAllText((Join-Path $plans "$name.json")) }
 $kinds = @{ cat = @('SmilodonBite:aa','SmilodonClaw:bb','SmilodonClaw:bb','SmilodonClaw:bb','SmilodonClaw:bb'); elk = @('ElkGore:cc','ElkHoof:dd','ElkHoof:dd') }
 $buff = $script:KmcPlanChargeBuff
 function O([hashtable]$Row) { return [pscustomobject]$Row }
 # One charge step of a real plan in real time. Made: the mount's blows. Planned: what native planned. At: whom it struck. Rider: his blows.
 function New-Charge([string]$Plan, [string]$Step, [int]$Made, [int]$Planned, [bool]$Pounce, [bool]$Together, [string]$Bears = 'cat', [int]$Rider = 1, [bool]$Had = $Pounce) {
     $doc = ConvertFrom-Json -InputObject $docs[$Plan]; $want = @($doc.steps | Where-Object { $_.id -ceq $Step })[0]; $follow = [string]$want.follow; $change = Get-KmcPlanField $want 'meanwhile'
-    $foe = [string]$want.target; $second = if ($Plan -cne 'pounce-loss') { $null } elseif ($Step -cin 'cut','fell-alone','reaction') { 't-f' } elseif ($Step -cin 'joint','fell-first','late') { 't-b' } else { $null }; $script:n = 0; $rows = New-Object System.Collections.ArrayList; $weapons = $kinds[$Bears]
+    $foe = [string]$want.target; $second = if ($Plan -cne 'pounce-cases') { $null } elseif ($Step -cin 'cut','fell-alone','reaction') { 't-f' } elseif ($Step -cin 'joint','fell-first','late') { 't-b' } else { $null }; $script:n = 0; $rows = New-Object System.Collections.ArrayList; $weapons = $kinds[$Bears]
     $did = $null; $seen = @{ rider = 0; riderMount = 0 }; $far = $follow -ceq $script:KmcPlanFallen; $others = { , @(@(, @($foe, $true, 2.0, 2.4)) + @(if ($second) { , @($second, $true, $(if ($far) { 6.0 } else { 2.2 }), 2.4) })) }
     function Add([string]$K, [double]$T, [hashtable]$Row) { $Row.k = $K; $Row.t = $T; $Row.n = ++$script:n; $Row.step = $Step; [void]$rows.Add((O $Row)) }
     function Command([int]$Id, [string]$Unit, [string]$Phase, [double]$T, [string]$To, [hashtable]$More = @{}) {
@@ -86,16 +86,16 @@ function Read-Case([string]$What, $Made, [string]$Case, [scriptblock]$Edit, [str
     if ($Edit) { & $Edit $Made (Get-Rows $Made 'command' 'riderMount' 'act') (Get-Rows $Made 'attack' 'riderMount') }
     $script:only = $Case; $script:ran = 0; Judge $What { . (Join-Path $plans "$($Made.plan).assert.ps1") $Made.run } $Refusal; if ($script:ran -ne 1) { throw "FAIL ${What}: $($script:ran) cases begin with '$Case'." }
 }
-$joint = { New-Charge 'pounce-loss' 'joint' 5 5 $true $true }; $late = { New-Charge 'pounce-late' 'late-pounce' 3 3 $true $false 'elk' }; $gore = { New-Charge 'pounce-late' 'late-plain' 1 1 $false $false 'elk' }
+$joint = { New-Charge 'pounce-cases' 'joint' 5 5 $true $true }; $late = { New-Charge 'pounce-late' 'late-pounce' 3 3 $true $false 'elk' }; $gore = { New-Charge 'pounce-late' 'late-plain' 1 1 $false $false 'elk' }
 $gained = { New-Charge 'pounce-late' 'late-gained' 3 3 $true $false 'elk' 1 $false }; $lost = { New-Charge 'pounce-late' 'late-lost' 1 1 $false $false 'elk' 1 $true }
-$cut = { param([int]$Made = 3) New-Charge 'pounce-loss' 'cut' $Made 5 $true $true }; $stop = { param([int]$Made = 3) New-Charge 'pounce-loss' 'stopped' $Made 5 $true $true }
-$other = { New-Charge 'pounce-loss' 'fell-first' 1 1 $false $false 'cat' 1 $true }; $fallen = { New-Charge 'pounce-loss' 'fell-alone' 0 5 $true $false }
+$cut = { param([int]$Made = 3) New-Charge 'pounce-cases' 'cut' $Made 5 $true $true }; $stop = { param([int]$Made = 3) New-Charge 'pounce-cases' 'stopped' $Made 5 $true $true }
+$other = { New-Charge 'pounce-cases' 'fell-first' 1 1 $false $false 'cat' 1 $true }; $fallen = { New-Charge 'pounce-cases' 'fell-alone' 0 5 $true $false }
 # ---- the native plan and its delivery
 Read-Charge 'five blows beside the rider' (& $joint)
 Read-Charge 'three blows after the rider' (& $late)
 Read-Charge 'one gore after the rider' (& $gore)
 Read-Charge 'a late strike said to be beside the rider' (& $late) { param($m) $m.r.follow.together = $true } 'did not strike beside the rider'
-Read-Charge 'four blows of five' (New-Charge 'pounce-loss' 'joint' 4 5 $true $true) $null 'Pounce in joint used'
+Read-Charge 'four blows of five' (New-Charge 'pounce-cases' 'joint' 4 5 $true $true) $null 'Pounce in joint used'
 Read-Charge 'a blow made twice' (& $joint) { param($m, $a, $b) $b[4].number = 3 } 'lacks full attack swing 4'
 Read-Charge 'a claw at the second foe' (& $joint) { param($m, $a, $b) $b[3].to = 't-b' } 'not its own charged one'
 Read-Charge 'one more attack that an effect put into the native plan' (& $joint) { param($m, $a, $b) foreach ($x in $a) { $x.plan.weapons = @('SmilodonBite:aa','SmilodonBite:aa','SmilodonClaw:bb','SmilodonClaw:bb','SmilodonClaw:bb') }; $b[1].weapon = 'SmilodonBite:aa' }
@@ -178,7 +178,7 @@ Read-Charge 'one ordinary bite at another foe' (& $other)
 Read-Charge 'a late bite at the foe that fell' (& $other) { param($m, $a, $b) $b[0].to = 't-a' } 'went to t-a'
 Read-Charge 'a late bite with the bonus of the charge' (& $other) { param($m) (Get-Rows $m 'roll' 'riderMount')[0].sources = @(O @{ s = $buff; v = 2 }) } 'something of the charge'
 Read-Charge 'a late bite with the roll of another attack' (& $other) { param($m) (Get-Rows $m 'roll' 'riderMount')[0].parent = 77 } 'belongs to another attack'
-Read-Charge 'a second late bite' (New-Charge 'pounce-loss' 'fell-first' 2 2 $false $false 'cat' 1 $true) $null 'made 2 attacks'
+Read-Charge 'a second late bite' (New-Charge 'pounce-cases' 'fell-first' 2 2 $false $false 'cat' 1 $true) $null 'made 2 attacks'
 Read-Charge 'a late bite planned as a charge' (& $other) { param($m, $a) $a[0] | Add-Member plan (O @{ pounce = $false }) } 'not one whole command'
 Read-Charge 'a late bite by a fresh order' (& $other) { param($m) foreach ($phase in 'start','act','end') { (Get-Rows $m 'command' 'riderMount' $phase)[0].type = 'UnitAttack' } } 'not one whole command'
 Read-Charge 'a late bite the charge did not carry' (& $other) { param($m) $m.r.follow.command = $null } 'not the one its charge carried on'
@@ -206,8 +206,8 @@ Read-Case 'the late Pounce as the plan wants it' (& $late) 'with Pounce lent bef
 Read-Case 'a mount that was free all the time' (& $late) 'with Pounce lent before' { param($m) $m.run.events[0].paid = @(4.0, 0.0, 0.0); $m.run.steps[0].after[0].actions[0] = 3.0 } 'was free again since'
 Read-Case 'a mount whose action stood still for its initiative' (& $late) 'with Pounce lent before' { param($m) $m.run.events[0].paid = @(4.0, 0.0, 0.0) }
 Read-Case 'a strike that did not wait for the action that had stood still' (& $late) 'with Pounce lent before' { param($m) $m.run.steps[0].after[0].actions[0] = 5.0 } 'before its action was back'
-foreach ($blows in 1, 2, 3) { Read-Case "$blows blow(s) of a rider with a plan of three" (New-Charge 'pounce-loss' 'both' 5 5 $true $true 'cat' $blows) $both { param($m) foreach ($x in (Get-Rows $m 'attack' 'rider')) { $x.count = 3; $x.full = $true } } $(if ($blows -lt 3) { "rider's blows is '$blows', not '3'" }) }
-$opened = { $m = New-Charge 'pounce-loss' 'opening' 5 5 $true $true; $s = (Get-Rows $m 'command' 'riderMount' 'start')[0]; $s.waiting = $true; $m }
+foreach ($blows in 1, 2, 3) { Read-Case "$blows blow(s) of a rider with a plan of three" (New-Charge 'pounce-cases' 'both' 5 5 $true $true 'cat' $blows) $both { param($m) foreach ($x in (Get-Rows $m 'attack' 'rider')) { $x.count = 3; $x.full = $true } } $(if ($blows -lt 3) { "rider's blows is '$blows', not '3'" }) }
+$opened = { $m = New-Charge 'pounce-cases' 'opening' 5 5 $true $true; $s = (Get-Rows $m 'command' 'riderMount' 'start')[0]; $s.waiting = $true; $m }
 Read-Case 'an opening strike before the mount''s initiative' (& $opened) $open
 Read-Case 'an opening strike when that had come up' (& $opened) $open { param($m) (Get-Rows $m 'command' 'riderMount' 'start')[0].waiting = $false } 'waits for its initiative'
 $paused = { Add-Rest (& $gained) }
@@ -244,13 +244,13 @@ function Add-Reaction($Made, [int]$After = 2) {
     $all = @($Made.run.events); $Made.run.events = @(@($all[0..($at - 1)]) + @($own) + @($all[$at..($all.Count - 1)])); $i = 0; foreach ($e in $Made.run.events) { $e.n = ++$i }
     $Made.r.meanwhile | Add-Member command 8 -Force; return $Made
 }
-$answered = { param([int]$After = 2) Add-Reaction (New-Charge 'pounce-loss' 'reaction' 5 5 $true $true) $After }
+$answered = { param([int]$After = 2) Add-Reaction (New-Charge 'pounce-cases' 'reaction' 5 5 $true $true) $After }
 Read-Case 'one reaction between two blows' (& $answered) $react
 Read-Case 'a reaction after the last claw' (& $answered 5) $react $null 'not delivered in the middle'
 Read-Case 'a reaction of another command' (& $answered) $react { param($m) $m.r.meanwhile.command = 6 } 'not the one asked for'
 Read-Case 'a reaction with another roll' (& $answered) $react { param($m) @($m.run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq 330 })[0].attack = 110 } 'roll of the reaction'
 Read-Case 'a reaction with the bonus of the charge' (& $answered) $react { param($m) @($m.run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq 330 })[0].sources = @(O @{ s = $buff; v = 2 }) } 'roll of the reaction'
-Read-Case 'no reaction' (New-Charge 'pounce-loss' 'reaction' 5 5 $true $true) $react $null 'not the one asked for'
+Read-Case 'no reaction' (New-Charge 'pounce-cases' 'reaction' 5 5 $true $true) $react $null 'not the one asked for'
 # ---- turns and initiative
 # Starts as "round unit in-whose-turn", tested steps as "step!round", and a wait of the plan as "step?round unit,round unit": the turns it passed, as the engine lists them.
 function New-Turns([string[]]$Rows, [int]$Rider = 12, [int]$Mount = 30) {
@@ -280,7 +280,7 @@ Judge 'the rider first' { Assert-PounceInitiative (New-Turns $sound 30 12) 'char
 Judge 'the mount first where the rider was to be' { Assert-PounceInitiative (New-Turns $sound) 'charge' $false } 'Initiative in charge'
 Judge 'the same initiative' { Assert-PounceInitiative (New-Turns $sound 12 12) 'charge' $true } 'Initiative in charge'
 # What a plan may declare.
-$text = $docs['pounce-loss']
+$text = $docs['pounce-cases']
 foreach ($case in @(@('as written',$null), @('a mount that knows of the change beforehand',{ param($s) $s.meanwhile.swings = 0 }), @('the death of the wrong foe',{ param($s) $s.meanwhile.unit = 't-e' }), @('an end that does not follow from it',{ param($s) $s.follow = 'attack' }),
     @('an unknown change',{ param($s) $s.meanwhile.do = 'refund' }), @('a change after a blow of the foe',{ param($s) $s.meanwhile.after = 't-b' }), @('a further property',{ param($s) $s.meanwhile | Add-Member again $true }), @('an early end without a change',{ param($s) $s.PSObject.Properties.Remove('meanwhile') }))) {
     $plan = ConvertFrom-Json -InputObject $text; if ($case[1]) { & $case[1] @($plan.steps | Where-Object { $_.id -ceq 'cut' })[0] }
