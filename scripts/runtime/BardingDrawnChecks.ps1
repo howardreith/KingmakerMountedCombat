@@ -31,7 +31,8 @@ function Lies($R, [string]$What) {
     if (@($l.covered).Count -lt 8) { throw "$What does not say what the coat covers." }; for ($i = 0; $i -lt @($l.covered).Count; $i++) { if (@($l.covered)[$i] -gt $KmcBardingCovered) { throw "$What`: the coat covers $(@($l.covered)[$i]) of piece $i." } }
     if ($l.concealed -le $KmcBardingCovered) { throw "$What`: the question does not find a piece that was moved under the coat." }
 }
-# Offline, on all eleven animals: standing and in every idle pose at most 0.54 of a piece is covered, where a raised paw or a lowered throat comes before it; one flank piece moved in by ten centimetres 0.68 or more.
+# Offline, on all eleven animals: standing and in every idle pose at most 0.56 of a piece is covered, where a raised paw or a lowered throat comes before it; one flank piece moved in by ten centimetres 0.68 or more, all in the
+# animal's own measure, so that a grown one is asked the same.
 $KmcBardingCovered = 0.62
 # Offline, on the stored bodies of all eleven animals and in every stored animation, a panel's middle lies up to 7 cm off the standing coat and 10 cm off the moving one, its hem 13 and 19, and
 # up to 0.4 of a standing chest piece is under it, where the throat hangs over the piece. One side panel moved 15 cm in has 0.55 or more of it under the coat, and 30 cm out it lies 18 or more off.
@@ -48,7 +49,9 @@ function Apart($R, [string]$What) {
     "    ${What}: $($r.worn.inside) of $($r.points) points inside the rider, $($r.worn.deep) of them deep$(if ($where) { " ($where)" }); an uncut panel $(At-Leg $r.uncut 'L') at the left leg and $(At-Leg $r.uncut 'R') at the right"
 }
 # What was seen three times a second while the pair moved and struck, by what it did. In motion hems swing and knees press: the limits are wider, and a panel through a leg or off the body still fails.
-function Moves($R, [string[]]$Kinds, [string]$What) {
+# Id is the step that ended the watch: which one began it, and what was struck between them, the plan and the trace say, not the watch.
+function Moves([string]$Id, [string[]]$Kinds, [string]$What) {
+    $R = (Get-KmcPlanRow $Run $Id).result
     $m = Get-KmcPlanField $R 'motion'; if ($null -eq $m) { throw "$What does not say what happened in motion." }
     foreach ($k in $Kinds) { if ($null -eq (Get-KmcPlanField $m $k)) { throw "$What`: nobody looked while the pair was at '$k'." } }
     foreach ($p in @($m.PSObject.Properties)) {
@@ -63,8 +66,10 @@ function Moves($R, [string[]]$Kinds, [string]$What) {
     # What was so at every look: no panel that stays in the animal or off it, no leg that stays in the armor; and never a look at which the armor was not there.
     $a = Get-KmcPlanField $R 'always'; if ($null -eq $a -or $a.looks -lt 2 -or $a.panels -lt 4) { throw "$What does not say what lasted." }; Same 0 $a.missed "$What, looks at which there was no armor"
     Lasting $a $What 0.55
-    # Every swing of the two since the watch began, by the trace's own list: one order can hold several.
-    $swings = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.by -cin 'rider','riderMount' -and $_.n -gt $a.from -and $_.n -le $a.to } | ForEach-Object { [int]$_.n }); Same ($swings -join ' ') (@($a.blows) -join ' ') "$What, the blows that were looked at"
+    # Every swing of the two since the watch began, by the trace's own list: one order can hold several. All of the steps in between; of the first and the last step those that the watch counts to itself.
+    $ids = @($Run.plan.steps | ForEach-Object { [string]$_.id }); $end = [Array]::IndexOf($ids, $Id); $begin = $end - 1; while ($begin -ge 0 -and (Get-KmcPlanField $Run.plan.steps[$begin] 'by') -cne 'watch') { $begin-- }; if ($begin -lt 0) { throw "$What`: no watch began." }
+    $between = @($ids | Select-Object -Skip ($begin + 1) -First ($end - $begin - 1))
+    $swings = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.by -cin 'rider','riderMount' -and ($_.step -cin $between -or ($_.step -cin $ids[$begin], $ids[$end] -and $_.n -gt $a.from -and $_.n -le $a.to)) } | ForEach-Object { [int]$_.n }); Same ($swings -join ' ') (@($a.blows) -join ' ') "$What, the blows that were looked at"
 }
 # What never got better: a panel that stays in the animal or off it, a piece the coat hides, a leg that stays in the armor.
 function Lasting($A, [string]$What, [double]$Covered) {

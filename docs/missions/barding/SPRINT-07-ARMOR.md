@@ -28,14 +28,15 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
   below it, a rider included. Each time the game makes these lists for an animal that is ridden, the rider's parts are taken out again (`MountViewParts`, three hooks behind the game's own
   methods), so an animal that is hidden, with its rider in the saddle or later, does not take the rider along. That holds for the saddles too, which had the same fault. The game hides an animal that is
   swallowed or falls into a pit in this way; the plan hides it by the same call, and nobody was really swallowed in a test.
-- **What it costs.** One mesh for each kind of animal, class and opening, one picture for each surface, made the first time and kept. Shape and picture are computed beside the game, so the
+- **What it costs.** One mesh for each kind of animal, class, opening and surface (so the three named suits have meshes of their own, of the shape of their class), one picture for each surface, made the first time and kept. Shape and picture are computed beside the game, so the
   first suit shows about half a second later. Reading the animal's model once and handing mesh and picture to the graphics card is the game's own time: one new armor for each look, so several
-  animals do not add up. Plan and log say how long. The game copies the material for every part of a view and throws no copy away; the service does that for its own parts. No work each frame. The three hooks run whenever the game lists the parts of any view: one look at an empty list
+  animals do not add up. Plan and log say how long. The game copies the material for every part of a view and throws no copy away; the service does that for its own parts. Each frame it only looks whether the half second is over
+  and whether a copy can go. The three hooks run whenever the game lists the parts of any view: one look at an empty list
   while nobody rides, one comparison for each ridden pair otherwise. An armor put on or taken off has the game list the parts of that one animal again. The service's own clock covers neither.
 
 | Contract | How |
 |---|---|
-| BD07A1 | plan `barding-drawn`: every class worn twice on a Horse on foot, plate ridden too, all taken off; a Riding Dog on foot in its own leather beside it; leather first made while the Horse bleeds, and clean on it afterwards |
+| BD07A1 | plan `barding-drawn`: every class worn twice on a Horse on foot, plate ridden too, all taken off; a Riding Dog on foot in its own leather beside it; leather first made while the Horse bleeds, and clean on it afterwards. Where the game is told to show no blood, the plan says so and only looks at what the service keeps |
 | BD07A2 | the same plan: the seat's body and the rider's bones with and without armor; the armor's points inside the drawn rider, by leg and part of the leg, and the same for a panel that nobody cut open for the legs, which must be found at both; how far off the coat, or how deep under it, each of twelve parts and each connected panel of the armor lies, how much of each made piece the coat covers, and the same armor lifted and pressed and one side piece alone moved in and out on purpose, which must be refused; the animal's own lists with its rider in the saddle and after, and the rider in sight, with what can be clicked switched on, while the animal alone is hidden, both ways. Nobody clicked there |
 | BD07A3 | the same plan: drawing switched off, the mod's own switch, a model that counts as unreadable, another shape, grown; the figure on the equipment page; `tests/BardingShapeTests.cs`: bodies that must be refused. A model that was really exchanged for one with other bones is not among them |
 | BD07A4 | the same plan: meshes, materials, pictures and parts in the whole game, no more than the suits and animals that were shown, after repeated changes; drawn parts without a mark are counted too. Time and memory each frame with and without the drawing: `barding-seen` in Sprint 08. (Sprint 06's comparison is of bare and suited animals, so of rules and drawing together.) |
@@ -44,8 +45,8 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 
 ### The first game
 
-`barding-drawn` on the laptop, commit `a15eb966` (job 52686490319): the game passed, the reader refused the run on four points. The armor sat on the Horse and the Riding Dog in all three
-classes, ridden and alone. The reader was wrong to ask for the same material object after each change, because the game copies it, and an armor widened by twelve centimetres passes right through
+`barding-drawn` on the laptop, commit `a15eb966` (job 52686490319): the game passed, the reader refused the run on four points. The armor sat on the Horse in all three
+classes and on the Riding Dog in leather; ridden was the Horse in plate. The reader was wrong to ask for the same material object after each change, because the game copies it, and an armor widened by twelve centimetres passes right through
 a leg, so three widths are asked now. The pictures and the numbers also showed three faults of the armor itself: the paint was far too bright in the game's light, copies of its materials piled
 up, and the first suit of a kind stopped the game for up to 0.4 seconds. These are corrected; the next game has to show it.
 
@@ -61,7 +62,7 @@ knee. It is seen in the close-up pictures only. The reins hang from the head and
 ### The third game
 
 Commit `a726b4a0` (`cav08-plan-barding-drawn-01`, DATA): passed, everything restored. Worn, the armor lay up to 4 cm off the coat in the middle of each part and up to 11 at a hem; with the Horse
-hidden alone its former rider stayed in sight and clickable; the mod switched off took every armor along at once; the equipment page's figure changed with the suit; a first suit cost 5 to 8
+hidden alone its former rider stayed in sight, with what can be clicked switched on; the mod switched off took every armor along at once; the equipment page's figure changed with the suit; a first suit cost 5 to 8
 milliseconds of the game's own time. The pictures showed skin coming through the mail at the chest, which the shape no longer allows, and the review asked for more: the rider in the saddle of
 an animal that is hidden, each panel for itself, and what lasts through a whole ride. The code has changed for that since, so this game is not of the code as it is now either.
 
@@ -78,8 +79,9 @@ the questions have changed for both, so this game too is not of the code as it i
   under the coat. Lifted by forty centimetres the upper parts lie 31 to 39 off, and pressed to half its width more than half of some part is under the coat. The reader's limits stand between those.
 - Each panel for itself, in the same poses and in every stored animation: see `BardingDrawnChecks.ps1`. A panel is what hangs together, so mail has seven for its ten pieces. How far a panel lies off the
   coat is the middle distance of its points; a hem is what nineteen in twenty of them stay under, so single points can lie farther. Under the coat means by more than three centimetres.
-- Each piece as it was made, by what one sees: from forty points of its outer side straight outward, whether the coat comes first. In every idle pose of all eleven animals at most 0.54 of a piece is
+- Each piece as it was made, by what one sees: from forty to eighty points of its outer side straight outward, whether the coat comes first, from half a millimetre to thirty centimetres off. In every idle pose of all eleven animals at most 0.56 of a piece is
   covered so, and one flank piece moved in by ten centimetres 0.68 or more; the limit is 0.62. A piece that is half covered passes. By five and a half centimetres the mail of the Wolf is not found.
+  All this is in the animal's own measure, so a grown one is asked the same.
 - On a ride: at every swing, by the trace's own list of them, in its frame or the next, and otherwise at most three times a second, not in every frame. The armor must be there at every such look.
   What is refused is what goes too far once, and what never gets better, through the whole ride or at every look of one kind (moving, striking, a blow, the charge) once there are three of them: a panel
   that stays in the animal, a piece the coat covers, a leg that stays in the armor. What is wrong at some looks of a kind and within those limits is not.
