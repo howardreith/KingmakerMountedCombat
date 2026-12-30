@@ -1,6 +1,7 @@
 # Less work while nothing changes: checks of the review candidate
 
-Draft #172 on 0.3.6 (`17e0634d`). In no release. What changed and the numbers: [LOWER-OVERHEAD.md](../../LOWER-OVERHEAD.md).
+#172. In no release. Everything below was done on 0.3.6 (`17e0634d`) or on the change on top of it, up to `68df1ebd7dbca8398d0901195df5bae3a5ba8dc9`. After that, main with 0.3.7 (`b543a9a6`) was merged into the branch:
+only the start of `CURRENT.md` conflicted, and in `src`, `scripts` and `tests` the difference to main is line for line the difference reviewed before to 0.3.6. The results below belong to the builds they name, not to the merged one. What changed and the numbers: [LOWER-OVERHEAD.md](../../LOWER-OVERHEAD.md).
 
 ## Builds
 
@@ -44,7 +45,7 @@ The same errors stand in a run of a build **without** this change on the same la
 - **Independent review** (Codex, read-only) of everything after `fa7d5c1b`: three rounds. The first had ten findings about tests that could pass without what they name, the second left five points, the third accepts.
   No finding was about the mod. The review of the mod's change itself (five rounds, up to `c58922c6`) had accepted it before.
 - **Independent review of the whole change** against 0.3.6 (Codex, read-only): nine rounds with nine, ten, seven, ten, eight, seven, six, five and six findings: tests that could pass without what they name, sentences here that said
-  too much, and in the fourth round two test scripts that this branch had broken. None was about the mod. Those of the first eight rounds are answered in `981ec69f`, `ac06e349`, `7451e768`, `d8a1efe3`, `d1e4f5ef`, `eb79af6e`, `4f60cb71` and `1154bab6`. **The review never accepted: the ninth round, on `1154bab6`, asked for changes too.** Its two corrections of sentences are made in the commit after it. Its four ideas for further tests are **open**. For each of them it read both versions and found the same behaviour; no test would notice if that changed:
+  too much, and in the fourth round two test scripts that this branch had broken. None was about the mod. Those of the first eight rounds are answered in `981ec69f`, `ac06e349`, `7451e768`, `d8a1efe3`, `d1e4f5ef`, `eb79af6e`, `4f60cb71` and `1154bab6`. **The review never accepted: the ninth round, on `1154bab6`, asked for changes too.** Its two corrections of sentences are made in the commit after it. Its four ideas for further tests were **put off** by the owner's decision; the first two are useful when companions or the action bar change next. For each of them it read both versions and found the same behaviour; no test would notice if that changed:
   a character and pet replaced by new objects with the same ids while nothing else changes; a pet link that breaks while a control is being repaired; the observer's marker line during a fight; a move without a marker under way while one with a marker waits.
 - **Played in the game's own code without the game:** 627 cases, none failed.
 - **Scripts outside the Candidate check.** Many of the repository's test scripts copy pieces of the mod's source into a test program, or put a pair into the mod's records by hand. Candidate does not run them. **Three of them had stopped working on this branch, all because of test material:**
@@ -53,13 +54,27 @@ The same errors stand in a run of a build **without** this change on the same la
   All six pass again, without a changed expectation, and so do the eleven other scripts that use those helpers, among them `Test-CavalierPlan` (5,666 checks, 70 minutes).
 - **How that was looked for:** 339 of the repository's 637 test scripts were run on this branch, and those that failed also on 0.3.6. Left out were scripts that call the live runner, build packages, need a file or value given by hand, or neither compile code nor load the mod, as far as a search of their text shows. After the repair no other script fails on this branch that does not fail on 0.3.6 too.
   62 fail on **both** as they were called, mostly older ones whose recorded runs are gone, whose arguments are missing or whose copied source is out of date (one, `Test-AssemblyContracts`, only wants its target named, and passes in Candidate). They were not repaired here. One of them, `Test-Chunk7ObservationLifetime`, had one error more on this branch; that one is gone, but the script still does not compile, as on 0.3.6.
-- **Faults put in on purpose:** 59 of 59 found in the action bar's rules and roster (`Test-ToolbarLifecycleMutations`). By hand, in all of the changed code: 119 of 126 found by the tests as they are now. Of the other seven, two change no result, and five need a pass or a release inside another one that nothing in the mod starts.
+- **Faults put in on purpose:** 59 of 59 found in the action bar's rules and roster (`Test-ToolbarLifecycleMutations`). By hand, in all of the changed code: 119 of 126 found by the tests as they are now. Of [the other seven](#the-seven-faults-that-were-not-found), two change no result, and five need a pass or a release inside another one that nothing in the mod starts.
 - **Ownership checks:** 29 and 42, passed on 0.3.6 and on this branch alike, after both tests were brought up to date. Before that both failed on both builds; that was the tests' age, and stays recorded as such.
 - **Candidate:** **11 of 11 steps passed** on commit `0e138b00` (documents only after `8fe0dc83`), 9.77 minutes, with DATA reserved for it. It built the judged DLL again, byte for byte.
   Command: `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrHorseSeatFocused.ps1,Test-WorldOwnershipContracts.ps1,Test-ToolbarLifecycleMutations.ps1`; budget `lower-overhead-20261228`, 42.77 of 90 minutes used.
   The steps: build, components, source, patch order, the three named, harness (293 checks), activation contracts, artifact contract, assembly contracts (853 checks).
 - **The interrupted run before it**, the same command on `12d044ab`: failed in the harness step, because another session started a game in the middle of it. 44 checks refused for that reason, 17 more failed after them (a running game, or the test lock
   a refused check had left). The steps after it did not run. Nothing of this came back in the run without a game.
+
+## The seven faults that were not found
+
+The author's own assessment, put on record so that it can be checked. Each was one edit on `1154bab6`.
+
+| Fault | Place | Edit | Why no test sees it |
+|---|---|---|---|
+| `old-settle-state` | `MountedShieldService`, the pass before an attack | A relationship that is not `Mounted` is no longer skipped | The next step asks the same question again |
+| `life-retired` | `MountedToolbarLifecycle`, the quick way for a bar that matches | `!retiredUnread` removed | The retirement has been dealt with when the line is reached |
+| `reg-indexed` | `MountedPairRegistry`, the lookup | `ReferenceEquals(indexed, owner)` removed | Index and owner list differ only inside a reservation or release |
+| `reg-noindex` | the same line | The index is not asked at all | The same |
+| `desires-nested` | `MountedShieldService` | `desireScratch = null` removed | Only a shield pass inside another one would share the list |
+| `amount-nested` | `MountedShieldService` | `amountFacts = null` removed | The same, for the facts of one amount |
+| `life-ids-nested` | `MountedToolbarLifecycle` | `actorIdScratch = null` removed | Only a pass of the action bar inside another one would share the set |
 
 ## Not shown in the game
 

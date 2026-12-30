@@ -1,6 +1,6 @@
 # What Mounted Combat costs while nothing changes
 
-29 December 2026, branch `codex/mounted-combat-lower-overhead`, draft #172. Not released.
+29 December 2026, #172. Not released. Every number and game run below was made on 0.3.6 or on the change on top of 0.3.6, before 0.3.7 (the eleven Cavalier companions) was merged in. They are kept as history of those builds.
 No rule, control, message or save changes. A stutter was reported; no log shows that Mounted Combat or a garbage collection caused it.
 
 | Question | Answer |
@@ -129,7 +129,7 @@ Not measured: the Cavalier class, so a complete total is **unknown**; and anythi
 - Two older ownership checks (`Test-WorldOwnershipContracts.ps1`, `chunk7/Test-Chunk7SixPairNativeOwnership.ps1`) had failed on this branch **and on 0.3.6** because the tests were out of date, not the
   mod. They are repaired without a changed expectation: 29 and 42 checks pass on both builds. With a lookup that ignores mounts, the second one fails.
 - Also by hand: 126 faults put one at a time into the changed code, all run once more against the tests as they are now. 119 are found by the unit tests, the action bar's fixture, the `Overhead` cases or the ownership check. Seven are not found. Two of them change no result: in one the next step asks the
-  same question again, in the other a retirement has already been dealt with when the changed line is reached. The other five would do harm only if a pass, or the release of a pair, started inside another one; nothing in the mod starts one there. The reviews corrected this list twice: one fault first called harmless was not (it lost the pair of which an old save had kept only one member), and a test
+  same question again, in the other a retirement has already been dealt with when the changed line is reached. The other five would do harm only if a pass, or the release of a pair, started inside another one; nothing in the mod starts one there ([the seven edits](evidence/lower-overhead/INDEX.md#the-seven-faults-that-were-not-found)). The reviews corrected this list twice: one fault first called harmless was not (it lost the pair of which an old save had kept only one member), and a test
   changed after one review no longer found a fault it had found before.
 - Three test scripts that the usual checks do not run, and three more that call them, had stopped working on this branch, because they copy or rebuild parts of the mod that changed. They are repaired; the mod was not at fault.
   339 scripts were run to find them. [Which, why, and what still fails on 0.3.6 as well](evidence/lower-overhead/INDEX.md#offline-on-data).
@@ -166,11 +166,13 @@ whether a long frame and a collection fall together.
 The isolated Cavalier plan can carry such a run: it makes its own world and needs no save of the owner. Missing, as a change of its own with its own review:
 
 1. A sampler that is off unless asked for: arrays made before the start (frame number, clock, collection counts, time in the mod's update and hooks, all on one clock), written to a file only afterwards.
-   The same sampler has to go into a build of 0.3.6, which has none.
+   The same sampler has to go into the build without this change, which has none.
 2. A plan step that starts and ends it, with frame limit, camera, route, party and buffs fixed, and one empty run that measures the plan's own work in every frame (`PlanTick`) and its trace.
 3. An entry in the plan reader for its file, and the review and commit pin that every plan has.
 
-**Exact next runs**, then, on one computer: the **group walk on foot**, 0.3.6 and this branch in turn, three fresh launches each, 30 s warm-up and 120 s recorded in each launch. Six launches answer this **one** question. The
+**The base must be the same on both sides:** 0.3.7 with and without this change, or the two frozen builds on 0.3.6, with the same recorder in both. An unchanged 0.3.6 against a build that also holds 0.3.7 would measure the Cavalier work too. M2 stays apart until the comparison is done.
+
+**Exact next runs**, then, on one computer: the **group walk on foot**, without and with this change in turn, three fresh launches each, 30 s warm-up and 120 s recorded in each launch. Six launches answer this **one** question. The
 mounted walk and the fight in real time follow in the same way: 18 launches for all three. One launch records one window; three windows would take 450 of the 480 seconds a run may last, before anything is set up. A batch may name five different selections;
 six launches of one plan count as one of them. After two failures of the same selection no third launch is allowed without a change. A party with many buffs is a comparison of its own.
 
