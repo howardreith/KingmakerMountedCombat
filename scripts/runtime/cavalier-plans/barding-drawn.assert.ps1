@@ -8,7 +8,7 @@ function Drawn([string]$Id) { $r = Bard $Id; if ($null -eq (Get-KmcPlanField $r 
 $mine = [string]$Run.units.riderMount.id; $other = [string]$Run.units.secondMount.id; $horse = '4016c7db400ab721ff125aef9e65e202'; $dog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'
 $suit = @{ Leather = '14a227093a21b7f73c8b5fe05329c937'; Mail = '290dad4a3d51c1b1b7a1226f6fccf2ad'; Plate = '9ed54d2df18439da00c29efdca719e9a' }; $magic = '140991e7f20188d0db5b06a721749c8d'
 $looks = [ordered]@{ 'draw-leather' = 'Light/Leather'; 'draw-breastplate' = 'Medium/Mail'; 'draw-plate' = 'Heavy/Plate'; 'draw-magic' = 'Medium/Mail'; 'draw-leather-again' = 'Light/Leather'; 'draw-breastplate-again' = 'Medium/Mail'; 'draw-plate-again' = 'Heavy/Plate'
-    'draw-ridden' = 'Heavy/Plate'; 'draw-ridden-on' = 'Heavy/Plate'; 'show' = 'Heavy/Plate'; 'readable' = 'Heavy/Plate'; 'apart' = 'Heavy/Plate'; 'again' = 'Heavy/Plate'; 'figure' = 'Heavy/Plate'; 'draw-back' = 'Heavy/Plate'; 'draw-grown' = 'Heavy/Plate' }
+    'draw-ridden' = 'Heavy/Plate'; 'draw-ridden-on' = 'Heavy/Plate'; 'show' = 'Heavy/Plate'; 'readable' = 'Heavy/Plate'; 'apart-ridden' = 'Heavy/Plate'; 'apart' = 'Heavy/Plate'; 'again' = 'Heavy/Plate'; 'figure' = 'Heavy/Plate'; 'draw-back' = 'Heavy/Plate'; 'draw-grown' = 'Heavy/Plate' }
 $none = @('bare','hide','unreadable','stop','draw-off')
 Case 'one suit shows one armor, in the look of its class, and magic changes nothing' {
     foreach ($k in $looks.Keys) { $d = Drawn $k; Whom $d $Run.units.riderMount $horse $(if ($k -ceq 'draw-magic') { $magic } else { $suit[$looks[$k].Split('/')[1]] }) $k; One $d $looks[$k] $k; Lies (Bard $k) $k }
@@ -42,11 +42,13 @@ Case 'switched off, unreadable or in another shape, the suit works and the Horse
     $shape = Get-KmcPlanField (Bard 'shape').during 'drawn'; Same $true $shape.shaped 'its other shape'; Same $mine $shape.unit 'its other shape, the animal'; Same 0 $shape.count 'armors on its other shape'
     $big = Get-KmcPlanField (Bard 'grow').during 'drawn'; One $big 'Heavy/Plate' 'the grown Horse'; Whom $big $Run.units.riderMount $horse $suit.Plate 'the grown Horse'; Same 'Huge/Large' "$($big.size)/$((Drawn 'draw-grown').size)" 'its size, grown and after'
 }
-Case 'the rider is their own again after the ride, and the mod switched off takes the armor along at once' {
-    # The armor was changed four times under the rider. On foot, the animal is hidden alone: the rider stays in sight, and can be clicked.
-    $r = (Bard 'apart').apart; Same $false $r.mounted 'riding'; if ($r.before.riderShown -lt 1 -or $r.before.riderClicks -lt 1 -or $r.before.animalShown -lt 2) { throw 'Nobody was in sight before.' }
-    foreach ($f in 'riderShown','riderClicks') { Same $r.before.$f $r.hidden.$f "$f while the Horse is hidden"; Same $r.before.$f $r.after.$f "$f afterwards" }
-    Same '0/False' "$($r.hidden.animalShown)/$($r.hidden.armorShown)" 'the hidden Horse and its armor'; if ($r.after.animalShown -lt $r.before.animalShown -or $r.after.armorShown -ne $true) { throw 'The Horse did not come back whole.' }
+Case 'the rider stays their own in the saddle and after the ride, and the mod switched off takes the armor along at once' {
+    # The armor was changed four times under the rider. The animal is hidden alone, first with its rider in the saddle, then on foot, and makes its lists anew while nobody sees it: the rider stays in sight, and can be clicked.
+    foreach ($k in 'apart-ridden','apart') {
+        $r = (Bard $k).apart; Same ($k -ceq 'apart-ridden') $r.mounted "$k, riding"; if ($r.before.riderShown -lt 1 -or $r.before.riderClicks -lt 1 -or $r.before.animalShown -lt 2) { throw "$k`: nobody was in sight before." }
+        foreach ($f in 'riderShown','riderClicks') { foreach ($t in 'hidden','listed','after') { Same $r.before.$f $r.$t.$f "$k, $f, $t" } }; Same 0 $r.theirs "$k, the rider's parts in the Horse's lists"
+        foreach ($t in 'hidden','listed') { Same '0/False' "$($r.$t.animalShown)/$($r.$t.armorShown)" "$k, the hidden Horse and its armor" }; if ($r.after.animalShown -lt $r.before.animalShown -or $r.after.armorShown -ne $true) { throw "$k`: the Horse did not come back whole." }
+    }
     # Without another look of the service: with the mod switched off there is none.
     Same 0 (Bard 'stop').atOnce 'armors on the Horse right after switching off'; foreach ($f in 'parts','renderers') { Same 0 (Bard 'stop').service.$f "switched off, $f in the whole game" }
 }

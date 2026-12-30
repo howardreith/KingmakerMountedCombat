@@ -17,7 +17,7 @@ $M = '140991e7f20188d0db5b06a721749c8d'; $script:made = @{}; $script:puts = 0; $
 $look = @{ $L = 'Light/Leather'; $B = 'Medium/Mail'; $M = 'Medium/Mail'; $F = 'Heavy/Plate' }
 function Drawing([string]$Unit) {
     $suit = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $due = $(if ($suit -and -not $script:hidden -and -not ($script:shaped -and $Unit -ceq 'Horse')) { $look[$suit] } else { $null })
-    $d = @{ unit = $Unit; kind = $kindOf[$Unit]; frame = 1; wears = $suit; strays = 0; size = $(if ($Unit -ceq 'Horse') { if ($script:big) { 'Huge' } else { 'Large' } } else { 'Medium' }); dead = $false; shaped = $script:shaped -and $Unit -ceq 'Horse'; due = $due; count = $(if ($due -and -not $script:broken) { 1 } else { 0 }); view = $(if ($Unit -ceq 'Horse') { 5 } else { 6 }); coat = @{ name = "$Unit coat"; points = 5000; mesh = $Unit.Length; armor = $false; material = 70 }; saddle = @{ own = $false; due = $false; tack = 1 } }
+    $d = @{ unit = $Unit; kind = $kindOf[$Unit]; frame = 1; wears = $suit; strays = 0; theirs = 0; size = $(if ($Unit -ceq 'Horse') { if ($script:big) { 'Huge' } else { 'Large' } } else { 'Medium' }); dead = $false; shaped = $script:shaped -and $Unit -ceq 'Horse'; due = $due; count = $(if ($due -and -not $script:broken) { 1 } else { 0 }); view = $(if ($Unit -ceq 'Horse') { 5 } else { 6 }); coat = @{ name = "$Unit coat"; points = 5000; mesh = $Unit.Length; armor = $false; material = 70 }; saddle = @{ own = $false; due = $false; tack = 1 } }
     if (-not $due -or $script:broken) { return $d }; $script:coats++
     $key = "$Unit $due "; if (-not $made.ContainsKey($key)) { $made[$key] = 100 + $made.Count }
     return $d + @{ style = $due; open = 1; points = 2000 + [int][char]$due[0]; mesh = $made[$key]; material = 900 + $script:coats; picture = "KMC_Barding_$($due.Split('/')[1])"; shader = 'Coat'; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true
@@ -40,9 +40,11 @@ $s += @((Act 'wear-other' 'RidingDog' 'wear' $L), (Draw 'other' 'RidingDog' $tru
 foreach ($x in @(@('leather', $L), @('breastplate', $B), @('plate', $F))) { $s += @((Act "wear-$($x[0])" 'Horse' 'wear' $x[1]), (Draw "draw-$($x[0])" 'Horse' $true)) }
 $s += @((Act 'wear-magic' 'Horse' 'wear' $M), (Draw 'draw-magic' 'Horse'))
 foreach ($x in @(@('leather', $L), @('breastplate', $B), @('plate', $F))) { $s += @((Act "wear-$($x[0])-again" 'Horse' 'wear' $x[1]), (Draw "draw-$($x[0])-again" 'Horse')) }
-$script:riding = $true; $w.riding = $true; $s += @((Draw 'draw-ridden' 'Horse' $true), (Draw 'draw-ridden-on' 'Horse')); $s[-1].result.motion = Model-Motion 'stands','moves'; $script:hidden = $true; $s += Draw 'hide' 'Horse'; $script:hidden = $false; $s += Draw 'show' 'Horse'
-$script:broken = $true; $s += Draw 'unreadable' 'Horse'; $script:broken = $false; $s += Draw 'readable' 'Horse'; $script:riding = $false; $w.riding = $false
-$there = @{ riderShown = 9; riderClicks = 2; animalShown = 4; armorShown = $true }; $s += Draw 'apart' 'Horse'; $s[-1].result.apart = @{ mounted = $false; before = $there; hidden = @{ riderShown = 9; riderClicks = 2; animalShown = 0; armorShown = $false }; after = $there }
+$script:riding = $true; $w.riding = $true; $s += @((Draw 'draw-ridden' 'Horse' $true), (Draw 'draw-ridden-on' 'Horse')); $s[-1].result.motion = Model-Motion 'stands','moves'; $s[-1].result.always = Model-Always; $script:hidden = $true; $s += Draw 'hide' 'Horse'; $script:hidden = $false; $s += Draw 'show' 'Horse'
+$script:broken = $true; $s += Draw 'unreadable' 'Horse'; $script:broken = $false; $s += Draw 'readable' 'Horse'
+$there = @{ riderShown = 9; riderClicks = 2; animalShown = 4; armorShown = $true }; $gone = @{ riderShown = 9; riderClicks = 2; animalShown = 0; armorShown = $false }
+$s += Draw 'apart-ridden' 'Horse'; $s[-1].result.apart = @{ mounted = $true; before = $there; hidden = $gone; listed = $gone; theirs = 0; after = $there }; $script:riding = $false; $w.riding = $false
+$s += Draw 'apart' 'Horse'; $s[-1].result.apart = @{ mounted = $false; before = $there; hidden = $gone; listed = $gone; theirs = 0; after = $there }
 $script:hidden = $true; $s += Draw 'stop' 'Horse'; $s[-1].result.atOnce = 0; $script:hidden = $false; $s += Draw 'again' 'Horse'
 $on = @{ there = $true; of = 'Horse'; count = 1; animal = 1; same = $true; seen = $true; bones = $true; ownMaterial = $true }; $s += Draw 'figure' 'Horse'; $s[-1].result.figure = @{ open = $on; without = @{ there = $true; of = 'Horse'; count = 0; animal = 0 }; with = $on; closed = @{ there = $false } }
 $turn = Act 'shape' 'Horse' 'shape'; $script:shaped = $true; $turn.result.during = @{ drawn = Drawing 'Horse' }; $script:shaped = $false; $s += @($turn, (Draw 'draw-back' 'Horse'))
@@ -72,9 +74,24 @@ Try-Drawn 'one plate that stands off' 'off the coat' { (Row 'draw-back').lies.wo
 Try-Drawn 'a question that finds no floating armor' 'an armor that was lifted' { (Row 'draw-back').lies.lifted = (Row 'draw-back').lies.worn }
 Try-Drawn 'an armor nobody measured' 'how the armor lies' { (Row 'draw-back').lies = $null }
 Try-Drawn 'the rider''s parts in the Horse''s lists after the ride' 'another''s parts' { (Of 'apart').strays = 9 }
-Try-Drawn 'a rider who vanishes with the Horse' 'riderShown while' { (Row 'apart').apart.hidden.riderShown = 0 }
-Try-Drawn 'a rider nobody can click any more' 'riderClicks while' { (Row 'apart').apart.hidden.riderClicks = 0 }
+Try-Drawn 'a rider who vanishes with the Horse' 'riderShown, hidden' { (Row 'apart').apart.hidden.riderShown = 0 }
+Try-Drawn 'a rider nobody can click any more' 'riderClicks, hidden' { (Row 'apart').apart.hidden.riderClicks = 0 }
 Try-Drawn 'an armor that stays when the Horse is hidden' 'the hidden Horse' { (Row 'apart').apart.hidden.armorShown = $true }
+Try-Drawn 'a rider who vanishes with the Horse they ride' 'apart-ridden, riderShown, hidden' { (Row 'apart-ridden').apart.hidden.riderShown = 0 }
+Try-Drawn 'a rider who vanishes when the hidden Horse makes its lists anew' 'apart-ridden, riderClicks, listed' { (Row 'apart-ridden').apart.listed.riderClicks = 0 }
+Try-Drawn 'a rider whose materials fade with the Horse' 'apart-ridden, the rider''s parts' { (Row 'apart-ridden').apart.theirs = 2 }
+Try-Drawn 'the rider''s parts in the Horse''s lists on the ride' 'another''s parts' { (Of 'draw-ridden-on').theirs = 9 }
+Try-Drawn 'one panel that sank into the animal' 'panel 3 is under the coat' { (Row 'draw-plate').lies.panels[3].under = 0.7 }
+Try-Drawn 'one panel that hangs in the air' 'panel 4 lies' { (Row 'draw-plate').lies.panels[4].middle = 0.3 }
+Try-Drawn 'a question that finds no single sunken panel' 'one panel that was sunk' { (Row 'draw-back').lies.sunk.under = 0.1 }
+Try-Drawn 'a question that finds no single loose panel' 'one panel that was loose' { $x = (Row 'draw-back').lies.loose; $x.middle = 0.02; $x.far = 0.05 }
+Try-Drawn 'panels nobody measured' 'how each panel lies' { (Row 'draw-back').lies.panels = @() }
+Try-Drawn 'one panel that swings away on the ride' 'leaves the coat' { (Row 'draw-ridden-on').motion.moves.panel = 0.33 }
+Try-Drawn 'a hem that flies on the ride' 'leaves the coat' { (Row 'draw-ridden-on').motion.moves.far = 0.5 }
+Try-Drawn 'a panel in the animal at every look' 'all the while' { (Row 'draw-ridden-on').always.buried = 0.8 }
+Try-Drawn 'a knee in the armor at every look' 'a leg is in the armor' { (Row 'draw-ridden-on').always.leg = 31 }
+Try-Drawn 'a knee deep in the armor at every look' 'a leg is in the armor' { (Row 'draw-ridden-on').always.legDeep = 0.079 }
+Try-Drawn 'an armor that was gone for a moment' 'looks at which there was no armor' { (Row 'draw-ridden-on').always.missed = 1 }
 Try-Drawn 'armor that outlives the mod' 'right after switching off' { (Row 'stop').atOnce = 1 }
 Try-Drawn 'the armor of another animal that outlives the mod' 'switched off, parts' { (Row 'stop').service.parts = 1 }
 Try-Drawn 'a figure in the armor of before' 'without, armors' { (Row 'figure').figure.without.count = 1 }
