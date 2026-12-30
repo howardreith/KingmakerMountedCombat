@@ -355,7 +355,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 }
                 elseif ($null -ne (Get-KmcPlanField $step 'order') -or $null -ne (Get-KmcPlanField $step 'mount')) { Fail "$where chooses an order or an animal at a later level." }
                 if (-not $continues -and ($Plan.name -ceq 'bond-after' -or $null -ne $step.PSObject.Properties['class']) -and
-                    ($Plan.name -cne 'bond-after' -or $step.id -cne 'divine' -or $step.actor -cne 'rider' -or
+                    ($Plan.name -cnotin 'bond-after','barding-classes' -or $step.id -cne 'divine' -or $step.actor -cne 'rider' -or
                      $null -eq $step.PSObject.Properties['class'] -or $step.class -isnot [string] -or $step.class -cne 'Paladin' -or
                      $level.rider -ne 1 -or !(Test-KmcPlanInteger $step.to) -or $step.to -ne 8)) {
                     Fail "$where cannot take another class."
@@ -427,12 +427,15 @@ function Test-KmcLionSource($Live,$Source,$Rider,$Horse,[switch]$Minimal) {
         $grant[2] -is [string] -and $grant[2] -ceq '4016c7db400ab721ff125aef9e65e202' -and
         $grant[3] -is [string] -and $grant[3] -ceq $Horse
     if (!$matchesSource) { return $false }
-    # Owner() records a row for every CavalierPetBenefit component, even without a claim.
-    if ($Minimal) { return $Live.claims.Count -eq 0 }
-    if ($Live.claims.Count -ne 1 -or $Live.claims[0] -isnot [array] -or $Live.claims[0].Count -ne 2) { return $false }
-    $claim = $Live.claims[0]
-    return $claim[0] -is [string] -and $claim[0] -ceq 'cd7b831693c0f3947b019321c0510915' -and
-        $claim[1] -is [string] -and $claim[1] -ceq $Horse
+    # Owner() records a row for every CavalierPetBenefit component, even without a claim: what the stock companion choice gives (one more beside Call of the Wild), then the light
+    # armor every Cavalier's mount is trained in.
+    $wanted = @($(if (!$Minimal) { 'cd7b831693c0f3947b019321c0510915' }), '6d3728d4e9c9898458fe5e9532951132' | Where-Object { $_ })
+    if ($Live.claims.Count -ne $wanted.Count) { return $false }
+    for ($i = 0; $i -lt $wanted.Count; $i++) {
+        $claim = $Live.claims[$i]
+        if ($claim -isnot [array] -or $claim.Count -ne 2 -or $claim[0] -isnot [string] -or $claim[0] -cne $wanted[$i] -or $claim[1] -isnot [string] -or $claim[1] -cne $Horse) { return $false }
+    }
+    return $true
 }
 function Test-KmcLionHorse($Animal,$Reference,$Rider,$Horse) {
     return $Animal -isnot [array] -and $Animal.id -is [string] -and $Animal.id -ceq $Horse -and
@@ -1629,8 +1632,10 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
         # A held order belongs to its pair from its own step to the stop, whatever steps lie between.
         $holders = @{}; $held = $null
+        # A look at a square with "at" sends the main character there, and nobody else.
+        $walkers = @{}; foreach ($want in $plan.steps) { if ($want.do -ceq 'square' -and $null -ne (Get-KmcPlanField $want 'at')) { $walkers[[string]$want.id] = 'main' } }
         foreach ($want in $plan.steps) { if ($want.do -ceq 'attack' -and (Get-KmcPlanField $want 'hold')) { $held = [string]$want.actor }; if ($held) { $holders[[string]$want.id] = $held }; if ($want.do -ceq 'stop') { $held = $null } }
-        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
+        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and -not ([string]$e.unit -ceq [string]$walkers[[string]$e.step] -and [string]$e.type -ceq 'UnitMoveTo') -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
         foreach ($e in @($run.events | Where-Object { $_.k -ceq 'attack' -and $party -ccontains [string]$_.by -and -not $_.opportunity })) {
             $holder = $holders[[string]$e.step]; if ($holder -and [string]$e.by -cin @($holder, ($holder + 'Mount'))) { continue }
             if ($kinds[[string]$e.step] -cnotin @('attack','charge')) { throw "$($e.by) attacked in the step $($e.step)." }
