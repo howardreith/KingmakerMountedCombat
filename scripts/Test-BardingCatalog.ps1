@@ -19,7 +19,7 @@ Pass 'the written catalog has the seventeen suits'
 # ---- the shop
 New-World; $w.money = 1841; $studded = '1a933910cf6030989a79e3e27a467754'; function Rows-On { foreach ($g in $L, $L, $studded, $studded) { $w.next++; $w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } } }; Rows-On; $w.training.Horse = @('None','Light','Medium','Heavy')
 # What an enhancement does to the worn suit shows as its mark.
-$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; if ($k.worn -and $k.pet) { $g = ([string]$k.worn.item -split ':')[-1]; $k.worn.marks = @(if ($KmcSuits[$g][3]) { "Enhancement$($KmcSuits[$g][3])" }) }; return $k }
+$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; if ($k.worn -and $k.pet) { $g = ([string]$k.worn.item -split ':')[-1]; $k.worn.marks = @(if ($KmcSuits[$g][3]) { "ArmorEnhancementBonus$($KmcSuits[$g][3]):$($KmcMagic[$KmcSuits[$g][3]])" }) }; return $k }
 $s = @((Act 'purse' 'Horse' 'purse'), (Act 'first-shelf' 'Horse' 'shelf'), (Act 'buy-one' 'Horse' 'buy' $L), (Act 'buy-two' 'Horse' 'buy' $L), (Act 'buy-studded' 'Horse' 'buy' $studded), (Act 'sold-out' 'Horse' 'shelf'), (Act 'sell-one' 'Horse' 'sell' $L), (Act 'last-shelf' 'Horse' 'shelf'), (Act 'bare' 'Horse' 'look'), (Act 'wear-studded' 'Horse' 'wear' $studded))
 foreach ($row in @(@('chain', '78d27fca6e096596e89cf22056b5d743'), @('studded1', '5be12256ce91e8322911a0c8d7a3d1b9'), @('studded3', 'b2f8995b1ea94be4f526dbb7b4ea383a'), @('breast2', 'b13fcc277e2441a5ffb36d003bf9ea1b'), @('plate3', '41578dd782d10d293291e378b8a222cc'))) {
     $s += Act "stock-$($row[0])" 'Horse' 'stock' $row[1]; $w.money = [Math]::Max($w.money, $kinds[$row[1]][1] + 2000); $s += Act "buy-$($row[0])" 'Horse' 'buy' $row[1]; $s += Act "wear-$($row[0])" 'Horse' 'wear' $row[1]
@@ -30,6 +30,11 @@ Try-It 'a sound run' ''
 Try-It 'rows put there twice' 'the first shelf' { (Row 'first-shelf').shelf[0].count = 4 }
 Try-It 'a magic suit that leaked to Oleg' 'the first shelf' { (Row 'first-shelf').shelf = @((Row 'first-shelf').shelf) + (Copy-Deep @{ item = 'Suit:140991e7f20188d0db5b06a721749c8d'; count = 1 }) }
 Try-It 'goods of Oleg that went missing' 'goods of the game' { (Row 'last-shelf').others.missing = @('Rations') }
+Try-It 'a row of Oleg that the mod lost' 'goods of the game' { (Row 'first-shelf').others.kinds = 83 }
+Try-It 'magic of another kind' 'its magic' { (Row 'wear-breast2').after.worn.marks = @("ArmorEnhancementBonus2:$($KmcMagic[1])") }
+Try-It 'gold that came between two visits' 'the gold between the visits' { foreach ($id in 'sell-one','last-shelf','bare') { $r = Row $id; foreach ($look in 'before','after') { $r.$look.money += 1000 } }; $r = Row 'sell-one'; $r.shownMoney = "$($r.before.money)"; $r.shownMoneyAfter = "$($r.after.money)" }
+Try-It 'another suit that went with the bought one' 'the other stocked' { $r = Row 'buy-one'; $one = @($r.after.stocked | Where-Object { [string]$_.item -clike "*$studded" })[0]; $one.item = "Suit:$('0' * 32)" }
+Try-It 'a window that shows another stock than he has' 'his table after' { $r = Row 'first-shelf'; $r.after.stocked = @($r.after.stocked | Select-Object -Skip 1) }
 Try-It 'a row filled up again' 'the shelf without leather' { (Row 'sold-out').shelf = @((Row 'first-shelf').shelf) }
 Try-It 'a suit without a picture' 'no picture' { (Row 'first-shelf').shelf[0].icon = $null }
 Try-It 'a suit named only by its kind' 'a name' { (Row 'first-shelf').shelf[1].name = 'Studded Leather' }
@@ -46,13 +51,15 @@ Try-It 'a suit left behind' 'the bare Horse' { (Row 'off').after.speed -= 15 }
 
 # ---- the shop over a save
 . (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
-New-World; Rows-On; $s = @((Act 'bare' 'Horse' 'look'), (Act 'shelf' 'Horse' 'shelf'), (Act 'buy-one' 'Horse' 'buy' $L), (Act 'buy-two' 'Horse' 'buy' $L), (Act 'buy-studded' 'Horse' 'buy' $studded), (Act 'stock-magic' 'Horse' 'stock' '140991e7f20188d0db5b06a721749c8d'), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look'))
+New-World; Rows-On; $s = @((Act 'bare' 'Horse' 'look'), (Act 'shelf' 'Horse' 'shelf'), (Act 'buy-one' 'Horse' 'buy' $L), (Act 'buy-two' 'Horse' 'buy' $L), (Act 'buy-studded' 'Horse' 'buy' $studded), (Act 'stock-magic' 'Horse' 'stock' '140991e7f20188d0db5b06a721749c8d'), (Act 'buy-magic' 'Horse' 'buy' '140991e7f20188d0db5b06a721749c8d'), (Act 'sell-magic' 'Horse' 'sell' '140991e7f20188d0db5b06a721749c8d'), (Act 'sell-leather' 'Horse' 'sell' $L), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look'))
 $load = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'x' 'Horse' 'look').result; 'loaded-bear' = (Act 'x' 'Bear' 'look').result; 'loaded-shelf' = (Act 'a' 'Horse' 'shelf').result; 'cold-buy' = (Act 'b' 'Horse' 'buy' $studded).result; 'cold-shelf' = (Act 'c' 'Horse' 'shelf').result } }
 function Test-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $load; & $Change; Try-Reader "loading saveshop: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-saveshop-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
 Test-Load 'a sound run' ''
 Test-Load 'leather filled up by the load' 'the shelf after the load' { $c.rows.'loaded-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf) + (Copy-Deep @{ item = "Suit:$L"; count = 2 }) }
 Test-Load 'a magic suit lost by the load' 'the shelf after the load' { $c.rows.'loaded-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf | Where-Object { [string]$_.item -clike "*$studded" }) }
 Test-Load 'the last one still there after it was bought' 'the shelf after the last one' { $c.rows.'cold-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf) }
+Test-Load 'the leather suit that was sold back lost by the load' 'the shelf after the load' { $c.rows.'loaded-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf | Where-Object { [string]$_.item -cnotlike "*$L" }) }
+Test-Load 'gold that came after the last purchase' 'the gold between the visits' { foreach ($look in 'before','after') { $c.rows.'cold-shelf'.$look.money += 1000 } }
 Test-Load 'gold changed by the load' 'gold' { $c.rows.'loaded-horse'.after.money -= 40 }
 
 # ---- the rows and the suits, with the game's own classes

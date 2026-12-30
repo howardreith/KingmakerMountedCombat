@@ -7,7 +7,11 @@ Case 'Oleg offers two leather and two studded suits beside all of his own goods'
 Case 'a suit is bought for its price and is gone from his table' {
     Traded (Bard 'buy-one') 40 $true; Traded (Bard 'buy-two') 40 $true; Traded (Bard 'buy-studded') 100 $true; Shelf (Bard 'sold-out') @{ $studded = 1 } 'the shelf without leather'
 }
-Case 'a suit sold back stands on his table and nothing is filled up again' { Traded (Bard 'sell-one') 10 $false; Shelf (Bard 'last-shelf') @{ $leather = 1; $studded = 1 } 'the last shelf' }
+Case 'a suit sold back stands on his table and nothing is filled up again' {
+    Traded (Bard 'sell-one') 10 $false; Shelf (Bard 'last-shelf') @{ $leather = 1; $studded = 1 } 'the last shelf'
+    # And no gold came or went between the visits.
+    $was = 'first-shelf'; foreach ($is in 'buy-one','buy-two','buy-studded','sold-out','sell-one','last-shelf','bare') { Purse (Bard $was) (Bard $is) $is; $was = $is }
+}
 Case 'each class and each enhancement goes on with its own numbers' {
     $bare = (Bard 'bare').after
     foreach ($row in @(@('studded', $studded, 3, 0, -1), @('chain', '78d27fca6e096596e89cf22056b5d743', 4, 0, -2), @('studded1', '5be12256ce91e8322911a0c8d7a3d1b9', 4, 0, 0), @('studded3', 'b2f8995b1ea94be4f526dbb7b4ea383a', 6, 0, 0),
@@ -16,7 +20,7 @@ Case 'each class and each enhancement goes on with its own numbers' {
         $r = Bard "wear-$($row[0])"; $a = $r.after; Offered $r $suit[0] $suit[0]; if ($r.done -ne $true) { throw "$($suit[0]) did not go on." }
         Same ([int]$bare.ac + $row[2]) $a.ac "$($suit[0]), armor class"; Same ([int]$bare.flatFooted + $row[2]) $a.flatFooted "$($suit[0]), flat-footed"; Same $bare.touch $a.touch "$($suit[0]), touch"; Same ([int]$bare.speed + $row[3]) $a.speed "$($suit[0]), speed"
         foreach ($n in 'mobility','athletics','stealth') { Same ([int]$bare.$n + $row[4]) $a.$n "$($suit[0]), $n" }; Same (Attacks $bare) (Attacks $a) "$($suit[0]), attacks"
-        Same $(if ($suit[3]) { 1 } else { 0 }) @($a.worn.marks).Count "$($suit[0]), its magic"
+        Same $KmcMagic[$suit[3]] (Magic $a.worn) "$($suit[0]), its magic"
     }
 }
 Case 'nothing is left on the Horse' { Same (Numbers (Bard 'bare').after) (Numbers (Bard 'off').after) 'the bare Horse'; Same 7 @((Bard 'off').after.suits).Count 'suits in the bags' }
