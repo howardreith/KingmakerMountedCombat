@@ -123,6 +123,7 @@ Try-It 'another enhancement than the suit has' 'the magic of the worn suit' {
     foreach ($row in @($run.steps | Where-Object { $_.do -ceq 'barding' })) { foreach ($look in $row.result.before, $row.result.after) { foreach ($x in @($look.suits) + @($look.stocked) + @($look.worn)) { if ($x -and [string]$x.item -clike '*41578dd782d10d293291e378b8a222cc') { $x.marks = @("ArmorEnhancementBonus3:$($KmcMagic[1])") } } } } }
 Try-It 'a gift lost in the saddle' 'ridden, the gift' { (Row 'ridden').after.gifts = @(); (Row 'ridden').before.gifts = @() }
 Try-It 'a gift left on the bare Horse' 'off, the gift at every look' { (Row 'off').after.gifts = @('ColdResistance10Feature') }
+Try-It 'a rider who had the gift for a moment' 'the gifts of the rider' { $r = Row 'rider-beside-stag'; $r.before.gifts = (Row 'ridden').after.gifts }
 
 # ---- the gifts with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
