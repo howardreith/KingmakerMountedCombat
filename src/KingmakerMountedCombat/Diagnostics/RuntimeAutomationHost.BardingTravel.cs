@@ -130,8 +130,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["act"] = act; result["before"] = BardingLook(game, player, suit);
                 yield return PlanBardingTrade(game, act != "sell", act == "shelf" ? null : suit, (string)step["id"], result, smith);
                 result["after"] = BardingLook(game, player, suit);
-                // The deliveries this campaign's save says he has had.
-                result["received"] = new JArray(Integration.BardingMerchantMemory.Held(game.Player.SharedVendorTables).Where(line => line.Contains(" was given ")).OrderBy(line => line, StringComparer.Ordinal).ToArray());
+                // What this campaign's save says that he, and anybody else, has had of the mod.
+                result["received"] = new JArray(Integration.BardingMerchantMemory.Record(game.Player.SharedVendorTables).OrderBy(line => line, StringComparer.Ordinal).ToArray());
             }
             finally { planTable = BardingTable; squareTalk = false; }
         }
