@@ -161,10 +161,6 @@
       <HintPath>$(KingmakerManagedDir)\UnityEngine.ImageConversionModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
-    <Reference Include="UnityEngine.PhysicsModule">
-      <HintPath>$(KingmakerManagedDir)\UnityEngine.PhysicsModule.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
     <Reference Include="UnityModManager">
       <HintPath>$(PinnedLoaderReferenceDir)\UnityModManager.dll</HintPath>
       <Private>False</Private>
