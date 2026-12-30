@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "name": "bearboar-bear-saveshop",
-  "purpose": "Oleg is bought out of leather and left with one studded suit and a magic one a player sold him, then the one save: the loading run finds his table just so, buys the last studded suit and finds nothing filled up again.",
+  "purpose": "Oleg is bought out of leather and left with one studded suit; then he buys one leather suit back and a magic one the party had. After the one save the loading run finds his table just so, buys the last studded suit and finds nothing filled up again.",
   "cases": [
     "the pair is mounted and measured before the save",
     "the game wrote one save of the mounted pair",
-    "Oleg is out of leather and has one studded suit and the magic one"
+    "Oleg has one studded suit left, and the leather one and the magic one he was sold"
   ],
   "actors": {
     "rider": {
@@ -30,6 +30,9 @@
     {"id": "buy-two", "do": "barding", "unit": "ownerMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "buy-studded", "do": "barding", "unit": "ownerMount", "act": "buy", "item": "1a933910cf6030989a79e3e27a467754"},
     {"id": "stock-magic", "do": "barding", "unit": "ownerMount", "act": "stock", "item": "140991e7f20188d0db5b06a721749c8d"},
+    {"id": "buy-magic", "do": "barding", "unit": "ownerMount", "act": "buy", "item": "140991e7f20188d0db5b06a721749c8d"},
+    {"id": "sell-magic", "do": "barding", "unit": "ownerMount", "act": "sell", "item": "140991e7f20188d0db5b06a721749c8d"},
+    {"id": "sell-leather", "do": "barding", "unit": "ownerMount", "act": "sell", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "mount", "do": "mount", "actor": "rider"},
     {"id": "settle", "do": "wait", "count": 3, "for": "seconds"},
     {"id": "rest", "do": "observe", "units": ["rider"], "seat": "bear-saved-rig"},

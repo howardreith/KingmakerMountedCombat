@@ -40,11 +40,19 @@ namespace KingmakerMountedCombat.Domain
             return total + Math.Min(armor, load);
         }
 
-        // "put on: AC +4, speed -15". A number that stays is not named; if none changes, that is said.
-        internal static string Text(int armorClass, int speed, int attack)
+        // "put on: AC +4, speed -15", or "put on: no AC gain, loses cold resistance 10". A number that stays is not named; if nothing changes, that is said.
+        internal static string Text(int armorClass, int speed, int attack, string gifts = null)
         {
-            var parts = new[] { Part("AC", armorClass), Part("speed", speed), Part("attack", attack) }.Where(part => part != null).ToArray();
+            var parts = new[] { Part("AC", armorClass), Part("speed", speed), Part("attack", attack), string.IsNullOrEmpty(gifts) ? null : gifts }.Where(part => part != null).ToArray();
             return parts.Length == 0 ? "no change" : armorClass == 0 ? "no AC gain, " + string.Join(", ", parts) : string.Join(", ", parts);
+        }
+
+        // What magic beside the plain enhancement comes with the new suit and goes with the old one: "gains Stealth +5, loses cold resistance 10", or nothing. What both have is not named.
+        internal static string Gifts(IEnumerable<string> worn, IEnumerable<string> offered)
+        {
+            List<string> had = worn.ToList(), gains = new List<string>();
+            foreach (var gift in offered) if (!had.Remove(gift)) gains.Add(gift);
+            return string.Join(", ", new[] { gains.Count == 0 ? null : "gains " + string.Join(" and ", gains), had.Count == 0 ? null : "loses " + string.Join(" and ", had) }.Where(side => side != null));
         }
 
         private static string Part(string name, int change) => change == 0 ? null : name + " " + (change > 0 ? "+" : "-") + Math.Abs(change);
