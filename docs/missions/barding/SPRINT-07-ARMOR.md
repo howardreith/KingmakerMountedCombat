@@ -100,6 +100,11 @@ blood on characters, so it says nothing about the blood repair. The review then 
 whichever was dressed first, and the Mammoth had an opening for a saddle it never has. The plan now also has an armor refused on the Horse alone, because its skeleton counts as another one:
 the Horse keeps its suit and stands bare, the Riding Dog beside it keeps its armor, nothing is tried again, and the next figure the game makes of the Horse gets its armor.
 
+### The sixth game
+
+Commit `e2dd31c9` (`cav08-plan-barding-drawn-04`, DATA), with both faults repaired: the game passed and everything was restored, but the run **failed** at its reader, because the plan's own list of
+cases lacked the new one about the skeleton. Every single check in it passed, the new one too. The plan now names the case, and the offline tests refuse a plan whose list differs from its reader.
+
 ### What the numbers are asked of
 
 - The twelve parts of a fitted armor, offline on the stored poses of all eleven animals: up to 4 cm off the coat in the middle and up to 13 at nineteen of twenty points, less than a quarter of any part
