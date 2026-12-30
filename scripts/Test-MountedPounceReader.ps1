@@ -54,19 +54,20 @@ function New-Charge([string]$Plan, [string]$Step, [int]$Made, [int]$Planned, [bo
     $row = O @{ id = $Step; do = 'charge'; t = 9.4; before = $before; after = $after; result = $result; done = (O @{ events = $script:n }) }
     return [pscustomobject]@{ want = $want; plan = $Plan; row = $row; r = $result; run = O @{ id = 'cav08-plan-made-up-01'; plan = $doc; mountCharges = $true; events = $rows.ToArray(); steps = @($row) } }
 }
-# The plan's own steps after the charge up to its observation, as the engine writes them: a wait or an effect names no unit it returns, an observation holds its
+# All of the plan's own steps after the charge, as the engine writes them, those behind the observation too (the first of them begins in its frame): a wait or an effect names no unit it returns, an observation holds its
 # units in its result. Whether a step names units is asked of the engine's own list (Diagnostics/PlanStepUnits.cs), as Test-PlanStepUnits.ps1 does.
 $named = @([regex]::Matches(([regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/PlanStepUnits.cs')), 'new\[\] \{([^}]*)\}\.Select').Groups[1].Value), '"(\w+)"') | ForEach-Object { $_.Groups[1].Value }); if (($named -join ',') -cne 'actor,target,unit,taker') { throw 'The engine names the units of a step in another way.' }
 function Add-Rest($Made, [string]$Until = 'rested', [double]$Seconds = 8, $Left = 0.0) {
-    $foe = [string]$Made.want.target; $t = [double]@($Made.row.after)[0].t; $steps = @($Made.run.plan.steps); $i = [array]::IndexOf(@($steps | ForEach-Object { $_.id }), [string]$Made.want.id)
+    $foe = [string]$Made.want.target; $t = [double]@($Made.row.after)[0].t; $past = $false; $steps = @($Made.run.plan.steps); $i = [array]::IndexOf(@($steps | ForEach-Object { $_.id }), [string]$Made.want.id)
     do {
-        $i++; $s = $steps[$i]; $before = $t; if ($s.do -ceq 'wait') { $t += $Seconds }; $units = { param($at) @((O @{ unit = 'rider'; t = $at }), (O @{ unit = 'riderMount'; t = $at; life = 'Conscious'; combat = $true; at = @(4.0, 0.0, 1.0); actions = @($Left, 0.0, 0.0) }), (O @{ unit = $foe; t = $at; life = 'Conscious'; combat = $true; at = @(6.0, 0.0, 1.0); actions = @(0.0, 0.0, 0.0) })) }
+        $i++; $s = $steps[$i]; $before = $t; if ($s.id -ceq $Until) { $past = $true } elseif ($s.do -ceq 'wait') { $t += $Seconds }; $units = { param($at) @((O @{ unit = 'rider'; t = $at }), (O @{ unit = 'riderMount'; t = $at; life = 'Conscious'; combat = $true; at = @(4.0, 0.0, 1.0); actions = @($Left, 0.0, 0.0) }), (O @{ unit = $foe; t = $at; life = 'Conscious'; combat = $true; at = @(6.0, 0.0, 1.0); actions = @(0.0, 0.0, 0.0) })) }
         $who = @($named | ForEach-Object { Get-KmcPlanField $s $_ } | Where-Object { $_ }); $after = @(if ($s.do -ceq 'wait' -and $who.Count -eq 0) { } else { & $units $t | Where-Object { $who -ccontains $_.unit } })
         $Made.run.steps += O @{ id = $s.id; do = $s.do; t = $before; before = @(); after = $after; result = $(if ($s.do -ceq 'observe') { O @{ units = (& $units $t) } } else { O @{ } }); done = (O @{ events = $script:n }) }
-    } while ($s.id -cne $Until)
+    } while ($i -lt $steps.Count - 1)
+    if (-not $past) { throw "The plan has no $Until after $($Made.want.id)." }
     return $Made
 }
-function Seen($Made, [string]$Unit) { return @(@($Made.run.steps)[-1].result.units | Where-Object { $_.unit -ceq $Unit })[0] }
+function Seen($Made, [string]$Unit) { return @(@($Made.run.steps | Where-Object { $_.id -ceq 'rested' })[0].result.units | Where-Object { $_.unit -ceq $Unit })[0] }
 function Get-Rows($Made, [string]$K, [string]$Who, [string]$Phase) { return @($Made.run.events | Where-Object { $_.k -ceq $K -and $(if ($K -ceq 'command') { $_.unit -ceq $Who -and $_.phase -ceq $Phase -and $_.command -ne 90 -and $_.command -ne 9 } else { $_.by -ceq $Who }) }) }
 function Judge([string]$What, [scriptblock]$Read, [string]$Refusal) {
     $said = $null; try { & $Read } catch { $said = $_.Exception.Message }
@@ -191,12 +192,21 @@ Read-Case 'no second strike after recovery' (& $paused) $quiet
 Read-Case 'a wait that ends too early' (Add-Rest (& $gained) 'rested' 2 2.0) $quiet $null 'came before the mount''s action was back'
 Read-Case 'a second strike after recovery' (& $paused) $quiet { param($m) $m.run.events += O @{ k = 'command'; command = 7; unit = 'riderMount'; type = 'MountedPairAttackCommand'; phase = 'start'; step = 'rest'; n = $script:n + 1; t = 19.0 }; foreach ($s in @($m.run.steps)[1..2]) { $s.done.events = $script:n + 1 } } 'attacked or paid again'
 Read-Case 'an action paid by another command' (& $paused) $quiet { param($m) $m.run.events += O @{ k = 'command'; command = 7; unit = 'riderMount'; type = 'UnitUseAbility'; phase = 'act'; free = $false; paid = @(6.0, 0.0, 0.0); step = 'rest'; n = $script:n + 1; t = 19.0 }; foreach ($s in @($m.run.steps)[1..2]) { $s.done.events = $script:n + 1 } } 'attacked or paid again'
-Read-Case 'an observation without the mount' (& $paused) $quiet { param($m) $o = @($m.run.steps)[-1].result; $o.units = @($o.units | Where-Object { $_.unit -cne 'riderMount' }) } 'holds no state of riderMount'
+Read-Case 'an observation without the mount' (& $paused) $quiet { param($m) $o = @($m.run.steps | Where-Object { $_.id -ceq 'rested' })[0].result; $o.units = @($o.units | Where-Object { $_.unit -cne 'riderMount' }) } 'holds no state of riderMount'
+Read-Case 'an order of the plan between the charge and the observation' (& $paused) $quiet { param($m) $m.run.steps = @($m.run.steps[0]) + (O @{ id = 'halt'; do = 'stop'; t = $m.run.steps[1].t; before = @(); after = @(); result = (O @{ }); done = $m.run.steps[0].done }) + @($m.run.steps | Select-Object -Skip 1) } 'gave another order'
+Read-Case 'an observation before the charge' (& $paused) $quiet { param($m) $m.run.steps = @($m.run.steps | Where-Object { $_.id -ceq 'rested' }) + @($m.run.steps | Where-Object { $_.id -cne 'rested' }) } 'does not follow'
+Read-Case 'no observation at all' (& $paused) $quiet { param($m) $m.run.steps = @($m.run.steps | Where-Object { $_.id -cne 'rested' }) } 'rested'
 Read-Case 'an order that the plan itself stopped' (& $paused) $quiet { param($m) $m.r | Add-Member orderStopped $true } 'The plan itself stopped'
 Read-Case 'a foe that went out of reach' (& $paused) $quiet { param($m) (Seen $m 't-elk').at = @(7.0, 0.0, 1.0) } 'no enemy it could have struck'
 Read-Case 'a foe that left the fight' (& $paused) $quiet { param($m) (Seen $m 't-elk').combat = $false } 'no enemy it could have struck'
 Read-Case 'no foe left to strike' (& $paused) $quiet { param($m) (Seen $m 't-elk').life = 'Dead' } 'no enemy it could have struck'
 Read-Case 'Stop, and no second strike after recovery' (Add-Rest (& $stop)) 'Stop after three blows'
+# The Smilodon's own plan to its last step, judged by the call of Assert-BarebackArms.ps1: clear begins in the frame of rested, and the plan goes on.
+$cat = { Add-Rest (New-Charge 'bearboar-smilodon-charge' 'charge' 5 5) }
+$whole = & $cat; $ran = @($whole.run.steps | ForEach-Object { $_.id }) -join ','; if ($ran -cne 'charge,charged,calm,quiet,rested,clear,off,release' -or @($whole.run.steps)[5].t -ne @($whole.run.steps)[4].t) { throw "The Smilodon's record is not its plan: $ran" }
+Judge 'the Smilodon is not to strike again, the whole plan' { Assert-PounceQuiet $whole.run 'charge' 'rested' 't-charge' }
+Judge 'the Smilodon''s foe removed before the observation' { $m = & $cat; $s = @($m.run.steps); $m.run.steps = @($s[0..3]) + $s[5] + $s[4] + @($s[6..7]); Assert-PounceQuiet $m.run 'charge' 'rested' 't-charge' } 'gave another order'
+Judge 'the Smilodon strikes again before the observation' { $m = & $cat; $m.run.events += O @{ k = 'attack'; by = 'riderMount'; opportunity = $false; step = 'quiet'; n = $script:n + 1; t = 19.0 }; foreach ($s in @($m.run.steps)[3..7]) { $s.done.events = $script:n + 1 }; Assert-PounceQuiet $m.run 'charge' 'rested' 't-charge' } 'attacked or paid again'
 # The reaction goes between the second blow and the third.
 function Add-Reaction($Made, [int]$After = 2) {
     $blows = @(Get-Rows $Made 'attack' 'riderMount'); $at = [array]::IndexOf($Made.run.events, @(Get-Rows $Made 'command' 'riderMount' 'act')[$After - 1]) + 1; $t = $blows[$After - 1].t + 0.2; $step = $Made.want.id

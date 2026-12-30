@@ -90,12 +90,15 @@ function Assert-PounceTurns($Run, [string]$From, [string]$To, [switch]$Later) {
     }
 }
 # Left alone beside a living foe it reaches until its action is back and longer, the mount begins nothing: the charge's strike is not repeated. A wait step records no
-# units, so an observation after it does; between the charge and that observation the plan has cancelled nothing.
+# units, so an observation after it does; between the charge and that observation the plan has cancelled nothing. What lies between is told by the
+# order of the steps: an observation takes no time, and the next step of the plan begins in its very frame.
 function Assert-PounceQuiet($Run, [string]$Charge, [string]$Seen, [string]$Foe) {
     $row = Get-KmcPlanRow $Run $Charge; $watch = Get-KmcPlanRow $Run $Seen; $end = Get-KmcPlanState $Run $Charge 'riderMount'; $now = Get-KmcPlanState $Run $Seen 'riderMount'; $enemy = Get-KmcPlanState $Run $Seen $Foe
     if ($watch.do -cne 'observe') { throw "$Seen is no observation." }
     if ((Get-KmcPlanField $row.result 'orderStopped') -eq $true) { throw "The plan itself stopped the order of $Charge." }
-    $between = @($Run.steps | Where-Object { $_.done.events -ge $row.done.events -and $_.t -ge $row.t -and $_.t -le $watch.t -and $_.id -cnotin $Charge, $Seen })
+    $order = @($Run.steps | ForEach-Object { [string]$_.id }); $from = [array]::IndexOf($order, $Charge); $to = [array]::IndexOf($order, $Seen)
+    if ($to -le $from) { throw "$Seen does not follow $Charge." }
+    $between = @(for ($i = $from + 1; $i -lt $to; $i++) { $Run.steps[$i] })
     if (@($between | Where-Object { $_.do -cnotin 'wait','inject','observe' }).Count) { throw "Between $Charge and $Seen the plan gave another order." }
     if ([double]@($end.actions)[0] -le 0 -or [double]$now.t - [double]$end.t -lt [double]@($end.actions)[0] + 0.5 -or [double]@($now.actions)[0] -ne 0) { throw "$Seen came before the mount's action was back for a while ($(@($end.actions)[0]) s owed, $([double]$now.t - [double]$end.t) s waited, $(@($now.actions)[0]) s left)." }
     # Where both stand now, against the reach measured at the charge: bodies and weapon are the same.
