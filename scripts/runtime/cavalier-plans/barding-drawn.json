@@ -67,6 +67,8 @@
     {"id": "stop", "do": "barding", "unit": "riderMount", "act": "draw", "by": "stopped"},
     {"id": "again", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
     {"id": "figure", "do": "barding", "unit": "riderMount", "act": "draw", "by": "figure"},
+    {"id": "misfit", "do": "barding", "unit": "riderMount", "act": "draw", "by": "misfit"},
+    {"id": "misfit-over", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
     {"id": "shape", "do": "barding", "unit": "riderMount", "act": "shape"},
     {"id": "draw-back", "do": "barding", "unit": "riderMount", "act": "draw"},
     {"id": "grow", "do": "barding", "unit": "riderMount", "act": "grow"},
