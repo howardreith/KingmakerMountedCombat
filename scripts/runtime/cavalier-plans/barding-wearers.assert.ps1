@@ -33,4 +33,4 @@ Case 'each animal attacks in it' {
         Same (Numbers (Bard "wear-$i").after) (Numbers (Bard "off-$i").before) "$n, after its attack"
     }
 }
-Case 'taken off, it leaves nothing behind' { foreach ($n in $who) { $i = $n.ToLowerInvariant(); $r = Bard "off-$i"; Moved $r "$n without it" '' ([string]$r.thing) ''; Same (Numbers (Bard "bare-$i").after) (Numbers $r.after) "$n, as before" } }
+Case 'taken off, it leaves nothing behind' { foreach ($n in $who) { $i = $n.ToLowerInvariant(); $r = Bard "off-$i"; Moved $r "$n without it" '' ([string]$r.thing) ''; Same (Numbers (Bard "bare-$i").after) (Numbers $r.after) "$n, as before" }; Steady $Run }

@@ -146,7 +146,12 @@ Try-Save 'a sound run' ''
 Try-Save 'a Horse in The Last Outrider without its gift' 'wear-horse, the gift' { (Row 'wear-horse').after.gifts = @() }
 Try-Save 'a Bear with a gift twice at the save' 'bear-at-save, the gift' { (Row 'bear-at-save').after.gifts = @('KingsHeartFeature', 'KingsHeartFeature') }
 Try-Save 'a suit in the bags without its gift' 'the magic of Stagrunner' { @((Row 'bear-at-save').before.suits | Where-Object { [string]$_.item -clike "*$stag" })[0].marks = @(Enchanted $s1) }
-function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $cold; & $Change; Try-Reader "loading savegifts: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-savegifts-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
+$cold.first = @{ horse = $cold.rows.'loaded-horse'.after; bear = $cold.rows.'loaded-bear'.after }
+function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $cold; & $Change; Try-Reader "loading savegifts: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-savegifts-04' } } $(Copy-Deep @{ barding = $c.rows; bardingFirst = $c.first }) $c.steps } }
+Try-Load 'a run that is silent about its first moment' 'as soon as it had settled' { $c.first = $null }
+Try-Load 'a question that names other numbers' 'the armor class in the question' { $r = $c.rows.'cold-wear-horse'; $r.asked = @($r.asked | ForEach-Object { $_ -replace 'Armor Class \d+ to \d+, speed \d+ to \d+', 'Armor Class 99 to 111, speed 100 to 20' }) }
+Try-Load 'a question that says nothing of the gift it takes' 'The question was' { $r = $c.rows.'cold-wear-horse'; $r.asked = @($r.asked | ForEach-Object { $_ -replace '(?i), loses cold resistance 10', '' }) }
+Try-Load 'a second Stagrunner in the chest once it is on' 'other armor and the chest' { $on = $false; foreach ($n in @($c.rows.PSObject.Properties.Name)) { foreach ($k in 'before','after') { if ($n -ceq 'cold-wear-bear' -and $k -ceq 'after') { $on = $true }; if ($on) { $c.rows.$n.$k.stash = @(Copy-Deep @{ item = "Suit:$stag"; id = 98; count = 1; marks = @() }) } } } }
 Try-Load 'a sound run' ''
 Try-Load 'a gift lost over the load' 'loaded-horse, the gift' { foreach ($k in 'before','after') { $c.rows.'loaded-horse'.$k.gifts = @() } }
 Try-Load 'a gift that is there twice after the load' 'loaded-bear, the gift' { foreach ($k in 'before','after') { $c.rows.'loaded-bear'.$k.gifts = @('KingsHeartFeature', 'KingsHeartFeature') } }

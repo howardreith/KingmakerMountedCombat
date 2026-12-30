@@ -133,6 +133,8 @@ Try-It 'a find that lost its gift on the way home' 'the books: the magic of Cart
 Try-It 'a rider who already stood beside the cart' 'nobody came riding' { (Row 'take-cart').before.player = @(1, 0, 2) }
 Try-It 'gold lost on the way home' 'the gold on the way home' { foreach ($id in 'wear','worn','off') { foreach ($look in 'before','after') { (Row $id).$look.money = 0 } } }
 Try-It 'a container that remembers its suit as none' 'got its suit out of its list' { $on = $false; foreach ($r in $run.steps) { if ($r.id -ceq 'look-fort-last') { $r.result.before.had = $false } } }
+Try-It 'a second Cartguard that came home into the chest' 'other armor and the chest over all the journeys' { foreach ($id in 'wear','worn','off') { foreach ($look in 'before','after') { (Row $id).$look.stash = @(Copy-Deep @{ item = 'Suit:9b5900e0cc020332de6430ac46ee0509'; id = 98; count = 1; marks = @() }) } } }
+Try-It 'the rider''s own armor lost on a journey' 'other armor and the chest over all the journeys' { foreach ($id in 'wear','worn','off') { foreach ($look in 'before','after') { (Row $id).$look.armors = @() } } }
 Try-It 'a find worn at home by another Horse' 'the books: the animal' { foreach ($id in 'bare','wear','worn','off') { foreach ($look in 'before','after') { $l = (Row $id).$look; $l.unit = 'Dog'; foreach ($x in @($l.suits)) { if ($x.on) { $x.on = 'Dog' } } } } }
 Try-It 'a cart opened from far away' 'm away' { (Row 'take-cart').near = 50 }
 Try-It 'a suit nobody can identify' 'identified in the bags' { (Row 'take-outrider').identified = $false }
