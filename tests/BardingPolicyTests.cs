@@ -51,6 +51,21 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(Refusal(horse, s => s.IsPlayerFaction = false) != null, "A hostile companion was admitted.");
                 TestRunner.True(BardingWearerPolicy.Refusal(Owned(), horse, true) != null, "The companion of someone who left was admitted.");
             });
+            runner.Run("an order of the barding list counts only for the list, page, animal and owner it was given for", () =>
+            {
+                object window = new object(), animal = new object(), owner = new object();
+                var asked = new BardingTicket(7, window, animal, owner, true);
+                TestRunner.True(asked.Refusal(new BardingTicket(7, window, animal, owner, true)) == null, "A standing order was refused.");
+                TestRunner.True(asked.Refusal(null) != null, "A closed page was accepted.");
+                TestRunner.True(asked.Of(7) && !asked.Of(9), "A list does not know its own order.");
+                TestRunner.True(asked.Refusal(new BardingTicket(9, window, animal, owner, true)) != null, "Away to another portrait and back: the old question still counted.");
+                TestRunner.True(asked.Refusal(new BardingTicket(7, new object(), animal, owner, true)) != null, "Another window was accepted.");
+                TestRunner.True(asked.Refusal(new BardingTicket(7, window, new object(), owner, true)) != null, "Another animal was accepted.");
+                TestRunner.True(asked.Refusal(new BardingTicket(7, window, animal, new object(), true)) != null, "Another owner was accepted.");
+                TestRunner.True(asked.Refusal(new BardingTicket(7, window, animal, null, true)) != null, "An animal without an owner was accepted.");
+                TestRunner.True(asked.Refusal(new BardingTicket(7, window, animal, owner, false)) != null, "A page that was covered since was accepted.");
+                TestRunner.True(new BardingTicket(7, null, null, null, false).Refusal(new BardingTicket(7, null, null, null, false)) != null, "An order without a page was accepted.");
+            });
         }
 
         private static CompanionRenameSubject Owned() => new CompanionRenameSubject

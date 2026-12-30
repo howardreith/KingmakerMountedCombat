@@ -10,6 +10,7 @@ using Kingmaker.UI;
 using Kingmaker.UI.Group;
 using Kingmaker.UI.ServiceWindow;
 using Kingmaker.UI.ServiceWindow.CharacterScreen;
+using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -19,7 +20,9 @@ namespace KingmakerMountedCombat.Integration
     // The animal's barding in the inventory: what it wears, the suits at hand, and why one cannot be worn. The game lays a drawing over its equipment
     // page while an animal is shown, so neither the slots nor the stash behind it can be clicked; the list stands on that drawing. Where another mod
     // takes the drawing away, the game's own page stays as it is and a button on the name line opens the same list. The list shows only while the
-    // party has a suit or the animal wears armor. Nothing is unlocked: every order goes through BardingEquipment to the game's own slot.
+    // party has a suit or the animal wears armor. Nothing is unlocked: every order goes through BardingEquipment to the game's own slot. After an order
+    // the list makes itself again and has the game's stash, slots and numbers read again; it never has the game fill the whole page, because another
+    // mod may lock and unlock slots whenever that happens.
     internal sealed class BardingInventoryPanel : IDisposable
     {
         internal const int PageRows = 7;
@@ -31,8 +34,10 @@ namespace KingmakerMountedCombat.Integration
         private static readonly MethodInfo SetTooltip = TooltipType?.GetMethod("SetObject") is MethodInfo method && method.MetadataToken == 0x06003234 ? method : null;
         private readonly IModLogger logger;
         private Inventory window;
+        private ServiceWindowTabs frame;
+        private UnitEntityData last;
         private GameObject panel, cover;
-        private bool failed, disposed, opened, own;
+        private bool failed, disposed, opened, enabled;
         private int page, made;
 
         internal BardingInventoryPanel(IModLogger logger)
@@ -61,21 +66,44 @@ namespace KingmakerMountedCombat.Integration
         // The sheet beside the page has just been filled: the game does that right after it decided about the drawing.
         internal void Refresh(CharacterScreenController sheet)
         {
-            if (disposed || failed || sheet == null) return;
+            if (disposed || failed || !enabled || sheet == null) return;
+            if (window == null) { window = Object.FindObjectOfType<Inventory>(); frame = window == null ? null : window.GetComponentInParent<ServiceWindowTabs>(); }
+            if (!Open) { End(); return; }
+            if (!ReferenceEquals(window.Sheet, sheet)) return;
+            // Another portrait or a window opened again starts from the game's own page and the first suits.
+            if (!ReferenceEquals(last, GroupController.Instance?.GetCurrentCharacter())) { opened = false; page = 0; }
+            Make();
+        }
+
+        // The page and the window around it: while that window closes, the game still calls the page itself open.
+        private bool Open => window != null && window.IsShow && frame != null && frame.IsShow;
+
+        // Every frame: a list ends with its window, and with the services when the mod is switched off.
+        internal void Watch(bool servicesEnabled)
+        {
+            enabled = servicesEnabled;
+            if ((last != null || panel != null || OpenButton != null) && (!enabled || !Open)) End();
+        }
+
+        private void End()
+        {
+            opened = false; page = 0; last = null;
+            Clear();
+        }
+
+        private void Make()
+        {
             try
             {
-                if (window == null) window = Object.FindObjectOfType<Inventory>();
-                if (window == null || !window.IsShow || !ReferenceEquals(window.Sheet, sheet)) return;
-                // Another portrait or a window opened again starts from the game's own page and the first suits.
-                if (!own) { opened = false; page = 0; }
                 Clear();
                 var drawing = Drawing?.GetValue(window) as Component;
                 var unit = GroupController.Instance?.GetCurrentCharacter();
+                last = unit;
                 if (drawing == null || unit == null || BardingWearerRestriction.Refusal(unit) != null) return;
                 var worn = BardingEquipment.Worn(unit); var spare = BardingEquipment.Spare();
                 if (!BardingEquipment.IsSuit(worn) && spare.Length == 0) return;
                 var covered = drawing.gameObject.activeInHierarchy;
-                if (!covered) AddOpenButton(sheet);
+                if (!covered) AddOpenButton(window.Sheet);
                 if (covered || opened) Build(covered ? drawing.transform : Cover(drawing), unit, worn, spare, !covered);
             }
             catch (Exception exception)
@@ -96,6 +124,7 @@ namespace KingmakerMountedCombat.Integration
             area.anchorMin = new Vector2(.07f, .08f); area.anchorMax = new Vector2(.36f, .92f);
             area.offsetMin = area.offsetMax = Vector2.zero;
             Shown = unit;
+            var ticket = Ticket(unit);
             Add(closes ? "Back to the equipment" : "Barding", null, false, null, closes ? () => Turn(() => opened = false) : (Action)null);
             // What it wears first, then what it can wear, then the rest with the reason.
             var lines = new List<Row>();
@@ -106,7 +135,7 @@ namespace KingmakerMountedCombat.Integration
             foreach (var line in lines.Skip(page * PageRows).Take(PageRows))
             {
                 var state = line.TakeOff ? (line.Refusal == null ? "worn, take off" : "worn; " + line.Refusal) : line.Refusal ?? (worn == null ? "put on" : "put on instead") + (BardingEquipment.Trained(unit, line.Suit) ? "" : ", untrained");
-                Add(state, line.Suit, line.TakeOff, line.Refusal, line.Refusal != null ? (Action)null : () => Order(unit, line.Suit, line.TakeOff, worn, closes));
+                Add(state, line.Suit, line.TakeOff, line.Refusal, line.Refusal != null ? (Action)null : () => Order(ticket, unit, line.Suit, line.TakeOff, worn, closes));
             }
             if (pages > 1) NextPage = Add("More suits (" + (page + 1) + "/" + pages + ")", null, false, null, () => Turn(() => page = (page + 1) % pages));
         }
@@ -181,22 +210,34 @@ namespace KingmakerMountedCombat.Integration
         private void Turn(Action change)
         {
             change();
-            Renew();
+            if (enabled && Open) Make(); else End();
         }
+
+        private BardingTicket Ticket(UnitEntityData unit) =>
+            new BardingTicket(made, window, unit, unit?.Descriptor?.Master.Value, Drawing?.GetValue(window) is Component drawing && !drawing.gameObject.activeInHierarchy);
 
         // One click carries out an order; only taking one suit off for another is asked about first.
-        private void Order(UnitEntityData unit, ItemEntityArmor suit, bool takeOff, ItemEntityArmor worn, bool open)
+        private void Order(BardingTicket ticket, UnitEntityData unit, ItemEntityArmor suit, bool takeOff, ItemEntityArmor worn, bool open)
         {
-            if (takeOff) Carry(unit, suit, () => BardingEquipment.TakeOff(unit, suit), SlotAction.Take);
-            else if (worn == null) Carry(unit, suit, () => BardingEquipment.PutOn(unit, suit, null), SlotAction.Put);
+            if (takeOff) Carry(ticket, unit, suit, () => BardingEquipment.TakeOff(unit, suit), SlotAction.Take);
+            else if (worn == null) Carry(ticket, unit, suit, () => BardingEquipment.PutOn(unit, suit, null), SlotAction.Put);
             else if (CompanionNameService.Current?.Dialog.OpenConfirm("Put " + suit.Name + " on " + unit.CharacterName + " instead of " + worn.Name + "?\n" + worn.Name + " goes back to your inventory.",
-                yes => { if (yes) Carry(unit, suit, () => open ? BardingEquipment.Exchange(unit, suit, worn) : BardingEquipment.PutOn(unit, suit, worn), SlotAction.Put); else LastOutcome = "cancelled"; }) != true) LastOutcome = "not asked";
+                yes => { if (yes) Carry(ticket, unit, suit, () => open ? BardingEquipment.Exchange(unit, suit, worn) : BardingEquipment.PutOn(unit, suit, worn), SlotAction.Put); else LastOutcome = "cancelled"; }) != true) LastOutcome = "not asked";
         }
 
-        private void Carry(UnitEntityData unit, ItemEntityArmor suit, Func<string> order, SlotAction sound)
+        private void Carry(BardingTicket ticket, UnitEntityData unit, ItemEntityArmor suit, Func<string> order, SlotAction sound)
         {
-            // The answer may come after the window went on to another character, or closed.
-            if (disposed || window == null || !window.IsShow || !ReferenceEquals(GroupController.Instance.GetCurrentCharacter(), unit)) { LastOutcome = "the page is gone"; return; }
+            // The answer may come after the window went on to another character and back, or closed: it belongs to the list that asked.
+            var here = !disposed && enabled && Open;
+            var late = ticket.Refusal(here ? Ticket(GroupController.Instance?.GetCurrentCharacter()) : null);
+            if (late != null)
+            {
+                LastOutcome = late;
+                if (here) EventBus.RaiseEvent<IWarningNotificationUIHandler>(handler => handler.HandleWarning(suit.Name + ": " + late, false));
+                // The list that asked still stands, with rows that can no longer be carried out: it is made again. A newer one is left alone.
+                if (here && ticket.Of(made)) Make();
+                return;
+            }
             try
             {
                 var refusal = order();
@@ -208,20 +249,19 @@ namespace KingmakerMountedCombat.Integration
             Renew();
         }
 
-        // The sheet's numbers, this list and the game's own slots and stash all follow what the armor slot now holds.
+        // The sheet's numbers, this list and the game's own slots and stash all follow what the armor slot now holds, as after a change of the game's own
+        // (InventorySlotsController.RefreshSlots).
         private void Renew()
         {
-            if (window == null || !window.IsShow) return;
-            own = true;
+            if (!Open) return;
             try
             {
                 window.Stash.Refresh();
-                window.SetCharacter();
-                // The page alone is not enough: the game tells the sheet to read the numbers again after a change of its own as well.
+                window.Doll.Refresh();
                 EventBus.RaiseEvent<IUIUnitStatsRefresh>(handler => handler.Refresh());
             }
-            catch (Exception exception) { Broken("page", exception); }
-            finally { own = false; }
+            catch (Exception exception) { Broken("page", exception); return; }
+            Make();
         }
 
         // An order is carried out once, whatever fails around it.
@@ -247,7 +287,7 @@ namespace KingmakerMountedCombat.Integration
             if (disposed) return;
             disposed = true;
             Clear();
-            window = null;
+            window = null; frame = null;
             if (ReferenceEquals(Current, this)) Current = null;
         }
 

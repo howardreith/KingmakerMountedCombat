@@ -91,6 +91,7 @@
     <Compile Include="BardingPolicyTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingBlueprintIds.cs"><Link>Shared\Domain\BardingBlueprintIds.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingTrainingPolicy.cs"><Link>Shared\Domain\BardingTrainingPolicy.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingTicket.cs"><Link>Shared\Domain\BardingTicket.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingWearerPolicy.cs"><Link>Shared\Domain\BardingWearerPolicy.cs</Link></Compile>
     <Compile Include="CompanionNamesAndTackTests.cs" />
     <Compile Include="SaddleFitTests.cs" />

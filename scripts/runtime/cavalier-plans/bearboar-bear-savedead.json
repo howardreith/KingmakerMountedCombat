@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-savedead",
+  "purpose": "Two leather suits bought from Oleg's table, one on the owner's Horse, which dies in it for good, and one in the capital's chest, then the one save, with a dwarf mounted on his Bear beside it: the loading run lets the game's rest raise the Horse, takes its suit off and fetches the other.",
+  "cases": [
+    "the pair is mounted and measured before the save",
+    "the game wrote one save of the mounted pair",
+    "the saved Horse is dead in its suit, and the other suit is in the chest"
+  ],
+  "actors": {"rider": {"level": 1, "order": "Sword", "mount": "Horse"}},
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
+    {"id": "grown", "do": "wait", "count": 5, "for": "seconds"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "bare", "do": "barding", "unit": "ownerMount", "act": "look"},
+    {"id": "stock", "do": "barding", "unit": "ownerMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy", "do": "barding", "unit": "ownerMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "wear-horse", "do": "barding", "unit": "ownerMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "stock-2", "do": "barding", "unit": "ownerMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-2", "do": "barding", "unit": "ownerMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "stash", "do": "barding", "unit": "ownerMount", "act": "stash", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "kill", "do": "inject", "unit": "ownerMount", "kill": true},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "count": 3, "for": "seconds"},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "bear-saved-rig"},
+    {"id": "horse-at-save", "do": "barding", "unit": "ownerMount", "act": "look"},
+    {"id": "bear-at-save", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "save", "do": "save"}
+  ]
+}
