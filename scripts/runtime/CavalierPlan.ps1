@@ -557,6 +557,8 @@ function Get-KmcPlanFollow($Row, $Want) {
 $script:KmcPlanPlainMounts = @('611c7746d75fc6a620e3d59932ebf7dbc3936c52','f018ef07db97f583c8cb6d3f36d04a9091345089','f1b4e67b80bbe248a6b3d396d5be040e14df4e37','91996e7821cfce276790da6ca2614764b60176c2',
     '7698a9644fa2c842cb10a84a7afa75c7c809734d','610dd53d005d06d0537e303c52e553ead5db474e','5ec60e61bfa5646d11465e63f89c36d94f0d1791','39ecb7301c0a52ab19f75b6e3216b4a39842fcae',
     '54c9807b1437ce0b758bf336a9e9cb874741b906','fdcf311f7d496d9a60ce5472ca9a19d8e4beb555','1452ee68819eb88bbd00c4dd9e05560dd0bcb683','d293e27e957964ece0d6223b39f5bd9c0ead4568')
+# The writers of the recorded runs whose charges do not show the mount's own attack plan (all before the mount's Pounce, 30 December 2026). Every other writer owes it.
+$script:KmcPlanUnplannedMounts = $script:KmcPlanPlainMounts + @('1f26a68609d2994d1225f074f7b2a90c4ebb7547','77801c77c18b350536fd84cbbf246716ba1c84d7','c32bcc6ab63ccc869c11b031c3d7921c2205ca6d','da66481773a5d2b87c722a88c422f7124ea99856')
 $script:KmcPlanPounce = '1a8149c09e0bdfc48a305ee6ac3729a8'
 $script:KmcPlanChargeBuff = 'ChargeBuff:f36da144a379d534cad8e21667079066'
 function Get-KmcPlanChargeRows($Rows) { return @($Rows | Where-Object { $null -ne $_ -and $_.s -ceq $script:KmcPlanChargeBuff }) }
@@ -646,9 +648,7 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     $own = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $step -and $_.by -ceq $mount -and -not $_.opportunity })
     if ($follow -ceq $script:KmcPlanOther) { Assert-KmcPlanOtherStrike $Run $Row $Want $mount $own $change; return }
     if ($follow -ceq $script:KmcPlanFallen) {
-        # What it owed before goes down with the game's time, no faster and no slower.
-        $had = Get-KmcPlanState $Run $step $mount -Before; $has = Get-KmcPlanState $Run $step $mount; $due = [Math]::Max(0.0, [double]@($had.actions)[0] - ([double]$has.t - [double]$had.t))
-        if ([Math]::Abs([double]@($has.actions)[0] - $due) -gt 0.3) { throw "$mount owes $(@($has.actions)[0]) s after $step for an attack it did not make, not $due." }
+        Assert-KmcPlanSkippedDebt $Run $step $mount $change
     }
     if ($follow -cnotin @('attack', $script:KmcPlanCut)) {
         if ($own.Count) { throw "$mount attacked after $step although the plan says: $follow." }
@@ -665,7 +665,7 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
         if ($planned.feature -ne $due) { throw "The mount's strike in $step began with Pounce $($planned.feature), not $due." }
         if ($own.Count -and $planned.count -ne $own[0].count) { throw "The mount's strike in $step was planned for $($planned.count) blows, but its blows say $($own[0].count)." }
         $pounce = $planned.pounce
-    } elseif ($null -ne $change) { throw "$step does not show the mount's Pounce when its strike began." }
+    } elseif ($null -ne $change -or (Get-KmcPlanField $Run 'strikePlans') -ne $false) { throw "$step does not show the mount's Pounce when its strike began." }
     if ($follow -ceq $script:KmcPlanCut) {
         # Some blows of the one plan and then none: at the charged enemy, in their order, by weapons it bears.
         if (-not $pounce -or $own.Count -ne $change.seen -or $own.Count -ge $planned.count) { throw "The mount made $($own.Count) of $($planned.count) blows in $step, which was to be cut short after $($change.seen)." }
@@ -746,6 +746,26 @@ function Assert-KmcPlanStrikeDebt($Run, [string]$Step, [string]$Mount, $Start, $
         if ($waited.Count) { $least = [Math]::Max(0.0, [Math]::Min([double]$x.t, $waited[-1]) - [double]$first.t); $most = if ($free.Count) { [Math]::Max(0.0, [Math]::Min([double]$x.t, $free[0]) - [double]$first.t) } else { $gone } }
         $low = [Math]::Max(0.0, [double]@($first.paid)[0] - $gone + $least); $high = [Math]::Max(0.0, [double]@($first.paid)[0] - $gone + $most)
         if (!(Test-KmcPlanNumber $x.left) -or [double]$x.left -lt $low - 0.3 -or [double]$x.left -gt $high + 0.3) { throw "At $($x.what) in $Step $Mount owed $($x.left) s, not $([Math]::Round($low, 2))$(if ($high -ne $low) { " to $([Math]::Round($high, 2))" })." }
+    }
+}
+# A mount that makes no attack: what it owed goes down with the game's time and stands still while it waits for its initiative, which it does at most once and
+# first. Told by the step's start, the moment its mount moved, every blow and the step's end; an older record tells of no waiting, and then nothing stands still.
+# When the wait ended between two of these is not known: the debt has a range there, and one value from the first moment that shows it over.
+function Assert-KmcPlanSkippedDebt($Run, [string]$Step, [string]$Mount, $Change) {
+    $had = Get-KmcPlanState $Run $Step $Mount -Before; $has = Get-KmcPlanState $Run $Step $Mount
+    $points = @([pscustomobject]@{ t = [double]$had.t; left = @($had.actions)[0] }) + @(if ($null -ne $Change -and $null -ne (Get-KmcPlanField $Change 'mountStandard')) { [pscustomobject]@{ t = [double]$Change.t; left = $Change.mountStandard } }) + @([pscustomobject]@{ t = [double]$has.t; left = @($has.actions)[0] })
+    $told = @(@([pscustomobject]@{ t = [double]$had.t; waits = (Get-KmcPlanField $had 'waits') -eq $true }) +
+        @($Run.events | Where-Object { $_.step -ceq $Step -and $_.k -ceq 'attack' -and $null -ne $_.PSObject.Properties['waiting'] } | ForEach-Object { [pscustomobject]@{ t = [double]$_.t; waits = @($_.waiting) -ccontains $Mount } }) +
+        @($Run.steps | Where-Object { $_.id -ceq $Step } | ForEach-Object { Get-KmcPlanField $_.result 'start' } | Where-Object { $null -ne $_ -and (Get-KmcPlanField $_ 'initiative') -is [bool] -and $null -ne (Get-KmcPlanField $_ 'move') } | ForEach-Object { [pscustomobject]@{ t = [double]@($_.move)[2]; waits = -not $_.initiative } }) +
+        @([pscustomobject]@{ t = [double]$has.t; waits = (Get-KmcPlanField $has 'waits') -eq $true }))
+    $waited = @($told | Where-Object { $_.waits } | ForEach-Object { $_.t } | Sort-Object); $free = @($told | Where-Object { -not $_.waits } | ForEach-Object { $_.t } | Sort-Object)
+    if ($waited.Count -and $free.Count -and $waited[-1] -gt $free[0]) { throw "$Mount waits for its initiative again in $Step." }
+    for ($i = 1; $i -lt $points.Count; $i++) {
+        $from = $points[$i - 1]; $to = $points[$i]; $gone = $to.t - $from.t; if ($gone -lt 0 -or !(Test-KmcPlanNumber $from.left) -or !(Test-KmcPlanNumber $to.left)) { throw "$Step does not show what $Mount owed." }
+        $inside = { param($T) [Math]::Max(0.0, [Math]::Min([double]$T, $to.t) - $from.t) }
+        $least = if ($waited.Count) { & $inside $waited[-1] } else { 0.0 }; $most = if (-not $waited.Count) { 0.0 } elseif ($free.Count) { & $inside $free[0] } else { $gone }
+        $low = [Math]::Max(0.0, [double]$from.left - $gone + $least); $high = [Math]::Max(0.0, [double]$from.left - $gone + $most)
+        if ([double]$to.left -lt $low - 0.3 -or [double]$to.left -gt $high + 0.3) { throw "$Mount owes $($to.left) s in $Step for an attack it did not make, not $([Math]::Round($low, 2))$(if ($high -ne $low) { " to $([Math]::Round($high, 2))" })." }
     }
 }
 # No later swing of a command pays again. An action stands still while its actor waits for initiative (UnitCombatCooldownsController): at most until the first swing
@@ -1568,6 +1588,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     $run | Add-Member -NotePropertyName minimalLion -NotePropertyValue ($plan.name -ceq 'lion-keep' -and
         (Test-KmcLionWriter $Request.runId) -and (Test-KmcCleanWriter $Request.runId))
     $run | Add-Member -NotePropertyName mountCharges -NotePropertyValue ($script:KmcPlanPlainMounts -cnotcontains [string]$Request.commit)
+    $run | Add-Member -NotePropertyName strikePlans -NotePropertyValue ($script:KmcPlanUnplannedMounts -cnotcontains [string]$Request.commit)
     foreach ($e in $run.events) { Set-KmcPlanFinalOutcome $e }
 
     Step 'identity' {

@@ -4,7 +4,8 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 # its output. The checks do not depend on each other and run side by side, each in its own Windows PowerShell; each one's whole output is printed, then one
 # line for each. The whole plan suite (Test-CavalierPlan.ps1) is not among them and is run by itself.
 $ErrorActionPreference = 'Stop'; $limit = 4
-$checks = 'Test-MountedPounceStart.ps1','Test-MountedPounceReader.ps1','Test-CompanionAttackReader.ps1','Test-ChargeUseReader.ps1','Test-ChargeReachReader.ps1','Test-PlanStepUnits.ps1','Test-ChosenCompanionReader.ps1',
+# The harness of the attack path compiles the product's own command and is by far the longest, so it starts first.
+$checks = 'Test-MountedAlpha2AttackPathHarness.ps1','Test-MarkerOwnershipContracts.ps1','Test-MountedPounceStart.ps1','Test-MountedPounceReader.ps1','Test-CompanionAttackReader.ps1','Test-ChargeUseReader.ps1','Test-ChargeReachReader.ps1','Test-PlanStepUnits.ps1','Test-ChosenCompanionReader.ps1',
     'Test-MountedRiderFullAttack.ps1','Test-OpeningChargeCallbacks.ps1','Test-CavalierPlanTraceBinding.ps1','Test-ChargeInteractionNativeBindings.ps1','Test-MmrAttackOrdersNativeContract.ps1'
 $product = Join-Path (Split-Path $PSScriptRoot -Parent) "bin/$Configuration/KingmakerMountedCombat.dll"
 function Get-Hash256([string]$Path) { $sha = [Security.Cryptography.SHA256]::Create(); try { $file = [IO.File]::OpenRead($Path); try { return ([BitConverter]::ToString($sha.ComputeHash($file)) -replace '-', '').ToLowerInvariant() } finally { $file.Dispose() } } finally { $sha.Dispose() } }

@@ -24,7 +24,7 @@ needs a legal charge, a target in reach and the mount's available Standard. With
   Charge bull rush waits for the last swing or the command's end.
 - If the mount has begun striking, its remaining charge attacks end when the enemy falls. If the rider kills
   the enemy before the mount strikes, the existing fallback can still deliver one ordinary attack to another
-  enemy in reach. The charge summary reports the last roll of the mount's command.
+  enemy in reach, if the mount's action is back by then. A mount that still recovers attacks nobody and pays nothing. The charge summary reports the last roll of the mount's command.
 
 The single-attack examples and checklist below describe mounts without Pounce. For Pounce, run these guarded
 plans against a surviving enemy and check each mount's weapon rolls on one paid command.
@@ -35,11 +35,13 @@ plans against a surviving enemy and check each mount's weapon rolls on one paid 
 | `bearboar-smilodon-charge` and `bearboar-leopard-charge` | In real time the grown cats use all five and three natural attacks respectively. |
 | `bearboar-elk-charge` and `charge-tb` | The Elk gets just its gore. Pounce on the rider alone still gives the Horse one attack. |
 | `pounce-late` | Real time, an Elk that still recovers when its rider strikes. Its late strike is one gore, or gore and two hooves with Pounce lent by the plan. Pounce taken or given while the strike waits decides. |
-| `pounce-cases` | Level 11 Smilodon. Real time: the charged foe dies before the first blow (one ordinary bite at a second foe in reach, or nothing) or after three blows (the other claws are lost), a reaction in the middle, an opening charge, Stop, Pounce on both, a staggered mount, a bull rush. Turn-based: the mount first in initiative, Pounce on both, an ordinary attack after a ride. Replaces `pounce-loss` and `pounce-turns`. |
+| `pounce-cases` | Level 11 Smilodon. Real time: the charged foe dies before the first blow, with a second foe in reach (one ordinary bite at it if the mount's action is back when the rider's attack ends, nothing while it still recovers) or after three blows (the other claws are lost), a reaction in the middle, an opening charge, Stop, Pounce on both, a staggered mount, a bull rush. Turn-based: the mount first in initiative, Pounce on both, an ordinary attack after a ride. Replaces `pounce-loss` and `pounce-turns`. |
 
 The mount's command records at each blow the feature it had when its strike began, whether it was staggered, and the
 plan the game made, weapon by weapon (`plan` on the `act` rows). The reader judges by that, not by what the mount had at the order.
-`scripts/Test-MountedPounceSelection.ps1` runs the offline checks of this feature together.
+Every present build must show that plan. Only the named builds from before the mount's Pounce (`KmcPlanUnplannedMounts` in
+`scripts/runtime/CavalierPlan.ps1`) may leave it out; a branch that adds records of an older build adds that build there.
+`scripts/Test-MountedPounceSelection.ps1` runs the offline checks of this feature together, the harness of the real attack command among them.
 A blow redirected to another unit is refused by the rule handler and covered offline only. Read archived cat runs
 with their original readers. They predate the mount's Pounce observation.
 
@@ -62,7 +64,8 @@ The first four ran with Mounted Combat alone, the other four beside 16 other mod
 
 The two first-reader failures that pass now were wrong clocks in the reader: it dated the return of an action from the end of the step, not from the payment.
 
-`pounce-loss-01` stays a failed run. Its second foe stood outside the Smilodon's 2.37 m reach, so three cases could not happen as planned. Its record shows
+`pounce-loss-01` stays a failed run. Its second foe stood outside the Smilodon's 2.37 m reach, so three cases could not happen as planned. Its second charge
+also could not have shown the bite at another enemy: the mount still recovered when the rider's attack ended. Its record shows
 that after three blows on a foe that then died the last two claws were lost, and that a foe killed by the rider's blow, with nobody else in reach, cost the mount nothing.
 `pounce-loss-02` placed the foe 4.70 m away where this charge needs 4.81 m, so the charge was refused. Its first charge was complete: five blows at the charged enemy, none at a
 second enemy in reach.
@@ -71,7 +74,7 @@ second enemy in reach.
 
 `pounce-cases` holds these. Its launch was refused before anything started, because the time allowance of this work was too small for its declared limit. What is known about them comes from offline checks of the code and the reader.
 
-- the ordinary bite at another enemy in reach when the charged one falls before the mount's first blow;
+- the ordinary bite at another enemy in reach when the charged one falls before the mount's first blow and its action is back, and no attack at that enemy while it still recovers;
 - a kill in the middle of Pounce with another enemy in reach, and a reaction between two claws;
 - an opening charge with Pounce, Stop after three blows, a staggered Smilodon, and a Mighty Charge bull rush with Pounce;
 - Pounce on rider and mount together, in real time and on a turn;

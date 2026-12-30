@@ -105,7 +105,7 @@ function Test-MountRoutine([string]$What, [string[]]$Weapons, [bool]$Pounce, [sc
     }
     $events += [pscustomobject]@{ k = 'command'; command = 2; phase = 'end'; result = 'Success' }
     if ($Change) { & $Change $row.result @($events | Where-Object { $_.k -ceq 'attack' }) @($events | Where-Object { $_.k -ceq 'roll' -and $_.by -ceq 'riderMount' }) }
-    $said = $null; try { Assert-KmcPlanFollowThrough ([pscustomobject]@{ events = $events; mountCharges = $true }) $row $want } catch { $said = $_.Exception.Message }
+    $said = $null; try { Assert-KmcPlanFollowThrough ([pscustomobject]@{ events = $events; mountCharges = $true; strikePlans = $false }) $row $want } catch { $said = $_.Exception.Message }
     if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
     $script:passed++; Write-Output "PASS $What"
 }

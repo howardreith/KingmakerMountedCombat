@@ -8,25 +8,27 @@ function Assert-OnlyCharged([string]$Step, [string]$Foe) {
 }
 # Whether the mount reached the second foe where the charge ended, or in the moment of the declared change.
 function Assert-SecondReached([string]$Step, [bool]$Reached) {
-    $second = if ($Step -cin 'cut','fell-alone','reaction') { 't-f' } else { 't-b' }
+    $second = if ($Step -cin 'cut','fell-cooling','reaction') { 't-f' } elseif ($Step -ceq 'fell-first') { 't-side' } else { 't-b' }
     $result = (Get-KmcPlanRow $Run $Step).result; $rows = if ($null -ne (Get-KmcPlanField $result 'meanwhile')) { $result.meanwhile.others } else { $result.follow.others }
     Assert-KmcPlanEqual (Test-KmcPlanReached $rows $second) $Reached "$Step the mount reaches the second foe"
 }
 Case 'beside a second foe the Smilodon bites once and claws four times, all at the charged one' {
     Assert-PounceCharge $Run 'joint' $PounceSmilodon $true $true; Assert-OnlyCharged 'joint' 't-a'; Assert-SecondReached 'joint' $true
 }
-Case 'when the charged foe falls before the mount''s first blow, its late attack is one ordinary bite at the second foe' {
-    $blow = @(Get-PounceSwings $Run 'fell-first' 'riderMount'); Assert-KmcPlanEqual (Get-PounceKinds $blow) 'Bite' 'the late attack'; Assert-KmcPlanEqual $blow[0].to 't-b' 'its target'; Assert-SecondReached 'fell-first' $true
-    Assert-PounceCooling $Run 'fell-first'; Assert-KmcPlanEqual (Get-KmcPlanState $Run 'fell-first' 't-a').life 'Dead' 'the charged foe'
+Case 'when the charged foe falls before the mount''s first blow and its action is back in time, it bites once at the second foe, an ordinary attack' {
+    $blow = @(Get-PounceSwings $Run 'fell-first' 'riderMount'); Assert-KmcPlanEqual (Get-PounceKinds $blow) 'Bite' 'the late attack'; Assert-KmcPlanEqual $blow[0].to 't-side' 'its target'; Assert-SecondReached 'fell-first' $true
+    Assert-PounceCooling $Run 'fell-first'; Assert-KmcPlanEqual (Get-KmcPlanState $Run 'fell-first' 't-three').life 'Dead' 'the charged foe'
 }
-Case 'a late Pounce of the Smilodon is the same one paid full attack' { Assert-PounceCharge $Run 'late' $PounceSmilodon $true $false; Assert-OnlyCharged 'late' 't-c' }
+Case 'a late Pounce of the Smilodon is the same one paid full attack' { Assert-PounceCharge $Run 'late' $PounceSmilodon $true $false; Assert-OnlyCharged 'late' 't-a' }
 Case 'when the charged foe falls after three blows, the other claws are lost: none goes to the second foe' {
     Assert-KmcPlanEqual (Get-PouncePlan $Run 'cut').count 5 'planned blows'; Assert-OnlyCharged 'cut' 't-d'; Assert-KmcPlanEqual (Get-KmcPlanState $Run 'cut' 't-d').life 'Dead' 'the charged foe'
     Assert-SecondReached 'cut' $true
 }
-Case 'with no other foe in reach the mount makes no attack and pays nothing' {
-    Assert-PounceCooling $Run 'fell-alone'; Assert-SecondReached 'fell-alone' $false; Assert-KmcPlanEqual @(Get-PounceSwings $Run 'fell-alone' 'riderMount').Count 0 'the mount''s blows'
-    if (@(Get-KmcPlanEvents $Run 'fell-alone' 'command' @{ unit = 'riderMount' } | Where-Object { $_.type -cin 'MountedPairAttackCommand','UnitAttack' }).Count) { throw 'The mount began an attack.' }
+Case 'a mount that still recovers when the charged foe falls attacks nobody and pays nothing, though a second foe stands in its reach' {
+    Assert-PounceCooling $Run 'fell-cooling'; Assert-SecondReached 'fell-cooling' $true; Assert-KmcPlanEqual @(Get-PounceSwings $Run 'fell-cooling' 'riderMount').Count 0 'the mount''s blows'
+    # Its action was still away when the charge was over, or it would have had an attack for the second foe.
+    if ([double]@((Get-KmcPlanState $Run 'fell-cooling' 'riderMount').actions)[0] -le 0) { throw 'The mount had its action back when the charge was over.' }
+    if (@(Get-KmcPlanEvents $Run 'fell-cooling' 'command' @{ unit = 'riderMount' } | Where-Object { $_.type -cin 'MountedPairAttackCommand','UnitAttack' }).Count) { throw 'The mount began an attack.' }
 }
 Case 'a reaction in the middle of the Pounce has nothing of the charge and takes nothing from it' {
     Assert-PounceCharge $Run 'reaction' $PounceSmilodon $true $true; Assert-OnlyCharged 'reaction' 't-g'

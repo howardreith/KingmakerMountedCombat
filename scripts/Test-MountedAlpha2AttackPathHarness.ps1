@@ -185,6 +185,8 @@ $members=[ordered]@{
  'COMMAND_ADMIT_UNCONSCIOUS'=(Extract $command 'internal void AdmitTargetUnconsciousWhenOrdered()')
  'COMMAND_RECORD_NATIVE_TERMINAL'=(Extract $command 'internal void RecordNativeTerminal(MountedNativeTerminalBranch branch, MountedActorCapabilityBlock block)')
  'COMMAND_TARGET_INVALID_NOW'=(Extract $command 'internal bool TargetInvalidNow()')
+ # The start of the native attack: the mount's Pounce is decided and planned here.
+ 'COMMAND_START_NATIVE_ATTACK'=(ExtractRegion $command '        private bool mountPounce;' '        private void LogNativePlan()')
  'COMMAND_CREATE_VALIDATE_CHILD'=(Extract $command 'private void CreateAndValidateChildAttack()')
  'CONTROLLER_EVALUATE_ACTOR'=(Extract $controller 'private MountedCombatActionAvailability EvaluateStockActor(MountedCombatActionKind action, UnitEntityData target,')
  'CLICK_ASSIGNMENT_HOOK'=(Extract $patch 'internal static void ClickManualTargetAssignment(UnitCombatState combatState, UnitEntityData target)')
