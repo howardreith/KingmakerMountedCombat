@@ -1,7 +1,10 @@
 # The ledger of evidence for barding (docs/missions/barding/EVIDENCE.json): what carries each acceptance criterion of Sprints 01 to 06, and the decision that rests on it. The reader
 # refuses a criterion that is missing or named twice, a claim without a run or a test, a run that did not pass, a run of a commit this tree does not contain, and a run whose product
-# has changed since without saying so. READY needs every mandatory criterion carried and nothing stale; a missing run can only end in HOLD.
+# has changed since without saying so. An older run may still carry a criterion if the ledger says what changed since and why the run does not depend on it (still). READY needs every
+# mandatory criterion carried, no older run without that word, and the whole-game runs made of this very product; a missing run can only end in HOLD.
 $KmcBardingCriteria = @(foreach ($s in @('01A',4), @('02A',4), @('02B',4), @('03A',4), @('03B',4), @('04A',4), @('04B',4), @('04C',4), @('05A',4), @('05B',4), @('06A',4)) { foreach ($n in 1..$s[1]) { "BD$($s[0])$n" } })
+# The runs that play the whole with the finished build; no word can stand in for them.
+$KmcBardingWhole = 'barding-life','barding-wearers','barding-cost','bearboar-bear-saveplay'
 # $Commit says of a commit: '' unknown to this tree, 'same' if the product is what it was, 'changed' if not. $File says whether a file is there.
 function Read-KmcBardingLedger($Ledger, [scriptblock]$Commit, [scriptblock]$File) {
     if ((@($Ledger.criteria | ForEach-Object { [string]$_.id }) -join ',') -cne ($KmcBardingCriteria -join ',')) { throw 'The ledger does not name every criterion once, in order.' }
@@ -10,6 +13,7 @@ function Read-KmcBardingLedger($Ledger, [scriptblock]$Commit, [scriptblock]$File
         if ([string]$run.commit -cnotmatch '^[0-9a-f]{40}$' -or [string]$run.machine -cnotin 'DATA','OLD LAPTOP' -or [string]$run.result -cnotin 'pass','fail','not judged' -or $run.restored -isnot [bool]) { throw "The run $n does not say its commit, machine, result and restoration." }
         $is = & $Commit ([string]$run.commit); if (-not $is) { throw "The run $n is of a commit this tree does not contain." }
         if (($is -ceq 'changed') -ne ($run.stale -eq $true)) { throw "The product has $(if ($is -ceq 'changed') { 'changed' } else { 'not changed' }) since the run $n, and the ledger says otherwise." }
+        $still = [string](Get-KmcPlanField $run 'still'); if ($still -and ($run.stale -ne $true -or $still.Length -lt 40)) { throw "The run $n says why it still counts and is not an older run, or gives no reason." }
     }
     $open = @(); foreach ($row in @($Ledger.criteria)) {
         $id = [string]$row.id; $state = [string]$row.state; if ($state -cnotin 'carried','partly','not run','does not apply') { throw "$id has the state '$state'." }
@@ -18,9 +22,10 @@ function Read-KmcBardingLedger($Ledger, [scriptblock]$Commit, [scriptblock]$File
         if ($state -ceq 'carried' -and $row.native -eq $true -and -not $good) { throw "$id asks for the game and names no run of it that passed." }
         if ($state -ceq 'carried' -and -not $good -and -not @($row.tests | Where-Object { $_ }).Count) { throw "$id is said to be carried by nothing." }
         if ($state -cne 'carried' -and -not [string]$row.gap) { throw "$id is not carried and does not say what is missing." }
-        if ($state -cin 'partly','not run' -or @($row.runs | Where-Object { $_ -and $runs[[string]$_].stale -eq $true }).Count) { $open += $id }
+        if ($state -cin 'partly','not run' -or @($row.runs | Where-Object { $_ -and $runs[[string]$_].stale -eq $true -and -not (Get-KmcPlanField $runs[[string]$_] 'still') }).Count) { $open += $id }
     }
     if ([string]$Ledger.decision -cnotin 'READY','HOLD') { throw 'The ledger comes to no decision.' }
+    foreach ($whole in $KmcBardingWhole) { if ([string]$Ledger.decision -ceq 'READY' -and -not @($runs.Values | Where-Object { [string](Get-KmcPlanField $_ 'plan') -ceq $whole -and $_.result -ceq 'pass' -and $_.restored -and $_.stale -ne $true }).Count) { throw "READY without a passed run of $whole with this very product." } }
     if ([string]$Ledger.decision -ceq 'READY' -and $open.Count) { throw "READY with open criteria: $($open -join ', ')." }
     return $open
 }
@@ -36,12 +41,14 @@ function Assert-KmcBardingLedger([string]$Repo) {
 # The reader itself on a small sound ledger and on ones with a planted fault.
 function Test-KmcBardingLedgerFaults {
     $a = 'a' * 40; $b = 'b' * 40
-    $sound = @{ decision = 'READY'; runs = @(@{ name = 'one'; commit = $a; machine = 'DATA'; result = 'pass'; restored = $true; stale = $false }); criteria = @($KmcBardingCriteria | ForEach-Object { @{ id = $_; state = 'carried'; native = $true; runs = @('one'); tests = @('Test.ps1'); gap = '' } }) }
+    $sound = @{ decision = 'READY'; runs = @(@{ name = 'one'; plan = 'barding-shop'; commit = $a; machine = 'DATA'; result = 'pass'; restored = $true; stale = $false }) + @($KmcBardingWhole | ForEach-Object { @{ name = "$_-01"; plan = $_; commit = $a; machine = 'DATA'; result = 'pass'; restored = $true; stale = $false } }); criteria = @($KmcBardingCriteria | ForEach-Object { @{ id = $_; state = 'carried'; native = $true; runs = @('one'); tests = @('Test.ps1'); gap = '' } }) }
     $commit = { param($id) switch ($id) { $a { 'same' } $b { 'changed' } default { '' } } }.GetNewClosure(); $file = { param($path) $path -ceq 'scripts/Test.ps1' }
     foreach ($case in @(
         @('a sound ledger', '', { }), @('a criterion left out', 'every criterion', { $l.criteria = @($l.criteria | Select-Object -Skip 1) }), @('a criterion twice', 'every criterion', { $l.criteria = @($l.criteria) + $l.criteria[0] }),
         @('a run that failed', 'did not pass', { $l.runs[0].result = 'fail' }), @('a run that restored nothing', 'not restored', { $l.runs[0].restored = $false }), @('a run nobody judged', 'did not pass', { $l.runs[0].result = 'not judged' }),
         @('a run of a strange commit', 'does not contain', { $l.runs[0].commit = 'c' * 40 }), @('an old run that passes for a new one', 'has changed', { $l.runs[0].commit = 'b' * 40 }), @('a new run called old', 'has not changed', { $l.runs[0].stale = $true }),
+        @('READY on an old run that says why it still counts', '', { $l.runs[0].commit = 'b' * 40; $l.runs[0].stale = $true; Add-Member -InputObject $l.runs[0] still ('nothing but the drawing changed since, ' * 2) }), @('an old run that says nothing much', 'gives no reason', { $l.runs[0].commit = 'b' * 40; $l.runs[0].stale = $true; Add-Member -InputObject $l.runs[0] still 'fine' }),
+        @('READY without the whole played', 'without a passed run of barding-life', { $l.runs = @($l.runs | Where-Object { $_.plan -cne 'barding-life' }) }), @('READY with the whole played before', 'without a passed run of barding-wearers', { $r = @($l.runs | Where-Object { $_.plan -ceq 'barding-wearers' })[0]; $r.commit = 'b' * 40; $r.stale = $true; Add-Member -InputObject $r still ('nothing but the drawing changed since, ' * 2) }),
         @('READY on an old run', 'READY with open', { $l.runs[0].commit = 'b' * 40; $l.runs[0].stale = $true }), @('a claim without a run', 'names no run', { $l.criteria[3].runs = @() }), @('a claim with nothing at all', 'carried by nothing', { $l.criteria[3].runs = @(); $l.criteria[3].tests = @(); $l.criteria[3].native = $false }),
         @('a test that is not there', 'there is no', { $l.criteria[5].tests = @('Test-Other.ps1') }), @('a run that is not in the ledger', 'is not in the ledger', { $l.criteria[5].runs = @('two') }), @('a gap that nobody names', 'what is missing', { $l.criteria[7].state = 'not run' }),
         @('READY with a missing run', 'READY with open', { $l.criteria[7].state = 'not run'; $l.criteria[7].gap = 'x' }), @('a machine nobody knows', 'its commit, machine', { $l.runs[0].machine = 'my PC' }), @('no decision', 'no decision', { $l.decision = 'MAYBE' }))) {
