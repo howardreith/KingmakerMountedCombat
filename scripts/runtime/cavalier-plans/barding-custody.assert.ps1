@@ -10,7 +10,9 @@ function Wears($Look, [string]$What) {
     Same 3 @($Look.suits).Count "$What, suits"; Same $Look.unit (Marked $Look).on "$What, the wearer"; Same $mark $Look.worn.id "$What, the worn suit"; Same '3' ((@($Look.armor) | Measure-Object -Sum).Sum) "$What, the armor bonus with its mark"
 }
 Case 'a level-up and a retraining given up change nothing about the suit' {
-    $w = Bard 'wear-horse'; if ($w.done -ne $true) { throw 'The marked suit did not go on.' }; Wears $w.after 'at first'; $l = (Bard 'levelled').after; Wears $l 'after the level'
+    foreach ($n in 1..3) { Traded (Bard "buy-$n") 40 $true }; Same 1 (@(Marked (Bard 'mark').after).Count) 'the marked suit'
+    foreach ($on in @(@('wear-horse', $mark, '3'), @('wear-dog', [string](Bard 'wear-dog').thing, '2'))) { $o = Bard $on[0]; Listed $o 'Leather Barding: put on' $on[0]; Pictures $o 2; Moved $o $on[0] $on[1] '' $on[2] }
+    $w = Bard 'wear-horse'; Wears $w.after 'at first'; $l = (Bard 'levelled').after; Wears $l 'after the level'
     if ([int]$l.level -le [int]$w.after.level) { throw 'The Horse did not advance.' }; Same (Held (Bard 'wear-dog').after) (Held $l) 'after the level, suits'
     $c = Bard 'cancel'; Same 'Respec' $c.during.opened 'the opened window'; Wears $c.during.open 'while the window is open'; Unmoved $c 'the retraining given up'; Same (Held $c.before) (Held $c.after) 'the retraining given up, wearers'
 }
@@ -42,7 +44,7 @@ Case 'the class is lost: the very suit is back once, and the other companion''s 
     Same ([int]$before.after.returned + 1) $look.returned 'suits brought back'; Same (Numbers (Bard 'wear-dog').after) (Numbers (Bard 'dog-still').after) 'the dog'; Same (Bard 'wear-dog').after.worn.id (Bard 'dog-still').after.worn.id 'the dog''s suit'
 }
 Case 'the same suit goes on the new Horse, and comes back when that one is replaced' {
-    $n = Bard 'wear-new'; if ($n.done -ne $true -or $n.after.unit -ceq (Bard 'wear-horse').after.unit) { throw 'No new Horse wears it.' }; Wears $n.after 'the new Horse'
+    $n = Bard 'wear-new'; Listed $n 'Leather Barding: put on' 'the new Horse''s suit'; Pictures $n 2; Moved $n 'the new Horse''s suit' $mark '' '3'; if ( $n.after.unit -ceq (Bard 'wear-horse').after.unit) { throw 'No new Horse wears it.' }; Wears $n.after 'the new Horse'
     $look = (Bard 'replaced').after; $m = Marked $look; if ($m.worn -ne $false -or $null -ne $m.on -or $null -ne $look.worn -or $look.unit -ceq $n.after.unit) { throw 'The suit is not back after the replacement.' }
-    Same 3 @($look.suits).Count 'suits'; Same ([int]$n.after.returned + 1) $look.returned 'suits brought back'; Same 1 @($look.suits | Where-Object { $_.worn }).Count 'suits still worn'
+    Same 3 @($look.suits).Count 'suits'; Same ([int]$n.after.returned + 1) $look.returned 'suits brought back'; Same 1 @($look.suits | Where-Object { $_.worn }).Count 'suits still worn'; Whole $Run 'lost','replaced'
 }
