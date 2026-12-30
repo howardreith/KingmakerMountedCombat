@@ -117,6 +117,13 @@ further forward. Offline, on the stored model in both standing poses, that part 
 `barding-onmammoth-02` also holds one true fault, which the planted one had hidden: at the rider's blow in plate 5 of 1699 points, on the left leg, went up to 9.3 cm into the rider, where 8 is allowed. A crouching rider's knee is 11 cm behind the
 front rim, and a blow leans further than that. The Mammoth's opening is 0.95 now and no longer 0.75, which takes the front rim 10 cm further away. The limit is unchanged and the plan is played again.
 
+### What the Wolf's game found in the armor
+
+`barding-onwolf-01` (DATA, `ecb69b1a`; the game passed, the reader refused) found two true faults. At the wolf's own bite the rear hem of the mail hung up to 34 cm off the coat, where 28 is allowed; and on the raised wolf the neck's fur lay over the
+piece before the chest, 0.41 of it, where 0.30 is allowed. The rear edge is 4 cm shorter now, and the piece before the chest begins 12 cm lower, below that fur. The limits are unchanged. Measured on the model at the grown wolf's size, over its two
+bites, its idle, alert, rising, walking and running clips, at most 0.23 of a panel lies hidden while it stands or rises and 0.48 while it moves (0.33 and 0.52 before), and no hem is more than 17 cm off (27 before). Until then this measurement had shown the Wolf
+and the Monitor Lizard in their standing pose alone, because the tool looked for their clips' bones under the wrong root; the Monitor Lizard, measured again, keeps its cut: 0.27 standing, 0.45 moving, 22 cm.
+
 A change of suit is also timed from the moment the game's slot holds the new one until the animal wears its armor, no longer from the next step of the plan.
 
 ### What the numbers are asked of
