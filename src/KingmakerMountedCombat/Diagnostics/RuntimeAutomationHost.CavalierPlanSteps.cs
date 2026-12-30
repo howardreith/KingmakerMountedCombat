@@ -1781,6 +1781,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["flanks"] = MountedChargeGeometry.FootprintClear(mount, actor, target), ["body"] = mount.View?.Corpulence };
             result["distance"] = BannerDistance(mount.Position, target.Position);
             result["range"] = MountedChargeGeometry.MaximumRange(mount);
+            // The circle the player sees while aiming, by the game's own question, and the mount's own breadth that is part of it.
+            result["circle"] = PlanAbility(actor, nativeControls.MountedChargeAbility)?.GetVisualDistance(); result["breadth"] = mount.View?.Corpulence;
             var admitted = pair.MountedChargeAdmittedCount;
             var opening = OpeningChargePlan;
             var pause = opening && (string)planDocument["name"] == "opening-paused";
@@ -2282,7 +2284,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
             }
             // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).
-            finally { if (ended) HoldBuilder(null, null, null); else ReleaseBuilder(); }
+            // The level that failed stays in the record with what the game offered.
+            finally { if (ended) HoldBuilder(null, null, null); else { if (build.InProgressLevel != null) build.Levels.Add(new JObject { ["incomplete"] = build.InProgressLevel.DeepClone() }); ReleaseBuilder(); } }
         }
     }
 }
