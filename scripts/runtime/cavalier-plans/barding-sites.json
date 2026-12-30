@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "barding-sites",
-  "purpose": "The three named suits where they lie, by the game's own test starts of the three areas: a chest seen before the suits were offered, a cart emptied before, a chest never seen; each suit taken out of the game's own loot window, one of them from the saddle and one put back and taken again; every place seen again afterwards.",
+  "purpose": "The three named suits where they lie, by the game's own test starts of the three areas: a chest seen before the suits were offered, a cart emptied before, a chest never seen; each suit taken out of the game's own loot window, one of them from the saddle; every place seen again afterwards, and the tomb once more after the game made it anew.",
   "cases": [
     "before the offer no container has a suit, and what the game put there is there",
     "from the offer on each of the three lists has one suit, once",
