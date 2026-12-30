@@ -21,8 +21,8 @@ Case 'the first armor of a kind is made quickly, once, and nothing piles up over
     $first = (Bard 'draw-drawn-1').service; if ($first.lastFit -le 0) { throw 'No armor was made.' }
     foreach ($id in 'draw-drawn-1','see-chain-1','see-leather-1','end') { $s = (Bard $id).service; foreach ($f in 'lastFit','longest') { if ($s.$f -gt 100) { throw "${id}: $(if ($f -ceq 'lastFit') { 'an armor took' } else { 'one look at the animals took' }) $($s.$f) ms." } } }
     foreach ($n in 1..5) { One (Bard "see-chain-$n").drawn 'Light/Rings' "see-chain-$n"; One (Bard "see-leather-$n").drawn 'Light/Leather' "see-leather-$n"
-        # A kind that was made before is on the animal within a second, as the service looks twice in one.
-        if ($n -gt 1) { foreach ($id in "see-chain-$n","see-leather-$n") { if ((Bard $id).waited -gt 1) { throw "${id}: the armor came after $((Bard $id).waited) s." } } } }
+        # From the moment the game's slot holds the other suit until the animal wears its armor, with the page still open: within a second, as the service looks twice in one.
+        foreach ($id in "swap-chain-$n","swap-leather-$n") { $after = Get-KmcPlanField (Bard $id) 'drawnAfter'; if ($null -eq $after -or $after -gt 1) { throw "${id}: the armor came $(if ($null -eq $after) { 'not within three seconds' } else { "after $after s" })." } } }
     # Of the two animals: leather on both and rings on one, whatever the number of changes; an opening for the saddle may make one more of each.
     $last = (Bard 'end').service; $early = (Bard 'see-leather-1').service; None (Bard 'end').drawn 'the end'; foreach ($f in 'parts','renderers') { Same 0 $last.$f "$f in the whole game at the end" }; Same 0 $last.refusals 'armors refused'
     # Like against like: both animals in leather after the first change and after the tenth. A worn armor has one material beside the one its shape was made with, and nothing else has any.
