@@ -69,13 +69,14 @@ namespace KingmakerMountedCombat.Integration
             var suit = slot?.MaybeArmor;
             if (suit == null || !BardingEquipment.IsSuit(suit) || !ReferenceEquals(suit.Collection, Game.Instance?.Player?.Inventory)) return;
             // The game's own way for a dismissed companion, which neither a lock nor a fight may stop: the animal does not come back. Where taking the suit's effects off the animal
-            // fails, the slot is switched off and only then emptied: the game then leaves the effects alone.
+            // fails, the slot is switched off and the rest of them is taken off here. Only then is it emptied: whoever hears of that may put the suit on another animal at once.
             ItemSlot.IgnoreLock.Retain();
             try
             {
                 if (!Emptied(slot, suit))
                 {
                     try { slot.RetainDeactivateFlag(); } catch (Exception exception) { Warn(suit, exception); }
+                    if (ReferenceEquals(suit.Wielder, animal.Descriptor)) Loosen(suit);
                     Emptied(slot, suit);
                     try { slot.ReleaseDeactivateFlag(); } catch (Exception exception) { Warn(suit, exception); }
                 }
@@ -83,7 +84,6 @@ namespace KingmakerMountedCombat.Integration
             finally { ItemSlot.IgnoreLock.Release(); }
             if (ReferenceEquals(slot.MaybeArmor, suit)) { logger?.Error(suit.Name + " could not be taken off " + animal.CharacterName + "."); return; }
             if (ReferenceEquals(suit.HoldingSlot, slot)) suit.HoldingSlot = null;
-            if (ReferenceEquals(suit.Wielder, animal.Descriptor)) Loosen(suit);
             if (ReferenceEquals(suit.Wielder, animal.Descriptor)) { logger?.Error(suit.Name + " is off " + animal.CharacterName + " and still tied to it."); return; }
             // Somebody who heard of it may have put it on another animal, or taken it out of the bags: then it is there.
             if (suit.HoldingSlot != null || !ReferenceEquals(suit.Collection, Game.Instance?.Player?.Inventory)) return;
@@ -111,6 +111,8 @@ namespace KingmakerMountedCombat.Integration
             Try(suit, () => (limit?.GetValue(suit) as ModifiableValueArmorClass.DexBonusLimiter)?.Remove());
             foreach (var fact in facts?.GetValue(suit) as Fact[] ?? new Fact[0]) Try(suit, () => { if (fact != null) wielder.RemoveFact(fact); });
             foreach (var field in new[] { modifiers, limit, facts }) field?.SetValue(suit, null);
+            // An enchantment that is none would fail every later fitting as well; the real ones stay.
+            suit.EnchantmentsCollection?.RawFacts.RemoveAll(fact => fact == null);
             Try(suit, suit.OnWillUnequip);
             if (suit.Wielder == null) return;
             Try(suit, () => suit.EnchantmentsCollection?.SetActive(false));
