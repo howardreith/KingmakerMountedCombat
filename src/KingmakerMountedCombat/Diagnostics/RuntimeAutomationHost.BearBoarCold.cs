@@ -80,20 +80,33 @@ namespace KingmakerMountedCombat.Diagnostics
                 var row = new JObject { ["id"] = pair.Value.UniqueId, ["most"] = new JArray(0.0, 0.0, 0.0, 0.0), ["reactions"] = pair.Value.CombatState.AttackOfOpportunityCount, ["looks"] = 0 };
                 spent[pair.Key] = row; bearBoarSpent[pair.Value] = row;
             }
-            bearBoarSpentFrame = -1; BearBoarWatch();
+            bearBoarSpentFrame = -1; if (BearBoarLapses) BearBoarWatchParty(); BearBoarWatch();
+        }
+
+        // Every place the product itself takes a saved unit from, so that none is ready for it and not yet for the watch.
+        private static UnitEntityData[] BearBoarSavedUnits()
+        {
+            var game = Game.Instance;
+            return (game.State?.Units ?? Enumerable.Empty<UnitEntityData>()).Concat(game.Player?.CrossSceneState?.AllEntityData.OfType<UnitEntityData>() ?? Enumerable.Empty<UnitEntityData>())
+                .Concat(game.Player?.AllCharacters ?? Enumerable.Empty<UnitEntityData>()).Where(unit => unit != null).Distinct().ToArray();
         }
 
         // Called from every frame of the shared wait for the loaded world.
         private void BearBoarWatchLoad(Game game)
         {
             if (ClosingReload) ClosingWatchLoad(game);
-            if (bearBoarSpent.Count != 0) { BearBoarWatch(); return; }
+            if (bearBoarSpent.Count != 0)
+            {
+                BearBoarWatch();
+                if (BearBoarLapses) BearBoarLapse(bearBoarSpent.Keys.First(unit => unit.UniqueId == request.BearBoarCold.RiderId), bearBoarSpent.Keys.First(unit => unit.UniqueId == request.BearBoarCold.MountId));
+                return;
+            }
             if (persistence.SemanticRestoreCount == 0) { bearBoarUnrestored = Time.frameCount; return; }
-            // Every place the product itself takes a saved unit from, so that none is ready for it and not yet for the watch.
-            var units = (game.State?.Units ?? Enumerable.Empty<UnitEntityData>()).Concat(game.Player?.CrossSceneState?.AllEntityData.OfType<UnitEntityData>() ?? Enumerable.Empty<UnitEntityData>())
-                .Concat(game.Player?.AllCharacters ?? Enumerable.Empty<UnitEntityData>()).Where(unit => unit != null).Distinct().ToArray();
+            var units = BearBoarSavedUnits();
             var rider = units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.RiderId); var mount = units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.MountId);
-            if (rider != null && mount != null) BearBoarWatchFrom("spent", rider, mount); else bearBoarMissed++;
+            if (rider == null || mount == null) { bearBoarMissed++; return; }
+            BearBoarWatchFrom("spent", rider, mount);
+            if (BearBoarLapses) BearBoarLapse(rider, mount);
         }
 
         private void BearBoarWatch()
@@ -162,9 +175,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var first = new JObject();
             bearBoarCold["first"] = first;
             yield return BearBoarLook(game, rider, mount, "cold-first-rig", first);
+            if (BearBoarLapses) { bearBoarCold["slots"] = BearBoarSlots(rider); yield return BearBoarOtherLook(game, "first"); }
 
             bearBoarCold["transferMode"] = selection.Transfer;
-            if (selection.Transfer != "none") yield return BearBoarTransfer(game, rider, mount, selection.Transfer == "expire");
+            if (selection.Transfer != "none" && !BearBoarLapses) yield return BearBoarTransfer(game, rider, mount, selection.Transfer == "expire");
 
             // Game time, not real time: only that lets a timed effect run out.
             var since = game.TimeController.GameTime.TotalSeconds;
@@ -174,6 +188,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var later = new JObject();
             bearBoarCold["later"] = later;
             yield return BearBoarLook(game, rider, mount, "cold-later-rig", later);
+            if (BearBoarLapses) yield return BearBoarOtherLook(game, "later");
 
             // The ordinary Dismount control, only for a pair that is still mounted.
             var ordered = PlanMounted(rider);
@@ -201,6 +216,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 finally { if (roof != null) UnityEngine.Object.Destroy(roof); }
             }
+            if (BearBoarLapses) yield return BearBoarOtherOff(game);
             yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && mount.Commands.Empty, 30, "the settled pair on foot");
             yield return PlanFrames(10);
             bearBoarCold["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };

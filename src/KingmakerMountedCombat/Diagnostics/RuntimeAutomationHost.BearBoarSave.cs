@@ -41,12 +41,13 @@ namespace KingmakerMountedCombat.Diagnostics
             if (lost != null) throw new InvalidOperationException("The save is refused: " + lost);
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             result["atSave"] = BearBoarPair(game, rider, mount);
+            result["othersAtSave"] = BearBoarOthers(game, rider); result["slotsAtSave"] = BearBoarSlots(rider);
             planSaving = true;
             WriteCavalierCheckpoint(game, ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph));
             yield return PlanWait(() => PlanSaveEnded(game, graph), 60, "the native save");
             planSaving = false;
             PlanLive();
-            result["committed"] = BearBoarPair(game, rider, mount);
+            result["committed"] = BearBoarPair(game, rider, mount); result["othersCommitted"] = BearBoarOthers(game, rider);
             // What binds the cold run: the Manual as the game wrote it, and the pair as it stood in the frame of the request.
             result["saved"] = new JObject { ["manual"] = fixtureEvidence["checkpoint"]["manual"].DeepClone(), ["riderId"] = rider.UniqueId, ["mountId"] = mount.UniqueId,
                 ["mounted"] = result["atSave"]["mounted"], ["pairId"] = result["atSave"]["pairId"], ["profile"] = result["atSave"]["profile"],

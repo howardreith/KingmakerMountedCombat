@@ -12,6 +12,7 @@
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
 . (Join-Path $PSScriptRoot 'ShortLegSeatChecks.ps1')
 . (Join-Path $PSScriptRoot 'ClosingSaveChecks.ps1')
+. (Join-Path $PSScriptRoot 'PairsColdChecks.ps1')
 $script:KmcHorseUnit = '4016c7db400ab721ff125aef9e65e202'
 
 # The Horse of the dwarf's route, and the stock companions the product seats without a hand-made profile (Domain MountedRiderProfileCatalog.BarebackSeat): Bear, Boar, Dog, Wolf, Ekundayo's own Wolf, Elk, Smilodon, Leopard, Monitor Lizard.
@@ -193,7 +194,7 @@ function Assert-KmcBearBoarColdRequest($Request) {
     $ids = @([string]$cold.mainId, [string]$cold.ownerId, [string]$cold.petId, [string]$pick.riderId, [string]$pick.mountId)
     if (@($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0 -or @($ids | Sort-Object -Unique).Count -ne 5 -or
         [string]$pick.profileId -cnotmatch '^[A-Za-z0-9._-]{1,80}$' -or -not (Test-KmcPlanInteger $pick.waitSeconds) -or $pick.waitSeconds -lt 0 -or $pick.waitSeconds -gt 120 -or
-        [string]$pick.expect -cnotin @('restored','on-foot') -or [string]$pick.transfer -cnotin @('none','carry','expire') -or
+        [string]$pick.expect -cnotin @('restored','on-foot') -or [string]$pick.transfer -cnotin @('none','carry','expire','lapse') -or ([string]$pick.transfer -ceq 'lapse') -ne (Test-KmcPairsCold ([string]$Request.runId)) -or ([string]$pick.transfer -ceq 'lapse' -and [string]$pick.expect -cne 'on-foot') -or
         ([string]$pick.transfer -ceq 'carry' -and [string]$pick.expect -cne 'restored') -or ([string]$pick.transfer -ceq 'expire' -and ([string]$pick.expect -cne 'on-foot' -or $pick.waitSeconds -ne 0))) { throw 'The Bear and Boar cold selection is not five distinct identities, a profile, a wait of 0 to 120 seconds and a known outcome.' }
     if (Test-KmcClosingCold ([string]$Request.runId)) { Assert-KmcClosingColdRequest $cold $pick } elseif ($null -ne (Get-KmcPlanField $cold 'chargeTargetId')) { throw 'Only the load of a saved fight names its hostile.' }
     # The restart followed by an area change is what the dwarf's route is for.
@@ -236,6 +237,8 @@ function Assert-KmcColdRoof($Pick, $B) {
 # companion, whether its pair is supported or, after a growth that ran out, refused for its size.
 function Get-KmcBearBoarColdControlOwners($Holder) {
     $ids = @([string]$Holder.owner.id)
+    # Of two saved pairs, the other one's rider, on foot beside its supported companion at the end.
+    $other = Get-KmcPlanField $Holder.bearBoarCold 'other'; if ($null -ne $other) { $ids += [string]$other.off.state.rider.id }
     $last = $Holder.bearBoarCold.final.state
     # A stock companion the product seats keeps its rider's controls at any size: one too small leaves Mount visible, disabled and explained.
     if ($null -ne $last -and [string]$last.petOfRider -ceq [string]$last.mount.id -and
@@ -250,7 +253,8 @@ function Assert-KmcBearBoarColdFinalControls($Game) {
     $cold = $Game.cavalierIsolatedCold.bearBoarCold; $last = $cold.controls
     if ($cold.dismountOrdered -isnot [bool]) { throw 'The Bear and Boar cold run did not record whether it ordered a Dismount.' }
     # A pair still mounted gets off, on again and off: three orders. A pair that came off by itself was given none.
-    $orders = 3 * [int]$cold.dismountOrdered
+    # Of two saved pairs the first came off by itself and the other was given its one Dismount.
+    $orders = $(if ($null -ne (Get-KmcPlanField $cold 'other')) { 1 } else { 3 * [int]$cold.dismountOrdered })
     foreach ($pair in @(@('shells',$orders,'registeredRelationshipShellCount'), @('bindings',$orders,'relationshipProcessBindingCount'), @('requests',$orders,'nativeCastRequestCount'),
             @('accepted',$orders,'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'), @('refused',0,'nativeRefusalCount'))) {
         Assert-KmcPlanEqual $last.($pair[0]) $pair[1] "native control count $($pair[0])"
@@ -360,7 +364,8 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
     if ($null -eq $b) { throw 'Bear and Boar cold evidence is missing.' }
     $failures = New-Object 'System.Collections.Generic.List[string]'; $passed = New-Object 'System.Collections.Generic.List[string]'
     function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body; $passed.Add($Name) } catch { $failures.Add($Name + ': ' + $_.Exception.Message) } }
-    $expect = [string]$pick.expect
+    $expect = [string]$pick.expect; $two = Test-KmcPairsCold ([string]$Request.runId)
+    foreach ($only in 'lapse','other','slots') { if (-not $two -and $null -ne (Get-KmcPlanField $b $only)) { throw "A load of one pair recorded what only two pairs have ($only)." } }
     Step 'identity' {
         if ($Request.scenario -cne 'bearboar-cold' -or [string]$b.producer -cne [string]$Request.cavalierCold.producerRunId -or [string]$b.expect -cne $expect -or
             [int]$b.waitSeconds -ne [int]$pick.waitSeconds -or [string]$b.riderId -cne [string]$pick.riderId -or [string]$b.mountId -cne [string]$pick.mountId -or
@@ -372,11 +377,11 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             $r = Get-KmcPlanField $b $name
             if ($null -eq $r -or [int]$r.nativeLoadFailures -ne 0 -or -not [string]::IsNullOrEmpty([string]$r.nativeLoadFailure) -or $r.loadInFlight -ne $false) { throw "The product recorded a failed or unfinished load ($name)." }
         }
-        # The save holds one pair and nobody else: its two units are given back once each and it is shown once. An arrival has counts of its own, and
+        # The save holds one pair and nobody else: its two units are given back once each and it is shown once. Of two saved pairs all four are given back and the one that still fits is shown. An arrival has counts of its own, and
         # getting off or on again restores nothing.
         foreach ($name in 'restoration','restorationLater','restorationAfter') {
             $r = Get-KmcPlanField $b $name
-            if ($null -eq $r -or $r.semanticRestores -ne 2 -or $r.presentationRestores -ne 1) { throw "The product restored $($r.semanticRestores) unit(s) and showed $($r.presentationRestores) pair(s), not 2 and 1 ($name)." }
+            if ($null -eq $r -or $r.semanticRestores -ne $(if ($two) { 4 } else { 2 }) -or $r.presentationRestores -ne 1) { throw "The product restored $($r.semanticRestores) unit(s) and showed $($r.presentationRestores) pair(s), not $(if ($two) { 4 } else { 2 }) and 1 ($name)." }
         }
         if ([double]$b.waitedGameSeconds -lt [double]$pick.waitSeconds) { throw "Only $($b.waitedGameSeconds) of $($pick.waitSeconds) game seconds passed." }
     }
@@ -411,7 +416,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
     Step 'transfer' {
         $mode = [string]$pick.transfer; $t = Get-KmcPlanField $b 'transfer'
         if ([string](Get-KmcPlanField $b 'transferMode') -cne $mode) { throw 'The run does not echo its area change.' }
-        if ($mode -ceq 'none') { if ($null -ne $t) { throw 'An undeclared area change was recorded.' } }
+        if ($mode -cin 'none','lapse') { if ($null -ne $t) { throw 'An undeclared area change was recorded.' } }
         else {
             if ($null -eq $t -or [string](Get-KmcPlanField $t 'area') -cne 'fd1b6fa9f788ca24e86bd922a10da080' -or [string]$t.from -cne [string]$Request.cavalierCold.manual.area -or [string]$t.autoSave -cne 'None') { throw 'The declared area change did not arrive.' }
             if ($t.sameUnits -ne $true) { throw 'The rider or the mount is not the same unit after the area change.' }
@@ -446,7 +451,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         if ([string]$b.final.row.companion.id -cne [string]$pick.mountId) { throw 'The last seat row is beside another animal.' }
         if ($b.final.row.mountControl.visible -ne $true) { throw 'At the end the Mount control is gone.' }
         # Both outcomes begin with the saved pair restored and mounted: a pair the load itself lost is never an ended growth.
-        $seated = if ($expect -ceq 'restored') { 'first','later' } else { 'first' }
+        $seated = if ($expect -ceq 'restored') { 'first','later' } elseif ($two) { @() } else { 'first' }
         foreach ($name in @($seated)) {
             $record = Get-KmcPlanField $b $name; $state = $record.state; $what = "The $name record"
             if ($state.mounted -ne $true -or [string]$state.pairRider -cne [string]$pick.riderId -or [string]$state.pairMount -cne [string]$pick.mountId) { throw "$what is not the saved pair, mounted." }
@@ -478,13 +483,14 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         }
         else {
             $foot = Get-KmcBearBoarColdSeat $b.later 'The later record'
-            Assert-KmcOnFoot $later $foot 'The wait'
+            if (-not $two) { Assert-KmcOnFoot $later $foot 'The wait' }
             if ($b.dismountOrdered -ne $false -or $null -ne (Get-KmcPlanField $b 'again')) { throw 'A Dismount was ordered: the pair did not come off by itself.' }
             Assert-KmcRefusedForSize $later $foot ([string]$pick.mountId) 'later'
-            Assert-KmcOnFoot $b.later.stateAfterRenders $foot 'The wait, drawn,'; Assert-KmcRefusedForSize $b.later.stateAfterRenders $foot ([string]$pick.mountId) 'later, drawn,'
+            if (-not $two) { Assert-KmcOnFoot $b.later.stateAfterRenders $foot 'The wait, drawn,' }; Assert-KmcRefusedForSize $b.later.stateAfterRenders $foot ([string]$pick.mountId) 'later, drawn,'
             Assert-KmcRefusedForSize $last $b.final.row ([string]$pick.mountId) 'final'
         }
     }
+    if ($two) { Step 'two pairs' { Assert-KmcPairsColdEvidence $Request $b } }
     # Under a roof only in the run that declares one; an ordinary area change stays without.
     Step 'roof' { Assert-KmcColdRoof $pick $b }
     if ($failures.Count -ne 0) { throw ('Bear and Boar cold evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
@@ -498,7 +504,9 @@ function Assert-KmcBearBoarColdPictures($Cold, [string]$EvidenceRoot) {
     $b = $Cold.bearBoarCold; $list = Join-Path $EvidenceRoot 'runtime-artifacts.json'
     if (-not (Test-Path -LiteralPath $list -PathType Leaf)) { throw 'The run left no list of its artifacts.' }
     $listed = @((Read-KmcJson $list).artifacts)
-    foreach ($name in @('first','later') + @(if ($null -ne (Get-KmcPlanField $b 'again')) { 'again' })) { foreach ($shot in @($b.$name.shots)) {
+    $looks = @(foreach ($name in @('first','later') + @(if ($null -ne (Get-KmcPlanField $b 'again')) { 'again' })) { ,@($name, $b.$name) }); $other = Get-KmcPlanField $b 'other'
+    if ($null -ne $other) { foreach ($name in 'first','later') { $looks += ,@("other pair's $name", $other.$name) } }
+    foreach ($look in $looks) { $name = $look[0]; foreach ($shot in @($look[1].shots)) {
         $entry = @($listed | Where-Object { [string]$_.relativePath -ceq [string]$shot.file })
         if ($entry.Count -ne 1 -or [string]$entry[0].kind -cne 'screenshot' -or [string]$entry[0].sha256 -cne [string]$shot.sha256) { throw "The $name record's picture $($shot.file) is not in the run's list of artifacts." }
         $path = Join-Path $EvidenceRoot ([string]$shot.file)
@@ -548,6 +556,8 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     # The two on foot come after the ten frames the run waits for once the pair is off again.
     for ($i = 1; $i -lt $records.Count; $i++) { if ($records[$i][0] -cin 'final','last' -and $records[$i][2].frame -lt $records[$i - 1][2].frame + 10) { throw "The $($records[$i][0]) record was made only $($records[$i][2].frame - $records[$i - 1][2].frame) frames after the one before it." } }
     foreach ($entry in $records) { if ($null -eq (Get-KmcPlanField $entry[2] 'frame') -or $entry[2].frame -lt $b.($entry[1]).from -or $entry[2].frame -gt $b.($entry[1]).until) { throw "The $($entry[0]) record was made outside its watch." } }
+    # Of two saved pairs the watch begins with the first unit given back and all four are back before the first order.
+    $two = Test-KmcPairsCold ([string]$Request.runId); $restored = @{ spent = 2; ordered = 2 }; if ($two) { $restored = @{ spent = $b.spent.semanticRestores; ordered = 4 }; if ($restored.spent -lt 1 -or $restored.spent -gt 4) { throw 'The watch did not begin with the restoration of the saved units.' } }
     foreach ($unit in 'rider','mount') {
         # Nothing is spent that was not spent when it was saved: neither by the load, watched from the frame after the product gave both back their state,
         # nor after it. Out of combat the game charges nobody for getting on or off (UnitActionController leaves such a unit alone), so nothing is allowed for it.
@@ -555,7 +565,7 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         $had = @($at.$unit.actions) + @($at.$unit.reactionWait)
         foreach ($watch in 'spent','ordered') {
             $all = Get-KmcPlanField $b $watch; $seen = Get-KmcPlanField $all $unit
-            if ($null -eq $seen -or [string]$seen.id -cne [string]$at.$unit.id -or $all.semanticRestores -ne 2 -or @($seen.most).Count -ne 4 -or $seen.looks -lt $(if ($watch -ceq 'spent') { 60 } else { 10 })) { throw "What the loaded $unit spent was not watched ($watch)." }
+            if ($null -eq $seen -or [string]$seen.id -cne [string]$at.$unit.id -or $all.semanticRestores -ne $restored[$watch] -or @($seen.most).Count -ne 4 -or $seen.looks -lt $(if ($watch -ceq 'spent') { 60 } else { 10 })) { throw "What the loaded $unit spent was not watched ($watch)." }
             for ($i = 0; $i -lt 4; $i++) {
                 if ([double]@($seen.most)[$i] -gt [double]$had[$i] + 0.0005) { throw "The loaded $unit has less of its actions left than the saved one ($watch, $(@($seen.most) -join '/'))." }
             }
@@ -610,6 +620,7 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     if ([double]$b.loadedGameSeconds -lt [double]$saved.gameSeconds - 1 -or [double]$b.loadedGameSeconds -gt [double]$saved.gameSeconds + 30) { throw "The load arrived at game second $($b.loadedGameSeconds), the save was asked at $($saved.gameSeconds)." }
     # Whatever the wait then does, the load itself gives back the saved pair: mounted, under its own identity, at its saved sizes.
     if ($at.mounted -ne $true) { throw 'The save run was not mounted: nothing to restore.' }
+    if ($two) { Assert-KmcPairsCold $b $steps[-1].result $steps; if ([string]$first.rider.size -cne [string]$at.rider.size -or [string]$first.mount.size -ceq [string]$at.mount.size) { throw 'The first pair does not differ from the saved one by its mount''s size.' }; return }
     if ([string]$first.pairId -cne [string]$saved.pairId) { throw "The loaded pair is $($first.pairId), the saved one was $($saved.pairId)." }
     foreach ($unit in 'rider','mount') { if ([string]$first.$unit.size -cne [string]$at.$unit.size) { throw "The loaded $unit is $($first.$unit.size), the saved one was $($at.$unit.size)." } }
     # Printed for the record: whether the pair kept its identity across the two processes.

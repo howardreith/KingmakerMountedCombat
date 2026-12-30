@@ -97,7 +97,7 @@ foreach ($row in $manifest.plans) {
         { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear','horse-rear-large','horse-fades','horse-fades-tb' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
         { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','mammoth-fades','mammoth-rear-large','bearboar-bear-saveboth','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|chosen|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
+        { $_ -cmatch '^(bearboar|chosen|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|mount-refusals|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -156,6 +156,15 @@ function Broken([scriptblock]$Edit, [string]$Name) { $plan = ConvertFrom-Json -I
 function Put($Object, [string]$Name, $Value) { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force }
 Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject $good) })) 'the unedited plan is accepted'
 # What the mount does after a mounted charge is declared for each such charge that is delivered, and for no other.
+# Two sizes in one frame, and a refused click on a named animal.
+foreach ($case in @('bearboar-bear-reduced','reduce','a second change of a stranger',{ param($s) $s.with.unit = 'second' }), @('bearboar-bear-reduced','reduce','a second change of the same unit',{ param($s) $s.with.unit = 'rider' }),
+    @('bearboar-bear-reduced','reduce','a second change that is no fact',{ param($s) $s.with = [pscustomobject]@{ unit = 'riderMount'; hp = 1 } }), @('bearboar-bear-reduced','reduce','two second changes',{ param($s) $s.with | Add-Member fact 'b0793973c61a19744a8630468e8f4174' }),
+    @('bearboar-bear-reduced','reduce','a second change beside an unseating',{ param($s) $s | Add-Member unseats $true }), @('bearboar-bear-reduced','companion','a second change on foot',{ param($s) $s | Add-Member with ([pscustomobject]@{ unit = 'riderMount'; remove = '3fca5d38053677044a7ffd9a872d3a0a' }) }),
+    @('mount-refusals','strange','another''s animal to mount',{ param($s) $s.PSObject.Properties.Remove('refuse') }), @('mount-refusals','strange','a rider for a mount',{ param($s) $s.target = 'second' })) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$($case[0]).json"))); $step = @($plan.steps | Where-Object { $_.id -ceq $case[1] })[0]
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) "$($case[0]) is accepted as written"; $null = & $case[3] $step
+    Check ([string](Reason { Assert-KmcCavalierPlanDocument $plan }) -clike "*$($case[1])*") "refused: $($case[2])"
+}
 foreach ($case in @('charge-tb','charge-low','a mounted charge that says nothing of the mount',{ param($s) $s.PSObject.Properties.Remove('follow') }),
     @('charge-tb','charge-low','an unknown reason for no attack of the mount',{ param($s) $s.follow = 'a newer order' }),
     @('gendarme-l20','charge-spearhit','a die for an attack the mount may not make',{ param($s) $s.dice = @($s.dice) + [pscustomobject]@{ unit = 'riderMount'; roll = 'attack'; die = '1d20'; values = @(1) } }),

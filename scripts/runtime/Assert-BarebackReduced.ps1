@@ -2,6 +2,7 @@ param($Run, [string]$Species, [string]$PetUnit, [string]$Profile)
 # A human reduced to Small while their grown companion returns to Medium (cavalier-plans/bearboar-bear-reduced.json): still one size apart, so the
 # pair, its seat identity and the rider's place for the rules stay, and only the saddle comes and goes with the companion's own size.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
+. (Join-Path $PSScriptRoot 'TogetherChecks.ps1')
 function Get-ReducedRow([string]$Step, [string]$Rider, [string]$Mount, [bool]$Mounted) {
     $row = Get-BarebackSeat $Run $Step; [void](Test-BarebackRule $row $Step $Species $PetUnit 'Medium')
     Assert-KmcPlanEqual $row.riderSize $Rider "$Step rider size"; Assert-KmcPlanEqual $row.companion.size $Mount "$Step companion size"
@@ -20,7 +21,7 @@ function Assert-ReducedSeat([string]$Step, [string]$Rider, [string]$Mount, [int]
     $row = Get-ReducedRow $Step $Rider $Mount $true; $first = Get-BarebackSeat $Run 'rest'
     Assert-BarebackSeated $row $Step $Profile $(if ($Rider -ceq 'Small') { 0.66 } else { 1 })
     if ($row.pair.id -cne $first.pair.id -or $row.pair.generation -ne $first.pair.generation) { throw "$Step replaced the pair." }
-    # Every frame since the look before is held to the same bounds as the seat at rest: a drop, a leg crossed over or a jump of the place for the rules shows there.
+    # The frames looked at since the look before are held to the bounds of the seat at rest. Whether the way between two seats is smooth is asked of every drawn frame apart (TogetherChecks.ps1).
     if ($Frames) { Assert-BarebackWatch $Run $Step $Frames $Moving }
     return $row
 }
@@ -28,11 +29,13 @@ Case 'a human on the grown Bear' { [void](Assert-ReducedSeat 'rest' 'Medium' 'La
 Case 'both one size smaller, still one pair' {
     [void](Assert-ReducedSeat 'less' 'Small' 'Medium' 10 0); [void](Get-BarebackShots $Run 'less' 8)
     [void](Assert-ReducedSeat 'walked' 'Small' 'Medium' 10 5)
-    Assert-BarebackNoRuleEvents $Run @('reduce','shrink','shrunk','less') 'Both getting smaller'
+    Assert-BarebackNoRuleEvents $Run @('reduce','shrunk','less') 'Both getting smaller'
 }
+Case 'smoothly out of the saddle, in every drawn frame' { Assert-KmcTogether $Run 'reduce' @('Medium','Large') @('Small','Medium') $false (Get-BarebackSeat $Run 'rest').pair }
+Case 'smoothly into the saddle, in every drawn frame' { Assert-KmcTogether $Run 'regrow' @('Small','Medium') @('Medium','Large') $true (Get-BarebackSeat $Run 'rest').pair }
 Case 'both back at their first sizes' {
     $row = Assert-ReducedSeat 'more' 'Medium' 'Large' 10 0; Assert-BarebackSameSeat (Get-BarebackSeat $Run 'rest') $row
-    Assert-BarebackNoRuleEvents $Run @('regrow','restore','regrown','more') 'Both returning'
+    Assert-BarebackNoRuleEvents $Run @('regrow','regrown','more') 'Both returning'
 }
 Case 'off the Bear while both are smaller' {
     $row = Assert-ReducedSeat 'last' 'Small' 'Medium' 10 0; Assert-BarebackSameSeat (Get-BarebackSeat $Run 'less') $row

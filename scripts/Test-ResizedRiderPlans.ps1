@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param()
-# The readers of the plans with a rider or a companion of changed size (runtime/cavalier-plans: bearboar-bear-reduced, small-enlarged, bearboar-bear-saveboth, horse-rear-large, mammoth-rear-large) on made-up
+# The readers of the plans with a rider or a companion of changed size (runtime/cavalier-plans: bearboar-bear-reduced, small-enlarged, bearboar-bear-saveboth, bearboar-bear-savepairs with its load, mount-refusals, horse-rear-large, mammoth-rear-large) on made-up
 # records: a sound one passes, and one with a single deliberate defect is refused for that defect. Offline; says nothing about the game.
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/RuntimeHarness.Common.ps1')
@@ -33,8 +33,18 @@ function New-BearSeat([string]$Rider, [string]$Mount, [bool]$Mounted) {
 }
 function New-Shots { return @(1..8 | ForEach-Object { @{ file = "movement-visuals/sprint5-bareback-$_-leg.png"; sha256 = ('a' * 64); error = $null } }) }
 function New-Step([string]$Id, $Seat, [int]$Moving = 0) { return @{ id = $Id; result = @{ seat = @($Seat); shots = (New-Shots); sinceLast = $(if ($Seat.mounted) { New-Watch $Moving }) } } }
+# Every drawn frame of both sizes changing at once, at sixty a second: the bodies grow and shrink over about a second, the seat crosses in a quarter of one.
+function New-Together([bool]$Down) {
+    $rows = @(); $a = 0.7; $big = 1 / 0.66
+    for ($i = 0; $i -lt 160; $i++) {
+        $t = [Math]::Max(0, $i - 24) / 60.0; $done = $(if ($i -lt 25) { 0.0 } else { 1 - [Math]::Exp(-4 * $t) }); $new = $i -ge 25; $share = [Math]::Min(1.0, $t / 0.25); if (-not $Down) { $done = 1 - $done; $share = 1 - $share }
+        $rider = 1 - 0.34 * $done; $mount = $big - ($big - 1) * $done; $back = 1.17 * $a * $mount; $thigh = 0.404 * $rider; $over = (1 - $share) * (0.2993 * 0.90 + 0.30 * $thigh) + $share * 0.18 * $thigh; $small = $new -eq $Down
+        $rows += ,@((1000 + $i), 0.0167, $(if ($small) { 'Small' } else { 'Medium' }), $(if ($small) { 'Medium' } else { 'Large' }), $rider, $mount, (-not $small), 'pair', 2, @(0.0, ($back + $over), 0.05), @(0.0, $back, 0.1), @(0.0, (0.4 * $a * $mount), (-0.1 * $mount)), @((-0.3 * $mount), (0.3 * $mount), (-0.3 * $mount), (0.3 * $mount)))
+    }
+    return @{ injected = $true; looked = $true; fault = $null; changedAt = 1025; frames = $rows; sizes = @{ rider = $(if ($Down) { 'Small' } else { 'Medium' }); mount = $(if ($Down) { 'Medium' } else { 'Large' }); riderDrawn = $(if ($Down) { 1.0 } else { 0.66 }); mountDrawn = $(if ($Down) { $big } else { 1.0 }) } }
+}
 function New-Reduced {
-    return @{ units = @{ rider = @{ id = 'owner' } }; events = @(); finish = @{ mounted = 0 }; steps = @((New-Step 'rest' (New-BearSeat 'Medium' 'Large' $true)), (New-Step 'less' (New-BearSeat 'Small' 'Medium' $true)), (New-Step 'walked' (New-BearSeat 'Small' 'Medium' $true) 30),
+    return @{ units = @{ rider = @{ id = 'owner' } }; events = @(); finish = @{ mounted = 0 }; steps = @(@{ id = 'reduce'; result = (New-Together $true) }, @{ id = 'regrow'; result = (New-Together $false) }, (New-Step 'rest' (New-BearSeat 'Medium' 'Large' $true)), (New-Step 'less' (New-BearSeat 'Small' 'Medium' $true)), (New-Step 'walked' (New-BearSeat 'Small' 'Medium' $true) 30),
         (New-Step 'more' (New-BearSeat 'Medium' 'Large' $true)), (New-Step 'last' (New-BearSeat 'Small' 'Medium' $true)), @{ id = 'off'; result = @{ dismounted = $true } }, (New-Step 'landed' (New-BearSeat 'Small' 'Medium' $false)), (New-Step 'equal' (New-BearSeat 'Medium' 'Medium' $false))) }
 }
 # A Halfling, enlarged or at its own size, on the Riding Dog or the Horse.
@@ -90,8 +100,70 @@ function New-Edge([double]$Body) {
     $steps += @{ id = 'off'; result = @{ dismounted = $true } }
     return @{ units = @{ rider = @{ id = 'owner' }; 't-rt' = @{ body = 0.7 }; 't-tb' = @{ body = 0.7 } }; events = $events; finish = @{ mounted = 0 }; steps = $steps }
 }
+# Two pairs in one save: the Horse beside the Bear, the state of each pair, the save of both and a load in which the Bear lost its growth.
+$riderId = '11111111-1111-4111-8111-111111111111'; $bearId = '22222222-2222-4222-8222-222222222222'; $twoId = '33333333-3333-4333-8333-333333333333'; $horseId = '44444444-4444-4444-8444-444444444444'
+$pairOne = '55555555-5555-4555-8555-555555555555'; $pairTwo = '66666666-6666-4666-8666-666666666666'; $sha = 'a' * 64
+function New-PartnerSeat([bool]$Mounted = $true) {
+    $row = @{ unit = 'second'; mounted = $Mounted; riderOriginalSize = 'Medium'; riderSize = 'Medium'; mountControl = @{ visible = $true; enabled = $true; reason = '' }; pair = @{ id = $pairTwo; generation = 2 }; poseHealthy = $true; poseFailure = $null; poseProfile = 'medium-humanoid-horse-v1'; footClamps = 0; riderEntityDistance = 0.468
+        riderEntityFromMount = @{ x = 0; y = 1.425; z = 0.468 }; companion = @{ id = $horseId; blueprint = $horse; species = 'Horse'; size = 'Large'; pairProfile = 'medium-humanoid-horse-v1' }
+        seat = @{ riderWorldScale = (Axes 1); surfacePoints = 3000; hipsAboveSurface = 0.37; hips = @{ x = 0.0; y = 2.1; z = 0.25 }; declaredSeatTop = @{ x = 0; y = 1.765; z = 0.25 }; riderRoot = @{ x = 0; y = 1.425; z = 0.468 }; legsOnOneSide = $false; headToTrunk = 0.5 } }
+    return $row
+}
+function New-PairUnit([string]$Id, [string]$Blueprint, [string]$Size, [string]$Own, [double]$Y, [double]$Z) { return @{ id = $Id; name = "unit $($Id[0])"; customName = $null; blueprint = $Blueprint; size = $Size; originalSize = $Own; level = 3; hp = 20; conscious = $true; dead = $false; inGame = $true; actions = @(0.0, 0.0, 0.0); reactionWait = 0.0; reactions = 1; position = @{ x = 10.0; y = $Y; z = $Z } } }
+function New-PairState([bool]$First, [bool]$On, [string]$Mount, [int]$Owned, [int]$Frame) {
+    $rider = $(if ($First) { $riderId } else { $twoId }); $pet = $(if ($First) { $bearId } else { $horseId }); $legal = $Mount -ceq 'Large'; $id = $(if ($First) { $pairOne } else { $pairTwo })
+    $state = @{ frame = $Frame; gameSeconds = 100.0; paused = $false; inCombat = $false; mode = 'Default'; granted = $null; petOfRider = $pet; masterOfMount = $rider; activePair = $On; pairState = $(if ($On) { 'Mounted' } else { $null }); mounted = $On; pairId = $(if ($On) { $id } else { $null }); pairGeneration = $(if ($On) { 2 } else { $null }); pairRider = $(if ($On) { $rider } else { $null }); pairMount = $(if ($On) { $pet } else { $null })
+        profile = $(if (-not $First) { 'medium-humanoid-horse-v1' } elseif ($legal) { 'medium-humanoid-bear-v1' } else { $null }); refusal = $(if ($First -and -not $legal) { $over -f 'Bear', $Mount, 'Medium', 'Large' } else { $null }); flatDistance = $(if ($On) { 0.1 } else { 1.4 })
+        rider = (New-PairUnit $rider ('b' * 32) 'Medium' 'Medium' $(if ($On) { 6.2 } else { 5.0 }) 21.4); mount = (New-PairUnit $pet $(if ($First) { $bear } else { $horse }) $Mount $(if ($First) { 'Medium' } else { 'Large' }) 5.0 20.0)
+        residue = @{ views = $true; poses = [int]$On; carried = $On; points = $(if ($Owned) { 2 } else { 0 }); owned = $Owned; held = $Owned -gt 0 } }
+    return $state
+}
+$slotsOne = @(, @(3, 'x')); $slotsTwo = @(@(1, 'x'), @(2, 'y')); $none = @{ shells = 0; bindings = 0; requests = 0; accepted = 0; rejected = 0; refused = 0 }
+function New-PairShots([string]$Look, [string[]]$Views, [int]$From) { $n = $From; return @(foreach ($view in $Views) { $n++; @{ error = $null; file = "movement-visuals/sprint5-bareback-$Look-$view.png"; sha256 = ('{0:x64}' -f $n); frame = $n } }) }
+function New-PairSave {
+    $other = New-PairState $false $true 'Large' 2 90; $other.slots = $slotsTwo; $saved = @{ riderId = $riderId; mountId = $bearId; profile = 'medium-humanoid-bear-v1'; pairId = $pairOne; gameSeconds = 100.0; riderSize = 'Medium'; mountSize = 'Large'; mounted = $true; manual = @{ sha256 = $sha } }
+    $rest = New-BearSeat 'Medium' 'Large' $true; $rest.companion.id = $bearId; $rest.pair.id = $pairOne
+    return @{ units = @{ rider = @{ id = $riderId }; second = @{ id = $twoId } }; events = @(); finish = @{ mounted = 2 }; steps = @(@{ id = 'rest'; do = 'observe'; result = @{ seat = @($rest, (New-PartnerSeat)); shots = (New-Shots) } }
+        @{ id = 'save'; do = 'save'; result = @{ saved = $saved; atSave = (New-PairState $true $true 'Large' 2 90); committed = (New-PairState $true $true 'Large' 2 95); othersAtSave = @($other); othersCommitted = @($other); slotsAtSave = $slotsOne } }) }
+}
+function New-PairLoad {
+    $foot = { param([string]$Look, [int]$From) $row = New-BearSeat 'Medium' 'Medium' $false; $row.companion.id = $bearId; @{ state = (New-PairState $true $false 'Medium' 1 $From); stateAfterRenders = (New-PairState $true $false 'Medium' 1 ($From + 20)); seat = @($row); shots = (New-PairShots "cold-$Look-rig-rider" @('side','other','front','rear','play') $From) } }
+    $beside = { param([string]$Look, [int]$From) $p = New-PairState $false $true 'Large' 1 $From; $p.slots = $slotsTwo; @{ pairs = @($p); pairsAfterRenders = @($p); seat = @(New-PartnerSeat); shots = (New-PairShots "cold-other-$Look-quick-second" @('side','other','front','rear') $From) } }
+    $watch = { param([int]$From, [int]$Party, [int]$Units) $seen = { param([string]$Id, [int]$At) @{ id = $Id; from = $At; most = @(0.0, 0.0, 0.0, 0.0); reactions = 1; looks = 900 - ($At - $From) } }
+        @{ from = $From; until = $From + 899; gap = 1; unrestored = 99; missed = 0; semanticRestores = $Units; rider = (& $seen $riderId $From); mount = (& $seen $bearId $From); party = @((& $seen $twoId $Party), (& $seen $horseId $Party)) } }
+    $settled = @{ semanticRestores = 4; presentationRestores = 1; nativeLoadFailures = 0; nativeLoadFailure = $null; loadInFlight = $false }; $last = New-BearSeat 'Medium' 'Medium' $false; $last.companion.id = $bearId; $off = New-PairState $false $false 'Large' 0 1010
+    return @{ owner = @{ id = 'foundation' }; bearBoarCold = @{ producer = 'cav08-plan-bearboar-bear-savepairs-01'; expect = 'on-foot'; waitSeconds = 10; riderId = $riderId; mountId = $bearId; profileId = 'medium-humanoid-bear-v1'; finished = $true; admitted = $true; riderFound = $true; mountFound = $true; loadedGameSeconds = 100.0
+        restoration = $settled; restorationLater = $settled; restorationAfter = $settled; waitedGameSeconds = 10.1; transferMode = 'lapse'; dismountOrdered = $false; slots = $slotsOne; spent = (& $watch 100 101 2); ordered = (& $watch 1000 1000 4)
+        lapse = @{ forced = $true; held = $true; frame = 100; phase = 'x'; semanticRestores = 4; presentationRestores = 0; owners = 0; loading = $true; riderSize = 'Medium'; sizeBefore = 'Large'; sizeAfter = 'Medium'; controls = $none }
+        first = (& $foot 'first' 300); later = (& $foot 'later' 700); other = @{ first = (& $beside 'first' 400); later = (& $beside 'later' 800); off = @{ controlsBefore = $none; dismounted = $true; state = $off } }
+        final = @{ state = (New-PairState $true $false 'Medium' 0 1030); row = $last }; controls = @{ shells = 1; bindings = 1; requests = 1; accepted = 1; rejected = 0; refused = 0 } } }
+}
+# The whole verdict of the load, on copies with one thing changed.
+function Try-Load([string]$What, [string]$Why, [scriptblock]$Change) {
+    $c = ConvertFrom-Json (ConvertTo-Json (New-PairLoad) -Depth 15); $b = $c.bearBoarCold; $f = ConvertFrom-Json (ConvertTo-Json @{ plan = (New-PairSave) } -Depth 15); $save = $f.plan.steps[1].result
+    $q = ConvertFrom-Json (ConvertTo-Json @{ scenario = 'bearboar-cold'; runId = 'cav08-bearboar-cold-bear-savepairs-01'; cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-savepairs-01'; mainId = 'm'; ownerId = 'o'; petId = 'p'; manual = @{ sha256 = $sha; area = ('c' * 32) } }
+        bearBoarCold = @{ riderId = $riderId; mountId = $bearId; profileId = 'medium-humanoid-bear-v1'; waitSeconds = 10; expect = 'on-foot'; transfer = 'lapse'; roof = $false } } -Depth 6)
+    $game = [pscustomobject]@{ cavalierIsolatedCold = $c; registeredRelationshipShellCount = 1; relationshipProcessBindingCount = 1; nativeCastRequestCount = 1; dispatchAcceptedCount = 1; dispatchRejectedCount = 0 }; $said = $null
+    . $Change
+    try { Assert-KmcBearBoarColdRequest $q; $null = Assert-KmcBearBoarColdEvidence $q $c -PassThru; $null = Assert-KmcBearBoarCold $q $c $f 6>$null; Assert-KmcBearBoarColdFinalControls $game
+        if ((@(Get-KmcBearBoarColdControlOwners $c) -join ',') -cne "foundation,$twoId,$riderId") { throw 'owners' } } catch { $said = $_.Exception.Message }
+    if ($(if ($Why) { $said -clike "*$Why*" } else { $null -eq $said })) { $script:pass++; Write-Output "PASS load of two pairs: $What" } else { $script:fail++; Write-Output "FAIL load of two pairs: $What, said '$said'" }
+}
+# Whom a rider cannot mount.
+function New-Refusals {
+    $click = { param([string]$Id, [string]$Rider, [string]$Mount, $Target, $Said, [string]$Reason) @{ id = $Id; result = @{ inCombat = $false; clicked = $false; ordered = $false; mounted = $false; riderSize = $Rider; mountSize = $Mount; reason = $Reason; warnings = @($Said); target = $Target } } }
+    $ride = { param([string]$Id, [int]$N) @{ id = $Id; result = @{ pair = @{ id = "ride-$N"; generation = $N; rider = $riderId; mount = $bearId } } } }; $off = { param([string]$Id) @{ id = $Id; result = @{ dismounted = $true } } }
+    $seated = New-BearSeat 'Medium' 'Large' $true; $seated.companion.id = $bearId; $small = New-BearSeat 'Large' 'Medium' $false; $small.companion.id = $bearId; $why = $over -f 'Bear', 'Medium', 'Large', 'Huge'; $small.mountControl.reason = $why; $small.companion.pairRefusal = $why
+    return @{ units = @{ rider = @{ id = $riderId }; second = @{ id = $twoId } }; events = @(); finish = @{ mounted = 0 }; steps = @(@{ id = 'companion'; result = @{ companion = @{ id = $bearId } } }, @{ id = 'centipede'; result = @{ companion = @{ id = 'centipede' } } }
+        (& $click 'strange' 'Medium' 'Large' @{ id = $horseId; blueprint = $horse; name = 'Horse'; master = $twoId; ownPet = $bearId; supported = 'horse'; polymorphed = $false; offered = $true; ownReady = $true } @("Mount target rejected: click the selected rider's exact active Bear.") '')
+        (& $ride 'own' 2); (New-Step 'seated' $seated); (& $off 'off')
+        (& $click 'smaller' 'Large' 'Medium' @{ id = $bearId; blueprint = $bear; name = 'Bear'; master = $riderId; ownPet = $bearId; supported = 'bear'; polymorphed = $false; offered = $true; ownReady = $false } @($why) $why)
+        (New-Step 'smaller-seen' $small); (& $ride 'own-again' 3); (& $off 'off-again')
+        (& $click 'seatless' 'Small' 'Medium' @{ id = 'centipede'; blueprint = ('d' * 32); name = 'AnimalCompanionUnitCentipede'; master = $twoId; ownPet = 'centipede'; supported = $null; polymorphed = $false; offered = $false; ownReady = $false } @() 'No supported companion.')
+        (& $ride 'own-last' 4); (& $off 'off-last')) }
+}
 function Try-Plan([string]$Plan, [string]$What, [string]$Why, [scriptblock]$Change, [string[]]$Without = @()) {
-    $made = switch ($Plan) { 'bearboar-bear-reduced' { New-Reduced } 'small-enlarged' { New-Enlarged $Without } 'horse-rear-large' { New-Edge (0.9 / 0.66) } 'mammoth-rear-large' { New-Edge (0.7 / 0.66 / 0.66) } default { New-Saved } }
+    $made = switch ($Plan) { 'bearboar-bear-reduced' { New-Reduced } 'small-enlarged' { New-Enlarged $Without } 'horse-rear-large' { New-Edge (0.9 / 0.66) } 'mammoth-rear-large' { New-Edge (0.7 / 0.66 / 0.66) } 'bearboar-bear-savepairs' { New-PairSave } 'mount-refusals' { New-Refusals } default { New-Saved } }
     $run = ConvertFrom-Json (ConvertTo-Json $made -Depth 15); $of = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }; $row = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0] }; $said = $null
     $blow = { param($Step) @($run.events | Where-Object { $_.step -ceq $Step -and $_.k -ceq 'attack' })[0] }
     # The enemy $By metres nearer at the blow and after it, with the game's own distance; from the click on when $Click. Its place before the step and by the plan stays.
@@ -117,6 +189,28 @@ foreach ($c in @(
     @('a walk that never moved', '0 moving', { (& $of 'walked').sinceLast.moving = 0 }),
     @('a fall during the change', 'raised 1 rule event', { $run.events = @([pscustomobject]@{ k = 'prone'; step = 'shrunk' }) }),
     @('the second seat elsewhere', 'second rule position differs', { (& $of 'more').seat[0].seat.riderRoot.z = 0.3 }),
+    @('a drop of the hips from one frame to the next', 'jump -0.224 m over the back within one frame', { foreach ($at in (& $of 'reduce').frames[60..159]) { $at[9][1] -= 0.224 } }),
+    @('the old seat: down at once with the saddle', 'jump', { foreach ($at in (& $of 'reduce').frames[25..45]) { $at[9][1] = $at[10][1] + 0.18 * 0.404 * $at[4] } }),
+    @('up at once with the saddle', 'jump', { foreach ($at in (& $of 'regrow').frames[25..45]) { $at[9][1] = $at[10][1] + 0.27 + 0.12 * $at[4] } }),
+    @('hips and back that jump together', "moved the rider's hips 0.295 m", { foreach ($at in (& $of 'reduce').frames[50..159]) { $at[9][1] += 0.3; $at[10][1] += 0.3 } }),
+    @('a leg across the back for one frame', 'drew a leg across the back in frame 1040', { (& $of 'reduce').frames[40][12][0] = 0.05 }),
+    @('a foot across the back for one frame', 'drew a leg across the back in frame 1031', { (& $of 'regrow').frames[31][12][3] = -0.01 }),
+    @('a leg thrown out for one frame', 'threw a leg', { (& $of 'reduce').frames[40][12][1] += 0.2 }),
+    @('the place for the rules gone for one frame', "place for the rules 1.398 m", { (& $of 'reduce').frames[33][11][2] -= 1.4 }),
+    @('the place for the rules that wanders off', 'away from the animal', { $i = 0; foreach ($at in (& $of 'reduce').frames[30..159]) { $i++; $at[11][2] -= [Math]::Min(1.0, 0.03 * $i) } }),
+    @('a frame left out', 'missed the frames between 1033 and 1035', { $r = & $of 'reduce'; $r.frames = @($r.frames[0..33]) + @($r.frames[35..159]) }),
+    @('only the seat at rest before and after', 'missed the frames between', { $r = & $of 'reduce'; $r.frames = @($r.frames[0..24]) + @($r.frames[60..159]) }),
+    @('one size a frame before the other', 'one body with its new size and the other with its old one', { (& $of 'reduce').frames[25][3] = 'Large' }),
+    @('the sizes changed when the bodies had already moved', 'already drawn', { (& $of 'reduce').sizes.riderDrawn = 0.8 }),
+    @('a saddle that comes off later', '5 frames after the sizes', { foreach ($at in (& $of 'reduce').frames[25..29]) { $at[6] = $true } }),
+    @('a saddle that never comes', 'never', { foreach ($at in (& $of 'regrow').frames) { $at[6] = $false } }),
+    @('another pair for one frame', 'drew another pair or none in frame 1026', { (& $of 'reduce').frames[26][7] = 'other' }),
+    @('no pair for one frame', 'drew another pair or none in frame 1026', { (& $of 'reduce').frames[26][7] = $null }),
+    @('a long frame', 'has a frame of 0.3 s', { (& $of 'reduce').frames[26][1] = 0.3 }),
+    @('an end before the bodies are at their size', 'ends with bodies drawn', { $r = & $of 'reduce'; $r.frames = @($r.frames[0..71]) }),
+    @('an end right after the change', 'drawn frames', { $r = & $of 'reduce'; $r.frames = @($r.frames[0..40]) }),
+    @('no frames before the change', 'with ten before it', { $r = & $of 'reduce'; $r.frames = @($r.frames[20..159]) }),
+    @('a watch that broke', 'was not watched to its end', { (& $of 'regrow').fault = 'x' }),
     @('no ordinary dismount', 'ordinary dismount failed', { (& $of 'off').dismounted = $false }),
     @('the rider drawn at full size on the ground', 'landed draws the rider', { (& $of 'landed').seat[0].rig.worldScale.x = 1.0 }),
     @('another animal on the ground', 'landed shows another animal', { (& $of 'landed').seat[0].companion.id = 'other' }),
@@ -267,6 +361,62 @@ foreach ($plan in 'horse-rear-large','mammoth-rear-large') { foreach ($c in @(
     @('a fight in turns where real time was meant', 'the blow of hit-rear-rt fell in the turn', { (& $blow 'hit-rear-rt') | Add-Member turn @(1, 'rider', 1.0) }),
     @('somebody still mounted', 'did not end on foot', { $run.finish.mounted = 1 }))) { Try-Plan $plan $c[0] $c[1] $c[2] } }
 Try-Plan 'mammoth-rear-large' 'the distance of the narrower Horse' 'the enemy is -0.198 m beyond the reach' { (& $of 'rear-rt').to[2] += 0.2433; & $near 'hit-rear-rt' $true 0.2433 }
+foreach ($c in @(
+    @('a sound record', '', { }),
+    @('the first pair alone', 'saw 0 others', { (& $of 'save').othersAtSave = @() }),
+    @('the other pair not mounted', 'not the one measured', { (& $of 'save').othersCommitted[0].mounted = $false }),
+    @('another pair at the save', 'not the one measured', { (& $of 'save').othersAtSave[0].pairId = 'x' }),
+    @('a Bear without its growth', 'does not hold the first pair at its sizes', { (& $of 'save').saved.mountSize = 'Medium' }),
+    @('a bar without controls', 'no Mount or Dismount control', { (& $of 'save').slotsAtSave = @() }))) { Try-Plan 'bearboar-bear-savepairs' $c[0] $c[1] $c[2] }
+foreach ($c in @(
+    @('a sound record', '', { }),
+    @('the growth never taken', 'not taken during the load', { $b.lapse = $null }),
+    @('the growth taken too late', 'not between the two halves', { $b.lapse.presentationRestores = 1 }),
+    @('the growth taken before all four were back', 'not between the two halves', { $b.lapse.semanticRestores = 2 }),
+    @('a pair already live when it was taken', 'not between the two halves', { $b.lapse.owners = 2 }),
+    @('a Bear that kept its size', 'went from Large to Large', { $b.lapse.sizeAfter = 'Large' }),
+    @('both pairs lost', 'other pairs, not one', { $b.other.first.pairs = @() }),
+    @('both pairs shown', 'showed 2 pair(s)', { foreach ($r in $b.restoration, $b.restorationLater, $b.restorationAfter) { $r.presentationRestores = 2 } }),
+    @('only one pair given back', 'restored 2 unit(s)', { foreach ($r in $b.restoration, $b.restorationLater, $b.restorationAfter) { $r.semanticRestores = 2 } }),
+    @('the first pair still held', 'holds not exactly the other pair', { $b.first.state.residue.owned = 2 }),
+    @('a pose left on the rider on foot', 'left something of the lost pair behind', { $b.later.state.residue.poses = 1 }),
+    @('the rider left in the air', 'over its companion''s ground', { foreach ($s in $b.first.state, $b.first.stateAfterRenders) { $s.rider.position.y = 6.3 } }),
+    @('no reason for the refusal', 'gives no reason', { $b.first.state.refusal = '' }),
+    @('refused for another reason', 'another reason than its size', { $b.first.state.refusal = 'Polymorphed.' }),
+    @('the other pair under a new identity', 'saved was', { foreach ($l in $b.other.first, $b.other.later) { foreach ($p in @($l.pairs) + @($l.pairsAfterRenders)) { $p.pairId = '77777777-7777-4777-8777-777777777777' }; $l.seat[0].pair.id = '77777777-7777-4777-8777-777777777777' } }),
+    @('the other pair replaced during the wait', 'changed its pairGeneration', { $b.other.later.pairs[0].pairGeneration = 3 }),
+    @('an unhealthy seat of the other pair', 'not a healthy seat', { $b.other.later.seat[0].poseHealthy = $false }),
+    @('the other pair in another seat', 'from the first seat', { $b.other.later.seat[0].seat.hips.y += 0.05 }),
+    @('a paid move action of the other rider', 'less of its actions', { $b.spent.party[0].most[1] = 3.0 }),
+    @('a lost reaction of the other animal', 'lost a reaction', { $b.ordered.party[1].reactions = 0 }),
+    @('the other pair not watched', 'was not watched', { $b.spent.party = @() }),
+    @('holes in the watch', 'has holes', { $b.spent.party[0].looks = 40 }),
+    @('a watch that began late', 'has holes', { $b.spent.party[0].from = 200; $b.spent.party[0].looks = 800 }),
+    @('the other bar rearranged', "other rider's bar", { $b.other.first.pairs[0].slots[0][0] = 7 }),
+    @('the bar of the rider on foot emptied', 'elsewhere on its bar', { $b.slots = @() }),
+    @('an order before the first one', 'before the first order', { $b.other.off.controlsBefore.requests = 1 }),
+    @('no dismount of the other pair', 'did not get off', { $b.other.off.dismounted = $false }),
+    @('a second order', 'native control count', { $b.controls.requests = 2 }),
+    @('the first rider dismounted by an order', 'did not come off by itself', { $b.dismountOrdered = $true }),
+    @('pictures of the other pair missing', 'usable pictures', { $b.other.first.shots = @() }),
+    @('an ordinary request for this run', 'cold selection', { $q.bearBoarCold.transfer = 'none' }),
+    @('a pair expected back', 'cold selection', { $q.bearBoarCold.expect = 'restored' }))) { Try-Load $c[0] $c[1] $c[2] }
+foreach ($c in @(
+    @('a sound record', '', { }),
+    @('the own animal clicked', "is not the other rider's", { (& $of 'strange').target.ownPet = $horseId }),
+    @('another''s animal that is too small as well', 'the size alone would refuse it', { (& $of 'strange').mountSize = 'Medium' }),
+    @('another''s animal without a seat', 'has no seat either', { (& $of 'strange').target.supported = $null }),
+    @('a rider whose own control was off', 'not what refused the click', { (& $of 'strange').target.ownReady = $false }),
+    @('a refusal without a word', 'strange told the player', { (& $of 'strange').warnings = @() }),
+    @('equal sizes instead of a smaller mount', 'not smaller', { (& $of 'smaller').riderSize = 'Medium' }),
+    @('a smaller mount refused for its body', 'smaller told the player', { (& $of 'smaller').warnings = @('Mount body rig needs seat calibration.') }),
+    @('a Mount control still ready on the smaller mount', 'its Mount control was ready', { (& $of 'smaller').target.ownReady = $true }),
+    @('a transformed body', 'two natural bodies', { (& $of 'smaller').target.polymorphed = $true }),
+    @('a seatless animal of the rider''s size', 'the size alone would refuse it', { (& $of 'seatless').mountSize = 'Small' }),
+    @('a seatless animal offered', 'Mount was offered', { (& $of 'seatless').target.offered = $true }),
+    @('a Centipede with a seat', "with the seat 'x'", { (& $of 'seatless').target.supported = 'x' }),
+    @('the same ride counted twice', 'not a new ride', { (& $of 'own-again').pair.id = 'ride-2' }),
+    @('a blow while refused', 'rule event', { $run.events = @([pscustomobject]@{ k = 'attack'; step = 'smaller' }) }))) { Try-Plan 'mount-refusals' $c[0] $c[1] $c[2] }
 # The loading run holds a rider to the drawn size that goes with the saved one (BearBoarCold.ps1), at every size.
 foreach ($c in @(@('own size', 'Medium', 'Large', 1.0, $true), @('enlarged', 'Large', 'Huge', $grown, $true), @('reduced', 'Small', 'Medium', 0.66, $true), @('enlarged, drawn at the own size', 'Large', 'Huge', 1.0, $false), @('own size, drawn enlarged', 'Medium', 'Large', $grown, $false))) {
     $row = ConvertFrom-Json (ConvertTo-Json (New-BearSeat $c[1] $c[2] $true) -Depth 12); foreach ($axis in 'x','y','z') { $row.seat.riderWorldScale.$axis = $c[3]; $row.rig.worldScale.$axis = $c[3] }

@@ -1682,7 +1682,8 @@ namespace KingmakerMountedCombat.Diagnostics
         public int WaitSeconds { get; set; }
         public string Expect { get; set; }
         // none; carry: one ordinary area change of the restored pair; expire: the same, with the mount's timed growth forced to run
-        // out between the departure and the arrival (a declared clock step, not play).
+        // out between the departure and the arrival (a declared clock step, not play); lapse: no area change, and of two saved pairs the
+        // first mount loses its growth while the save is being loaded, before the product shows either pair (forced as well).
         public string Transfer { get; set; }
         // Only the loading run of a save plan named for it (bearboar-bear-saveroof): the run puts a slab over the pair before it gets off. Every other
         // run, an ordinary area change among them, gets off under the open hall.
@@ -1713,7 +1714,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 selection.Expect != "restored" && selection.Expect != "on-foot" ||
                 selection.ProfileId == null || !Regex.IsMatch(selection.ProfileId, "^[A-Za-z0-9._-]{1,80}$"))
                 errors.Add("The Bear and Boar cold selection needs the saved profile, a wait of 0 to " + MaximumWaitSeconds + " seconds and a known outcome.");
-            if (selection == null || selection.Transfer != "none" && selection.Transfer != "carry" && selection.Transfer != "expire" ||
+            if (selection == null || selection.Transfer != "none" && selection.Transfer != "carry" && selection.Transfer != "expire" && selection.Transfer != "lapse" ||
+                (selection.Transfer == "lapse") != (producer != null && producer.Contains("-savepairs-")) || selection.Transfer == "lapse" && selection.Expect != "on-foot" ||
                 selection.Transfer == "carry" && selection.Expect != "restored" || selection.Transfer == "expire" && (selection.Expect != "on-foot" || selection.WaitSeconds != 0))
                 errors.Add("The Bear and Boar cold run carries a restored pair, or lets its growth run out on the way, or changes no area.");
             // The dwarf's route exists for the restart followed by an area change: without the second it proves nothing it is named for.
