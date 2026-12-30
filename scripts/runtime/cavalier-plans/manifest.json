@@ -248,6 +248,7 @@
     { "name": "bearboar-monitorlizard-saveworn", "sha256": "ececfd0f1a4d894b1068ac06ae9e9d5d64b7db398de266f0da15512edd366f7d", "runs": ["cav08-plan-bearboar-monitorlizard-saveworn-01", "cav08-plan-bearboar-monitorlizard-saveworn-02", "cav08-plan-bearboar-monitorlizard-saveworn-03", "cav08-plan-bearboar-monitorlizard-saveworn-04"] },
     { "name": "barding-life", "sha256": "28f662d21ed63af94acc70909681c91c375485df57783f322f2a6ba55b6680ab", "runs": ["cav08-plan-barding-life-01", "cav08-plan-barding-life-02", "cav08-plan-barding-life-03", "cav08-plan-barding-life-04"] },
     { "name": "barding-pilot", "sha256": "20023ef8ba694dcb3552c77d920573b63a0183eff50492c52aa2e747b3a8b1fb", "runs": ["cav08-plan-barding-pilot-01", "cav08-plan-barding-pilot-02", "cav08-plan-barding-pilot-03", "cav08-plan-barding-pilot-04"] },
-    { "name": "barding-canids", "sha256": "230d37d51af53c8a4b5b91d7a90e9937acbe9544f14913932a8fff4c87aa110d", "runs": ["cav08-plan-barding-canids-01", "cav08-plan-barding-canids-02", "cav08-plan-barding-canids-03", "cav08-plan-barding-canids-04"] }
+    { "name": "barding-canids", "sha256": "230d37d51af53c8a4b5b91d7a90e9937acbe9544f14913932a8fff4c87aa110d", "runs": ["cav08-plan-barding-canids-01", "cav08-plan-barding-canids-02", "cav08-plan-barding-canids-03", "cav08-plan-barding-canids-04"] },
+    { "name": "barding-hooves", "sha256": "29480e8d0ad05b3795ada60519876b1f1ec442dfdc7c21c4633eb05c226a3245", "runs": ["cav08-plan-barding-hooves-01", "cav08-plan-barding-hooves-02", "cav08-plan-barding-hooves-03", "cav08-plan-barding-hooves-04"] }
   ]
 }

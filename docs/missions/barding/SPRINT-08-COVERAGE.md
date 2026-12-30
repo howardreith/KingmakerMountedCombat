@@ -19,3 +19,12 @@ reads all of them, and `scripts/Test-BardingPilot.ps1` tries it on sound and bro
 
 **Limit for Ekundayo's wolf.** The test gives Ekundayo's companion to a hired character of the test campaign. Ekundayo's own story, a rename and a change of owner were not played: there is no such save among
 the test campaigns. Nothing of the mod looks at a name, a quest or an owner's identity to draw an armor.
+
+## Boar and Elk
+
+| Contract | How |
+|---|---|
+| BD08B1 | plan `barding-hooves`: the Boar strikes, charges, falls and is raised in armor; how the armor lies on chest and shoulders in those moments is for eyes |
+| BD08B2 | the same plan for the Elk: the armor against its rider and the seat with and without it are asked apart; its armor ends before the neck, so head and antlers stay free |
+| BD08B3 | too small for its rider, grown, alone, ridden and riding in the same plan; `bearboar-boar-saveworn` and `bearboar-elk-saveworn` with their loading runs |
+| BD08B4 | every class on both; the unreadable Elk is the control of a fit that fails: no armor, the same suit, numbers and saddle |
