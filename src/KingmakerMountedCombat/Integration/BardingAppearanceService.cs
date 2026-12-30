@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.UI.ServiceWindow;
 using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
@@ -19,7 +21,7 @@ namespace KingmakerMountedCombat.Integration
     internal sealed class BardingAppearanceService : IDisposable
     {
         internal const string ObjectName = "KMC_Barding";
-        private const float CheckSeconds = 0.5f;
+        private const float CheckSeconds = 0.5f, SoonSeconds = 0.05f;
         internal static BardingAppearanceService Current { get; private set; }
         // For a comparison with and without it (docs/missions/barding): the drawn armor comes off at the next look. Never saved.
         internal static bool Hidden { get; set; }
@@ -36,13 +38,18 @@ namespace KingmakerMountedCombat.Integration
         // A model that cannot be read is known as such in "models".
         private readonly HashSet<int> refused = new HashSet<int>();
         private readonly HashSet<FitKey> unfit = new HashSet<FitKey>();
-        // A surface is computed beside the game, once: that takes longer than a frame may.
+        // A surface and a shape are computed beside the game, once each: that takes longer than a frame may. Both are plain numbers; what touches the game stays with the game.
         private readonly Dictionary<BardingPattern, Task<byte[]>> painting = new Dictionary<BardingPattern, Task<byte[]>>();
+        private readonly Dictionary<FitKey, Task<Shaped>> shaping = new Dictionary<FitKey, Task<Shaped>>();
         // The game makes a copy of the material for every part of a view (Renderer.material) and never throws one away. Those of a part that came off go as soon as the view has forgotten them.
         private readonly List<Spent> spent = new List<Spent>();
         private Texture2D flat;
         private float nextCheck;
-        private bool disposed;
+        private bool disposed, waiting, fitted;
+        // What failed at which place, said once.
+        private readonly HashSet<string> said = new HashSet<string>(StringComparer.Ordinal);
+        // The figure the game copies from an animal for the equipment page (DollRoom.SetupInfo): a copy of the view, armor and all, which nobody but this service keeps up with the suit.
+        private static readonly FieldInfo FigureField = typeof(DollRoom).GetField("m_SimpleAvatar", BindingFlags.Instance | BindingFlags.NonPublic);
 
         internal BardingAppearanceService(IModLogger logger) { this.logger = logger; Current = this; }
 
@@ -52,6 +59,10 @@ namespace KingmakerMountedCombat.Integration
         internal int FitCount => fits.Count;
         internal int PictureCount => pictures.Count;
         internal double LastFitMilliseconds { get; private set; }
+        // The longest that one look has held up the game.
+        internal double LongestLookMilliseconds { get; private set; }
+        // Switched off with the mod: nothing is drawn until it is switched on again.
+        internal bool Stopped { get; private set; }
 
         internal static BardingBinding On(UnitEntityView view)
         {
@@ -73,45 +84,93 @@ namespace KingmakerMountedCombat.Integration
 
         internal void Update()
         {
-            if (disposed) return;
+            if (disposed || Stopped) return;
             for (var i = spent.Count - 1; i >= 0; i--) if (spent[i].Forgotten) { if (spent[i].Copy != null) Object.Destroy(spent[i].Copy); spent.RemoveAt(i); }
             if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + CheckSeconds;
-            var player = Game.Instance?.Player;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // Nothing that goes wrong with a drawing may reach the services after this one.
+            try { Look(); }
+            catch (Exception exception) { Say("the look at the animals", exception); }
+            if (waiting) nextCheck = Time.unscaledTime + SoonSeconds;
+            LongestLookMilliseconds = Math.Max(LongestLookMilliseconds, clock.Elapsed.TotalMilliseconds);
+        }
+
+        // With the mod switched off UMM calls no update any more, so what is drawn comes off at once, and nothing is drawn again before it is switched on.
+        internal void Show(bool on)
+        {
+            Stopped = !on; nextCheck = 0f; if (on || disposed) return;
+            foreach (var item in live.ToList()) TakeOff(item, "switching off");
+            try { Mirror(); } catch (Exception exception) { Say("the figure on the equipment page", exception); }
+        }
+
+        private void Look()
+        {
+            waiting = fitted = false; var player = Game.Instance?.Player;
             if (ResourcesLibrary.Preloading || player == null || Game.Instance.CurrentlyLoadedArea == null) return;
             // Drawn armor whose wearer has taken it off, has another shape or is gone. A view that is gone has taken its armor along.
             for (var i = live.Count - 1; i >= 0; i--)
-                if (live[i] == null) live.RemoveAt(i); else if (live[i].Unit == null || live[i].Unit.View != live[i].View || LookOf(live[i].Unit) == null) Remove(live[i]);
+            {
+                var item = live[i]; if (item == null) { live.RemoveAt(i); continue; }
+                bool stays; try { stays = item.Unit != null && item.Unit.View == item.View && LookOf(item.Unit) != null; } catch (Exception exception) { Say("a look at " + item.Unit?.UniqueId, exception); stays = false; }
+                if (!stays) TakeOff(item, "taking it off");
+            }
             // Only the player's own companions can wear a suit, so nobody else is asked.
             Look(player.PartyCharacters); Look(player.RemoteCompanions);
+            Mirror();
         }
 
         private void Look(List<UnitReference> owners)
         {
             foreach (var owner in owners)
             {
-                var animal = owner.Value?.Descriptor?.Pet; if (animal == null || animal.View == null) continue;
-                var look = LookOf(animal); if (look == null) continue;
-                try { Reconcile(animal, look, On(animal.View)); }
+                UnitEntityData animal = null;
+                try
+                {
+                    animal = owner.Value?.Descriptor?.Pet; if (animal == null || animal.View == null) continue;
+                    var look = LookOf(animal); if (look != null) Reconcile(animal, look, On(animal.View));
+                }
                 catch (Exception exception)
                 {
+                    if (animal == null || animal.View == null) { Say("a look at a companion", exception); continue; }
                     Refuse(animal, exception.GetType().Name + ": " + exception.Message);
-                    var left = On(animal.View);
-                    if (left != null) try { Remove(left); } catch (Exception second) { logger?.Warning("The drawn barding of " + animal.UniqueId + " could not be taken off: " + second.Message); }
+                    var left = On(animal.View); if (left != null) TakeOff(left, "an armor that failed");
                 }
             }
+        }
+
+        private void TakeOff(BardingBinding item, string when)
+        {
+            if (item == null) { live.Remove(item); return; }
+            try { Remove(item); } catch (Exception exception) { Say(when, exception); }
+        }
+
+        private void Say(string where, Exception exception) { if (said.Add(where + exception.GetType().Name)) logger?.Warning("The drawn barding failed at " + where + ": " + exception.GetType().Name + ": " + exception.Message + ". The suits work all the same."); }
+
+        // The figure on the equipment page wears what the animal wears. It is a copy of the view, so its own coat and bones take the same armor.
+        private void Mirror()
+        {
+            var room = Game.Instance?.UI?.Common?.DollRoom; if (room == null || !room.IsVisible) return;
+            var figure = FigureField?.GetValue(room) as UnitEntityView; if (figure == null) return;
+            BardingBinding on = null; foreach (var item in live) if (item != null && item.View != null && item.Renderer != null && item.View.UniqueId == figure.UniqueId) on = item;
+            var copies = figure.GetComponentsInChildren<BardingBinding>(true); var due = on == null ? null : on.Renderer.sharedMesh;
+            if (due == null ? copies.Length == 0 : copies.Length == 1 && copies[0].Part != null && copies[0].Part.sharedMesh == due) return;
+            foreach (var copy in copies) { copy.transform.SetParent(null, false); Object.Destroy(copy.gameObject); }
+            var coat = due == null ? null : RidingDogTackService.BodyRenderer(figure, true); if (coat == null || !fits.TryGetValue(on.Key, out var fit) || fit.Material == null) return;
+            // A material of the figure's own, as the game gives its parts there: without the light from behind that belongs to the world. It goes with the part.
+            var material = new Material(fit.Material); material.DisableKeyword("RIM_LIGHTING_GLOBAL_ON");
+            var part = Hang(coat); part.gameObject.AddComponent<BardingBinding>(); Dress(part, coat, due, material);
         }
 
         private void Reconcile(UnitEntityData animal, BardingLook look, BardingBinding shown)
         {
             var place = refused.Contains(animal.View.GetInstanceID()) ? null : BardingFits.Of(animal.Blueprint.AssetGuid);
-            var source = place == null ? null : RidingDogTackService.BodyRenderer(animal.View, true);
+            var source = place == null || Unreadable ? null : RidingDogTackService.BodyRenderer(animal.View, true);
             if (source == null || source.sharedMaterial == null) { if (shown != null) Remove(shown); return; }
             var key = new FitKey(source.sharedMesh, look.Style, look.Pattern, Saddled(animal) ? place.Saddle : 0f);
-            if (shown != null && !Unreadable && shown.Key.Equals(key) && shown.Renderer != null && shown.Renderer.rootBone == source.rootBone) return;
-            // Its surface is still being computed: at the next look.
-            if (!Unreadable && !Painted(look.Pattern)) return;
-            var fit = Fit(animal, source, place, key);
+            if (shown != null && shown.Key.Equals(key) && shown.Renderer != null && shown.Renderer.rootBone == source.rootBone && Same(shown.Bones, source.bones)) return;
+            // Still being computed: at the next look, which is soon. The armor it has stays until then.
+            var fit = Fit(animal, source, place, key, out var later); if (later) { waiting = true; return; }
             if (shown != null) Remove(shown);
             if (fit != null) Attach(animal, source, fit, key);
         }
@@ -121,20 +180,25 @@ namespace KingmakerMountedCombat.Integration
             animal.Blueprint.AssetGuid == HorseCompanionBlueprintService.UnitGuid || RidingDogTackService.IsRidingDog(animal) || !MountSaddleService.WearsSaddles(animal) && !IsSmallDog(animal) || MountSaddleService.IsDue(animal);
         private static bool IsSmallDog(UnitEntityData animal) => animal.Blueprint.AssetGuid == "918939943bf32ba4a95470ea696c2ba5";
 
-        private Fitted Fit(UnitEntityData animal, SkinnedMeshRenderer source, BardingBodyFit place, FitKey key)
+        private Fitted Fit(UnitEntityData animal, SkinnedMeshRenderer source, BardingBodyFit place, FitKey key, out bool later)
         {
-            if (Unreadable) return null;
-            if (fits.TryGetValue(key, out var known) && known.Mesh != null && known.Material != null) return known;
-            if (unfit.Contains(key)) return null;
-            Purge();
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            later = false; Purge();
             var model = ModelOf(animal, source, place);
             if (model.Failure != null) return null;
-            // The view's bones must be the stored model's, one by one, for the weights to mean the same.
+            // The view's bones must be the stored model's, one by one, for the weights to mean the same. Asked of every view, also of one whose armor is there already.
             if (!SameBones(source.bones, model.Bones)) { Refuse(animal, "its bones differ from the stored model's"); return null; }
-            var data = BardingShape.Build(model.Body, model.Head, model.Origin, model.Up, model.Forward, place.Cut, key.Style, key.Saddle, model.Bones.Length, out var failure);
-            if (data == null) { unfit.Add(key); Refusals++; logger?.Warning("No drawn barding for " + animal.Blueprint.name + ": " + failure + ". The suit works all the same."); return null; }
-            var fit = new Fitted { Source = source.sharedMesh, Points = data.VertexCount, Data = data };
+            if (fits.TryGetValue(key, out var known) && known.Mesh != null && known.Material != null) return known;
+            if (unfit.Contains(key)) return null;
+            if (!shaping.TryGetValue(key, out var work))
+                shaping[key] = work = Task.Run(() =>
+                {
+                    var shape = BardingShape.Build(model.Body, model.Head, model.Origin, model.Up, model.Forward, place.Cut, key.Style, key.Saddle, model.Bones.Length, out var failure); return new Shaped { Data = shape, Failure = failure };
+                });
+            // One new armor a look, so several animals that come into sight together do not add up.
+            if (!Painted(key.Pattern) || !work.IsCompleted || fitted) { later = true; return null; }
+            fitted = true; shaping.Remove(key); var clock = System.Diagnostics.Stopwatch.StartNew(); var shaped = work.GetAwaiter().GetResult(); var data = shaped.Data;
+            if (data == null) { unfit.Add(key); Refusals++; logger?.Warning("No drawn barding for " + animal.Blueprint.name + ": " + shaped.Failure + ". The suit works all the same."); return null; }
+            var fit = new Fitted { Source = source.sharedMesh };
             try
             {
                 fit.Mesh = RidingDogTackService.ToMesh(data, model.Skin, model.Bindposes); fit.Mesh.name = ObjectName;
@@ -191,27 +255,46 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
-        private void Attach(UnitEntityData animal, SkinnedMeshRenderer source, Fitted fit, FitKey key)
+        private static bool Same(Transform[] ours, Transform[] theirs)
+        {
+            if (ours == null || theirs == null || ours.Length != theirs.Length) return false;
+            for (var i = 0; i < ours.Length; i++) if (ours[i] != theirs[i]) return false;
+            return true;
+        }
+
+        // A part of our own beside a coat, and what it shows.
+        private static SkinnedMeshRenderer Hang(SkinnedMeshRenderer source)
         {
             var gameObject = new GameObject(ObjectName) { layer = source.gameObject.layer };
             gameObject.transform.SetParent(source.transform.parent, false);
             gameObject.transform.localPosition = source.transform.localPosition;
             gameObject.transform.localRotation = source.transform.localRotation;
             gameObject.transform.localScale = source.transform.localScale;
-            // Known to the service before anything else can fail, so a half-made one is taken off again.
-            var renderer = gameObject.AddComponent<SkinnedMeshRenderer>(); var binding = gameObject.AddComponent<BardingBinding>();
-            binding.Bind(animal, renderer, key); live.Add(binding);
-            renderer.sharedMesh = fit.Mesh;
+            return gameObject.AddComponent<SkinnedMeshRenderer>();
+        }
+
+        private static void Dress(SkinnedMeshRenderer renderer, SkinnedMeshRenderer source, Mesh mesh, Material material)
+        {
+            renderer.sharedMesh = mesh;
             renderer.bones = source.bones;
             renderer.rootBone = source.rootBone;
-            renderer.sharedMaterial = fit.Material;
+            renderer.sharedMaterial = material;
             renderer.quality = source.quality;
             renderer.updateWhenOffscreen = source.updateWhenOffscreen;
             renderer.shadowCastingMode = source.shadowCastingMode;
             renderer.receiveShadows = source.receiveShadows;
             renderer.localBounds = source.localBounds;
+        }
+
+        private void Attach(UnitEntityData animal, SkinnedMeshRenderer source, Fitted fit, FitKey key)
+        {
+            // Known to the service before anything else can fail, so a half-made one is taken off again.
+            var renderer = Hang(source); var binding = renderer.gameObject.AddComponent<BardingBinding>();
+            binding.Bind(animal, renderer, key, source.bones); live.Add(binding);
+            Dress(renderer, source, fit.Mesh, fit.Material);
             Attachments++;
-            // The view's own list of renderers takes it in, so fog, fading, outline and visibility treat it as part of the animal.
+            // The view's own list of renderers takes it in, so fog, fading, outline and visibility treat it as part of the animal. While somebody rides, that list takes the rider in too:
+            // the pair gives the rider back when they part (MountViewParts).
             animal.View.MarkRenderersAndCollidersAreUpdated();
         }
 
@@ -229,40 +312,51 @@ namespace KingmakerMountedCombat.Integration
         // The animal's own material and shader, so light, fog and effects match, with pictures of our own.
         private Material Dye(Material coat, BardingPattern pattern)
         {
+            var picture = Picture(pattern); if (flat == null) flat = RidingDogTackTexture.CreateFlatNormal();
             var material = new Material(coat) { name = ObjectName + "_" + pattern };
-            foreach (var property in material.GetTexturePropertyNames())
+            try
             {
-                if (property != "_MainTex" && property != "_BumpMap") continue;
-                material.SetTexture(property, property == "_MainTex" ? Picture(pattern) : flat ?? (flat = RidingDogTackTexture.CreateFlatNormal()));
-                material.SetTextureScale(property, Vector2.one); material.SetTextureOffset(property, Vector2.zero);
+                foreach (var property in material.GetTexturePropertyNames())
+                {
+                    if (property != "_MainTex" && property != "_BumpMap") continue;
+                    material.SetTexture(property, property == "_MainTex" ? picture : flat);
+                    material.SetTextureScale(property, Vector2.one); material.SetTextureOffset(property, Vector2.zero);
+                }
+                if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
+                return material;
             }
-            if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
-            return material;
+            catch { Object.Destroy(material); throw; }
         }
 
         // Whether the surface is there, or can be made without a wait. What fails to compute is thrown when it is asked for, and refused there.
         private bool Painted(BardingPattern pattern)
         {
             if (pictures.TryGetValue(pattern, out var known) && known != null) return true;
-            if (!painting.TryGetValue(pattern, out var work)) painting[pattern] = work = Task.Run(() => BardingPaint.Draw(pattern));
+            if (!painting.TryGetValue(pattern, out var work)) painting[pattern] = work = Task.Run(() => Whole(BardingPaint.Draw(pattern)));
             return work.IsCompleted;
         }
 
         // The material a fit was made with, as against the game's copies of it.
         internal bool Owns(Material material) { foreach (var fit in fits.Values) if (ReferenceEquals(fit.Material, material)) return true; return false; }
 
+        // Whether a drawn part other than this one shows that very material: the figure on the equipment page begins with the animal's own.
+        internal bool Shown(Material material, BardingBinding but) { foreach (var item in live) if (item != null && !ReferenceEquals(item, but) && item.Renderer != null && item.Renderer.sharedMaterial == material) return true; return false; }
+
         private Texture2D Picture(BardingPattern pattern)
         {
             if (pictures.TryGetValue(pattern, out var known) && known != null) return known;
+            // A picture that could not be computed is computed again for the next view that asks.
+            byte[] pixels; try { pixels = painting.TryGetValue(pattern, out var work) ? work.GetAwaiter().GetResult() : Whole(BardingPaint.Draw(pattern)); } finally { painting.Remove(pattern); }
             var picture = new Texture2D(BardingPaint.Size, BardingPaint.Size, TextureFormat.RGBA32, true, false) { name = ObjectName + "_" + pattern, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
-            picture.LoadRawTextureData(Whole(painting.TryGetValue(pattern, out var work) ? work.GetAwaiter().GetResult() : BardingPaint.Draw(pattern), picture)); painting.Remove(pattern); picture.Apply(true, false); picture.Compress(false);
+            try { picture.LoadRawTextureData(pixels); picture.Apply(true, true); }
+            catch { Object.Destroy(picture); throw; }
             return pictures[pattern] = picture;
         }
 
-        // The raw data of a picture with its smaller copies: those are made by Apply, so only their room is needed.
-        private static byte[] Whole(byte[] pixels, Texture2D picture)
+        // The raw data of a picture with room for its smaller copies, which Apply makes.
+        private static byte[] Whole(byte[] pixels)
         {
-            var size = 0; for (int side = picture.width, level = 0; level < picture.mipmapCount; level++, side = Math.Max(1, side / 2)) size += side * side * 4;
+            var size = 0; for (var side = BardingPaint.Size; ; side /= 2) { size += side * side * 4; if (side == 1) break; }
             var data = new byte[size]; Buffer.BlockCopy(pixels, 0, data, 0, pixels.Length); return data;
         }
 
@@ -277,6 +371,7 @@ namespace KingmakerMountedCombat.Integration
         {
             foreach (var gone in fits.Where(item => item.Value.Source == null).ToList()) { Discard(gone.Value); fits.Remove(gone.Key); }
             unfit.RemoveWhere(key => key.Body == null);
+            foreach (var gone in shaping.Keys.Where(key => key.Body == null).ToList()) shaping.Remove(gone);
             foreach (var gone in models.Keys.Where(mesh => mesh == null).ToList()) models.Remove(gone);
         }
 
@@ -288,12 +383,13 @@ namespace KingmakerMountedCombat.Integration
         {
             if (disposed) return;
             disposed = true;
-            foreach (var item in live.Where(item => item != null).ToList()) Remove(item);
+            foreach (var item in live.ToList()) TakeOff(item, "the end");
             live.Clear();
+            foreach (var item in spent) if (item.Copy != null) Object.Destroy(item.Copy);
             foreach (var fit in fits.Values) Discard(fit);
             fits.Clear(); models.Clear();
             foreach (var picture in pictures.Values) if (picture != null) Object.Destroy(picture);
-            pictures.Clear(); painting.Clear(); spent.Clear();
+            pictures.Clear(); painting.Clear(); shaping.Clear(); spent.Clear();
             if (flat != null) Object.Destroy(flat);
             if (ReferenceEquals(Current, this)) Current = null;
         }
@@ -317,7 +413,8 @@ namespace KingmakerMountedCombat.Integration
             internal bool Forgotten => view == null || view.isActiveAndEnabled && Time.frameCount > frame + 1;
         }
 
-        private sealed class Fitted { internal Mesh Mesh, Source; internal Material Material; internal int Points; internal TackMeshData Data; }
+        private sealed class Fitted { internal Mesh Mesh, Source; internal Material Material; }
+        private sealed class Shaped { internal TackMeshData Data; internal string Failure; }
         private sealed class Model { internal TackSourceMesh Body; internal Matrix4x4[] Skin, Bindposes; internal string[] Bones; internal bool[] Head; internal PoseVector3 Origin, Up, Forward; internal string Failure; }
     }
 
@@ -328,6 +425,10 @@ namespace KingmakerMountedCombat.Integration
         internal UnitEntityView View { get; private set; }
         internal SkinnedMeshRenderer Renderer { get; private set; }
         internal BardingAppearanceService.FitKey Key { get; private set; }
+        // The coat's own bones when it was put on.
+        internal Transform[] Bones { get; private set; }
+        // Also on a copy of the view, which knows nothing of the unit.
+        internal SkinnedMeshRenderer Part => GetComponent<SkinnedMeshRenderer>();
         // The service took it off and sees to its material.
         internal bool Released;
         internal bool AdoptedByView => View != null && View.Renderers != null && View.Renderers.Contains(Renderer);
@@ -335,10 +436,10 @@ namespace KingmakerMountedCombat.Integration
         // Gone with its view, or with a copy of the view such as the figure on the equipment page: the game's copy of the material goes too.
         private void OnDestroy()
         {
-            var service = BardingAppearanceService.Current; var part = GetComponent<SkinnedMeshRenderer>(); if (Released || service == null || part == null) return;
-            foreach (var copy in part.sharedMaterials) if (copy != null && !service.Owns(copy)) Destroy(copy);
+            var service = BardingAppearanceService.Current; var part = Part; if (Released || service == null || part == null) return;
+            foreach (var copy in part.sharedMaterials) if (copy != null && !service.Owns(copy) && !service.Shown(copy, this)) Destroy(copy);
         }
 
-        internal void Bind(UnitEntityData unit, SkinnedMeshRenderer renderer, BardingAppearanceService.FitKey key) { Unit = unit; View = unit.View; Renderer = renderer; Key = key; }
+        internal void Bind(UnitEntityData unit, SkinnedMeshRenderer renderer, BardingAppearanceService.FitKey key, Transform[] bones) { Unit = unit; View = unit.View; Renderer = renderer; Key = key; Bones = bones; }
     }
 }

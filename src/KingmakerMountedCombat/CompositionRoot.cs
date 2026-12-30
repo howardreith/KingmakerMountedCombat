@@ -247,6 +247,7 @@ namespace KingmakerMountedCombat
             persistence.Enabled = true;
             nativeControls.SetEnabled(true);
             barding.Watch(true);
+            bardingAppearance.Show(true);
             var overlayEnabled = settings.EnableDiagnosticOverlay ||
                 (runtimeAutomation != null && runtimeAutomation.RequiresLegacyDiagnosticOverlay);
             playerAction.SetOverlayEnabled(overlayEnabled);
@@ -266,6 +267,8 @@ namespace KingmakerMountedCombat
             nativeControls.SetEnabled(false);
             playerAction.SetOverlayEnabled(false);
             barding.Watch(false);
+            // UMM calls no update of a mod that is switched off, so the drawn armor comes off here.
+            bardingAppearance.Show(false);
             explorationObserver.Reset();
             Integration.MountedNativeRunScope.Reset();
             Integration.NativeCommandTerminalBranches.Reset();
