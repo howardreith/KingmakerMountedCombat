@@ -56,7 +56,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var selectionDisabled = false;
             var artifact = new JObject
             {
-                ["schemaVersion"] = 1,
+                // 2: every snapshot says whether a party rest can bring the companions back. 1 is the evidence of the builds before that.
+                ["schemaVersion"] = 2,
                 ["evidenceKind"] = EvidenceKind,
                 ["runId"] = request.RunId,
                 ["scenario"] = request.Scenario,

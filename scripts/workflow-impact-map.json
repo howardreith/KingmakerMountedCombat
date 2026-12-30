@@ -789,6 +789,8 @@
         "src/KingmakerMountedCombat/Diagnostics/CompanionRecoveryLog.cs",
         "src/KingmakerMountedCombat/Diagnostics/NativeDeathPolicyLease.cs",
         "scripts/runtime/Assert-CompanionRecovery.ps1",
+        "scripts/runtime/Assert-RecoveryStock.ps1",
+        "scripts/runtime/Assert-RecoveryGendarme.ps1",
         "scripts/runtime/CompanionRecoverySave.ps1",
         "scripts/Test-CompanionRecovery.ps1",
         "scripts/Test-CompanionRecoveryEngine.ps1",

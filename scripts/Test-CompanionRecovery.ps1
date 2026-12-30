@@ -17,10 +17,13 @@ function Read-Plan([string]$Name) { return ConvertFrom-Json -InputObject ([IO.Fi
 function Log([string]$Kind, [hashtable]$With = @{}) { $row = [ordered]@{ n = $script:log.Count + 1; f = $script:f; s = $script:t; step = $script:stepId; k = $Kind }; foreach ($key in $With.Keys) { $row[$key] = $With[$key] }; $script:log.Add($row); return $row }
 # Both of a pair as the record sees them inside a call of the game: the unit, and its owner or companion. 'returned' is how the game's Resurrect leaves
 # one: no longer finally dead and with hit points, its life state still Dead. 'one' is what the recovery call makes of it: awake, with one hit point.
+# Who one is now: a rider who is retrained later still has the Horse that the retraining will send away.
+$script:first = @()
+function Id([string]$Unit) { return "id-$Unit" + $(if ($script:first -ccontains $Unit) { '-first' }) }
 function Glance([string]$Unit, [string]$State) { $pet = $Unit -clike '*Mount'; $up = $State -cin 'up','one'
-    return [ordered]@{ id = "id-$Unit"; isPet = $pet; master = $(if ($pet) { 'id-' + ($Unit -creplace 'Mount$', '') } else { $null }); pet = $(if (-not $pet -and $Unit -cne 'main') { "id-${Unit}Mount" } else { $null })
+    return [ordered]@{ id = (Id $Unit); isPet = $pet; master = $(if ($pet) { 'id-' + ($Unit -creplace 'Mount$', '') } else { $null }); pet = $(if (-not $pet -and $Unit -cne 'main') { Id "${Unit}Mount" } else { $null })
         life = $(if ($up) { 'Conscious' } else { 'Dead' }); conscious = $up; dead = -not $up; finallyDead = ($State -ceq 'gone'); hp = $(switch ($State) { 'up' { 30 } 'returned' { 3 } 'one' { 1 } default { -200 } }); party = $true; listed = $true } }
-function Pair([string]$Unit, [string]$State) { return @{ unit = $Unit; id = "id-$Unit"; is = (Glance $Unit $State); other = $(if ($Unit -clike '*Mount') { Glance ($Unit -creplace 'Mount$', '') 'up' } elseif ($Unit -cne 'main') { Glance "${Unit}Mount" 'up' } else { $null }) } }
+function Pair([string]$Unit, [string]$State) { return @{ unit = $Unit; id = (Id $Unit); is = (Glance $Unit $State); other = $(if ($Unit -clike '*Mount') { Glance ($Unit -creplace 'Mount$', '') 'up' } elseif ($Unit -cne 'main') { Glance "${Unit}Mount" 'up' } else { $null }) } }
 function Log-Death([string]$Unit, [bool]$Permanent) { if ($Permanent) { $null = Log 'finally' (Pair $Unit 'gone') }; $null = Log 'life' ((Pair $Unit $(if ($Permanent) { 'gone' } else { 'dead' })) + @{ state = 'Dead'; was = 'Conscious' }) }
 # One rest of the game: its recovery of the dead, its night, its end. $Lives: the state of each unit, changed as the rest changes it.
 function Log-Recovery($Names, $Lives, [string]$Phase, [bool]$Scripted, $Interval) {
@@ -49,6 +52,7 @@ function Put($Record, $Steps, [int]$After, [hashtable]$Row) {
 }
 function Mute($Record, [string]$Step, [string[]]$Kinds, [string]$Unit) { foreach ($one in $Record.rows) { if ($one.step -ceq $Step -and $Kinds -ccontains $one.k -and (-not $Unit -or $one.unit -ceq $Unit)) { $one.k = 'night' } } }
 function Logged($Record, [string]$Step, [string]$Kind, [string]$Unit = '') { return @($Record.rows | Where-Object { $_.step -ceq $Step -and $_.k -ceq $Kind -and (-not $Unit -or $_.unit -ceq $Unit) }) }
+function Set-Size($Run, [string]$Step, [string]$Unit, [string]$Size) { @((Row $Run $Step).result.units | Where-Object { $_.unit -ceq $Unit })[0].size = $Size }
 # The defect: the game finds no mark on this one and passes over it, in the evening and in the night.
 function Set-Unmarked($Record, $Row, [string]$Unit) {
     foreach ($look in 'evening','after','later') { $old = Get-KmcPlanField $Row.result $look; if ($null -ne $old) { $n = $old.$Unit.n; $frame = $old.$Unit.frame; $seconds = $old.$Unit.seconds; $old.$Unit = ConvertFrom-Json (ConvertTo-Json $Row.result.before.$Unit -Depth 9); $old.$Unit.n = $n; $old.$Unit.frame = $frame; $old.$Unit.seconds = $seconds } }
@@ -69,18 +73,22 @@ $curse = 'caae9592917719a41b601b678a8e6ddf'; $tired = 'e6f2fc5d73d88064583cb8288
 function New-Record([string]$Name) {
     $plan = Read-Plan $Name; $frame = 100; $n = 0; $time = 1000.0
     $units = [ordered]@{ owner = [ordered]@{ id = 'id-owner' }; ownerMount = [ordered]@{ id = 'id-ownerMount'; blueprint = '4016c7db400ab721ff125aef9e65e202' }; main = [ordered]@{ id = 'id-main' } }
-    foreach ($actor in @($plan.actors.PSObject.Properties.Name)) { $units[$actor] = [ordered]@{ id = "id-$actor" }; $units[$actor + 'Mount'] = [ordered]@{ id = "id-${actor}Mount"; blueprint = $script:KmcPlanMounts[[string]$plan.actors.$actor.mount][1]; size = $(if ([string]$plan.actors.$actor.mount -cin 'Leopard','RidingDog') { 'Medium' } else { 'Large' }) } }
+    foreach ($actor in @($plan.actors.PSObject.Properties.Name)) { $units[$actor] = [ordered]@{ id = "id-$actor" }; $units[$actor + 'Mount'] = [ordered]@{ id = "id-${actor}Mount"; blueprint = $script:KmcPlanMounts[[string]$plan.actors.$actor.mount][1]; size = $(switch ([string]$plan.actors.$actor.mount) { 'Horse' { 'Large' } 'Leopard' { 'Small' } default { 'Medium' } }) } }
+    # The size an animal is bound with is of its owner's first level; what a look finds later has the lasting growth of the level the plan gives.
+    $sizes = @{}; foreach ($actor in @($plan.actors.PSObject.Properties.Name)) { $kind = [string]$plan.actors.$actor.mount; $sizes[$actor + 'Mount'] = $(if ($kind -ceq 'Leopard') { if ($plan.actors.$actor.level -ge 4) { 'Medium' } else { 'Small' } } elseif ($kind -ceq 'Horse' -or ($kind -cne 'RidingDog' -and $plan.actors.$actor.level -ge 7)) { 'Large' } else { 'Medium' }) }; $sizes['ownerMount'] = 'Large'
+    $script:first = @($plan.steps | Where-Object { [string]$_.do -ceq 'retrain' } | ForEach-Object { [string]$_.actor + 'Mount' })
+    $actors = [ordered]@{}; foreach ($actor in @($plan.actors.PSObject.Properties.Name)) { $kind = Get-KmcPlanField $plan.actors.$actor 'archetype'; $actors[$actor] = [ordered]@{ sheet = [ordered]@{ archetypes = @($(if ($kind) { 'GendarmeArchetype:25d03c8015ffc2c5485ec5a7251a176b' })) } } }
     # The companion a plan gives a retrained Fighter by the game's own companion feature.
-    foreach ($step in $plan.steps) { $gift = @{ 'e992949eba096644784592dc7f51a5c7' = 'ef4e6551044872b4cb99dff10f707971'; 'f9ef7717531f5914a9b6ecacfad63f46' = 'f9df16ffd0c8cec4d99a0ae6f025a3f8' }[[string](Get-KmcPlanField $step 'fact')]; if ($gift) { $units[[string]$step.unit + 'Mount'].blueprint = $gift } }
+    foreach ($step in $plan.steps) { $gift = @{ 'e992949eba096644784592dc7f51a5c7' = 'ef4e6551044872b4cb99dff10f707971'; 'f9ef7717531f5914a9b6ecacfad63f46' = 'f9df16ffd0c8cec4d99a0ae6f025a3f8' }[[string](Get-KmcPlanField $step 'fact')]; if ($gift) { $units[[string]$step.unit + 'Mount'].blueprint = $gift; $sizes[[string]$step.unit + 'Mount'] = 'Medium' } }
     $names = @($units.Keys); $names_ = @{}; $lives = @{}; $events = New-Object 'System.Collections.Generic.List[object]'; $steps = @(); $permanent = $true; $ridden = @{}; $pairs = 0
     $ails = @{}; foreach ($unit in $names) { $lives[$unit] = 'up'; $ails[$unit] = @() }; $script:log = New-Object 'System.Collections.Generic.List[object]'
     function Life([string]$Unit, [string]$State, [int]$Hp = 30) {
         $up = $State -ceq 'up'; $pet = $Unit -clike '*Mount'; $master = $(if ($pet) { 'id-' + ($Unit -creplace 'Mount$', '') } else { $null })
         return [ordered]@{ n = $script:log.Count; isPet = $pet; party = $true; listed = $true; awake = $up; nonLethal = 0; constitution = 14; negativeLevels = 0; conditions = @($(if (-not $up) { 'Unconscious' })); generation = $null
-            frame = $script:f; seconds = $script:t; id = "id-$Unit"; blueprint = $(if ($pet) { $units[$Unit].blueprint } else { 'person' }); name = $Unit; customName = $names_[$Unit]; portrait = $null
+            frame = $script:f; seconds = $script:t; id = (Id $Unit); blueprint = $(if ($pet) { $units[$Unit].blueprint } else { 'person' }); name = $Unit; customName = $names_[$Unit]; portrait = $null
             life = $(if ($up) { 'Conscious' } else { 'Dead' }); conscious = $up; dead = -not $up; finallyDead = ($State -ceq 'gone'); deathDoor = $false; resurrectOnRest = 1; forceKill = $false
             hp = $(if ($up) { $Hp } else { -200 }); damage = $(if ($up) { 30 - $Hp } else { 230 }); maxHp = 30; attributeDamage = 0; attributeDrain = 0; controllable = $up; inGame = $true; inState = $true; hidden = $false; view = $true
-            at = @(0.0, 0.0, 0.0); level = 3; experience = 5000; master = $master; pet = $(if (-not $pet -and $Unit -cne 'main') { "id-${Unit}Mount" } else { $null }); petsOfMaster = $(if ($pet) { @("id-$Unit") } else { $null })
+            at = @(0.0, 0.0, 0.0); level = 3; experience = 5000; master = $master; pet = $(if (-not $pet -and $Unit -cne 'main') { Id "${Unit}Mount" } else { $null }); petsOfMaster = $(if ($pet) { @(Id $Unit) } else { $null })
             features = @('one:1','two:2') + @($(if (-not $pet -and $Unit -cne 'main') { '1670990255e4fe948a863bafd5dbda5d:3' })); buffs = @($ails[$Unit]); equipment = @() }
     }
     function All([int]$Hp = 30) { $rows = [ordered]@{}; foreach ($unit in $names) { $rows[$unit] = Life $unit $lives[$unit] $Hp }; return $rows }
@@ -92,7 +100,7 @@ function New-Record([string]$Name) {
         switch ([string]$step.do) {
             'policy' { $permanent = [string]$step.death -ceq 'permanent'; $result.policy = [ordered]@{ effective = [ordered]@{ trueDeath = $permanent; deathDoorCondition = $false } } }
             'rename' { $names_[[string]$step.unit] = [string]$step.name }
-            'observe' { $result.life = All }
+            'observe' { $result.life = All; $result.units = @(foreach ($unit in $step.units) { [ordered]@{ unit = [string]$unit; size = $(if ($sizes.ContainsKey([string]$unit)) { $sizes[[string]$unit] } else { 'Medium' }) } }) }
             'save' {
                 $result.lives = All; $away = $lives['riderMount'] -cne 'up'; $big = $(if ($Name -clike '*-ridingdog-*') { 'Medium' } else { 'Large' })
                 $man = [ordered]@{ id = 'id-rider'; name = 'Rider'; customName = $null; blueprint = 'b' * 32; size = 'Medium'; originalSize = 'Medium'; level = 3; hp = 30; conscious = $true; dead = $false; inGame = $true }
@@ -103,7 +111,8 @@ function New-Record([string]$Name) {
             }
             'mount' { $pairs++; $result.pair = [ordered]@{ id = [guid]::NewGuid().ToString(); generation = $pairs; rider = 'id-' + $step.actor; mount = 'id-' + $step.actor + 'Mount' } }
             'dismount' { $result.dismounted = $true }
-            'retrain' { $new = [string]$step.actor + 'Mount'; $lives[$new] = 'up'; $result.mount = @("id-$new", "id-$new") }
+            'retrain' { $new = [string]$step.actor + 'Mount'; $lives[$new] = 'up'; $result.before = [ordered]@{ archetypes = @() }; $was = Id $new; $script:first = @($script:first | Where-Object { $_ -cne $new }); $result.mount = @($was, (Id $new))
+                $result.sheet = [ordered]@{ archetypes = @($(if (Get-KmcPlanField $step 'archetype') { 'GendarmeArchetype:25d03c8015ffc2c5485ec5a7251a176b' })) } }
             'move' { foreach ($unit in [string]$step.actor, ([string]$step.actor + 'Mount')) { $before += [ordered]@{ unit = $unit; at = @(0.0, 0.0, 0.0) }; $after += [ordered]@{ unit = $unit; at = @(7.0, 0.0, 0.0) } } }
             'remove' { if (-not $permanent) { foreach ($unit in $names) { if ($lives[$unit] -cne 'up') { $lives[$unit] = 'up'; Event 'life' @{ unit = $unit; state = 'Conscious'; hp = 3 }; $null = Log 'life' @{ unit = $unit; id = "id-$unit"; state = 'Conscious'; was = 'Dead' } } } } }
             'inject' { $gift = [string](Get-KmcPlanField $step 'fact'); if ($gift -cin $curse, $tired, $carries) { $ails[[string]$step.unit] += $gift }; if ([string]$step.id -ceq 'collapse') { Event 'life' @{ unit = 'riderMount'; state = 'Unconscious'; hp = -5 }; $null = Log 'life' @{ unit = 'riderMount'; id = 'id-riderMount'; state = 'Unconscious'; was = 'Conscious' }; $null = Log 'life' @{ unit = 'riderMount'; id = 'id-riderMount'; state = 'Conscious'; was = 'Unconscious' } } }
@@ -143,7 +152,7 @@ function New-Record([string]$Name) {
         }
         $script:f += 5; $steps += [ordered]@{ id = [string]$step.id; do = [string]$step.do; f = $from; before = $before; result = $result; after = $after; done = [ordered]@{ f = $script:f } }
     }
-    return ConvertTo-Json -Depth 20 -Compress -InputObject ([ordered]@{ units = $units; steps = $steps; events = $events.ToArray(); party = $names; life = (Lives-Record) })
+    return ConvertTo-Json -Depth 20 -Compress -InputObject ([ordered]@{ units = $units; actors = $actors; steps = $steps; events = $events.ToArray(); party = $names; life = (Lives-Record) })
 }
 # The plan's own assertions on one record: the reasons of the cases that fail.
 function Judge([string]$Name, [string]$Record, [scriptblock]$Edit) {
@@ -265,7 +274,12 @@ foreach ($case in @(
     @('recovery-olegs','a night at Oleg''s that one member did not have','*owner did not rest*',{ param($r) Mute $r.life 'camp' @('rest') 'owner' }),
     @('recovery-olegs','the Riding Dog still dead after Oleg''s','*riderMount back 0 times*still lies dead; the game skipped it*',{ param($r) Set-Unmarked $r.life (Row $r 'camp') 'riderMount' }),
     @('recovery-olegs','a scene that broke off in the night','*never came to its end*',{ param($r) (Logged $r.life 'camp' 'interval')[0].done = $null }),
-    @('recovery-mammoth-wolf','a Mammoth without its growth','*the size of the Mammoth*',{ param($r) $r.units.riderMount.size = 'Medium' }),
+    @('recovery-mammoth-wolf','a Mammoth that had not grown when it died','*the size of the Mammoth (alive)*',{ param($r) Set-Size $r 'alive' 'riderMount' 'Medium' }),
+    @('recovery-mammoth-wolf','a Wolf that lost its growth in the rest','*the size of the Wolf (woke)*',{ param($r) Set-Size $r 'woke' 'secondMount' 'Medium' }),
+    @('recovery-bear-boar','a Boar that lost its growth on the ride','*the size of the Boar (end)*',{ param($r) Set-Size $r 'end' 'secondMount' 'Medium' }),
+    @('recovery-elk-smilodon','an Elk that no look measured','*does not say what size riderMount is*',{ param($r) (Row $r 'woke').result.units = @((Row $r 'woke').result.units | Where-Object { $_.unit -cne 'riderMount' }) }),
+    @('recovery-leopard-monitorlizard','a Leopard that had not grown when it died','*the size of the Leopard (alive)*',{ param($r) Set-Size $r 'alive' 'riderMount' 'Small' }),
+    @('recovery-wolf-centipede','a Centipede of another size after the rest','*the size of the Centipede (woke)*',{ param($r) Set-Size $r 'woke' 'secondMount' 'Large' }),
     @('recovery-bear-boar','another animal in the place of the Boar','*the Boar*',{ param($r) foreach ($step in $r.steps) { foreach ($look in @($step.result.PSObject.Properties | ForEach-Object { $_.Value })) { $one = Get-KmcPlanField $look 'secondMount'; if ($null -ne $one -and $one.PSObject.Properties['blueprint']) { $one.blueprint = '918939943bf32ba4a95470ea696c2ba5' } } } }),
     @('recovery-leopard-monitorlizard','a Leopard still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
     @('recovery-druid-ranger','a Horse of the Druid still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
@@ -273,6 +287,21 @@ foreach ($case in @(
     @('recovery-conditions','a rest that cures the Horse of what the Dog keeps','*riderMount (after) has none of the ailments*',{ param($r) (Row $r 'camp').result.after.riderMount.buffs = @() }),
     @('recovery-conditions','a rest that lifts a living curse','*ownerMount (woke) has none of the ailments*',{ param($r) (Row $r 'woke').result.life.ownerMount.buffs = @() }),
     @('recovery-conditions','a Horse that lies cursed','*riderMount in death has the curse, the carried disease*',{ param($r) (Row $r 'lying').result.life.riderMount.buffs = @($curse, $carries) }),
+    @('recovery-conditions','a camp that also tries to bring back the living Horse','*camp revived somebody who was alive: ''try'' of ownerMount in camp*',{ param($r) $row = (Logged $r.life 'camp' 'recover')[0]; Put $r.life $r.steps $row.n @{ k = 'try'; unit = 'ownerMount'; id = 'id-ownerMount'; recovery = $row.n } }),
+    @('recovery-conditions','a camp that also brings back the main character','*camp revived somebody who was alive: ''resurrected'' of main in camp*',{ param($r) $row = (Logged $r.life 'camp' 'recover')[0]; Put $r.life $r.steps $row.n @{ k = 'resurrected'; unit = 'main'; id = 'id-main'; recovery = $row.n } }),
+    @('recovery-conditions','a revival of the living Horse after the camp','*camp revived somebody who was alive: ''resurrected'' of ownerMount in woke*',{ param($r) Put $r.life $r.steps $r.life.rows[-1].n @{ k = 'resurrected'; step = 'woke'; unit = 'ownerMount'; id = 'id-ownerMount' } }),
+    @('recovery-conditions','an attempt on somebody without a name','*camp revived somebody who was alive: ''try'' of a stranger*',{ param($r) $row = (Logged $r.life 'camp' 'recover')[0]; Put $r.life $r.steps $row.n @{ k = 'try'; unit = $null; id = 'id-x'; recovery = $row.n } }),
+    @('recovery-conditions','an attempt on another animal under the name of the dead one','*camp revived another animal than riderMount*',{ param($r) $row = (Logged $r.life 'camp' 'recover')[0]; Put $r.life $r.steps $row.n @{ k = 'try'; unit = 'riderMount'; id = 'id-x'; recovery = $row.n } }),
+    @('recovery-gendarme','an original Horse that is not the one the retraining names','*is not its owner''s one companion*',{ param($r) (Row $r 'gendarme').result.mount[0] = 'id-x' }),
+    @('recovery-gendarme-dead','a death of another Horse than the one the retraining names','*dies did not kill riderMount*',{ param($r) (Row $r 'gendarme').result.mount[0] = 'id-x' }),
+    @('recovery-gendarme','a retraining that names a stale Horse','*ends with another companion than the rider has*',{ param($r) (Row $r 'gendarme').result.mount[1] = 'id-x' }),
+    @('recovery-gendarme','the old Horse still there after the retraining','*The Horse of rider (retrained) is not its owner''s one companion*',{ param($r) $l = (Row $r 'retrained').result.life; $l.riderMount.id = 'id-riderMount-first'; $l.riderMount.petsOfMaster = @('id-riderMount-first'); $l.rider.pet = 'id-riderMount-first' }),
+    @('recovery-gendarme','a retraining that kept the Horse','*kept the companion the rider had*',{ param($r) (Row $r 'gendarme').result.mount[0] = 'id-riderMount' }),
+    @('recovery-gendarme-dead','a retraining that kept the dead Horse','*kept the companion the rider had*',{ param($r) (Row $r 'gendarme').result.mount[0] = 'id-riderMount' }),
+    @('recovery-gendarme','a retraining that did not make a Gendarme','*The rider after the retraining is of no archetype, not a Gendarme*',{ param($r) (Row $r 'gendarme').result.sheet.archetypes = @() }),
+    @('recovery-gendarme-dead','a rider who was a Gendarme before','*The rider before the retraining is of the archetype*',{ param($r) (Row $r 'gendarme').result.before.archetypes = @('GendarmeArchetype:25d03c8015ffc2c5485ec5a7251a176b') }),
+    @('recovery-gendarme','a control who is no Gendarme','*The Gendarme from the first level is of no archetype*',{ param($r) $r.actors.second.sheet.archetypes = @() }),
+    @('recovery-gendarme-dead','a new Horse of 15,000 experience','*Horse level 3 with 15000 experience*',{ param($r) (Row $r 'end').result.life.riderMount.experience = 15000 }),
     @('recovery-gendarme','a retrained Horse of level 5','*rank 5, Horse level 5 with 15000 experience*',{ param($r) $l = (Row $r 'retrained').result.life; $l.riderMount.level = 5; $l.riderMount.experience = 15000; $l.rider.features = @($l.rider.features | ForEach-Object { $_ -creplace ':3$', ':5' }) }),
     @('recovery-gendarme-dead','a retraining that leaves the Horse dead','*The Horse of rider (retrained)*',{ param($r) Set-Gone (Row $r 'retrained').result.life.riderMount }),
     @('recovery-olegs','a night that no scene started','*does not belong to the scene*',{ param($r) (Logged $r.life 'camp' 'interval')[0].scripted = $false }),

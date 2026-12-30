@@ -14,8 +14,7 @@ Case 'the Horse and the Dog die for good with the same ailments' {
     }
 }
 Case 'the camp is one full rest that brings back the dead alone' {
-    $rest = Assert-RecoveryRest $Run 'camp' @('riderMount','secondMount')
-    $others = @(Get-RecoveryLog $Run | Where-Object { $_.n -gt $rest.from -and [string]$_.k -cin 'try','resurrected' -and [string](Get-KmcPlanField $_ 'unit') -cnotin 'riderMount','secondMount' }); if ($others.Count) { throw "The camp also revived $(@($others | ForEach-Object { $_.unit }) -join ', ')." }
+    [void](Assert-RecoveryRest $Run 'camp' @('riderMount','secondMount'))   # This holds every attempt and every revival against the two dead.
 }
 Case 'the Horse comes back with what the stock Dog comes back with' {
     $r = (Get-KmcPlanRow $Run 'camp').result

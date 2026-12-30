@@ -17,6 +17,24 @@ function Get-RecoveryLife($Rows, [string]$Unit, [string]$What) {
     return $life
 }
 function Get-RecoverySeen($Run, [string]$Step, [string]$Unit) { return Get-RecoveryLife (Get-KmcPlanRow $Run $Step).result.life $Unit $Step }
+# The size one look found the animal in. The size it was bound with is of its owner's first level, before any lasting growth.
+function Get-RecoverySize($Run, [string]$Step, [string]$Unit) {
+    $seen = @(@((Get-KmcPlanRow $Run $Step).result.units) | Where-Object { [string](Get-KmcPlanField $_ 'unit') -ceq $Unit })
+    if ($seen.Count -ne 1 -or (Get-KmcPlanField $seen[0] 'size') -isnot [string] -or -not $seen[0].size) { throw "$Step does not say what size $Unit is." }
+    return [string]$seen[0].size
+}
+# The run as it was before a retraining: the companion the rider had then under the companion's name. The record names the one he has at the end.
+function Get-RecoveryBefore($Run, [string]$Retrain) {
+    $row = Get-KmcPlanRow $Run $Retrain; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq $Retrain })[0]; $pet = [string]$want.actor + 'Mount'
+    $ids = @(Get-KmcPlanField $row.result 'mount'); if ($ids.Count -ne 2 -or @($ids | Where-Object { $_ -isnot [string] -or -not $_ }).Count) { throw "$Retrain does not name the companion before it and the one after it." }
+    if ([string]$ids[1] -cne [string]$Run.units.$pet.id) { throw "$Retrain ends with another companion than the rider has at the end of the run." }
+    # The game's retraining sends the old animal away and grants a new one; the same animal kept is another outcome, and no answer to this question.
+    if ([string]$ids[0] -ceq [string]$ids[1]) { throw "$Retrain kept the companion the rider had: nothing was granted anew." }
+    $units = [ordered]@{}; foreach ($one in $Run.units.PSObject.Properties) { $units[$one.Name] = $one.Value }
+    $old = [ordered]@{}; foreach ($one in $Run.units.$pet.PSObject.Properties) { $old[$one.Name] = $one.Value }; $old.id = [string]$ids[0]; $units[$pet] = [pscustomobject]$old
+    $then = [ordered]@{}; foreach ($one in $Run.PSObject.Properties) { $then[$one.Name] = $one.Value }; $then.units = [pscustomobject]$units
+    return [pscustomobject]$then
+}
 function Get-RecoveryKeep($Life) { return ConvertTo-Json -Compress -Depth 4 -InputObject @(foreach ($field in $script:RecoveryKeeps) { ,@($field, (Get-KmcPlanField $Life $field)) }) }
 
 # The same one animal of the same owner, with everything it is and wears. Its buffs are not compared: a rest and a death end some of them by the game's rules.
@@ -140,7 +158,8 @@ function Assert-RecoveryLanding($Run, [string]$Step, [string]$Rider, [bool]$Safe
 # record of the lives. In the field that is one recovery of the dead in the evening of the player's camp, one night given to everybody alive, and the
 # rest's own end. At Oleg's the scene starts one scripted rest and is over; its one night and the rest's own end follow. Every dead companion of the plan lay
 # finally dead when it began, and from its death to the game's own recovery call nothing had brought it back, not for one frame.
-function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead) {
+# -ForOne: asked on behalf of one animal, which is judged by what happened to it; whom else the rest touched is the rest's own case.
+function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead, [switch]$ForOne) {
     $row = Get-KmcPlanRow $Run $Camp; $r = $row.result; $at = [string]$r.at; $log = Get-RecoveryLog $Run
     if ([string]$row.do -cne 'camp' -or $null -eq $script:RecoveryAreas[$at] -or [string]$r.area -cne $script:RecoveryAreas[$at]) { throw "$Camp is no rest in a declared area." }
     $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq $Camp }); if ($want.Count -ne 1 -or [string](Get-KmcPlanField $want[0] 'at') -cne $at) { throw "$Camp is a rest at '$at', which the plan does not declare for it." }
@@ -208,6 +227,16 @@ function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead) {
             if ($look.frame -ge $life.frame -or [string]$look.id -cne [string]$life.id) { throw "The start of $Camp is no later look at $unit than $($seen.id)." }
         }
     }
+    # Nobody else was brought back or tried, from this rest's start to the next one's or the end of the run: each row by itself, the very animal by its id.
+    if (-not $ForOne) {
+        $next = @($Run.steps | Where-Object { [string]$_.do -ceq 'camp' } | ForEach-Object { Get-KmcPlanField $_.result 'from' } | Where-Object { (Test-KmcPlanInteger $_) -and $_ -gt $from } | Sort-Object)
+        foreach ($one in $log) {
+            if ([string]$one.k -cnotin 'try','resurrected' -or $one.n -le $from -or ($next.Count -and $one.n -gt $next[0])) { continue }
+            $unit = [string](Get-KmcPlanField $one 'unit')
+            if (-not $unit -or -not $fallen.Contains($unit)) { throw "$Camp revived somebody who was alive: '$($one.k)' of $(if ($unit) { $unit } else { 'a stranger' }) in $($one.step) (row $($one.n))." }
+            if ([string](Get-KmcPlanField $one 'id') -cne [string]$Run.units.$unit.id) { throw "$Camp revived another animal than $unit (row $($one.n))." }
+        }
+    }
     return [pscustomobject]@{ from = $from; to = $to; calls = $calls; night = $night; end = $(if ($at -ceq 'field') { $ends[0] } else { $scenes[0] }); endFrame = [int]$(if ($at -ceq 'field') { $ends[0].f } else { $night.f }) }
 }
 # Nobody came back in this rest, in or beside its own calls.
@@ -236,7 +265,7 @@ function Get-RecoveryRefusal($Rest, $Rows, [string]$Unit, [string]$Id) {
 # Brought back by this rest: once, by the game's own revival inside one of this rest's own recovery calls, and then given its night; up again and well
 # when the party woke, and still so six seconds later.
 function Assert-RecoveryBack($Run, [string]$Camp, [string]$Unit) {
-    $rest = Assert-RecoveryRest $Run $Camp; $r = (Get-KmcPlanRow $Run $Camp).result; $log = Get-RecoveryLog $Run
+    $rest = Assert-RecoveryRest $Run $Camp -ForOne; $r = (Get-KmcPlanRow $Run $Camp).result; $log = Get-RecoveryLog $Run
     if (-not (Get-RecoveryFallen $Run $Camp).Contains($Unit)) { throw "$Unit was not dead before $Camp." }
     $lay = Get-RecoveryLife $r.before $Unit "The start of $Camp"
     # What the game's choice had before it: the pair at the start of the rest, and again in the very call that chooses.
