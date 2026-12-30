@@ -173,7 +173,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 during["dead"] = BardingLook(game, unit, suit); var raises = (bool)unit.Descriptor.State.ResurrectOnRest; during["raises"] = raises;
                 game.RestController.StartScripted(true);
                 if (raises) yield return PlanWait(() => unit.Descriptor.State.IsConscious && unit.IsInGame, 20, "the companion raised by the rest"); else yield return PlanFrames(240);
-                if (planDocument != null) PlanLease(fixturePair.Concat(new[] { unit }).Distinct().ToArray());
+                // The dead have no mind to hold still; it is taken again when the animal stands.
+                if (raises && planDocument != null) PlanLease(fixturePair.Concat(new[] { unit }).Distinct().ToArray());
                 yield return PlanFrames(60);
                 yield break;
             }
@@ -184,6 +185,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 // What the game's own revival spells do (ContextActionResurrect).
                 unit.Descriptor.Resurrect(1f, true);
                 yield return PlanWait(() => !unit.Descriptor.State.IsDead && unit.Descriptor.State.IsConscious && unit.IsInGame, 20, "the raised companion");
+                if (planDocument != null) PlanLease(fixturePair.Concat(new[] { unit }).Distinct().ToArray());
                 yield return PlanFrames(60);
                 yield break;
             }
