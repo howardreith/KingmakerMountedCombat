@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "pounce-late",
-  "purpose": "In real time a level 7 Cavalier charges six times on an Elk, which has a gore and two hooves and no Pounce of its own. From the second charge on the Elk still recovers from its last blow when he strikes, so its part follows his. The plan lends it Pounce, takes it back while its strike waits and gives it back while another waits: the feature it has when its strike begins decides.",
+  "purpose": "In real time a level 7 Cavalier charges six times on an Elk, which has a gore and two hooves and no Pounce of its own. The Elk is last in initiative and its action stands still until that comes, so from the second charge on it still recovers from its last blow when he strikes, so its part follows his. The plan lends it Pounce, takes it back while its strike waits and gives it back while another waits: the feature it has when its strike begins decides.",
   "cases": [
     "the first charge finds the Elk free: it gores once beside its rider",
     "the Elk still recovers at the second charge: it gores once after its rider and does not use its hooves",
@@ -23,6 +23,8 @@
     {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "lane", "do": "arena", "actor": "rider"},
     {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "rider-first", "do": "inject", "unit": "rider", "stat": "Initiative", "add": 120},
+    {"id": "mount-last", "do": "inject", "unit": "riderMount", "stat": "Initiative", "add": -60},
     {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-elk", "actor": "rider", "lane": 9},
     {"id": "calm", "do": "inject", "unit": "t-elk", "condition": "DisableAttacksOfOpportunity", "on": true},
     {"id": "ready", "do": "wait", "for": "ready", "unit": "rider"},

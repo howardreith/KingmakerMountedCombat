@@ -38,6 +38,8 @@ function Assert-PounceCooling($Run, [string]$Step) {
     $paid = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.unit -ceq 'riderMount' -and $_.n -lt $began.n -and $_.free -eq $false -and $null -ne (Get-KmcPlanField $_ 'paid') -and [double]@($_.paid)[0] -gt 0 } | Sort-Object n)
     if ($paid.Count -eq 0) { throw "Before $Step the mount had paid for nothing." }
     $free = [double]$paid[-1].t + [double]@($paid[-1].paid)[0]
+    # An action that stood still for the initiative is back later than that. What the mount owed at the end of the step in which it paid says when.
+    $then = Get-KmcPlanState $Run ([string]$paid[-1].step) 'riderMount'; $free = [Math]::Max($free, [double]$then.t + [double]@($then.actions)[0])
     if ($struck -ge $free) { throw "At the rider's strike in $Step the mount was free again since $($struck - $free) s." }
     $command = Get-KmcPlanField $result.follow 'command'; if ($null -eq $command) { return }
     $own = Get-PounceEvent $Run $Step $command 'act'; $start = [double]$own.t - [double]$own.attackAge
