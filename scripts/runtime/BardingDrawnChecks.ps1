@@ -10,13 +10,13 @@ function One($D, [string]$Look, [string]$What) {
 }
 function Coat($D, [string]$What) { if ($null -eq $D.coat) { throw "$What has no coat." }; Same $false $D.coat.armor "$What, armor taken for a coat"; Same $true ($D.coat.points -gt 500) "$What, a whole coat" }
 function None($D, [string]$What) { Same 0 $D.count "$What, armors"; Same '' (Get-KmcPlanField $D 'style') "$What, a look"; Coat $D $What }
-# The armor against the rider's drawn body, by the test host's own question, which must find an armor that is too wide.
+# The armor against the rider's drawn body, by the test host's own question, which must find a panel that nobody cut open for the legs.
 function Apart($R, [string]$What) {
     $r = Get-KmcPlanField $R 'rider'; if ($null -eq $r -or $r.bodies -lt 1 -or $r.unread) { throw "$What does not say how the armor stands to its rider." }
     if ($r.worn.deep -gt 0.01 * $r.points -or $r.worn.deepest -gt 0.06) { throw "${What}: $($r.worn.deep) points of the armor are inside the rider, the deepest $($r.worn.deepest) m." }
-    # The same armor swollen by up to a hand's breadth must be found, or the question finds nothing.
-    if ($r.swollen.deep -le $r.worn.deep + 10 -or $r.swollen.deepest -le 0.02) { throw "${What}: the question does not find an armor that is far too wide ($($r.swollen.deep) points)." }
-    "    ${What}: $($r.worn.inside) of $($r.points) points inside the rider, $($r.worn.deep) of them deep; swollen $($r.swollen.deep)"
+    # That panel goes through a leg and must be found, or the question finds nothing.
+    if ($r.uncut.deep -le $r.worn.deep + 10 -or $r.uncut.deepest -le 0.02) { throw "${What}: the question does not find a panel that goes through the legs ($($r.uncut.deep) points)." }
+    "    ${What}: $($r.worn.inside) of $($r.points) points inside the rider, $($r.worn.deep) of them deep; an uncut panel $($r.uncut.deep)"
 }
 # The seat with armor and without: the same body is measured, and the rider sits where they sat.
 function Sits($With, $Without, [string]$What) {

@@ -25,7 +25,7 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 | Contract | How |
 |---|---|
 | BD07A1 | plan `barding-drawn`: every class worn twice, ridden and alone, taken off; a Riding Dog in its own leather beside it |
-| BD07A2 | the same plan: the seat's body and the rider's bones with and without armor, the armor's points inside the drawn rider, and the same for an armor a hand's breadth too wide, which must be found |
+| BD07A2 | the same plan: the seat's body and the rider's bones with and without armor, the armor's points inside the drawn rider, and the same for a panel that nobody cut open for the legs, which must be found |
 | BD07A3 | the same plan: drawing switched off, a model that counts as unreadable, another shape, grown; `tests/BardingShapeTests.cs`: bodies that must be refused |
 | BD07A4 | the same plan: counts of meshes, materials, pictures and parts in the whole game after repeated changes. Time and memory each frame: with Sprint 06's comparison |
 

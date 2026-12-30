@@ -74,7 +74,7 @@ Case 'a Horse in The Last Outrider takes ten less from cold and no less from aci
 }
 Case 'a stronger resistance counts alone' { Kept-Off 'snow-warmer' 'riderMount' 'Cold' 15 10 }
 Case 'the gift is the wearer''s and not its rider''s' {
-    Same '' (Gifts (Bard 'rider-beside-stag').after) 'the gifts of the rider'; Same '' (Morale (Saved 'fright-rider' 'rider' 'Will' 'CauseFear')) 'the rider against fear'; Kept-Off 'snow-rider' 'rider' 'Cold' 0
+    foreach ($look in 'before','after') { Same '' (Gifts (Bard 'rider-beside-stag').$look) 'the gifts of the rider' }; Same '' (Morale (Saved 'fright-rider' 'rider' 'Will' 'CauseFear')) 'the rider against fear'; Kept-Off 'snow-rider' 'rider' 'Cold' 0
 }
 Case 'riding changes nothing about it' {
     # From the second time it went on: the gift again, with the numbers of the first time, and the suit before it left nothing.

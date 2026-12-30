@@ -26,7 +26,7 @@ function Draw([string]$Id, [string]$Unit, [bool]$Pictures = $false) {
     $r.service = @{ attachments = $script:puts; builds = $fits; refusals = 0; fits = $fits; pictures = 3; lastFit = 40.5; parts = $parts; meshes = $fits; materials = 3; textures = 3 }
     if ($script:riding) {
         $r.seat = @{ skins = 1; lost = 0; triangles = 8000; points = 700; bones = @{ Pelvis = @(0, 1.7, 0); Head = @(0, 2.4, 0); L_foot = @(-0.4, 1.1, 0.1); R_foot = @(0.4, 1.1, 0.1) } }
-        $r.rider = $(if ($r.drawn.count) { @{ bodies = 1; unread = 0; points = 2077; worn = @{ inside = 6; deep = 1; deepest = 0.021; at = @(0, 0, 0) }; swollen = @{ inside = 300; deep = 180; deepest = 0.11; at = @(0, 0, 0) } } } else { $null })
+        $r.rider = $(if ($r.drawn.count) { @{ bodies = 1; unread = 0; points = 2077; worn = @{ inside = 6; deep = 1; deepest = 0.021; at = @(0, 0, 0) }; uncut = @{ inside = 300; deep = 180; deepest = 0.11; at = @(0, 0, 0) } } } else { $null })
     } else { $r.rider = $null; $r.seat = $null }
     if ($Pictures) { $r.shots = Shots $Id 4 }
     return $s
@@ -66,7 +66,7 @@ Try-Drawn 'a rider who sits higher in armor' 'away from where it is' { (Row 'dra
 Try-Drawn 'a seat measured on the armor' 'the body the seat is measured on' { (Row 'draw-ridden-on').seat.triangles = 12000 }
 Try-Drawn 'armor through the rider''s legs' 'are inside the rider' { (Row 'draw-ridden').rider.worn.deep = 90 }
 Try-Drawn 'a spike in the rider' 'are inside the rider' { (Row 'draw-ridden').rider.worn.deepest = 0.2 }
-Try-Drawn 'a question that finds nothing' 'does not find an armor' { (Row 'draw-ridden').rider.swollen.deep = 3 }
+Try-Drawn 'a question that finds nothing' 'does not find a panel' { (Row 'draw-ridden').rider.uncut.deep = 3 }
 Try-Drawn 'armor drawn although it is switched off' 'hide, armors' { (Of 'hide').count = 1 }
 Try-Drawn 'a hidden armor that protects no more' 'everything the suit gives' { foreach ($k in 'before','after') { (Row 'hide').$k.ac -= 9 } }
 Try-Drawn 'a saddle that goes with the armor' 'the saddle' { (Of 'unreadable').saddle.own = $true }
