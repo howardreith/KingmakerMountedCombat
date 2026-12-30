@@ -10,8 +10,8 @@ $second = [ordered]@{ '53e859268b33afad169a1474b1aa0653' = 1; $breast2 = 1; 'db3
 function With($Shelf, $More, [hashtable]$Change = @{}) { $all = [ordered]@{}; foreach ($list in $Shelf, $More) { foreach ($k in $list.Keys) { $all[$k] = [int]$all[$k] + $list[$k] } }; foreach ($k in $Change.Keys) { $all[$k] = [int]$all[$k] + $Change[$k]; if ($all[$k] -eq 0) { $all.Remove($k) } }; return $all }
 # One click, one order, his own talk, and out of it by its own buttons.
 function Talked([string]$Id) {
-    $r = Bard $Id; $t = $r.talk; if ($t.clicked -ne $true -or $t.goods.reached -ne $true -or @($r.leave).Count -lt 1 -or @($r.leave | Where-Object { $_.reached -ne $true }).Count) { throw "$Id`: the talk was not had by its own buttons." }
-    Same 1 $t.orders "$Id, orders"; Same '4a5fb1e37cf69544f8cdd6ae50a2972a' $t.dialog "$Id, the talk"; Same $t.smith $t.speaker "$Id, who speaks"; if ([double]$t.near -gt 5) { throw "$Id`: he talks over $($t.near) m." }; Same $true $r.left "$Id, the window closed"; return $r
+    $r = Bard $Id; $t = $r.talk; if ($t.clicked -ne $true -or $t.goods.reached -ne $true -or $t.end.reached -ne $true) { throw "$Id`: the talk was not had by its own buttons." }
+    Same 1 $t.orders "$Id, orders"; Same '4a5fb1e37cf69544f8cdd6ae50a2972a' $t.dialog "$Id, the talk"; Same '1ee0a3b7fbb8c434c8e7c98e43849db0' $t.cue "$Id, his last line"; Same $t.smith $t.speaker "$Id, who speaks"; if ([double]$t.near -gt 5) { throw "$Id`: he talks over $($t.near) m." }; Same $true $r.left "$Id, the window closed"; return $r
 }
 function Stands([string]$Id, $Wanted) { Shelf (Talked $Id) $Wanted $Id }
 function Bought([string]$Id, [string]$Guid, [bool]$Buy = $true) { $r = Talked $Id; $price = $KmcSuits[$Guid][1]; Traded $r $(if ($Buy) { $price } else { [int][Math]::Floor($price / 4) }) $Buy; Same $KmcSuits[$Guid][0] $r.name "$Id, the suit" }

@@ -298,7 +298,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (seller == null) ReturnWhenClear("Barding trader", trader.Destroy);
             }
             yield return PlanWait(() => !game.Vendor.IsTrading && (seller != null || !trader.IsInState), 10, "the closed trade");
-            if (seller != null) yield return PlanSquareLeave(game, result);
+            if (seller != null) yield return PlanSquareLeave(game);
             result["left"] = true;
         }
 
