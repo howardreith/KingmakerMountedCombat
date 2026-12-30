@@ -55,6 +55,7 @@ For the repaired build there are more, each with a camp in the wild after deaths
 | `recovery-conditions` | Horse and stock Dog with the same curse, fatigue and carried disease; the living Horse and the main character cursed and tired. The game's rest frees every animal companion of a curse, a person only with the difficulty option for it |
 | `recovery-turns` | Horse and Riding Dog, killed by a hostile in its own turns of a fight in turns; ridden afterwards, then both riders reach level 4 and both companions take the growth of that rank |
 | `recovery-door` | Horse and stock Dog with the setting for Death's Door: up after the fight, dead for good by a second lethal wound, then the camp |
+| `recovery-rider` | a rider out cold beside a healthy Horse, with a finally dead stock Dog: the camp heals the one, revives the other and leaves the Horse alone |
 | `recovery-spells` | Horse and stock Dog, finally dead: the game is asked whom Raise Dead and Resurrection would take, then the camp |
 
 Raise Dead and Resurrection take only a member of the party, dead or at Death's Door (`AbilityTargetIsDeadCompanion`), and the game counts no animal companion among them. So a rest is the only way back for any companion that is finally dead, a stock one included, and Mounted Combat leaves that as it is.

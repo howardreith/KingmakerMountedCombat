@@ -97,6 +97,16 @@ function Select-RecoveryRows($Rows, [string]$Kind, [string]$Unit = '', [int]$Aft
     return @($Rows | Where-Object { [string]$_.k -ceq $Kind -and $_.n -gt $After -and $_.n -le $Until -and (-not $Unit -or [string](Get-KmcPlanField $_ 'unit') -ceq $Unit) })
 }
 # Who lies finally dead when this rest begins: whom the plan has killed since the rest before it, or who lay so in the save it loaded.
+# A person the plan wounds before this rest without calling it a death, and does not heal again, may lie there out cold. Never an animal, and never one who is dead.
+function Test-RecoveryOutCold($Run, [string]$Camp, [string]$Unit) {
+    $wound = 0
+    foreach ($step in $Run.plan.steps) {
+        if ([string]$step.id -ceq $Camp) { break }
+        if ([string]$step.do -ceq 'camp') { $wound = 0 }
+        elseif ([string]$step.do -ceq 'inject' -and [string]$step.unit -ceq $Unit -and $null -ne (Get-KmcPlanField $step 'damage') -and (Get-KmcPlanField $step 'kills') -ne $true) { $wound = [int]$step.damage }
+    }
+    return $Unit -cnotlike '*Mount' -and $wound -gt 0
+}
 # Giving a unit class levels, the game applies its rest rule to that one unit (AddClassLevels, LevelUpController: RestController.ApplyRest): spells, resources and
 # fatigue, no hit point and no revival. So a declared level-up may leave one such row for each of the two it levels, if that one is alive; nothing else is a rest there.
 function Test-RecoveryLevelRest($Run, $Log, $Row) {
@@ -220,7 +230,7 @@ function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead, [switch]$Late
     foreach ($unit in @($Run.party)) {
         $slept = @(Select-RecoveryRows $log 'rest' $unit $night.n $night.done | Where-Object { $_.interval -eq $night.n -and [string]$_.id -ceq [string]$Run.units.$unit.id })
         if ($slept.Count -ne 1 -and -not $fallen.Contains($unit)) { throw "$unit did not rest in $Camp ($($slept.Count) nights)." }
-        if (-not $fallen.Contains($unit)) { $was = Get-RecoveryLife $r.before $unit "The start of $Camp"; if ($was.conscious -ne $true -or $was.dead -ne $false) { throw "$unit is $($was.life) at the start of $Camp, which nothing in the plan declares." } }
+        if (-not $fallen.Contains($unit)) { $was = Get-RecoveryLife $r.before $unit "The start of $Camp"; if (($was.conscious -ne $true -or $was.dead -ne $false) -and -not ((Test-RecoveryOutCold $Run $Camp $unit) -and [string]$was.life -ceq 'Unconscious' -and $was.dead -eq $false -and $was.finallyDead -eq $false)) { throw "$unit is $($was.life) at the start of $Camp, which nothing in the plan declares." } }
     }
     if ($null -ne (Get-KmcPlanField $r 'autosave') -and $r.autosave.restored -ne $true) { throw "$Camp did not return the autosave setting." }
     foreach ($unit in @($fallen.Keys)) {

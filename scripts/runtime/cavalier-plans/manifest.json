@@ -233,6 +233,7 @@
     { "name": "recovery-gendarme-dead", "sha256": "b8b93afbcc24a62fe68342e181a8978edf0fc9bc720e164e88a8f37ddfcdb33f", "runs": ["cav08-plan-recovery-gendarme-dead-01", "cav08-plan-recovery-gendarme-dead-02", "cav08-plan-recovery-gendarme-dead-03", "cav08-plan-recovery-gendarme-dead-04"] },
     { "name": "recovery-turns", "sha256": "b486d3d5ec8ec7ff474010f5ea16db968bee724ff0baedfeae2b51a83afbecd4", "runs": ["cav08-plan-recovery-turns-01", "cav08-plan-recovery-turns-02", "cav08-plan-recovery-turns-03", "cav08-plan-recovery-turns-04"] },
     { "name": "recovery-spells", "sha256": "a6c4bb90cc1f4dfbaeff33b9feb359f18b1b9547363db84a6cdcce2abec02448", "runs": ["cav08-plan-recovery-spells-01", "cav08-plan-recovery-spells-02", "cav08-plan-recovery-spells-03", "cav08-plan-recovery-spells-04"] },
-    { "name": "recovery-door", "sha256": "8664baf1474e733b0ea0fb68b07df3cf0499b5e062ad3b760f00c9bae66fc08d", "runs": ["cav08-plan-recovery-door-01", "cav08-plan-recovery-door-02", "cav08-plan-recovery-door-03", "cav08-plan-recovery-door-04"] }
+    { "name": "recovery-door", "sha256": "8664baf1474e733b0ea0fb68b07df3cf0499b5e062ad3b760f00c9bae66fc08d", "runs": ["cav08-plan-recovery-door-01", "cav08-plan-recovery-door-02", "cav08-plan-recovery-door-03", "cav08-plan-recovery-door-04"] },
+    { "name": "recovery-rider", "sha256": "565d70865e6adec4a2bce3bb55e7e54c5cc3c1259ce3c2348d8869cf924926a7", "runs": ["cav08-plan-recovery-rider-01", "cav08-plan-recovery-rider-02", "cav08-plan-recovery-rider-03", "cav08-plan-recovery-rider-04"] }
   ]
 }
