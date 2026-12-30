@@ -32,7 +32,7 @@ function Play([string]$Plan) {
             'inject' { if (Get-KmcPlanField $s 'kill') { $m.dead = $true }; if ($id -clike 'grow-up-*') { $m.up = $true } }
             'wait' { if ($id -clike 'grown-*') { $m.grown = $true } }
             { $_ -cin 'attack','charge' } { if ($m.watched) { $m.watched += 'riderStrikes','mountStrikes','riderBlow','mountBlow'; if ($s.do -ceq 'charge') { $m.watched += 'charge' } }; foreach ($by in 'rider','riderMount') { $n++; $events += @{ step = $id; k = 'attack'; n = $n; id = $n; parent = 0; by = $by; to = [string]$s.target; weapon = 'W:1'; roll = 12 } } }
-            'observe' { $r.seat = Model-Seated ($m.animal -cin 'Horse','RidingDog') }
+            'observe' { $r.seat = Model-Seated ($m.animal -cin 'Horse','RidingDog') ($m.animal -ceq 'Mammoth') }
         }
         $theirs = (Get-KmcPlanField $s 'unit') -ceq 'secondMount'
         if ($theirs -and $act -ceq 'wear') { $m.wears = [string]$s.item; $m.puts++ } elseif ($theirs -and $act -ceq 'off') { $m.wears = $null } elseif ($act -ceq 'wear') { $m.suit = [string]$s.item; $m.puts++ } elseif ($act -ceq 'off') { $m.suit = $null } elseif ($act -ceq 'raise') { $m.dead = $false } elseif ($act -ceq 'shape') { $m.odd = $false; $m.view++ } elseif ($act -ceq 'grow') { $m.big = $true; $r.during = @{ drawn = Drawing $id }; $m.big = $false; $r.after = @{ size = (Drawing $id).size } }
