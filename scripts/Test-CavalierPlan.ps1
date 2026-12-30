@@ -42,7 +42,7 @@ $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native)
 $offered = '^(1 Tactician\.Selection|2 Order\.Sword\.Honor(Alignment|Save)Selection|(6|12|18) Gendarme\.CombatSelection|8 Order\.BonusMountedFeatSelection|([3579]|1[13579]) 247a4068296e8be42890143f451b4b45)\z'
 # The Druid's bond at 1 and the Ranger's at 4, each with the list of companions it opens.
 $druid = '^1 (3830f3630a33eba49b60f511b4c8f2a8|571f8434d98560c43935e132df65fe76)\z'; $ranger = '^4 (b705c5184a96a84428eeb35ae2517a14|ee63330662126374e8785cc901941ac7)\z'
-$paladin = '^6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a42)\z'
+$paladin = '^(3 247a4068296e8be42890143f451b4b45|6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a42))\z'
 function Get-StrayChoices($Plan) {
     foreach ($holder in @($Plan.actors.PSObject.Properties | ForEach-Object { $_.Value }) + @($Plan.steps)) {
         $held = $holder.PSObject.Properties['choices']; if ($null -eq $held) { continue }

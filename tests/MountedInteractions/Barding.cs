@@ -132,6 +132,33 @@ static class Barding
         for (var index = 2; index < before.Length; index++) Same(before[index] - 4, worn[index], "check penalty, number " + index);
     }
 
+    [Scenario("A suit that is on is counted again when its wearer learns or forgets armor", "learns", "forgets", "learns something else", "wears nothing")]
+    static void CountedAgain(string what)
+    {
+        var stable = new Stable();
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Medium);
+        var plate = stable.Suit(Breastplate);
+        if (what != "wears nothing") Check(PutOn(pet, plate), "the breastplate goes on");
+        int attack = pet.Stats.AdditionalAttackBonus.ModifiedValue; var numbers = Numbers(pet);
+        // As Call of the Wild counts it for an animal without the training: a modifier of the armor's own.
+        if (what != "wears nothing") { plate.Call("AddModifier", pet.Stats.AdditionalAttackBonus, -4); Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "hindered"); }
+        var feature = stable.World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>("46f4fb320f35704488ba3d513397789d", f => f.ComponentsArray = what == "learns something else" ? new BlueprintComponent[0]
+            : new BlueprintComponent[] { new Kingmaker.UnitLogic.FactLogic.AddProficiencies { ArmorProficiencies = new[] { ArmorProficiencyGroup.Medium } } });
+        var benefits = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BondPetBenefits"); var features = pet.Descriptor.Progression.Features; var claims = 0;
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic; var write = benefits.GetField(what == "forgets" ? "RemoveFromPet" : "AddToPet", own); var saved = write.GetValue(null);
+        // Only the write of the fact is left out: a fact needs far more of the game than its armor does.
+        write.SetValue(null, new Action<Kingmaker.UnitLogic.FeatureCollection, Kingmaker.Blueprints.Classes.BlueprintFeature>((to, fact) => { }));
+        try
+        {
+            if (what == "forgets") benefits.Call("Withdrawn", features, feature); else benefits.Call("ClaimedAdd", features, feature, (Action)(() => claims++), (Action)(() => claims--));
+        }
+        finally { write.SetValue(null, saved); }
+        Same(what == "forgets" ? 0 : 1, claims, "claims");
+        Same(what == "learns something else" ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack afterwards");
+        Check(Numbers(pet).SequenceEqual(numbers), "armor class, speed and checks stay as they were");
+        if (what != "wears nothing") { Check(TakeOff(pet), "it comes off"); Same(attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack without the suit"); }
+    }
+
     [Scenario("The suit of a companion that is gone for good is back in the inventory", "retrained away", "the animal is destroyed", "the owner is destroyed", "the game dismisses the owner", "released in a fight", "released with a locked slot")]
     static void Returned(string how)
     {

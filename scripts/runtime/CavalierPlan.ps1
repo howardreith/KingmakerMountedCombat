@@ -335,7 +335,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 }
                 elseif ($null -ne (Get-KmcPlanField $step 'order') -or $null -ne (Get-KmcPlanField $step 'mount')) { Fail "$where chooses an order or an animal at a later level." }
                 if (-not $continues -and ($Plan.name -ceq 'bond-after' -or $null -ne $step.PSObject.Properties['class']) -and
-                    ($Plan.name -cne 'bond-after' -or $step.id -cne 'divine' -or $step.actor -cne 'rider' -or
+                    ($Plan.name -cnotin 'bond-after','barding-classes' -or $step.id -cne 'divine' -or $step.actor -cne 'rider' -or
                      $null -eq $step.PSObject.Properties['class'] -or $step.class -isnot [string] -or $step.class -cne 'Paladin' -or
                      $level.rider -ne 1 -or !(Test-KmcPlanInteger $step.to) -or $step.to -ne 8)) {
                     Fail "$where cannot take another class."

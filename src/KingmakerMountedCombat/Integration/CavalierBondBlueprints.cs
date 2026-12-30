@@ -616,6 +616,24 @@ namespace KingmakerMountedCombat.Integration
                 if (!features.HasFact(feature)) release();
                 throw;
             }
+            Refit(features, feature);
+        }
+
+        internal static void Withdrawn(FeatureCollection features, BlueprintFeature feature)
+        {
+            RemoveFromPet(features, feature);
+            Refit(features, feature);
+        }
+
+        // The numbers of a worn armor are made when it goes on. Call of the Wild adds an attack penalty to them for a wearer without the training, so
+        // armor that is on while the training comes or goes is counted again, by the game's own count.
+        internal static Action<Kingmaker.Items.ItemEntityArmor> Recount = armor => armor.RecalculateStats();
+
+        internal static void Refit(FeatureCollection features, BlueprintFeature feature)
+        {
+            if (feature.ComponentsArray == null || !feature.ComponentsArray.OfType<AddProficiencies>().Any(part => part.ArmorProficiencies != null && part.ArmorProficiencies.Length > 0)) return;
+            var armor = features.Owner?.Body?.Armor?.MaybeArmor;
+            if (armor?.Wielder != null) Recount(armor);
         }
 
         // A write that threw before adding the fact proves every bond claim on this pet for this feature stale (a claim names only
@@ -729,7 +747,7 @@ namespace KingmakerMountedCombat.Integration
             // otherwise the last claim takes it away.
             var handed = has && BondPetBenefits.HandOver(Owner, Fact, Feature, petId);
             if (ShouldRemove(true, has, handed || BondPetBenefits.NativeGrants(Owner, Fact, Feature) || BondPetBenefits.PetEarns(Owner.Pet.Descriptor, Feature)))
-                BondPetBenefits.RemoveFromPet(features, Feature);
+                BondPetBenefits.Withdrawn(features, Feature);
             addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);
         }
 

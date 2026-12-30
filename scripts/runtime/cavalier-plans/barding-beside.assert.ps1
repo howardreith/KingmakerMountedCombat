@@ -52,5 +52,13 @@ Case 'a suit drawn onto the slot goes on, stays on under a rider, and a double c
     $o = Way 'ordinary-off' 'slot' 2; Same (Numbers (Bard 'bare').after) (Numbers $o.after) 'the Horse without the ordinary armor'; Moved $o 'taking the ordinary armor off' '' $plain ''
     $r = Way 'drag' 'drag' 2; Moved $r 'the drawn suit' $suit '' '2'; Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'
     $m = Bard 'ridden'; Same $true $m.after.mounted 'the ridden Horse'; Same (Numbers $r.after) (Numbers $m.after) 'the ridden Horse, numbers'; Same $false (Bard 'off').before.mounted 'the Horse after the ride'; Same (Numbers $r.after) (Numbers (Bard 'off').before) 'the Horse after the ride, numbers'
-    $f = Way 'off' 'slot' 2; Moved $f 'taking the suit off' '' $suit ''; Same (Numbers (Bard 'bare').after) (Numbers $f.after) 'the bare Horse'; Unbroken $Run @{}
+    $f = Way 'off' 'slot' 2; Moved $f 'taking the suit off' '' $suit ''; Same (Numbers (Bard 'bare').after) (Numbers $f.after) 'the bare Horse'
+}
+# Call of the Wild lets an untrained animal wear any suit and takes the check penalty from its attacks. The Horse learns while the suit is on.
+Case 'a breastplate without the training costs the Horse its attacks, once, until its owner takes the feat' {
+    Traded (Bard 'buy-plate') 800 $true; $plate = [string](Bard 'buy-plate').thing; $p = Way 'plate' 'slot' 2; Moved $p 'the untrained breastplate' $plate '' '6'; Trained $p.before 'Light' 0 'before'; Same ([int]$p.before.ac + 6) $p.after.ac 'armor class'
+    foreach ($n in 'attack','mobility','athletics','stealth') { Same ([int]$p.before.$n - 4) $p.after.$n "untrained, $n" }; Same (@($p.before.attacks | ForEach-Object { "$($_.weapon)=$([int]$_.bonus - 4)" }) -join ',') (Attacks $p.after) 'untrained, the attacks'
+    $l = (Bard 'learned').after; $o = Way 'plate-off' 'slot' 2; Trained $l 'Light,Medium' 1 'with the feat'; Same $plate (Worn $l 'id') 'the suit that stayed on'; Moved $o 'taking the breastplate off' '' $plate ''
+    Same (Attacks $o.after) (Attacks $l) 'trained, the attacks'; Same $o.after.attack $l.attack 'trained, attack'; Same ([int]$o.after.ac + 6) $l.ac 'trained, armor class'; foreach ($n in 'mobility','athletics','stealth') { Same ([int]$o.after.$n - 4) $l.$n "trained, $n" }
+    Unbroken $Run @{}
 }

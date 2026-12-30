@@ -24,6 +24,12 @@ function Look([string]$Unit, [string]$Suit = '') {
     $look.armors = @(@{ item = 'Scalemail:0'; id = 77; worn = $true; count = 1; on = 'Man'; onLives = $true }) + @($w.suits | Where-Object { $_.guid -ceq $O } | ForEach-Object { @{ item = "Armor:$O"; id = $_.id; worn = $null -ne $_.on; count = 1; on = $_.on; onLives = $(if ($_.on) { $true } else { $null }) } })
     $kept = $w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on } | Select-Object -First 1
     if ($kept) { $t = $w.training[$Unit] -ccontains $kinds[$Suit][4]; $r = $Unit -cne 'Man'; $look.asks = @{ slotOpen = $true; slotTakesKind = $true; trained = $t; wearerRule = $r; itemTakes = $t -and $r; all = $t -and $r } }
+    # Whose animal it is where a check says so; and beside a mod that lets an untrained animal wear a suit, what that costs its attacks.
+    if ($w.ContainsKey('friends') -and @($w.friends) -ccontains $Unit) { $look.owner = 'Friend' }
+    if ($w.ContainsKey('lax') -and $Unit -cne 'Man') {
+        if ($look.ContainsKey('asks')) { $look.asks.itemTakes = $true; $look.asks.all = $true }
+        if ($worn -and $w.training[$Unit] -cnotcontains $k[4]) { $look.attack += $k[2]; foreach ($one in $look.attacks) { $one.bonus += $k[2] } }
+    }
     return Copy-Deep $look
 }
 function Shots([string]$Id, [int]$Count) { return @(1..$Count | ForEach-Object { @{ name = "$Id$_"; file = "movement-visuals/barding-$Id$_.png"; sha256 = 'a' * 64 } }) }

@@ -21,7 +21,7 @@ namespace KingmakerMountedCombat.Domain
                 Description = "Hardened leather cut for an animal companion. It adjusts to the animal that wears it and needs no training. Only your own animal companion can wear barding, and only the wearer is protected." },
             new BardingSuit { Key = "Breastplate", NativeTypeGuid = "d326c3c61a84c6f40977c84fab41503d", NativeItemGuid = "9809987cc12d94545a64ff20e6fdb216",
                 Group = 2, ArmorBonus = 6, MaxDexterity = 3, CheckPenalty = -4, Cost = 800, Weight = 60f, Name = "Breastplate Barding",
-                Description = "A steel breastplate shaped for an animal companion. It adjusts to the animal that wears it. The animal must be trained in medium armor (see the feat Barding Training). Only your own animal companion can wear barding, and only the wearer is protected." }
+                Description = "A steel breastplate shaped for an animal companion. It adjusts to the animal that wears it. It is medium armor: the feat Barding Training teaches an animal to wear it. Without that training the animal cannot wear it, or it attacks worse in it where another mod permits it. Only your own animal companion can wear barding, and only the wearer is protected." }
         };
     }
 }

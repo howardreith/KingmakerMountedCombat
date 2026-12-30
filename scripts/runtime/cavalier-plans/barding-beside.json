@@ -8,7 +8,8 @@
     "a lock that came with the question holds, and one asked before another portrait was shown is void",
     "the confirmed exchange gives the ordinary armor back, and both views agree",
     "the ordinary armor goes on again in the game's own slot, and the list will not take it off",
-    "a suit drawn onto the slot goes on, stays on under a rider, and a double click takes it off"
+    "a suit drawn onto the slot goes on, stays on under a rider, and a double click takes it off",
+    "a breastplate without the training costs the Horse its attacks, once, until its owner takes the feat"
   ],
   "actors": {
     "rider": {
@@ -37,6 +38,12 @@
     {"id": "mount", "do": "mount", "actor": "rider"},
     {"id": "ridden", "do": "barding", "unit": "riderMount", "act": "look"},
     {"id": "foot", "do": "dismount", "actor": "rider"},
-    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"}
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"},
+    {"id": "stock-plate", "do": "barding", "unit": "riderMount", "act": "stock", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "buy-plate", "do": "barding", "unit": "riderMount", "act": "buy", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "plate", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad", "by": "slot"},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 3, "choices": {"3": {"247a4068296e8be42890143f451b4b45": "9f3393cb3f9c5c7504be719aab878698"}}},
+    {"id": "learned", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "plate-off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"}
   ]
 }
