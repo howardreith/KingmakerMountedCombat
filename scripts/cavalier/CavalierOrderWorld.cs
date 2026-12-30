@@ -678,7 +678,7 @@ public static partial class CavalierChassisProbe
             CavalierChassisProbe.Put(command, "Target", wrapper); CavalierChassisProbe.Put(command, "Executor", actor);
             if (mounted)
             {
-                CavalierChassisProbe.Put(command, "attackTarget", target); CavalierChassisProbe.Put(command, "mount", units[Mover(by)]);
+                CavalierChassisProbe.Put(command, "attackTarget", target); CavalierChassisProbe.Put(command, "actionActor", command.Executor); CavalierChassisProbe.Put(command, "mount", units[Mover(by)]);
                 CavalierChassisProbe.Put(command, "deliveredStrikeTargets", new List<UnitEntityData>()); CavalierChassisProbe.Put(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
             }
             FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); int swings = (charge ? actor.Descriptor.State.Features.Pounce : Riding && by == "rider") ? 1 + Math.Max(0, (actor.Stats.BaseAttackBonus.BaseValue - 1) / 5) : 1; for (int i = 0; i < swings; i++) planned.Add(System.Runtime.Serialization.FormatterServices.GetUninitializedObject(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);

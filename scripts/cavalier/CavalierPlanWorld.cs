@@ -273,7 +273,7 @@ public static partial class CavalierChargeProbe
             for (int n = 0; strikes && n < (planFault == "follow-twice" ? 2 : 1); n++)
             {
                 Type pair = K("Integration.MountedPairAttackCommand"); var wrapper = Blank<TargetWrapper>(); Set(wrapper, "Unit", victim); command = (UnitAttack)Blank(pair);
-                Set(command, "Target", wrapper); Set(command, "Executor", mount); Set(command, "attackTarget", victim); Set(command, "mount", mount);
+                Set(command, "Target", wrapper); Set(command, "Executor", mount); Set(command, "actionActor", mount); Set(command, "attackTarget", victim); Set(command, "mount", mount);
                 Set(command, "deliveredStrikeTargets", new List<UnitEntityData>()); Set(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
                 FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); planned.Add(Blank(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
                 if (planFault != "follow-uncharged") MountedChargePlay.Order(command, victim); if (planFault == "mount-marked-command") command.IsCharge = true;
@@ -301,7 +301,7 @@ public static partial class CavalierChargeProbe
             if (effect != null) { Set(effect, "Active", false); effect = null; }   // the round of the charge before is over
             var rider = units["rider"]; var mount = units["riderMount"]; var victim = units[target]; Type pair = K("Integration.MountedPairAttackCommand"); var weapon = hands[rider];
             var wrapper = Blank<TargetWrapper>(); Set(wrapper, "Unit", victim); var command = (UnitAttack)Blank(pair);
-            Set(command, "Target", wrapper); Set(command, "Executor", rider); Set(command, "attackTarget", victim); Set(command, "mount", mount);
+            Set(command, "Target", wrapper); Set(command, "Executor", rider); Set(command, "actionActor", rider); Set(command, "attackTarget", victim); Set(command, "mount", mount);
             Set(command, "deliveredStrikeTargets", new List<UnitEntityData>()); Set(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
             FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); for (int i = 0; i < 2; i++) planned.Add(Blank(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
             traceType.GetMethod("ArmAttack", F).Invoke(trace, new object[] { rider, victim, (Func<UnitCommand>)(() => command) });

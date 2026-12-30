@@ -1078,11 +1078,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["waiting"] = command.Executor.CombatState.IsWaitingInitiative;
             }
             // The game ends an attack on a lost target too, before the pair does, and gives no reason: what held at that moment is kept beside
-            // the cause of an attack that did not succeed.
+            // the cause of an interrupted attack.
             if (phase == "end" && command is MountedPairAttackCommand over)
             {
                 row["cause"] = over.ObservedEndCause.ToString();
-                if (over.Result != UnitCommand.ResultType.Success)
+                if (over.Result == UnitCommand.ResultType.Interrupt)
                 {
                     row["lost"] = over.TargetInvalidNow();
                     row["life"] = over.Target?.Descriptor.State.LifeState.ToString();
