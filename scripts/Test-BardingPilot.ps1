@@ -12,7 +12,7 @@ function Drawing([string]$Id) {
     $d = @{ unit = "$($m.animal)$($m.nr)"; kind = $kindOf[$m.animal]; frame = $m.frame; wears = $m.suit; shaped = $false; strays = 0; theirs = 0; dead = $m.dead; size = ('Small','Medium','Large','Huge')[$(if ($m.animal -ceq 'Leopard') { 0 } elseif ($m.animal -ceq 'Horse') { 2 } else { 1 }) + $(if ($m.big -or $m.up) { 1 } else { 0 })]; due = $due; count = $(if ($due) { 1 } else { 0 }); view = 5; coat = @{ name = 'coat'; points = 3000 + $m.nr; mesh = $m.nr; armor = $false; material = 70 }; saddle = @{ own = $m.grown -and $m.saddles; due = $m.grown -and $m.saddles; tack = 0 } }
     if (-not $due) { return $d }
     $open = $(if ($(if ($m.animal -ceq 'Mammoth') { $m.riding } else { $m.grown })) { 0.6 } else { 0.0 }); $key = "$($m.animal) $due $open"; if (-not $m.made.ContainsKey($key)) { $m.made[$key] = 100 + $m.made.Count }; $m.pictures["$due"] = 1
-    return $d + @{ style = $due; open = $open; points = 2000 + [int][char]$due[0] + [int](100 * $open); mesh = $m.made[$key]; material = 5000 + $m.frame; picture = "KMC_Barding_$($due.Split('/')[1])"; shader = 'Coat'; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true
+    return $d + @{ style = $due; open = $open; points = 2000 + [int][char]$due[0] + [int](100 * $open); back = @(0.0, 0.87, $(switch ($m.animal) { 'RidingDog' { 0.12 } 'Dog' { -0.06 } default { 0.0 } })); mesh = $m.made[$key]; material = 5000 + $m.frame; picture = "KMC_Barding_$($due.Split('/')[1])"; shader = 'Coat'; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true
         armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
 }
 # The neighbour, which the plan leaves alone.
@@ -45,7 +45,7 @@ function Play([string]$Plan) {
         }
         $steps += @{ id = $id; do = [string]$s.do; result = $r }
     }
-    return @{ steps = $steps; events = $events; units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = "$($m.animal)$($m.nr)" } } }
+    return @{ steps = $steps; events = $events; units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = "$($m.animal)$($m.nr)" }; secondMount = @{ id = "$($m.beside)90" } } }
 }
 foreach ($name in @(Get-ChildItem $plans -Filter 'barding-*.assert.ps1' | Where-Object { [IO.File]::ReadAllText($_.FullName) -clike '*Assert-BardingBodies.ps1*' } | ForEach-Object { $_.Name -creplace '\.assert\.ps1$', '' })) {
     Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$name.json"))); Pass "$name is accepted as written"; if (-not (Test-KmcOrdinaryRun "cav08-plan-$name-01")) { throw "No game of $name would be let in." }; Pass "$name may be played"; Test-Plan $name (Play $name) 'a sound run' ''
@@ -115,6 +115,10 @@ function Beside([string]$Id) { return @((Row $Id).others)[0] }
 Try-Group 'a neighbour that changes with the Riding Dog' 'the neighbour at draw-heavy-ridingdog' { $o = Beside 'draw-heavy-ridingdog'; $o.style = 'Heavy/Plate'; $o.due = 'Heavy/Plate' }
 Try-Group 'a neighbour whose armor goes with another Dog''s' 'the neighbour at draw-off-dog, armors' { (Beside 'draw-off-dog').count = 0; (Row 'draw-off-dog').service.parts = 1 }
 Try-Group 'one color for two Dogs' 'share one material' { (Beside 'draw-light-dog').material = (Of 'draw-light-dog').material }
+Try-Group 'the Riding Dog''s armor cut for the Dog that was dressed first' 'two dogs in light' { foreach ($x in 'light','medium','heavy') { (Of "draw-$x-ridingdog").back = @(0.0, 0.87, -0.06) }; $null = 'draw-light-ridingdog' }
+Try-Group 'the Dog''s armor cut for the Riding Dog that was dressed first' 'two dogs in medium' { (Of 'draw-medium-dog').back = @(0.0, 0.87, 0.12) }
+Try-Group 'a neighbour whose armor moves' 'its back' { (Beside 'after-heavy-dog').back = @(0.0, 0.87, 0.0) }
+Try-Group 'another animal in the neighbour''s place' 'the neighbour, the animal' { (Of 'neighbour').unit = 'Dog1'; $null = 'draw-light-dog' }
 Try-Group 'a neighbour nobody sees' 'the neighbour: wanted 1' { (Row 'ridden-heavy-dog').others = @() }
 Try-Group 'the Riding Dog in the Dog''s armor' 'wears the armor of' { (Of 'draw-light-ridingdog').mesh = (Of 'neighbour').mesh }
 Try-Group 'a suit that goes with its picture' 'the suit' { (Of 'unreadable-leopard').wears = $null }
