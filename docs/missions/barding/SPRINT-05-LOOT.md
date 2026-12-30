@@ -63,8 +63,9 @@ The game remembers for every container it has shown which rows its list had, and
 | seen, but without the game's memory of it (saves from before the game had one) | nothing: the game adds nothing to such a container, and neither does the mod |
 | thrown away by the story and made again | the place's own treasure once more, as the game does it, and the suit only if the campaign never had it there |
 
-Nothing can be put back into these three containers: the game opens them in its small window, which has no side for the bags. (Whether the window at the edge of an area, which gathers what was
-left behind, would take something back was not tried. Offline, a suit that is back in its container stays there once.)
+The small window in which the game opens these three containers has no side for the bags. The window at the edge of an area, which gathers what was left behind, does have one, and by the game's code puts
+a thing from the bags into a container (read, not played). Offline, a suit that is back in its container stays there once, and one laid into a container that was made anew, its own or any other, brings no
+second one: what counts is only that this very container got this very suit out of its list.
 
 The Fort, the lair and the outside of the tomb can be visited again as long as the game's own map shows them. A campaign that can no longer get there has no other way to these three suits.
 
