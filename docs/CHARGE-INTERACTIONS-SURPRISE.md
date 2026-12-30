@@ -12,9 +12,12 @@ needs a legal charge, a target in reach and the mount's available Standard. With
 - The joint strike and the delayed strike both check the primary weapon and reach first. At attack start,
   `MountedPairAttackCommand.StartNativeAttack` reads the mount's current Pounce feature and asks Kingmaker for
   the full routine against the original target. A staggered mount gets no exception.
-- In a paired turn the forced ride can make the game limit the attack to one swing. Only while the exact mount
-  command in its Standard slot is planning a Pounce does the movement check allow a full attack. The travel and
-  the native cost of the attack stand. No second attack command or charge effect is added.
+- In a paired turn the forced ride can make the game limit the attack to one swing. The game's own charge ignores
+  its actor's travel there by ignoring cooldowns. The mount's command must pay, so it uses the game's switch for a full
+  attack (`ForceFullAttack`) for its own start only, and only on a turn. A lost move action still allows one swing.
+  In real time the switch stays off: a ride restricts nothing there, and what does restrict (a move action such as
+  drinking a potion) is left to the game. The shared movement check is unchanged. The travel and the native cost of the
+  attack stand. No second attack command or charge effect is added.
 - Each swing against the charged enemy gets the normal +2 once. The charge marker used for planning ends before
   delivery. The existing rule handler checks each attack's identity, target and opportunity flag. A joint Mighty
   Charge bull rush waits for the last swing or the command's end.
@@ -31,12 +34,13 @@ plans against a surviving enemy and check each mount's weapon rolls on one paid 
 | `bearboar-smilodon-charge` and `bearboar-leopard-charge` | In real time the grown cats use all five and three natural attacks respectively. |
 | `bearboar-elk-charge` and `charge-tb` | The Elk gets just its gore. Pounce on the rider alone still gives the Horse one attack. |
 | `pounce-late` | Real time, an Elk that still recovers when its rider strikes. Its late strike is one gore, or gore and two hooves with Pounce lent by the plan. Pounce taken or given while the strike waits decides. |
-| `pounce-loss` | Real time, the Smilodon with a second foe beside the charged one. The charged foe dies before the first blow (one ordinary bite at the second foe, or nothing if nobody is in reach) or after two blows (the other claws are lost). A reaction in the middle has no charge bonus. |
+| `pounce-loss` | Real time, the Smilodon with a second foe beside the charged one. The charged foe dies before the first blow (one ordinary bite at the second foe, or nothing if nobody is in reach) or after three blows (the other claws are lost). A reaction in the middle has no charge bonus. |
 | `pounce-turns` | Turn-based, the Smilodon first in initiative. A charge, a charge with Pounce on both, and an ordinary attack after a ride. |
-| `pounce-open` | Real time at level 11: an opening charge, a Mighty Charge bull rush, a staggered Smilodon, Stop after two blows, and Pounce on both. |
+| `pounce-open` | Real time at level 11: an opening charge, a Mighty Charge bull rush, a staggered Smilodon, Stop after three blows, and Pounce on both. |
 
 The mount's command records at each blow the feature it had when its strike began, whether it was staggered, and the
-plan the game made (`plan` on the `act` rows). The reader judges by that, not by what the mount had at the order.
+plan the game made, weapon by weapon (`plan` on the `act` rows). The reader judges by that, not by what the mount had at the order.
+`scripts/Test-MountedPounceSelection.ps1` runs the offline checks of this feature together.
 A blow redirected to another unit is refused by the rule handler and covered offline only. Read archived cat runs
 with their original readers. They predate the mount's Pounce observation.
 

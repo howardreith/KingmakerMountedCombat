@@ -7,4 +7,5 @@ Case 'the Elk still recovers at the second charge: it gores once after its rider
 Case 'with Pounce lent before the charge the late strike is one paid full attack of gore and two hooves' { Assert-PounceCharge $Run 'late-pounce' $PounceElk $true $false; Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'late-pounce').result.mountPounce $true 'Pounce at the order' }
 Case 'Pounce lost while the strike waits leaves one gore' { Assert-PounceCharge $Run 'late-lost' 'Gore' $false $false; Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'late-lost').result.mountPounce $true 'Pounce at the order' }
 Case 'Pounce gained while the strike waits brings the full attack' { Assert-PounceCharge $Run 'late-gained' $PounceElk $true $false; Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'late-gained').result.mountPounce $false 'Pounce at the order' }
+Case 'left alone until its action is back it does not strike again' { Assert-PounceQuiet $Run 'late-gained' 'rest' 't-elk' }
 Case 'with Pounce and its action free the Elk makes the full attack beside its rider' { Assert-PounceCharge $Run 'joint-pounce' $PounceElk $true $true }

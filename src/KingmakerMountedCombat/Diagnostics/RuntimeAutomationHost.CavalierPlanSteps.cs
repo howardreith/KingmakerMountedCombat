@@ -1753,6 +1753,13 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
+        // Which living hostiles of the plan the standing mount reaches with its own weapon, by the native bodies: name, conscious, distance, reach.
+        private JArray PlanReached(UnitEntityData mount) => new JArray(planTrace.Hostiles(mount).Select(foe => (object)new JArray(PlanName(foe),
+            foe.Descriptor.State.IsConscious && foe.HPLeft > 0, GeometryUtils.MechanicsDistance(mount.Position, foe.Position), PlanMountReach(mount, foe))).ToArray());
+
+        private static float PlanMountReach(UnitEntityData mount, UnitEntityData foe) =>
+            mount.View.Corpulence + foe.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f) + MountedCombatSpatialPolicy.RangeTolerance;
+
         private PlanMeanwhile PlanDuringStrikes(JObject what, UnitEntityData rider, UnitEntityData mount, int since, JObject result)
         {
             if (what == null) return null;
@@ -1761,14 +1768,14 @@ namespace KingmakerMountedCombat.Diagnostics
             return new PlanMeanwhile((int)what["swings"], () => planTrace.Events.Skip(since).Count(row => (string)row["k"] == "attack" && (string)row["by"] == by && !(bool)row["opportunity"]), () =>
             {
                 var row = new JObject { ["event"] = planTrace.Events.Count, ["f"] = planTrace.Frame, ["t"] = CavalierPlanTrace.Now,
-                    ["mountIdle"] = mount.Commands.Empty, ["mountStandard"] = mount.CombatState.Cooldown.StandardAction };
+                    ["mountIdle"] = mount.Commands.Empty, ["mountStandard"] = mount.CombatState.Cooldown.StandardAction, ["others"] = PlanReached(mount) };
                 switch ((string)what["do"])
                 {
                     case "kill": unit.Descriptor.State.ForceKill = true; row["done"] = true; break;
                     case "give": unit.Descriptor.AddFact(PlanBlueprint<BlueprintUnitFact>(PlanPounceFeature)); row["done"] = (bool)unit.Descriptor.State.Features.Pounce; break;
                     case "take": unit.Descriptor.RemoveFact(PlanBlueprint<BlueprintUnitFact>(PlanPounceFeature)); row["done"] = !(bool)unit.Descriptor.State.Features.Pounce; break;
                     case "stop": SelectionManager.Instance.SelectUnit(rider.View, true, true, false); SelectionManager.Instance.Stop(); row["done"] = true; break;
-                    case "opportunity": row["done"] = planTrace.AskAside(mount, unit); break;
+                    case "opportunity": row["command"] = planTrace.AskAside(mount, unit); row["done"] = row["command"].Type == JTokenType.Integer; break;
                     default: throw new InvalidOperationException("Unknown change during a charge");
                 }
                 return row;
@@ -1871,10 +1878,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 // A strike of the mount is measured by its own command at the moment the game admits it; a bull rush may follow. The first distance of the
                 // rider's strike stands beside it for information.
                 float? struck = null, atRider = null;
+                JObject carried = null;
                 Action measure = () =>
                 {
                     var own = pair.ChargeMountStrike ?? (pair.CurrentPairCommand?.ActionActor == mount ? pair.CurrentPairCommand : null);
                     if (own != null && own.MountChargeTarget == target && own.PairDistanceAtNativeStart > 0f) struck = own.PairDistanceAtNativeStart;
+                    // An attack carried to another foe is an ordinary one, measured against that foe: from where the mount stood when the charged one fell.
+                    if (carried == null && own != null && own.MountChargeTarget == null && own.PairDistanceAtNativeStart > 0f && own.Target != null && own.Target != target)
+                        carried = new JObject { ["command"] = CavalierPlanTrace.Id(own), ["to"] = PlanName(own.Target), ["distance"] = own.PairDistanceAtNativeStart,
+                            ["reach"] = PlanMountReach(mount, own.Target), ["at"] = new JArray(mount.Position.x, mount.Position.z) };
                     if (atRider == null && pair.OwnedChargeCommand is MountedPairAttackCommand winding && winding.NativeSequenceStarted)
                         atRider = GeometryUtils.MechanicsDistance(mount.Position, target.Position);
                 };
@@ -1897,7 +1909,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 // an earlier end would leave that attack to the next step, or take it away with the hostile.
                 // Without a strike of the mount the place where the charge ended decides, by the native bodies and its native weapon.
                 var ended = GeometryUtils.MechanicsDistance(mount.Position, target.Position);
-                var reach = mount.View.Corpulence + target.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f) + MountedCombatSpatialPolicy.RangeTolerance;
+                var reach = PlanMountReach(mount, target);
+                var stood = new JArray(mount.Position.x, mount.Position.z);
                 yield return PlanWait(() => { measure(); change?.Sample(); riding?.Sample(order); return !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty; }, 12, "the mount's attack after the charge");
                 if (riding != null)
                 {
@@ -1909,7 +1922,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var gap = struck ?? ended;
                 result["follow"] = new JObject { ["strike"] = pair.LastChargeMountStrike, ["together"] = pair.LastChargeMountTogether, ["reason"] = pair.LastChargeMountReason,
                     ["distance"] = gap, ["measured"] = struck.HasValue ? "mount strike" : "charge end", ["atRider"] = atRider, ["reach"] = reach, ["within"] = gap <= reach, ["allowance"] = MountedCombatSpatialPolicy.RangeTolerance,
-                    ["allowanceUsed"] = gap <= reach && gap > reach - MountedCombatSpatialPolicy.RangeTolerance, ["defense"] = PlanChargeDefense(actor, mount, target) };
+                    ["allowanceUsed"] = gap <= reach && gap > reach - MountedCombatSpatialPolicy.RangeTolerance, ["defense"] = PlanChargeDefense(actor, mount, target),
+                    ["command"] = pair.LastChargeMountCommand == null ? null : (int?)CavalierPlanTrace.Id(pair.LastChargeMountCommand), ["stood"] = stood, ["carried"] = carried, ["others"] = PlanReached(mount) };
                 PlanSettleOrder(actor, result);
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;

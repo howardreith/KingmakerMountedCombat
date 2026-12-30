@@ -594,13 +594,13 @@ function Assert-KmcPlanMountCharges($Run) {
     }
 }
 # Since the repair after 0.3.2 the recorded reach holds the 5 cm that rider and mount both have in a charge, and the record says so. An older one does not.
-function Test-KmcPlanAllowance($Seen, [string]$Step) {
+function Test-KmcPlanAllowance($Seen, [string]$Step, [string]$Measured = 'mount strike') {
     $allowance = Get-KmcPlanField $Seen 'allowance'; if ($null -eq $allowance) { return $false }
     if ([Math]::Abs([double]$allowance - 0.05) -gt 0.0001) { throw "$Step records an allowance of $allowance m, not 0.05." }
     # These records hold the game's own numbers unrounded; only the last digits of a sum may differ.
     $gap = [double]$Seen.distance; $edge = [double]$Seen.reach - [double]$allowance; $used = Get-KmcPlanField $Seen 'allowanceUsed'
     if ($used -isnot [bool] -or ([Math]::Abs($gap - $edge) -gt 0.000001 -and [Math]::Abs($gap - [double]$Seen.reach) -gt 0.000001 -and ($used -ne ($gap -gt $edge -and $gap -le [double]$Seen.reach) -or $Seen.within -ne ($gap -le [double]$Seen.reach)))) { throw "$Step ended at $gap m of $($Seen.reach) m and says of its allowance: $used." }
-    if ([string]$Seen.strike -cne 'skipped' -and [string](Get-KmcPlanField $Seen 'measured') -cne 'mount strike') { throw "$Step does not measure the mount's own strike." }
+    if ([string]$Seen.strike -cne 'skipped' -and [string](Get-KmcPlanField $Seen 'measured') -cne $Measured) { throw "$Step does not measure the mount's own strike." }
     return $true
 }
 # The declared change in the middle of a charge happened once, in the frame that saw the named swing, and before the mount could begin what it was to decide.
@@ -622,6 +622,9 @@ function Get-KmcPlanStrikePlan($Acts, [string]$Step, [string]$Target) {
         if (!(Test-KmcPlanInteger $p.count) -or $p.count -lt 1 -or $p.charged -cne $Target) { throw "The mount's strike in $Step was planned for $($p.count) blows against $($p.charged)." }
         if ($p.pounce -ne ($p.feature -and -not $p.staggered)) { throw "The mount's strike in $Step decided on Pounce $($p.pounce) with the feature $($p.feature), staggered $($p.staggered)." }
         if ($p.full -ne $p.pounce -or $p.single -eq $p.pounce -or (-not $p.pounce -and $p.count -ne 1)) { throw "The mount's strike in $Step was planned as $($p.count) blows, full $($p.full), single $($p.single), with Pounce $($p.pounce)." }
+        # The one weapon it was admitted with, and what the game's replan made of it, in the order of its blows.
+        $weapons = @(Get-KmcPlanField $p 'weapons'); $admitted = @(Get-KmcPlanField $p 'admitted')
+        if ($weapons.Count -ne $p.count -or $admitted.Count -ne 1 -or @(@($weapons) + @($admitted) | Where-Object { $_ -isnot [string] -or -not $_ }).Count -or $weapons -cnotcontains $admitted[0]) { throw "The mount's strike in $Step was admitted with $($admitted -join ', ') and planned with $($weapons -join ', ')." }
         if ((ConvertTo-Json $p -Compress) -cne (ConvertTo-Json $plans[0] -Compress)) { throw "The plan of the mount's strike in $Step changed between its blows." }
     }
     return $plans[0]
@@ -634,15 +637,17 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     $gap = Get-KmcPlanField $seen 'distance'; $reach = Get-KmcPlanField $seen 'reach'; $within = Get-KmcPlanField $seen 'within'
     if ($within -isnot [bool] -or @($gap,$reach | Where-Object { $_ -isnot [double] -and $_ -isnot [decimal] -and !(Test-KmcPlanInteger $_) }).Count -or $null -eq $gap -or $null -eq $reach -or $gap -le 0 -or $reach -le 0 -or
         ([Math]::Abs([double]$gap - [double]$reach) -gt 0.001 -and $within -ne ([double]$gap -le [double]$reach))) { throw "$step does not measure the mount's reach." }
-    [void](Test-KmcPlanAllowance $seen $step)
+    # The charge's own reach is measured by the mount's strike at the charged enemy. An attack carried to another one has its own numbers.
+    [void](Test-KmcPlanAllowance $seen $step $(if ($follow -ceq $script:KmcPlanOther) { 'charge end' } else { 'mount strike' }))
     $change = Assert-KmcPlanMeanwhile $Run $Row $Want
     $early = $follow -cin @($script:KmcPlanCut, $script:KmcPlanOther, $script:KmcPlanFallen)
     if (-not $early -and $within -ne ($follow -ceq 'attack')) { throw "After $step the mount stood $gap m from the target and reaches $reach m, but the plan says: $follow." }
     $own = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $step -and $_.by -ceq $mount -and -not $_.opportunity })
     if ($follow -ceq $script:KmcPlanOther) { Assert-KmcPlanOtherStrike $Run $Row $Want $mount $own $change; return }
     if ($follow -ceq $script:KmcPlanFallen) {
-        $had = @((Get-KmcPlanState $Run $step $mount -Before).actions)[0]; $has = @((Get-KmcPlanState $Run $step $mount).actions)[0]
-        if ([double]$has -gt [double]$had) { throw "$mount paid $has s after $step for an attack it did not make." }
+        # What it owed before goes down with the game's time, no faster and no slower.
+        $had = Get-KmcPlanState $Run $step $mount -Before; $has = Get-KmcPlanState $Run $step $mount; $due = [Math]::Max(0.0, [double]@($had.actions)[0] - ([double]$has.t - [double]$had.t))
+        if ([Math]::Abs([double]@($has.actions)[0] - $due) -gt 0.3) { throw "$mount owes $(@($has.actions)[0]) s after $step for an attack it did not make, not $due." }
     }
     if ($follow -cnotin @('attack', $script:KmcPlanCut)) {
         if ($own.Count) { throw "$mount attacked after $step although the plan says: $follow." }
@@ -662,13 +667,12 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     } elseif ($null -ne $change) { throw "$step does not show the mount's Pounce when its strike began." }
     if ($follow -ceq $script:KmcPlanCut) {
         # Some blows of the one plan and then none: at the charged enemy, in their order, by weapons it bears.
-        if (-not $pounce -or $own.Count -lt $change.seen -or $own.Count -ge $planned.count) { throw "The mount made $($own.Count) of $($planned.count) blows in $step, which was to be cut short after $($change.seen)." }
-        $left = [Collections.Generic.List[string]]@(Get-KmcPlanField $Row.result 'weapons' | Where-Object { $_ })
-        for ($i = 0; $i -lt $own.Count; $i++) { if ($own[$i].full -isnot [bool] -or !$own[$i].full -or $own[$i].number -ne $i -or -not $left.Remove([string]$own[$i].weapon)) { throw "The blow $i in $step is not the next one of the mount's full attack." } }
+        if (-not $pounce -or $own.Count -ne $change.seen -or $own.Count -ge $planned.count) { throw "The mount made $($own.Count) of $($planned.count) blows in $step, which was to be cut short after $($change.seen)." }
+        for ($i = 0; $i -lt $own.Count; $i++) { if ($own[$i].full -isnot [bool] -or !$own[$i].full -or $own[$i].number -ne $i -or [string]$own[$i].weapon -cne $planned.weapons[$i]) { throw "The blow $i in $step is not the next one of the mount's full attack." } }
     } elseif ($pounce) {
-        $weapons = @(Get-KmcPlanField $Row.result 'weapons' | Where-Object { $_ })
-        $swung = @($own | ForEach-Object { $_.weapon })
-        if (!$weapons.Count -or (@($swung | Sort-Object) -join '|') -cne (@($weapons | Sort-Object) -join '|')) { throw "Pounce in $step used $($swung -join ', ') instead of $($weapons -join ', ')." }
+        # The game's own plan says which weapons and how often (an effect may add an attack), blow by blow. Without that record, each weapon it bears once.
+        $swung = @($own | ForEach-Object { [string]$_.weapon }); $weapons = @(if ($null -ne $planned) { $planned.weapons } else { Get-KmcPlanField $Row.result 'weapons' | Where-Object { $_ } | Sort-Object })
+        if (!$weapons.Count -or (@(if ($null -ne $planned) { $swung } else { $swung | Sort-Object }) -join '|') -cne ($weapons -join '|')) { throw "Pounce in $step used $($swung -join ', ') instead of $($weapons -join ', ')." }
         for ($i = 0; $i -lt $own.Count; $i++) {
             if ($own[$i].full -isnot [bool] -or !$own[$i].full -or $own[$i].count -ne $own.Count -or $own[$i].number -ne $i) { throw "Pounce in $step lacks full attack swing $i." }
         }
@@ -676,6 +680,7 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
         # Includes older recordings which did not observe Pounce. Never accept the start of a full attack in place of a single attack.
         if ($own.Count -ne 1) { throw "$mount made $($own.Count) attacks after $step ('$($seen.strike)', '$($seen.reason)')." }
         if ($own[0].full -isnot [bool] -or $own[0].full -or $own[0].count -ne 1 -or $own[0].number -ne 0) { throw "The mount's attack after $step is swing $($own[0].number) of $($own[0].count) (full $($own[0].full)), not one single attack." }
+        if ($null -ne $planned -and [string]$own[0].weapon -cne $planned.weapons[0]) { throw "The mount's attack after $step used $($own[0].weapon), not the planned $($planned.weapons[0])." }
     }
     $charges = [bool](Get-KmcPlanField $Run 'mountCharges')
     $commands = @($Run.events | Where-Object { $_.k -ceq 'command' }); $ended = @($commands | Where-Object { $_.command -eq $Row.result.order -and $_.phase -ceq 'end' })
@@ -691,7 +696,10 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
         if ($ended.Count -ne 1 -or $began.Count -ne 1 -or $phases.start[0].n -le $began[0].n -or $phases.start[0].n -ge $ended[0].n) { throw "The mount did not strike beside the rider in $step." }
     } elseif ($ended.Count -ne 1 -or $phases.start[0].n -le $ended[0].n) { throw "The mount's attack began before the charge of $step had ended." }
     if ($follow -ceq $script:KmcPlanCut) {
-        if ($phases.end[0].result -ceq 'Success') { throw "The mount's attack in $step ended as Success although it was cut short." }
+        # By what was done to it: the game finds no living enemy, or the pair's orders were stopped.
+        $why = [string](Get-KmcPlanField $phases.end[0] 'cause'); $stopped = [string]$Want.meanwhile.do -ceq 'stop'
+        if ($phases.end[0].result -cne 'Interrupt' -or $phases.end[0].n -le $change.event -or $why -cnotin $(if ($stopped) { 'Cancelled' } else { 'TargetInvalid','Unrecorded' })) { throw "The mount's attack in $step ended as $($phases.end[0].result) ($why), which was to be cut short." }
+        if (-not $stopped -and (Get-KmcPlanState $Run $step ([string]$Want.target)).life -cne 'Dead') { throw "The charged enemy of $step did not die." }
         # Nothing begins in its place before the step is over.
         if (@($Run.events | Where-Object { $_.k -ceq 'command' -and $_.step -ceq $step -and $_.phase -ceq 'start' -and $_.unit -ceq $mount -and $_.type -cin 'MountedPairAttackCommand','UnitAttack' -and $_.command -ne $order }).Count) { throw "Another attack of the mount began in $step." }
     } elseif ($phases.end[0].result -cne 'Success') { throw "The mount's attack after $step ended as $($phases.end[0].result)." }
@@ -703,6 +711,10 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
         $whole = [double]@($paid)[0] + $(if ($null -ne (Get-KmcPlanField $phases.act[0] 'turn')) { 0.0 } else { [double]$phases.act[0].attackAge })
         if ([Math]::Abs($whole - 6) -gt 0.1) { throw "The mount's attack after $step left $(@($paid)[0]) s to wait $($phases.act[0].attackAge) s into it: that debt is not its own." }
     } elseif ($charges) { throw "The mount's attack after $step does not show its age." }
+    if ($null -ne $planned) {
+        if ((Get-KmcPlanField $seen 'command') -ne $order) { throw "The product's charge ended with the command $(Get-KmcPlanField $seen 'command'), not $order." }
+        Assert-KmcPlanStrikeDebt $Run $step $mount $phases.start[0] $phases.act
+    }
     foreach ($a in $own) {
         if ($a.charge -ne $charges -or $a.qualifies -or $a.to -cne $Want.target -or $a.order -ne $order -or $order -eq $Row.result.order) { throw "The mount's attack after $step is not its own $(if ($charges) { 'charged' } else { 'ordinary' }) one." }
         $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })
@@ -710,7 +722,25 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
         if ($charges) { Assert-KmcPlanMountRoll $Run $Want $step $mount $a $roll }
     }
     # The product reports the last roll of the command, including when its first and last swings differ.
-    if ($seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
+    # Stop names itself when the rider's part was already over.
+    $allowed = $null -eq $seen.reason -or ($follow -ceq $script:KmcPlanCut -and [string]$Want.meanwhile.do -ceq 'stop' -and [string]$seen.reason -ceq 'ended by stop or hold')
+    if ($seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or -not $allowed) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
+}
+# One standard action, owed from the first blow on: free when the attack started, then going down with the game's time, no faster (nothing is given back) and
+# no slower (nothing is paid twice), until the step ends. On a turn the game's time stands and all of it stays.
+function Assert-KmcPlanStrikeDebt($Run, [string]$Step, [string]$Mount, $Start, $Acts) {
+    $owed = Get-KmcPlanField $Start 'owed'; if (!(Test-KmcPlanNumber $owed) -or [double]$owed -gt 0.001) { throw "$Mount began its attack in $Step while it still owed '$owed' s." }
+    $first = $Acts[0]; $state = Get-KmcPlanState $Run $Step $Mount
+    $later = @(@($Acts | Select-Object -Skip 1 | ForEach-Object { [pscustomobject]@{ t = $_.t; left = @($_.paid)[0]; what = 'a later blow' } }) + @([pscustomobject]@{ t = $state.t; left = @($state.actions)[0]; what = 'the end of the step' }))
+    foreach ($x in $later) {
+        $due = [Math]::Max(0.0, [double]@($first.paid)[0] - ([double]$x.t - [double]$first.t))
+        if (!(Test-KmcPlanNumber $x.left) -or [Math]::Abs([double]$x.left - $due) -gt 0.3) { throw "At $($x.what) in $Step $Mount owed $($x.left) s, not $([Math]::Round($due, 2))." }
+    }
+}
+# What the mount reached when the record was made: one row for each hostile (name, conscious, distance, reach).
+function Test-KmcPlanReached($Rows, [string]$Foe) {
+    $row = @($Rows | Where-Object { @($_)[0] -ceq $Foe }); if ($row.Count -ne 1 -or @($row[0]).Count -ne 4 -or !(Test-KmcPlanNumber @($row[0])[2]) -or !(Test-KmcPlanNumber @($row[0])[3])) { throw "The record does not say whether the mount reached $Foe." }
+    return (@($row[0])[1] -eq $true -and [double]@($row[0])[2] -le [double]@($row[0])[3])
 }
 # The charged enemy fell before the mount's first blow: the attack it still had goes once, as an ordinary one, to an enemy it already reaches.
 function Assert-KmcPlanOtherStrike($Run, $Row, $Want, [string]$Mount, $Own, $Change) {
@@ -720,9 +750,16 @@ function Assert-KmcPlanOtherStrike($Run, $Row, $Want, [string]$Mount, $Own, $Cha
     if ($a.to -ceq $Want.target -or $foes -cnotcontains [string]$a.to -or $a.n -le $Change.event) { throw "The mount's late attack in $step went to $($a.to)." }
     if ($a.charge -ne $false -or $a.full -ne $false -or $a.count -ne 1 -or $a.number -ne 0 -or $a.qualifies -or $null -ne (Get-KmcPlanField $Row.result 'alsoOrder')) { throw "The mount's late attack in $step is swing $($a.number) of $($a.count), full $($a.full), charge $($a.charge), not one ordinary attack." }
     $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll }); if ($roll.Count -ne 1 -or $roll[0].charge -ne $false -or $roll[0].to -cne $a.to -or @(Get-KmcPlanChargeRows $roll[0].sources).Count) { throw "The mount's late attack in $step has something of the charge." }
+    if ($roll[0].by -cne $Mount -or $roll[0].step -cne $step -or $roll[0].attack -ne $a.id -or $roll[0].parent -ne $a.id) { throw "The roll of the mount's late attack in $step belongs to another attack." }
+    # The charge's own carried order made it, from the place where the charge had ended, at an enemy in reach when the first one fell.
+    $carried = Get-KmcPlanField $seen 'carried'; $command = Get-KmcPlanField $seen 'command'
+    if ($null -eq $command -or $command -ne $a.order -or $carried -isnot [pscustomobject] -or $carried.command -ne $a.order -or $carried.to -cne $a.to) { throw "The mount's late attack in $step is not the one its charge carried on." }
+    if (!(Test-KmcPlanNumber $carried.distance) -or !(Test-KmcPlanNumber $carried.reach) -or [double]$carried.distance -le 0 -or [double]$carried.distance -gt [double]$carried.reach -or -not (Test-KmcPlanReached (Get-KmcPlanField $Change 'others') $a.to)) { throw "The mount's late attack in $step went to $($a.to), which it did not reach." }
+    $stood = @(Get-KmcPlanField $seen 'stood'); $at = @($carried.at); if ($stood.Count -ne 2 -or $at.Count -ne 2 -or [Math]::Sqrt([Math]::Pow([double]$at[0] - [double]$stood[0], 2) + [Math]::Pow([double]$at[1] - [double]$stood[1], 2)) -gt 0.05) { throw "The mount moved for its late attack in $step." }
     $commands = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $a.order }); $ended = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $Row.result.order -and $_.phase -ceq 'end' })
-    if ((@($commands | ForEach-Object { $_.phase }) -join ',') -cne 'start,act,end' -or $commands[2].result -cne 'Success' -or $ended.Count -ne 1 -or $commands[0].n -le $ended[0].n -or $null -ne (Get-KmcPlanField $commands[1] 'plan')) { throw "The mount's late attack in $step is not one whole command after the charge." }
+    if ((@($commands | ForEach-Object { $_.phase }) -join ',') -cne 'start,act,end' -or $commands[0].type -cne 'MountedPairAttackCommand' -or $commands[2].result -cne 'Success' -or $ended.Count -ne 1 -or $commands[0].n -le $ended[0].n -or $null -ne (Get-KmcPlanField $commands[1] 'plan')) { throw "The mount's late attack in $step is not one whole command after the charge." }
     if ($commands[1].free -ne $false -or [Math]::Abs([double]@($commands[1].paid)[0] + [double]$commands[1].attackAge - 6) -gt 0.1) { throw "The mount's late attack in $step paid $(@($commands[1].paid) -join '/') at $($commands[1].attackAge) s." }
+    Assert-KmcPlanStrikeDebt $Run $step $Mount $commands[0] @($commands[1])
     if ($seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
 }
 function Assert-KmcPlanMountRoll($Run, $Want, [string]$Step, [string]$Mount, $a, $roll) {

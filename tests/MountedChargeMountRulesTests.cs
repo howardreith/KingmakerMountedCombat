@@ -14,6 +14,13 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.Equal(false, MountedChargeMountRules.CanPounce(true, false, true, false), "the rider felled the original enemy");
                 TestRunner.Equal(false, MountedChargeMountRules.CanPounce(true, true, true, true), "the mount is staggered");
             });
+            runner.Run("a Pounce ignores its own travel on a turn only, and never a lost move action", () =>
+            {
+                TestRunner.Equal(true, MountedChargeMountRules.IgnoresTravel(true, false), "on a turn");
+                TestRunner.Equal(false, MountedChargeMountRules.IgnoresTravel(true, true), "on a turn without a move action");
+                TestRunner.Equal(false, MountedChargeMountRules.IgnoresTravel(false, false), "in real time native decides");
+                TestRunner.Equal(false, MountedChargeMountRules.IgnoresTravel(false, true), "in real time native decides");
+            });
             runner.Run("the mount charges on the first blow and on the rest of its Pounce against that enemy", () =>
             {
                 TestRunner.Equal(true, MountedChargeMountRules.Charges(true, true, false, false), "ordinary charge");

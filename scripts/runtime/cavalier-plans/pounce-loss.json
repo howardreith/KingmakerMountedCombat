@@ -7,7 +7,7 @@
     "when the charged foe falls before the mount's first blow, its late attack is one ordinary bite at the second foe",
     "a late Pounce of the Smilodon is the same one paid full attack",
     "with no other foe in reach the mount makes no attack and pays nothing",
-    "when the charged foe falls after two blows, the other claws are lost: none goes to the second foe",
+    "when the charged foe falls after three blows, the other claws are lost: none goes to the second foe",
     "a reaction in the middle of the Pounce has nothing of the charge and takes nothing from it"
   ],
   "actors": {
@@ -45,7 +45,7 @@
     {"id": "calm-d", "do": "inject", "unit": "t-d", "condition": "DisableAttacksOfOpportunity", "on": true},
     {"id": "beside-d", "do": "place", "unit": "t-b", "of": "t-d", "min": 1.6, "max": 2.2, "beside": "riderMount", "least": 4.8, "most": 5.5},
     {"id": "rest-1", "do": "wait", "for": "seconds", "count": 8},
-    {"id": "cut", "do": "charge", "actor": "rider", "target": "t-d", "follow": "cut short", "meanwhile": {"after": "riderMount", "swings": 2, "do": "kill", "unit": "t-d"}},
+    {"id": "cut", "do": "charge", "actor": "rider", "target": "t-d", "follow": "cut short", "meanwhile": {"after": "riderMount", "swings": 3, "do": "kill", "unit": "t-d"}},
     {"id": "clear-d", "do": "remove", "unit": "t-d"},
     {"id": "spawn-e", "do": "spawn", "target": "foe", "as": "t-e", "actor": "rider", "lane": 3},
     {"id": "calm-e", "do": "inject", "unit": "t-e", "condition": "DisableAttacksOfOpportunity", "on": true},

@@ -5283,11 +5283,11 @@ try {
         # mode. The mount's one strike of the charge (owner, 25 December 2026) leaves its command unmarked, because what decides about
         # an attack before its rule begins must see an ordinary one: MountedChargeMountService marks that strike's exact rule instead.
         # A mount with its own Pounce (PR 179) needs the flag while native plans its attack, and only then: StartNativeAttack sets it for that
-        # one native start, under the same decision that opened the planning scope, and its finally takes both away before any blow.
-        $pouncePlan = [regex]'(?s)private void StartNativeAttack\(\)\s*\{(?:(?!IsCharge|private ).)*mountPounce = MountChargeTarget != null && MountedChargeMountRules\.CanPounce\((?:(?!IsCharge|private ).)*planningPounce = mountPounce \? this : null;\s*try\s*\{\s*if \(mountPounce\)\s*\{\s*IsSingleAttack = false;\s*IsCharge = true;\s*\}\s*base\.OnStart\(\);\s*\}\s*finally\s*\{\s*planningPounce = previous;\s*if \(mountPounce\) IsCharge = false;\s*\}'
+        # one native start, with native's own full-attack switch where the charge's travel would forbid it, and its finally takes both away before any blow.
+        $pouncePlan = [regex]'(?s)private void StartNativeAttack\(\)\s*\{(?:(?!IsCharge|ForceFullAttack|private ).)*mountPounce = MountChargeTarget != null && MountedChargeMountRules\.CanPounce\((?:(?!IsCharge|ForceFullAttack|private ).)*try\s*\{\s*if \(mountPounce\)\s*\{\s*IsSingleAttack = false;\s*IsCharge = true;(?:\s*//[^\n]*)*\s*ForceFullAttack = MountedChargeMountRules\.IgnoresTravel\(CombatController\.IsInTurnBasedCombat\(\) && mount\.IsInCombat, mount\.IsMoveActionRestricted\(\)\);\s*\}\s*base\.OnStart\(\);\s*\}\s*finally\s*\{\s*if \(mountPounce\) \{ IsCharge = false; ForceFullAttack = false; \}\s*\}'
         $chargeFlagFiles = @($productionFiles | Where-Object { ([regex]::Matches([IO.File]::ReadAllText($_.FullName), 'IsCharge = true')).Count -gt 0 } | ForEach-Object Name)
         Assert-Test ((@($chargeFlagFiles | Sort-Object) -join '|') -ceq 'MountedChargeMountService.cs|MountedPairAttackCommand.cs' -and
-            ([regex]::Matches($commandSource, 'IsCharge = true')).Count -eq 2 -and $pouncePlan.Matches($commandSource).Count -eq 1 -and
+            ([regex]::Matches($commandSource, 'IsCharge = true')).Count -eq 2 -and ([regex]::Matches($commandSource, 'ForceFullAttack')).Count -eq 2 -and $pouncePlan.Matches($commandSource).Count -eq 1 -and
             $commandSource.Contains('DeliveringMountCharge = !chargeMode && MountedChargeMountRules.Charges(Executor == mount,') -and
             $commandSource.Contains('if (chargeMode)') -and
             $commandSource.Contains('chargeLease.Restore();')) `

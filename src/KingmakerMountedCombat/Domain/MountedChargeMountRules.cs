@@ -8,9 +8,13 @@ namespace KingmakerMountedCombat.Domain
         internal const int AttackBonus = 2;
         internal const int ArmorPenalty = 2;
 
-        // The mount owns its Pounce. Only the charge's own movement may be disregarded when planning its attack.
+        // The mount owns its Pounce. The rider's never helps it, and a staggered mount has one attack.
         internal static bool CanPounce(bool byMount, bool chargedEnemy, bool hasPounce, bool staggered) =>
             byMount && chargedEnemy && hasPounce && !staggered;
+
+        // Native's own rule for the attack of a charge (UnitAttack.IsFullAttackRestricted with cooldowns ignored): on a turn the actor's travel does not
+        // count, a lost move action does. Outside turns native ignores nothing.
+        internal static bool IgnoresTravel(bool onTurn, bool moveActionRestricted) => onTurn && !moveActionRestricted;
 
         // An attack carried to a different enemy after the charged one fell is an ordinary attack.
         internal static bool Charges(bool byMount, bool chargedEnemy, bool alreadyStruck, bool pouncing) =>

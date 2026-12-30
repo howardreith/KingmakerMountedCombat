@@ -276,7 +276,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // One reaction asked for while another order is under way: nothing of the step's own order is bound to it.
-        internal bool AskAside(UnitEntityData actor, UnitEntityData target) => Ask(actor.CombatState, target, out var command) && command != null;
+        internal int? AskAside(UnitEntityData actor, UnitEntityData target) => Ask(actor.CombatState, target, out var command) && command != null ? Id(command) : (int?)null;
 
         // Both stock charge routines call AddToQueueFirst from Deliver.MoveNext. Match the
         // shell's own execution context and the very attack stored in that delivery iterator.
@@ -611,6 +611,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static double Round(double value) => Math.Round(value, 3);
         internal static double Now => Round(Game.Instance.TimeController.GameTime.TotalSeconds);
         internal string Who(UnitEntityData unit) => name(unit) ?? unit?.UniqueId;
+        internal IEnumerable<UnitEntityData> Hostiles(UnitEntityData of) => units.Where(u => u.IsInState && u.View != null && u.IsEnemy(of));
         internal bool CommandsDrained => units.All(u => !u.IsInState || u.Commands.Empty && u.Commands.Queue.Count == 0);
         internal bool ReactionsDrained => units.All(u => !u.IsInState || !CavalierOpportunity.Waiting(u));
         internal JArray EncounterRoster() => Rows(units, u => new JObject { ["id"] = u.UniqueId, ["key"] = Who(u) });
@@ -1050,6 +1051,9 @@ namespace KingmakerMountedCombat.Diagnostics
         public void HandleUnitCommandDidAct(UnitCommand command) => CommandRow("act", command);
         public void HandleUnitCommandDidEnd(UnitCommand command) => CommandRow("end", command);
 
+        // A native attack plan in its order, by the names the attack rows use.
+        private static JArray Weapons(IEnumerable<AttackHandInfo> plan) => Rows(plan ?? new AttackHandInfo[0], attack => Of(attack.Weapon?.Blueprint));
+
         private void CommandRow(string phase, UnitCommand command)
         {
             if (phase == "act" && primary != null && ReferenceEquals(primary.Command, command)) primary.Acted = true;
@@ -1067,10 +1071,18 @@ namespace KingmakerMountedCombat.Diagnostics
             row["result"] = command.Result.ToString();
             // The paired command starts its native attack clock after the approach.
             if (phase == "act" && command is MountedPairAttackCommand) row["attackAge"] = Round(command.TimeSinceStart);
-            // The mount's charge strike: the plan this command runs, and the live feature the native replan saw when it began.
+            // What a pair's attack still owes when it starts, and whether its actor then waits for his initiative; why it ended.
+            if (phase == "start" && command is MountedPairAttackCommand)
+            {
+                row["owed"] = Round(command.Executor.CombatState.Cooldown.StandardAction);
+                row["waiting"] = command.Executor.CombatState.IsWaitingInitiative;
+            }
+            if (phase == "end" && command is MountedPairAttackCommand over) row["cause"] = over.ObservedEndCause.ToString();
+            // The mount's charge strike: the plan this command runs, the one admitted before it, and the live feature the native replan saw when it began.
             if (phase == "act" && command is MountedPairAttackCommand strike && strike.MountPounceAtStart.HasValue)
                 row["plan"] = new JObject { ["pounce"] = strike.MountPounceAtStart, ["feature"] = strike.MountHadPounceAtStart, ["staggered"] = strike.MountStaggeredAtStart,
-                    ["full"] = strike.IsFullAttack, ["single"] = strike.IsSingleAttack, ["count"] = strike.AllAttacks.Count, ["charged"] = Who(strike.MountChargeTarget) };
+                    ["full"] = strike.IsFullAttack, ["single"] = strike.IsSingleAttack, ["count"] = strike.AllAttacks.Count, ["charged"] = Who(strike.MountChargeTarget),
+                    ["weapons"] = Weapons(strike.AllAttacks), ["admitted"] = Weapons(strike.MountPlanBeforeStart) };
             if (phase == "act") paying.Add(new KeyValuePair<JObject, UnitEntityData>(row, command.Executor));
             if (!(command is UnitAttackOfOpportunity reaction)) return;
             CavalierOpportunity.Answered(reaction, out var source, out var cause);

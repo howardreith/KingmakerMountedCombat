@@ -2982,17 +2982,11 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private bool mountPounce;
-        // For the test trace only: what the native replan of a mount's charge strike saw. Null for every other command.
+        // For the test trace only: what the native replan of a mount's charge strike saw, and the plan it replaced. Null for every other command.
         internal bool? MountPounceAtStart { get; private set; }
         internal bool MountHadPounceAtStart { get; private set; }
         internal bool MountStaggeredAtStart { get; private set; }
-        [ThreadStatic] private static MountedPairAttackCommand planningPounce;
-
-        // UnitAttack.InitAttacks asks about travel on the actor's combat state. Limit the exception to the
-        // mount's own Standard command while native builds this plan, including on a paired turn.
-        internal static bool PlanningMountPounce(UnitEntityData unit) =>
-            planningPounce != null && ReferenceEquals(planningPounce.Executor, unit) &&
-            ReferenceEquals(unit.Commands?.Standard, planningPounce) && !planningPounce.IsFinished;
+        internal IList<AttackHandInfo> MountPlanBeforeStart { get; private set; }
 
         private void StartNativeAttack()
         {
@@ -3007,23 +3001,27 @@ namespace KingmakerMountedCombat.Integration
                 MountPounceAtStart = mountPounce;
                 MountHadPounceAtStart = mount.Descriptor.State.Features.Pounce;
                 MountStaggeredAtStart = mount.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.Staggered);
+                MountPlanBeforeStart = AllAttacks;
             }
-            var previous = planningPounce;
-            planningPounce = mountPounce ? this : null;
             try
             {
                 if (mountPounce)
                 {
                     IsSingleAttack = false;
                     IsCharge = true;
+                    // On a turn the game's own charge ignores what its actor moved, and only a lost move action keeps it to one attack. This command
+                    // pays, so it cannot ignore cooldowns as that one does: it says so for itself alone. In real time a ride restricts nothing, and
+                    // what does restrict there (a move action other than walking) is left to native.
+                    ForceFullAttack = MountedChargeMountRules.IgnoresTravel(CombatController.IsInTurnBasedCombat() && mount.IsInCombat, mount.IsMoveActionRestricted());
                 }
                 base.OnStart();
             }
             finally
             {
-                planningPounce = previous;
-                if (mountPounce) IsCharge = false;
+                if (mountPounce) { IsCharge = false; ForceFullAttack = false; }
             }
+            // Native had the last word: without a full plan this is the ordinary one blow of a charge.
+            mountPounce = mountPounce && IsFullAttack;
         }
 
         private void LogNativePlan()

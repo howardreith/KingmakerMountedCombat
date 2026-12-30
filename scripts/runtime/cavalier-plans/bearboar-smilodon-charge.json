@@ -4,7 +4,8 @@
   "purpose": "An armoured dwarf on the stock Smilodon makes a mounted charge in real time from nine metres: the run-up, the impact and the recovery, with the seat measured against the live coat and rendered.",
   "cases": [
     "the mounted pair charges",
-    "the seat through the charge"
+    "the seat through the charge",
+    "left alone beside the living foe until its action is back it does not strike again"
   ],
   "actors": {
     "rider": {
@@ -34,6 +35,8 @@
     {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-charge", "actor": "rider", "lane": 9},
     {"id": "charge", "do": "charge", "actor": "rider", "target": "t-charge", "follow": "as its reach allows"},
     {"id": "charged", "do": "observe", "units": ["rider"], "seat": "smilodon-charged"},
+    {"id": "calm", "do": "inject", "unit": "t-charge", "condition": "CanNotAttack", "on": true},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 8},
     {"id": "clear", "do": "remove", "unit": "t-charge"},
     {"id": "off", "do": "dismount", "actor": "rider"},
     {"id": "release", "do": "inject", "unit": "rider", "remove": "126712ef923ab204983d6f107629c895"}

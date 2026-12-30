@@ -9,7 +9,7 @@ Case 'the Cavalier mounts the Smilodon he chose' {
 Case 'the rider strikes once and the Smilodon bites once and claws four times in the same turn' {
     $result = (Get-KmcPlanRow $Run 'charge').result
     Assert-KmcPlanEqual $result.mountPounce $true 'the Smilodon has Pounce'
-    Assert-PounceCharge $Run 'charge' $PounceSmilodon $true $true
+    Assert-PounceInitiative $Run 'charge' $false; Assert-PounceCharge $Run 'charge' $PounceSmilodon $true $true
     $rider = @(Assert-KmcPlanChargePaid $Run 'charge')
     Assert-KmcPlanEqual $rider.Count 1 'rider swings'
     $mount = @(Get-KmcPlanEvents $Run 'charge' 'attack' @{ by = 'riderMount' } | Where-Object { -not $_.opportunity })
@@ -29,6 +29,6 @@ Case 'the rider strikes once and the Smilodon bites once and claws four times in
 }
 Case 'on the next turn both have their actions back and he strikes again' {
     foreach ($unit in 'rider','riderMount') { $now = Get-KmcPlanState $Run 'strike-next' $unit -Before; foreach ($i in 0,1) { Assert-KmcPlanEqual $now.actions[$i] 0 "$unit action $i on the next turn" } }
-    $charged = @((Get-PounceSwings $Run 'charge' 'rider')[0].turn); $next = @(Get-PounceSwings $Run 'strike-next' 'rider')
+    Assert-PounceTurns $Run 'charge' 'strike-next'; $charged = @(@(Get-PounceSwings $Run 'charge' 'rider')[0].turn); $next = @(Get-PounceSwings $Run 'strike-next' 'rider')
     if ($next.Count -lt 1 -or $next[0].to -cne 't-charge' -or $next[0].charge -ne $false -or @($next[0].turn)[1] -cne 'rider' -or [int]@($next[0].turn)[0] -ne [int]$charged[0] + 1) { throw 'He did not strike by an ordinary order on his next turn.' }
 }

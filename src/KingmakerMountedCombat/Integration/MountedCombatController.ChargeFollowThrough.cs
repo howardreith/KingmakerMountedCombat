@@ -33,7 +33,7 @@ namespace KingmakerMountedCombat.Integration
         private sealed class ChargeRecord
         {
             internal long OrderId;
-            internal MountedPairAttackCommand Command, MountCommand;
+            internal MountedPairAttackCommand Command, MountCommand, LateCommand;
             internal UnitEntityData Rider, Mount, Target;
             internal bool TurnBased, Restricted, Terminal, Cancelled, Issued;
             internal string RiderStrike = "none", MountStrike;
@@ -120,6 +120,7 @@ namespace KingmakerMountedCombat.Integration
             else if (orderOwned && record.Generation == stockIntent.Generation && command.Action == MountedCombatActionKind.MountPrimaryNatural)
             {
                 record.MountStrike = strike;
+                record.LateCommand = command;
             }
         }
 
@@ -385,6 +386,7 @@ namespace KingmakerMountedCombat.Integration
         internal string LastChargeMountStrike { get; private set; }
         internal string LastChargeMountReason { get; private set; }
         internal bool LastChargeMountTogether { get; private set; }
+        internal MountedPairAttackCommand LastChargeMountCommand { get; private set; }
 
         private void FlushChargeRecord(string reason)
         {
@@ -397,6 +399,7 @@ namespace KingmakerMountedCombat.Integration
             LastChargeMountStrike = issued ? record.MountStrike : "skipped";
             LastChargeMountTogether = together;
             LastChargeMountReason = reason;
+            LastChargeMountCommand = !issued ? null : together ? record.MountCommand : record.LateCommand;
             TryLog(() => "Mounted charge summary: orderId=" + record.OrderId + "; riderId=" + (record.Rider?.UniqueId ?? "<none>") +
                 "; mountId=" + (record.Mount?.UniqueId ?? "<none>") + "; targetId=" + (record.Target?.UniqueId ?? "<none>") +
                 "; turnBased=" + record.TurnBased + "; restrictedTurn=" + record.Restricted + "; riderStrike=" + record.RiderStrike +
