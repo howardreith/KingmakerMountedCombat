@@ -75,7 +75,8 @@ mod. A name alone the game may well skip, but that was not tried, so the check b
 those the game still keeps, not the files of a place the story has done with. A suit the party put into a chest somewhere else is found by the scan of the written save.
 
 The story does throw places away: the Fort at the start of the troll chapter, all three later on. Nothing on the map leads back there, but Bag of Tricks can send the party, and the game then
-makes the place anew. The mod sees that the party has been there and that the container is not among what the game kept, and takes the second suit out before anybody can open it. A campaign
+makes the place anew. The mod sees that the party has been there and that the container is not among what the game kept: that chest then has no suit on its list,
+and a note in the game's own memory of it (none of the game's bare hand, which means nothing without the mod) keeps it so, whether the mod is switched on or off then or later. A campaign
 whose place was thrown away untouched gets none there either.
 
 While the mod is switched off, only a container that already had its suit keeps the row: the game would otherwise take the suit out and, when the row came back, put a new one in. Every other
@@ -86,6 +87,6 @@ again before every place is made; the mod loader gives a mod that is switched of
 
 - `barding-sites` (native plan): the Fort and the lair seen before the offer, the cart emptied before it; then the offer; then each suit taken out of the game's own loot window after a walk, the
   one in the cart from the saddle; the Fort's chest opened and shut again, then emptied; every place seen once more; the tomb thrown away as the story does it, entered again and found without a second suit. The areas are entered by the game's own test starts and their enemies are taken out of the
-  game first, and the click on the container is handed to the game without the pointer: it proves the containers, not the way there.
+  game and the zones of their story on the ground are switched off first (at the Fort, whose gate only the story opens, the walk begins at one of the game's own entry points behind it), and the click on the container is handed to the game without the pointer: it proves the containers, not the way there.
 - `scripts/Test-BardingSites.ps1`: that plan's rules and reader with made-up faults; with the game's own classes the row added once, beside other mods' rows, nothing on a list that differs, a
   place made again, the mod switched off, and the removal check over the files of areas that were left.
