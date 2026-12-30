@@ -21,7 +21,7 @@ function Neighbour { if (-not $m.beside) { return $null }
     try { return Drawing 'neighbour' } finally { $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden = $keep } }
 # The run as the plan orders it, step by step.
 function Play([string]$Plan) {
-    $script:m = @{ big = $false; animal = $null; nr = 0; suit = $null; hidden = $false; grown = $true; saddles = $true; riding = $false; dead = $false; made = @{}; pictures = @{}; frame = 0; puts = 0; beside = $null; wears = $null; short = $false }; $steps = @(); $events = @(); $n = 0
+    $script:m = @{ watched = $null; big = $false; animal = $null; nr = 0; suit = $null; hidden = $false; grown = $true; saddles = $true; riding = $false; dead = $false; made = @{}; pictures = @{}; frame = 0; puts = 0; beside = $null; wears = $null; short = $false }; $steps = @(); $events = @(); $n = 0
     foreach ($s in $Plan | ForEach-Object { (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$_.json"))) }) { $m.animal = [string]$s.actors.rider.mount; $m.nr = 1; $planned = $s.steps; $m.short = (Get-KmcPlanField $s.actors.rider 'race') -ceq 'halfling'; $o = Get-KmcPlanField $s.actors 'second'; if ($o) { $m.beside = [string]$o.mount } }
     function Small-First { return @($planned | Where-Object { $_.id -ceq "grow-up-$($m.animal.ToLowerInvariant())" }).Count -gt 0 -and -not ($m.short -and $m.animal -cne 'Leopard') }; $m.grown = -not (Small-First)
     foreach ($s in $planned) {

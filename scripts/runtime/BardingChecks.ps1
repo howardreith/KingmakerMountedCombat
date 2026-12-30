@@ -415,8 +415,9 @@ function Cold-Story([string]$Producer, $Rows, $Steps) {
         # The animal of the plan, whichever it is, in its suit after the load, and without it.
         if ($names -cne 'loaded-horse,loaded-bear,loaded-drawn,cold-off-bear,cold-drawn') { throw "The loading run did $names." }
         . (Join-Path $PSScriptRoot 'BardingDrawnChecks.ps1')
-        One $Rows.'loaded-drawn'.drawn 'Light/Leather' 'after the load'; Same $bear.unit $Rows.'loaded-drawn'.drawn.unit 'after the load, the animal'; None $Rows.'cold-drawn'.drawn 'after the load, the suit off'
-        foreach ($k in 'loaded-drawn','cold-drawn') { Same $(if ($k -ceq 'loaded-drawn') { 1 } else { 0 }) $Rows.$k.service.parts "$k, armors in the whole game"; Same 0 $Rows.$k.service.refusals "$k, armors refused" }
+        One $Rows.'loaded-drawn'.drawn 'Light/Leather' 'after the load'; Lies $Rows.'loaded-drawn' 'after the load'; None $Rows.'cold-drawn'.drawn 'after the load, the suit off'
+        foreach ($k in 'loaded-drawn','cold-drawn') { Same $bear.unit $Rows.$k.drawn.unit "$k, the animal"; Same $(if ($k -ceq 'loaded-drawn') { $KmcLeatherSuit } else { '' }) $Rows.$k.drawn.wears "$k, the suit" }; Same $Rows.'loaded-drawn'.drawn.kind $Rows.'cold-drawn'.drawn.kind 'the kind of animal'
+        foreach ($k in 'loaded-drawn','cold-drawn') { foreach ($f in 'parts','renderers') { Same $(if ($k -ceq 'loaded-drawn') { 1 } else { 0 }) $Rows.$k.service.$f "$k, armors in the whole game" }; Same 0 $Rows.$k.service.refusals "$k, armors refused" }
         $id = Worn $Rows.'loaded-bear'.after 'id'; $o = $Rows.'cold-off-bear'; Same (Worn $bear 'item') (Worn $Rows.'loaded-bear'.after 'item') 'the suit after the load'
         foreach ($step in $names -split ',') { foreach ($look in (Looks $Rows.$step $step)) { Seated $look $step; Stand $look.suits "${KmcLeatherSuit}x1" "$step, the bags"; Same $id (@($look.suits | ForEach-Object { $_.id }) -join ',') "$step, the one suit"; Same $horse.money $look.money "$step, the gold" } }
         Moved $o 'the suit taken off' '' $id ''; Same (Numbers (& $said 'bare').after) (Numbers $o.after) 'the animal without the suit'; Strictly; return
