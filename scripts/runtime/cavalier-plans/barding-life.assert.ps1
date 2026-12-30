@@ -14,8 +14,8 @@ Case 'the journey changes nothing' {
 }
 Case 'another animal wears the same suit, and it is sold and bought back' {
     $id = [string]$on.worn.id; $o = Bard 'off-bear'; Moved $o 'off the Bear' '' $id ''; Same (Numbers (Bard 'bare').after) (Numbers $o.after) 'the Bear without the suit'
-    $w = Bard 'wear-horse'; Offered $w 'Studded Leather Barding' 'on the Horse'; Moved $w 'on the Horse' $id '' '3'; Same ([int]$w.before.ac + 3) $w.after.ac 'the Horse, armor class'; if ($w.after.unit -ceq $on.unit) { throw 'The Horse is the Bear.' }
+    $w = Bard 'wear-horse'; Offered $w 'Studded Leather Barding' 'on the Horse'; Moved $w 'on the Horse' $id '' '3'; Same ([int]$w.before.ac + 3) $w.after.ac 'the Horse, armor class'; Same (Attacks $w.before) (Attacks $w.after) 'the Horse, attacks'; if ($w.after.unit -ceq $on.unit) { throw 'The Horse is the Bear.' }
     $h = Bard 'off-horse'; Moved $h 'off the Horse' '' $id ''; Same (Numbers $w.before) (Numbers $h.after) 'the Horse without the suit'
     $s = Bard 'sell'; Traded $s 25 $false; Same $id $s.thing 'the suit that is sold'; Traded (Bard 'rebuy') 100 $true; Shelf (Bard 'shelf-end') @{ $KmcLeatherSuit = 1; $studded = 1 } 'the shelf at the end'
-    $e = (Bard 'shelf-end').after; Stand $e.suits "${KmcLeatherSuit}x1,${studded}x1" 'the bags at the end'; Same ([long]$on.money + 25 - 100) $e.money 'the gold at the end'; Whole $Run
+    $e = (Bard 'shelf-end').after; Stand $e.suits "${KmcLeatherSuit}x1,${studded}x1" 'the bags at the end'; Same ([long]$on.money + 25 - 100) $e.money 'the gold at the end'; Whole $Run; Steady $Run
 }
