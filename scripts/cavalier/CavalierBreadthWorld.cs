@@ -160,13 +160,14 @@ public static partial class CavalierChassisProbe
         void Couple(bool on)
         {
             coupled = on; object service = Bridge("Service").GetValue(null); if (service == null) return;
-            var actors = (System.Collections.IDictionary)Get(Get(service, "Ownership"), "actors"); UnitEntityData rider = units["second"], mount = units["secondMount"]; Func<UnitEntityData, string> key = u => new Guid(u.UniqueId).ToString("N");
-            if (!on) { actors.Remove(key(rider)); actors.Remove(key(mount)); return; }
+            var actors = (System.Collections.IDictionary)Get(Get(service, "Ownership"), "actors"); var owners = (System.Collections.IList)Get(Get(service, "Ownership"), "owners"); UnitEntityData rider = units["second"], mount = units["secondMount"]; Func<UnitEntityData, string> key = u => new Guid(u.UniqueId).ToString("N");
+            if (!on) { owners.Remove(actors[key(rider)]); actors.Remove(key(rider)); actors.Remove(key(mount)); return; }
             object own = Blank(service.GetType()), runtime = Blank(service.GetType().GetField("runtime", F).FieldType), state = Blank(service.GetType().GetField("coordinator", F).FieldType);
             CavalierChassisProbe.Put(runtime, "rider", rider); CavalierChassisProbe.Put(runtime, "mount", mount); CavalierChassisProbe.Put(own, "runtime", runtime); CavalierChassisProbe.Put(own, "Ownership", Get(service, "Ownership"));
             CavalierChassisProbe.Put(state, "State", Enum.Parse(K("KingmakerMountedCombat.Domain.RelationshipState"), "Mounted")); CavalierChassisProbe.Put(own, "coordinator", state);
-            object owner = Activator.CreateInstance(actors.GetType().GetGenericArguments()[1], F, null, new object[] { null, null, rider, mount, rider.UniqueId, mount.UniqueId, 2L, own, (Func<bool>)(() => false), (Func<bool>)(() => true), (Func<bool>)(() => true), null }, null);
-            actors.Add(key(rider), owner); actors.Add(key(mount), owner);
+            object owner = Activator.CreateInstance(actors.GetType().GetGenericArguments()[1], F, null, new object[] { null, null, rider, mount, key(rider), key(mount), 2L, own, (Func<bool>)(() => false), (Func<bool>)(() => true), (Func<bool>)(() => true), null }, null);
+            // As MountedPairRegistry.TryReserve does: the owner is in the index and in the list of owners, under the ids of the index.
+            actors.Add(key(rider), owner); actors.Add(key(mount), owner); owners.Add(owner);
         }
         // The rest of a charge with Pounce, on its one command, which ends once.
         void Pounce(Order order) { while (order.Index < order.Count) { Pass(0.6); Strike(order); } Phase(order.Command, false, UnitCommand.ResultType.Success); }

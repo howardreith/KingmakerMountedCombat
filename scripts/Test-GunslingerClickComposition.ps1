@@ -357,7 +357,10 @@ public static class KmcGunslingerProbe
         {
             var owner = Field(p.Relationship.GetType(), "<PairOwner>k__BackingField").GetValue(p.Relationship);
             Set(owner, "Boundary", p.Relationship);
+            Set(owner, "RiderId", id(p.Rider)); Set(owner, "MountId", id(p.Mount));
             actors[id(p.Rider)] = owner; actors[id(p.Mount)] = owner;
+            // As the registry's own admission does: the owner is in the index and in the list of owners.
+            ((System.Collections.IList)Field(registryType, "owners").GetValue(registry)).Add(owner);
         }
         Set(world, "Registry", registry);
         bridge.GetField("Service", All).SetValue(null, pairs.Length == 0 ? null : pairs[0].Relationship);

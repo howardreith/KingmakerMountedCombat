@@ -79,27 +79,57 @@ namespace KingmakerMountedCombat.Integration
             }
             var exploration = !game.Player.IsInCombat;
             if (!exploration) { legs.Clear(); reported.Clear(); started.Clear(); }
-            var live = new HashSet<GameMountedRelationshipService>();
-            var qualifying = new HashSet<UnitCommand>();
-            foreach (var pair in world.Pairs)
+            // The mounted pairs and the marker commands of this sample.
+            var live = liveScratch ?? new HashSet<GameMountedRelationshipService>();
+            var qualifying = qualifyingScratch ?? new HashSet<UnitCommand>();
+            liveScratch = null;
+            qualifyingScratch = null;
+            try
             {
-                var relationship = pair.Relationship;
-                if (relationship.State != RelationshipState.Mounted || relationship.Rider == null || relationship.Mount == null) continue;
-                live.Add(relationship);
-                try { ObserveMarkers(relationship, game, now, qualifying); }
-                catch (Exception error)
+                // Pairs are only ever added; one added meanwhile belongs to the next sample.
+                var count = world.PairCount;
+                for (var index = 0; index < count; index++)
                 {
-                    markerReported.Remove(relationship);
-                    try { logger.Exception("Mounted marker observation skipped one pair", error); } catch (Exception) { }
+                    var relationship = world.PairAt(index).Relationship;
+                    if (relationship.State != RelationshipState.Mounted || relationship.Rider == null || relationship.Mount == null) continue;
+                    live.Add(relationship);
+                    try { ObserveMarkers(relationship, game, now, qualifying); }
+                    catch (Exception error)
+                    {
+                        markerReported.Remove(relationship);
+                        try { logger.Exception("Mounted marker observation skipped one pair", error); } catch (Exception) { }
+                    }
+                    if (!exploration) continue;
+                    ObserveRiderCommands(relationship.Rider, relationship.Mount, now);
+                    ObserveMountLeg(relationship, game, now);
                 }
-                if (!exploration) continue;
-                ObserveRiderCommands(relationship.Rider, relationship.Mount, now);
-                ObserveMountLeg(relationship, game, now);
+                KeepOnly(legs, live);
+                KeepOnly(markerReported, live);
+                KeepOnly(markerSeen, qualifying);
             }
-            foreach (var stale in legs.Keys.Where(k => !live.Contains(k)).ToArray()) legs.Remove(stale);
-            foreach (var stale in markerReported.Keys.Where(k => !live.Contains(k)).ToArray()) markerReported.Remove(stale);
-            foreach (var gone in markerSeen.Keys.Where(c => !qualifying.Contains(c)).ToArray()) markerSeen.Remove(gone);
+            finally
+            {
+                live.Clear();
+                qualifying.Clear();
+                liveScratch = live;
+                qualifyingScratch = qualifying;
+            }
             if (reported.Count > 256) reported.Clear();
+        }
+
+        // Empty between samples; a sample inside another one (through the logger) takes its own.
+        private HashSet<GameMountedRelationshipService> liveScratch;
+        private HashSet<UnitCommand> qualifyingScratch;
+
+        private static void KeepOnly<TKey, TValue>(Dictionary<TKey, TValue> entries, HashSet<TKey> current)
+        {
+            foreach (var entry in entries)
+                if (!current.Contains(entry.Key)) { RemoveStale(entries, current); return; }
+        }
+
+        private static void RemoveStale<TKey, TValue>(Dictionary<TKey, TValue> entries, HashSet<TKey> current)
+        {
+            foreach (var key in entries.Keys.Where(k => !current.Contains(k)).ToArray()) entries.Remove(key);
         }
 
         // ---- known issues M04 closeout: destination-marker ownership --------------------------------------------------
@@ -120,8 +150,8 @@ namespace KingmakerMountedCombat.Integration
             var moving = mount.View?.MovementAgent != null && mount.View.MovementAgent.IsReallyMoving;
             var riderCommand = MountedDestinationMarkers.QualifyingCommand(rider);
             var mountCommand = MountedDestinationMarkers.QualifyingCommand(mount);
-            var riderFacts = Facts(rider, riderCommand, relationship.CombatOwner, now, moving, qualifying, out var riderText);
-            var mountFacts = Facts(mount, mountCommand, relationship.CombatOwner, now, moving, qualifying, out var mountText);
+            var riderFacts = Facts(rider, riderCommand, relationship.CombatOwner, now, moving, qualifying, out var riderSeen);
+            var mountFacts = Facts(mount, mountCommand, relationship.CombatOwner, now, moving, qualifying, out var mountSeen);
             var pairClass = MountedMarkerOwnershipPolicy.ClassifyPair(true, riderFacts, mountFacts);
             if (!MountedMarkerOwnershipPolicy.IsAnomaly(pairClass))
             {
@@ -130,6 +160,9 @@ namespace KingmakerMountedCombat.Integration
             }
             var key = relationship.MountedPairGeneration + ":" + pairClass + ":" + Identity(riderCommand) + ":" + Identity(mountCommand);
             if (markerReported.TryGetValue(relationship, out var last) && last == key) return;
+            // Written only now that a line is due, from what was seen when the facts were read.
+            var riderText = Describe(riderCommand, riderFacts, riderSeen);
+            var mountText = Describe(mountCommand, mountFacts, mountSeen);
             markerReported[relationship] = key;
             MarkerAnomalyReportCount++;
             var selected = game.UI?.SelectionManager?.SelectedUnits;
@@ -147,7 +180,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // One unit: its pointer-table entry, the command the native rule shows it for, and the last placement recorded.
-        private MountedMarkerFacts Facts(UnitEntityData unit, UnitCommand command, MountedCombatController combat, float now, bool moving, HashSet<UnitCommand> qualifying, out string text)
+        private MountedMarkerFacts Facts(UnitEntityData unit, UnitCommand command, MountedCombatController combat, float now, bool moving, HashSet<UnitCommand> qualifying, out MarkerSeen native)
         {
             var marks = Kingmaker.UI.ClickPointerManager.Instance?.UnitMarks;
             Kingmaker.UI.ClickPointerPrefab pointer = null;
@@ -160,7 +193,6 @@ namespace KingmakerMountedCombat.Integration
             }
             var seen = command != null ? now - markerSeen[command] : 0f;
             var placed = MountedDestinationMarkers.PlacedFor(unit, command, out var frame);
-            var move = command as UnitMoveTo;
             var facts = new MountedMarkerFacts
             {
                 PointerExists = alive,
@@ -172,13 +204,39 @@ namespace KingmakerMountedCombat.Integration
                 SecondsSinceCommandSeen = seen,
                 Moving = moving
             };
-            text = "entry=" + entry + ";destroyed=" + (entry && !alive) + ";visible=" + facts.PointerVisible +
-                ";at=" + (alive ? Format(pointer.transform.position) : "none") + ";command=" + (command == null ? "none" :
-                command.GetType().Name + "#" + Identity(command) + ";executor=" + command.Executor?.UniqueId + ";target=" +
-                Format(command.Target?.Point ?? Vector3.zero) + ";finished=" + command.IsFinished + ";createdByPlayer=" + command.CreatedByPlayer +
-                ";marker=" + (move?.ShowTargetMarker ?? true) + ";queued=" + unit.Commands.Queue.Contains(command) + ";cutscene=" + command.Cutscene +
-                ";ai=" + (command.AiAction != null)) + ";placedForCommand=" + placed + ";placementFrame=" + frame + ";seenSeconds=" + Metres(seen);
+            native = new MarkerSeen { Entry = entry, Frame = frame, At = alive ? pointer.transform.position : Vector3.zero };
+            if (command != null)
+            {
+                native.Executor = command.Executor?.UniqueId;
+                native.Target = command.Target?.Point ?? Vector3.zero;
+                native.Finished = command.IsFinished;
+                native.CreatedByPlayer = command.CreatedByPlayer;
+                native.Marker = (command as UnitMoveTo)?.ShowTargetMarker ?? true;
+                native.Queued = unit.Commands.Queue.Contains(command);
+                native.Cutscene = command.Cutscene;
+                native.Ai = command.AiAction != null;
+            }
             return facts;
+        }
+
+        // What only the text needs, read with the facts and in the text's order, so that a failing read fails every sample
+        // as before: nothing here is formatted, and it lives as long as the sample.
+        private struct MarkerSeen
+        {
+            internal bool Entry, Finished, CreatedByPlayer, Marker, Queued, Cutscene, Ai;
+            internal int Frame;
+            internal Vector3 At, Target;
+            internal string Executor;
+        }
+
+        private static string Describe(UnitCommand command, MountedMarkerFacts facts, MarkerSeen native)
+        {
+            return "entry=" + native.Entry + ";destroyed=" + (native.Entry && !facts.PointerExists) + ";visible=" + facts.PointerVisible +
+                ";at=" + (facts.PointerExists ? Format(native.At) : "none") + ";command=" + (command == null ? "none" :
+                command.GetType().Name + "#" + Identity(command) + ";executor=" + native.Executor + ";target=" +
+                Format(native.Target) + ";finished=" + native.Finished + ";createdByPlayer=" + native.CreatedByPlayer +
+                ";marker=" + native.Marker + ";queued=" + native.Queued + ";cutscene=" + native.Cutscene +
+                ";ai=" + native.Ai) + ";placedForCommand=" + facts.PlacedForCurrentCommand + ";placementFrame=" + native.Frame + ";seenSeconds=" + Metres(facts.SecondsSinceCommandSeen);
         }
 
         private static string Identity(UnitCommand command) =>
@@ -205,6 +263,12 @@ namespace KingmakerMountedCombat.Integration
         {
             var commands = rider.Commands;
             if (commands == null) return;
+            if (commands.Move != null || commands.Queue?.Count != 0 || started.Count != 0 || commands.GetCommand<UnitAreaTransition>() != null)
+                ObserveRiderCommands(rider, mount, commands, now);
+        }
+
+        private void ObserveRiderCommands(UnitEntityData rider, UnitEntityData mount, UnitCommands commands, float now)
+        {
             var candidates = new List<UnitCommand>();
             if (commands.Move != null) candidates.Add(commands.Move);
             candidates.AddRange(commands.Queue.OfType<UnitMoveTo>());
