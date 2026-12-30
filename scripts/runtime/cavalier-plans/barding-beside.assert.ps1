@@ -13,7 +13,9 @@ function Swung([string]$Step, $Look, [int]$Penalties) {
     foreach ($blow in $whole) {
         $roll = @(Get-KmcPlanEvents $Run $Step 'roll' @{ by = 'riderMount' } | Where-Object { $_.parent -eq $blow.id }); Same 1 $roll.Count "$Step, rolls of $($blow.weapon)"
         Same @($Look.attacks | Where-Object { [string]$_.weapon -ceq [string]$blow.weapon })[0].bonus $roll[0].bonus "$Step, the roll of $($blow.weapon)"
-        Same $Penalties @($roll[0].modifiers | Where-Object { [int]$_.v -eq -4 }).Count "$Step, penalties in the roll of $($blow.weapon)"
+        # The penalty is the breastplate's own: one entry of the armor before the lesson, and none of it afterwards.
+        $own = @($roll[0].modifiers | Where-Object { [string]$_.s -clike '*:290dad4a3d51c1b1b7a1226f6fccf2ad' }); foreach ($entry in $own) { Same -4 $entry.v "$Step, what the breastplate does to the roll of $($blow.weapon)" }
+        Same $Penalties $own.Count "$Step, penalties in the roll of $($blow.weapon)"
     }
 }
 function Way([string]$Id, [string]$By, [int]$Count) {
@@ -63,6 +65,8 @@ Case "the ordinary armor goes on again in the game's own slot, and the list will
 Case 'a suit drawn onto the slot goes on, stays on under a rider, and a double click takes it off' {
     $o = Way 'ordinary-off' 'slot' 2; Same (Numbers (Bard 'bare').after) (Numbers $o.after) 'the Horse without the ordinary armor'; Moved $o 'taking the ordinary armor off' '' $plain ''
     $r = Way 'drag' 'drag' 2; Moved $r 'the drawn suit' $suit '' '2'; Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'
+    # Leather costs nothing: every weapon, the attack and the skills are those of the bare Horse.
+    Weapons $r.after 'in leather'; Same (Attacks (Bard 'bare').after) (Attacks $r.after) 'in leather, the attacks'; foreach ($n in 'attack','mobility','athletics','stealth') { Same (Bard 'bare').after.$n $r.after.$n "in leather, $n" }
     $m = Bard 'ridden'; Same $true $m.after.mounted 'the ridden Horse'; Same (Numbers $r.after) (Numbers $m.after) 'the ridden Horse, numbers'; Same $false (Bard 'off').before.mounted 'the Horse after the ride'; Same (Numbers $r.after) (Numbers (Bard 'off').before) 'the Horse after the ride, numbers'
     $f = Way 'off' 'slot' 2; Moved $f 'taking the suit off' '' $suit ''; Same (Numbers (Bard 'bare').after) (Numbers $f.after) 'the bare Horse'
 }
