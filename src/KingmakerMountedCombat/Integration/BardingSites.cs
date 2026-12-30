@@ -43,7 +43,8 @@ namespace KingmakerMountedCombat.Integration
             var game = Game.Instance; var state = game?.State?.LoadedAreaState; var area = state?.Blueprint;
             if (area == null) return;
             Publish(graph, library, on);
-            again = Refilled(area.AssetGuid, state.MainState.AllEntityData.Select(thing => thing.UniqueId), Visited(game.Player, area));
+            // While the mod is switched off it adds nothing, so there is nothing to take out.
+            again = !on ? null : Refilled(area.AssetGuid, state.MainState.AllEntityData.Select(thing => thing.UniqueId), Visited(game.Player, area));
         }
 
         public void OnAreaScenesLoaded()
@@ -73,15 +74,25 @@ namespace KingmakerMountedCombat.Integration
             return suits.Length;
         }
 
+        // Whether this container, as the game kept it from the last visit, had a suit of this mod. What it has but nobody can read counts as yes: a row too few would take a suit out of it.
+        internal static bool Had(LootComponent.LootPersistentData kept) => kept != null && Names(kept).Any();
+
+        private static LootComponent.LootPersistentData Kept(BardingFind find)
+        {
+            var state = Game.Instance?.State?.LoadedAreaState;
+            return state?.Blueprint?.AssetGuid != find.Area ? null : state.MainState?.AllEntityData.OfType<Kingmaker.EntitySystem.Entities.MapObjectEntityData>().FirstOrDefault(thing => thing.UniqueId == find.Container)?.GetComponentData<LootComponent.LootPersistentData>();
+        }
+
         private static bool Visited(Player player, BlueprintArea area) => player?.VisitedAreasData != null && player.VisitedAreasData.ContainsKey(area);
 
         internal int Rows { get; private set; }
 
-        // Again and again is the same as once. A list that is not the expected one stays as it is, and the other two get theirs. While the mod is switched off, a place this campaign has
-        // not been to has no suit, so playing on does not make the campaign need the mod. Where the party has been the row stays: without it the game would take the suit back and later put a new one there.
+        // Again and again is the same as once. A list that is not the expected one stays as it is, and the other two get theirs. While the mod is switched off, a place has its
+        // row only if its container had a suit before, so playing on does not make a campaign need the mod. There the row stays: without it the game would take the suit back and later put a new one
+        // there. The game reads a list only when it makes the place, so this is decided anew before each.
         internal void Publish(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId, bool on = true)
         {
-            this.graph = graph; library = byId; this.on = on; var player = Game.Instance?.Player;
+            this.graph = graph; library = byId; this.on = on;
             var rows = 0;
             foreach (var find in BardingFinds.All)
             {
@@ -90,7 +101,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!byId.TryGetValue(find.Loot, out var held) || !(held is BlueprintLoot loot) || loot.name != find.LootName || loot.Area?.AssetGuid != find.Area || loot.Items == null)
                         throw new InvalidOperationException("the loot " + find.Loot + " is missing or another one");
                     var suit = graph.Items[find.Suit];
-                    if (!on && player != null && !Visited(player, loot.Area))
+                    if (!on && !Had(Kept(find)))
                     {
                         if (loot.Items.Any(entry => IsSuit(entry, suit))) loot.Items = loot.Items.Where(entry => !IsSuit(entry, suit)).ToArray();
                         continue;

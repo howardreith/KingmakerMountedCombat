@@ -1256,18 +1256,42 @@ static class Barding
         finally { place.Post.Offer(false); }
     }
 
-    [Scenario("While the mod is switched off, only places the party has been to have a find", "been there", "never been there")]
+    // What the game kept of a place: one container with what it holds and remembers, or none.
+    private static Kingmaker.EntitySystem.AreaPersistentState KeptArea(Kingmaker.Blueprints.Area.BlueprintArea area, string container, LootData data)
+    {
+        var place = (Kingmaker.AreaLogic.Area)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.AreaLogic.Area)); place.Set("Blueprint", area);
+        var kept = new Kingmaker.EntitySystem.AreaPersistentState(area.AssetGuid).Set("m_Area", place);
+        if (data == null) return kept;
+        var kind = typeof(Kingmaker.EntitySystem.Entities.MapObjectEntityData); var part = kind.GetNestedType("ComponentData", System.Reflection.BindingFlags.NonPublic);
+        var parts = (System.Collections.IList)Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(part)); var one = Activator.CreateInstance(part, true); one.Set("Data", data); parts.Add(one);
+        var thing = (Kingmaker.EntitySystem.Entities.MapObjectEntityData)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(kind); thing.Set("UniqueId", container).Set("m_ComponentsData", parts);
+        kept.MainState.AllEntityData.Add(thing); return kept;
+    }
+
+    [Scenario("While the mod is switched off, only a container that had a find before has it on its list", "had one", "had one that was taken", "seen before the mod", "never seen", "had one, and another place is entered")]
     static void PlacesSwitchedOff(string how)
     {
-        var place = new Place("Stagrunner"); var visited = GameWorld.Game.Player.VisitedAreasData; var area = place.List.Area;
+        // As the game does it: the state of the place is there, then the word that it is about to be made, then the container is compared with its list. The mod is asked for no update.
+        var place = new Place("Stagrunner"); var game = GameWorld.Game; var state = game.State; var before = state.LoadedAreaState; var visited = game.Player.VisitedAreasData; var area = place.List.Area;
+        var here = how.EndsWith("another place is entered") ? place.Lists[1].Area : area;
+        Action enter = () => Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IResourcePreloadHandler>(handler => { if (ReferenceEquals(handler, place.Post.Service)) handler.OnPreloadResources(); });
         try
         {
-            if (how == "been there") visited[area] = new System.Collections.Generic.List<string>();
-            place.Post.Offer(true); Same(2, place.List.Items.Length, "offered"); place.Post.Service.Call("Watch", false); place.Post.Again();
-            Same(how == "been there" ? 2 : 1, place.List.Items.Length, "switched off"); Check(place.List.Items[0].Item == place.Post.Goods, "the goods of the place are the same");
-            place.Post.Service.Call("Watch", true); place.Post.Again(); Same(2, place.List.Items.Length, "switched on again");
+            if (how != "seen before the mod") place.Post.Offer(true);
+            var data = place.Fill(); var had = how.StartsWith("had one"); if (how != "never seen") visited[area] = new System.Collections.Generic.List<string>();
+            if (how == "seen before the mod") place.Post.Offer(true); if (how == "had one that was taken") data.Loot.Remove(place.Suit, 1);
+            place.Post.Service.Call("Watch", false);
+            for (var visit = 0; visit < 3; visit++)
+            {
+                state.Set("LoadedAreaState", KeptArea(here, "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469", how == "never seen" ? null : data)); enter();
+                var there = had && here == area; Same(there ? 2 : 1, place.List.Items.Length, "the list, visit " + visit); Check(place.List.Items[0].Item == place.Post.Goods, "the goods of the place are the same");
+                if (here == area && how != "never seen") { place.Enter(data); place.Holds(data, had && how != "had one that was taken" ? 1 : 0, 4, "visit " + visit); }
+            }
+            if (how == "never seen") place.Holds(place.Fill(), 0, 4, "made while it is off");
+            place.Post.Service.Call("Watch", true); Same(2, place.List.Items.Length, "switched on again");
+            if (here == area && how != "never seen") { place.Enter(data); place.Holds(data, how == "had one that was taken" ? 0 : 1, 4, "with the mod on again"); }
         }
-        finally { visited.Remove(area); place.Post.Service.Call("Watch", true); place.Post.Offer(false); }
+        finally { state.Set("LoadedAreaState", before); visited.Remove(area); place.Post.Service.Call("Watch", true); place.Post.Offer(false); }
     }
 
     [Scenario("The removal check names a container that has or had a find, here and in a place the party left")]

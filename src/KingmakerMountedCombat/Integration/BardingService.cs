@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Integration
 
         private void Offer()
         {
-            if (BardingOffer.Open && Graph != null && ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, library)) merchants.Publish(Graph, library, on);
+            if (BardingOffer.Open && Graph != null && ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, library)) { merchants.Publish(Graph, library, on); sites.Publish(Graph, library, on); }
         }
 
         // Before anything of an area is made: the campaign may be another one, and its merchants open their tables later than this.
