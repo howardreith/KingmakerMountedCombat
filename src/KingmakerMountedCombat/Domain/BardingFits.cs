@@ -6,8 +6,8 @@ namespace KingmakerMountedCombat.Domain
     // Where the armor of one kind of animal hangs: a point on its back in one of its bones, the directions there, and the cut in that frame.
     public sealed class BardingBodyFit
     {
-        internal BardingBodyFit(string anchor, PoseVector3 origin, PoseVector3 up, PoseVector3 forward, float saddle, BardingCut cut)
-        { Anchor = anchor; Origin = origin; Up = up; Forward = forward; Saddle = saddle; Cut = cut; }
+        internal BardingBodyFit(string anchor, PoseVector3 origin, PoseVector3 up, PoseVector3 forward, float saddle, BardingCut cut, bool bareback)
+        { Bareback = bareback; Anchor = anchor; Origin = origin; Up = up; Forward = forward; Saddle = saddle; Cut = cut; }
         public string Anchor { get; }
         public PoseVector3 Origin { get; }
         public PoseVector3 Up { get; }
@@ -15,11 +15,17 @@ namespace KingmakerMountedCombat.Domain
         // The room left open for a saddle and its rider's thighs, against the Horse's.
         public float Saddle { get; }
         public BardingCut Cut { get; }
+        // It never has a saddle: its back is closed, and opens only while somebody sits there.
+        public bool Bareback { get; }
+        public float Opening(bool saddled, bool ridden) => (Bareback ? ridden : saddled) ? Saddle : 0f;
     }
 
     // Measured on the eleven models of 2.1.7b. For the drawn armor alone: no seat, reach or size is taken from here.
     public static class BardingFits
     {
+        // One place for both wolves, so they share their armor; every other kind has its own, also where two kinds have one body (the two dogs).
+        private static readonly BardingBodyFit Wolf = Fit("spine_0", V(0f, 0.174f, 0.0639f), V(0f, 0.9999f, -0.0148f), V(0f, 0.0148f, 0.9999f), 0.6f, -0.42f, 0.62f, -0.25f, -0.50f, -0.22f, -0.54f, 0.48f, false);
+
         private static readonly Dictionary<string, BardingBodyFit> ByUnit = new Dictionary<string, BardingBodyFit>(StringComparer.Ordinal)
         {
             // Horse
@@ -31,7 +37,7 @@ namespace KingmakerMountedCombat.Domain
             // Boar
             { "3eb6ad60c8b9fe34fafa32e1f429ff5b", Fit("MiddleTorso", V(0.0126f, -0.0977f, -0.3677f), V(0.0423f, -0.0479f, -0.9980f), V(0.0391f, 0.9982f, -0.0463f), 0.6f, -0.40f, 0.60f, -0.45f, -0.76f, -0.50f, -0.88f, 0.35f, false) },
             // Mammoth
-            { "e7aa96d15a45238438ae4cfb476f6bb9", Fit("Spine", V(-0.1563f, -0.7487f, 0f), V(-0.3274f, -0.9449f, 0f), V(-0.9459f, 0.3245f, 0f), 0.75f, -0.54f, 0.66f, -0.40f, -0.86f, -0.35f, -0.90f, 0.45f) },
+            { "e7aa96d15a45238438ae4cfb476f6bb9", Fit("Spine", V(-0.1563f, -0.7487f, 0f), V(-0.3274f, -0.9449f, 0f), V(-0.9459f, 0.3245f, 0f), 0.75f, -0.54f, 0.66f, -0.40f, -0.86f, -0.35f, -0.90f, 0.45f, true, true) },
             // Dog
             { "918939943bf32ba4a95470ea696c2ba5", Fit("LowerTorso", V(-13.159f, -11.2924f, 0f), V(-0.2084f, -0.978f, 0f), V(-0.978f, 0.2084f, 0f), 0.55f, -0.28f, 0.54f, -0.17f, -0.43f, -0.12f, -0.46f, 0.36f, false) },
             // Wolf, and Ekundayo's own
@@ -47,12 +53,10 @@ namespace KingmakerMountedCombat.Domain
             { "57381165c3f4b4740a872e54f62c3a14", Fit("cent_spine1_jnt", V(-0.1664f, 0.2387f, 0.0085f), V(0.1086f, 0.9941f, -0.0056f), V(-0.9928f, 0.1087f, 0.051f), 0.6f, -0.50f, 0.56f, -0.25f, -0.50f, -0.22f, -0.50f, 0.50f, false) }
         };
 
-        private static BardingBodyFit Wolf => Fit("spine_0", V(0f, 0.174f, 0.0639f), V(0f, 0.9999f, -0.0148f), V(0f, 0.0148f, 0.9999f), 0.6f, -0.42f, 0.62f, -0.25f, -0.50f, -0.22f, -0.54f, 0.48f, false);
-
         public static BardingBodyFit Of(string unitBlueprintGuid) => unitBlueprintGuid != null && ByUnit.TryGetValue(unitBlueprintGuid, out var fit) ? fit : null;
 
         private static PoseVector3 V(float x, float y, float z) => new PoseVector3(x, y, z);
-        private static BardingBodyFit Fit(string anchor, PoseVector3 origin, PoseVector3 up, PoseVector3 forward, float saddle, float rear, float front, float middle, float belly, float chestTop, float chestBottom, float chestMiddle, bool ridge = true) =>
-            new BardingBodyFit(anchor, origin, up, forward, saddle, new BardingCut(rear, front, middle, belly, chestTop, chestBottom, chestMiddle, ridge));
+        private static BardingBodyFit Fit(string anchor, PoseVector3 origin, PoseVector3 up, PoseVector3 forward, float saddle, float rear, float front, float middle, float belly, float chestTop, float chestBottom, float chestMiddle, bool ridge = true, bool bareback = false) =>
+            new BardingBodyFit(anchor, origin, up, forward, saddle, new BardingCut(rear, front, middle, belly, chestTop, chestBottom, chestMiddle, ridge), bareback);
     }
 }
