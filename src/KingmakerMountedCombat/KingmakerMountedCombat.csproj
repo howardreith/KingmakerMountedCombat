@@ -596,6 +596,7 @@
     <Compile Include="Domain\BardingTrainingPolicy.cs" />
     <Compile Include="Domain\BardingSuits.cs" />
     <Compile Include="Domain\BardingStock.cs" />
+    <Compile Include="Domain\BardingTicket.cs" />
     <Compile Include="Domain\BardingWearerPolicy.cs" />
     <Compile Include="Domain\CavalierBlueprintIds.cs" />
     <Compile Include="Domain\CavalierTacticianRules.cs" />

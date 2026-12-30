@@ -1111,6 +1111,8 @@
         "scripts/Test-BardingFitting.ps1",
         "scripts/Test-BardingCustody.ps1",
         "scripts/runtime/cavalier-plans/barding-custody.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-fall.assert.ps1",
+        "scripts/runtime/cavalier-plans/bearboar-bear-savedead.assert.ps1",
         "scripts/runtime/BardingModel.ps1",
         "scripts/runtime/cavalier-plans/barding-beside.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-beside.json",

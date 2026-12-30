@@ -46,9 +46,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage left kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse taker unseats fells" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" },
@@ -89,7 +89,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
-                case "attack": return PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
+                case "attack": return step["fells"] != null ? PlanFell(game, actor, target, (string)step["fells"], result) : PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
                 case "stop": return PlanStop(actor, result);
                 case "charge": return (string)step["during"] == "use"
                     ? PlanChargePastBag(game, actor, target, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), result)
@@ -941,6 +941,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if ((bool)step["on"]) d.State.AddCondition(condition); else d.State.RemoveCondition(condition);
                 result["after"] = d.State.HasCondition(condition);
             }
+            else if (step["left"] != null) { result["before"] = unit.HPLeft; unit.Damage = unit.Stats.HitPoints.ModifiedValue - (int)step["left"]; result["after"] = unit.HPLeft; }
             else if (step["damage"] != null) { unit.Damage = (int)step["damage"]; result["after"] = unit.HPLeft; }
             else if ((bool?)step["kill"] == true)
             {
@@ -1069,7 +1070,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     !Check("able", actor.IsAbleToAct())) return false;
                 var cooldown = actor.CombatState.Cooldown;
                 if (actor.IsInCombat && CombatController.IsInTurnBasedCombat()) return Check("ownTurnInput", PlanTurnOf(actor));
-                return (!actor.IsInCombat || Check("canActInCombat", actor.CombatState.CanActInCombat)) &&
+                // Outside a fight the game neither counts a recovery down nor asks for it (BaseUnitCombatController, UnitActionController), so what a fight left over stays.
+                if (!actor.IsInCombat) return !fullRound || Check("chargeGone", StrikeBuff(actor) == null);
+                return Check("canActInCombat", actor.CombatState.CanActInCombat) &&
                     Check(swift ? "swiftFree" : "standardFree", (swift ? cooldown.SwiftAction : cooldown.StandardAction) <= 0f) &&
                     (!fullRound || Check("moveFree", cooldown.MoveAction <= 0f) && Check("chargeGone", StrikeBuff(actor) == null));
             }

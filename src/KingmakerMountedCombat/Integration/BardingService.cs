@@ -29,6 +29,8 @@ namespace KingmakerMountedCombat.Integration
             merchants = new BardingMerchants(logger);
         }
 
+        internal void Watch(bool servicesEnabled) => panel.Watch(servicesEnabled);
+
         public void Dispose()
         {
             merchants.Withdraw();

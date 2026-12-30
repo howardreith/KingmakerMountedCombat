@@ -10,9 +10,9 @@ $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.
 $script:KmcPlanShapes = [ordered]@{
     arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen','behind'); rest = @('actor'),@()
-    inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats','owners')
+    inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','left','kill','body','unseats','owners')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses','refuse'); dismount = @('actor'),@()
-    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats'); stop = @('actor'),@()
+    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats','fells'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse','follow','opening','during','lane','item'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
@@ -208,14 +208,14 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'barding' {
                 # A suit in the game's own windows, out of combat; the merchant stands on the lane.
-                if ([string]$step.act -cnotin @('stock','purse','shelf','buy','sell','wear','off','look','pages','ordinary','mark','away','shape','grow','raise','cancel') -or $turns -or $live.Count) { Fail "$where needs a known act, real time and no hostile." }
-                if (([string]$step.act -cin @('stock','buy','sell','wear','pages','mark','ordinary')) -and $null -eq (Get-KmcPlanField $step 'item')) { Fail "$where names no suit." }
+                if ([string]$step.act -cnotin @('stock','purse','shelf','buy','sell','wear','off','look','pages','ordinary','mark','away','shape','grow','raise','cancel','woken','sleep','stash','fetch') -or $turns -or $live.Count) { Fail "$where needs a known act, real time and no hostile." }
+                if (([string]$step.act -cin @('stock','buy','sell','wear','pages','mark','ordinary','stash','fetch')) -and $null -eq (Get-KmcPlanField $step 'item')) { Fail "$where names no suit." }
                 if ($null -ne (Get-KmcPlanField $step 'marked') -and ($step.marked -isnot [bool] -or [string]$step.act -cne 'wear')) { Fail "$where picks no suit." }
-                if ([string]$step.act -cin @('away','shape','grow','raise','cancel') -and ([string]$step.unit -cnotlike '*Mount' -or $ridden[([string]$step.unit) -creplace 'Mount$', ''])) { Fail "$where needs a companion on foot." }
+                if ([string]$step.act -cin @('away','shape','grow','raise','cancel','woken','sleep') -and ([string]$step.unit -cnotlike '*Mount' -or $ridden[([string]$step.unit) -creplace 'Mount$', ''])) { Fail "$where needs a companion on foot." }
                 if ([string]$step.act -cin @('shelf','buy','sell') -and -not $arena) { Fail "$where needs an arena for its merchant." }
                 if ($null -ne (Get-KmcPlanField $step 'refuse') -and [string]$step.act -cnotin @('wear','off')) { Fail "$where refuses what is never refused." }
                 if ($null -ne (Get-KmcPlanField $step 'by') -and ([string]$step.by -cnotin @('slot','list','drag') -or [string]$step.act -cnotin @('wear','off') -or ([string]$step.by -ceq 'drag' -and [string]$step.act -cne 'wear'))) { Fail "$where goes an unknown way." }
-                if ($null -ne (Get-KmcPlanField $step 'answer') -and ([string]$step.answer -cne 'no' -or [string]$step.act -cne 'wear' -or -not (Get-KmcPlanField $step 'refuse'))) { Fail "$where answers a question nobody asks." }
+                if ($null -ne (Get-KmcPlanField $step 'answer') -and ([string]$step.answer -cnotin @('no','late','locked','closing') -or ([string]$step.answer -ceq 'locked' -and [string](Get-KmcPlanField $step 'by') -cne 'list') -or [string]$step.act -cne 'wear' -or -not (Get-KmcPlanField $step 'refuse'))) { Fail "$where answers a question nobody asks." }
             }
             'use' {
                 # A bag on the lane, out of combat; the pair needs the way to it and back.
@@ -272,6 +272,9 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($null -ne $taker -and ($riders -cnotcontains [string]$taker -or $taker -ceq $step.actor -or $taker -ceq $step.target -or @('full','also','hold','refuse' | Where-Object { Get-KmcPlanField $step $_ }).Count)) { Fail "$where is no one attack that a cavalier takes from another." }
                 if (Get-KmcPlanField $step 'hold') { if (-not $ridden[[string]$step.actor] -or $held) { Fail "$where holds no mounted pair's one order." }; $held = [string]$step.actor }
                 elseif ($held -and $held -ceq $step.actor) { Fail "$where orders the pair whose order is held." }
+                # A hostile's single hit declared to bring a companion on foot down, for a while or for good.
+                $fells = Get-KmcPlanField $step 'fells'
+                if ($null -ne $fells -and ([string]$fells -cnotin @('Unconscious','Dead') -or $turns -ne $false -or [string]$step.target -cnotlike '*Mount' -or $ridden[([string]$step.target) -creplace 'Mount$', ''] -or $live -cnotcontains [string]$step.actor -or @('full','opportunity','also','hold','refuse','taker','unseats' | Where-Object { Get-KmcPlanField $step $_ }).Count)) { Fail "$where brings no companion on foot down." }
                 # An enemy's attack declared to throw the ridden animal down: its rider is on foot afterwards, and no order dismounted him.
                 if (Get-KmcPlanField $step 'unseats') {
                     $of = ([string]$step.target) -creplace 'Mount$', ''
@@ -291,8 +294,9 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 elseif ($turns -ne $false -or $held -or @($Plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count -or $known -cnotcontains 'riderMount') { Fail "$where needs real time, no held order, no hostile in the whole plan and the rider's companion." }
             }
             'inject' {
-                $kinds = @('stat','fact','remove','condition','damage','kill','body','owners' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
+                $kinds = @('stat','fact','remove','condition','damage','left','kill','body','owners' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
                 if ($kinds.Count -ne 1) { Fail "$where injects exactly one thing." }
+                if ($kinds[0] -ceq 'left' -and ($step.left -lt 1 -or [string]$step.unit -cnotlike '*Mount' -or $ridden[([string]$step.unit) -creplace 'Mount$', ''])) { Fail "$where leaves no living companion on foot." }
                 # A disposable hire's body (Bear and Boar seats): race, sex, an optional preset index, an optional left hand.
                 if ($kinds[0] -ceq 'body' -and ([string]$step.body -cnotmatch '^(human|dwarf|halfling|gnome|elf|halfelf|halforc|aasimar|tiefling):(Male|Female)(:[0-2])?(:left)?$' -or $riders -cnotcontains [string]$step.unit)) { Fail "$where changes no rider's body to a known one." }
                 # Whose animal it is, for a moment: "nobody" withdraws its owner's word for it, a name gives it to another. Not while it is ridden.
