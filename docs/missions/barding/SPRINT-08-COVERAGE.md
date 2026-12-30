@@ -54,5 +54,3 @@ The fight has two enemies, because the older guard of the test plans allows no m
 
 [EVIDENCE.json](EVIDENCE.json) now has all 68 criteria: the 44 of Sprints 01 to 06 with the decision on the equipment, and apart from them (`drawn`) the 24 of Sprints 07 and 08 with a
 decision of their own. The drawn armor on HOLD never holds up the equipment.
-||||||| fdd33d89d
-| BD08C4 | every class on both, a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
