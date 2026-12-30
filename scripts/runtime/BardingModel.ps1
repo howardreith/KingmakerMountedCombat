@@ -11,14 +11,14 @@ $L = '14a227093a21b7f73c8b5fe05329c937'; $B = '290dad4a3d51c1b1b7a1226f6fccf2ad'
 # An armor of the game's own: worn like a suit, but none.
 $O = '9f76e9a3353e914479c5ddb4b4a82fb4'; $kinds[$O] = @(2, 10, 0, 0, 'Light')
 $script:w = $null
-function New-World { $script:w = @{ money = 2000; stock = @(); suits = @(); next = 0; riding = $false; gone = @(); units = @{ Horse = @(18, 11, 16, 50, 1, 3, -3, 0); Bear = @(15, 11, 14, 40, 2, 5, -1, 1); Man = @(17, 11, 16, 30, 0, 2, 0, 2); Dog = @(16, 13, 14, 40, 3, 2, 3, 1) }; training = @{ Horse = @('None'); Bear = @('None'); Man = @('Light','Medium','Heavy'); Dog = @('None') } } }
+function New-World { $script:w = @{ money = 2000; stock = @(); suits = @(); next = 0; chest = @(); dead = @(); returned = 0; riding = $false; gone = @(); units = @{ Horse = @(18, 11, 16, 50, 1, 3, -3, 0); Bear = @(15, 11, 14, 40, 2, 5, -1, 1); Man = @(17, 11, 16, 30, 0, 2, 0, 2); Dog = @(16, 13, 14, 40, 3, 2, 3, 1) }; training = @{ Horse = @('None'); Bear = @('None'); Man = @('Light','Medium','Heavy'); Dog = @('None') } } }
 function Look([string]$Unit, [string]$Suit = '') {
     $n = $w.units[$Unit]; $worn = $w.suits | Where-Object { $_.on -ceq $Unit } | Select-Object -First 1; $k = $(if ($worn) { $kinds[$worn.guid] } else { @(0, 0, 0, 0, '') })
-    $look = @{ unit = $Unit; money = $w.money; mounted = $w.riding; pet = $Unit -cne 'Man'; ac = $n[0] + $k[0]; touch = $n[1]; flatFooted = $n[2] + $k[0]; speed = $n[3] + $k[3]; mobility = $n[4] + $k[2]; athletics = $n[5] + $k[2]; stealth = $n[6] + $k[2]; attack = $n[7]; weapon = 'Bite'; dexterity = 1; attacks = @('Bite','Hoof','Hoof' | ForEach-Object { @{ weapon = $_; bonus = $n[7] + 3 } })
-        armor = @(if ($worn) { $k[0] } elseif ($Unit -ceq 'Man') { 5 }); worn = $(if ($worn) { @{ item = "KMC_Suit:$($worn.guid)"; id = $worn.id; wielder = $true; listed = $true } } elseif ($Unit -ceq 'Man') { @{ item = 'Scalemail:0'; id = 77; wielder = $true; listed = $true } } else { $null })
+    $look = @{ unit = $Unit; level = 1; size = 'Large'; dead = $w.dead -ccontains $Unit; life = $(if ($w.dead -ccontains $Unit) { 'Dead' } else { 'Conscious' }); finally = $w.dead -ccontains $Unit; door = $false; hp = 13; whole = $true; stash = @($w.chest | Where-Object { $_ } | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; count = 1 } }); returned = $w.returned; money = $w.money; mounted = $w.riding; pet = $Unit -cne 'Man'; owner = $(switch ($Unit) { 'Man' { $null } 'Dog' { 'Friend' } default { 'Man' } }); ac = $n[0] + $k[0]; touch = $n[1]; flatFooted = $n[2] + $k[0]; speed = $n[3] + $k[3]; mobility = $n[4] + $k[2]; athletics = $n[5] + $k[2]; stealth = $n[6] + $k[2]; attack = $n[7]; weapon = 'Bite'; dexterity = 1; attacks = @('Bite','Hoof','Hoof' | ForEach-Object { @{ weapon = $_; bonus = $n[7] + 3 } })
+        armor = @(if ($worn) { $k[0] } elseif ($Unit -ceq 'Man') { 5 }); worn = $(if ($worn) { @{ item = "KMC_Suit:$($worn.guid)"; id = $worn.id; wielder = $true; listed = $true; marks = @($worn.marks | Where-Object { $_ }) } } elseif ($Unit -ceq 'Man') { @{ item = 'Scalemail:0'; id = 77; wielder = $true; listed = $true; marks = @() } } else { $null })
         slot = @{ locked = $false; active = $true; polymorphed = $false; canRemove = $true }; training = $w.training[$Unit]; wearer = $(if ($Unit -ceq 'Man') { 'no animal' } else { $null })
-        suits = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; worn = $null -ne $_.on; count = 1; on = $_.on; onLives = $(if ($_.on) { $w.gone -cnotcontains $_.on } else { $null }) } })
-        stocked = @($w.stock | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; count = 1 } }); guarded = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { 'party inventory' }) }
+        suits = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; worn = $null -ne $_.on; count = 1; marks = @($_.marks | Where-Object { $_ }); on = $_.on; onLives = $(if ($_.on) { $w.gone -cnotcontains $_.on } else { $null }) } })
+        stocked = @($w.stock | Group-Object { $_.guid } | ForEach-Object { @{ item = "Suit:$($_.Name)"; id = $_.Group[0].id; count = $_.Count } }); guarded = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { 'party inventory' }) }
     $look.armors = @(@{ item = 'Scalemail:0'; id = 77; worn = $true; count = 1; on = 'Man'; onLives = $true }) + @($w.suits | Where-Object { $_.guid -ceq $O } | ForEach-Object { @{ item = "Armor:$O"; id = $_.id; worn = $null -ne $_.on; count = 1; on = $_.on; onLives = $(if ($_.on) { $true } else { $null }) } })
     $kept = $w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on } | Select-Object -First 1
     if ($kept) { $t = $w.training[$Unit] -ccontains $kinds[$Suit][4]; $r = $Unit -cne 'Man'; $look.asks = @{ slotOpen = $true; slotTakesKind = $true; trained = $t; wearerRule = $r; itemTakes = $t -and $r; all = $t -and $r } }
@@ -32,11 +32,14 @@ function Rows([string]$Unit, [bool]$Laid = $false, [bool]$Locked = $false) {
 }
 function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [string]$Answer = '', [string]$By = '') {
     $r = @{ injected = $true; act = $Act; before = Look $Unit $Suit }; $top = @{ reached = $true; met = @('Slot') }
-    if ($Act -ceq 'stock') { $w.next++; $w.stock += @{ guid = $Suit; id = $w.next; on = $null } }
-    if ($Act -ceq 'ordinary') { $w.next++; $w.suits += @{ guid = $Suit; id = $w.next; on = $null } }
+    if ($Act -ceq 'stock') { $w.next++; $w.stock += @{ guid = $Suit; id = $w.next; on = $null; marks = @() }; $w.money = [Math]::Max(2000, $w.money) }
+    if ($Act -ceq 'ordinary') { $w.next++; $w.suits += @{ guid = $Suit; id = $w.next; on = $null; marks = @() } }
+    if ($Act -ceq 'stash') { $x = @($w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $r.thing = $x.id; $w.suits = @($w.suits | Where-Object { $_.id -ne $x.id }); $w.chest += $x }
+    if ($Act -ceq 'fetch') { $x = $w.chest[0]; $r.thing = $x.id; $w.chest = @(); $w.suits += $x }
     if ($Act -cin 'buy','sell') {
         $buy = $Act -ceq 'buy'; $from = $(if ($buy) { $w.stock } else { $w.suits }); $thing = @($from | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $price = $(if ($buy) { $kinds[$Suit][1] } else { [int]($kinds[$Suit][1] / 4) })
-        if ($buy) { $w.stock = @($w.stock | Where-Object { $_.id -ne $thing.id }); $w.suits += $thing; $deal = -$price } else { $w.suits = @($w.suits | Where-Object { $_.id -ne $thing.id }); $w.stock += $thing; $deal = $price }
+        $goes = $thing; if ($buy -and @($from | Where-Object { $_.guid -ceq $Suit }).Count -gt 1) { $goes = @($from | Where-Object { $_.guid -ceq $Suit })[-1]; $w.next++; $goes.id = $w.next }
+        if ($buy) { $w.stock = @($w.stock | Where-Object { $_.id -ne $goes.id }); $w.suits += $goes; $deal = -$price } else { $w.suits = @($w.suits | Where-Object { $_.id -ne $thing.id }); $w.stock += $thing; $deal = $price }
         $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; listed = $true; thing = $thing.id; name = 'Suit'; price = $price; pick = $top; deal = $deal; shownDeal = @("$(if ($deal -gt 0) { '+' })$deal"); shownMoney = "$($w.money)"; button = $top; shots = Shots $Id 1; left = $true }
         $w.money += $deal; $r.shownMoneyAfter = "$($w.money)"
     }

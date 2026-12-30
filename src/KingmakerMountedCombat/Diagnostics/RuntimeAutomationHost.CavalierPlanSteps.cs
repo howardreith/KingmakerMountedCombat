@@ -46,13 +46,13 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage left kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse taker unseats fells" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" },
-            { "barding", "unit act item refuse answer by" }
+            { "barding", "unit act item refuse answer marked by" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -89,7 +89,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
-                case "attack": return PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
+                case "attack": return step["fells"] != null ? PlanFell(game, actor, target, (string)step["fells"], result) : PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
                 case "stop": return PlanStop(actor, result);
                 case "charge": return (string)step["during"] == "use"
                     ? PlanChargePastBag(game, actor, target, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), result)
@@ -941,11 +941,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 if ((bool)step["on"]) d.State.AddCondition(condition); else d.State.RemoveCondition(condition);
                 result["after"] = d.State.HasCondition(condition);
             }
+            else if (step["left"] != null) { result["before"] = unit.HPLeft; unit.Damage = unit.Stats.HitPoints.ModifiedValue - (int)step["left"]; result["after"] = unit.HPLeft; }
             else if (step["damage"] != null) { unit.Damage = (int)step["damage"]; result["after"] = unit.HPLeft; }
             else if ((bool?)step["kill"] == true)
             {
                 // A party member leaves the AI lease first, so its native death cannot fail the others' restoration.
                 if (fixturePair.Contains(unit)) PlanLease(fixturePair.Where(member => member != unit).ToArray());
+                (planKilled = planKilled ?? new HashSet<UnitEntityData>()).Add(unit);
                 d.State.ForceKill = true;
                 return PlanWait(() => d.State.IsDead, 10, "the native death");
             }
@@ -2175,7 +2177,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var old = actor.Descriptor.Pet;
             var level = actor.Descriptor.Progression.CharacterLevel;
             if (!PlanPeace(game) || PlanMounted(actor) || !game.Player.Difficulty.RespecAllowed) throw new InvalidOperationException("Retraining needs a dismounted pair out of combat");
-            fixtureAdmission.AssertTacticianHire(actor, old);
+            // One who lost his class with its companion can take it again: then nobody is there to leave.
+            if (old == null) fixtureAdmission.AssertPlanSingle(actor); else fixtureAdmission.AssertTacticianHire(actor, old);
             PlanLease(fixturePair.Where(unit => unit != actor && unit != old).ToArray());
             var cavalier = (string)step["class"] == "Cavalier";
             var own = PlanOwnerClass((string)step["class"]);
@@ -2222,7 +2225,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             result["levels"] = new JArray(build.Levels);   // from here a copy: a later level of this hire is not this step's
             result["sheet"] = PlanSheet(actor, graph);
-            result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
+            result["mount"] = new JArray(old?.UniqueId, pet?.UniqueId);
             yield return PlanWait(PlanIdle, 20, "an idle party");
             PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }

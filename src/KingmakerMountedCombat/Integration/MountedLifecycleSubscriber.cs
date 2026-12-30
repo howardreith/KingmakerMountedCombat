@@ -237,6 +237,7 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandleUnitDestroyed(UnitEntityData entityData)
         {
+            BardingCustody.Current?.Destroyed(entityData);
             var owner = service.Ownership.FindOwner(entityData);
             (owner?.Boundary.CombatOwner ?? combat).RetainDestroyedActorBoundary(entityData, () => CompleteUnitDestroyed(entityData, owner));
         }

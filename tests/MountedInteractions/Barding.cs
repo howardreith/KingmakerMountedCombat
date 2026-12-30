@@ -6,7 +6,9 @@ using Kingmaker.Blueprints.Items.Armors;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Items;
+using Kingmaker.Items.Slots;
 using Kingmaker.Localization;
+using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic.Parts;
 
 // Barding in the game's own armor slot, decided by the game's own slot, item and stat code. The native armors lend their data only: here they
@@ -126,6 +128,130 @@ static class Barding
         Same(before[0] + 4, worn[0], "armor class");
         Same(before[1] - 10, worn[1], "speed");
         for (var index = 2; index < before.Length; index++) Same(before[index] - 4, worn[index], "check penalty, number " + index);
+    }
+
+    [Scenario("The suit of a companion that is gone for good is back in the inventory", "retrained away", "the animal is destroyed", "the owner is destroyed", "the game dismisses the owner", "released in a fight", "released with a locked slot")]
+    static void Returned(string how)
+    {
+        var stable = new Stable();
+        UnitEntityData owner = stable.Owner("Rider"), other = stable.Owner("Second");
+        UnitEntityData pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light), kept = stable.Pet(other, Animal("Horse"), ArmorProficiencyGroup.Light);
+        ItemEntityArmor spare = stable.Suit(Leather), suit = stable.Suit(Leather), others = stable.Suit(Leather);
+        var before = Numbers(pet);
+        Check(PutOn(pet, suit) && PutOn(kept, others), "both suits go on");
+        if (how == "released in a fight") stable.World.Fight(owner, pet, stable.World.Enemy("Bandit", 5, 0));
+        if (how == "released with a locked slot") pet.Body.Armor.Lock.Retain();
+        if (how == "the animal is destroyed") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(pet));
+        else if (how == "the game dismisses the owner")
+        {
+            // A hire can be sent away; the game empties the owner's own slots and marks the owner, whom its next tick destroys.
+            owner.Descriptor.State.CanRemoveFromParty = true;
+            // It starts a coroutine for the row of portraits then, and there is no engine here to run one.
+            EventBus.Unsubscribe(Kingmaker.UI.Selection.SelectionManager.Instance);
+            GameWorld.Game.Player.DismissCompanion(owner);
+            Check(!GameWorld.Game.Player.AllCharacters.Contains(owner) && owner.ShouldBeDestroyed, "the owner is gone");
+            EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(owner));
+        }
+        else if (how == "the owner is destroyed") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(owner));
+        else pet.Descriptor.SetMaster(null);
+        Check(!pet.Body.Armor.HasArmor && suit.HoldingSlot == null && suit.Collection == GameWorld.Game.Player.Inventory, "the very suit is within reach");
+        Check(Numbers(pet).SequenceEqual(before), "nothing of it stays on the animal");
+        Check(stable.Suits == 3 && spare.HoldingSlot == null && kept.Body.Armor.MaybeArmor == others, "no suit is lost, doubled or taken from another animal");
+        if (pet.Descriptor.IsPet) pet.Descriptor.SetMaster(null);
+        Check(stable.Suits == 3 && !ItemSlot.IgnoreLock, "a second release does nothing and the locks hold again");
+    }
+
+    [Scenario("A companion that stays keeps its suit", "a preview lets go of it", "an owner it has already is offered", "it dies", "its owner leaves the story with it")]
+    static void Kept(string what)
+    {
+        var stable = new Stable();
+        UnitEntityData owner = stable.Owner("Rider"), other = stable.Owner("Second");
+        var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light);
+        var suit = stable.Suit(Leather);
+        Check(PutOn(pet, suit), "the suit goes on");
+        var worn = Numbers(pet);
+        if (what == "a preview lets go of it") pet.Descriptor.RemoveMaster(other.Descriptor);
+        if (what == "an owner it has already is offered") pet.Descriptor.SetMaster(owner);
+        if (what == "it dies") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDeath(pet));
+        if (what == "its owner leaves the story with it")
+        {
+            foreach (var gone in new[] { owner, pet }) GameWorld.Game.Player.ExCompanions.Add(gone);
+            EventBus.RaiseEvent<ICompanionChangeHandler>(handler => handler.HandleUnrecruit(owner));
+        }
+        Check(pet.Body.Armor.MaybeArmor == suit && Numbers(pet).SequenceEqual(worn) && stable.Suits == 1, "it is still worn");
+    }
+
+    private static object Custody => Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingCustody").GetProperty("Current", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic).GetValue(null, null);
+
+    // The feature that grants the companion, as the game gives it to an owner, with this very animal.
+    private static Kingmaker.UnitLogic.Feature Grant(Stable stable, UnitEntityData owner, UnitEntityData pet)
+    {
+        var part = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.UnitLogic.FactLogic.AddPet>(); part.name = "$AddPet"; part.Pet = pet.Blueprint; part.UpgradeLevel = 99;
+        var granting = stable.World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>("0123456789abcdef0123456789abcde7", f => { f.name = "Companion"; f.Ranks = 10; f.ReapplyOnLevelUp = true; f.ComponentsArray = new BlueprintComponent[] { part }; });
+        var feature = owner.Descriptor.Progression.Features.AddFeature(granting);
+        feature.CallComponents<Kingmaker.UnitLogic.FactLogic.AddPet>(held => held.Set("m_SpawnedPetRef", (Kingmaker.EntitySystem.Entities.UnitReference)pet));
+        return feature;
+    }
+
+    [Scenario("The game renews the feature of a companion with every level and rank, and the suit stays on", "another rank", "a rank less", "a level", "a saved rank", "the feature is lost")]
+    static void Renewed(string how)
+    {
+        var stable = new Stable(); var owner = stable.Owner("Rider"); var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light);
+        var feature = Grant(stable, owner, pet); var suit = stable.Suit(Leather); Check(PutOn(pet, suit), "the Horse wears it"); var numbers = Numbers(pet);
+        var custody = Custody;
+        if (how == "another rank") feature.AddRank();
+        if (how == "a rank less") { feature.AddRank(); feature.RemoveRank(); }
+        if (how == "a level") owner.Descriptor.Progression.ReapplyFeaturesOnLevelUp();
+        if (how == "a saved rank") feature.SetRankForce(3);
+        if (how == "the feature is lost")
+        {
+            owner.Descriptor.Progression.Features.RemoveFact(feature);
+            Check(!pet.Descriptor.IsPet && suit.HoldingSlot == null && pet.Body.Armor.MaybeArmor == null && ReferenceEquals(suit.Collection, GameWorld.Game.Player.Inventory), "a real farewell gives it back"); Same(1, (int)custody.Get("Returned"), "suits returned"); return;
+        }
+        Check(ReferenceEquals(owner.Descriptor.Pet, pet) && ReferenceEquals(pet.Descriptor.Master.Value, owner), "the same Horse is his again");
+        Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit) && ReferenceEquals(suit.HoldingSlot, pet.Body.Armor) && ReferenceEquals(suit.Wielder, pet.Descriptor), "it wears the same suit");
+        Same(0, (int)custody.Get("Returned"), "suits returned"); Check(Numbers(pet).SequenceEqual(numbers), "with the same numbers, once");
+    }
+
+    // Somebody listens to armor that is taken off, and puts it elsewhere.
+    private sealed class Meddler : IUnitEquipmentHandler, IGlobalSubscriber { public Action<ItemSlot> Do; public void HandleEquipmentSlotUpdated(ItemSlot slot, ItemEntity previous) => Do(slot); }
+
+    [Scenario("A suit is said to be back only when it is", "an effect cannot be taken off", "its magic cannot be read", "somebody puts it on another animal", "an effect cannot be taken off and somebody puts it on another animal", "its magic cannot be read and somebody puts it on another animal",
+        "an effect cannot be taken off, its slot off", "its magic cannot be read, its slot off", "an effect cannot be taken off, its slot off and somebody puts it on another animal", "its magic cannot be read, its slot off and somebody puts it on another animal")]
+    static void Hindered(string how)
+    {
+        var stable = new Stable(); var owner = stable.Owner("Rider"); var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light); var other = stable.Pet(stable.Owner("Second"), Animal("Dog"), ArmorProficiencyGroup.Light);
+        var suit = stable.Suit(Leather); Check(PutOn(pet, suit), "the Horse wears it");
+        var custody = Custody;
+        // Each makes the game's own OnWillUnequip fail, every time it is called, before it has let go of its wearer.
+        var elsewhere = how.EndsWith("somebody puts it on another animal"); var effect = how.StartsWith("an effect"); var unread = how.StartsWith("its magic");
+        if (effect) ((System.Collections.Generic.List<Kingmaker.EntitySystem.Stats.ModifiableValue.Modifier>)suit.Get("m_Modifiers")).Insert(0, null);
+        var magic = new Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantmentCollection(suit); Kingmaker.Blueprints.Facts.Fact plus = null;
+        if (unread) { suit.Set("m_Enchantments", magic); var kind = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment>(); kind.ComponentsArray = new BlueprintComponent[0]; plus = magic.AddEnchantment(kind, new Kingmaker.UnitLogic.Mechanics.MechanicsContext(owner, owner.Descriptor, kind)); magic.RawFacts.Add(null); Same(2, suit.Enchantments.Count, "the list the game keeps of them"); }
+        if (effect || unread) { var fails = false; try { suit.OnWillUnequip(); } catch (Exception) { fails = true; } Check(fails && ReferenceEquals(suit.Wielder, pet.Descriptor), "the game's own call fails and the wearer stays"); }
+        var off = how.Contains("its slot off"); if (off) { try { pet.Body.Armor.RetainDeactivateFlag(); } catch (Exception) { } Check(!pet.Body.Armor.Active && ReferenceEquals(suit.Wielder, pet.Descriptor), "the slot is off and the wearer stays"); }
+        var meddler = new Meddler { Do = slot => { if (slot != pet.Body.Armor || slot.HasItem) return; if (elsewhere) other.Body.Armor.InsertItem(suit); } };
+        using (EventBus.Subscribe(meddler)) pet.Descriptor.SetMaster(null);
+        var bags = GameWorld.Game.Player.Inventory;
+        Check(!pet.Descriptor.IsPet, "the Horse is let go"); Check(pet.Body.Armor.MaybeArmor == null, "its slot is empty"); Same(1, bags.Items.Count(item => ReferenceEquals(item, suit)), "the suit in the bags");
+        Check(ReferenceEquals(suit.HoldingSlot, elsewhere ? other.Body.Armor : null) && ReferenceEquals(other.Body.Armor.MaybeArmor, elsewhere ? suit : null), "held by whom it is on"); Same(elsewhere ? 0 : 1, (int)custody.Get("Returned"), "suits returned");
+        Check(ReferenceEquals(suit.Wielder, elsewhere ? other.Descriptor : null), "and whose it is"); Same(0, pet.Stats.AC.Modifiers.Count(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor), "bonuses left on the Horse");
+        if (unread) { Check(magic.RawFacts.Count == 1 && ReferenceEquals(magic.RawFacts[0], plus), "its real enchantment stays, and only that"); Check(suit.Enchantments.Count == 1 && ReferenceEquals(suit.Enchantments[0], plus), "in the list the game keeps as well"); }
+        Check(pet.Body.Armor.Active != off, "the slot is switched as it was");
+        if (!elsewhere) Check(PutOn(other, suit), "and another animal can wear it, just as it came back");
+        { Same(1, other.Stats.AC.Modifiers.Count(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor), "with one bonus"); Check(((System.Collections.Generic.List<Kingmaker.EntitySystem.Stats.ModifiableValue.Modifier>)suit.Get("m_Modifiers")).All(m => m != null), "and a finished fitting"); }
+    }
+
+    [Scenario("Armor of another kind on a companion that leaves is left to the game")]
+    static void NotOurs()
+    {
+        var stable = new Stable();
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.TowerShield);
+        var armor = stable.Suit("9f76e9a3353e914479c5ddb4b4a82fb4");
+        pet.Body.Armor.InsertItem(armor);
+        Check(pet.Body.Armor.MaybeArmor == armor, "the armor is on");
+        pet.Descriptor.SetMaster(null);
+        Check(pet.Body.Armor.MaybeArmor == armor && armor.HoldingSlot == pet.Body.Armor, "it is not touched");
     }
 
     [Scenario("Nobody but the player's own companion can wear a suit", "a person", "a wild animal", "a summon", "another kind of animal", "a companion whose owner left", "in combat", "with a locked slot", "with a slot that is switched off", "a companion in the reserve", "while the game saves")]
@@ -267,6 +393,29 @@ static class Barding
         Check(pet.Body.Armor.MaybeArmor == held && stable.Suits == suits && Numbers(pet).SequenceEqual(numbers) && (what == "the suit went to another animal") == (wanted.HoldingSlot != null), "the refusal changes nothing");
     }
 
+    [Scenario("The removal check names a suit in a merchant's stock, and an unreadable stock as such", "opened in this session", "saved earlier", "sold out", "only remembered", "unreadable", "no tables")]
+    static void Stocked(string how)
+    {
+        var stable = new Stable(); var shared = GameWorld.Game.Player.SharedVendorTables;
+        var table = stable.World.Blueprint<Kingmaker.Blueprints.Items.BlueprintSharedVendorTable>("0123456789abcdef0123456789abcde0", t => t.name = "SomeTable");
+        shared.GetTable(table).Add(ResourcesLibrary.TryGetBlueprint<BlueprintItemArmor>(Leather));
+        if (how != "opened in this session")
+        {
+            shared.PreSave();
+            ((System.Collections.IDictionary)shared.Get("m_Dictionary")).Clear();
+        }
+        var saved = ((System.Collections.IEnumerable)shared.Get("m_PersistentTables")).Cast<object>().Single();
+        var entries = (System.Collections.Generic.List<Kingmaker.Blueprints.Loot.LootEntry>)saved.Get("Entries");
+        if (how == "sold out") entries[0].Count = 0;
+        if (how == "only remembered") { entries.Clear(); saved.Set("KnownItems", new System.Collections.Generic.Dictionary<Kingmaker.Blueprints.Items.BlueprintItem, int> { { ResourcesLibrary.TryGetBlueprint<BlueprintItemArmor>(Leather), 0 } }); }
+        if (how == "no tables") GameWorld.Game.Player.Set("SharedVendorTables", null);
+        if (how == "unreadable") saved.Set("Entries", null);
+        var named = stable.Guarded;
+        Same(1, named.Length, "references");
+        Check(named[0].Contains(how == "unreadable" || how == "no tables" ? "could not be read" : "[SomeTable] names"), named[0]);
+        Same(how == "opened in this session" ? 1 : 0, ((System.Collections.IDictionary)shared.Get("m_Dictionary")).Count, "looking opens no table");
+    }
+
     [Scenario("Of a sold suit a save keeps its kind and number on the merchant's table, and nothing of the item", "bought in this session", "worn when it was loaded")]
     static void Sold(string how)
     {
@@ -286,6 +435,32 @@ static class Barding
         var entries = (System.Collections.Generic.List<Kingmaker.Blueprints.Loot.LootEntry>)row.Get("Entries");
         Check(entries.Count == 1 && entries[0].Count == 1 && entries[0].Item.AssetGuid == Leather, "one leather suit is saved on the table");
         Check(stable.Suits == 0 && horse.Body.Armor.MaybeItem == null && bear.Body.Armor.MaybeItem == null && suit.HoldingSlot == null && suit.Wielder == null, "nobody else holds it");
+    }
+
+    [Scenario("The removal check names a suit in the shared chest, and the scan of the written save one that is anywhere in it", "nowhere", "in the shared chest", "in an area that is not loaded", "in the party's own part")]
+    static void Written(string where)
+    {
+        var stable = new Stable(); stable.Owner("Rider"); var suit = stable.Suit(Leather); GameWorld.Game.Player.Inventory.Remove(suit);
+        if (where == "in the shared chest") GameWorld.Game.Player.SharedStash.Add(suit);
+        var named = stable.Guarded; Same(where == "in the shared chest" ? 1 : 0, named.Length, "what is loaded"); if (named.Length == 1) Check(named[0].StartsWith("shared stash [stash] holds"), named[0]);
+        // The save as the game's own writer makes it, one part for the party and one for each area that was ever visited.
+        var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-barding-" + Guid.NewGuid().ToString("N") + ".zks"); var row = "{\"m_Blueprint\":\"" + Leather + "\"}";
+        try
+        {
+            using (var saver = (IDisposable)Activator.CreateInstance(typeof(Player).Assembly.GetType("Kingmaker.EntitySystem.Persistence.ZipSaver"), file))
+            {
+                saver.Call("SaveJson", "party", where.StartsWith("in the party") || where == "in the shared chest" ? row : "{}"); saver.Call("SaveJson", "OtherArea", where == "in an area that is not loaded" ? row : "{\"m_Blueprint\":\"" + Leather.Substring(1) + "0\"}"); saver.Call("Save");
+            }
+            using (var saver = (IDisposable)Activator.CreateInstance(typeof(Player).Assembly.GetType("Kingmaker.EntitySystem.Persistence.ZipSaver"), file))
+            {
+                var tokens = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.MountedRemovalPreparation").GetProperty("RegisteredBlueprintGuids", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null, null);
+                var given = new object[] { saver, tokens, 0, 0L };
+                var hits = (System.Collections.Generic.List<string>)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.NativeMountedSaveStorage").GetMethod("FindReferences", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, given);
+                Same(2, (int)given[2], "parts read"); Same(where == "nowhere" ? 0 : 1, hits.Count, "what is written");
+                if (hits.Count == 1) Check(hits[0].Contains(where == "in an area that is not loaded" ? "OtherArea" : "party") && hits[0].Contains(Leather), hits[0]);
+            }
+        }
+        finally { if (System.IO.File.Exists(file)) System.IO.File.Delete(file); }
     }
 
     [Scenario("The native armors keep their data, and the removal check names a suit that is worn or carried")]

@@ -129,6 +129,9 @@ any character has:
   Mount);
 - a Celestial Smite mark still active on any creature.
 
+The same holds for a suit of this mod's barding anywhere in the campaign: in your bags, on an animal, in a stash or on a
+merchant's table.
+
 Never edit a save to strip mod data. Removing the mod from such a campaign is not supported: the mod has no tool that
 removes its content from a campaign and no migration that does. Loading such a save without the mod has not been
 tested, so what would happen is unknown; keep the mod installed for that campaign.

@@ -6,11 +6,14 @@ using System.Reflection;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Facts;
+using Kingmaker.Blueprints.Items;
+using Kingmaker.Blueprints.Loot;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.Items;
 using Kingmaker.UI.UnitSettings;
 using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Parts;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
 
@@ -254,7 +257,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Every suit within reach of the party: worn (an animal wears it out of its owner's inventory), carried, stored, on a merchant's table
-        // about to change hands, or with a loaded unit. A merchant's stock and containers are left to the scan of the written save.
+        // about to change hands, with a loaded unit, or in a merchant's stock. Containers and other areas are left to the scan of the written save.
         internal static IEnumerable<string> BardingReferences(Game game)
         {
             var player = game.Player;
@@ -269,8 +272,32 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (place.Value == null || !seen.Add(place.Value)) continue;
                 foreach (var item in place.Value.Items)
-                    if (BardingBlueprintIds.All.Any(identity => string.Equals(identity.Guid, item?.Blueprint?.AssetGuid, StringComparison.Ordinal)))
+                    if (IsBarding(item?.Blueprint))
                         yield return place.Key + " holds " + item.Name + (item.Wielder?.Unit == null ? "" : ", worn by " + item.Wielder.Unit.CharacterName);
+            }
+            foreach (var stock in MerchantStock(player.SharedVendorTables).Where(stock => stock.Value == null || IsBarding(stock.Value)).Select(stock => stock.Key + (stock.Value == null ? "" : " names " + stock.Value.Name)).Distinct()) yield return stock;
+        }
+
+        private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.All.Any(identity => string.Equals(identity.Guid, item.AssetGuid, StringComparison.Ordinal));
+
+        // The merchants' shared tables as the campaign has them: those opened in this session, and the saved entries of the others. The game's own
+        // GetTable would write a table that is not there yet. A stock that cannot be read counts as a reference: unknown is not clean.
+        private static IEnumerable<KeyValuePair<string, BlueprintItem>> MerchantStock(SharedVendorTables shared)
+        {
+            const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            if (shared == null) { yield return new KeyValuePair<string, BlueprintItem>("merchant stock [merchants] could not be read", null); yield break; }
+            var opened = typeof(SharedVendorTables).GetField("m_Dictionary", Fields)?.GetValue(shared) as Dictionary<BlueprintSharedVendorTable, ItemsCollection>;
+            var saved = typeof(SharedVendorTables).GetField("m_PersistentTables", Fields)?.GetValue(shared) as System.Collections.IEnumerable;
+            if (opened == null || saved == null) { yield return new KeyValuePair<string, BlueprintItem>("merchant stock [merchants] could not be read", null); yield break; }
+            foreach (var table in opened) foreach (var item in table.Value.Items) yield return new KeyValuePair<string, BlueprintItem>("merchant stock [" + table.Key.name + "]", item.Blueprint);
+            foreach (var data in saved)
+            {
+                var table = data?.GetType().GetField("Table", Fields)?.GetValue(data) as BlueprintSharedVendorTable;
+                var entries = data?.GetType().GetField("Entries", Fields)?.GetValue(data) as List<LootEntry>;
+                if (entries == null) { yield return new KeyValuePair<string, BlueprintItem>("merchant stock [merchants] could not be read", null); yield break; }
+                // A row that is sold out is written like any other, and so is the game's memory of what the table once had.
+                foreach (var entry in entries) yield return new KeyValuePair<string, BlueprintItem>("merchant stock [" + table?.name + "]", entry.Item);
+                foreach (var item in (data.GetType().GetField("KnownItems", Fields)?.GetValue(data) as Dictionary<BlueprintItem, int>)?.Keys.ToArray() ?? new BlueprintItem[0]) yield return new KeyValuePair<string, BlueprintItem>("merchant stock [" + table?.name + "]", item);
             }
         }
 

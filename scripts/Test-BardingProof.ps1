@@ -20,8 +20,8 @@ $w.riding = $true; $steps += Act 'ridden' 'Horse' 'look'; $w.riding = $false; $s
 $w.training.Horse = @('Light','Medium'); $steps += @((Act 'swap' 'Horse' 'wear' $B), (Act 'sell' 'Horse' 'sell' $L), (Act 'take-off' 'Horse' 'off'))
 $horse = @{ steps = $steps }
 New-World
-$steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L)); $w.training.Horse = @('Light'); $steps += Act 'wear' 'Horse' 'wear' $L; $w.gone = @('Horse'); $steps += Act 'after-retrain' 'Man' 'look'
-$retrain = @{ steps = $steps }
+$steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L)); $w.training.Horse = @('Light'); $steps += Act 'wear' 'Horse' 'wear' $L; $w.suits[0].on = $null; $steps += @{ id = 'retrain'; do = 'retrain'; result = @{ mount = @('Horse', $null) } }; $steps += Act 'after-retrain' 'Man' 'look'
+$retrain = @{ steps = $steps; units = @{ rider = @{ id = 'Man' } } }
 
 Test-Plan 'barding-horse' $horse 'a sound run' ''
 Test-Plan 'barding-horse' $horse 'a locked slot' 'not open' { (Row 'bare').after.slot.locked = $true }
@@ -62,13 +62,13 @@ Test-Plan 'barding-horse' $horse 'a refusal without its reason' 'the list says' 
 Test-Plan 'barding-horse' $horse 'a sheet that still shows the old armor class' 'ac on the sheet' { (Row 'wear').sheet.ac = (Row 'wear').before.ac }
 Test-Plan 'barding-horse' $horse 'a list where the game''s own slot is open' 'has no business' { (Row 'wear').place.reached = $true }
 Test-Plan 'barding-horse' $horse 'a missing picture' 'pictures' { (Row 'wear').shots = @((Row 'wear').shots[0]) }
-Test-Plan 'barding-retrain' $retrain 'the loss as the game makes it' ''
+Test-Plan 'barding-retrain' $retrain 'a suit that came back' ''
+Test-Plan 'barding-retrain' $retrain 'the loss as the game alone makes it' 'The suit is' { $s = @((Row 'after-retrain').after.suits)[0]; $s.worn = $true; $s.on = 'Horse'; $s.onLives = $false }
 Test-Plan 'barding-retrain' $retrain 'another suit than the bought one' 'the suit that was bought' { @((Row 'after-retrain').after.suits)[0].id = 9 }
 Test-Plan 'barding-retrain' $retrain 'a breastplate in its place' 'the party inventory' { @((Row 'after-retrain').after.suits)[0].item = "Suit:$B" }
 Test-Plan 'barding-horse' $horse 'a refusal that doubles the suit' 'suits' { (Row 'untrained').after.suits[0].count = 2 }
 Test-Plan 'barding-horse' $horse 'a refusal that gives the leather to another' 'suits' { @((Row 'human').after.suits | Where-Object { $_.worn })[0].on = 'Man' }
 Test-Plan 'barding-horse' $horse 'a bonus that is gone after the ride' 'the armor bonus after the ride' { (Row 'on-foot').after.armor = @() }
-Test-Plan 'barding-retrain' $retrain 'a suit that came back' 'The suit is' { $s = @((Row 'after-retrain').after.suits)[0]; $s.worn = $false; $s.on = $null }
 
 # ---- the loading runs
 . (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
@@ -90,6 +90,8 @@ Test-Load 'savesuit' $suit 'gold changed by the load' 'gold' { $c.rows.'loaded-h
 Test-Load 'savesuit' $suit 'another suit on the Bear' 'the suit' { $c.rows.'cold-wear-bear'.thing = 9 }
 Test-Load 'savesuit' $suit 'a slower Bear' 'speed' { Truly $c.rows.'cold-wear-bear' 'speed' 30 }
 Test-Load 'savesuit' $suit 'a bonus left on the Bear' 'without the suit' { Truly $c.rows.'cold-off-bear' 'ac' 17 }
+Test-Load 'savesuit' $suit 'a suit on somebody who is not there after the load' 'somebody who is gone' { foreach ($k in 'before','after') { $c.rows.'loaded-bear'.$k.suits[0].onLives = $null } }
+Test-Load 'savesuit' $suit 'an armor bonus that stays when the suit is off' 'an armor bonus without armor' { $c.rows.'cold-off-bear'.after.armor = @(2) }
 Test-Load 'savesuit' $suit 'a suit both sold and kept' 'suits' { $c.rows.'cold-sell'.after.suits = @($c.rows.'cold-sell'.before.suits) }
 Test-Load 'savesold' $sold 'a sound run' ''
 Test-Load 'savesold' $sold 'the sold suit back in the bag' 'suits' { $c.rows.'loaded-horse'.after.suits = @(@{ item = 'x'; id = 1; count = 1; worn = $false; on = $null }) }

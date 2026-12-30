@@ -238,6 +238,7 @@
     <Compile Include="Domain\MountedDoorSettlementLifecycle.cs" />
     <Compile Include="Domain\MountedApproachLifecycle.cs" />
     <Compile Include="Integration\BardingBlueprints.cs" />
+    <Compile Include="Integration\BardingCustody.cs" />
     <Compile Include="Integration\BardingEquipment.cs" />
     <Compile Include="Integration\BardingInventoryPanel.cs" />
     <Compile Include="Integration\BardingService.cs" />
