@@ -39,7 +39,7 @@ Case 'the armor hangs on the Horse''s own bones and is never taken for its coat'
     foreach ($k in @($looks.Keys) + $none) { $d = Drawn $k; if ($d.view -eq $bare.view) { foreach ($f in 'name','points','mesh','material') { Same $bare.coat.$f $d.coat.$f "$k, the coat's $f" } } else { Same $bare.coat.points $d.coat.points "$k, the coat's points" } }
 }
 Case 'the rider sits as before, and the armor stays out of the rider' {
-    $without = (Bard 'hide').seat; Sits (Bard 'draw-ridden-on').seat $without 'draw-ridden-on'; Sits (Bard 'show').seat $without 'show'; Seated (Bard 'seat') (Bard 'seat-hidden') 'the seat on the Horse'; Moves 'draw-ridden-on' @('moves') 'the ride'
+    $without = (Bard 'hide').seat; Sits (Bard 'draw-ridden-on').seat $without 'draw-ridden-on'; Sits (Bard 'show').seat $without 'show'; Same-Seat (Bard 'seat') (Bard 'seat-hidden') 'the seat on the Horse'; Moves 'draw-ridden-on' @('moves') 'the ride'
     foreach ($k in 'draw-ridden','draw-ridden-on','show') { Apart (Bard $k) $k }
 }
 Case 'switched off, unreadable or in another shape, the suit works and the Horse is drawn as it was' {

@@ -32,7 +32,7 @@ function Lies($R, [string]$What) {
     if ($l.concealed -le $KmcBardingCovered) { throw "$What`: the question does not find a piece that was moved under the coat." }
 }
 # On a fallen animal, by the limits of motion: the coat is bent as no standing one is, and the armor lies on it all the same. The same armor lifted by forty centimetres must be refused here too.
-function Fell($R, [string]$What) {
+function Lies-Fallen($R, [string]$What) {
     $l = Get-KmcPlanField $R 'lies'; if ($null -eq $l -or @($l.worn | Where-Object { $_.points -ge 8 }).Count -lt 8 -or @($l.panels).Count -lt 4) { throw "$What does not say how the armor lies on the coat." }
     $wrong = @(Off-The-Coat $l.worn 0.14 0.28 0.55) + @($l.panels | ForEach-Object { Off-Panel $_ 0.16 0.28 0.60 }); if ($wrong.Count) { throw "$What`: $($wrong -join '; ')." }
     if (@(Off-The-Coat $l.lifted 0.14 0.28 0.55).Count -lt 2) { throw "$What`: the question does not find an armor that was lifted." }
@@ -83,7 +83,7 @@ function Lasting($A, [string]$What, [double]$Covered) {
     if ($A.covered -gt $Covered) { throw "$What`: the coat covers $($A.covered) of one piece all the while." }
     if ($A.leg -gt 6 -or $A.legDeep -gt 0.05) { throw "$What`: a leg is in the armor all the while ($($A.leg) points, $($A.legDeep) m)." }
 }
-# The seat with armor and without: the same body is measured, and the rider's feet hang where they hung under the hips. Where the rider sits on the animal is asked by Seated: from the ground up
+# The seat with armor and without: the same body is measured, and the rider's feet hang where they hung under the hips. Where the rider sits on the animal is asked by Same-Seat: from the ground up
 # a standing Horse sways by sixteen centimetres with its rider, armor or not.
 function Sits($With, $Without, [string]$What) {
     foreach ($s in $With, $Without) { if ($null -eq $s) { throw "${What}: nobody rides." }; Same 0 $s.lost "$What, bodies nobody could read"; if ($s.skins -lt 1 -or $s.triangles -lt 500 -or $s.points -lt 100) { throw "${What}: no body was measured." } }
@@ -99,7 +99,7 @@ function Seat-Place($R, [string]$What) {
     $a = @($Matches[1].Split(',')); $b = @($Matches[2].Split(',')); if ($a.Count -ne 3 -or $b.Count -ne 3) { throw "$What does not say where on the animal the rider sits." }
     foreach ($i in 0..2) { [double]::Parse($a[$i], [Globalization.CultureInfo]::InvariantCulture) - [double]::Parse($b[$i], [Globalization.CultureInfo]::InvariantCulture) }
 }
-function Seated($With, $Without, [string]$What) {
+function Same-Seat($With, $Without, [string]$What) {
     $a = @(Seat-Place $With "$What, with armor"); $b = @(Seat-Place $Without "$What, without"); $far = (0..2 | ForEach-Object { [Math]::Abs($a[$_] - $b[$_]) } | Measure-Object -Maximum).Maximum
     if ($far -gt 0.05) { throw "${What}: the rider sits $($far.ToString('F3')) away from where they sit without armor." }; "    ${What}: the rider sits within $($far.ToString('F4')) m of the place without armor"
 }
