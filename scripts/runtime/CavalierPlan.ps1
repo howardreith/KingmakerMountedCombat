@@ -436,7 +436,9 @@ function Get-KmcPlanRecalled($Events) {
     $kept = @{}; $recalled = @{}
     foreach ($e in @($Events | Where-Object { $_.k -ceq 'skill' -and [string](Get-KmcPlanField $_ 'source') -ceq 'RuleCachedPerceptionCheck' -and [string](Get-KmcPlanField $_ 'stat') -ceq 'SkillPerception' -and (Test-KmcPlanInteger $_.d20) } | Sort-Object { [int]$_.n })) {
         $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and (Get-KmcPlanField $_ 'rolls') -eq 1 -and $_.roll -ceq 'skill' -and [int]$_.n -lt [int]$e.n -and [string]$_.by -ceq [string]$e.by -and (Test-KmcPlanInteger $_.value) -and $_.value -in 1..20 }); $who = [string]$e.by
-        if ($own.Count -eq 1 -and $own[0].value -eq $e.d20) { $kept[$who] = $own[0].value } elseif ($own.Count) { $kept.Remove($who) } elseif ($kept.ContainsKey($who) -and $kept[$who] -eq $e.d20) { $recalled[[int]$e.n] = $true }
+        # Whatever was thrown for this check itself, two dice too, is no look with an earlier die.
+        $any = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id }).Count
+        if ($own.Count -eq 1 -and $own[0].value -eq $e.d20) { $kept[$who] = $own[0].value } elseif ($any) { $kept.Remove($who) } elseif ($kept.ContainsKey($who) -and $kept[$who] -eq $e.d20) { $recalled[[int]$e.n] = $true }
         if ($e.passed) { $kept.Remove($who) }
     }
     return $recalled
