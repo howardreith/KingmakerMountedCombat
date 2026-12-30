@@ -24,7 +24,7 @@ namespace KingmakerMountedCombat.Domain
     public static class BardingFits
     {
         // One place for both wolves, so they share their armor; every other kind has its own, also where two kinds have one body (the two dogs).
-        private static readonly BardingBodyFit Wolf = Fit("spine_0", V(0f, 0.174f, 0.0639f), V(0f, 0.9999f, -0.0148f), V(0f, 0.0148f, 0.9999f), 0.6f, -0.42f, 0.62f, -0.25f, -0.50f, -0.22f, -0.54f, 0.48f, false);
+        private static readonly BardingBodyFit Wolf = Fit("spine_0", V(0f, 0.174f, 0.0639f), V(0f, 0.9999f, -0.0148f), V(0f, 0.0148f, 0.9999f), 0.6f, -0.38f, 0.58f, -0.25f, -0.48f, -0.34f, -0.59f, 0.48f, false);
 
         private static readonly Dictionary<string, BardingBodyFit> ByUnit = new Dictionary<string, BardingBodyFit>(StringComparer.Ordinal)
         {
