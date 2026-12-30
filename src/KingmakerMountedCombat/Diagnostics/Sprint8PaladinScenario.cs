@@ -49,6 +49,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal string Archetype;
         internal Func<UnitDescriptor, JObject> Snapshot;
         internal Action<LevelUpController, FeatureSelectionState, JObject> OnSelection;
+        // Once every choice of a builder level is made and before it is committed (null by default): a plan takes choices back and makes them again.
+        internal Action<LevelUpController, JObject> Filled;
         // Opt-in (null by default, so the existing rows are unchanged): options the generic fallback never takes. The native level is
         // complete only when every selection with a selectable item is filled (LevelUpState.IsComplete), so nothing is skipped; the
         // Cavalier native milestone uses it to avoid another installed mod's alternate racial traits whose component faults the
@@ -93,6 +95,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var record = new JObject { ["mode"] = controller.State.Mode.ToString(), ["nextLevel"] = controller.State.NextLevel };
             InProgressLevel = record;
             Fill(controller, record);
+            Filled?.Invoke(controller, record);
             if (!controller.State.IsComplete()) throw new InvalidOperationException("The native level was not complete at " + controller.State.NextLevel + ": " + record);
             assertBuilder?.Invoke();
             Builder.Commit();

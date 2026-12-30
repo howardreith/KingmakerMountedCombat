@@ -37,6 +37,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static JArray Bonds(UnitDescriptor unit, CavalierClassGraph graph) => Names(new Dictionary<string, BlueprintFeature> {
             { "Horse", graph.BondHorse }, { "RidingDog", graph.BondRidingDog }, { "Continue", graph.BondContinue }, { "ContinueDog", graph.BondContinueDog } }
+            .Concat(graph.BondStock.Select(grant => new KeyValuePair<string, BlueprintFeature>(grant.Mount.Key, grant.Feature)))
             .Where(bond => !ReferenceEquals(bond.Value, null) && unit.Progression.Features.HasFact(bond.Value)).Select(bond => bond.Key));
 
         private static JArray OfMod(UnitDescriptor unit) => Names(unit.Progression.Features.Enumerable.Where(fact => MountedRemovalPreparation.IsRegistered(fact.Blueprint))
@@ -87,9 +88,11 @@ namespace KingmakerMountedCombat.Diagnostics
         }).ToArray());
 
         // The player changes the order of a complete level: the old choice is taken back, the new one and its mount are made.
-        internal static JObject TakeOrder(LevelUpController controller, CavalierClassGraph graph, CavalierOrder order, BlueprintFeature mount)
+        internal static JObject TakeOrder(LevelUpController controller, CavalierClassGraph graph, CavalierOrder order, BlueprintFeature mount, Action<JArray> offered = null)
         {
             Choose(controller, graph.OrderSelection, graph.Orders[order]);
+            // What this order's mount choice offers him while nothing is chosen in it.
+            offered?.Invoke(Offered(controller, Open(controller, order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection)));
             Choose(controller, order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection, mount);
             return Preview(controller, graph);
         }
@@ -257,7 +260,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // Use the installed Unity controls' left-click handler. Both the tab
         // and the toggle apply their own interactability checks again.
-        private static void PointerClick(object control)
+        internal static void PointerClick(object control)
         {
             if (!Active(control)) throw new InvalidOperationException("The native control is no longer clickable.");
             var handler = control.GetType().GetMethod("OnPointerClick", Members);

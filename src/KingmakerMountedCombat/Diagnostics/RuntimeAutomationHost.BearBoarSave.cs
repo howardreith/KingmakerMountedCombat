@@ -89,7 +89,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return new JObject { ["frame"] = Time.frameCount, ["gameSeconds"] = Math.Round(game.TimeController.GameTime.TotalSeconds, 3), ["paused"] = game.IsPaused,
                 ["inCombat"] = game.Player.IsInCombat, ["mode"] = game.CurrentMode.ToString(),
                 ["rider"] = BearBoarUnit(rider), ["mount"] = BearBoarUnit(mount),
-                ["petOfRider"] = rider?.Descriptor.Pet?.UniqueId, ["masterOfMount"] = mount?.Descriptor.Master.Value?.UniqueId,
+                ["petOfRider"] = rider?.Descriptor.Pet?.UniqueId, ["granted"] = PlanGranted(rider), ["masterOfMount"] = mount?.Descriptor.Master.Value?.UniqueId,
                 ["activePair"] = owner != null, ["pairState"] = owner?.Boundary.State.ToString(), ["mounted"] = mounted,
                 ["pairId"] = mounted ? owner.Id.ToString("D") : null, ["pairGeneration"] = mounted ? (JToken)owner.Generation : null,
                 ["pairRider"] = mounted ? owner.Rider.UniqueId : null, ["pairMount"] = mounted ? owner.Mount.UniqueId : null,

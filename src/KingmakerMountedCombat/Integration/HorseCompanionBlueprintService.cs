@@ -590,7 +590,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 throw new InvalidOperationException("The exact stock Mammoth companion has no usable AddClassLevels contract.");
             }
-            var dogUnit = dogFeature.GetComponent<AddPet>()?.Pet;
+            // The Dog's unit by its own identity, never by its companion feature: whatever another mod did to that feature costs one choice of the
+            // Cavalier, not the Horse, the Riding Dog and the class, and the Riding Dog is never built from another animal.
+            var dogUnit = library.BlueprintsByAssetId.TryGetValue(Domain.StockCompanionMounts.DogBlueprintGuid, out var heldDog) ? heldDog as BlueprintUnit : null;
             var dogClassLevels = dogUnit?.GetComponent<AddClassLevels>();
             if (dogClassLevels == null || dogClassLevels.CharacterClass == null ||
                 !ReferenceEquals(dogClassLevels.CharacterClass, classLevels.CharacterClass) ||
@@ -769,11 +771,11 @@ namespace KingmakerMountedCombat.Integration
             AssertReservedGuidAbsent(library, blueprintList, RidingDogFeatureGuid);
             AssertReservedGuidAbsent(library, blueprintList, RidingDogUpgradeGuid);
             AssertReservedGuidAbsent(library, blueprintList, RidingDogSizeGuid);
-            if (stockAddPet == null || dogUnit.Size > Size.Medium)
+            if (dogUnit.Size > Size.Medium)
             {
-                throw new InvalidOperationException("The stock Dog companion has no AddPet or is larger than Medium.");
+                throw new InvalidOperationException("The stock Dog companion is larger than Medium.");
             }
-            var contract = stockAddPet.UpgradeFeature ?? dogFeature;
+            var contract = stockAddPet?.UpgradeFeature ?? dogFeature;
             var sharedName = CreateOwned<SharedStringAsset>("KMC_RidingDog_LocalizedName");
             sharedName.String = NewLocalizedString("KMC.RidingDog.Name");
             var icon = dogFeature.Icon;
@@ -852,7 +854,7 @@ namespace KingmakerMountedCombat.Integration
             logger.Info("Riding Dog registered from the stock Dog: stockSize=" + dogUnit.Size + "; sizeStep=" + size.SizeDelta +
                 "; stockFacts=" + string.Join(",", CloneArray(dogUnit.AddFacts).Select(fact => fact?.name)) +
                 "; droppedSizeFacts=" + string.Join(",", CloneArray(dogUnit.AddFacts).Where(SetsSize).Select(fact => fact.name)) +
-                "; stockUpgrade=" + stockAddPet.UpgradeFeature?.name + "@" + stockAddPet.UpgradeLevel + ".");
+                "; stockUpgrade=" + (stockAddPet == null ? "none" : stockAddPet.UpgradeFeature?.name + "@" + stockAddPet.UpgradeLevel) + ".");
 
             AddExactBlueprintRegistration(library, ridingDogSize);
             AddExactBlueprintRegistration(library, ridingDogUnit);

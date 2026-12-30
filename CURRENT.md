@@ -1,9 +1,19 @@
 # Less work while nothing changes, 29 December 2026
 
-**Draft #172 on branch `codex/mounted-combat-lower-overhead`, for the owner's review. Not released.** The action bar, the search for a unit's pair, Mounted
+**#172, implementation accepted by the owner. Not released; 0.3.7 does not contain it.** All measurements and game runs below were made on top of 0.3.6, before 0.3.7 was merged in. The action bar, the search for a unit's pair, Mounted
 Shield and the exploration observer no longer rebuild lists in every update. In an offline test one update allocates 2,760 to 5,048 bytes instead of 40,838 to 52,911, without the Cavalier class. Six automated scenarios passed their checks in the game on OLD LAPTOP: a start beside eleven other mods, and five played with Mounted Combat alone (each `unknown` in `kmtest`, recovered and checked by hand; the game logged errors of its own, listed in the evidence).
 Whether the reported stutter changes is unknown and was never measured. Proposed next: a matched timing comparison, and only then the feat lists that are compared in every update (M2).
 [What changed, numbers, checks and limits](docs/LOWER-OVERHEAD.md) · [builds and runs](docs/evidence/lower-overhead/INDEX.md).
+
+# Release 0.3.7 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.7.md): the entry below (#169) on top of 0.3.6, nothing else. Published on 29 December 2026: tag `v0.3.7`, [checks and package identity](docs/evidence/release-0.3.7/INDEX.md). Not installed for the owner. Not included: resized riders (#164), the draft for lower overhead (#172).
+
+# The Cavalier chooses among eleven companions, 28 December 2026
+
+**Released in 0.3.7 (#169).** At the first level a Cavalier of any order, Gendarme included, chooses a Horse, Riding Dog, Bear, Boar, Mammoth, Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard,
+or continues a companion that can advance. The size rule for riding is unchanged. 0.3.6 and earlier cannot load a save with one of the nine new choices.
+[Each animal, the rules, the checks and the limits](docs/CAVALIER-MOUNT-INVENTORY.md).
 
 # Release 0.3.6 · December 2026
 
