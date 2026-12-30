@@ -88,9 +88,9 @@ foreach ($f in 'bare','breast','mount') {
     $s += Step "again-$f" 'wait' @() (Pair 4 $full $full); $s += Step "hit-$f" 'attack' @() (Pair 4 @(6, 0, 0, 1) $full); foreach ($id in 'own','stop') { $s += Step "$id-$f" 'x' @() (Pair 4 @(6, 0, 0, 1) $paid) }; $s += Step "blow-$f" 'attack' (Pair 4 $late $late) (Pair 4 $late $late); $s += Step "next-$f" 'wait' @() (Pair 4 @(0, 0, 6, 1) $full)
     foreach ($u in @(@('rider', 204), @('riderMount', $(if ($f -ceq 'mount') { 606 } else { 6 })), @("t-$f", 10))) { $e += @{ step = "spawn-$f"; k = 'init'; by = $u[0]; result = $u[1] } }
     foreach ($u in @('turn','rider','start'), @('turn','riderMount','start'), @('end','rider','end'), @('again','rider','start'), @('again','riderMount','start'), @('done','rider','end'), @('theirs',"t-$f",'start'), @('next',"t-$f",'end'), @('next','rider','start'), @('next','riderMount','start')) { $e += @{ step = "$($u[0])-$f"; k = 'turn'; unit = $u[1]; phase = $u[2] } }
-    foreach ($u in @('hit','rider',@(6, 0, 0)), @('own','riderMount',@(6, 3, 0))) { $e += @{ step = "$($u[0])-$f"; k = 'command'; unit = $u[1]; phase = 'act'; type = 'MountedPairAttackCommand'; action = 'Standard'; paid = $u[2] } }
+    foreach ($u in @('hit','rider',@(6, 0, 0),1), @('own','riderMount',@(6, 3, 0),2), @('own','riderMount',@(6, 3, 0),2)) { $e += @{ step = "$($u[0])-$f"; k = 'command'; unit = $u[1]; phase = 'act'; type = 'MountedPairAttackCommand'; action = 'Standard'; command = 400 + $n + $u[3]; paid = $u[2] } }; $order = 400 + $n
     foreach ($phase in 'start','act','end') { $e += @{ step = "walk-$f"; k = 'command'; type = 'UnitMoveTo'; unit = 'riderMount'; phase = $phase; command = 5; result = $(if ($phase -ceq 'end') { 'Success' } else { 'None' }); turn = @(3, 'rider', 'x') } }
-    foreach ($who in @(@('rider', 4, 'hit', 'Sword:1'), @('riderMount', 6, 'own', 'Bite:2'), @('riderMount', 1, 'own', 'Hoof:3'))) { $n++; $e += @{ step = "$($who[2])-$f"; k = 'roll'; id = $n; by = $who[0]; to = "t-$f"; bonus = $who[1] }; $e += @{ step = "$($who[2])-$f"; k = 'attack'; by = $who[0]; to = "t-$f"; weapon = $who[3]; roll = $n } }
+    foreach ($who in @(@('rider', 4, 'hit', 'Sword:1'), @('riderMount', 6, 'own', 'Bite:2'), @('riderMount', 1, 'own', 'Hoof:3'))) { $n++; $e += @{ step = "$($who[2])-$f"; k = 'roll'; id = $n; by = $who[0]; to = "t-$f"; bonus = $who[1] }; $e += @{ step = "$($who[2])-$f"; k = 'attack'; by = $who[0]; to = "t-$f"; weapon = $who[3]; roll = $n; order = $order + $(if ($who[0] -ceq 'rider') { 1 } else { 2 }) } }
     $e += @{ step = "blow-$f"; k = 'roll'; id = 90 + $n; by = "t-$f"; to = 'riderMount'; flatFooted = $false; ac = $class }; $e += @{ step = "blow-$f"; k = 'defense'; unit = 'rider'; by = "t-$f"; roll = 90 + $n; mount = 'riderMount'; attempted = $true; negated = $true; refusal = 'None' }
     $e += @{ step = "blow-$f"; k = 'skill'; by = 'rider'; stat = 'SkillMobility' }; $e += @{ step = "blow-$f"; k = 'buff+'; unit = 'rider'; buff = 'MountedCombatOwedBuff:0'; instance = 700 + $n }; $e += @{ step = "next-$f"; k = 'buff-'; unit = 'rider'; buff = 'MountedCombatOwedBuff:0'; instance = 700 + $n }
 }
@@ -99,8 +99,9 @@ function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { T
 function Of-Step([string]$Id) { return @($run.steps | Where-Object { $_.id -ceq $Id })[0] }
 function Seen([string]$Step, [string]$Kind) { return @($run.events | Where-Object { $_.step -ceq $Step -and $_.k -ceq $Kind }) }
 Try-It 'a sound run' ''
-Try-It 'a suit that costs no pace' 'The pace went' { @((Of-Step 'walk-breast').after)[1].actions[1] = 0.7874 }
-Try-It 'a suit that slows twice' 'The pace went' { @((Of-Step 'walk-mount').after)[1].actions[1] = 1.6 }
+Try-It 'a mount that pays half its way in every fight' 'The ride in the bare fight' { foreach ($f in 'bare','breast','mount') { $a = @((Of-Step "walk-$f").after)[1].actions; $a[1] = $a[1] / 2 } }
+Try-It 'a suit that costs no pace' 'The ride in the breast fight' { @((Of-Step 'walk-breast').after)[1].actions[1] = 0.7874 }
+Try-It 'a suit that slows twice' 'The ride in the mount fight' { @((Of-Step 'walk-mount').after)[1].actions[1] = 1.6 }
 Try-It 'a rider hindered by the mount''s suit' 'the rider''s attack bonus' { (Seen 'hit-breast' 'roll')[0].bonus -= 4 }
 Try-It 'a mount hindered by its own suit' 'the riderMount''s attack bonus' { foreach ($x in (Seen 'own-breast' 'roll')) { $x.bonus -= 4 } }
 Try-It 'a mount that did not strike' 'made no attack' { $run.events = @($run.events | Where-Object { $_.step -cne 'own-mount' }) }
@@ -112,7 +113,9 @@ Try-It 'an attack of opportunity more for a mount that comes first' 'attacks of 
 Try-It 'an attack that costs nothing in the suit' 'the rider''s actions after hit' { @((Of-Step 'hit-breast').after)[0].actions[0] = 0 }
 Try-It 'actions given back when the order stops, in all three fights' 'the mount''s actions after stop' { foreach ($f in 'bare','breast','mount') { @((Of-Step "stop-$f").after)[1].actions = $full } }
 Try-It 'a mount that strikes without paying, in all three fights' 'the mount''s actions after own' { foreach ($f in 'bare','breast','mount') { foreach ($k in 'own','stop') { @((Of-Step "$k-$f").after)[1].actions = $full } } }
-Try-It 'a second attack order' 'attack orders of the rider' { $run.events = @($run.events) + (Copy-Deep @(Seen 'hit-breast' 'command' | Where-Object { $_.unit -ceq 'rider' })[0]) }
+Try-It 'a second attack order' 'attack orders of the rider' { $k = Copy-Deep @(Seen 'hit-breast' 'command' | Where-Object { $_.unit -ceq 'rider' })[0]; $k.command = 999; $run.events = @($run.events) + $k }
+Try-It 'a swing of another order' 'whose order the riderMount''s swings' { @(Seen 'own-mount' 'attack')[1].order = 999 }
+Try-It 'a bite that is missing in one fight' 'the riderMount''s first weapon' { $id = @(Seen 'own-breast' 'attack')[0].roll; $run.events = @($run.events | Where-Object { -not ($_.step -ceq 'own-breast' -and $_.k -cin @('attack','roll') -and $(if ($_.k -ceq 'attack') { $_.roll } else { $_.id }) -eq $id) }) }
 Try-It 'an order that cost a move action too' 'what the rider paid' { @(Seen 'hit-mount' 'command' | Where-Object { $_.unit -ceq 'rider' })[0].paid = @(6, 3, 0) }
 Try-It 'a mount that rolled lower and still counts as first' 'Initiative in the mount fight' { @(Seen 'spawn-mount' 'init' | Where-Object { $_.by -ceq 'riderMount' })[0].result = 7 }
 Try-It 'a second turn of the pair' 'the turns of the breast fight' { $run.events = @($run.events) + (Copy-Deep @(Seen 'again-breast' 'turn')[0]) }
@@ -137,7 +140,7 @@ function Look([string]$Unit, [string]$Suit = '') {
     Add-Member -InputObject $k -NotePropertyName defense -NotePropertyValue ([pscustomobject]@{ blow = $k.ac; touch = $k.touch; brilliant = $k.ac - $h.vest - $(if ($on) { $kinds[$on][0] } else { 0 }) }); return $k
 }
 $s = @(); $e = @(); foreach ($row in @(@('leather', $L), @('breast', $B))) { $s += Act "stock-$($row[0])" 'Horse' 'stock' $row[1]; $s += Act "buy-$($row[0])" 'Horse' 'buy' $row[1] }
-$mark = Act 'mark' 'Horse' 'mark' $B; $x = @($w.suits | Where-Object { $_.guid -ceq $B })[0]; $x.marks = @('ArmorEnhancementBonus1:a9ea95c5e02f9b7468447bc1010fe152'); $kinds[$B] = @(7) + $six[1..4]; $mark.result.after = Look 'Horse' $B; $mark.result.thing = $x.id; $s += $mark
+$mark = Act 'mark' 'Horse' 'mark' $B; $x = @($w.suits | Where-Object { $_.guid -ceq $B })[0]; $x.marks = @('ArmorEnhancementBonus1:a9ea95c5e02f9b7468447bc1010fe152'); $kinds[$B] = @(7, $six[1], ($six[2] + 1)) + $six[3..4]; $mark.result.after = Look 'Horse' $B; $mark.result.thing = $x.id; $s += $mark
 $s += @((Act 'bare' 'Horse' 'look'), (Act 'breast' 'Horse' 'wear' $B)); $h.vest = 5; $s += Act 'vested' 'Horse' 'look'; $h.vest = 0; $s += Act 'unvested' 'Horse' 'look'
 $h.grown = 1; $s += @((Act 'big' 'Horse' 'look'), (Act 'big-off' 'Horse' 'off'), (Act 'big-on' 'Horse' 'wear' $B)); $h.grown = 0; $s += @((Act 'small' 'Horse' 'look'), (Act 'small-off' 'Horse' 'off'))
 $h.weak = 1; $s += @((Act 'weak' 'Horse' 'look'), (Act 'weak-leather' 'Horse' 'wear' $L), (Act 'weak-breast' 'Horse' 'wear' $B), (Act 'weak-off' 'Horse' 'off')); $h.weak = 0; $s += Act 'strong' 'Horse' 'look'
@@ -156,6 +159,7 @@ Try-It 'a grown Horse slowed twice' 'speed of the grown Horse in the suit' { (Ro
 Try-It 'growth that stays in the suit' 'the suit after the growth' { (Row 'small').after.ac += 1 }
 Try-It 'a list silent about the burden' 'the announced speed' { (Row 'weak-leather').rows = @((Row 'weak-leather').rows | ForEach-Object { $_ -replace ', speed -10', '' }) }
 Try-It 'a list that still counts with the load of a moment ago' 'the list after the load has come' { $r = (Row 'weak-leather').shownThen; $r.list = @($r.list | ForEach-Object { $_ -replace 'speed -5', 'speed -15' }) }
+Try-It 'a check penalty its magic does not ease' 'the suit on the grown Horse, what the suit gives' { $k = (Row 'big').after; $k.given = @($k.given | ForEach-Object { $_ -replace ' -3$', ' -4' }) }
 Try-It 'a suit that gives its armor twice to a grown Horse' 'the suit on the grown Horse, what the suit gives' { $k = (Row 'big').after; $k.given = @($k.given) + 'AC 7' }
 Try-It 'a burden and a suit added up' 'the announced speed' { Truly (Row 'weak-breast') 'speed' 25 }
 Try-It 'a burden that is not there' 'the weak Horse in leather' { (Row 'weak-leather').after.load = 'Light' }
