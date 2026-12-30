@@ -8,8 +8,8 @@ namespace KingmakerMountedCombat.Domain
     // Where one kind of animal's armor begins and ends, in the frame of its back (x right, y up, z forward, the origin on the coat under a rider), in the units of its model.
     public sealed class BardingCut
     {
-        public BardingCut(float rear, float front, float middle, float belly, float chestTop, float chestBottom, float chestMiddle)
-        { Rear = rear; Front = front; Middle = middle; Belly = belly; ChestTop = chestTop; ChestBottom = chestBottom; ChestMiddle = chestMiddle; }
+        public BardingCut(float rear, float front, float middle, float belly, float chestTop, float chestBottom, float chestMiddle, bool ridge = true)
+        { Ridge = ridge; Rear = rear; Front = front; Middle = middle; Belly = belly; ChestTop = chestTop; ChestBottom = chestBottom; ChestMiddle = chestMiddle; }
         // The armor over the trunk goes from Rear to Front along the back; Middle is the height of the trunk's middle, Belly that of its lowest line.
         public float Rear { get; }
         public float Front { get; }
@@ -19,6 +19,8 @@ namespace KingmakerMountedCombat.Domain
         public float ChestTop { get; }
         public float ChestBottom { get; }
         public float ChestMiddle { get; }
+        // Whether plate has a ridge before the chest; an animal that carries its head low, right before it, has none.
+        public bool Ridge { get; }
         // Against the Horse: how thick leather is, and how broad a lame.
         public float Size => (Front - Rear) / 1.58f;
         public bool IsSound => Rear < Front - 0.2f && Belly < Middle && Middle < 0f && ChestBottom < ChestTop && ChestMiddle > Rear &&
@@ -122,7 +124,7 @@ namespace KingmakerMountedCombat.Domain
             m.Patch(trunk, from - 0.025f, from, -0.60f, 0.60f, 2, 26, (t, s) => 0.034f, null, 0.020f, true);
             m.Patch(trunk, to, to + 0.025f, -0.60f, 0.60f, 2, 26, (t, s) => 0.034f, null, 0.020f, true);
             for (var k = 0; k < 4; k++) m.Patch(chest, 0.02f + 0.24f * k, 0.02f + 0.24f * k + 0.27f, -1f, 1f, 4, 26, (t, s) => 0.022f + 0.016f * (1f - (t - 0.02f - 0.24f * k) / 0.27f) + 0.012f * (1f - Math.Abs(s)), null, 0.014f, false);
-            m.Patch(chest, 0.02f, 0.98f, -0.045f, 0.045f, 14, 2, (t, s) => 0.062f, null, 0.040f, true);
+            if (cut.Ridge) m.Patch(chest, 0.02f, 0.98f, -0.045f, 0.045f, 14, 2, (t, s) => 0.062f, null, 0.040f, true);
         }
 
         private static Func<float, float> Rounded(float a, float b, float hem) => t => { var u = 2f * (t - a) / (b - a) - 1f; return hem * (1f - 0.09f * u * u); };
@@ -154,7 +156,7 @@ namespace KingmakerMountedCombat.Domain
                     for (var c = 0; c <= Across; c++) { var node = c == 0 ? middle : Along(line, cut.Belly, (float)c / Across); if (c > 0 || side > 0) raw[r, Across + side * c] = node; }
                 }
             }
-            return Settle(raw, 0.03f * cut.Size);
+            return Cover(Settle(raw, 0.03f * cut.Size), form, 2, 0.03f * cut.Size);
         }
 
         // Before the chest, from the foot of the neck down, around an upright line.
@@ -178,7 +180,7 @@ namespace KingmakerMountedCombat.Domain
                     var node = near >= 0 ? raw[r, near] : raw[r - 1, c]; node.Y = y; raw[r, c] = node;
                 }
             }
-            return Settle(raw, 0.03f * cut.Size);
+            return Cover(Settle(raw, 0.03f * cut.Size), form, 1, 0.03f * cut.Size);
         }
 
         private static Node Along(List<Node> line, float belly, float share)
@@ -233,6 +235,29 @@ namespace KingmakerMountedCombat.Domain
             return now;
         }
 
+        // Between the lines the outline was asked at, a round chest or a muscle can still come through: where a piece of the coat stands less than room above the sheet, the sheet goes out over it.
+        // axis: what stays the same along a row of the sheet.
+        private static Node[,] Cover(Node[,] sheet, Form form, int axis, float room)
+        {
+            int rows = sheet.GetLength(0), columns = sheet.GetLength(1); var raise = new float[rows, columns]; Func<int, float> of = r => axis == 2 ? sheet[r, columns / 2].Z : sheet[r, columns / 2].Y;
+            float start = of(0), step = (of(rows - 1) - start) / (rows - 1);
+            foreach (var p in form.Coat())
+            {
+                var line = (int)Math.Round((p[axis] - start) / step); if (line < 0 || line >= rows) continue;
+                int row = -1, column = -1; var least = float.MaxValue;
+                for (var r = Math.Max(0, line - 1); r <= Math.Min(rows - 1, line + 1); r++) for (var c = 0; c < columns; c++)
+                {
+                    var n = sheet[r, c]; float x = p[0] - n.X, y = p[1] - n.Y, z = p[2] - n.Z, far = x * x + y * y + z * z; if (far < least) { least = far; row = r; column = c; }
+                }
+                var at = sheet[row, column]; float dx = p[0] - at.X, dy = p[1] - at.Y, dz = p[2] - at.Z, high = dx * at.Nx + dy * at.Ny + dz * at.Nz;
+                // Straight above this place, not beside the sheet's edge.
+                if (high <= 0f || high > room || least - high * high > 4f * room * room) continue;
+                for (var r = Math.Max(0, row - 1); r <= Math.Min(rows - 1, row + 1); r++) for (var c = Math.Max(0, column - 1); c <= Math.Min(columns - 1, column + 1); c++) raise[r, c] = Math.Max(raise[r, c], high);
+            }
+            for (var r = 0; r < rows; r++) for (var c = 0; c < columns; c++) { var n = sheet[r, c]; n.X += n.Nx * raise[r, c]; n.Y += n.Ny * raise[r, c]; n.Z += n.Nz * raise[r, c]; sheet[r, c] = n; }
+            Ways(sheet); return sheet;
+        }
+
         // Tufts of a mane stand out of the outline as single spikes; each place takes the middle one of its neighbours'.
         private static Node[,] Shorn(Node[,] raw)
         {
@@ -279,6 +304,18 @@ namespace KingmakerMountedCombat.Domain
                 {
                     var most = i * 4; for (var k = i * 4 + 1; k < i * 4 + 4; k++) if (animal.BoneWeights[k] > animal.BoneWeights[most]) most = k;
                     left[i] = head[animal.BoneIndices[most]];
+                }
+            }
+
+            // The coat without the head: its corners, the middles of its triangles and of their sides.
+            internal IEnumerable<float[]> Coat()
+            {
+                var t = animal.Triangles; Func<int, int, int, float[]> middle = (a, b, c) => new[] { (p[a * 3] + p[b * 3] + p[c * 3]) / 3f, (p[a * 3 + 1] + p[b * 3 + 1] + p[c * 3 + 1]) / 3f, (p[a * 3 + 2] + p[b * 3 + 2] + p[c * 3 + 2]) / 3f };
+                for (var i = 0; i < left.Length; i++) if (!left[i]) yield return new[] { p[i * 3], p[i * 3 + 1], p[i * 3 + 2] };
+                for (var i = 0; i < t.Length; i += 3)
+                {
+                    if (left[t[i]] || left[t[i + 1]] || left[t[i + 2]]) continue; yield return middle(t[i], t[i + 1], t[i + 2]);
+                    for (var e = 0; e < 3; e++) { int a = t[i + e], b = t[i + (e + 1) % 3]; if (a < b) yield return new[] { (p[a * 3] + p[b * 3]) / 2f, (p[a * 3 + 1] + p[b * 3 + 1]) / 2f, (p[a * 3 + 2] + p[b * 3 + 2]) / 2f }; }
                 }
             }
 

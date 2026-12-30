@@ -159,7 +159,14 @@ namespace KingmakerMountedCombat.Integration
             var coat = due == null ? null : RidingDogTackService.BodyRenderer(figure, true); if (coat == null || !fits.TryGetValue(on.Key, out var fit) || fit.Material == null) return;
             // A material of the figure's own, as the game gives its parts there: without the light from behind that belongs to the world. It goes with the part.
             var material = new Material(fit.Material); material.DisableKeyword("RIM_LIGHTING_GLOBAL_ON");
-            var part = Hang(coat); part.gameObject.AddComponent<BardingBinding>(); Dress(part, coat, due, material);
+            SkinnedMeshRenderer part = null;
+            try { part = Hang(coat); part.gameObject.AddComponent<BardingBinding>(); Dress(part, coat, due, material); }
+            catch
+            {
+                // Nothing half made stays on the page.
+                if (part != null) { part.transform.SetParent(null, false); Object.Destroy(part.gameObject); }
+                Object.Destroy(material); throw;
+            }
         }
 
         private void Reconcile(UnitEntityData animal, BardingLook look, BardingBinding shown)
@@ -293,8 +300,7 @@ namespace KingmakerMountedCombat.Integration
             binding.Bind(animal, renderer, key, source.bones); live.Add(binding);
             Dress(renderer, source, fit.Mesh, fit.Material);
             Attachments++;
-            // The view's own list of renderers takes it in, so fog, fading, outline and visibility treat it as part of the animal. While somebody rides, that list takes the rider in too:
-            // the pair gives the rider back when they part (MountViewParts).
+            // The view's own list of renderers takes it in, so fog, fading, outline and visibility treat it as part of the animal. Whoever rides stays out of that list (MountViewParts).
             animal.View.MarkRenderersAndCollidersAreUpdated();
         }
 
