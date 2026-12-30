@@ -95,6 +95,8 @@ function Sits($With, $Without, [string]$What) {
 function Seat-Place($R, [string]$What) {
     $s = @($R.seat); if ($s.Count -ne 1 -or $s[0].mounted -ne $true -or $s[0].poseHealthy -ne $true) { throw "$What holds no sound seat." }
     $top = Get-KmcPlanField $s[0].seat 'declaredSeatTop'; if ($null -ne $top) { return @(foreach ($i in 'x','y','z') { [double]$s[0].seat.hips.$i - [double]$top.$i }) }
+    # The Mammoth's rider has a place of their own that hangs on no bone, neither a saddle's nor a back's: there it is the pelvis in the animal's own frame.
+    if ([string]$s[0].presentation -cmatch 'seatGeometry=\{unavailable\};seatCalibration=none\(no animated saddle\);') { return @(foreach ($i in 'x','y','z') { [double]$s[0].seat.pelvis.$i }) }
     if ([string]$s[0].presentation -cnotmatch 'pelvisMountLocal=\(([-0-9., ]+)\);chestMountLocal=\(([-0-9., ]+)\)') { throw "$What does not say where on the animal the rider sits." }
     $a = @($Matches[1].Split(',')); $b = @($Matches[2].Split(',')); if ($a.Count -ne 3 -or $b.Count -ne 3) { throw "$What does not say where on the animal the rider sits." }
     foreach ($i in 0..2) { [double]::Parse($a[$i], [Globalization.CultureInfo]::InvariantCulture) - [double]::Parse($b[$i], [Globalization.CultureInfo]::InvariantCulture) }

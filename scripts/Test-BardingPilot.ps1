@@ -32,7 +32,7 @@ function Play([string]$Plan) {
             'inject' { if (Get-KmcPlanField $s 'kill') { $m.dead = $true }; if ($id -clike 'grow-up-*') { $m.up = $true } }
             'wait' { if ($id -clike 'grown-*') { $m.grown = $true } }
             { $_ -cin 'attack','charge' } { if ($m.watched) { $m.watched += 'riderStrikes','mountStrikes','riderBlow','mountBlow'; if ($s.do -ceq 'charge') { $m.watched += 'charge' } }; foreach ($by in 'rider','riderMount') { $n++; $events += @{ step = $id; k = 'attack'; n = $n; id = $n; parent = 0; by = $by; to = [string]$s.target; weapon = 'W:1'; roll = 12 } } }
-            'observe' { $r.seat = Model-Seated ($m.animal -cin 'Horse','RidingDog') }
+            'observe' { $r.seat = Model-Seated ($m.animal -cin 'Horse','RidingDog') ($m.animal -ceq 'Mammoth') }
         }
         $theirs = (Get-KmcPlanField $s 'unit') -ceq 'secondMount'
         if ($theirs -and $act -ceq 'wear') { $m.wears = [string]$s.item; $m.puts++ } elseif ($theirs -and $act -ceq 'off') { $m.wears = $null } elseif ($act -ceq 'wear') { $m.suit = [string]$s.item; $m.puts++ } elseif ($act -ceq 'off') { $m.suit = $null } elseif ($act -ceq 'raise') { $m.dead = $false } elseif ($act -ceq 'shape') { $m.odd = $false; $m.view++ } elseif ($act -ceq 'grow') { $m.big = $true; $r.during = @{ drawn = Drawing $id }; $m.big = $false; $r.after = @{ size = (Drawing $id).size } }
@@ -137,5 +137,13 @@ Try-Group 'a suit that is worth nothing without its picture' 'its ac' { (Row 'un
 Try-Group 'a saddle that goes with the armor' 'its saddle' { (Of 'unreadable-leopard').saddle.own = $false }
 Try-Group 'an armor that a journey leaves behind' 'back-leopard, armors in the whole game' { (Row 'back-leopard').service.parts = 3 }
 Try-Group 'an armor lost on a journey' 'back-leopard, armors' { (Of 'back-leopard').count = 0 }
+}
+# The Mammoth: a seat of its own, and armor that is closed while nobody rides.
+if (Test-Path "$plans/barding-onmammoth.json") {
+$sound.mammoth = Play 'barding-onmammoth'; function Try-Mammoth([string]$What, [string]$Refusal, [scriptblock]$Change) { Test-Plan 'barding-onmammoth' $sound.mammoth $What $Refusal $Change }
+Try-Mammoth 'a rider the armor pushes aside on the Mammoth' 'the seat on the mammoth: the rider sits 0.080 away' { @((Row 'seat-heavy-mammoth').seat)[0].seat.pelvis.x += 0.08 }
+Try-Mammoth 'a seat that says nothing of where it is' 'does not say where on the animal' { $x = @((Row 'seat-heavy-mammoth').seat)[0]; $x.presentation = $x.presentation.Replace('none(no animated saddle)', 'bareback') }
+Try-Mammoth 'a closed plate whose planted fault is none' 'does not find one panel that was sunk' { $x = (Row 'draw-heavy-mammoth').lies.sunk; $x.under = 0.093; $x.middle = 0.037; $x.far = 0.124 }
+Try-Mammoth 'a Mammoth with a hole in its back' 'the opening on the back' { (Of 'draw-heavy-mammoth').open = 0.75 }
 }
 "Barding, drawn on each animal: $($script:passed) checks passed."
