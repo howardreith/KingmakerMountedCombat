@@ -504,8 +504,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["thing"] = CavalierPlanTrace.Id(thing);
                 Func<bool> done = () => wear ? ReferenceEquals(slot.MaybeItem, thing) : slot.MaybeItem == null;
                 var from = elapsedSeconds;
-                while (elapsedSeconds - from < 3 && !done()) yield return PlanFrames(5);
+                while (elapsedSeconds - from < 3 && !done()) yield return null;
                 result["done"] = done();
+                // From the moment the game's slot holds the other suit until the animal wears its armor, or none.
+                if (done()) { var changed = Time.unscaledTime; while (!BardingDrawnRightly(unit) && Time.unscaledTime - changed < 3f) yield return null; result["drawnAfter"] = BardingDrawnRightly(unit) ? new JValue(Math.Round(Time.unscaledTime - changed, 3)) : JValue.CreateNull(); }
                 if (!wear && done()) result["returned"] = had != null && had.HoldingSlot == null && ReferenceEquals(had.Collection, game.Player.Inventory);
                 yield return PlanFrames(30);
                 yield return PlanWindowShot(overlay, shots, id + "-then", "barding");
