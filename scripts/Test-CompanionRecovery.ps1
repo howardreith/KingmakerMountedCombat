@@ -99,7 +99,7 @@ function New-Record([string]$Name) {
         $dies = $(if (Get-KmcPlanField $step 'kills') { [string]$(if ($step.do -ceq 'inject') { $step.unit } else { $step.target }) })
         switch ([string]$step.do) {
             'policy' { $permanent = [string]$step.death -ceq 'permanent'; $door = [string]$step.death -ceq 'door'; $result.policy = [ordered]@{ effective = [ordered]@{ trueDeath = ($permanent -or $door); deathDoorCondition = $door } } }
-            'levelUp' { foreach ($unit in [string]$step.actor, ([string]$step.actor + 'Mount')) { $levels[$unit] = [int]$step.to } }
+            'levelUp' { foreach ($unit in [string]$step.actor, ([string]$step.actor + 'Mount')) { $levels[$unit] = [int]$step.to }; $grown = [string]$step.actor + 'Mount'; $null = Log 'rest' @{ unit = $grown; id = (Id $grown); is = (Life $grown $lives[$grown]) } }
             'rename' { $names_[[string]$step.unit] = [string]$step.name }
             'observe' { if (Get-KmcPlanField $step 'ability') { $result.targets = @(foreach ($unit in $step.units) { ,@([string]$unit, $false, ([string]$unit -ceq 'second')) }) } else { $result.life = All }; $result.units = @(foreach ($unit in $step.units) { [ordered]@{ unit = [string]$unit; size = $(if ($sizes.ContainsKey([string]$unit)) { $sizes[[string]$unit] } else { 'Medium' }) } }) }
             'save' {
@@ -307,6 +307,12 @@ foreach ($case in @(
     @('recovery-turns','a Horse still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
     @('recovery-turns','a Horse that does not grow with its rider','*riderMount (grown): owner level 4, rank 4, companion level 3 with 5000*',{ param($r) $l = (Row $r 'grown').result.life.riderMount; $l.level = 3; $l.experience = 5000 }),
     @('recovery-turns','a Riding Dog without the growth of its rank','*secondMount (end) has not its growth*',{ param($r) $l = (Row $r 'end').result.life.secondMount; $l.features = @($l.features | Where-Object { $_ -cnotlike 'e31d6f08*' }) }),
+    @('recovery-turns','the rest of a level-up given to another one','*rested in grow, outside every declared rest*',{ param($r) (Logged $r.life 'grow' 'rest')[0].unit = 'secondMount' }),
+    @('recovery-turns','two rests in one level-up','*rested in grow, outside every declared rest*',{ param($r) $row = (Logged $r.life 'grow' 'rest')[0]; Put $r.life $r.steps $row.n @{ k = 'rest'; unit = 'riderMount'; id = 'id-riderMount'; is = $row.is } }),
+    @('recovery-turns','a night in the place of a level-up''s rest','*rested in grow, outside every declared rest*',{ param($r) (Logged $r.life 'grow' 'rest')[0].k = 'night' }),
+    @('recovery-turns','a level-up''s rest of a dead Horse','*rested in grow, outside every declared rest*',{ param($r) Set-Gone (Logged $r.life 'grow' 'rest')[0].is }),
+    @('recovery-turns','a level-up''s rest while the Horse is due for its revival','*rested in grow, outside every declared rest*',{ param($r) @($r.plan.steps | Where-Object { $_.id -ceq 'first-off' })[0] | Add-Member kills $true; @($r.plan.steps | Where-Object { $_.id -ceq 'first-off' })[0] | Add-Member target 'riderMount' }),
+    @('recovery-turns','a level-up''s rest in another step','*rested in settle, outside every declared rest*',{ param($r) (Logged $r.life 'grow' 'rest')[0].step = 'settle' }),
     @('recovery-turns','another Horse after the level','*The level changed the*of riderMount*',{ param($r) (Row $r 'grown').result.life.riderMount.name = 'Other' }),
     @('recovery-turns','the growth of rank 4 before the level','*had the growth of rank 4 before*',{ param($r) foreach ($look in 'alive','woke') { $l = (Row $r $look).result.life.riderMount; $l.features = @($l.features) + '98e651899e6278d938de77af1d69bd32:1' } }),
     @('recovery-spells','a Raise Dead that would take the Horse','*ask-raise: rider=False second=True riderMount=True*',{ param($r) (Row $r 'ask-raise').result.targets[2][2] = $true }),

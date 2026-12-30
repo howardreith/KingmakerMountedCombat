@@ -97,6 +97,14 @@ function Select-RecoveryRows($Rows, [string]$Kind, [string]$Unit = '', [int]$Aft
     return @($Rows | Where-Object { [string]$_.k -ceq $Kind -and $_.n -gt $After -and $_.n -le $Until -and (-not $Unit -or [string](Get-KmcPlanField $_ 'unit') -ceq $Unit) })
 }
 # Who lies finally dead when this rest begins: whom the plan has killed since the rest before it, or who lay so in the save it loaded.
+# Giving a unit class levels, the game applies its rest rule to that one unit (AddClassLevels, LevelUpController: RestController.ApplyRest): spells, resources and
+# fatigue, no hit point and no revival. So a declared level-up may leave one such row for each of the two it levels, if that one is alive; nothing else is a rest there.
+function Test-RecoveryLevelRest($Run, $Log, $Row) {
+    $step = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$Row.step -and [string]$_.do -ceq 'levelUp' }); $unit = [string](Get-KmcPlanField $Row 'unit')
+    if ([string]$Row.k -cne 'rest' -or $step.Count -ne 1 -or @([string]$step[0].actor, ([string]$step[0].actor + 'Mount')) -cnotcontains $unit) { return $false }
+    $is = Get-KmcPlanField $Row 'is'; if ($null -eq $is -or $is.conscious -ne $true -or $is.finallyDead -ne $false -or (Get-RecoveryFallen $Run ([string]$Row.step)).Contains($unit)) { return $false }
+    return @($Log | Where-Object { [string]$_.step -ceq [string]$Row.step -and [string]$_.k -ceq 'rest' -and [string]$_.unit -ceq $unit }).Count -eq 1
+}
 function Get-RecoveryFallen($Run, [string]$Camp) {
     $fallen = [ordered]@{}; $permanent = $false; $door = $false; $once = @{}   # With Death's Door only the second death between two rests is final.
     foreach ($unit in @(Get-KmcPlanField $Run 'loadedDead')) { if ($unit) { $fallen[[string]$unit] = 'load' } }
@@ -187,7 +195,7 @@ function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead, [switch]$Late
     foreach ($one in $log) { if ($one.n -gt $from -and $one.n -le $to -and [string]$one.step -cne $Camp) { throw "$Camp and the record of the lives do not agree on what belongs to it (row $($one.n))." }
         if ($one.n -gt $from -and $one.n -le $to -and ($one.f -lt $row.f -or $one.f -gt $close)) { throw "The game's '$($one.k)' of $Camp lies outside its step (frame $($one.f), step $($row.f) to $close)." } }
     foreach ($name in 'before','evening','after','later') { $looks = Get-KmcPlanField $r $name; if ($null -ne $looks) { foreach ($one in @($looks.PSObject.Properties)) { if ($one.Value.frame -lt $row.f -or $one.Value.frame -gt $close) { throw "The look '$name' of $Camp at $($one.Name) lies outside its step (frame $($one.Value.frame), step $($row.f) to $close)." } } } }
-    foreach ($one in $log) { if ([string]$one.k -cin 'recover','interval','scene','finished','night','rest') { if (@($Run.steps | Where-Object { [string]$_.do -ceq 'camp' -and [string]$_.id -ceq [string]$one.step }).Count -ne 1) { throw "The game rested in $($one.step), outside every declared rest." } } }
+    foreach ($one in $log) { if ([string]$one.k -cin 'recover','interval','scene','finished','night','rest') { if (@($Run.steps | Where-Object { [string]$_.do -ceq 'camp' -and [string]$_.id -ceq [string]$one.step }).Count -ne 1 -and -not (Test-RecoveryLevelRest $Run $log $one)) { throw "The game rested in $($one.step), outside every declared rest." } } }
     $calls = @(Select-RecoveryRows $log 'recover' '' $from $to); $nights = @(Select-RecoveryRows $log 'interval' '' $from $to); $scenes = @(Select-RecoveryRows $log 'scene' '' $from $to); $ends = @(Select-RecoveryRows $log 'finished' '' $from $to)
     foreach ($call in $calls + $nights + $scenes) { if ($null -eq (Get-KmcPlanField $call 'done') -or $call.done -lt $call.n -or $call.done -gt $to) { throw "A native '$($call.k)' of $Camp never came to its end." } }
     if ($nights.Count -ne 1) { throw "$Camp gave the party $($nights.Count) nights." }
