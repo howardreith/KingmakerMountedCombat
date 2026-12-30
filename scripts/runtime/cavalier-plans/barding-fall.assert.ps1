@@ -1,6 +1,6 @@
 param($Run)
 # A suited companion brought down by an enemy's own hits (RuntimeAutomationHost.BardingPlan.cs, PlanFell): collapsed, dead at Death's Door, dead for good. The game wakes
-# the first two when the fight is over and raises the third by its rest; the plan orders the hits and the rest and nothing else.
+# the first two when the fight is over and raises the third by its rest if the animal carries the rule for that, as every companion of the game does and this mod's Horse and Riding Dog do not: those stay dead until the revival of the game's spells; the plan orders the hits and the rest and nothing else.
 . (Join-Path $PSScriptRoot '../BardingChecks.ps1')
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 $who = 'horse','dog','bear'; $of = @{ horse = 'riderMount'; dog = 'secondMount'; bear = 'riderMount' }
@@ -25,12 +25,17 @@ Case 'a companion that collapses keeps its suit and wakes in it' {
 Case 'a companion killed at Death''s Door keeps its suit and wakes in it' {
     foreach ($n in $who) { $d = Fell "kill-$n" $n 'Dead'; Same 'True/False' "$($d.door)/$($d.finally)" "kill-$n, at Death's Door and for good"; Woke "door-$n" $n; Same $true (Bard "door-$n").after.door "door-$n, Death's Door" }
 }
-Case 'a companion killed for good keeps its suit, and the game''s rest raises it in it' {
+Case 'a companion killed for good keeps its suit through the rest and its raising' {
     foreach ($n in $who) {
         $d = Fell "end-$n" $n 'Dead'; Same $true $d.finally "end-$n, dead for good"; $r = Bard "slept-$n"
         Same 'Dead/True' "$($r.during.dead.life)/$($r.during.dead.finally)" "slept-$n, before the rest"; Held $r.during.dead $n "slept-$n, before the rest"
-        Same 'Conscious/False/False/True' "$($r.after.life)/$($r.after.finally)/$($r.after.door)/$($r.after.whole)" "slept-$n, alive, at Death's Door and whole"; Held $r.after $n "slept-$n"
-        Same (Numbers (Bard "wear-$n").after) (Numbers $r.after) "slept-$n, numbers"
+        Same ($n -ceq 'bear') $r.during.raises "slept-$n, whether a rest raises it"; $up = "slept-$n"
+        if ($n -cne 'bear') {
+            Same 'Dead/True' "$($r.after.life)/$($r.after.finally)" "slept-$n, after the rest"; Held $r.after $n "slept-$n, after the rest"; $up = "raised-$n"; $r = Bard $up
+            Same 'Dead/True' "$($r.during.dead.life)/$($r.during.dead.finally)" "$up, before it"; Held $r.during.dead $n "$up, before it"
+        }
+        Same 'Conscious/False/False/True' "$($r.after.life)/$($r.after.finally)/$($r.after.door)/$($r.after.whole)" "$up, alive, at Death's Door and whole"; Held $r.after $n $up
+        Same (Numbers (Bard "wear-$n").after) (Numbers $r.after) "$up, numbers"
     }
 }
 Case 'each of them is ridden again, in the one suit' {
