@@ -1140,6 +1140,10 @@
         "scripts/runtime/cavalier-plans/bearboar-bear-saveshop.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-combat.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-turns.assert.ps1",
+        "scripts/Test-BardingSaddler.ps1",
+        "scripts/runtime/cavalier-plans/barding-capital.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-capital.json",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BardingTravel.cs",
         "scripts/runtime/cavalier-plans/barding-wards.json",
         "scripts/runtime/cavalier-plans/barding-wards.assert.ps1"
       ],
@@ -1149,7 +1153,8 @@
         "Test-BardingTraining.ps1",
         "Test-BardingCombat.ps1",
         "Test-BardingCustody.ps1",
-        "Test-BardingCatalog.ps1"
+        "Test-BardingCatalog.ps1",
+        "Test-BardingSaddler.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [
