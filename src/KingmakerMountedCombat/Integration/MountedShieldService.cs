@@ -96,13 +96,25 @@ namespace KingmakerMountedCombat.Integration
         internal bool TryGetContribution(UnitEntityData rider, out UnitEntityData mount, out int amount) => ledger.TryGet(rider, out mount, out amount);
 
         // The single source of truth for both benefits: what this exact rider supplies to this exact mount now.
-        internal int Amount(UnitEntityData rider, UnitEntityData mount) => MountedShieldPolicy.Amount(ReadFacts(rider, mount));
+        internal int Amount(UnitEntityData rider, UnitEntityData mount)
+        {
+            // Asked for every mounted pair twice per update: the terms (no references) are read into one object.
+            var facts = amountFacts ?? new MountedShieldFacts();
+            amountFacts = null;
+            try { return MountedShieldPolicy.Amount(Read(facts, rider, mount)); }
+            finally { amountFacts = facts; }
+        }
+
+        private MountedShieldFacts amountFacts;
 
         // Every term read from the live native rider. Availability (the publication's full comparison) is read last and only
         // when every other term holds, so ordinary unmounted or featless frames never pay for it.
-        internal MountedShieldFacts ReadFacts(UnitEntityData rider, UnitEntityData mount)
+        internal MountedShieldFacts ReadFacts(UnitEntityData rider, UnitEntityData mount) => Read(new MountedShieldFacts(), rider, mount);
+
+        private MountedShieldFacts Read(MountedShieldFacts facts, UnitEntityData rider, UnitEntityData mount)
         {
-            var facts = new MountedShieldFacts();
+            facts.Available = facts.MountedPair = facts.OwnsFeat = facts.EffectiveShield = facts.ShieldFocus = facts.GreaterShieldFocus = false;
+            facts.ShieldBaseBonus = 0;
             if (!enabled || disposed || rider?.Descriptor == null || mount?.Descriptor == null || blueprints.MountedShieldFeature == null) return facts;
             var pair = world.ForActor(rider)?.Relationship;
             facts.MountedPair = pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Rider, rider) &&
@@ -164,8 +176,12 @@ namespace KingmakerMountedCombat.Integration
 
         // Whether the stat holds this exact modifier object. Membership, not Modifier.AppliedTo: the engine adds the modifier
         // to the stat before it sets AppliedTo, so a write whose stat-change callback threw is in the stat without it.
-        internal static bool Holds(ModifiableValue stat, ModifiableValue.Modifier modifier) =>
-            stat != null && modifier != null && stat.Modifiers.Any(value => ReferenceEquals(value, modifier));
+        internal static bool Holds(ModifiableValue stat, ModifiableValue.Modifier modifier)
+        {
+            if (stat == null || modifier == null) return false;
+            foreach (var value in stat.Modifiers) if (ReferenceEquals(value, modifier)) return true;
+            return false;
+        }
 
         // Removes this exact modifier through the stat that holds it and verifies it is gone. A stat-change callback that
         // throws after the removal is reported through onCallbackFault and does not leave the modifier behind; anything that
@@ -195,20 +211,33 @@ namespace KingmakerMountedCombat.Integration
         internal void Update(bool ordinary)
         {
             if (disposed || !enabled) return;
+            // Taken for the pass, so an update inside a native write's callback works on a list of its own.
+            var desires = desireScratch ?? new List<MountedShieldDesire<UnitEntityData>>();
+            desireScratch = null;
             try
             {
-                ledger.Reconcile(Desires(), ordinary);
+                CollectDesires(desires);
+                ledger.Reconcile(desires, ordinary);
             }
             catch (Exception exception) { ReportOnce("Mounted Shield reconcile", exception); }
+            finally
+            {
+                desires.Clear();
+                desireScratch = desires;
+            }
         }
 
-        private List<MountedShieldDesire<UnitEntityData>> Desires()
+        // Empty between updates: it holds no unit.
+        private List<MountedShieldDesire<UnitEntityData>> desireScratch;
+
+        private void CollectDesires(List<MountedShieldDesire<UnitEntityData>> desires)
         {
-            var desires = new List<MountedShieldDesire<UnitEntityData>>();
-            if (blueprints.MountedShieldFeature == null) return desires;
-            foreach (var pair in world.Pairs)
+            if (blueprints.MountedShieldFeature == null) return;
+            // Pairs are only ever added; one added by a callback of this pass belongs to the next.
+            var count = world.PairCount;
+            for (var index = 0; index < count; index++)
             {
-                var relationship = pair.Relationship;
+                var relationship = world.PairAt(index).Relationship;
                 if (relationship == null || relationship.State != RelationshipState.Mounted) continue;
                 var rider = relationship.Rider;
                 var mount = relationship.Mount;
@@ -216,7 +245,6 @@ namespace KingmakerMountedCombat.Integration
                 var amount = Amount(rider, mount);
                 if (amount > 0) desires.Add(new MountedShieldDesire<UnitEntityData>(rider, mount, amount));
             }
-            return desires;
         }
 
         // One rider's pair, now: its record is kept, replaced or removed, and nothing else is touched.
@@ -244,8 +272,13 @@ namespace KingmakerMountedCombat.Integration
         internal void SettleMount(UnitEntityData target)
         {
             if (disposed || !enabled || target == null) return;
-            var pair = world.Pairs.FirstOrDefault(value => value.Relationship?.State == RelationshipState.Mounted && ReferenceEquals(value.Relationship.Mount, target));
-            if (pair != null) ReconcileRider(pair.Relationship.Rider, "attack AC");
+            for (var index = 0; index < world.PairCount; index++)
+            {
+                var relationship = world.PairAt(index).Relationship;
+                if (relationship?.State != RelationshipState.Mounted || !ReferenceEquals(relationship.Mount, target)) continue;
+                ReconcileRider(relationship.Rider, "attack AC");
+                return;
+            }
         }
 
         // Brilliant Energy (supplemental review PN9-F1). Installed 2.1.7b RuleCalculateAC.OnTrigger subtracts the raw sum of every

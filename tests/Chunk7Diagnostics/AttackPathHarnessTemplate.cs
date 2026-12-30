@@ -1261,11 +1261,12 @@ namespace KingmakerMountedCombat.Integration
     }
     // The production MountedPairServices fields the lookups read.
     internal sealed class MountedPairServices { internal GameMountedRelationshipService Relationship; internal MountedCombatController Combat; }
-    // The production MountedWorldService roster (pairs only grow; spliced Pairs).
+    // The production MountedWorldService roster (pairs only grow; spliced Pairs and ForCommands).
     internal sealed class MountedWorldService
     {
         private readonly List<MountedPairServices> pairs = new List<MountedPairServices>();
         /* WORLD_PAIRS */
+        /* WORLD_FOR_COMMANDS */
         internal void PublishForHarness(MountedPairServices pair) => pairs.Add(pair);
         // PR #70 R12-F4 (round 16): the production world visit and teardown drain (spliced) over this roster; no admission fence offline.
         private MountedPairServices[] PairSnapshot => pairs.ToArray();

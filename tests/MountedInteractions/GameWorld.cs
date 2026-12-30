@@ -410,6 +410,40 @@ sealed class GameWorld
         return blueprint;
     }
 
+    // A shield of the heavy kind, worn in the other hand.
+    public void Shield(UnitEntityData unit)
+    {
+        var type = Blueprint<Kingmaker.Blueprints.Items.Armors.BlueprintShieldType>("heavy-shield", shield => shield.Set("m_ArmorBonus", 2).Set("m_MaxDexterityBonus", 99).Set("m_ProficiencyGroup", Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup.HeavyShield));
+        var armor = Blueprint<Kingmaker.Blueprints.Items.Armors.BlueprintItemArmor>("heavy-shield-armor", shield => shield.Set("m_Type", type));
+        var item = Blueprint<Kingmaker.Blueprints.Items.Shields.BlueprintItemShield>("heavy-shield-item", shield => shield.Set("m_ArmorComponent", armor));
+        unit.Descriptor.Proficiencies.Add(Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup.HeavyShield);
+        unit.Body.SecondaryHand.InsertItem(new Kingmaker.Items.ItemEntityShield(item));
+    }
+
+    // A shipped blueprint: it has a name beside its id, and stands in the library's list of all blueprints.
+    public T Shipped<T>(string id, string name, Action<T> fill = null) where T : BlueprintScriptableObject
+    {
+        var blueprint = Blueprint(id, fill);
+        blueprint.name = name;
+        ResourcesLibrary.LibraryObject.GetAllBlueprints().Add(blueprint);
+        return blueprint;
+    }
+
+    public T Find<T>(string id) where T : BlueprintScriptableObject => library.ContainsKey(id) ? library[id] as T : null;
+
+    public BlueprintFaction PlayerFaction => root.PlayerFaction;
+
+    // One of the mod's services.
+    public object Service(string name) => Engine.Field(modAssembly.GetType("KingmakerMountedCombat.Main", true), "root").GetValue(null).Get(name);
+
+    // A language pack without a text.
+    public void Speak()
+    {
+        var pack = new Kingmaker.Localization.LocalizationPack();
+        pack.Set("Strings", new Dictionary<string, string>());
+        typeof(Kingmaker.Localization.LocalizationManager).GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).First(field => field.FieldType == typeof(Kingmaker.Localization.LocalizationPack)).SetValue(null, pack);
+    }
+
     // The settings and root assets the game ships: empty instances, so every value has its type's default.
     private static void FillAssets(object target, int depth)
     {
@@ -450,10 +484,12 @@ sealed class GameWorld
 
     public UnitEntityData Person(string name, float x, float z, bool ours) => Unit(name, x, z, Blueprint<BlueprintUnit>(name, Mortal(ours, Size.Medium, 30)), null);
 
+    public Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType Club() => Blueprint<Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType>("club", club => club.Set("m_AttackType", Kingmaker.RuleSystem.AttackType.Melee).Set("m_AttackRange", new Feet(5)).Set("m_VisualParameters", new Kingmaker.Blueprints.Items.Weapons.WeaponVisualParameters()));
+
     // A plain weapon for one hand.
     public void Arm(UnitEntityData unit)
     {
-        var type = Blueprint<Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType>("club", club => club.Set("m_AttackType", Kingmaker.RuleSystem.AttackType.Melee).Set("m_AttackRange", new Feet(5)).Set("m_VisualParameters", new Kingmaker.Blueprints.Items.Weapons.WeaponVisualParameters()));
+        var type = Club();
         var weapon = Blueprint<Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon>("a club", club => club.Set("m_Type", type).Set("m_VisualParameters", new Kingmaker.Blueprints.Items.Weapons.WeaponVisualParameters()));
         unit.Body.PrimaryHand.InsertItem(new Kingmaker.Items.ItemEntityWeapon(weapon));
     }
@@ -467,7 +503,9 @@ sealed class GameWorld
     // The bones are where this animal's saddle goes.
     public UnitEntityData Animal(string name, float x, float z, string blueprint, params string[] bones)
     {
-        var animal = Unit(name, x, z, Blueprint<BlueprintUnit>(blueprint, Mortal(true, Size.Large, 50)), bones.Length > 0 ? bones : new[] { "Spine" });
+        // An animal of the mod's own registration is that animal.
+        var known = ResourcesLibrary.LibraryObject.GetAllBlueprints().OfType<BlueprintUnit>().FirstOrDefault(unit => unit.AssetGuid == blueprint);
+        var animal = Unit(name, x, z, known ?? Blueprint<BlueprintUnit>(blueprint, Mortal(true, Size.Large, 50)), bones.Length > 0 ? bones : new[] { "Spine" });
         // The game draws the companion Mammoth at this scale, the others at 1; the mod seats the rider by it.
         if (blueprint == Table.Mounts["Mammoth"][0]) animal.View.transform.localScale = Vector3.one * 1.5152f;
         return animal;

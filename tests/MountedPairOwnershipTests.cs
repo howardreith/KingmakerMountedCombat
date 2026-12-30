@@ -19,6 +19,102 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("persisted custody imports exact IDs and generations without native attachment or grants", StableImport);
             runner.Run("failed retirement retains its owner and cannot skip independent settled custody", RetirementIsolation);
             runner.Run("six-pair custody preserves independent routing and retained cleanup", SixPairCustody);
+            runner.Run("a lookup reads the id once; an owner's actor answers by object and id, no other actor by either", LookupOrder);
+        }
+
+        private static void LookupOrder()
+        {
+            var session = new object();
+            var reads = 0;
+            var registry = new MountedPairRegistry<Actor, Boundary>(actor => { reads++; return actor.Id; });
+            Func<Boundary, MountedPairOwner<Actor, Boundary>> reserve = pair =>
+            {
+                TestRunner.True(registry.TryReserve(session, "campaign", pair.Rider, pair.Mount, 1, pair, () => pair.Retained,
+                    () => true, () => true, out var made, out var refusal, 6), refusal);
+                return made;
+            };
+            var stranger = new Actor();
+            TestRunner.True(registry.FindOwner(stranger) == null && registry.FindOwner(null) == null && reads == 1, "An empty registry: no owner, one reading of the id.");
+            var a = new Boundary();
+            var b = new Boundary();
+            var first = reserve(a);
+            var second = reserve(b);
+            reads = 0;
+            TestRunner.True(registry.FindOwner(stranger) == null && registry.FindActive(stranger) == null && registry.FindOwner(null) == null && reads == 2,
+                "An actor of no pair has no owner; its id is read once a lookup: " + reads);
+            TestRunner.True(ReferenceEquals(registry.FindOwner(a.Rider), first) && ReferenceEquals(registry.FindOwner(a.Mount), first) &&
+                ReferenceEquals(registry.FindOwner(b.Rider), second) && ReferenceEquals(registry.FindOwner(b.Mount), second), "Two pairs, four actors.");
+            // Another object with a rider's id is no owner's actor, and an actor that no longer has the id it was admitted with is
+            // not found by its object alone.
+            TestRunner.True(registry.FindOwner(new Actor { Id = a.Rider.Id }) == null, "A replacement object was attached to the pair.");
+            var id = a.Rider.Id;
+            a.Rider.Id = new Actor().Id;
+            TestRunner.True(registry.FindOwner(a.Rider) == null, "An actor with another id was found.");
+            a.Rider.Id = b.Rider.Id;
+            TestRunner.True(registry.FindOwner(a.Rider) == null, "An actor with the other pair's id was found.");
+            a.Rider.Id = null;
+            TestRunner.True(registry.FindOwner(a.Rider) == null, "An actor without an id was found.");
+            // Another notation of the same id is the same id; the other actor's id of the same pair also leads to the pair.
+            foreach (var notation in new[] { id, Guid.Parse(id).ToString("D"), Guid.Parse(id).ToString("B").ToUpperInvariant(), a.Mount.Id })
+            {
+                a.Rider.Id = notation;
+                TestRunner.True(ReferenceEquals(registry.FindOwner(a.Rider), first), "The admitted actor was lost as " + notation);
+            }
+            a.Rider.Id = id;
+            var ofMount = a.Mount.Id;
+            foreach (var notation in new[] { ofMount, Guid.Parse(ofMount).ToString("D"), Guid.Parse(ofMount).ToString("B").ToUpperInvariant(), id })
+            {
+                a.Mount.Id = notation;
+                TestRunner.True(ReferenceEquals(registry.FindOwner(a.Mount), first), "The admitted mount was lost as " + notation);
+            }
+            a.Mount.Id = ofMount;
+            // One actor alone, as an old save can leave it: the other one is null and has no id. It is found in every notation of its
+            // id, whichever notation it was admitted with, belongs to no active pair, and is released when nothing is owed.
+            foreach (var riderLeft in new[] { true, false })
+                foreach (var admitted in new[] { "N", "D" })
+                {
+                    var alone = new MountedPairRegistry<Actor, Boundary>(actor => actor.Id);
+                    var guid = Guid.NewGuid();
+                    var left = new Actor { Id = guid.ToString(admitted) };
+                    var owed = true;
+                    TestRunner.True(alone.TryRetainDetached(session, "campaign", riderLeft ? left : null, riderLeft ? null : left, 1, new Boundary(),
+                        () => owed, () => true, () => true, out var custody), "The survivor was dropped.");
+                    foreach (var notation in new[] { guid.ToString("N"), guid.ToString("D"), guid.ToString("B").ToUpperInvariant() })
+                    {
+                        left.Id = notation;
+                        TestRunner.True(ReferenceEquals(alone.FindOwner(left), custody) && alone.FindActive(left) == null,
+                            "The surviving " + (riderLeft ? "rider" : "mount") + ", admitted as " + admitted + ", was lost as " + notation);
+                    }
+                    alone.RetireSettled();
+                    TestRunner.True(ReferenceEquals(alone.FindOwner(left), custody), "Custody that is still owed was released.");
+                    owed = false;
+                    alone.RetireSettled();
+                    TestRunner.True(alone.FindOwner(left) == null && custody.State == MountedPairOwnershipState.Retired && alone.OwnerCount == 0, "The settled survivor is still held.");
+                }
+            // A failing id fails the lookup, for a stranger too; a pair reserved while the id is read is found.
+            Func<string> reading = null;
+            var called = new MountedPairRegistry<Actor, Boundary>(actor => reading != null ? reading() : actor.Id);
+            reading = () => { throw new InvalidOperationException("no id"); };
+            var failed = false;
+            try { called.FindOwner(stranger); } catch (InvalidOperationException) { failed = true; }
+            TestRunner.True(failed, "A failing id was hidden.");
+            var late = new Boundary();
+            MountedPairOwner<Actor, Boundary> lateOwner = null;
+            reading = () =>
+            {
+                reading = null;
+                TestRunner.True(called.TryReserve(session, "campaign", late.Rider, late.Mount, 1, late, () => late.Retained, () => true, () => true, out lateOwner, out var no, 6), no);
+                return late.Rider.Id;
+            };
+            TestRunner.True(ReferenceEquals(called.FindOwner(late.Rider), lateOwner) && lateOwner != null, "A pair reserved while the id was read was missed.");
+            // Ids that are no Guid are compared as they are.
+            var named = new MountedPairRegistry<Actor, Boundary>(actor => actor.Id);
+            var c = new Boundary();
+            c.Rider.Id = "Rider"; c.Mount.Id = "Mount";
+            TestRunner.True(named.TryReserve(session, "campaign", c.Rider, c.Mount, 1, c, () => c.Retained, () => true, () => true, out var third, out var why, 6), why);
+            TestRunner.True(ReferenceEquals(named.FindOwner(c.Rider), third) && ReferenceEquals(named.FindOwner(c.Mount), third), "Named actors.");
+            c.Rider.Id = "rider";
+            TestRunner.True(named.FindOwner(c.Rider) == null, "Another name was taken for the same.");
         }
 
         private sealed class Actor { internal string Id = Guid.NewGuid().ToString("N"); }

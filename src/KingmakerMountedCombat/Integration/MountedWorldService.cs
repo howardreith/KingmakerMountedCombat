@@ -4,6 +4,7 @@ using System.Linq;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UI.Selection;
+using Kingmaker.UnitLogic.Commands;
 using KingmakerMountedCombat.Diagnostics;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
@@ -148,6 +149,7 @@ namespace KingmakerMountedCombat.Integration
 
         private void RetryFailedConstructionCleanup()
         {
+            if (failedConstructions.Count == 0) return;
             foreach (var failure in failedConstructions.ToArray())
             {
                 var errors = CleanupUnpublishedPair(failure.Pair);
@@ -206,8 +208,12 @@ namespace KingmakerMountedCombat.Integration
             NativeControls = controls;
         }
 
-        internal MountedPairServices Find(GameMountedRelationshipService relationship) =>
-            relationship == null ? null : pairs.FirstOrDefault(pair => ReferenceEquals(pair.Relationship, relationship));
+        internal MountedPairServices Find(GameMountedRelationshipService relationship)
+        {
+            if (relationship == null) return null;
+            for (var index = 0; index < pairs.Count; index++) if (ReferenceEquals(pairs[index].Relationship, relationship)) return pairs[index];
+            return null;
+        }
 
         internal MountedPairServices ForActor(UnitEntityData actor)
         {
@@ -215,8 +221,25 @@ namespace KingmakerMountedCombat.Integration
             var owned = Registry.FindOwner(actor);
             if (owned != null) return Find(owned.Boundary);
             var session = Game.Instance?.Player;
-            return pairs.FirstOrDefault(pair => ReferenceEquals(pair.AdmissionSession, session) &&
-                (ReferenceEquals(pair.AdmissionRider, actor) || ReferenceEquals(pair.AdmissionMount, actor)));
+            for (var index = 0; index < pairs.Count; index++)
+            {
+                var pair = pairs[index];
+                if (ReferenceEquals(pair.AdmissionSession, session) &&
+                    (ReferenceEquals(pair.AdmissionRider, actor) || ReferenceEquals(pair.AdmissionMount, actor))) return pair;
+            }
+            return null;
+        }
+
+        // The pair whose owner's rider or mount has this exact command list, or null.
+        internal MountedPairServices ForCommands(UnitCommands commands)
+        {
+            if (commands == null) return null;
+            for (var index = 0; index < pairs.Count; index++)
+            {
+                var owner = pairs[index].Relationship.PairOwner;
+                if (owner != null && (ReferenceEquals(owner.Rider?.Commands, commands) || ReferenceEquals(owner.Mount?.Commands, commands))) return pairs[index];
+            }
+            return null;
         }
 
         // Presentation may follow selection; admitted work uses its captured

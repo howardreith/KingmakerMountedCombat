@@ -30,6 +30,8 @@ namespace KingmakerMountedCombat.Domain
             Id = importedId ?? Guid.NewGuid();
             Session = session; CampaignId = campaignId; Rider = rider; Mount = mount;
             RiderId = riderId; MountId = mountId; Generation = generation; Boundary = boundary;
+            riderGuid = Guid.TryParse(riderId, out var riderKey) ? riderKey : (Guid?)null;
+            mountGuid = Guid.TryParse(mountId, out var mountKey) ? mountKey : (Guid?)null;
             RetainsObligations = retainsObligations; SaveReady = saveReady; TeardownReady = teardownReady;
             RetainsWorldObligations = retainsObligations;
             State = MountedPairOwnershipState.Reserved;
@@ -41,6 +43,18 @@ namespace KingmakerMountedCombat.Domain
         internal void Detach() { State = MountedPairOwnershipState.Detached; }
         internal void Retire() { State = MountedPairOwnershipState.Retired; }
         internal bool Contains(TActor actor) => ReferenceEquals(Rider, actor) || ReferenceEquals(Mount, actor);
+
+        // The canonical id of the two under which an actor with this id is indexed, or null: MountedPairRegistry.Key without
+        // the string it formats (an id in another notation of the same Guid is the same id).
+        private readonly Guid? riderGuid, mountGuid;
+        internal string IndexedAs(string id)
+        {
+            if (id == null) return null;
+            if (id == RiderId) return RiderId;
+            if (id == MountId) return MountId;
+            if (!Guid.TryParse(id, out var guid)) return null;
+            return riderGuid == guid ? RiderId : mountGuid == guid ? MountId : null;
+        }
     }
 
     // A request is captured at native command Init, then carried by the existing
@@ -79,6 +93,9 @@ namespace KingmakerMountedCombat.Domain
         internal MountedPairRegistry(Func<TActor, string> actorId)
         { this.actorId = actorId ?? throw new ArgumentNullException(nameof(actorId)); }
         internal MountedPairOwner<TActor, TBoundary>[] Owners => owners.ToArray();
+        // The same owners read in place (no copy), for a caller that reads them at once.
+        internal int OwnerCount => owners.Count;
+        internal MountedPairOwner<TActor, TBoundary> OwnerAt(int index) => owners[index];
         internal MountedPairOwner<TActor, TBoundary>[] EarlierWorldCleanupOwners => earlierWorldCleanup.ToArray();
         internal int ActiveCount => owners.Count(o => o.State == MountedPairOwnershipState.Active ||
             o.State == MountedPairOwnershipState.Reserved);
@@ -89,10 +106,21 @@ namespace KingmakerMountedCombat.Domain
             return Guid.TryParse(value, out var id) ? id.ToString("N") : value;
         }
 
+        // Only an owner that holds this exact object can be the answer, and there are at most twelve: an actor of no pair (most
+        // of the animation, command and availability callbacks) needs no normalised id. The id is read once, before the owners,
+        // as the lookup by key did; for an owner's actor the index by canonical id still decides.
         internal MountedPairOwner<TActor, TBoundary> FindOwner(TActor actor)
         {
-            var key = Key(actor);
-            return key != null && actors.TryGetValue(key, out var owner) && owner.Contains(actor) ? owner : null;
+            if (actor == null) return null;
+            var id = actorId(actor);
+            for (var index = 0; index < owners.Count; index++)
+            {
+                var owner = owners[index];
+                if (!owner.Contains(actor)) continue;
+                var key = owner.IndexedAs(id);
+                if (key != null && actors.TryGetValue(key, out var indexed) && ReferenceEquals(indexed, owner)) return owner;
+            }
+            return null;
         }
 
         internal MountedPairOwner<TActor, TBoundary> FindActive(TActor actor)
