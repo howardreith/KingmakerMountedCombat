@@ -7,6 +7,7 @@ $document = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/bardin
 function Try-Document([string]$What, [string]$Refusal, [scriptblock]$Change) { $d = Copy-Deep $document; & $Change $d; Try-Reader $What $Refusal { Assert-KmcCavalierPlanDocument $d } }
 Try-Document 'a plan that leaves the armor hidden' 'looks at nothing' { param($d) $d.steps = @($d.steps | Where-Object { $_.id -cnotin 'show','readable','unreadable' }) }
 Try-Document 'a plan that draws in another way' 'unknown way' { param($d) @($d.steps | Where-Object { $_.id -ceq 'hide' })[0].by = 'gone' }
+Try-Document 'a count in the middle of a ride that is watched' 'only counts' { param($d) @($d.steps | Where-Object { $_.id -ceq 'draw-ridden-on' })[0] | Add-Member by 'count' }
 Try-Document 'a figure looked at from the saddle' 'looks at nothing' { param($d) @($d.steps | Where-Object { $_.id -ceq 'draw-ridden-on' })[0] | Add-Member by 'figure' }
 Try-Document 'a ride watched on foot' 'looks at nothing' { param($d) @($d.steps | Where-Object { $_.id -ceq 'draw-back' })[0] | Add-Member by 'watch' }
 Try-Document 'armor hidden while the ride is watched' 'changes what is watched' { param($d) $d.steps = @($d.steps | Where-Object { $_.id -cne 'draw-ridden-on' }) }
