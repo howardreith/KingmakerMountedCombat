@@ -411,9 +411,11 @@ namespace KingmakerMountedCombat.Domain
         private const float BootInner = 0.03f, BootSole = 0.075f;
         // For each 1.0 of growth a boot under the leather comes up by so much, and moves out by so much, in the Dog's own measure; and no leg is spread wider than this share of its length.
         private const float OutgrownRise = 0.75f, OutgrownOut = 0.15f, WidestSpread = 0.80f, TurnFrom = 0.15f, TurnOver = 0.15f;
-        public static bool IsOutgrown(float growth) => growth - 1f - GrownMountSeat.OrdinaryBand > 0f;
+        // GrownMountSeat.OrdinaryBand, written down again: many save and protocol tests compile this file without that one, and SaddleFitTests holds the two together.
+        public const float OrdinaryBand = 0.005f;
+        public static bool IsOutgrown(float growth) => growth - 1f - OrdinaryBand > 0f;
         // How far a boot is turned to lie along the leather: not before it has come up.
-        public static float OutgrownTurn(float growth) => Math.Max(0f, Math.Min(1f, (growth - 1f - GrownMountSeat.OrdinaryBand - TurnFrom) / TurnOver));
+        public static float OutgrownTurn(float growth) => Math.Max(0f, Math.Min(1f, (growth - 1f - OrdinaryBand - TurnFrom) / TurnOver));
 
         // The foot of a rider whom the Dog has outgrown (growth: how much larger than usual the Dog is drawn for this rider). It stays on the Dog where it rests at the edge of the ordinary
         // size, and from there it only rises, a little outward, until it stands on the leather measured there. So a boot that is to be seen cannot sink into anything the Dog does under it.
@@ -425,7 +427,7 @@ namespace KingmakerMountedCombat.Domain
                 throw new ArgumentException("A boot on the leather needs finite places, a finite back frame, a side, a leg and a proportion.");
             if (!IsOutgrown(growth)) return foot;
             Func<PoseVector3, PoseVector3> onBack = place => new PoseVector3(PoseVector3.Dot(place - backTop, right) * side, PoseVector3.Dot(place - backTop, up), PoseVector3.Dot(place - backTop, forward));
-            var over = growth - 1f - GrownMountSeat.OrdinaryBand; var larger = growth / (1f + GrownMountSeat.OrdinaryBand); var seat = new PoseVector3(0f, RidingDogScale * RidingDogLiftPerScale, 0.01f);
+            var over = growth - 1f - OrdinaryBand; var larger = growth / (1f + OrdinaryBand); var seat = new PoseVector3(0f, RidingDogScale * RidingDogLiftPerScale, 0.01f);
             var rest = seat + (onBack(foot) - seat) * larger; var from = onBack(hip);
             float beside = rest.X - from.X, ahead = rest.Z - from.Z, spread = (float)Math.Sqrt(beside * beside + ahead * ahead), reach = (float)Math.Sqrt(spread * spread + (from.Y - rest.Y) * (from.Y - rest.Y)) / larger;
             beside += OutgrownOut * over; var wide = (float)Math.Sqrt(beside * beside + ahead * ahead); var keep = wide > 0.0001f ? Math.Min(1f, Math.Max(WidestSpread * legLength, spread / larger) / wide) : 1f;

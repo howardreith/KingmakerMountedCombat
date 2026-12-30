@@ -292,7 +292,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["target"] = new JObject { ["life"] = state.LifeState.ToString(), ["finally"] = state.IsFinallyDead, ["killing"] = state.ForceKill, ["awake"] = game.State.AwakeUnits.Contains(target), ["inState"] = target.IsInState, ["inCombat"] = target.IsInCombat },
                 ["fighting"] = new JArray(game.State.Units.Where(unit => unit.IsInCombat).Select(unit => new JObject { ["id"] = unit.UniqueId, ["offensive"] = unit.HasOffensiveCommand() })),
                 // The registered groups themselves, those without a fighter left included: a unit's own Group would join it to one again.
-                ["groups"] = new JArray(game.UnitGroups.Where(group => group.IsInCombat || Enumerable.Range(0, group.Count).Any(index => group[index]?.IsInCombat == true)).Select(group => new JObject { ["id"] = group.Id, ["inCombat"] = (bool)group.IsInCombat, ["timer"] = group.LeaveCombatTimer,
+                ["groups"] = new JArray(game.UnitGroups.Where(group => group.IsInCombat || Enumerable.Range(0, group.Count).Any(index => group[index]?.IsInCombat == true)).Select(group => new JObject { ["id"] = group.Id, ["inCombat"] = (bool)group.IsInCombat, ["counted"] = group.IsInCombat.GuardCount, ["timer"] = group.LeaveCombatTimer,
                     ["units"] = group.Count, ["fighters"] = new JArray(Enumerable.Range(0, group.Count).Where(index => group[index]?.IsInCombat == true).Select(index => (object)group[index].UniqueId).ToArray()) })),
                 ["transition"] = nativeControls.HasUnsettledRelationshipTransition, ["poisoned"] = nativeControls.PoisonedExecutionContextCount, ["activation"] = pairedActivationPresentProvider(), ["partner"] = pairedPartnerContextPresentProvider() };
         }

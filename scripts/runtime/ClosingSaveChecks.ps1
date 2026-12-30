@@ -381,6 +381,11 @@ function Assert-KmcClosingColdEvidence($Request, $Cold, [switch]$PassThru) {
         [void](Get-KmcClosingRound $b.round $is $b.loaded.row.all $events 0 ([string]$pick.riderId) ([string]$pick.mountId) ([string]$Request.cavalierCold.chargeTargetId) 'The round after the load')
     } else { Assert-KmcClosingDone @{ f = $b.loaded.row.f; owed = (Get-KmcClosingOwed $b.loaded 'The loaded fight') } @{ f = $b.later.row.f; owed = (Get-KmcClosingOwed $b.later 'The loaded fight, settled') } $events 'As the load settled'; Assert-KmcClosingSeconds $b.clock $b.loaded.row $events 'The fight after the load' }
     $passed.Add('the fight goes on')
+    # A group is in combat for as long as it counts a fighter. One counted twice by the load outlives its last fighter, and the fight in turns goes on (runs cav08-bearboar-cold-bear-saveturns-01 and -02).
+    $ending = @(Get-KmcPlanField $b 'ending' | Where-Object { $null -ne $_ }); if (-not $ending.Count) { throw 'The end of the loaded fight was not looked at.' }
+    if (@($ending[0].groups | Where-Object { @($_.fighters).Count }).Count -lt 2) { throw 'The loaded fight has no two sides.' }
+    foreach ($look in $ending) { foreach ($group in @($look.groups)) { $counted = Get-KmcPlanField $group 'counted'; $fight = @($group.fighters | Where-Object { $null -ne $_ }).Count
+        if ($null -eq $counted -or [int]$counted -ne $fight) { throw "After the load the group $($group.id) counts $counted fighters for $fight." } } }
     $last = $b.final.state; Assert-KmcClosingOnFoot $last $null 'The end' -Fresh
     if ($last.inCombat -ne $false -or $b.final.row.mounted -ne $false -or $b.final.row.mountControl.enabled -ne $false) { throw 'The run did not end at peace, on foot and with Mount refused.' }
     $mode = Get-KmcPlanField $b 'mode'; if ($null -eq $mode -or $mode.turnBased -ne $turns -or $mode.autoEndRestored -ne $true) { throw 'The mode of the saved fight was not lent and given back.' }

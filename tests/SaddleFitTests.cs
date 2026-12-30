@@ -18,6 +18,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("the bone weights of a body that cannot be read come out of its drawn shape, or not at all", DrawnWeights);
             runner.Run("a rider in a saddle keeps its thighs forward and its feet beside the coat, for every body on every size of Bear and Boar", Legs);
             runner.Run("resized riders keep their own leg proportions and boots clear of the companion", ResizedLegs);
+            runner.Run("a boot judged by the faces near it is judged as by all of them", BootCoverNear);
             runner.Run("the Riding Dog's saddle hides no boot of a rider it has outgrown, and the recorded poses in which it did are told from it", OutgrownDog);
             runner.Run("a boot in the saddle keeps its sole along the back whatever the animation does to the foot", FlatBoots);
             runner.Run("a rider's boots follow a swaying back without jumps", SmoothLegs);
@@ -225,8 +226,33 @@ namespace KingmakerMountedCombat.Tests
             return most;
         }
 
+        // The faces out of reach are left out: every point has to give what it gives against all of them.
+        private static void BootCoverNear()
+        {
+            var random = new Random(164); Func<float, float> about = half => (float)(random.NextDouble() * 2 - 1) * half; int covered = 0, open = 0;
+            for (var round = 0; round < 60; round++)
+            {
+                var points = new List<float>(); var faces = new List<int>();
+                for (var face = 0; face < 500; face++)
+                {
+                    float x = about(1f), y = about(1f), z = about(1f), size = face % 10 == 0 ? 0.8f : 0.15f;
+                    for (var corner = 0; corner < 3; corner++) { faces.Add(points.Count / 3); points.AddRange(new[] { x + about(size), y + about(size), z + about(size) }); }
+                }
+                var cover = new Diagnostics.BootCover(); cover.Add(points.ToArray(), faces.ToArray());
+                float bootX = about(0.6f), bootY = about(0.6f), bootZ = about(0.6f); var boot = Enumerable.Range(0, 60).Select(_ => new[] { bootX + about(0.05f), bootY + about(0.04f), bootZ + about(0.1f) }).ToList();
+                foreach (var side in new[] { -1, 1 })
+                {
+                    var depths = boot.Select(point => cover.Depth(point[0], point[1], point[2], side) * 1.3f).ToArray(); var seen = cover.Boot(boot, side, 1.3f);
+                    TestRunner.True(seen[0] == 60f && seen[1] == depths.Count(depth => depth > 0.02f) && seen[2] == depths.Max(), "The faces near a boot do not say what all faces say.");
+                    covered += (int)seen[1]; open += 60 - (int)seen[1];
+                }
+            }
+            TestRunner.True(covered > 500 && open > 500, "The surfaces tried hide " + covered + " points and leave " + open + " open.");
+        }
+
         private static void OutgrownDog()
         {
+            TestRunner.True(SaddleSeat.OrdinaryBand == GrownMountSeat.OrdinaryBand, "The two bounds of the ordinary size differ.");
             const float grown = 1f / 0.66f; PoseVector3 knee, foot;
             // Run cav08-plan-small-enlarged-01, beside and below the live saddle's own place: the control and the rider whose spell had ended, each with one boot in the flap
             // and the other to be seen; the second one's lay only 0.0518 in the coat. The toes of a posed foot keep the animation's heading, a little to the rider's left.

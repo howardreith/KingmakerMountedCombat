@@ -130,7 +130,7 @@ function New-Load([bool]$Turns) {
     $states = @(foreach ($i in 0, 1) { New-State $false $Turns $true $true })
     if (-not $Turns) { foreach ($i in 0, 1) { $s = $states[$i]; $s.paused = $false; $s.mode = 'Default'; $gone = 0.2 + 0.6 * $i; $s.row.all = New-All $gone; $s.row.ticks += [long]($gone * 1e7); $s.row.rider = @((4.0 - $gone), 0.0, 0.0); $s.row.mount = @((4.0 - $gone), (3.0 - $gone), 0.0)
         $s.fight.Actors[0].Native.Standard = 4.0 - $gone; $s.fight.Actors[1].Native.Standard = 4.0 - $gone; $s.fight.Actors[1].Native.Move = 3.0 - $gone; $s.fight.Actors[2].Native.Standard = 1.0 - $gone } }
-    $b = @{ producer = "cav08-plan-bearboar-bear-save$(if ($Turns) { 'turns' } else { 'paused' })-01"; expect = 'on-foot'; waitSeconds = 0; riderId = 'rider'; mountId = 'bear'; profileId = $profileId; finished = $true; admitted = $true; riderFound = $true; mountFound = $true; dismountOrdered = $false; encounter = $true
+    $b = @{ producer = "cav08-plan-bearboar-bear-save$(if ($Turns) { 'turns' } else { 'paused' })-01"; expect = 'on-foot'; waitSeconds = 0; riderId = 'rider'; mountId = 'bear'; profileId = $profileId; finished = $true; ending = @(@{ groups = @(@{ id = 'party'; counted = 2; fighters = @('rider','bear') }, @{ id = 'hostile'; counted = 1; fighters = @($foe) }) }, @{ groups = @(@{ id = 'party'; counted = 2; fighters = @('rider','bear') }) }, @{ groups = @() }); admitted = $true; riderFound = $true; mountFound = $true; dismountOrdered = $false; encounter = $true
         restoration = @{ semanticRestores = 3; presentationRestores = 0; nativeLoadFailures = 0; nativeLoadFailure = $null; loadInFlight = $false }; restorationAfter = @{ semanticRestores = 3; presentationRestores = 0; nativeLoadFailures = 0; nativeLoadFailure = $null; loadInFlight = $false }
         loaded = $states[0]; later = $states[1]; laterRow = @{ unit = 'rider'; mounted = $false }; final = @{ state = (New-Last $Turns); row = @{ mounted = $false; mountControl = @{ enabled = $false } } }; mode = @{ turnBased = $Turns; modeRestored = $true; autoEndRestored = $true }; modeRefreshes = 1 }
     if ($Turns) { Set-Round $b $usual } else { $b.clock = New-Clock 0.2; $b.events = New-Rounds 0.2 }
@@ -340,6 +340,12 @@ foreach ($c in @(
     @('the round of the fight begun again by the load', 'turns', "loaded fight's clock", { foreach ($n in 'loaded','later') { $b.$n.fight.RoundStartTicks = 4320000000; $b.$n.fight.TimeToNextRound = 6.0 }; foreach ($x in (Get-Times $b)) { if ($x.round -eq 4300000000) { $x.round = 4320000000; $x.until += 2.0 } } }),
     @('the time of the fight begun again by the load', 'turns', "loaded fight's clock", { foreach ($n in 'loaded','later') { $b.$n.fight.StartTicks = 4320000000; $b.$n.fight.TimeSinceStart = 0.0 }; foreach ($x in (Get-Times $b)) { $x.start = 4320000000; $x.since -= 9.0 } }),
     @('somebody''s six seconds begun again by the load, in turns', 'turns', 'further into its six seconds', { $b.loaded.row.all.bear[7] = 0.0; Set-Later $b 0 'bear' 7 0.0 }),
+    @('the enemy counted twice by the load', 'both', 'the group hostile counts 2 fighters for 1', { $b.ending[0].groups[1].counted = 2 }),
+    @('the party counted twice by the load', 'both', 'the group party counts 4 fighters for 2', { $b.ending[0].groups[0].counted = 4 }),
+    @('a group left in combat by its dead', 'turns', 'the group hostile counts 1 fighters for 0', { $b.ending[1].groups += (Copy-Json @{ id = 'hostile'; counted = 1; fighters = @() }) }),
+    @('no count of the fighters', 'both', 'counts  fighters', { $b.ending[0].groups[1].PSObject.Properties.Remove('counted') }),
+    @('one side only at the end', 'both', 'no two sides', { $b.ending[0].groups = @($b.ending[0].groups[0]) }),
+    @('nobody looked at the end', 'both', 'was not looked at', { $b.PSObject.Properties.Remove('ending') }),
     @('a hurt rider', 'both', "rider's hp", { $b.loaded.rider.hp = 279 }),
     @('another fight', 'both', 'not the one with the saved hostile', { $b.encounter = $false }),
     @('a look the run does not take', 'both', "no 'first'", { $b | Add-Member first @{ x = 1 } }),

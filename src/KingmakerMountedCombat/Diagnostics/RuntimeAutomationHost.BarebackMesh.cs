@@ -119,7 +119,12 @@ namespace KingmakerMountedCombat.Diagnostics
             return skins;
         }
 
-        private static float[] PlanFloats(Vector3[] points) => points.SelectMany(point => new[] { point.x, point.y, point.z }).ToArray();
+        private static float[] PlanFloats(Vector3[] points)
+        {
+            var floats = new float[3 * points.Length];
+            for (var index = 0; index < points.Length; index++) { floats[3 * index] = points[index].x; floats[3 * index + 1] = points[index].y; floats[3 * index + 2] = points[index].z; }
+            return floats;
+        }
 
         // The animal's drawn skin and its drawn saddle, as one surface that can hide a boot (plan small-enlarged). Without its saddle there is nothing to judge.
         private static BootCover PlanBootCover(UnitEntityData mount, List<PlanSkinGrid> skins, out int leather)

@@ -199,6 +199,47 @@ static class Restart
         table.Check(Prepared == before + 2 && Table.Standard(table.Rider) == 0, "the next turn is prepared once and the rider can act again");
     }
 
+    // A loaded save hands every fighter its place in the fight before the game has put it into a group (SceneEntitiesState.PostLoad). A group counts its
+    // fighters; one counted twice is in combat after its last one has died, and a fight in turns goes on (cav08-bearboar-cold-bear-saveturns-01 and -02).
+    [Scenario("The last enemy dies: the fight in turns is over at once, a loaded one too", "not loaded", "loaded")]
+    static void LoadedFightEnds(string kind)
+    {
+        var table = Prepare();
+        var enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        foreach (var one in new[] { table.Rider, table.Mount, enemy })
+            one.View.Set("HandsEquipment", System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment)));
+        foreach (var one in new[] { table.Rider, table.Mount }) Knows(one, enemy);
+        table.Fight(table.Rider, table.Mount, enemy);
+        table.Frames(3);
+        var all = new[] { table.Rider, table.Mount, enemy };
+        if (kind == "loaded")
+        {
+            var store = AppDomain.CurrentDomain.GetAssemblies().Single(one => one.GetName().Name == "KingmakerMountedCombat").GetType("KingmakerMountedCombat.Integration.NativeCombatActorPersistence", true);
+            const BindingFlags hidden = BindingFlags.Static | BindingFlags.NonPublic;
+            var saved = all.Select(unit => store.GetMethod("Capture", hidden, null, new[] { typeof(UnitEntityData) }, null).Invoke(null, new object[] { unit })).ToArray();
+            Game.Instance.UnitGroupsController.Clear();
+            foreach (var unit in all)
+            {
+                EventBus.Unsubscribe(unit.CombatState);
+                unit.Set("m_Group", null).Set("CombatState", new Kingmaker.Controllers.Combat.UnitCombatState(unit));
+            }
+            for (var index = 0; index < all.Length; index++) store.GetMethod("RestoreActor", hidden).Invoke(null, new object[] { all[index], saved[index], Game.Instance.TimeController.GameTime.Ticks });
+        }
+        foreach (var group in all.Select(unit => unit.Group).Distinct().ToArray())
+        {
+            var fighters = all.Count(unit => unit.Group == group && unit.IsInCombat);
+            Runner.Trace(kind + ": group " + group.Id + " counts " + group.IsInCombat.GuardCount + " for " + fighters);
+            table.Check(fighters > 0 && group.IsInCombat.GuardCount == fighters, "every fighter is counted once");
+        }
+        table.Check(Game.Instance.Player.IsInCombat && enemy.IsInCombat && Fight.Initialized, "the fight is on");
+        enemy.Descriptor.State.Set("LifeState", Kingmaker.UnitLogic.UnitLifeState.Dead).Set("IsFinallyDead", true);
+        enemy.LeaveCombat();
+        var leave = new Kingmaker.Controllers.Combat.UnitCombatLeaveController();
+        for (var frame = 0; frame < 5 && Game.Instance.Player.IsInCombat; frame++) { table.Frames(1); leave.Tick(); }
+        table.Frames(1);
+        table.Check(!Game.Instance.Player.IsInCombat && all.All(unit => !unit.IsInCombat), "the fight is over with its last enemy");
+    }
+
     [Scenario("The rider dismounted in the first fight: both act for themselves in the next")]
     static void Dismounted()
     {

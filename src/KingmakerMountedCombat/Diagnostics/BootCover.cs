@@ -25,7 +25,9 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // How far a point is from being seen, up or outward (1: to the right, -1: to the left); zero when either way is free.
-        internal float Depth(float x, float y, float z, int outward)
+        internal float Depth(float x, float y, float z, int outward) { return Depth(faces, x, y, z, outward); }
+
+        private static float Depth(List<float[]> faces, float x, float y, float z, int outward)
         {
             if (outward != 1 && outward != -1) throw new ArgumentException("A boot needs its side.");
             float up = float.MaxValue, beside = float.MaxValue;
@@ -39,13 +41,31 @@ namespace KingmakerMountedCombat.Diagnostics
             return up > Reach || beside > Reach ? 0f : Math.Min(up, beside);
         }
 
+        // The faces that any of these points can meet within reach. A dog and its saddle have some 4,700, and to ask each of them for each of 160 points
+        // held a slow machine at 17 frames a second, so that 25 seconds of the game did not fit into 40 of the clock (run 52676898056).
+        private List<float[]> Near(IList<float[]> points)
+        {
+            var low = new[] { float.MaxValue, float.MaxValue, float.MaxValue }; var high = new[] { float.MinValue, float.MinValue, float.MinValue };
+            foreach (var point in points) for (var axis = 0; axis < 3; axis++) { low[axis] = Math.Min(low[axis], point[axis]); high[axis] = Math.Max(high[axis], point[axis]); }
+            for (var axis = 0; axis < 3; axis++) { low[axis] -= Reach + 0.001f; high[axis] += Reach + 0.001f; }
+            var near = new List<float[]>();
+            foreach (var face in faces)
+            {
+                var apart = false;
+                for (var axis = 0; axis < 3 && !apart; axis++)
+                    apart = face[axis] < low[axis] && face[3 + axis] < low[axis] && face[6 + axis] < low[axis] || face[axis] > high[axis] && face[3 + axis] > high[axis] && face[6 + axis] > high[axis];
+                if (!apart) near.Add(face);
+            }
+            return near;
+        }
+
         // Points, those covered by more than two centimetres of the world, and the deepest. The scale turns the frame's measure into metres.
         internal float[] Boot(IList<float[]> points, int outward, float scale)
         {
-            float covered = 0f, deepest = 0f;
+            float covered = 0f, deepest = 0f; var near = Near(points);
             foreach (var point in points)
             {
-                var depth = Depth(point[0], point[1], point[2], outward) * scale;
+                var depth = Depth(near, point[0], point[1], point[2], outward) * scale;
                 if (depth > 0.02f) covered++;
                 deepest = Math.Max(deepest, depth);
             }
