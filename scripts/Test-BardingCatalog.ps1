@@ -18,8 +18,8 @@ Pass 'the written catalog has the seventeen suits'
 
 # ---- the shop
 New-World; $w.money = 1841; $studded = '1a933910cf6030989a79e3e27a467754'; function Rows-On { foreach ($g in $L, $L, $studded, $studded) { $w.next++; $w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } } }; Rows-On; $w.training.Horse = @('None','Light','Medium','Heavy')
-# What an enhancement does to the worn suit shows as its mark.
-$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; if ($k.worn -and $k.pet) { $g = ([string]$k.worn.item -split ':')[-1]; $k.worn.marks = @(if ($KmcSuits[$g][3]) { "ArmorEnhancementBonus$($KmcSuits[$g][3]):$($KmcMagic[$KmcSuits[$g][3]])" }) }; return $k }
+# Every suit has the mark of its enhancement.
+$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; if ($k.worn -and $k.pet) { $g = ([string]$k.worn.item -split ':')[-1]; $k.worn.marks = @(if ($KmcSuits[$g][3]) { "ArmorEnhancementBonus$($KmcSuits[$g][3]):$($KmcMagic[$KmcSuits[$g][3]])" }) }; foreach ($x in @($k.suits) + @($k.stocked)) { if ($x) { $e = $KmcSuits[([string]$x.item -split ':')[-1]][3]; $x.marks = @(if ($e) { "ArmorEnhancementBonus${e}:$($KmcMagic[$e])" }) } }; return $k }
 $s = @((Act 'purse' 'Horse' 'purse'), (Act 'first-shelf' 'Horse' 'shelf'), (Act 'buy-one' 'Horse' 'buy' $L), (Act 'buy-two' 'Horse' 'buy' $L), (Act 'buy-studded' 'Horse' 'buy' $studded), (Act 'sold-out' 'Horse' 'shelf'), (Act 'sell-one' 'Horse' 'sell' $L), (Act 'last-shelf' 'Horse' 'shelf'), (Act 'bare' 'Horse' 'look'), (Act 'wear-studded' 'Horse' 'wear' $studded))
 foreach ($row in @(@('chain', '78d27fca6e096596e89cf22056b5d743'), @('studded1', '5be12256ce91e8322911a0c8d7a3d1b9'), @('studded3', 'b2f8995b1ea94be4f526dbb7b4ea383a'), @('breast2', 'b13fcc277e2441a5ffb36d003bf9ea1b'), @('plate3', '41578dd782d10d293291e378b8a222cc'))) {
     $s += Act "stock-$($row[0])" 'Horse' 'stock' $row[1]; $w.money = [Math]::Max($w.money, $kinds[$row[1]][1] + 2000); $s += Act "buy-$($row[0])" 'Horse' 'buy' $row[1]; $s += Act "wear-$($row[0])" 'Horse' 'wear' $row[1]
@@ -43,6 +43,9 @@ Try-It 'his table changed while the player only looks' 'his table while the play
 Try-It 'the first of two equal suits exchanged when the second is bought' 'is gone (suits)' { $r = Row 'buy-two'; $new = Brought $r; @($r.after.suits | Where-Object { [string]$_.item -clike "*$L" -and [string]$_.id -cne $new })[0].id = 997 }
 Try-It 'magic that comes to the pile a suit is bought from' 'the pile it came off' { $r = Row 'buy-one'; @($r.after.stocked | Where-Object { [string]$_.item -clike "*$L" })[0].marks = @("ArmorEnhancementBonus1:$($KmcMagic[1])") }
 Try-It 'a suit that is destroyed when it is taken off' 'taking it off, the pieces' { $r = Row 'off'; $was = [string]$r.before.worn.id; $r.after.suits = @($r.after.suits | Where-Object { [string]$_.id -cne $was }) }
+Try-It 'a suit exchanged between two visits' 'the suits between the visits' { $old = Brought (Row 'buy-one'); foreach ($id in 'buy-two','buy-studded','sold-out') { foreach ($look in 'before','after') { foreach ($x in @((Row $id).$look.suits)) { if ([string]$x.id -ceq $old) { $x.id = 991 } } } } }
+Try-It 'a suit of his exchanged between two visits' 'his table between the visits' { foreach ($look in 'before','after') { @((Row 'last-shelf').$look.stocked)[0].id = 992 } }
+Try-It 'a suit of another kind on the way out' 'the suits between the visits' { foreach ($look in 'before','after') { @((Row 'bare').$look.suits | Where-Object { [string]$_.item -clike "*$L" })[0].item = "Suit:$studded" } }
 Try-It 'a suit drawn as something else' 'the window draws' { (Row 'first-shelf').shelf[0].drawn.icon = 'Rations' }
 Try-It 'another suit in the bags exchanged for a new one in a trade' 'piece by piece' { $r = Row 'buy-studded'; @($r.after.suits | Where-Object { [string]$_.item -clike "*$L" })[0].id = 999 }
 Try-It 'magic that comes to a suit in a trade' 'the magic of the traded suit' { $r = Row 'buy-studded'; @($r.after.suits | Where-Object { [string]$_.item -clike "*$studded" })[0].marks = @("ArmorEnhancementBonus1:$($KmcMagic[1])") }
@@ -73,6 +76,9 @@ Test-Load 'the leather suit that was sold back lost by the load' 'the shelf afte
 Test-Load 'gold that came with the first shelf' 'the gold since the last step' { foreach ($look in 'before','after') { $c.rows.'loaded-shelf'.$look.money += 1000 } }
 Test-Load 'the last suit gone before the last shelf' 'the suits since the last step' { foreach ($look in 'before','after') { $c.rows.'cold-shelf'.$look.suits = @($c.rows.'cold-shelf'.$look.suits | Where-Object { [string]$_.item -cnotlike "*$studded" }) } }
 Test-Load 'gold that came after the last purchase' 'the gold between the visits' { foreach ($look in 'before','after') { $c.rows.'cold-shelf'.$look.money += 1000 } }
+Test-Load 'magic that comes to a suit in the bags over the load' 'the loaded Horse, suits' { foreach ($r in $c.rows.PSObject.Properties) { foreach ($look in 'before','after') { foreach ($x in @($r.Value.$look.suits)) { if ([string]$x.item -clike "*$L") { $x.marks = @("ArmorEnhancementBonus3:$($KmcMagic[3])") } } } } }
+Test-Load 'magic that his suit loses over the load' 'the loaded Horse, stocked' { foreach ($r in $c.rows.PSObject.Properties) { foreach ($look in 'before','after') { foreach ($x in @($r.Value.$look.stocked)) { $x.marks = @() } } } }
+Test-Load 'magic that comes to his suits while the Bear is looked at' 'while it is looked at' { $r = $c.rows.'loaded-bear'; foreach ($x in @($r.before.stocked)) { $x.marks = @("ArmorEnhancementBonus2:$($KmcMagic[2])") } }
 Test-Load 'gold changed by the load' 'gold' { $c.rows.'loaded-horse'.after.money -= 40 }
 
 # ---- the rows and the suits, with the game's own classes
