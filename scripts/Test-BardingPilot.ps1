@@ -9,32 +9,38 @@ $kindOf = @{ Horse = '4016c7db400ab721ff125aef9e65e202'; RidingDog = 'b7a14f25d3
     Wolf = 'eab864d9ca3415644a792792fd81bf87'; Elk = '8e43d402ca1a2ad44ac9d2c9fe99f32c'; Smilodon = '8a6986e17799d7d4b90f0c158b31c5b9'; Leopard = '54cf380dee486ff42b803174d1b9da1b'; MonitorLizard = '57381165c3f4b4740a872e54f62c3a14' }
 function Drawing([string]$Id) {
     $due = $(if ($m.suit -and -not $m.hidden) { $styles[$m.suit] } else { $null }); $m.frame++
-    $d = @{ unit = "$($m.animal)$($m.nr)"; kind = $kindOf[$m.animal]; frame = $m.frame; wears = $m.suit; shaped = $false; due = $due; count = $(if ($due) { 1 } else { 0 }); view = 5; coat = @{ name = 'coat'; points = 3000 + $m.nr; mesh = $m.nr; armor = $false; material = 70 }; saddle = @{ own = $m.grown -and $m.saddles; due = $m.grown -and $m.saddles; tack = 0 } }
+    $d = @{ unit = "$($m.animal)$($m.nr)"; kind = $kindOf[$m.animal]; frame = $m.frame; wears = $m.suit; shaped = $false; strays = 0; dead = $m.dead; size = $(if ($m.big) { 'Huge' } else { 'Large' }); due = $due; count = $(if ($due) { 1 } else { 0 }); view = 5; coat = @{ name = 'coat'; points = 3000 + $m.nr; mesh = $m.nr; armor = $false; material = 70 }; saddle = @{ own = $m.grown -and $m.saddles; due = $m.grown -and $m.saddles; tack = 0 } }
     if (-not $due) { return $d }
     $open = $(if ($m.grown) { 0.6 } else { 0.0 }); $key = "$($m.animal) $due $open"; if (-not $m.made.ContainsKey($key)) { $m.made[$key] = 100 + $m.made.Count }; $m.pictures["$due"] = 1
     return $d + @{ style = $due; open = $open; points = 2000 + [int][char]$due[0] + [int](100 * $open); mesh = $m.made[$key]; material = 5000 + $m.frame; picture = "KMC_Barding_$($due.Split('/')[1])"; shader = 'Coat'; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true
         armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
 }
+# The neighbour, which the plan leaves alone.
+function Neighbour { if (-not $m.beside) { return $null }
+    $keep = $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden; $m.animal = $m.beside; $m.nr = 90; $m.suit = $m.wears; $m.grown = $false
+    try { return Drawing 'neighbour' } finally { $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden = $keep } }
 # The run as the plan orders it, step by step.
 function Play([string]$Plan) {
-    $script:m = @{ animal = $null; nr = 0; suit = $null; hidden = $false; grown = $true; saddles = $true; riding = $false; dead = $false; made = @{}; pictures = @{}; frame = 0; puts = 0 }; $steps = @(); $events = @(); $n = 0
-    foreach ($s in $Plan | ForEach-Object { (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$_.json"))) }) { $m.animal = [string]$s.actors.rider.mount; $m.nr = 1; $planned = $s.steps }
+    $script:m = @{ big = $false; animal = $null; nr = 0; suit = $null; hidden = $false; grown = $true; saddles = $true; riding = $false; dead = $false; made = @{}; pictures = @{}; frame = 0; puts = 0; beside = $null; wears = $null; short = $false }; $steps = @(); $events = @(); $n = 0
+    foreach ($s in $Plan | ForEach-Object { (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$_.json"))) }) { $m.animal = [string]$s.actors.rider.mount; $m.nr = 1; $planned = $s.steps; $m.short = (Get-KmcPlanField $s.actors.rider 'race') -ceq 'halfling'; $o = Get-KmcPlanField $s.actors 'second'; if ($o) { $m.beside = [string]$o.mount } }
+    function Small-First { return @($planned | Where-Object { $_.id -ceq "grow-up-$($m.animal.ToLowerInvariant())" }).Count -gt 0 -and -not ($m.short -and $m.animal -cne 'Leopard') }; $m.grown = -not (Small-First)
     foreach ($s in $planned) {
         $r = @{}; $id = [string]$s.id; $act = Get-KmcPlanField $s 'act'
         switch ($s.do) {
-            'retrain' { $m.animal = [string]$s.mount; $m.nr++; $m.grown = @($planned | Where-Object { $_.id -ceq "grow-up-$($m.animal.ToLowerInvariant())" }).Count -eq 0; $m.saddles = $true }
-            'mount' { $m.riding = $true } 'dismount' { $m.riding = $false }
+            'retrain' { $m.animal = [string]$s.mount; $m.nr++; $m.grown = -not (Small-First); $m.saddles = $true }
+            'mount' { $m.riding = $true } 'dismount' { $m.riding = $false } 'move' { if ($m.watched) { $m.watched += 'moves' } }
             'inject' { if (Get-KmcPlanField $s 'kill') { $m.dead = $true } }
             'wait' { if ($id -clike 'grown-*') { $m.grown = $true } }
-            { $_ -cin 'attack','charge' } { foreach ($by in 'rider','riderMount') { $n++; $events += @{ step = $id; k = 'attack'; id = $n; parent = 0; by = $by; to = [string]$s.target; weapon = 'W:1'; roll = 12 } } }
+            { $_ -cin 'attack','charge' } { if ($m.watched) { $m.watched += 'riderStrikes','mountStrikes'; if ($s.do -ceq 'charge') { $m.watched += 'charge' } }; foreach ($by in 'rider','riderMount') { $n++; $events += @{ step = $id; k = 'attack'; id = $n; parent = 0; by = $by; to = [string]$s.target; weapon = 'W:1'; roll = 12 } } }
             'observe' { $r.seat = @(@{ unit = 'rider'; mounted = $true; poseHealthy = $true }) }
         }
-        if ($act -ceq 'wear') { $m.suit = [string]$s.item; $m.puts++ } elseif ($act -ceq 'off') { $m.suit = $null } elseif ($act -ceq 'raise') { $m.dead = $false } elseif ($act -ceq 'grow') { $r.during = @{ drawn = Drawing $id } }
+        $theirs = (Get-KmcPlanField $s 'unit') -ceq 'secondMount'
+        if ($theirs -and $act -ceq 'wear') { $m.wears = [string]$s.item; $m.puts++ } elseif ($theirs -and $act -ceq 'off') { $m.wears = $null } elseif ($act -ceq 'wear') { $m.suit = [string]$s.item; $m.puts++ } elseif ($act -ceq 'off') { $m.suit = $null } elseif ($act -ceq 'raise') { $m.dead = $false } elseif ($act -ceq 'grow') { $m.big = $true; $r.during = @{ drawn = Drawing $id }; $m.big = $false }
         elseif ($act -ceq 'draw') {
-            $by = Get-KmcPlanField $s 'by'; if ($by) { $m.hidden = $by -ceq 'hidden' }
-            $r.drawn = Drawing $id; $r.after = @{ dead = $m.dead }; $r.others = @(); $f = $m.made.Count; $r.service = @{ attachments = $m.puts; builds = $f; refusals = 0; fits = $f; pictures = $m.pictures.Count; lastFit = 40.5; parts = $r.drawn.count; meshes = $f; materials = $f; textures = $m.pictures.Count + 1 }
-            $r.seat = $(if ($m.riding) { @{ skins = 1; lost = 0; triangles = 8000; points = 700; bones = @{ Pelvis = @(0, 1.7, 0); Head = @(0, 2.4, 0); L_foot = @(-0.4, 1.1, 0.1); R_foot = @(0.4, 1.1, 0.1) } } } else { $null })
-            $r.rider = $(if ($m.riding -and $r.drawn.count) { @{ bodies = 1; unread = 0; points = 2077; worn = @{ inside = 6; deep = 1; deepest = 0.021; at = @(0, 0, 0) }; uncut = @{ inside = 300; deep = 180; deepest = 0.11; at = @(0, 0, 0) } } } else { $null })
+            $by = Get-KmcPlanField $s 'by'; if ($by -ceq 'watch') { $m.watched = @('stands') } elseif ($by) { $m.hidden = $by -cne 'shown' } elseif ($m.watched) { $r.motion = Model-Motion @($m.watched | Sort-Object -Unique); $m.watched = $null }
+            $own = Drawing $id; $o = Neighbour; if ($theirs) { $r.drawn = $o; $r.others = @($own) } else { $r.drawn = $own; $r.others = @($o | Where-Object { $_ }) }; $r.after = @{ dead = $m.dead; ac = 22; speed = 35 }; $f = $m.made.Count; $parts = $own.count + $(if ($o) { $o.count } else { 0 }); $r.service = @{ attachments = $m.puts; builds = $f; refusals = 0; fits = $f; pictures = $m.pictures.Count; lastFit = 40.5; longest = 44.0; parts = $parts; renderers = $parts; meshes = $f; materials = $f + $(if ($o) { $o.count } else { 0 }); textures = $m.pictures.Count }; $r.lies = $(if ($r.drawn -and $r.drawn.count) { Model-Lies } else { $null })
+            $r.seat = $(if ($m.riding) { Model-Seat } else { $null })
+            $r.rider = $(if ($m.riding -and $r.drawn.count) { Model-Rider } else { $null })
             if (Get-KmcPlanField $s 'marked') { $r.shots = Shots $id 4 }
         }
         $steps += @{ id = $id; do = [string]$s.do; result = $r }
@@ -57,7 +63,18 @@ Try-Bodies 'a named suit that looks like any other' 'the look it has' { (Of 'dra
 Try-Bodies 'a named suit in the shape of another class' 'the shape of its class' { (Of 'draw-outrider').points = 7 }
 Try-Bodies 'armor through the rider of the Bear' 'inside the rider' { (Row 'ridden-heavy-bear').rider.worn.deep = 90 }
 Try-Bodies 'armor through the rider in motion' 'inside the rider' { (Row 'after-light-smilodon').rider.worn.deepest = 0.09 }
-Try-Bodies 'a question that finds nothing' 'does not find a panel' { (Row 'ridden-light-horse').rider.uncut.deep = 3 }
+Try-Bodies 'a question that finds nothing' 'does not find a panel' { (Row 'ridden-light-horse').rider.uncut.where.RCalf = 1; (Row 'ridden-light-horse').rider.uncut.where.RThigh = 1 }
+Try-Bodies 'a Horse''s drawing for the grown Bear' 'the grown bear, the animal' { (Row 'grow-bear').during.drawn = Copy-Deep (Row 'grow-horse').during.drawn }
+Try-Bodies 'a Bear that did not grow' 'its size' { (Row 'grow-bear').during.drawn.size = 'Large' }
+Try-Bodies 'a drawing of a suit it does not wear' 'the suit' { (Of 'after-light-bear').wears = $null }
+Try-Bodies 'plate that floats over the Bear' 'off the coat' { (Row 'draw-heavy-bear').lies.worn = (Row 'draw-heavy-bear').lies.lifted }
+Try-Bodies 'plate inside the Smilodon' 'under the coat' { (Row 'after-heavy-smilodon').lies.worn = (Row 'after-heavy-smilodon').lies.pressed }
+Try-Bodies 'a panel through the leg while the Smilodon strikes' 'smilodon in medium, mountStrikes' { (Row 'after-medium-smilodon').motion.mountStrikes.deepest = 0.2 }
+Try-Bodies 'plate that flies off in the charge' 'leaves the coat' { (Row 'after-heavy-bear').motion.charge.middle = 0.4 }
+Try-Bodies 'a charge nobody watched' 'nobody looked while' { (Row 'after-heavy-horse').motion.PSObject.Properties.Remove('charge') }
+Try-Bodies 'a drawn armor without its mark' 'armors in the whole game' { (Row 'draw-light-bear').service.renderers = 2 }
+Try-Bodies 'the rider''s parts in the Bear''s lists' 'another''s parts' { (Of 'raised-bear').strays = 4 }
+Try-Bodies 'shapes nobody ever saw' 'that were seen' { foreach ($f in 'fits','builds','meshes') { (Row 'draw-off-smilodon').service.$f += 9 } }
 Try-Bodies 'a rider lifted by the armor' 'away from where it is' { (Row 'show-heavy-smilodon').seat.bones.Pelvis[1] = 1.8 }
 Try-Bodies 'armor that stays when it is switched off' 'hide-heavy-bear, armors' { $k = Row 'hide-heavy-bear'; $k.drawn = Copy-Deep (Row 'show-heavy-bear').drawn }
 Try-Bodies 'a seat that fell apart' 'no sound seat' { @((Row 'seat-heavy-bear').seat)[0].poseHealthy = $false }
@@ -70,7 +87,23 @@ Try-Bodies 'a dead Bear that lives' 'a dead animal' { (Row 'dead-bear').after.de
 Try-Bodies 'a raised Bear without its armor' 'raised-bear, armors' { (Of 'raised-bear').count = 0 }
 Try-Bodies 'materials that pile up' 'materials for' { (Row 'draw-off-smilodon').service.materials = 60 }
 Try-Bodies 'a refused armor' 'armors refused' { (Row 'draw-off-smilodon').service.refusals = 1 }
-Try-Bodies 'a surface too many' 'surfaces were made' { (Row 'draw-off-smilodon').service.pictures = 7 }
+Try-Bodies 'a surface too many' 'surfaces were made' { foreach ($f in 'pictures','textures') { (Row 'draw-off-smilodon').service.$f = 7 } }
 Try-Bodies 'an armor nobody took off' 'draw-off-bear' { (Row 'draw-off-bear').service.parts = 1 }
 Try-Bodies 'a missing picture' 'no four pictures' { (Row 'dead-smilodon').shots = @((Row 'dead-smilodon').shots | Select-Object -First 3) }
+# A neighbour beside the others: with the plan that has one.
+if (Test-Path "$plans/barding-canids.json") {
+$sound = Play 'barding-canids'
+function Try-Group([string]$What, [string]$Refusal, [scriptblock]$Change) { Test-Plan 'barding-canids' $sound $What $Refusal $Change }
+function Beside([string]$Id) { return @((Row $Id).others)[0] }
+Try-Group 'a neighbour that changes with the Riding Dog' 'the neighbour at draw-heavy-ridingdog' { $o = Beside 'draw-heavy-ridingdog'; $o.style = 'Heavy/Plate'; $o.due = 'Heavy/Plate' }
+Try-Group 'a neighbour whose armor goes with another Dog''s' 'the neighbour at draw-off-dog, armors' { (Beside 'draw-off-dog').count = 0; (Row 'draw-off-dog').service.parts = 1 }
+Try-Group 'one color for two Dogs' 'share one material' { (Beside 'draw-light-dog').material = (Of 'draw-light-dog').material }
+Try-Group 'a neighbour nobody sees' 'the neighbour: wanted 1' { (Row 'ridden-heavy-wolf').others = @() }
+Try-Group 'the Dog in the Riding Dog''s armor' 'wears the armor of' { (Of 'draw-medium-dog').mesh = (Of 'draw-medium-ridingdog').mesh }
+Try-Group 'a suit that goes with its picture' 'its suit' { (Of 'unreadable-leopard').wears = $null }
+Try-Group 'a suit that is worth nothing without its picture' 'its ac' { (Row 'unreadable-leopard').after.ac = 18 }
+Try-Group 'a saddle that goes with the armor' 'its saddle' { (Of 'unreadable-leopard').saddle.own = $false }
+Try-Group 'an armor that a journey leaves behind' 'back-leopard, armors in the whole game' { (Row 'back-leopard').service.parts = 3 }
+Try-Group 'an armor lost on a journey' 'back-leopard, armors' { (Of 'back-leopard').count = 0 }
+}
 "Barding, drawn on groups of animals: $($script:passed) checks passed."

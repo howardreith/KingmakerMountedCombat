@@ -5,6 +5,10 @@
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 function Drawn([string]$Id) { $r = Bard $Id; if ($null -eq (Get-KmcPlanField $r 'drawn')) { throw "$Id does not say what is drawn." }; return $r.drawn }
 function Planned([string]$Id) { return @($Run.plan.steps | Where-Object { $_.id -ceq $Id }).Count -eq 1 }
+# A halfling rides an animal of medium size at once, and it has its saddle from the start; all but the Leopard begin at that size.
+$short = (Get-KmcPlanField $Run.plan.actors.rider 'race') -ceq 'halfling'
+# The armor of another owner's animal, which some plans keep beside the others and nothing touches.
+$beside = $(if (Planned 'neighbour') { 1 } else { 0 })
 # Written here apart from the product (BardingWearerPolicy.cs).
 $kinds = @{ horse = '4016c7db400ab721ff125aef9e65e202'; ridingdog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'; bear = 'a207eff7953731b44acf1a3fa4354c2d'; boar = '3eb6ad60c8b9fe34fafa32e1f429ff5b'; mammoth = 'e7aa96d15a45238438ae4cfb476f6bb9'; dog = '918939943bf32ba4a95470ea696c2ba5'
     wolf = 'eab864d9ca3415644a792792fd81bf87'; elk = '8e43d402ca1a2ad44ac9d2c9fe99f32c'; smilodon = '8a6986e17799d7d4b90f0c158b31c5b9'; leopard = '54cf380dee486ff42b803174d1b9da1b'; monitorlizard = '57381165c3f4b4740a872e54f62c3a14' }
@@ -12,15 +16,20 @@ $looks = [ordered]@{ light = 'Light/Leather'; medium = 'Medium/Mail'; heavy = 'H
 $suits = @{ light = '14a227093a21b7f73c8b5fe05329c937'; medium = '290dad4a3d51c1b1b7a1226f6fccf2ad'; heavy = '9ed54d2df18439da00c29efdca719e9a' }
 $who = @($Run.plan.steps | Where-Object { [string]$_.id -cmatch '^bare-' } | ForEach-Object { ([string]$_.id).Substring(5) }); if (-not $who.Count) { throw 'The plan names no animal.' }
 function Four([string]$Id) { $s = @((Bard $Id).shots); if ($s.Count -ne 4 -or @($s | Where-Object { (Get-KmcPlanField $_ 'error') -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' }).Count) { throw "$Id has no four pictures." } }
-# One armor on this animal, on a coat of its own kind, and no other in the whole game.
-function Whose([string]$Id, [string]$Look, [string]$Animal) { $d = Drawn $Id; One $d $Look $Id; Same $kinds[$Animal] $d.kind "$Id, the kind of animal"; Same (Drawn "bare-$Animal").unit $d.unit "$Id, the animal"; Same (Drawn "bare-$Animal").coat.points $d.coat.points "$Id, the coat's points"; Same 1 (Bard $Id).service.parts "$Id, armors in the whole game" }
+# One armor on this animal and no other in the whole game: the animal the plan gave, of its kind, on its own coat, in that very suit, and lying on the coat. A dead one lies as it fell.
+$named = @{ 'Light/Stagrunner' = '9f02805c56462ebf2ee3a783439e6c66'; 'Medium/Cartguard' = '9b5900e0cc020332de6430ac46ee0509'; 'Heavy/LastOutrider' = 'df4f8d2cd280e075d5b3c6e307d66731' }
+function Suit-Of([string]$Look) { if ($named.ContainsKey($Look)) { return $named[$Look] }; return $suits[@($looks.Keys | Where-Object { $looks[$_] -ceq $Look })[0]] }
+function Whose([string]$Id, [string]$Look, [string]$Animal, [bool]$Fallen = $false) {
+    $d = Drawn $Id; One $d $Look $Id; Whom $d ([pscustomobject]@{ id = (Drawn "bare-$Animal").unit }) $kinds[$Animal] (Suit-Of $Look) $Id; Same (Drawn "bare-$Animal").coat.points $d.coat.points "$Id, the coat's points"
+    foreach ($f in 'parts','renderers') { Same (1 + $beside) (Bard $Id).service.$f "$Id, armors in the whole game" }; if (-not $Fallen) { Lies (Bard $Id) $Id }
+}
 
 Case 'each class has a shape and a surface of its own on every animal' {
     $all = @{}
     foreach ($a in $who) {
-        None (Drawn "bare-$a") "the bare $a"; Four "bare-$a"; $seen = @{}
+        None (Drawn "bare-$a") "the bare $a"; Same $kinds[$a] (Drawn "bare-$a").kind "bare-$a, the kind of animal"; Four "bare-$a"; $seen = @{}
         foreach ($k in $looks.Keys) {
-            Whose "draw-$k-$a" $looks[$k] $a; $d = Drawn "draw-$k-$a"; Same $suits[$k] $d.wears "draw-$k-$a, the suit"; Four "draw-$k-$a"
+            Whose "draw-$k-$a" $looks[$k] $a; $d = Drawn "draw-$k-$a"; Four "draw-$k-$a"
             foreach ($f in 'mesh','picture','points') { if ($seen.ContainsKey("$f$($d.$f)")) { throw "$k on the $a has the $f of $($seen["$f$($d.$f)"])." }; $seen["$f$($d.$f)"] = $k }
             if ($all.ContainsKey([string]$d.mesh)) { throw "The $a wears the armor of the $($all[[string]$d.mesh])." }; $all[[string]$d.mesh] = $a
             "    ${a}, ${k}: $($d.points) points, $(@($d.armorBox) -join ' ') on $(@($d.coatBox) -join ' ')"
@@ -31,7 +40,7 @@ if (Planned 'draw-stagrunner') {
     Case 'a named suit keeps the shape of its class and has a surface of its own' {
         $a = $who[0]
         foreach ($n in @(@('stagrunner','Light/Stagrunner','light','9f02805c56462ebf2ee3a783439e6c66'), @('cartguard','Medium/Cartguard','medium','9b5900e0cc020332de6430ac46ee0509'), @('outrider','Heavy/LastOutrider','heavy','df4f8d2cd280e075d5b3c6e307d66731'))) {
-            $id = "draw-$($n[0])"; Whose $id $n[1] $a; Same $n[3] (Drawn $id).wears "$id, the suit"; Same (Drawn "draw-$($n[2])-$a").points (Drawn $id).points "$id, the shape of its class"; Four $id }
+            $id = "draw-$($n[0])"; Whose $id $n[1] $a; Same (Drawn "draw-$($n[2])-$a").points (Drawn $id).points "$id, the shape of its class"; Four $id }
     }
 }
 Case 'ridden, the armor stays out of the rider, who sits as without it' {
@@ -46,22 +55,46 @@ Case 'riding, striking and charging leave the armor on the animal, whole and nea
         foreach ($k in $looks.Keys) {
             foreach ($by in 'rider','riderMount') { if (-not @(Get-KmcPlanEvents $Run "hit-$k-$a" 'attack' @{ by = $by; to = "t-$k-$a" }).Count -and -not @(Get-KmcPlanEvents $Run "own-$k-$a" 'attack' @{ by = $by; to = "t-$k-$a" }).Count) { throw "In $k on the $a the $by did not strike." } }
             Whose "after-$k-$a" $looks[$k] $a; Apart (Bard "after-$k-$a") "after-$k-$a"
+            # Not only once it is over: three times a second since the ride began.
+            Moves (Bard "after-$k-$a") $(if ($k -ceq 'heavy') { 'moves','riderStrikes','mountStrikes','charge' } else { 'moves','riderStrikes','mountStrikes' }) "$a in $k"
         }
         if (-not @(Get-KmcPlanEvents $Run "charge-$a" 'attack' @{ by = 'rider'; to = "t-far-$a" }).Count) { throw "The rider of the $a did not charge." }
     }
 }
 Case 'an animal too small for its rider, a grown one, a dead one and a raised one keep one armor' {
     foreach ($a in $who) {
-        if (Planned "draw-small-$a") { Whose "draw-small-$a" $looks.light $a; Four "draw-small-$a"; Same 0 ([double](Drawn "draw-small-$a").open) "the small ${a}: an opening for a saddle it does not wear"; Same $false (Drawn "draw-small-$a").saddle.own "the small ${a}, a saddle" }
-        One (Get-KmcPlanField (Bard "grow-$a").during 'drawn') $looks.heavy "the grown $a"
-        Whose "dead-$a" $looks.heavy $a; Four "dead-$a"; Same $true (Bard "dead-$a").after.dead "dead-${a}, a dead animal"; Whose "raised-$a" $looks.heavy $a; Same $false (Bard "raised-$a").after.dead "raised-${a}, a dead animal"
+        if (Planned "draw-small-$a") { Whose "draw-small-$a" $looks.light $a; Four "draw-small-$a"; $sat = $short -and $a -cne 'leopard'; Same $sat ([double](Drawn "draw-small-$a").open -gt 0) "the small ${a}, an opening for a saddle"; Same $sat (Drawn "draw-small-$a").saddle.own "the small ${a}, a saddle" }
+        $big = Get-KmcPlanField (Bard "grow-$a").during 'drawn'; One $big $looks.heavy "the grown $a"; Whom $big ([pscustomobject]@{ id = (Drawn "bare-$a").unit }) $kinds[$a] $suits.heavy "the grown $a"
+        $sizes = 'Small','Medium','Large','Huge','Gargantuan'; Same $sizes[[Array]::IndexOf($sizes, [string](Drawn "after-heavy-$a").size) + 1] $big.size "the grown $a, its size"; Same (Drawn "after-heavy-$a").size (Drawn "raised-$a").size "the $a after it, its size"
+        Whose "dead-$a" $looks.heavy $a $true; Four "dead-$a"; Same $true (Bard "dead-$a").after.dead "dead-${a}, a dead animal"; Whose "raised-$a" $looks.heavy $a; Same $false (Bard "raised-$a").after.dead "raised-${a}, a dead animal"
+    }
+}
+if ($beside) {
+    Case 'a neighbour in leather keeps its own armor beside every other' {
+        $n = Drawn 'neighbour'; One $n $looks.light 'the neighbour'; Four 'neighbour'; Same $suits.light $n.wears 'the neighbour''s suit'; $times = 0
+        foreach ($s in @($Run.plan.steps | Where-Object { (Get-KmcPlanField $_ 'act') -ceq 'draw' -and $_.unit -ceq 'riderMount' })) {
+            $r = Bard $s.id; if ($r.drawn.unit -ceq $n.unit) { throw "$($s.id) looks at the neighbour." }; $o = @($r.others | Where-Object { [string]$_.unit -ceq $n.unit }); Same 1 $o.Count "$($s.id), the neighbour"
+            if ((Get-KmcPlanField $s 'by') -cnotin 'hidden','unreadable') { One $o[0] $looks.light "the neighbour at $($s.id)"; Same $n.mesh $o[0].mesh "the neighbour at $($s.id), its armor"; $times++ }
+            if ($r.drawn.count -and $o[0].count -and $r.drawn.material -eq $o[0].material) { throw "$($s.id): two animals share one material." }
+        }
+        One (Drawn 'neighbour-still') $looks.light 'the neighbour at the end'; None (Drawn 'neighbour-bare') 'the neighbour without its suit'; Same 0 (Bard 'neighbour-bare').service.parts 'armors in the whole game at the end'
+        "    the neighbour kept its armor in $times looks"
+    }
+}
+if (Planned "back-$($who[-1])") {
+    Case 'a model that cannot be read and a journey leave the suit and one armor' {
+        $a = $who[-1]; $lost = Drawn "unreadable-$a"; None $lost "the unreadable $a"; Same $suits.heavy $lost.wears "the unreadable $a, its suit"; Same (Drawn "raised-$a").saddle.own $lost.saddle.own "the unreadable $a, its saddle"
+        foreach ($f in 'ac','speed') { Same (Bard "raised-$a").after.$f (Bard "unreadable-$a").after.$f "the unreadable $a, its $f" }
+        foreach ($k in 'readable','back') { Whose "$k-$a" $looks.heavy $a }
     }
 }
 Case 'taken off, nothing is left and nothing has piled up' {
-    foreach ($a in $who) { None (Drawn "draw-off-$a") "draw-off-$a"; Same 0 (Bard "draw-off-$a").service.parts "draw-off-${a}, armors in the whole game" }
+    foreach ($a in $who) { None (Drawn "draw-off-$a") "draw-off-$a"; Same $beside (Bard "draw-off-$a").service.parts "draw-off-${a}, armors in the whole game" }
     $last = (Bard "draw-off-$($who[-1])").service; Same 0 $last.refusals 'armors refused'
-    # One armor and one material for each fit; the game's own copies go with the part they were made for. Every fit of these plans is a class or a named suit on one animal, open or closed.
-    foreach ($f in 'meshes','materials') { if ($last.$f -gt $last.fits) { throw "$($last.$f) $f for $($last.fits) armors." } }; if ($last.fits -ne $last.builds) { throw "$($last.builds) armors were made for $($last.fits) that are kept." }
+    # No more shapes than were seen, and two that may have come and gone between two looks; one material for each and one for each armor that is still worn; and nothing drawn without its mark.
+    $seen = @(@($Run.plan.steps | Where-Object { $_.do -ceq 'barding' -and $_.act -cin 'draw','grow' } | ForEach-Object { $r = Bard $_.id; $r; Get-KmcPlanField $r 'during' }) | ForEach-Object { Get-KmcPlanField $_ 'drawn' } | Where-Object { $_ -and $_.count } | ForEach-Object { [string]$_.mesh } | Sort-Object -Unique).Count
+    foreach ($f in 'fits','builds','meshes') { if ($last.$f -lt $seen -or $last.$f -gt $seen + 2) { throw "$($last.$f) $f for $seen armors that were seen." } }; if ($last.materials -gt $last.fits + $beside) { throw "$($last.materials) materials for $($last.fits) armors." }
+    if ($last.fits -ne $last.builds) { throw "$($last.builds) armors were made for $($last.fits) that are kept." }; Same $beside $last.renderers 'drawn armors at the end, with or without a mark'; Same $last.pictures $last.textures 'surfaces in the whole game'
     if ($last.pictures -ne $(if (Planned 'draw-stagrunner') { 6 } else { 3 })) { throw "$($last.pictures) surfaces were made." }
-    "    $($last.builds) armors made, $($last.attachments) put on; the last took $($last.lastFit) ms"
+    "    $($last.builds) armors made, $($last.attachments) put on; the last took $($last.lastFit) ms of the game's own time, the longest look $($last.longest) ms"
 }

@@ -40,9 +40,9 @@ animals, and `scripts/Test-BardingPilot.ps1` tries it on runs made up from each 
 | Contract | How |
 |---|---|
 | BD07B1 | shapes and surfaces by numbers; whether they can be told apart from where one plays is for eyes, on the pictures `barding-draw-*-play.png` |
-| BD07B2 | the same plan; idle, riding, striking, charging, dead, raised and grown, with the pictures the seat steps take on the way |
-| BD07B3 | the armor against the rider in each class before and after a fight, and the seat with the armor hidden and shown; no seat threshold is touched |
-| BD07B4 | the counts at the end of the plan; time and memory with Sprint 06's comparison |
+| BD07B2 | the same plan; idle, riding, striking, charging, dead, raised and grown, with the pictures the seat steps take on the way. Each ride is measured three times a second, by what the pair is doing: how deep the armor is in the rider and how far it is off the coat, the worst of each. That is a sample, not every frame of a blow |
+| BD07B3 | the armor against the rider in each class before, during and after a fight, how each part of it lies on the coat, and the seat with the armor hidden and shown; no seat threshold is touched |
+| BD07B4 | the counts at the end of the plan; time and memory with and without the drawing: `barding-seen` in Sprint 08 |
 
 The owner's own judgment of the look is a separate decision and is not in any of these.
 
