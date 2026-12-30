@@ -251,6 +251,6 @@
     { "name": "barding-pilot", "sha256": "20023ef8ba694dcb3552c77d920573b63a0183eff50492c52aa2e747b3a8b1fb", "runs": ["cav08-plan-barding-pilot-01", "cav08-plan-barding-pilot-02", "cav08-plan-barding-pilot-03", "cav08-plan-barding-pilot-04"] },
     { "name": "barding-canids", "sha256": "cd9c6e834b82e126a564125d09195aa59cf77deb0ffe5123fa5c1d69afdd7ba9", "runs": ["cav08-plan-barding-canids-01", "cav08-plan-barding-canids-02", "cav08-plan-barding-canids-03", "cav08-plan-barding-canids-04"] },
     { "name": "barding-hooves", "sha256": "29480e8d0ad05b3795ada60519876b1f1ec442dfdc7c21c4633eb05c226a3245", "runs": ["cav08-plan-barding-hooves-01", "cav08-plan-barding-hooves-02", "cav08-plan-barding-hooves-03", "cav08-plan-barding-hooves-04"] },
-    { "name": "barding-outliers", "sha256": "178d9077d6a6cb98f79abd2345cd70724a8bf19e0b1c798163752d05a1aa59a8", "runs": ["cav08-plan-barding-outliers-01", "cav08-plan-barding-outliers-02", "cav08-plan-barding-outliers-03", "cav08-plan-barding-outliers-04"] }
+    { "name": "barding-outliers", "sha256": "d35766f2e44b3f334c2b840d232e39a79e64b5ca58666a7cab4f842c274c5008", "runs": ["cav08-plan-barding-outliers-01", "cav08-plan-barding-outliers-02", "cav08-plan-barding-outliers-03", "cav08-plan-barding-outliers-04"] }
   ]
 }
