@@ -312,7 +312,8 @@ static class Barding
         try
         {
             if (what == "learns beside another mod" || what == "goes away untrained beside another mod" || what.StartsWith("the gate")) trained.Remove(group);
-            look(100); Same(what == "wears nothing" ? 0 : 1, counts, "counted once when it is first seen");
+            var untrained = what == "learns beside another mod" || what == "goes away untrained beside another mod" || what.StartsWith("the gate");
+            look(100); Same(untrained ? 1 : 0, counts, "counted when it is first seen, only where a penalty is missing");
             Same(what == "learns beside another mod" || what == "goes away untrained beside another mod" || what.StartsWith("the gate") ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack before");
             if (what == "the gate was closed meanwhile beside another mod")
             {
@@ -330,7 +331,7 @@ static class Barding
             if (what == "gone for long")
             {
                 Func<int> kept = () => ((System.Collections.IDictionary)watch.Get("seen")).Count; Same(1, kept(), "known");
-                for (var i = 0; i < 100; i++) watch.Call("Begin"); Same(0, kept(), "forgotten, and its armor with it"); look(5); Same(2, counts, "back, it is counted once"); return;
+                for (var i = 0; i < 100; i++) watch.Call("Begin"); Same(0, kept(), "forgotten, and its armor with it"); look(5); Same(0, counts, "back, there is nothing to count"); return;
             }
             if (what == "goes away untrained beside another mod")
             {
@@ -340,8 +341,8 @@ static class Barding
             }
             if (what == "forgets while its count fails beside another mod")
             {
-                broken = true; trained.Remove(group); look(10); Same(2, counts, "a count that fails is not tried on every update"); broken = false; look(100);
-                Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "counted again after the fault"); Same(3, counts, "once"); return;
+                broken = true; trained.Remove(group); look(10); Same(1, counts, "a count that fails is not tried on every update"); broken = false; look(100);
+                Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "counted again after the fault"); Same(2, counts, "once"); return;
             }
             if (what.Contains("another side"))
             {
@@ -382,7 +383,7 @@ static class Barding
             if (what == "forgets for a moment") { trained.Add(group); look(10); trained.Remove(group); look(10); trained.Add(group); }
             look(100);
             var gone = what == "forgets"; var idle = what == "forgets while the game saves" || what == "forgets while switched off" || what == "forgets in another shape";
-            if (idle) { Same(1, counts, "not counted meanwhile"); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "it stays on meanwhile"); }
+            if (idle) { Same(0, counts, "not counted meanwhile"); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "it stays on meanwhile"); }
             if (what == "forgets while the game saves") { open = true; look(100); gone = true; }
             Same(what == "forgets beside another mod" ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack afterwards");
             if (what == "wears nothing") { Same(0, counts, "nothing to count"); return; }
