@@ -15,8 +15,13 @@ function Test-KmcOrdinaryRun([string]$Id) {
 function Get-KmcBesideMod([string]$Id) { if ($Id -cmatch '^cav08-plan-turnwalk-tabletop-0[1-4]$') { return 'KingmakerGunslinger' }; if ($Id -cmatch '^cav08-plan-barding-beside-0[1-4]$') { return 'CallOfTheWild' }; return '' }
 # What the companion of a loaded run holds is what the run that made it recorded. Beside Call of the Wild it holds exactly one thing more, once: that mod's own
 # feature for a companion, which the saved hero (made without that mod) receives with the load.
+# A cavalier's mount holds the light armor training of the bond after every load (Barding, Sprint 03), once. A hero saved by a release without it receives it
+# with the load; one saved with it brings it along.
 function Test-KmcLoadedBenefits([string]$Id, $Made, $Loaded) {
     $text = { param($rows) ConvertTo-Json -InputObject @($rows) -Depth 6 -Compress }; $loadedRows = @($Loaded)
+    $light = & $text ([ordered]@{ fact = 'CavalierMountSelection'; feature = 'LightArmorProficiency'; featureGuid = '6d3728d4e9c9898458fe5e9532951132'; claimsPet = $true; claimCount = 1; petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false })
+    if (@($loadedRows | Where-Object { (& $text $_) -ceq $light }).Count -ne 1) { return $false }
+    if (-not @($Made | Where-Object { $null -ne $_ -and (& $text $_) -ceq $light }).Count) { $loadedRows = @($loadedRows | Where-Object { (& $text $_) -cne $light }) }
     if ((Get-KmcBesideMod $Id) -ceq 'CallOfTheWild') {
         if ($loadedRows.Count -lt 1) { return $false }
         $row = [ordered]@{ fact = 'CavalierMountSelection'; feature = 'ShareFavoredEnemyPet'; featureGuid = 'cd7b831693c0f3947b019321c0510915'; claimsPet = $true; claimCount = 1; petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }
