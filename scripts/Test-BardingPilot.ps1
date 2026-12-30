@@ -17,8 +17,8 @@ function Drawing([string]$Id) {
 }
 # The neighbour, which the plan leaves alone.
 function Neighbour { if (-not $m.beside) { return $null }
-    $keep = $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden, $m.odd; $m.odd = $false; $m.animal = $m.beside; $m.nr = 90; $m.suit = $m.wears; $m.grown = $false
-    try { return Drawing 'neighbour' } finally { $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden, $m.odd = $keep } }
+    $keep = $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden, $m.odd, $m.dead; $m.odd = $false; $m.dead = $false; $m.animal = $m.beside; $m.nr = 90; $m.suit = $m.wears; $m.grown = $false
+    try { return Drawing 'neighbour' } finally { $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden, $m.odd, $m.dead = $keep } }
 # The run as the plan orders it, step by step.
 function Play([string]$Plan) {
     $script:m = @{ watched = $null; view = 5; odd = $false; refused = 0; big = $false; up = $false; animal = $null; nr = 0; suit = $null; hidden = $false; grown = $true; saddles = $true; riding = $false; dead = $false; made = @{}; pictures = @{}; frame = 0; puts = 0; beside = $null; wears = $null; short = $false }; $steps = @(); $events = @(); $n = 0
