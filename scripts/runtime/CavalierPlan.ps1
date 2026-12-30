@@ -485,17 +485,23 @@ function Assert-KmcPlanDelivery($Run, $Deal, [hashtable]$Crits = @{ foes = @() }
         }
         $f = @($chunk.factors | ForEach-Object { [double]$_ })
         $adds = $times
-        # Both bonuses, the one on the weapon and the one against this target, or neither; where they add nothing the two ways are one.
-        if ($times -gt 1 -and $Crits.foes -ccontains [string]$Deal.by -and $Run.party -ccontains [string]$Deal.to -and $null -eq $chunk.preRolled -and [int]$chunk.bonus + [int]$chunk.bonusTarget -ge 0 -and ([int]$chunk.bonus -ne 0 -or [int]$chunk.bonusTarget -ne 0)) {
-            $once = ($sum + [int]$chunk.bonus) * $f[0]; $whole = [Math]::Max(1, [Math]::Floor([Math]::Max(1.0, ($once + [int]$chunk.bonusTarget * $f[0]) * $f[3]) * $f[1] * $f[2]))
-            $how = $(if ($chunk.rolled -eq [Math]::Truncate($once) -and $chunk.before -eq $whole) { 'weak' } else { 'normal' }); if (-not $Crits.ContainsKey('how')) { $Crits.how = $how }
-            if ($Crits.how -cne $how) { throw "delivery $($Deal.n) reckons a critical on the party in another way than the one before it." }
-            if ($how -ceq 'weak') { $adds = 1 }
+        # The two numbers a chunk shows, if its bonuses (the one on the weapon and the one against this target) count so many times.
+        $sums = { param([int]$Adds)
+            $value = if ($null -ne $chunk.preRolled) { [double]$chunk.preRolled } else { ($sum + [int]$chunk.bonus * $Adds) * $f[0] }
+            $whole = [Math]::Max(1.0, ($value + [int]$chunk.bonusTarget * $Adds * $f[0]) * $f[3]) * $f[1] * $f[2]
+            return @([Math]::Truncate($value), [Math]::Max(1, [Math]::Floor($whole))) }
+        if ($times -gt 1 -and $Crits.foes -ccontains [string]$Deal.by -and $Run.party -ccontains [string]$Deal.to -and [int]$chunk.bonus + [int]$chunk.bonusTarget -ge 0) {
+            # Where both ways give the same numbers (nothing to add, or lost in the rounding) the chunk says nothing about the setting.
+            $weak = & $sums 1; $full = & $sums $times
+            if ($weak[0] -ne $full[0] -or $weak[1] -ne $full[1]) {
+                $how = $(if ($chunk.rolled -eq $weak[0] -and $chunk.before -eq $weak[1]) { 'weak' } else { 'normal' }); if (-not $Crits.ContainsKey('how')) { $Crits.how = $how }
+                if ($Crits.how -cne $how) { throw "delivery $($Deal.n) reckons a critical on the party in another way than the one before it." }
+                if ($how -ceq 'weak') { $adds = 1 }
+            }
         }
-        $value = if ($null -ne $chunk.preRolled) { [double]$chunk.preRolled } else { ($sum + [int]$chunk.bonus * $adds) * $f[0] }
-        Assert-KmcPlanEqual $chunk.rolled ([Math]::Truncate($value)) "delivery $($Deal.n) rolled $($chunk.dice)"
-        $value = [Math]::Max(1.0, ($value + [int]$chunk.bonusTarget * $adds * $f[0]) * $f[3]) * $f[1] * $f[2]
-        Assert-KmcPlanEqual $chunk.before ([Math]::Max(1, [Math]::Floor($value))) "delivery $($Deal.n) before reduction"
+        $due = & $sums $adds
+        Assert-KmcPlanEqual $chunk.rolled $due[0] "delivery $($Deal.n) rolled $($chunk.dice)"
+        Assert-KmcPlanEqual $chunk.before $due[1] "delivery $($Deal.n) before reduction"
         Assert-KmcPlanEqual $chunk.after $(if ($chunk.immune) { 0 } else { [Math]::Max(0, [int]$chunk.before - [int]$chunk.reduction) }) "delivery $($Deal.n) after reduction"
         $total += [int]$chunk.after; $without += [int]$chunk.before
     }
