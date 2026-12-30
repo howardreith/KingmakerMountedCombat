@@ -126,6 +126,8 @@ Try-It 'a gift left on the bare Horse' 'off, the gift at every look' { (Row 'off
 Try-It 'the last suit exchanged as it comes off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -ceq [string]$r.before.worn.id })[0]; $x.id = 994 }
 Try-It 'the last suit without its magic once it is off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -ceq [string]$r.before.worn.id })[0]; $x.marks = @('Other:0') }
 Try-It 'a suit in the bags changed as the last one comes off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -cne [string]$r.before.worn.id })[0]; $x.marks = @('Other:0') }
+Try-It 'a named suit that loses its magic as another takes its place' 'wear-plate, the books: the magic of The Last Outrider' { foreach ($r in @((Row 'wear-plate').after, (Row 'off').before, (Row 'off').after)) { foreach ($x in @($r.suits)) { if ([string]$x.item -clike "*$out") { $x.marks = @() } } } }
+Try-It 'a named suit exchanged as another takes its place' 'wear-plate, the books: the suits' { foreach ($r in @((Row 'wear-plate').after, (Row 'off').before, (Row 'off').after)) { foreach ($x in @($r.suits)) { if ([string]$x.item -clike "*$out") { $x.id = 996 } } } }
 Try-It 'a rider who had the gift for a moment' 'the gifts of the rider' { $r = Row 'rider-beside-stag'; $r.before.gifts = (Row 'ridden').after.gifts }
 
 # ---- the three suits around a save, two of them worn

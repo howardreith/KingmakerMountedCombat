@@ -1268,7 +1268,7 @@ static class Barding
         return data;
     }
 
-    [Scenario("A place the game throws away and makes again has no second find", "the mod switched on", "the mod switched off", "without the mod", "without the mod, and the suit was left there", "the place kept without the mod", "thrown away before the mod", "never been there")]
+    [Scenario("A place the game throws away and makes again has no second find", "the mod switched on", "the mod switched off", "without the mod", "without the mod, and the suit was left there", "an ordinary suit laid into the new one", "the find laid into the new one", "the place kept without the mod", "thrown away before the mod", "never been there")]
     static void MadeAgain(string how)
     {
         var place = new Place("Stagrunner"); place.Post.Stable.Owner("Finder"); var game = GameWorld.Game; var bags = game.Player.Inventory; var visited = game.Player.VisitedAreasData;
@@ -1294,10 +1294,12 @@ static class Barding
             else if (how.StartsWith("without")) bare(() => fresh = Come(place, area, chest, null, false));
             else fresh = Come(place, area, chest, null);
             place.Holds(fresh, 0, 4, "made again"); if (how != "the place kept without the mod") Check(!((System.Collections.Generic.IEnumerable<string>)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites").Call("Names", fresh)).Any(), "nothing of the mod in it");
+            // What the player lays into the new container stays what it is: a thing of the player's, and no word that this container had its suit.
+            var there = 0; if (how == "an ordinary suit laid into the new one") fresh.Loot.Add(Kind(Leather), 1); if (how == "the find laid into the new one") { bags.Transfer(bags.Single(item => item.Blueprint == place.Suit), fresh.Loot); there = 1; mine = 0; }
             // Whatever the player does with the switch after that, and if the story throws the place away once more.
             foreach (var on in new[] { false, true, true, false, true })
             {
-                place.Post.Service.Call("Watch", on); place.Post.Again(); Come(place, elsewhere, "somebody", null); if (on) place.Post.Again(); Come(place, area, chest, fresh); place.Holds(fresh, 0, 4, "a later visit"); Same(1, place.List.Items.Length, "the list");
+                place.Post.Service.Call("Watch", on); place.Post.Again(); Come(place, elsewhere, "somebody", null); if (on) place.Post.Again(); Come(place, area, chest, fresh); place.Holds(fresh, there, 4, "a later visit"); Same(1, place.List.Items.Length, "the list"); Same(how.StartsWith("an ordinary") ? 1 : 0, fresh.Loot.Count(Kind(Leather)), "the ordinary suit");
             }
             place.Holds(Come(place, area, chest, null), 0, 4, "once more"); Same(mine, bags.Count(place.Suit), "in the bags"); Same(2, visited[area].Count, "one note");
         }

@@ -22,18 +22,23 @@ function Box($Look, $Of, [string]$What) {
     Same $Of.locks (@($Look.locks | Where-Object { $_ } | ForEach-Object { "$($_.kind) $($_.dc)" }) -join ', ') "$What, its locks"
     foreach ($n in @($Look.neighbours)) { if ($n.id -ceq $Of.box -or (Named $n.items)) { throw "$What`: a neighbour has a suit." } }; return $Look
 }
+# Whether the plan has the member in the saddle at that step.
+function Rides([string]$Id) { $on = $false; foreach ($s in $Run.plan.steps) { if ($s.id -ceq $Id) { return $on }; if ($s.do -ceq 'mount') { $on = $true } elseif ($s.do -ceq 'dismount') { $on = $false } }; throw "The plan has no $Id." }
+function Apart-From($A, $B) { return [Math]::Sqrt([Math]::Pow([double]$A[0] - [double]$B[0], 2) + [Math]::Pow([double]$A[2] - [double]$B[2], 2)) }
 function Seen([string]$Id, $Of, [string]$Suits) { $l = Box (Got $Id).before $Of $Id; Same $Suits (Named $l.items) "$Id, suits in the container"; return $l }
 # A member of the party opens it by the game's own click and takes the one suit by one click in the game's own window.
 function Opened([string]$Id, $Of, [bool]$Takes = $true) {
     $r = Got $Id; $b = Box $r.before $Of "$Id, before"; $a = Box $r.after $Of "$Id, after"
     if ($r.available -ne $true -or $r.clicked -ne $true -or $r.window.own -ne $true -or $r.window.containers -ne 1 -or $r.window.bags -ne $false -or ($Takes -and $r.pick.reached -ne $true)) { throw "$Id`: not opened by a player: $(ConvertTo-Json $r.window -Compress)" }
-    if ($r.mounted -ne $true -and ($r.walk.joined -ne $true -or $r.walk.result -cne 'Success' -or $r.walk.arrived -ne $true)) { throw "$Id`: nobody walked there: $(ConvertTo-Json $r.walk -Compress)" }
+    Same (Rides $Id) $r.mounted "$Id, riding"; if ($r.mounted -ne $true -and ($r.walk.joined -ne $true -or $r.walk.result -cne 'Success' -or $r.walk.arrived -ne $true)) { throw "$Id`: nobody walked there: $(ConvertTo-Json $r.walk -Compress)" }
     # Only the Fort's gate, which the story opens, may lie between: then the walk begins at one of the game's own entry points inside, and is a walk.
-    if ($r.mounted -ne $true) { $in = Get-KmcPlanField $r.walk 'entry'; $go = [Math]::Sqrt([Math]::Pow($r.walk.goal[0] - $r.walk.from[0], 2) + [Math]::Pow($r.walk.goal[2] - $r.walk.from[2], 2))
+    if ($r.mounted -ne $true) { $in = Get-KmcPlanField $r.walk 'entry'; $go = Apart-From $r.walk.goal $r.walk.from
         if ($in) { $way = @((Get-KmcPlanField $r.walk 'entries') | Where-Object { $null -ne $_ -and $_.name -ceq $in.name -and $_.joined -eq $true })
             if ($Of.box -cne $fort.box -or $way.Count -ne 1 -or [Math]::Sqrt([Math]::Pow($way[0].at[0] - $r.walk.from[0], 2) + [Math]::Pow($way[0].at[2] - $r.walk.from[2], 2)) -gt 1.5) { throw "$Id`: the walk did not begin at an entry of the Fort: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
         # Who has only just come to the place comes from some way off; who has opened it already stands there.
-        if ($Id -cin $fresh -and ($go -lt 5 -or [double]$r.walk.seconds -le 0 -or ($Of.box -ceq $fort.box) -ne ($null -ne $in))) { throw "$Id`: nobody came walking: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
+        if ($Id -cin $fresh -and ($go -lt 5 -or [double]$r.walk.seconds -le 0 -or ($Of.box -ceq $fort.box) -ne ($null -ne $in))) { throw "$Id`: nobody came walking: $(ConvertTo-Json $r.walk -Compress -Depth 5)" }
+        # The goal is beside the container, the walk ended there, and it began where the member stood, or at the entry.
+        if ((Apart-From $r.walk.goal $b.at) -gt 3 -or [double]$r.walk.left -gt 1 -or (Apart-From $a.player $r.walk.goal) -gt 3 -or (-not $in -and (Apart-From $b.player $r.walk.from) -gt 1.5)) { throw "$Id`: the walk did not end beside the container: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
     # One order, of the one who was sent, for this very container, from beside it; and a lock gives way to a check of theirs and to nothing else.
     $done = @($r.orders | Where-Object { $_.result -ceq 'Success' }); if ($done.Count -ne 1) { throw "$Id`: no order of the game opened it." }
     $man = [string]$Run.units.rider.id; if ($done[0].by -cne $man -or $done[0].on -cne $Of.box) { throw "$Id`: somebody else opened something else: $(ConvertTo-Json $done[0] -Compress)" }
@@ -107,6 +112,9 @@ Case 'a place that was thrown away and made again has no second suit' {
     Same $true $l.noted 'the campaign knows that the tomb had its suit'; Same 0 (@($l.remembers).Count + @($l.references | Where-Object { [string]$_ -clike "*$($armag.name)*" }).Count) 'names of the mod in the new chest'; Same (@($all | Sort-Object | ForEach-Object { "${_}x1" }) -join ',') (Named $l.bags) 'the suits in the bags'
 }
 Case 'the found suit is worn at home' {
+    # The three the party had at its last look are the three it has at home, with their own magic, until the end.
+    Same (@((Got 'look-armag-anew').before.bags | ForEach-Object { "$($_.id):$($_.item)" } | Sort-Object) -join ',') (@((Got 'wear').before.suits | ForEach-Object { "$($_.id):$(([string]$_.item -split ':')[-1])" } | Sort-Object) -join ',') 'the suits on the way home'
+    Accounted ([pscustomobject]@{ plan = $Run.plan; steps = @($Run.steps | Where-Object { $_.id -cin 'wear','worn','off' }) })
     Same 'c49315fe499f0e5468af6f19242499a2' (Got 'home').area 'home'; $w = Got 'wear'; $thing = [string](Got 'take-stag').thing; Offered $w 'Stagrunner' 'Stagrunner'; Pictures $w 2; Moved $w 'the suit' $thing '' (@($w.after.armor) -join ','); Same 4 ((@($w.after.armor) | Measure-Object -Sum).Sum) 'its armor bonus'; Same 3 @($w.after.suits).Count 'suits'
     Same $thing (Worn (Got 'worn').after 'id') 'the worn suit'; Moved (Got 'off') 'taking it off' '' $thing ''; Same (Numbers (Got 'bare').after) (Numbers (Got 'off').after) 'the Horse without it'
 }
