@@ -1367,6 +1367,8 @@ function Assert-KmcPlanFinalControls($Game, $Request) {
     }
 }
 
+# The party walks to its own camp by the game's one group order for it.
+function Test-KmcPlanCampWalk([string]$Type, [string]$Do) { return $Type -ceq 'UnitApproachCamp' -and $Do -ceq 'camp' }
 function Test-KmcPlanFirstSwing($Start, $Act, $Paid) {
     if (-not (Test-KmcPlanNumber $Paid) -or -not ([double]$Paid -gt 0)) { return $false }
     if ($null -ne (Get-KmcPlanField $Start 'turn')) { return $true }
@@ -1616,7 +1618,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         # A held order belongs to its pair from its own step to the stop, whatever steps lie between.
         $holders = @{}; $held = $null
         foreach ($want in $plan.steps) { if ($want.do -ceq 'attack' -and (Get-KmcPlanField $want 'hold')) { $held = [string]$want.actor }; if ($held) { $holders[[string]$want.id] = $held }; if ($want.do -ceq 'stop') { $held = $null } }
-        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
+        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and -not (Test-KmcPlanCampWalk ([string]$e.type) $kinds[[string]$e.step]) -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
         foreach ($e in @($run.events | Where-Object { $_.k -ceq 'attack' -and $party -ccontains [string]$_.by -and -not $_.opportunity })) {
             $holder = $holders[[string]$e.step]; if ($holder -and [string]$e.by -cin @($holder, ($holder + 'Mount'))) { continue }
             if ($kinds[[string]$e.step] -cnotin @('attack','charge')) { throw "$($e.by) attacked in the step $($e.step)." }

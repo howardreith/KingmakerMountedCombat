@@ -110,6 +110,7 @@ function New-Record([string]$Name) {
                 $result.at = [string]$step.at; $result.area = $(if ($step.at -ceq 'field') { '15204920895b4c54a9ac88c58cff10bf' } else { 'ead426a6c23d39548a670ee515d77df4' })
                 $script:f++; $result.gameHoursBefore = 10.0; $result.gameHoursAfter = 18.5; $result.from = $script:log.Count; $result.before = All; $script:f += 100
                 if ($step.at -ceq 'field') {
+                    foreach ($unit in $names) { if ($unit -cnotlike '*Mount') { $walk = 900 + $script:n; foreach ($phase in 'start','act','end') { Event 'command' @{ unit = $unit; phase = $phase; command = $walk; type = 'UnitApproachCamp'; action = 'Move'; free = $false; result = $(if ($phase -ceq 'start') { 'None' } else { 'Success' }); paid = @(0.0, 0.0, 0.0) } } } }
                     Log-Recovery $names $lives 'Camp' $false $null
                     $result.evening = All 1; $result.healedByParty = @($names); foreach ($unit in $names) { if ($unit -cnotlike '*Mount') { $result.evening[$unit] = Life $unit 'up' } }
                     $script:f += 100; $result.phases = @(@(($script:f - 150), 'Rest/None/CampPreparing/False'), @($script:f, 'Rest/Sleep/CampProcess/False')); Log-Night $names $lives 'Sleep' $false; $script:f += 5; Log-End
@@ -429,6 +430,7 @@ foreach ($case in @(@('stayed, by its own word',{ param($p) $p.life.released = $
 $x = New-Whole 'recovery-horse' 'cav08-plan-recovery-horse-01'; $why = Reason { Assert-KmcCavalierPlanEvidence $x.request $x.game.cavalierIsolatedCold }; Check ($why -cnotlike '*watch over the lives*' -and $why -cnotlike '*death settings*') "and says nothing of it when it was taken back (the writer below passes whole)$(if ($why -clike '*watch over*') { " - said: $why" })"
 
 # ---- the writer of a recovery save, admitted on its own evidence by every check of a plan run, whichever build it was
+Check ((Test-KmcPlanCampWalk 'UnitApproachCamp' 'camp') -and -not (Test-KmcPlanCampWalk 'UnitApproachCamp' 'wait') -and -not (Test-KmcPlanCampWalk 'UnitMoveTo' 'camp') -and -not (Test-KmcPlanCampWalk 'UnitAttack' 'camp')) 'the party walks to a camp in the step of that camp, and does nothing else there unordered'
 $writer = 'cav08-plan-recovery-horse-deadsave-01'; $load = 'cav08-recovery-cold-horse-deadsave-01'; $lab = Join-Path ([IO.Path]::GetTempPath()) ('kmc-recovery-' + [guid]::NewGuid().ToString('N'))
 function Put-Json([string]$Path, $Value) { Write-KmcJsonAtomic $Path (ConvertFrom-Json (ConvertTo-Json $Value -Depth 40 -Compress)) }
 function New-Entry([string]$Run = $writer, [string]$Status = 'completed') { return [ordered]@{ kind = 'native'; selection = "cavalier-plan/recovery-horse-deadsave/launch/$Run"; launch = $true; status = $Status } }
