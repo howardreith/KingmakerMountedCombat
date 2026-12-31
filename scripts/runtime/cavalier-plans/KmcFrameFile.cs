@@ -86,12 +86,13 @@ public sealed class KmcFrameFile
         }
         // These run inside the update itself, one after another, so their time is none of its own.
         long[] update = file.Column("update_in"), alone0 = file.Column("update_ex");
-        var inside = new[] { file.Column("host_in"), file.Column("companions_in"), file.Column("cavalier_in"), file.Column("persistence_in"), file.Column("controls_in"), file.Column("saddles_in"), file.Column("pairs_in"), file.Column("observer_in"), file.Column("turn_in") };
+        var inside = new[] { file.Column("host_in"), file.Column("companions_in"), file.Column("cavalier_in"), file.Column("persistence_in"), file.Column("controls_in"), file.Column("saddles_in"), file.Column("pairs_in"), file.Column("observer_in"), file.Column("turn_in"), file.Column("shield_in") };
         long[] host = file.Column("host_in"), hostAlone = file.Column("host_ex"), custody = file.Column("custody_in"), trace = file.Column("trace_in");
         for (var r = 0; r < file.Rows; r++)
         {
             long sum = 0; foreach (var part in inside) sum += part[r];
             if (sum > update[r] - alone0[r]) throw new InvalidDataException("The parts of the update are told to have taken longer than it left for them at frame " + frame[r] + ".");
+            if (own[r] + update[r] > (r == file.Rows - 1 ? file.CloseAt : start[r + 1]) - start[r]) throw new InvalidDataException("The recorder and the update are told to have taken longer than the frame " + frame[r] + ".");
             if (custody[r] + trace[r] > host[r] - hostAlone[r]) throw new InvalidDataException("The parts of the plan engine are told to have taken longer than it left for them at frame " + frame[r] + ".");
         }
         return file;
@@ -141,6 +142,14 @@ public sealed class KmcFrameFile
     public long Sum(string name) { long sum = 0; foreach (var value in Column(name)) sum += value; return sum; }
     public int Without(string name) { var count = 0; foreach (var value in Column(name)) if (value == 0) count++; return count; }
     public int WithState(long bits) { var count = 0; foreach (var value in Column("state")) if ((value & bits) != 0) count++; return count; }
+
+    // The seconds in which each of so many stood still, added up.
+    public double Standing(int party)
+    {
+        var moving = Column("moving"); var each = Intervals(); double sum = 0;
+        for (var r = 0; r < Rows; r++) sum += (party - moving[r]) * each[r];
+        return sum / 1000;
+    }
 
     // The share of frames in which at least this many walked, and the longest time in seconds without one of them.
     public double[] Walking(int least)

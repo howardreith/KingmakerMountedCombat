@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Kingmaker;
 using Kingmaker.Controllers.Clicks.Handlers;
 using Kingmaker.EntitySystem.Entities;
@@ -57,6 +58,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // The recorded pair and the service of its orders, held for the length of a window so that the trace of an attack need not search for them.
         private UnitEntityData recordedRider, recordedMount;
         private MountedCombatController recordedCombat;
+        private static readonly FieldInfo CameraShake = typeof(CameraRig).GetField("m_CameraShakeOffset", BindingFlags.Instance | BindingFlags.NonPublic) ?? throw new MissingFieldException("CameraRig.m_CameraShakeOffset");
         // The last attack order that a mounted pair took from a plan step, and at whom.
         private long planHeldOrder;
         private UnitEntityData planHeldTarget;
@@ -84,10 +86,12 @@ namespace KingmakerMountedCombat.Diagnostics
             result["party"] = new JArray(party.Select(unit => (object)PlanName(unit)).ToArray());
             result["selected"] = new JArray(chosen.Select(unit => (object)PlanName(unit)).ToArray());
             result["pair"] = rider == null ? null : new JArray(PlanName(rider), PlanName(mount));
-            result["arena"] = new JArray(StrikeXYZ(planHome.Value), StrikeXYZ(planLaneEnd));
+            result["arena"] = planHome == null ? null : new JArray(StrikeXYZ(planHome.Value), StrikeXYZ(planLaneEnd));
             if (walk) result["route"] = new JArray(StrikeXYZ(near), StrikeXYZ(far), BannerDistance(near, far));
-            var view = rig.transform.position; var angle = rig.transform.rotation; var zoom = rig.Camera.fieldOfView;
-            var lens = rig.Camera.transform; var eye = lens.position;
+            // Where the view is meant to be, without the shake that a blow gives to the rig or to the camera on it for a moment.
+            Vector3 Lens() => rig.GetPosition() + rig.Camera.transform.position - rig.transform.position - (Vector3)CameraShake.GetValue(rig);
+            var view = rig.GetPosition(); var angle = rig.transform.rotation; var zoom = rig.Camera.fieldOfView;
+            var lens = rig.Camera.transform; var eye = Lens();
             float drift = 0f, turn = 0f, zoomed = 0f, shaken = 0f; var shaking = 0;
             var pair = rider == null ? null : relationship.World.Registry.FindActive(rider); var generation = pair?.Generation ?? 0;
             bool Riding() => pair.State == MountedPairOwnershipState.Active && pair.Boundary.State == RelationshipState.Mounted && pair.Generation == generation && ReferenceEquals(pair.Rider, rider) && ReferenceEquals(pair.Mount, mount);
@@ -110,7 +114,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 if (!armed && warm.Elapsed.TotalSeconds >= warmup)
                 {
-                    armed = true; result["warmup"] = warm.Elapsed.TotalSeconds; view = rig.transform.position; angle = rig.transform.rotation; zoom = rig.Camera.fieldOfView; eye = lens.position;
+                    armed = true; result["warmup"] = warm.Elapsed.TotalSeconds; view = rig.GetPosition(); angle = rig.transform.rotation; zoom = rig.Camera.fieldOfView; eye = Lens();
                     result["camera"] = new JObject { ["at"] = StrikeXYZ(view), ["turn"] = angle.eulerAngles.y, ["zoom"] = zoom, ["lens"] = StrikeXYZ(eye) };
                     result["conditions"] = PlanFrameConditions(game, party);
                     PlanFrameSettings(held);
@@ -118,7 +122,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 if (recorder.Fault != null) throw new InvalidOperationException("The recording failed: " + recorder.Fault);
                 if (!armed || closed) return;
-                drift = Mathf.Max(drift, Vector3.Distance(rig.transform.position, view)); turn = Mathf.Max(turn, Quaternion.Angle(rig.transform.rotation, angle));
+                drift = Mathf.Max(drift, Vector3.Distance(rig.GetPosition(), view)); turn = Mathf.Max(turn, Quaternion.Angle(rig.transform.rotation, angle));
                 zoomed = Mathf.Max(zoomed, Mathf.Abs(rig.Camera.fieldOfView - zoom)); var off = Vector3.Distance(lens.position, eye); shaken = Mathf.Max(shaken, off); if (off > .05f) shaking++;
                 PlanFrameSettings(now);
                 for (var i = 0; i < held.Length; i++) if (held[i] != now[i]) throw new InvalidOperationException("A setting of the picture changed during the recording: number " + i);
@@ -135,7 +139,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (legs.Count > 200) throw new InvalidOperationException("The walk has too many legs");
                     ClickGroundHandler.MoveSelectedUnitsToPoint(to, to == far ? far - near : near - far);
                     recorder.Orders++; warm.Start();
-                    var given = elapsedSeconds; var took = new UnitMoveTo[party.Length]; var others = 0;
+                    // The native order runs each command at once, so what stands there now is this order's; any other move of the same leg is none of the workload.
+                    var given = elapsedSeconds; var others = 0; var took = party.Select(unit => unit.Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(move => move.CreatedByPlayer)).ToArray();
                     yield return PlanWait(() =>
                     {
                         Watch();
@@ -144,18 +149,17 @@ namespace KingmakerMountedCombat.Diagnostics
                         {
                             if (!party[i].Commands.Empty) {
                                 foreach (var command in party[i].Commands.Raw)
-                                    if (command is UnitMoveTo move && !ReferenceEquals(move, took[i])) { if (took[i] == null) took[i] = move; else others++; }
+                                    if (command is UnitMoveTo && !ReferenceEquals(command, took[i])) others++;
                                 standing = false;
                             }
                             else if (party[i].View.AgentASP != null && party[i].View.AgentASP.IsReallyMoving) standing = false;
                         }
                         return standing && elapsedSeconds - given > .5;
                     }, 45, "the party's arrival");
-                    // Everybody was without a command when the order was given, so the first move that somebody took since is this order's. Its goal is the place in the
-                    // formation, as worked out before the walk; aside is how far the goal lies from there. A second move of the same leg is none of the workload.
+                    // The goal is the place in the formation, as worked out before the walk; aside is how far it lies from there. A mount walks to its selected rider's place.
                     leg["others"] = others;
                     var movers = Enumerable.Range(0, party.Length).Where(i => took[i] != null).ToArray();
-                    leg["took"] = new JArray(movers.Select(i => (object)PlanName(party[i])).ToArray()); leg["short"] = new JArray(movers.Select(i => (object)BannerDistance(party[i].Position, took[i].Target)).ToArray()); leg["aside"] = new JArray(movers.Select(i => (object)(goals[to == far ? 1 : 0].TryGetValue(party[i], out var goal) ? BannerDistance(took[i].Target, goal) : -1f)).ToArray()); leg["seconds"] = elapsedSeconds - given; leg["gap"] = party.Max(unit => BannerDistance(unit.Position, to));
+                    leg["took"] = new JArray(movers.Select(i => (object)PlanName(party[i])).ToArray()); leg["short"] = new JArray(movers.Select(i => (object)BannerDistance(party[i].Position, took[i].Target)).ToArray()); leg["aside"] = new JArray(movers.Select(i => (object)(goals[to == far ? 1 : 0].TryGetValue(ReferenceEquals(party[i], mount) && chosen.Contains(rider) ? rider : party[i], out var goal) ? BannerDistance(took[i].Target, goal) : -1f)).ToArray()); leg["seconds"] = elapsedSeconds - given; leg["gap"] = party.Max(unit => BannerDistance(unit.Position, to));
                 }
             if ((rider == null) != (PlanMountedRider() == null) || rider != null && !PlanMounted(rider)) throw new InvalidOperationException("The pair changed during the recording");
             result["reselected"] = reselected;

@@ -6,11 +6,14 @@ Case 'the recorded window is whole and belongs to this run' { $held.file = Asser
 Case 'the mounted pair fought during the whole window' {
     if (-not $held.file) { throw 'There is no recording.' }
     $frame = $held.file.Column('frame'); $start = $held.file.Column('start')
-    $orders = @(Get-KmcPlanEvents $Run 'window' 'command' | Where-Object { $_.type -ceq 'MountedPairAttackCommand' } | ForEach-Object { "$($_.unit) $($_.command)" })
+    $orders = @(Get-KmcPlanEvents $Run 'window' 'command' | Where-Object { $_.type -ceq 'MountedPairAttackCommand' -and $_.phase -ceq 'act' -and $_.to -ceq 't-long' } | ForEach-Object { "$($_.unit) $($_.command)" })
     if ((@((Get-KmcPlanRow $Run 'window').result.order)[0]) -cne 't-long') { throw 'The held order was at somebody else.' }
+    # Each ordinary strike of the two in a recorded frame has to be a swing of that order; an answer to somebody else's move is counted by nobody.
+    $ours = @(Get-KmcPlanEvents $Run 'window' 'attack' | Where-Object { $_.by -cin 'rider','riderMount' -and -not $_.opportunity -and $_.f -ge $frame[0] -and $_.f -lt $held.file.CloseFrame })
+    $strange = @($ours | Where-Object { $_.to -cne 't-long' -or $orders -cnotcontains "$($_.by) $($_.order)" }); if ($strange.Count) { throw "$($strange[0].by) struck $($strange[0].to) by another order at frame $($strange[0].f)." }
     foreach ($unit in 'rider', 'riderMount') {
         # Strikes of the held order in recorded frames only; the clock is the frame file's own, and the window's two ends count as borders.
-        $at = @(Get-KmcPlanEvents $Run 'window' 'attack' @{ by = $unit; to = 't-long' } | Where-Object { -not $_.opportunity -and $orders -ccontains "$unit $($_.order)" -and $_.f -ge $frame[0] -and $_.f -lt $held.file.CloseFrame } | ForEach-Object { $start[$_.f - $frame[0]] / $held.file.Frequency })
+        $at = @($ours | Where-Object { $_.by -ceq $unit } | ForEach-Object { $start[$_.f - $frame[0]] / $held.file.Frequency })
         $times = @($start[0] / $held.file.Frequency) + $at + @($held.file.CloseAt / $held.file.Frequency); $longest = 0.0
         for ($i = 1; $i -lt $times.Count; $i++) { $longest = [Math]::Max($longest, $times[$i] - $times[$i - 1]) }
         if ($at.Count -lt 15 -or $longest -gt 15) { throw "$unit struck $($at.Count) times, with up to $([Math]::Round($longest, 1)) s between two strikes." }
