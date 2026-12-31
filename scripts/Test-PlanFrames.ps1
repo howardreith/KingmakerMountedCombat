@@ -144,6 +144,24 @@ try {
     $hooked = [AppDomain]::CurrentDomain.MonitoringTotalAllocatedMemorySize - $was; Check ($null -eq (Member 'Fault' $recorder) -and $hooked -lt 100000) "nor through Harmony's own wrappers ($hooked bytes)"; $recorder.Dispose()
     Check ($made -lt 100000) "20,000 measured calls allocate nothing of their own ($made bytes with the test's own calls)"
 
+    # ---- the custody of a recorded run reads its files in every frame and judges them anew when anything has changed
+    $files = $kmc.GetType('KingmakerMountedCombat.Diagnostics.JudgedFiles', $true); $judge = [Activator]::CreateInstance($files, $any, $null, @(2, 1), $null)
+    $one = Join-Path $folder 'one.json'; $two = Join-Path $folder 'two.json'; $big = '{"a":"' + ('x' * 200000) + '"}'; [IO.File]::WriteAllText($one, $big); [IO.File]::WriteAllText($two, '{"b":1}')
+    function Ask([string]$First = $one, [string]$Second = $two, [string]$Other = 'token') { foreach ($call in @('Look', @(0, $First)), @('Look', @(1, $Second)), @('Rest', @(0, $Other))) { [void]$files.GetMethod($call[0], $any).Invoke($judge, $call[1]) }; return [bool]$files.GetProperty('Stands', $any).GetValue($judge) }
+    function Judged { [void]$files.GetMethod('Judge', $any).Invoke($judge, @()) }
+    Check (-not (Ask) -and -not (Ask)) 'files that nobody has judged do not stand, however often they are read'
+    Check ($files.GetMethod('Text', $any).Invoke($judge, @(0)) -ceq $big -and $files.GetMethod('Text', $any).Invoke($judge, @(1)) -ceq [IO.File]::ReadAllText($two)) 'the text to be judged is the whole text of the file'
+    Judged; Check ((Ask) -and (Ask)) 'the same files stand after they were judged'
+    [IO.File]::WriteAllText($one, $big.Remove(199999, 1).Insert(199999, 'y')); Check (-not (Ask) -and -not (Ask) -and $files.GetMethod('Text', $any).Invoke($judge, @(0))[199999] -ceq 'y') 'one other byte, with the length unchanged, has to be judged anew'
+    [IO.File]::WriteAllText($one, $big); Check (-not (Ask)) 'the old bytes come back as something that has to be judged'; Judged
+    [IO.File]::WriteAllText("$two.new", '{"b":2}'); [IO.File]::Replace("$two.new", $two, "$two.old"); Check (-not (Ask)) 'a file that the launcher replaces has to be judged anew'; Judged
+    [IO.File]::WriteAllText($two, '{"b":2'); Check (-not (Ask)) 'a shortened file has to be judged anew'; [IO.File]::WriteAllText($two, '{"b":2}'); [void](Ask); Judged
+    Check (-not (Ask -Other 'another')) 'another token has to be judged anew'; [void](Ask); Judged
+    [IO.File]::WriteAllText("$one.copy", $big); Check (-not (Ask -First "$one.copy")) 'the same bytes at another place have to be judged anew'; [void](Ask); Judged
+    Remove-Item -LiteralPath $two; Check ([string](Reason { Ask }) -like '*two.json*') 'a file that is gone ends the check'
+    [IO.File]::WriteAllText($two, '{"b":2}'); Check (Ask) 'and stands again only as the very bytes that were judged'
+    $writer = [IO.File]::Open($two, 'Open', 'Write', 'Read'); try { Check ($null -ne (Reason { Ask })) 'a file that somebody is writing ends the check, as before' } finally { $writer.Dispose() }
+
     # ---- the readers, on one sound recording of each workload and on spoiled ones
     $spans = $script:KmcFrameSpans
     # Made-up numbers of a sound run: 30 ms frames for a little more than the window, one collection every ten seconds.
