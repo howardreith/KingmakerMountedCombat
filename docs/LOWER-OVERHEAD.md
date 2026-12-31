@@ -109,16 +109,16 @@ A change of its own, not in 0.3.8 and not in the numbers above. In every update,
 Now `KmcCombatFeatPublicationSet.Refresh(true)` first walks over each list once, without a new list and without a write. If each required list holds each watched feat, no list holds a withdrawn or suspended one, and none holds an entry of the mod twice, that is the answer.
 Anything else goes the old way, which reads the lists again and is unchanged. Every entry of every list is still read in every call, so an edit inside a list is still seen in the same frame.
 
-Offline, the setting of the tables above, five trials of 500 calls after 100 warm-ups; before is main `c24da019` (DLL `30690a92`), after is the first version of this change (DLL `4793d761`). Two reviews led to corrections of which arrays are remembered while a feat is withdrawn or suspended; with them (DLL `63525f2a`) the comparison is 0 bytes again, also with Mounted Shield withdrawn and with Mounted Archery suspended beside it. The bytes of all five trials were equal. The empty call counts 0 bytes and 0.01 µs.
+Offline, the setting of the tables above, five trials of 500 calls after 100 warm-ups; before is main `c24da019` (DLL `30690a92`), after is this change; its bytes were first measured on its first version (DLL `4793d761`). Two reviews led to corrections of which arrays are remembered while a feat is withdrawn or suspended; with them (DLL `63525f2a`) the comparison is 0 bytes again, also with Mounted Shield withdrawn and with Mounted Archery suspended beside it. The bytes of all five trials were equal. The empty call counts 0 bytes and 0.01 µs.
 
 | One call | Before | After |
 | --- | ---: | ---: |
-| Feat lists compared | 1,896 bytes, 59 to 121 µs | **0 bytes**, 0.5 to 1.1 µs |
-| Whole update, peace, dismounted, without the Cavalier class | 2,760 bytes, 94 to 97 µs | 864 bytes, 37 to 39 µs |
-| Whole update, peace, mounted, without the Cavalier class | 3,461 bytes, 87 µs | 1,565 bytes, 44 µs |
-| Mounted Shield, both passes, feat and shield worn | 4,896 bytes, 154 µs | 1,104 bytes, 4.5 µs |
+| Feat lists compared | 1,896 bytes, 57 to 64 µs | **0 bytes**, 0.6 µs |
+| Whole update, peace, dismounted, without the Cavalier class | 2,760 bytes, 78 to 111 µs | 864 bytes, 19 to 20 µs |
+| Whole update, peace, mounted, without the Cavalier class | 3,461 bytes, 83 to 106 µs | 1,565 bytes, 25 µs |
+| Mounted Shield, both passes, feat and shield worn | 4,896 bytes, 118 to 128 µs | 1,104 bytes, 2.8 µs |
 
-The times are one run each on a computer in use: a direction. `Overhead.FeatBudget:Horse` fails the build before on the 1,896 bytes and on nothing else, and passes the one after. In 3.6 million calls over 60,000 random sequences of edits, failed writes,
+The times are from DLL `63525f2a` against `30690a92`, four starts each in turn, on a PC without a game, build or other test (31 December, 17:36 to 17:39); each is the median of five trials, and the table gives the lowest and highest of the four. The desktop runtime, not the game's. `Overhead.FeatBudget:Horse` fails the build before on the 1,896 bytes and on nothing else, and passes the one after. In 3.6 million calls over 60,000 random sequences of edits, failed writes,
 suspensions and questions, the old and the new code left the same entries, replaced the same arrays, wrote as often, remembered the same arrays, and gave the same withdrawals, reasons and exceptions; a version with a fault put in on purpose did not (done by hand, not in this repository).
 
 Not run in the game. **No statement about stutter follows**: that needs the frame comparison described below, and this change belongs to neither side of it.
