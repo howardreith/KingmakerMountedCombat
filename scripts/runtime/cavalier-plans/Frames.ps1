@@ -64,6 +64,7 @@ function Assert-KmcFrameWindow($Run, [string]$Workload, [bool]$Mounted) {
     # Somebody stood at most as long as not everybody walked, and at least as long as nobody did.
     $most = $file.Walking(@($Run.party).Count)[1]; $least = $file.Walking(1)[1]
     foreach ($name in $Run.party) { $stood = [double]@($r.moved.$name)[1]; if ($stood -gt $most + 0.05 -or $stood -lt $least - 0.05) { throw "$name is told to have stood for $([Math]::Round($stood, 2)) s, which the recorded frames do not allow." } }
+    $longest = 0.0; foreach ($name in $Run.party) { $longest += [double]@($r.moved.$name)[1] }; if ($longest -gt $file.Standing(@($Run.party).Count) + 0.25) { throw 'The longest stands of all are together longer than the recorded frames allow.' }
     return $file
 }
 
@@ -141,7 +142,8 @@ function Assert-KmcFramesMatched([object[]]$Entries) {
         foreach ($field in Get-KmcFrameFixed $a.conditions) { if ((ConvertTo-Json $b.conditions.$field -Compress -Depth 6) -cne (ConvertTo-Json $a.conditions.$field -Compress -Depth 6)) { throw "$($id.run) ran under another $field." } }
         foreach ($field in 'party','pair') { if ((@($b.$field) -join ',') -cne (@($a.$field) -join ',')) { throw "$($id.run) had another $field." } }
         if ($e.file.WithState($script:KmcFrameState.unfocused) -ne 0 -ne ($first.file.WithState($script:KmcFrameState.unfocused) -ne 0)) { throw "$($id.run) had the game window in another state." }
-        $points = @(@(@($a.camera.at), @($b.camera.at)), @(@($a.camera.lens), @($b.camera.lens)), @(@($a.arena)[0], @($b.arena)[0]), @(@($a.arena)[1], @($b.arena)[1])); if ($null -ne (Get-KmcPlanField $a 'route')) { $points += ,@(@($a.route)[0], @($b.route)[0]); $points += ,@(@($a.route)[1], @($b.route)[1])
+        if (($null -eq $a.arena) -ne ($null -eq $b.arena)) { throw "$($id.run) had another route or view." }
+        $points = @(@(@($a.camera.at), @($b.camera.at)), @(@($a.camera.lens), @($b.camera.lens))); if ($null -ne $a.arena) { $points += ,@(@($a.arena)[0], @($b.arena)[0]); $points += ,@(@($a.arena)[1], @($b.arena)[1]) }; if ($null -ne (Get-KmcPlanField $a 'route')) { $points += ,@(@($a.route)[0], @($b.route)[0]); $points += ,@(@($a.route)[1], @($b.route)[1])
             foreach ($end in 0, 1) { foreach ($unit in Get-KmcPlanNames @($a.places)[$end]) { $there = Get-KmcPlanField @($b.places)[$end] $unit; if ($null -eq $there) { throw "$($id.run) had another route or view." }; $points += ,@(@(@($a.places)[$end].$unit), @($there)) } } }
         foreach ($pair in $points) { foreach ($k in 0..2) { if ([Math]::Abs([double]@($pair[0])[$k] - [double]@($pair[1])[$k]) -gt 0.1) { throw "$($id.run) had another route or view." } } }
         if ([Math]::Abs($a.camera.turn - $b.camera.turn) -gt 0.5 -or [Math]::Abs($a.camera.zoom - $b.camera.zoom) -gt 0.1) { throw "$($id.run) had another route or view." }
