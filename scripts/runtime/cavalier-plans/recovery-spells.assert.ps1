@@ -12,6 +12,7 @@ Case 'both companions die for good' {
 Case 'Raise Dead and Resurrection take the halfling and neither companion' {
     foreach ($step in 'raise-dead','resurrection') { if ((Get-KmcPlanRow $Run $step).result.injected -ne $true) { throw "$step was not given." } }
     foreach ($step in 'ask-raise','ask-resurrection') {
+        Assert-RecoveryAsked $Run $step @('rider','second') @('riderMount','secondMount')
         $said = @((Get-KmcPlanRow $Run $step).result.targets | ForEach-Object { if (@($_).Count -ne 3 -or @($_)[2] -isnot [bool]) { throw "$step has no answer of the game." }; "$(@($_)[0])=$(@($_)[2])" }) -join ' '
         if ($said -cne 'rider=False second=True riderMount=False secondMount=False') { throw "${step}: $said." }
     }
