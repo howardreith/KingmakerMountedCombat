@@ -15,12 +15,12 @@ Case 'each death ends its pair once, and a dead companion is not mounted' {
 Case 'a camp whose window is closed again brings nobody back' { Assert-RecoveryClosedCamp $Run 'closed' $both; foreach ($unit in $both) { Assert-RecoveryLying (Get-RecoverySeen $Run 'still' $unit) "$unit after the closed camp" } }
 Case 'the camp is one full rest of the party' { [void](Assert-RecoveryRest $Run 'camp' $both) }
 Case 'both come back as they were' { foreach ($unit in $both) { Assert-RecoveryBack $Run 'camp' $unit; Assert-RecoveryAsBefore $Run 'alive' 'woke' $unit } }
-Case "the Horse's pair has its one turn a round and pays for a ride and an attack" {
+Case "the Horse's pair has its one turn a round and pays for a ride and both their attacks" {
     Assert-RecoveryTurnOrder $Run 'horse-foe' 'horse-clear' 'rider' 3
-    [void](Assert-TurnWalk 'horse-ride' 3); Assert-RecoveryRideCost $Run 'horse-ride' 'rider'; Assert-ChosenPaidAttack $Run 'horse-hit' 'rider' 't-horse'; Assert-RecoveryAttackCost $Run 'horse-hit' 'rider' 't-horse'
+    [void](Assert-TurnWalk 'horse-ride' 3); Assert-RecoveryRideCost $Run 'horse-ride' 'rider'; Assert-ChosenPaidAttack $Run 'horse-hit' 'rider' 't-horse'; Assert-RecoveryAttackCost $Run 'horse-hit' 'horse-own' 'rider' 't-horse'
     if ((Assert-RecoveryOwnTurn $Run 'horse-ride' 'rider') -eq (Assert-RecoveryOwnTurn $Run 'horse-hit' 'rider')) { throw 'The ride and the attack were in one turn.' }
 }
-Case "the Riding Dog's pair has its one turn a round and pays for an attack" { Assert-RecoveryTurnOrder $Run 'dog-foe' 'dog-clear' 'second' 3; Assert-ChosenPaidAttack $Run 'dog-hit' 'second' 't-dog'; Assert-RecoveryAttackCost $Run 'dog-hit' 'second' 't-dog'; [void](Assert-RecoveryOwnTurn $Run 'dog-hit' 'second') }
+Case "the Riding Dog's pair has its one turn a round and pays for both their attacks" { Assert-RecoveryTurnOrder $Run 'dog-foe' 'dog-clear' 'second' 3; Assert-ChosenPaidAttack $Run 'dog-hit' 'second' 't-dog'; Assert-RecoveryAttackCost $Run 'dog-hit' 'dog-own' 'second' 't-dog' }
 Case 'both are alive and on their own feet at the end' {
     foreach ($off in 'horse-off','dog-off') { if ((Get-KmcPlanRow $Run $off).result.dismounted -ne $true) { throw "Nobody got off in $off." } }
     foreach ($unit in $both) { $is = Get-RecoverySeen $Run 'end' $unit; Assert-RecoveryAlive $Run $is $unit "$unit at the end"; Assert-RecoverySameAnimal (Get-RecoverySeen $Run 'alive' $unit) $is "$unit at the end" }

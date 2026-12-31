@@ -79,7 +79,7 @@ These plans add what the first ones leave open. In each a disposable hostile kil
 | `recovery-olegs-fight` | Riding Dog and stock Dog ridden, the saved Horse alone, in the wild | the journey to Oleg's with three dead, and the scene's rest there |
 | `recovery-druid-fight` | a Ranger's Horse and a Druid's Riding Dog, ridden | owners who never were Cavaliers since their retraining |
 | `recovery-door-fight` | Horse and stock Dog, twice, in two fights | the first death leaves Death's Door, the second is final |
-| `recovery-next-fight` | Horse and Riding Dog, ridden | Mount on a dead animal is refused; a camp whose window is closed again revives nobody; after the full camp each pair fights in turns, with the order of the turns and what its ride and attacks cost |
+| `recovery-next-fight` | Horse and Riding Dog, ridden | Mount on a dead animal is refused; a camp whose window is closed again revives nobody; after the full camp each pair fights in turns, with the order of the turns and what its ride, the rider's attack and the animal's own attack after it cost |
 | `recovery-former-summon` | Horse, stock Dog and a creature called up by a spell | both owners then lose the feature that gave the animal; the rest must treat the former Horse as the game's own former Dog |
 | `recovery-wolf-fight` | Ekundayo's Wolf ridden, the Giant Centipede with nobody on it, on disposable Fighters | the Centipede has no seat and is never offered for riding |
 | `recovery-conditions-fight` | Horse and stock Dog, nobody on them, with the same curse, fatigue and carried disease | whom Raise Dead and Resurrection would take; what the living lose and keep |

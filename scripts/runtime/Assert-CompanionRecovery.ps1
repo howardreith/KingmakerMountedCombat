@@ -443,10 +443,13 @@ function Assert-RecoveryRiddenDeath($Run, [string]$Mount, [string]$Step, [string
     if ($Until) { $new = (Get-KmcPlanRow $Run $Until).result.pair; if ([string]$new.id -ceq [string]$up.result.pair.id) { throw "$Until is no new pair after the one that ended in $Step." } }
 }
 # The player's Mount on a companion that lies dead: refused at the click for that reason (what it may not cost is read with every refused mount), and
-# the animal lay so before and after.
+# the animal lay so before and after. Who was clicked, whose it is and that this rider could mount nothing then is what the driver wrote down before the click.
 function Assert-RecoveryNotRidden($Run, [string]$Step, [string]$Unit, [string]$Before, [string]$After) {
     $r = (Get-KmcPlanRow $Run $Step).result
     if ($r.clicked -ne $false -or $r.ordered -ne $false -or $r.mounted -ne $false -or $r.counted.refused -ne 1 -or [string]$r.reason -cnotlike '*alive and conscious*') { throw "$Step did not refuse a dead companion: $($r.reason)" }
+    $rider = $Unit -creplace 'Mount$', ''; $t = Get-KmcPlanField $r 'target'; $own = $Run.units.$Unit
+    if ($t -isnot [pscustomobject] -or [string](Get-KmcPlanField $t 'id') -cne [string]$own.id -or [string](Get-KmcPlanField $t 'ownPet') -cne [string]$own.id -or [string](Get-KmcPlanField $t 'master') -cne [string]$Run.units.$rider.id -or [string](Get-KmcPlanField $t 'blueprint') -cne (Get-KmcPlanGuid ([string]$own.blueprint))) { throw "$Step did not click ${rider}'s own dead companion." }
+    foreach ($field in @('offered',$true), @('ownReady',$false)) { $is = Get-KmcPlanField $t $field[0]; if ($is -isnot [bool] -or $is -ne $field[1]) { throw "$Step was clicked with $($field[0]) '$is' for ${rider}'s dead companion." } }
     foreach ($look in $Before, $After) { Assert-RecoveryLying (Get-RecoverySeen $Run $look $Unit) "$Unit in $look" }
 }
 # The control of the rest itself: the same camp, up to its own window, and that window closed again. The game says that it ended and came to nothing; it
@@ -560,16 +563,32 @@ function Assert-RecoveryRideCost($Run, [string]$Step, [string]$Rider) {
     if ([Math]::Abs($cost - [double]$its[0]) -ge 0.02) { throw "$Step cost ${Rider}'s animal $([Math]::Round($cost, 3)) of its move action for $($its[0]) s that the game let it walk." }
     Assert-RecoverySpent $Run $Step $Rider @(0, 0, 0); Assert-RecoverySpent $Run $Step ($Rider + 'Mount') @(0, $cost, 0)
 }
-# An ordinary attack from the saddle: one standard action of the rider's (Assert-ChosenPaidAttack reads that order swing by swing). The animal pays only for
-# an attack of its own that the pair's order brought with it: one standard action for one order, and its move action too if that was a full attack.
-function Assert-RecoveryAttackCost($Run, [string]$Step, [string]$Rider, [string]$Target) {
-    $pet = $Rider + 'Mount'; $own = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.phase -ceq 'act' -and [string]$_.unit -ceq $pet -and [string]$_.type -cne 'UnitAttackOfOpportunity' })
-    $orders = @($own | ForEach-Object { $_.command } | Select-Object -Unique); if ($orders.Count -gt 1 -or @($own | Where-Object { [string]$_.type -cne 'UnitAttack' -or $_.free -ne $false -or [string]$_.action -cne 'Standard' -or [string]$_.to -cne $Target }).Count) { throw "$Step holds another act of ${Rider}'s animal than its one attack on $Target." }
-    $swings = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq $pet -and -not $_.opportunity }); if ($swings.Count -ne $own.Count -or @($swings | Where-Object { $orders -cnotcontains $_.order }).Count) { throw "$Step shows $($swings.Count) swings of ${Rider}'s animal for $($own.Count) acts." }
-    # Its price is on its own acts: the standard action is gone right after the first one, and no later one takes another.
-    if ($own.Count) { $from = [double]@(@((Get-KmcPlanRow $Run $Step).before | Where-Object { [string]$_.unit -ceq $pet })[0].actions)[0]; foreach ($one in $own) { $paid = @(Get-KmcPlanField $one 'paid'); if ($paid.Count -ne 3 -or -not (Test-KmcPlanNumber $paid[0]) -or [Math]::Abs([double]$paid[0] - $from - 6) -gt 0.01) { throw "$Step does not show that ${Rider}'s animal paid one standard action for its attack: $($paid -join '/')." } } }
+# An ordinary attack from the saddle in turns: one click, whose order is held until the animal has struck too. The rider's part ($Step) costs the rider one
+# standard action (Assert-ChosenPaidAttack reads it swing by swing) and the animal nothing. The animal's part ($Own) follows once the rider's command is over: one
+# command of the pair's own kind, on the target of the click. It owes nothing as it begins, nothing is spent as its first swing falls, and the act of that swing
+# shows the whole price: one standard action, and the move action too if it is a full attack. Later swings of the command cost nothing more. Its reactions are free
+# and are left alone.
+function Assert-RecoveryAttackCost($Run, [string]$Step, [string]$Own, [string]$Rider, [string]$Target) {
+    $pet = $Rider + 'Mount'; $its = @($Run.events | Where-Object { [string]$_.step -cin $Step, $Own -and (([string]$_.k -ceq 'command' -and [string]$_.unit -ceq $pet -and [string]$_.type -cne 'UnitAttackOfOpportunity') -or ([string]$_.k -ceq 'attack' -and [string]$_.by -ceq $pet -and $_.opportunity -ne $true)) } | Sort-Object n)
+    if (@($its | Where-Object { [string]$_.step -ceq $Step }).Count) { throw "$Step holds an act of ${Rider}'s animal inside its rider's own attack." }
+    $rows = @($its | Where-Object { [string]$_.k -ceq 'command' }); $swings = @($its | Where-Object { [string]$_.k -ceq 'attack' }); $start = @($rows | Where-Object { [string]$_.phase -ceq 'start' }); $acts = @($rows | Where-Object { [string]$_.phase -ceq 'act' })
+    if ($start.Count -ne 1 -or $acts.Count -lt 1 -or $swings.Count -ne $acts.Count) { throw "$Own shows $($start.Count) orders, $($swings.Count) swings and $($acts.Count) acts of ${Rider}'s animal, and not its one attack." }
+    $order = $start[0].command; if (@($rows | Where-Object { $_.command -ne $order -or [string]$_.type -cne 'MountedPairAttackCommand' -or $_.free -isnot [bool] -or $_.free -or [string]$_.action -cne 'Standard' -or [string]$_.to -cne $Target }).Count) { throw "$Own holds another act of ${Rider}'s animal than its one attack on $Target." }
+    $over = @($Run.events | Where-Object { [string]$_.step -cin $Step, $Own -and [string]$_.k -ceq 'command' -and [string]$_.unit -ceq $Rider -and [string]$_.phase -ceq 'end' -and $_.command -eq (Get-KmcPlanRow $Run $Step).result.order })
+    if ($over.Count -ne 1 -or [string]$over[0].result -cne 'Success' -or $over[0].n -gt $start[0].n) { throw "${Rider}'s animal began its attack in $Own before the one of its rider was over." }
+    $owed = Get-KmcPlanField $start[0] 'owed'; if (-not (Test-KmcPlanNumber $owed) -or [double]$owed -ne 0) { throw "${Rider}'s animal began its attack in $Own with '$owed' of a standard action still to wait for." }
+    $was = @(@((Get-KmcPlanRow $Run $Own).before | Where-Object { [string]$_.unit -ceq $pet })[0].actions); if ($was.Count -lt 3 -or @(@($was)[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count -or [double]$was[0] -ne 0) { throw "$Own does not begin with an unspent standard action of ${Rider}'s animal." }
+    if ($swings[0].full -isnot [bool]) { throw "$Own does not say whether ${Rider}'s animal made a full attack." }; $price = @(6, $(if ($swings[0].full) { 3 } else { 0 }), 0); $spent = @(0..2 | ForEach-Object { [double]$was[$_] + $price[$_] }); $had = @(0..2 | ForEach-Object { [double]$was[$_] })
+    for ($i = 0; $i -lt $acts.Count; $i++) { $swing = $swings[$i]; $act = $acts[$i]
+        if ($swing.order -ne $order -or [string]$swing.to -cne $Target -or $swing.charge -or $swing.number -ne $i -or $swing.full -ne $swings[0].full -or $swing.n -lt $start[0].n -or $swing.n -gt $act.n -or ($i -gt 0 -and $swing.n -lt $acts[$i - 1].n)) { throw "$Own swing $i of ${Rider}'s animal is not its attack's own on $Target." }
+        $at = @(Get-KmcPlanField (Get-KmcPlanField $swing 'standing') $pet); if ($at.Count -ne 6 -or @($at | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Own does not show the actions of $pet at its swing $i." }
+        foreach ($k in 0..2) { if ([Math]::Abs([double]$at[$k + 2] - $had[$k]) -gt 0.01) { throw "$Own had $pet at $(@($at)[2..4] -join '/') as its swing $i fell, not at $($had -join '/')." } }
+        $paid = @(Get-KmcPlanField $act 'paid'); if ($paid.Count -ne 3 -or @($paid | Where-Object { -not (Test-KmcPlanNumber $_) }).Count -or @(0..2 | Where-Object { [Math]::Abs([double]$paid[$_] - $spent[$_]) -gt 0.01 }).Count) { throw "$Own does not show that ${Rider}'s animal paid once for its attack: $($paid -join '/') after swing $i, not $($spent -join '/')." }
+        $had = $spent }
     $full = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq $Rider -and -not $_.opportunity -and $_.full -eq $true }).Count -gt 0
-    Assert-RecoverySpent $Run $Step $Rider @(6, $(if ($full) { 3 } else { 0 }), 0); Assert-RecoverySpent $Run $Step $pet @($(if ($orders.Count) { 6 } else { 0 }), $(if ($orders.Count -and $swings[0].full -eq $true) { 3 } else { 0 }), 0)
+    Assert-RecoverySpent $Run $Step $Rider @(6, $(if ($full) { 3 } else { 0 }), 0); Assert-RecoverySpent $Run $Step $pet @(0, 0, 0)
+    Assert-RecoverySpent $Run $Own $Rider @(0, 0, 0); Assert-RecoverySpent $Run $Own $pet $price
+    if ((Assert-RecoveryOwnTurn $Run $Step $Rider) -ne (Assert-RecoveryOwnTurn $Run $Own $Rider)) { throw "$Own is not in the turn of $Step." }
 }
 # Where a Cavalier's rank comes from: the first one from the choice of the animal itself, which the game leaves without a source, and one at each level from the
 # second on from the mount's own progression, which then is its source. The feature that grants the animal is the chosen one's, by the animal.
@@ -859,7 +878,10 @@ function Get-RecoveryPeople($Run, [int]$In, $Want, [string]$Field) {
 $script:RecoveryMaps = @{ observe = @('life'); travel = 'before','after'; camp = 'before','after','later' }
 function Assert-RecoveryWhole($Run) {
     # Every roll, attack and damage of a fight is told once, and so is every beginning, act and end of an order.
-    $told = @{}; foreach ($one in @($Run.events | Where-Object { [string]$_.k -cin 'deal','roll','attack','command' })) { $key = $(if ([string]$one.k -ceq 'command') { "$($one.phase) of order $($one.command)" } else { "$($one.k) $($one.id)" }); if ($told.ContainsKey($key)) { throw "The $key is in the record twice (rows $($told[$key]) and $($one.n))." }; $told[$key] = $one.n }
+    # An order of several swings has one act for each of them (native full attacks), so an act is told by its order and by the swing before it.
+    $told = @{}; $fell = @{}; foreach ($one in @($Run.events | Where-Object { [string]$_.k -cin 'deal','roll','attack','command' } | Sort-Object n)) {
+        if ([string]$one.k -ceq 'attack') { $by = Get-KmcPlanField $one 'order'; if ($null -ne $by) { $fell["$by"] = $one.id } }
+        $key = $(if ([string]$one.k -cne 'command') { "$($one.k) $($one.id)" } elseif ([string]$one.phase -ceq 'act' -and $fell.ContainsKey("$($one.command)")) { "act of order $($one.command) for its swing $($fell["$($one.command)"])" } else { "$($one.phase) of order $($one.command)" }); if ($told.ContainsKey($key)) { throw "The $key is in the record twice (rows $($told[$key]) and $($one.n))." }; $told[$key] = $one.n }
     $log = Get-RecoveryLog $Run; $all = New-Object 'System.Collections.Generic.List[object]'; $names = @{}; $line = @{}; $script:its = @{ in = 0; f = 0; field = '' }; $place = @{}; $k = 0; foreach ($row in $Run.steps) { $k++; $place[[string]$row.id] = $k }
     foreach ($one in $Run.units.PSObject.Properties) { $names[[string]$one.Value.id] = $one.Name }
     # A retraining gives a companion's name to another animal: until then it is the old one's. Whose name an animal had, and from which step to which.
