@@ -17,23 +17,26 @@ function Get-BarebackShots($Run, [string]$Step, [int]$Least) {
     if (@($shots | ForEach-Object { [string]$_.file } | Sort-Object -Unique).Count -ne $shots.Count) { throw "$Step names one picture twice." }
     return $shots
 }
-# The rule itself, read from the two live units. On foot the control is enabled exactly when the companion is larger than the
-# rider and the rider is its own native size; seated, the pair has its profile.
-function Test-BarebackRule($Row, [string]$Step, [string]$Species, [string]$PetUnit, [string]$RiderOwnSize) {
+# The two live sizes decide whether the companion can carry the rider. The rider's original body still names its saddle.
+function Get-BarebackSizeRule($Row, [string]$Step) {
     $rider = $script:BarebackSizes[[string]$Row.riderSize]; $mount = $script:BarebackSizes[[string]$Row.companion.size]
-    if ($null -eq $rider -or $null -eq $mount) { throw "$Step shows an unknown size." }
+    if ($null -eq $rider -or $null -eq $mount -or $Row.riderOriginalSize -cnotin 'Small','Medium') { throw "$Step shows an unknown size." }
+    if ($Row.mounted -and $mount -le $rider) { throw "$Step is seated against the rule: $($Row.riderSize) on $($Row.companion.size)." }
+    return [pscustomobject]@{ rider = $rider; mount = $mount; legal = $mount -gt $rider; saddleDue = $mount -gt $script:BarebackSizes[[string]$Row.riderOriginalSize] }
+}
+function Test-BarebackRule($Row, [string]$Step, [string]$Species, [string]$PetUnit, [string]$RiderOwnSize) {
+    $size = Get-BarebackSizeRule $Row $Step
     Assert-KmcPlanEqual $Row.companion.blueprint $PetUnit "$Step companion unit"
     Assert-KmcPlanEqual $Row.companion.species $Species "$Step species"
     Assert-KmcPlanEqual $Row.riderOriginalSize $RiderOwnSize "$Step rider's own size"
-    $legal = $mount -gt $rider -and [string]$Row.riderSize -ceq $RiderOwnSize
-    if ($Row.mounted) { if (-not $legal -or [string]::IsNullOrEmpty([string]$Row.companion.pairProfile)) { throw "$Step is seated against the rule: $($Row.riderSize) on $($Row.companion.size)." } }
+    if ($Row.mounted) { if ([string]::IsNullOrEmpty([string]$Row.companion.pairProfile)) { throw "$Step is seated without a profile." } }
     else {
-        Assert-KmcPlanEqual ([bool]$Row.mountControl.enabled) $legal "$Step control against the sizes $($Row.riderSize) and $($Row.companion.size)"
+        Assert-KmcPlanEqual ([bool]$Row.mountControl.enabled) $size.legal "$Step control against the sizes $($Row.riderSize) and $($Row.companion.size)"
         if ($Row.mountControl.visible -ne $true) { throw "$Step lost the control." }
-        if ($legal -ne ($null -ne $Row.companion.pairProfile)) { throw "$Step profile and rule disagree." }
+        if ($size.legal -ne ($null -ne $Row.companion.pairProfile)) { throw "$Step profile and rule disagree." }
     }
-    Assert-BarebackSaddle $Row $Step ($mount -gt $script:BarebackSizes[$RiderOwnSize])
-    return [pscustomobject]@{ rider = $rider; mount = $mount; legal = $legal }
+    Assert-BarebackSaddle $Row $Step $size.saddleDue
+    return $size
 }
 # Owner's order of 25 December: an animal its owner could ride wears a saddle, any other does not. What counts is the drawn mesh, measured
 # against the back: 0.806 of its size long and its seat 0.30 of its size above the coat (the installed Horse's own tack, Domain SaddleFit).
@@ -65,33 +68,45 @@ function Assert-BarebackSizeRefusal($Row, [string]$Step, [string]$Species, [bool
     if ([string]$Row.companion.pairRefusal -cne $reason -or $null -ne $Row.companion.pairProfile) { throw "$Step names a profile or another refusal." }
 }
 # The middle of the rider's hip joints has one place on the drawn saddle: its seat's height along the back, 0.06 of its size behind the dip and 0.30 of a
-# thigh straight up. Every recorded seat, on backs from level to 35 degrees, lay within 0.002 m of it.
-function Assert-BarebackSaddleSeat($Row, [string]$Step) {
+# thigh straight up. BarebackSeatSolver puts the hips 0.18 of a thigh straight above the coat, with no saddle offset.
+function Assert-BarebackSaddleSeat($Row, [string]$Step, [bool]$Due = $true) {
     $s = $Row.seat; $off = 0.0
     foreach ($field in 'hips','declaredSeatTop','backUp','backForward','backTiltDegrees') { if ($null -eq (Get-KmcPlanField $s $field)) { throw "$Step does not say where the hips are on the saddle ($field)." } }
+    $pad = $(if ($Due) { 0.30 } else { 0.18 }) * [double]$Row.rig.thigh
     foreach ($axis in 'x','y','z') {
-        $place = [double]$Row.companion.saddle.drawn.seatHeight * [double]$s.backUp.$axis - 0.06 * [double]$Row.saddleSize * [double]$s.backForward.$axis + $(if ($axis -ceq 'y') { 0.30 * [double]$Row.rig.thigh } else { 0 })
+        $place = $(if ($axis -ceq 'y') { $pad } else { 0.0 })
+        if ($Due) { $place += [double]$Row.companion.saddle.drawn.seatHeight * [double]$s.backUp.$axis - 0.06 * [double]$Row.saddleSize * [double]$s.backForward.$axis }
         $off += [Math]::Pow(([double]$s.hips.$axis - [double]$s.declaredSeatTop.$axis) * [double]$s.mountWorldScale.y - $place, 2)
     }
-    $off = [Math]::Sqrt($off); if (-not ($off -le 0.01)) { throw "$Step hips are $off m off their place on the saddle." }
+    $off = [Math]::Sqrt($off); if (-not ($off -le 0.01)) { throw "$Step hips are $off m off their place on the $(if ($Due) { 'saddle' } else { 'back' })." }
 }
-function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
+function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile, [double]$RiderScale = 1) {
     if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or $Row.poseProfile -cne $Profile -or $Row.companion.pairProfile -cne $Profile -or
         [string]$Row.presentation -cnotlike '*seatCalibration=bareback;*' -or $Row.footClamps -ne 0) { throw "$Step is not a healthy bareback seat on $Profile (pose $($Row.poseProfile), failure '$($Row.poseFailure)')." }
     $s = $Row.seat
     if ($s.surfacePoints -lt 500 -or $null -eq $s.hipsAboveSurface) { throw "$Step measured no live surface." }
-    # The rider keeps its own size on a mount of any size.
-    foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - [Math]::Abs([double]$Row.rig.worldScale.$axis)) -gt 0.002 -or [Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$Step changed the rider's size: $($s.riderWorldScale.$axis)." } }
+    # The rider keeps its own scale, including its own spell, on a mount of any size.
+    foreach ($axis in 'x','y','z') {
+        $scale = [Math]::Abs([double]$s.riderWorldScale.$axis)
+        if (-not ([Math]::Abs($scale - [Math]::Abs([double]$Row.rig.worldScale.$axis)) -le 0.002 -and [Math]::Abs($scale - $RiderScale) -le 0.002)) { throw "$Step changed the rider's scale on $axis to $scale, expected $RiderScale." }
+    }
     # The declared seat point lies on the live coat, and the hips rest a thigh's thickness above it.
     # The live coat is read in a column 0.08 to either side along the spine: on a back tilted by the ground its highest point
     # lies up to 0.08 x tan(tilt) above the seat's own place. Only that side is excused, never a seat above the coat.
     $low = 0.06 + 0.08 * [Math]::Tan([Math]::Min(60, [double]$s.backTiltDegrees) * [Math]::PI / 180)
     if ([double]$s.declaredTopMinusSurface -gt 0.06 -or [double]$s.declaredTopMinusSurface -lt -$low) { throw "$Step declared seat point is $($s.declaredTopMinusSurface) from the live coat." }
-    # The hips stand 0.30 of a thigh over the drawn saddle's seat, wherever that is (Domain SaddleSeat). A seated companion always wears one.
-    Assert-BarebackSaddle $Row $Step $true
-    if ([Math]::Abs([double]$Row.saddleSize - [double]$Row.companion.saddle.size) -gt 0.005) { throw "$Step rider is seated for a saddle of size $($Row.saddleSize), its companion wears $($Row.companion.saddle.size)." }
-    $over = ([double]$Row.companion.saddle.drawn.seatHeight + 0.30 * [double]$Row.rig.thigh) / [double]$s.mountWorldScale.y; $least = $over - 0.10; $most = $over + 0.06
-    Assert-BarebackSaddleSeat $Row $Step
+    # A reduced rider can still be seated when the animal is too small to wear the owner's saddle.
+    $due = (Get-BarebackSizeRule $Row $Step).saddleDue
+    Assert-BarebackSaddle $Row $Step $due
+    if ($due) {
+        if (-not ([Math]::Abs([double]$Row.saddleSize - [double]$Row.companion.saddle.size) -le 0.005)) { throw "$Step rider is seated for a saddle of size $($Row.saddleSize), its companion wears $($Row.companion.saddle.size)." }
+        $over = ([double]$Row.companion.saddle.drawn.seatHeight + 0.30 * [double]$Row.rig.thigh) / [double]$s.mountWorldScale.y
+    } else {
+        if ($Row.saddleSize -ne 0 -or $Row.companion.saddle.size -ne 0 -or $null -ne $Row.companion.saddle.drawn) { throw "$Step bareback seat requires zero saddle size for both rider and animal and no drawn saddle." }
+        $over = 0.18 * [double]$Row.rig.thigh / [double]$s.mountWorldScale.y
+    }
+    $least = $over - 0.10; $most = $over + 0.06
+    Assert-BarebackSaddleSeat $Row $Step $due
     # That place is over the declared seat point, which the check above holds to the live coat. The coat straight below the hips says the same on a level
     # back only: on a Boar running uphill, 35 degrees, it is the lower coat behind the saddle. There only the least height is asked, and the coat along the
     # back's own upright (Assert-BarebackSaddle) holds the saddle down.
@@ -278,23 +293,46 @@ function Assert-BarebackStood($Watch, [string]$Step, [string]$Wait, [double]$Lea
     # The turn belongs to this minute and this rider, not to the mounting or to the rider before.
     if ($when -cnotmatch ('^' + [Regex]::Escape($Wait) + '@\d+$')) { throw "Not exercised: before $Step the trunk turned most at '$when', not while the pair stood." }
 }
-# A Small rider on the released fixed seats: the Riding Dog and the Horse.
-function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount) {
+# A Small rider on the released fixed seats: the Riding Dog and the Horse. $RiderSize is the size now; an enlarged one is drawn 1/0.66 times as large and sits that much higher.
+function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount, [string]$RiderSize = 'Small') {
+    $scale = $(if ($RiderSize -ceq 'Medium') { 1 / 0.66 } elseif ($RiderSize -ceq 'Small') { 1.0 } else { throw "No rule for a $RiderSize Halfling." })
     $dog = 'RidingDog'; $horse = '4016c7db400ab721ff125aef9e65e202'
     if ($Mount -ceq $dog) { if ([string]$Row.companion.pairProfile -cnotmatch '^small-halfling-(male|female)(-fat|-thin)?-ridingdog-v1$') { throw "$Step rides $($Row.companion.blueprintName) on $($Row.companion.pairProfile)." } }
     else { Assert-KmcPlanEqual $Row.companion.blueprint $horse "$Step mount"; if ([string]$Row.companion.pairProfile -cnotmatch '^small-(default-halfling|halfling-(male|female)(-fat|-thin)?)-horse-v1$') { throw "$Step has the profile $($Row.companion.pairProfile)." } }
     # The Riding Dog wears the Horse's saddle in place of its older pad (owner's order of 25 December 2026).
     if ($Mount -ceq $dog) { $tack = Get-KmcPlanField $Row.companion 'tack'; if ($null -eq $tack -or $tack.horseSaddle -ne $true -or $tack.drawnWithAnimal -ne $true -or [int]$tack.vertices -lt 500) { throw "$Step dog does not wear the Horse's saddle." }; Assert-DogSaddle (Get-KmcPlanField $tack 'drawn') $Step }
     if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or $Row.poseProfile -cne $Row.companion.pairProfile -or $Row.footClamps -ne 0) { throw "$Step is not a healthy seat (mounted $($Row.mounted), pose $($Row.poseProfile), failure '$($Row.poseFailure)', clamps $($Row.footClamps))." }
-    Assert-KmcPlanEqual $Row.riderSize 'Small' "$Step rider size"; Assert-KmcPlanEqual $Row.riderOriginalSize 'Small' "$Step rider's own size"
+    Assert-KmcPlanEqual $Row.riderSize $RiderSize "$Step rider size"; Assert-KmcPlanEqual $Row.riderOriginalSize 'Small' "$Step rider's own size"
     $s = $Row.seat
-    foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$Step changed the rider's size: $($s.riderWorldScale.$axis) on $axis." } }
+    foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - $scale) -gt 0.002) { throw "$Step changed the rider's size: $($s.riderWorldScale.$axis) on $axis." } }
     if ($s.surfacePoints -lt 500 -or $null -eq $s.hipsAboveSurface) { throw "$Step measured no live surface." }
-    if ([double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.30) { throw "$Step hips are $($s.hipsAboveSurface) above the back." }
+    if ([double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.30 * $scale) { throw "$Step hips are $($s.hipsAboveSurface) above the back." }
     # A dog that twists and barks swings its back up to 0.14 to one side of its own root, and the rider with it: there the middle is that of the coat under the hips. In six
     # recorded runs the rider was at most 0.046 off it.
     $aside = $(if ($Mount -ceq $dog) { [double]$s.hips.x - [double]$s.surfaceCentre } else { [double]$s.hips.x }); $most = $(if ($Mount -ceq $dog) { 0.06 } else { 0.10 })
+    # Where the legs are judged from the Dog's live saddle, the hips are too, by what the seat hangs from: the middle of the coat wanders by itself, up to 0.077 from a rider who
+    # sat 0.007 off his seat (run 52157344563). In 47 recorded seats the seated were at most 0.040 off it, and riders set aside on purpose 0.070 to 0.090 (52244646862).
+    if ($Mount -ceq $dog -and [string](Get-KmcPlanField $s 'legsFrom') -ceq 'saddle of the Riding Dog') { $off = Get-KmcPlanField $s 'hipsBesideSeat'; if ($off -isnot [ValueType]) { throw "$Step does not say where the hips are beside the seat." }; $aside = [double]$off }
     if (-not ([Math]::Abs($aside) -le $most)) { throw "$Step hips are $aside beside the middle." }
     if (Test-BarebackOneSide $s) { throw "$Step legs are on one side." }
     Assert-BarebackMesh $Row $Step
+}
+# Two pairs side by side (Assert-BarebackParty.ps1, bearboar-bear-savepairs and its loading run): one unit's own row, and the pair on a released fixed seat.
+function Get-BarebackPair($Run, [string]$Step, [string]$Unit) {
+    $rows = @(@((Get-KmcPlanRow $Run $Step).result.seat) | Where-Object { $_.unit -ceq $Unit })
+    if ($rows.Count -ne 1) { throw "$Step holds no single seat row of $Unit." }
+    return $rows[0]
+}
+# The partner on its released fixed seat (a human sits 0.36 to 0.38 above the Horse's back): a healthy pose under its own profile, the rider over the middle with a leg on each side, drawn, and wearing its tack.
+function Assert-BarebackPartner($Row, [string]$Step, [string]$partner) {
+    Assert-KmcPlanEqual $Row.companion.species $partner "$Step second mount"
+    if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or [string]::IsNullOrEmpty([string]$Row.poseProfile) -or $Row.poseProfile -cne $Row.companion.pairProfile -or $Row.footClamps -ne 0) { throw "$Step second pair is not a healthy seat (pose $($Row.poseProfile), failure '$($Row.poseFailure)', clamps $($Row.footClamps))." }
+    $s = $Row.seat; $dog = $partner -ceq 'Riding Dog'
+    foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$Step changed the second rider's size: $($s.riderWorldScale.$axis) on $axis." } }
+    if ($s.surfacePoints -lt 500 -or $null -eq $s.hipsAboveSurface -or [double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt $(if ($dog) { 0.30 } else { 0.45 })) { throw "$Step second rider's hips are $($s.hipsAboveSurface) above the back." }
+    $aside = $(if ($dog) { [double]$s.hips.x - [double]$s.surfaceCentre } else { [double]$s.hips.x }); if (-not ([Math]::Abs($aside) -le $(if ($dog) { 0.06 } else { 0.10 }))) { throw "$Step second rider's hips are $aside beside the middle." }
+    if (Test-BarebackOneSide $s) { throw "$Step second rider's legs are on one side." }
+    Assert-BarebackHeadPosed $s "$Step, second mount:"
+    if ([double]$Row.riderEntityDistance -gt 0.70) { throw "$Step second rider's rule position is $($Row.riderEntityDistance) m from its mount's." }
+    if ($dog) { $tack = Get-KmcPlanField $Row.companion 'tack'; if ($null -eq $tack -or $tack.worn -ne $true -or $tack.horseSaddle -ne $true -or $tack.drawnWithAnimal -ne $true -or [int]$tack.vertices -lt 500) { throw "$Step Riding Dog does not wear its saddle." }; Assert-DogSaddle (Get-KmcPlanField $tack 'drawn') $Step }
 }

@@ -31,6 +31,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("attachment slot restores exactly after a failed detachment", FailedDetachmentRestoresExactly);
             runner.Run("attachment slot refuses a detachment that did not vacate the slot", UnvacatedSlotIsRefused);
             runner.Run("attachment slot retains reservation custody through a failed restore", FailedRestoreRetainsReservation);
+            runner.Run("a rider keeps a size change through a failed dismount and retry", ResizedRiderRestoresAfterRetry);
             runner.Run("attachment slot retains custody when the reservation release fails", FailedReservationReleaseRetainsCustody);
             runner.Run("attachment slot never repositions a verified rider after a release that left the slot then failed", VerifiedRiderStaysAfterPartialRelease);
             runner.Run("attachment slot never repositions a verified rider after a failed post-release verification", VerifiedRiderStaysAfterFailedPostReleaseRead);
@@ -305,6 +306,33 @@ namespace KingmakerMountedCombat.Tests
             leases[3].Restore();
             fixture.Hierarchy.EndFrame();
             fixture.RequireOriginalLayout("retry after a failed restoration");
+        }
+
+        private static void ResizedRiderRestoresAfterRetry()
+        {
+            var hierarchy = new FakeSiblingHierarchy();
+            var parent = hierarchy.Root("dynamic-root");
+            var rider = hierarchy.Child("rider", parent);
+            var anchor = hierarchy.Root("anchor");
+            var lease = hierarchy.CreateLease();
+            lease.Acquire(rider, anchor);
+            rider.LocalScale = "grown";
+            TestRunner.True(lease.TryRetainLocalScale(rider.LocalScale), "The attached rider lost its size change.");
+            rider.FailNextRotationWrite = true;
+            var failed = false;
+            try { lease.Restore(); }
+            catch (AggregateException) { failed = true; }
+            TestRunner.True(failed && lease.IsAcquired && lease.OriginalLocalScale == "scale", "The first restore lost the attachment snapshot.");
+            rider.LocalScale = "stale";
+            lease.Restore();
+            hierarchy.EndFrame();
+            TestRunner.True(lease.LastRestoreVerified && rider.LocalScale == "grown" && parent.Children.Single() == rider &&
+                hierarchy.LiveReservations == 0, "A retry lost the rider's new size or place.");
+            rider.LocalScale = "ordinary";
+            lease.Acquire(rider, anchor);
+            rider.LocalScale = "unrelated";
+            lease.Restore();
+            TestRunner.Equal("ordinary", rider.LocalScale, "The previous ride changed the next restoration.");
         }
 
         private static void FailedReservationReleaseRetainsCustody()

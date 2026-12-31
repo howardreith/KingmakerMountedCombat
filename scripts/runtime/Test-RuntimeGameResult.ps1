@@ -595,7 +595,10 @@ if ($schemaVersion -eq 1) {
         # A native plan's counters reconcile with its own finished mounts and charges.
         if ($request.scenario -ceq 'cavalier-plan' -and $game.status -ceq 'PASS') {
             Assert-KmcPlanFinalControls $game $request
-            $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount','registeredRelationshipShellCount','relationshipProcessBindingCount') })
+            # It also holds the rejected count to the plan's own late mount orders, each refused for the size: zero for every other plan. That comparison allows
+            # a measurement's tolerance; a count is a whole number, and then only the exact one is left.
+            if (-not (Test-KmcManifestJsonInteger $game.dispatchRejectedCount)) { throw "The native plan's dispatchRejectedCount is no whole number: $($game.dispatchRejectedCount)" }
+            $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','registeredRelationshipShellCount','relationshipProcessBindingCount') })
         }
         # A Bear and Boar cold run's counters reconcile with the one Dismount it ordered, if it ordered one.
         if ($request.scenario -ceq 'bearboar-cold' -and $game.status -ceq 'PASS') {

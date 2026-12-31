@@ -111,17 +111,25 @@ namespace KingmakerMountedCombat.Domain
 
         // Ordinary admission: the measured rig family on a larger declared mount. A missing
         // native view is a lifecycle wait for the caller, never a change of the saved identity.
-        public string Refusal(SmallRiderBodyObservation current)
+        public string Refusal(SmallRiderBodyObservation current) => Refusal(current, checkSizeGap: true);
+
+        // Growth advice may overlook the current gap alone. It still requires the same live rig as admission.
+        internal bool FitsIgnoringSizeGap(SmallRiderBodyObservation current) => Refusal(current, checkSizeGap: false) == null;
+
+        private string Refusal(SmallRiderBodyObservation current, bool checkSizeGap)
         {
             if (current == null) return "The native Small body is unavailable.";
-            if (current.OriginalSizeOrdinal != NativeSmallOrdinal || current.EffectiveSizeOrdinal != NativeSmallOrdinal)
-                return "A supported Small rider must currently be its native Small size.";
+            if (current.OriginalSizeOrdinal != NativeSmallOrdinal)
+                return "This seat requires a native Small body.";
             if (current.RiderPolymorphed || current.MountPolymorphed)
                 return "A polymorphed rider or mount has no supported seat.";
             if (current.MountBlueprintGuid != MountBlueprintGuid)
                 return "This Small rig has no measured seat on this mount.";
-            var size = MountedSizePolicy.Refusal(current.EffectiveSizeOrdinal, current.MountSizeOrdinal);
-            if (size != null) return size;
+            if (checkSizeGap)
+            {
+                var size = MountedSizePolicy.Refusal(current.EffectiveSizeOrdinal, current.MountSizeOrdinal);
+                if (size != null) return size;
+            }
             if (current.RaceGuid != RaceGuid || current.Gender != Gender)
                 return "The rider's native race or sex has a different supported rig.";
             if (current.SkeletonName != SkeletonName || !current.NativeRigAvailable)
@@ -213,22 +221,20 @@ namespace KingmakerMountedCombat.Domain
         // The same verdict, worded for the player about a companion that is known and owned: what it is now and what
         // it has to become. It names sizes only; it never blames ownership, the rider's body or a missing profile.
         // seatExistsWhenLarger: only then is the player told what the companion has to become. A rider that has no seat on
-        // this mount at any size (a Medium rider on a Riding Dog, a rider away from its own native size) is told the sizes
+        // this mount at any size (e.g. a native Medium rider on a Riding Dog) is told the sizes
         // and the rule, never a growth that would still be refused.
         public static string Refusal(string mountName, int riderEffectiveSizeOrdinal, int mountEffectiveSizeOrdinal, bool seatExistsWhenLarger = true)
         {
             if (Refusal(riderEffectiveSizeOrdinal, mountEffectiveSizeOrdinal) == null) return null;
             var mount = string.IsNullOrWhiteSpace(mountName) ? "This companion" : "This " + mountName;
             var said = mount + " is " + SizeName(mountEffectiveSizeOrdinal) + " now. " + TooSmallRefusal;
-            return seatExistsWhenLarger ? said + " It can carry this " + SizeName(riderEffectiveSizeOrdinal) + " rider once it is " +
+            return seatExistsWhenLarger && riderEffectiveSizeOrdinal < SizeNames.Length - 1 ? said + " It can carry this " + SizeName(riderEffectiveSizeOrdinal) + " rider once it is " +
                 SizeName(riderEffectiveSizeOrdinal + 1) + " or larger." : said;
         }
 
-        // Whether a size refusal may tell the player what the companion has to become: only a rider at its own native
-        // size, on a mount that has a seat for that size. A Medium rider has none on a Riding Dog; a Small rider has one
-        // only where its own rig is declared for this mount (never on a Mammoth, never for an undeclared body).
+        // A size spell changes the minimum mount size. The original body still determines which seat fits.
         public static bool GrowthWouldSeat(int riderOriginalSizeOrdinal, int riderEffectiveSizeOrdinal, bool mediumSeatOnThisMount, bool thisSmallRigDeclaredOnThisMount) =>
-            riderOriginalSizeOrdinal == riderEffectiveSizeOrdinal &&
+            riderEffectiveSizeOrdinal < SizeNames.Length - 1 &&
             (riderOriginalSizeOrdinal == 4 ? mediumSeatOnThisMount : riderOriginalSizeOrdinal == 3 && thisSmallRigDeclaredOnThisMount);
 
         private static readonly string[] SizeNames = { "Fine", "Diminutive", "Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan", "Colossal" };
@@ -242,7 +248,11 @@ namespace KingmakerMountedCombat.Domain
     // nothing else is refused. Anything else that changed the profile keeps its strict rejection.
     public static class MountedSizeExpiryPolicy
     {
-        public const string RiderResizedRefusal = "A rider must currently be its own native Small or Medium size to have a supported seat.";
+        // A spell can end before the next pair update. Combat saves require every saved pair to restore,
+        // so let the ordinary dismount settle before capturing the turn. Detached participants still save.
+        internal static bool ShouldWaitForDismount(bool inCombat, bool mounted, int? riderSize, int? mountSize) =>
+            inCombat && mounted && riderSize.HasValue && mountSize.HasValue &&
+            MountedSizePolicy.Refusal(riderSize.Value, mountSize.Value) != null;
 
         // The part of a rider's body that no size effect changes: its own native size and, for a Small profile, its race, sex and build. The saved
         // profile must be of this rider before anything can be an expiry; a Small seat saved for another body is damage. small: null for a Medium
@@ -256,10 +266,8 @@ namespace KingmakerMountedCombat.Domain
             bool riderOrMountPolymorphed, string mountName, int riderOriginalSizeOrdinal, int riderEffectiveSizeOrdinal, int mountEffectiveSizeOrdinal)
         {
             if (!savedProfileKnown || !savedProfileNamesThisMountSpecies || !exactReciprocalOwnership || riderOrMountPolymorphed) return null;
-            // A rider away from its own size is told the sizes and the rule, never a growth that would still be refused.
-            return MountedSizePolicy.Refusal(mountName, riderEffectiveSizeOrdinal, mountEffectiveSizeOrdinal,
-                    riderEffectiveSizeOrdinal == riderOriginalSizeOrdinal) ??
-                (riderEffectiveSizeOrdinal != riderOriginalSizeOrdinal ? RiderResizedRefusal : null);
+            if (riderOriginalSizeOrdinal != 3 && riderOriginalSizeOrdinal != 4) return null;
+            return MountedSizePolicy.Refusal(mountName, riderEffectiveSizeOrdinal, mountEffectiveSizeOrdinal);
         }
     }
 

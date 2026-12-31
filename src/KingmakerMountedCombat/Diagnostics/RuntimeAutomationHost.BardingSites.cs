@@ -165,7 +165,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     .Select(entry => new { entry.Blueprint.name, at = PlanOnSurface(entry.transform.position) }).ToArray();
                 walked["entries"] = new JArray(entries.Select(entry => new JObject { ["name"] = entry.name, ["at"] = StrikeXYZ(entry.at), ["joined"] = goals.Any(point => PlanJoined(entry.at, point)) }).ToArray());
                 var inside = entries.Where(entry => goals.Any(point => PlanJoined(entry.at, point))).OrderByDescending(entry => BannerDistance(entry.at, at)).FirstOrDefault();
-                if (inside != null) { var placed = new JObject { ["name"] = inside.name }; walked["entry"] = placed; yield return PlanPlace(player, inside.at, placed); open = joined(); }
+                if (inside != null) { var placed = new JObject { ["name"] = inside.name }; walked["entry"] = placed; yield return PlanPlace(player, inside.at, new JObject(), placed); open = joined(); }
             }
             walked["from"] = StrikeXYZ(player.Position); walked["joined"] = open.Length != 0;
             if (open.Length != 0)
@@ -181,7 +181,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 walked["result"] = walk.Result.ToString(); walked["seconds"] = Math.Round(elapsedSeconds - begun, 1); walked["left"] = Math.Round(BannerDistance(player.Position, goal), 2);
             }
             walked["sees"] = sees(player.Position); walked["arrived"] = BannerDistance(player.Position, at) < 3.5f && (seen.Length == 0 || (bool)walked["sees"]);
-            if (!(bool)walked["arrived"]) { var carried = new JObject(); walked["carried"] = carried; yield return PlanPlace(player, goals.First(), carried); }
+            if (!(bool)walked["arrived"]) { var carried = new JObject(); walked["carried"] = carried; yield return PlanPlace(player, goals.First(), new JObject(), carried); }
             yield return PlanFrames(30);
         }
 

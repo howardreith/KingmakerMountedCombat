@@ -54,6 +54,7 @@ namespace KingmakerMountedCombat.Domain
     {
         // The existing per-request bounded wait (unchanged): a fallback, not a repair.
         internal const double MaximumWaitSeconds = 30d;
+        internal const string SizeDismountReason = "dismount after a size change is pending";
 
         internal static SaveWaitWorldState Decide(bool worldBound, bool sameWorld, bool manualLoadingScreen, bool ordinaryPlay)
         {

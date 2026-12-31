@@ -102,6 +102,7 @@
     <Compile Include="CompanionNamesAndTackTests.cs" />
     <Compile Include="SaddleFitTests.cs" />
     <Compile Include="BardingShapeTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\BootCover.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\SetDownHeightPolicy.cs" />
     <Compile Include="SetDownHeightTests.cs" />
     <Compile Include="MountedPresentationReadinessTests.cs" />

@@ -13,7 +13,7 @@ The same saddle on six more stock companions is in development: [COMPANION-MOUNT
 ## What changes
 
 - A Bear or Boar companion wears a saddle, mounted or not, while its **current** size is at least one category above its owner's **natural** size. **The saddle does not promise
-  that the owner can mount now.** Mounting compares both current sizes and has further rules, so an owner who is enlarged or transformed still sees the saddle and is refused.
+  that the owner can mount now.** On the [unreleased branch](CURRENT-SUPPORT.md#riders-mounts-and-pairs), an enlarged owner can ride if the animal is still larger. A polymorphed owner cannot ride.
   It is drawn that way so that it does not vanish because its owner is a wolf for a minute. An animal that shrinks loses it; a polymorphed animal has none.
   An owner with one of the few Small bodies for which no seat was ever measured cannot ride, but its animal wears the saddle too.
 - A rider on a saddled Bear or Boar sits higher, thighs forward and shins down beside the coat.
@@ -37,6 +37,8 @@ The same saddle on six more stock companions is in development: [COMPANION-MOUNT
   rider keeps the older bareback seat, until the game is restarted. The Riding Dog then keeps its pad.
 - The rider sits on the saddle as it is drawn in each frame, so the two stay together while an animal grows. When another saddle replaces it, the rider moves over
   at 0.5 of the Horse's saddle per second, not in one frame: over in half a second for a Small rider and three quarters for a Medium one, also while the game is paused.
+- Since [0.3.9](RELEASE-NOTES-0.3.9.md) a reduced rider can stay mounted when a companion gains or loses its saddle. The rider moves between the saddled and bareback
+  poses in a quarter of a second. Mounting directly into either pose still places the rider immediately.
 - Twice a second a Bear or Boar is looked at. One that shows another model gets a saddle fitted to that model, or none if there is no stored model to fit it to; other animals keep
   theirs. The Riding Dog's saddle is fitted once, when its tack appears, and is not looked at again.
 - Switching the mod off in the mod manager does not take saddles off animals already on the map, as before with the Riding Dog's pad. A restart does.

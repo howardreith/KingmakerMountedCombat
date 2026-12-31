@@ -61,7 +61,11 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("exact declared Small observation produces one named body match", () =>
             { string error; var match = Declaration().Match(Observation(), out error); TestRunner.True(match != null && error == null && match.ProfileId == Profile, "Exact body was rejected."); });
             Refuse(runner, "original Medium reduced to Small", value => value.OriginalSizeOrdinal = 4);
-            Refuse(runner, "original Small enlarged to Medium", value => value.EffectiveSizeOrdinal = 4);
+            Admit(runner, "original Small enlarged to Medium on Large", value => value.EffectiveSizeOrdinal = 4);
+            Admit(runner, "original Small reduced to Tiny on Small", value => { value.EffectiveSizeOrdinal = 2; value.MountSizeOrdinal = 3; });
+            Refuse(runner, "enlarged Small rider on an equal Medium mount", value => { value.EffectiveSizeOrdinal = 4; value.MountSizeOrdinal = 4; });
+            Refuse(runner, "enlarged rider with an unknown skeleton", value => { value.EffectiveSizeOrdinal = 4; value.SkeletonName = "Unknown"; });
+            ExactFixture(runner, "enlarged rider on the calibration Horse", value => value.EffectiveSizeOrdinal = 4);
             Refuse(runner, "rider polymorph", value => value.RiderPolymorphed = true);
             Refuse(runner, "mount polymorph", value => value.MountPolymorphed = true);
             Refuse(runner, "Small body borrowed for Mammoth", value => value.MountBlueprintGuid = "e7aa96d15a45238438ae4cfb476f6bb9");
@@ -241,8 +245,8 @@ namespace KingmakerMountedCombat.Tests
             });
             runner.Run("only the effective size categories reverse the size verdict", () =>
             {
-                // The whole table: a Medium rider (4) and a Small rider (3) against every mount size.
-                foreach (var rider in new[] { 3, 4 })
+                // All live sizes from Fine through Colossal.
+                for (var rider = 0; rider <= 8; rider++)
                     for (var mount = 0; mount <= 8; mount++)
                         TestRunner.True((MountedSizePolicy.Refusal(rider, mount) == null) == (mount > rider) &&
                             (MountedSizePolicy.Refusal("Boar", rider, mount) == null) == (mount > rider), "Size verdict differs: rider " + rider + " mount " + mount);
@@ -251,7 +255,7 @@ namespace KingmakerMountedCombat.Tests
                     equal.Contains("Large or larger"), "The refusal does not name the sizes: " + equal);
                 TestRunner.True(MountedSizePolicy.Refusal("Bear", 3, 3).Contains("Small rider once it is Medium or larger") &&
                     MountedSizePolicy.Refusal(null, 4, 3).StartsWith("This companion is Small now"), "The refusal names the wrong sizes.");
-                // No growth is promised where it would still be refused (a Medium rider on a Riding Dog, a resized rider).
+                // No growth is promised where it would still be refused (a native Medium rider on a Riding Dog).
                 var unpromised = MountedSizePolicy.Refusal("Riding Dog", 4, 4, false);
                 TestRunner.True(unpromised.Contains("This Riding Dog is Medium now") && unpromised.EndsWith(MountedSizePolicy.TooSmallRefusal) && !unpromised.Contains("once it is") &&
                     MountedSizePolicy.Refusal("Riding Dog", 3, 4, false) == null, "A refusal promised a seat that does not exist: " + unpromised);
@@ -292,34 +296,88 @@ namespace KingmakerMountedCombat.Tests
                                 TestRunner.True((MountedSizePolicy.Refusal(name, rider, mount, promise) == null) == (MountedSizePolicy.Refusal(rider, mount) == null),
                                     "The wording changed the verdict: " + name + " " + rider + " " + mount);
             });
-            runner.Run("growth is promised only to a rider at its own size whose seat exists on that mount", () =>
+            runner.Run("only proportional changes in rider scale preserve the same body", () =>
             {
-                // Medium rider (4): any supported mount but the Riding Dog. Small rider (3): only where its own rig is declared.
-                TestRunner.True(MountedSizePolicy.GrowthWouldSeat(4, 4, true, false) && !MountedSizePolicy.GrowthWouldSeat(4, 4, false, true), "A Medium rider's promise does not follow the Medium seat.");
-                TestRunner.True(MountedSizePolicy.GrowthWouldSeat(3, 3, false, true) && !MountedSizePolicy.GrowthWouldSeat(3, 3, true, false), "A Small rider's promise does not follow its own declared rig.");
-                // A rider away from its own size, and a rider of any other native size, is never promised.
-                foreach (var seats in new[] { new[] { true, true }, new[] { true, false }, new[] { false, true } })
-                    TestRunner.True(!MountedSizePolicy.GrowthWouldSeat(3, 4, seats[0], seats[1]) && !MountedSizePolicy.GrowthWouldSeat(4, 5, seats[0], seats[1]) &&
-                        !MountedSizePolicy.GrowthWouldSeat(4, 3, seats[0], seats[1]) && !MountedSizePolicy.GrowthWouldSeat(5, 5, seats[0], seats[1]) &&
-                        !MountedSizePolicy.GrowthWouldSeat(2, 2, seats[0], seats[1]), "A resized or other-sized rider was promised growth.");
+                var left = new PoseVector3(-0.8f, 1f, 0.9f);
+                TestRunner.True(MountScaleCompensation.IsUniformResize(left, left * 1.5f) &&
+                    MountScaleCompensation.IsUniformResize(left, left * 0.66f), "A mirrored rider could not change size.");
+                foreach (var different in new[] { new PoseVector3(0.8f, 1f, 0.9f), new PoseVector3(-0.8f, 1.1f, 0.9f),
+                    new PoseVector3(-0.8f, 1f, 0f), new PoseVector3(-0.8f, float.NaN, 0.9f), new PoseVector3(-0.8f, 1f, float.PositiveInfinity) })
+                    TestRunner.True(!MountScaleCompensation.IsUniformResize(left, different) && !MountScaleCompensation.IsUniformResize(different, left),
+                        "A changed or invalid shape counted as growth.");
+            });
+            runner.Run("growth advice for an enlarged Small rider requires the same rig as the eventual seat", () =>
+            {
+                var body = Declaration();
+                foreach (var change in new Action<SmallRiderBodyObservation>[]
+                {
+                    rig => { }, rig => rig.RaceGuid = new string('e', 32), rig => rig.Gender = "Male",
+                    rig => rig.NativeRigAvailable = false, rig => rig.AvatarLocalScale = new PoseVector3(1f, 1.2f, 1f)
+                })
+                {
+                    var rider = Observation();
+                    rider.EffectiveSizeOrdinal = rider.MountSizeOrdinal = 4;
+                    change(rider);
+                    var promise = MountedSizePolicy.GrowthWouldSeat(3, 4, false, body.FitsIgnoringSizeGap(rider));
+                    var reason = MountedSizePolicy.Refusal("Horse", 4, 4, promise);
+                    TestRunner.True(body.Refusal(rider) == MountedSizePolicy.TooSmallRefusal, "The size refusal changed.");
+                    rider.MountSizeOrdinal = 5;
+                    TestRunner.True(reason.Contains("once it is Large") == (body.Refusal(rider) == null),
+                        "The advice disagreed with admission after the Horse grew.");
+                }
+            });
+            runner.Run("growth advice follows the rider's seat and current size up to Colossal", () =>
+            {
+                foreach (var current in new[] { 2, 3, 4, 5, 6, 7 })
+                {
+                    TestRunner.True(MountedSizePolicy.GrowthWouldSeat(4, current, true, false) && !MountedSizePolicy.GrowthWouldSeat(4, current, false, true),
+                        "The Medium body needs a Medium seat even when resized.");
+                    TestRunner.True(MountedSizePolicy.GrowthWouldSeat(3, current, false, true) && !MountedSizePolicy.GrowthWouldSeat(3, current, true, false),
+                        "The Small body needs its own declared seat even when resized.");
+                }
+                TestRunner.True(!MountedSizePolicy.GrowthWouldSeat(5, 5, true, true) && !MountedSizePolicy.GrowthWouldSeat(2, 2, true, true),
+                    "An unsupported body was promised a seat.");
+                TestRunner.True(MountedSizePolicy.Refusal("Horse", 5, 5).Contains("Large rider once it is Huge or larger") &&
+                    MountedSizePolicy.Refusal("Horse", 7, 7).Contains("once it is Colossal") &&
+                    !MountedSizePolicy.Refusal("Horse", 8, 8).Contains("once it is") && !MountedSizePolicy.GrowthWouldSeat(4, 8, true, false),
+                    "A refusal named an incorrect or impossible mount size.");
+            });
+            runner.Run("resized riders keep their own seat through mounting, combat and save restoration", () =>
+            {
+                foreach (var medium in new[] { true, false })
+                    for (var rider = 0; rider <= 8; rider++)
+                        for (var mount = 0; mount <= 8; mount++)
+                        {
+                            var rig = Observation(); rig.EffectiveSizeOrdinal = rider; rig.MountSizeOrdinal = mount;
+                            var match = medium ? null : Declaration().Match(rig, out _);
+                            var legal = mount > rider;
+                            if (!medium) TestRunner.True(legal ? match?.ProfileId == Profile : match == null, "Small rig changed or took an illegal seat.");
+                            var pair = Candidate(medium, match); pair.RiderSizeOrdinal = rider; pair.MountSizeOrdinal = mount;
+                            var control = Context(medium, match); control.MountIsStrictlyLarger = legal;
+                            TestRunner.True(MountedPlayerActionEvaluator.Evaluate(control).IsEnabled == legal &&
+                                (pair.Validate() == null) == legal && (pair.ValidateSavedRelationship() == null) == legal &&
+                                (MountedSizeExpiryPolicy.Describe(true, true, true, false, "Horse", medium ? 4 : 3, rider, mount) == null) == legal,
+                                "Mount or restore disagrees for rider " + rider + " on mount " + mount);
+                            pair.PartyIsInCombat = true;
+                            TestRunner.True((pair.Validate(MountedRelationshipAdmission.VoluntaryCombat) == null) == legal, "Combat changed the size rule.");
+                        }
             });
             runner.Run("a restored pair refused by its sizes alone is ordinary play, and every other change stays strict", () =>
             {
                 // The exact saved pair (known profile, same mount species, exact ownership, no polymorph), Medium rider.
                 var ended = MountedSizeExpiryPolicy.Describe(true, true, true, false, "Boar", 4, 4, 4);
                 TestRunner.True(ended == MountedSizePolicy.Refusal("Boar", 4, 4) && ended.Contains("This Boar is Medium now"), "Ended growth is not described by size: " + ended);
-                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 5, 5) == MountedSizePolicy.Refusal("Bear", 5, 5, false) &&
-                    !MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 5, 5).Contains("once it is"),
-                    "An enlarged rider on an equal mount is not a size expiry, or is promised a growth that would still be refused.");
-                // A Small rider enlarged to Medium on a Large mount: the sizes still differ, but the rider is not its native size.
-                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 3, 4, 5) == MountedSizeExpiryPolicy.RiderResizedRefusal &&
-                    MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 3, 5) == MountedSizeExpiryPolicy.RiderResizedRefusal,
-                    "A resized rider is not an ordinary expiry.");
+                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 5, 5) == MountedSizePolicy.Refusal("Bear", 5, 5),
+                    "An enlarged rider on an equal mount needs a Huge mount.");
+                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 3, 4, 5) == null &&
+                    MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 3, 5) == null,
+                    "A legal resized pair expired.");
                 // Nothing expired: the caller keeps whatever else it found.
                 TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 4, 5) == null &&
                     MountedSizeExpiryPolicy.Describe(true, true, true, false, "Boar", 3, 3, 4) == null, "A legal pair was called expired.");
                 // Identity stays strict: an unknown profile, another species, changed ownership or a polymorph is never excused by size.
-                TestRunner.True(MountedSizeExpiryPolicy.Describe(false, true, true, false, "Boar", 4, 4, 4) == null &&
+                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Boar", 5, 4, 4) == null &&
+                    MountedSizeExpiryPolicy.Describe(false, true, true, false, "Boar", 4, 4, 4) == null &&
                     MountedSizeExpiryPolicy.Describe(true, false, true, false, "Boar", 4, 4, 4) == null &&
                     MountedSizeExpiryPolicy.Describe(true, true, false, false, "Boar", 4, 4, 4) == null &&
                     MountedSizeExpiryPolicy.Describe(true, true, true, true, "Boar", 4, 4, 4) == null, "A changed identity was excused as a size expiry.");

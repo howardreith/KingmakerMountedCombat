@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Include="Diagnostics\Chunk7SmallFixtureSelection.cs" />
     <Compile Include="Diagnostics\BearBoarColdCustody.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.ClosingSave.cs" />
     <Compile Include="Diagnostics\NativeEngineLogTail.cs" />
     <Compile Include="Diagnostics\Chunk7WorldScenarioEngine.ThirdHorse.cs" />
     <Compile Include="Diagnostics\Chunk7WorldScenarioEngine.SixPair.cs" />
@@ -353,7 +354,12 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierParty.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianCombat.cs" />
     <Compile Include="Diagnostics\CavalierPlanTrace.cs" />
+    <Compile Include="Diagnostics\PlanSeatSampling.cs" />
+    <Compile Include="Diagnostics\BootCover.cs" />
+    <Compile Include="Diagnostics\ClosingFightRecord.cs" />
     <Compile Include="Diagnostics\PlanStepUnits.cs" />
+    <Compile Include="Diagnostics\MountApproachTrace.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.MountApproach.cs" />
     <Compile Include="Diagnostics\CrowdedMoveEnd.cs" />
     <Compile Include="Diagnostics\CrowdedEncounterObserver.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.cs" />
@@ -370,6 +376,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarSave.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarCold.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.ResizeBoundaries.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingChallenge.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs" />
     <Compile Include="Diagnostics\ExpectedAttackDispatchLedger.cs" />
@@ -902,6 +909,7 @@
     <Compile Include="Domain\MountedPresentationPolicy.cs" />
     <Compile Include="Integration\MountedMovementStateAdapter.Presentation.cs" />
     <Compile Include="Integration\NativeMountedControlService.TargetingPresentation.cs" />
+    <Compile Include="Integration\NativeMountedControlService.MountApproach.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.ProgressionPresentation.cs" />
     <Compile Include="Integration\MountedPairPresentation.cs" />
     <Compile Include="Integration\NativeMountedControlService.Ownership.cs" />

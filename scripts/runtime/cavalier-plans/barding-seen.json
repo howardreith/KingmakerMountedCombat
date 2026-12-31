@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "name": "barding-seen",
+  "purpose": "What the drawn armor of two animals costs while a player only watches, and opens a page again and again, against the same suits with nothing drawn, in turn in the same run; then one blow, so that the trace of the run is seen to work.",
+  "cases": [
+    "two suits are bought and worn through every window",
+    "every window counted its frames and its memory",
+    "standing and a page cost with the armor drawn what they cost without it",
+    "a blow is struck, no look stops the game, and nothing is left over when the suits come off"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "purse", "do": "barding", "unit": "riderMount", "act": "purse"},
+    {"id": "shelf", "do": "barding", "unit": "riderMount", "act": "shelf"},
+    {"id": "buy-one", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-two", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "start", "do": "barding", "unit": "riderMount", "act": "draw", "by": "hidden"},
+    {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "wear-other", "do": "barding", "unit": "ownerMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "still-warm", "do": "measure", "frames": 300},
+    {"id": "page-warm", "do": "measure", "frames": 540, "page": "riderMount"},
+    {"id": "draw-plain-1", "do": "barding", "unit": "riderMount", "act": "draw", "by": "hidden"},
+    {"id": "still-plain-1", "do": "measure", "frames": 400},
+    {"id": "page-plain-1", "do": "measure", "frames": 540, "page": "riderMount"},
+    {"id": "draw-drawn-1", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
+    {"id": "still-drawn-1", "do": "measure", "frames": 400},
+    {"id": "page-drawn-1", "do": "measure", "frames": 540, "page": "riderMount"},
+    {"id": "draw-plain-2", "do": "barding", "unit": "riderMount", "act": "draw", "by": "hidden"},
+    {"id": "still-plain-2", "do": "measure", "frames": 400},
+    {"id": "page-plain-2", "do": "measure", "frames": 540, "page": "riderMount"},
+    {"id": "draw-drawn-2", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
+    {"id": "still-drawn-2", "do": "measure", "frames": 400},
+    {"id": "page-drawn-2", "do": "measure", "frames": 540, "page": "riderMount"},
+    {"id": "draw-plain-3", "do": "barding", "unit": "riderMount", "act": "draw", "by": "hidden"},
+    {"id": "still-plain-3", "do": "measure", "frames": 400},
+    {"id": "page-plain-3", "do": "measure", "frames": 540, "page": "riderMount"},
+    {"id": "draw-drawn-3", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
+    {"id": "still-drawn-3", "do": "measure", "frames": 400},
+    {"id": "page-drawn-3", "do": "measure", "frames": 540, "page": "riderMount"},
+    {"id": "up", "do": "mount", "actor": "rider"},
+    {"id": "spawn-foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 7},
+    {"id": "ready-foe", "do": "wait", "for": "ready", "unit": "t-foe"},
+    {"id": "strike", "do": "attack", "actor": "rider", "target": "t-foe"},
+    {"id": "clear-foe", "do": "remove", "unit": "t-foe"},
+    {"id": "calm", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "foot", "do": "dismount", "actor": "rider"},
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"},
+    {"id": "off-other", "do": "barding", "unit": "ownerMount", "act": "off"},
+    {"id": "end", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"}
+  ]
+}

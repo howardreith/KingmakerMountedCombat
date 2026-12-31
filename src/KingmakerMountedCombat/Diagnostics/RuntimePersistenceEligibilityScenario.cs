@@ -113,8 +113,8 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (eligibilityStage == 1)
             {
-                // KMC's own mounted invariant (rider size exactly Medium) ends the
-                // pair; the fixture only waits for that native consequence.
+                // Enlarging this rider closes the size gap with the ordinary Large mount.
+                // Wait for the pair to end through the normal eligibility check.
                 if (relationship.State != RelationshipState.Unmounted || SizeOrdinal(rider) <= MediumSizeOrdinal || persistence.SaveSuspended)
                 { if (++eligibilityFrames > 600) throw new InvalidOperationException("P07 eligibility change never ended the pair: size=" + SizeOrdinal(rider) + " relationship=" + relationship.State); return; }
                 eligibilitySizeAfter = SizeOrdinal(rider);

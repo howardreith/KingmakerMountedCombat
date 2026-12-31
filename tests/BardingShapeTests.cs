@@ -158,11 +158,11 @@ namespace KingmakerMountedCombat.Tests
             // The two dogs have one body and two places: what one of them wears is never cut for the other. The two wolves have one place.
             BardingBodyFit stock = BardingFits.Of("918939943bf32ba4a95470ea696c2ba5"), riding = BardingFits.Of("b7a14f25d3c94e0d8e6f1a2c5d90e431");
             TestRunner.True(!ReferenceEquals(stock, riding) && stock.Anchor != riding.Anchor && BardingWearerPolicy.UnitGuids.Select(BardingFits.Of).Distinct().Count() == 11 && ReferenceEquals(BardingFits.Of("eab864d9ca3415644a792792fd81bf87"), BardingFits.Of("ef4e6551044872b4cb99dff10f707971")), "Two kinds share a place, or two wolves do not.");
-            // Only the Mammoth never has a saddle: its back is closed until somebody sits there. Every other one opens for its saddle, ridden or not.
+            // Only the Mammoth never has a saddle: its back is closed until somebody sits there. Every other one opens for its saddle, ridden or not, and for a rider who sits there without one (a reduced rider on an animal too small for a saddle).
             foreach (var guid in BardingWearerPolicy.UnitGuids)
             {
                 var fit = BardingFits.Of(guid); var bare = guid == "e7aa96d15a45238438ae4cfb476f6bb9"; TestRunner.True(fit.Bareback == bare, guid + ": is it without a saddle?");
-                TestRunner.True(fit.Opening(false, false) == 0f && fit.Opening(true, true) == fit.Saddle && fit.Opening(true, false) == (bare ? 0f : fit.Saddle) && fit.Opening(false, true) == (bare ? fit.Saddle : 0f), guid + " opens at the wrong time.");
+                TestRunner.True(fit.Opening(false, false) == 0f && fit.Opening(true, true) == fit.Saddle && fit.Opening(true, false) == (bare ? 0f : fit.Saddle) && fit.Opening(false, true) == fit.Saddle, guid + " opens at the wrong time.");
             }
             TestRunner.True(BardingFits.Of(null) == null && BardingFits.Of("f9df16ffd0c8cec4d99a0ae6f025a3f8") == null, "A Giant Centipede has a place for barding.");
         }

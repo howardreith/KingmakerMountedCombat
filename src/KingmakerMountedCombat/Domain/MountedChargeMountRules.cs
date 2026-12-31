@@ -1,6 +1,6 @@
 namespace KingmakerMountedCombat.Domain
 {
-    // Owner decision of 25 December 2026: in every Mounted Charge the mount charges too. Its one strike at the end gets the charge's +2 to
+    // In every Mounted Charge the mount charges too. Each blow of its charge against the original enemy gets the charge's +2 to
     // hit, and it takes the charge's -2 to Armor Class for as long as its rider's own charge effect lasts. A Cavalier's exemption from
     // the penalty is the rider's alone.
     internal static class MountedChargeMountRules
@@ -8,9 +8,17 @@ namespace KingmakerMountedCombat.Domain
         internal const int AttackBonus = 2;
         internal const int ArmorPenalty = 2;
 
-        // The strike counts as a charge attack: the mount's own first blow of this order, against the enemy the pair charged. An attack
-        // carried on to another enemy after the charged one fell is an ordinary one.
-        internal static bool Charges(bool byMount, bool chargedEnemy, bool alreadyStruck) => byMount && chargedEnemy && !alreadyStruck;
+        // The mount owns its Pounce. The rider's never helps it, and a staggered mount has one attack.
+        internal static bool CanPounce(bool byMount, bool chargedEnemy, bool hasPounce, bool staggered) =>
+            byMount && chargedEnemy && hasPounce && !staggered;
+
+        // Native's own rule for the attack of a charge (UnitAttack.IsFullAttackRestricted with cooldowns ignored): on a turn the actor's travel does not
+        // count, a lost move action does. Outside turns native ignores nothing.
+        internal static bool IgnoresTravel(bool onTurn, bool moveActionRestricted) => onTurn && !moveActionRestricted;
+
+        // An attack carried to a different enemy after the charged one fell is an ordinary attack.
+        internal static bool Charges(bool byMount, bool chargedEnemy, bool alreadyStruck, bool pouncing) =>
+            byMount && chargedEnemy && (!alreadyStruck || pouncing);
 
         // Inside the roll of that strike. A mount that holds the game's own charge effect already has both numbers from it.
         internal static int Attack(bool chargeStrike, bool opportunity, bool ownEffect, bool alreadyGiven) =>

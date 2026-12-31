@@ -17,6 +17,15 @@ namespace KingmakerMountedCombat.Integration
             var descriptor = rider.Descriptor;
             var avatar = rider.View?.CharacterAvatar;
             var scale = avatar == null ? new UnityEngine.Vector3(float.NaN, float.NaN, float.NaN) : avatar.transform.localScale;
+            // When the avatar is the unit root, its local scale also contains the game's animated size effect.
+            // Compare the rig at its original scale, including while a spell wears off. A separate child avatar
+            // retains its own exact local calibration. The historical fixture below always records the raw scale.
+            if (avatar != null && avatar.transform == rider.View.transform)
+            {
+                var original = rider.View.OriginalScale;
+                if (MountScaleCompensation.IsUniformResize(new PoseVector3(Math.Abs(original.x), original.y, original.z),
+                    new PoseVector3(Math.Abs(scale.x), scale.y, scale.z))) scale = original;
+            }
             return new SmallRiderBodyObservation
             {
                 OriginalSizeOrdinal = (int)descriptor.OriginalSize,

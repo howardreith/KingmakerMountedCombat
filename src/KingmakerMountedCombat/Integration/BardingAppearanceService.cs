@@ -184,7 +184,7 @@ namespace KingmakerMountedCombat.Integration
             if (fit != null) Attach(animal, source, fit, key);
         }
 
-        // The Horse and the Riding Dog have tack of their own at any time; the others a saddle when they are large enough for their owner, and the Mammoth none (BardingBodyFit.Bareback).
+        // The Horse and the Riding Dog have tack of their own at any time; the others a saddle when they are large enough for their owner's own size, and the Mammoth none (BardingBodyFit.Bareback). A rider can sit there without one.
         private static bool Saddled(UnitEntityData animal) =>
             animal.Blueprint.AssetGuid == HorseCompanionBlueprintService.UnitGuid || RidingDogTackService.IsRidingDog(animal) || MountSaddleService.WearsSaddles(animal) && MountSaddleService.IsDue(animal);
 

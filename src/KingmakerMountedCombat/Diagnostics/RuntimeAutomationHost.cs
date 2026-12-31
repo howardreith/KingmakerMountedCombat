@@ -440,6 +440,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 return;
             }
+            if (host != null && !host.completed && host.ClosingReload)
+            {
+                // The same boundary for the load of a closing save (RuntimeAutomationHost.ClosingSave.cs), and the same containment.
+                try { if (host.ClosingRefreshed()) host.logger.Info("The lent combat mode of the saved fight was put back after a native settings refresh; no setting was written."); }
+                catch (Exception exception) { if (!host.nativeRefreshErrorRaised && host.deferredNativeRefreshError == null) host.deferredNativeRefreshError = exception; }
+                return;
+            }
             if (host?.persistenceMode == null || host.completed ||
                 host.request.Scenario != "persistence-p02-save" && host.request.Scenario != "persistence-p02-load" &&
                 host.request.Scenario != "persistence-p03-save" && host.request.Scenario != "persistence-p03-load" &&

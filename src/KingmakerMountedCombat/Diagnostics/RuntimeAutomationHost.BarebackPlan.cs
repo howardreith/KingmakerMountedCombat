@@ -32,10 +32,7 @@ namespace KingmakerMountedCombat.Diagnostics
         };
 
         private readonly JArray planSeatShots = new JArray();
-        // Set when a plan's injected companion is a bareback mount: only then is a mounted pair measured between observations.
-        private bool planSeatArmed;
-        // Set by a seat observation whose mounted riders all keep an older fixed seat: such a pair is then measured in between as well.
-        private bool planSeatFixed;
+        private readonly PlanSeatSampling planSeats = new PlanSeatSampling();
         private bool planSeatCaptureActive;
         private int planSeatSharpRenders;
         // How many renders earlier observations have already reported: the next one also reports the moving frames before it.
@@ -83,7 +80,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("An injected companion needs a named owner whose companion name is free");
             yield return PlanWait(() => pet.IsInState && pet.View != null && pet.View.AgentASP != null && owner.Commands.Empty, 30, "the injected companion");
             PlanBind(key + "Mount", pet);
-            planSeatArmed = SupportedMountedProfiles.Resolve(pet)?.Bareback != null || SupportedMountedProfiles.Resolve(pet)?.ShortLegSeat != null;
+            planSeats.Armed = SupportedMountedProfiles.Resolve(pet)?.Bareback != null || SupportedMountedProfiles.Resolve(pet)?.ShortLegSeat != null;
             result["companion"] = new JObject { ["id"] = pet.UniqueId, ["blueprint"] = pet.Blueprint.AssetGuid, ["name"] = pet.Blueprint.name,
                 ["size"] = pet.Descriptor.State.Size.ToString(), ["originalSize"] = pet.Descriptor.OriginalSize.ToString(),
                 ["level"] = pet.Descriptor.Progression.CharacterLevel, ["master"] = pet.Descriptor.Master.Value?.UniqueId };
@@ -158,7 +155,7 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => pet.Commands.Empty && owner.Commands.Empty, 20, "an idle pair before the companion leaves");
             PlanLease(fixturePair.Where(unit => unit != pet).ToArray());
             planUnits.Remove(key + "Mount");
-            planSeatArmed = false;
+            planSeats.Armed = false;
             owner.Descriptor.RemoveFact(feature);
             if (owner.Descriptor.Pet != null) throw new InvalidOperationException("The game kept the companion after its feature was removed");
             result["released"] = pet.UniqueId;
@@ -423,16 +420,23 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             // Both legs on one side of the back they sit on. A measured back sways by up to 36 cm and rolls in the animal's own animations (the Dog's)
             // and the rider with it, so its own middle and its own right are asked, not the animal's standing place.
-            var middle = Vector3.zero; var across = Vector3.right;
-            if (bone != null)
+            var legsFrom = PlanSeatSampling.LegsFrom((string)planDocument?["name"], back != null, mount.Blueprint.AssetGuid == MountedRiderProfileCatalog.RidingDogBlueprintGuid, mount.Blueprint.AssetGuid == SupportedMountedProfiles.HorseBlueprintGuid);
+            var middle = new[] { 0f, 0f, 0f }; var up = new[] { 0f, 1f, 0f }; var ahead = new[] { 0f, 0f, 1f };
+            var dogSaddle = legsFrom == PlanSeatSampling.Dog; var horseSaddle = legsFrom == PlanSeatSampling.Horse ? MountedRiderPoseProfiles.HorseSaddle : null;
+            var under = dogSaddle || horseSaddle != null ? Sprint5Fixture.Bone(root, dogSaddle ? SaddleSeat.RidingDogAnchor : horseSaddle.AnchorBoneName) : bone;
+            if (under == null && (dogSaddle || horseSaddle != null)) throw new InvalidOperationException("The " + legsFrom + " was not found");
+            if (under != null)
             {
-                middle = root.InverseTransformPoint(bone.TransformPoint(new Vector3(back.SeatTopInAnchorBone.X, back.SeatTopInAnchorBone.Y, back.SeatTopInAnchorBone.Z)));
-                across = Vector3.Cross(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))),
-                    root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.ForwardInAnchorBone.X, back.ForwardInAnchorBone.Y, back.ForwardInAnchorBone.Z)))).normalized;
+                var on = horseSaddle ?? back; Func<Vector3, float[]> three = value => new[] { value.x, value.y, value.z };
+                Func<PoseVector3, float[]> direction = value => three(root.InverseTransformDirection(under.TransformDirection(new Vector3(value.X, value.Y, value.Z))));
+                var top = dogSaddle ? SaddleSeat.RidingDogSeatTop : on.SeatTopInAnchorBone;
+                middle = three(root.InverseTransformPoint(under.TransformPoint(new Vector3(top.X, top.Y, top.Z))));
+                up = direction(dogSaddle ? SaddleSeat.RidingDogUp : on.UpInAnchorBone); ahead = direction(dogSaddle ? SaddleSeat.RidingDogForward : on.ForwardInAnchorBone);
             }
-            Func<Vector3, float> beside = point => Vector3.Dot(point - middle, across);
+            Func<Vector3, float> beside = point => PlanSeatSampling.Beside(new[] { point.x, point.y, point.z }, middle, up, ahead);
+            seat["legsFrom"] = legsFrom;
             seat["besideBack"] = new JObject { ["leftKnee"] = Math.Round(beside(leftKnee), 4), ["rightKnee"] = Math.Round(beside(rightKnee), 4), ["leftFoot"] = Math.Round(beside(leftFoot), 4), ["rightFoot"] = Math.Round(beside(rightFoot), 4) };
-            seat["legsOnOneSide"] = beside(leftFoot) * beside(rightFoot) >= 0f || beside(leftKnee) * beside(rightKnee) >= 0f;
+            seat["legsOnOneSide"] = PlanSeatSampling.OneSide(beside(leftKnee), beside(rightKnee), beside(leftFoot), beside(rightFoot));
             // How far the hips are beside what the seat hangs from: the live source bone of an animated seat (the Horse's whole back sways by
             // some centimetres while it idles, and the seat with it), else the rider's own root.
             var profile = SupportedMountedProfiles.Resolve(rider, mount);
@@ -558,6 +562,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
+            internal readonly BootCoverWatch Boots = new BootCoverWatch(); internal int Resizing; // Plan small-enlarged only.
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
             // The left-handed riders' plans only, one row a sampled frame: step, frame, the animal's clip and its time, the rider's clip and its
@@ -576,8 +581,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
+                ["framesResizing"] = Resizing, ["bootCover"] = Boots.Frames == 0 ? null : new JObject { ["frames"] = Boots.Frames, ["leather"] = Boots.LeastLeather, ["coat"] = Boots.LeastCoat, ["leftPoints"] = Boots.LeastPoints[0], ["rightPoints"] = Boots.LeastPoints[1],
+                    ["left"] = Boots.Covered[0], ["right"] = Boots.Covered[1], ["leftAt"] = Boots.At[0], ["rightAt"] = Boots.At[1] },
                 ["meshWorst"] = new JObject(MeshWorst.Select(part => new JProperty(part.Key, part.Value))) };
         }
+
+        // How far the drawn size of a body still is from the one the game gives it, as a share of its own size.
+        private static float PlanSizeLeft(UnitEntityData unit) => Math.Abs(unit.View.transform.localScale.y / unit.View.OriginalScale.y - unit.View.GetSizeScale());
 
         // The measured back under this rider: the Bear's and the Boar's always, the Horse's and the Mammoth's only while the seat uses it.
         private static BarebackSeatProfile PlanSeatedBack(UnitEntityData rider, UnitEntityData mount) =>
@@ -591,7 +601,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var rider = PlanMountedRider();
                 var mount = rider == null ? null : PlanMountOf(rider);
-                if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || !planSeatFixed && PlanSeatedBack(rider, mount) == null) return;
+                if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || !planSeats.Samples(PlanSeatedBack(rider, mount) != null)) return;
                 var watch = planSeatWatch ?? (planSeatWatch = new PlanSeatWatch());
                 var step = planTrace.Step;
                 if (watch.Step != step) { watch.Step = step; watch.StepStarted = elapsedSeconds; watch.StepShots = 0; watch.StepReared = false; watch.StepRuns = 0; watch.StepRan = 0; }
@@ -600,7 +610,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 // The animal's own strike is being played.
                 var striking = mount.Commands.Raw.Any(command => command is Kingmaker.UnitLogic.Commands.UnitAttack && command.IsRunning && command.IsAnimating);
                 var rearing = false;
-                if (PlanComparesHands && planSeatFixed && Time.frameCount != watch.PoseFrame)
+                if (PlanComparesHands && planSeats.Fixed && Time.frameCount != watch.PoseFrame)
                 {
                     watch.PoseFrame = Time.frameCount;
                     float poseTime; var poseClip = PlanLeadingClip(rider, out poseTime); // A blow's own clip in every frame, all else in every second one.
@@ -611,13 +621,15 @@ namespace KingmakerMountedCombat.Diagnostics
                     else watch.Poses.Add(new JArray(step, Time.frameCount, poseClip, Math.Round(poseTime, 3), places));
                 }
                 // In the left-handed plans one drawn frame counts once, however often the plan asks within it; elsewhere all stays as it was.
-                if (Time.frameCount % 6 == 0 && (!PlanComparesHands || Time.frameCount != planSeatSampled))
+                // While a body of plan small-enlarged changes its size every frame counts, once: a boot hidden for three frames would fall between the others (Codex, walk-fix round 17).
+                var resizing = PlanSeatSampling.EveryFrameOfAChange((string)planDocument?["name"], PlanSizeLeft(rider), PlanSizeLeft(mount));
+                if ((resizing || Time.frameCount % 6 == 0) && (!PlanComparesHands && !resizing || Time.frameCount != planSeatSampled))
                 {
                     planSeatSampled = Time.frameCount;
                     var seat = PlanSeatGeometry(rider, mount, PlanMountSurface(mount, rider));
                     if (seat["hipsAboveSurface"].Type == JTokenType.Null || seat["footInside"].Type == JTokenType.Null) { if (watch.Fault == null) watch.Fault = "no live surface under the seat"; return; }
                     var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "") + (striking ? ":striking" : "");
-                    watch.Frames++; if (moving) watch.Moving++; if (acting) watch.Acting++; if (striking) watch.Striking++;
+                    watch.Frames++; if (resizing) watch.Resizing++; if (moving) watch.Moving++; if (acting) watch.Acting++; if (striking) watch.Striking++;
                     if ((bool)seat["legsOnOneSide"]) { watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
                     watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
                     var hips = (float)seat["hipsAboveSurface"];
@@ -680,6 +692,10 @@ namespace KingmakerMountedCombat.Diagnostics
                             float deepestOf;
                             if (!watch.BoneDeepest.TryGetValue(moved.Name, out deepestOf) || (float)moved.Value > deepestOf) watch.BoneDeepest[moved.Name] = (float)moved.Value;
                         }
+                        var cover = drawn["bootCover"] as JObject;
+                        if (cover != null)
+                            watch.Boots.Add((int)cover["leather"], (int)cover["coat"], new[] { (int)cover["left"]["points"], (int)cover["right"]["points"] },
+                                new[] { (int)cover["left"]["covered"], (int)cover["right"]["covered"] }, where);
                         foreach (var name in new[] { "thigh", "shin", "boot", "upper", "carried" })
                         {
                             var deepest = (float)drawn[name]["deepest"]; float before;
@@ -851,10 +867,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             yield return PlanWait(() => !planSeatCaptureActive, 20, "the last seat render");
             // A dwarf on its own Horse: no companion was injected here, so the first look at its seat starts the sampling between steps.
-            var seated = units.Where(PlanMounted).ToArray();
-            if (seated.Any(unit => PlanSeatedBack(unit, PlanMountOf(unit)) != null)) planSeatArmed = true;
-            planSeatFixed = seated.Length != 0 && seated.All(unit => PlanSeatedBack(unit, PlanMountOf(unit)) == null);
-            if (planSeatFixed) planSeatArmed = true;
+            planSeats.Observed(units.Where(PlanMounted).Select(unit => PlanSeatedBack(unit, PlanMountOf(unit)) != null));
             result["sinceLast"] = planSeatWatch?.Report();
             if (planSeatWatch?.ComparesHands == true)
                 result["sinceLast"]["hands"] = new JObject { ["rows"] = planSeatWatch.Hands, ["dropped"] = planSeatWatch.HandsDropped, ["broken"] = planSeatWatch.HandsBroken,

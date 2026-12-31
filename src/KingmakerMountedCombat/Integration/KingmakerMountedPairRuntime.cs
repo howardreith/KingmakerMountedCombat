@@ -275,7 +275,7 @@ namespace KingmakerMountedCombat.Integration
                 MountStockAgentEnabled = mountUnit.View != null && mountUnit.View.AgentASP != null && mountUnit.View.AgentASP.enabled,
                 RiderAgentOverrideAvailable = riderUnit.View != null && riderUnit.View.AgentOverride == null,
                 MountAgentOverrideAvailable = mountUnit.View != null && mountUnit.View.AgentOverride == null,
-                RiderIsExactlyMedium = riderState != null && (int)riderState.Size == 4 && (int)riderUnit.Descriptor.OriginalSize == 4,
+                RiderIsExactlyMedium = candidateProfile != null && candidateProfile.SmallRiderBody == null,
                 SmallRiderBodyMatch = SupportedMountedProfiles.MatchSmall(riderUnit, mountUnit, candidateProfile),
                 SafeMovementMode = Game.Instance != null && IsSafeMovementMode(Game.Instance.CurrentMode)
             };
@@ -632,7 +632,7 @@ namespace KingmakerMountedCombat.Integration
             var ordinaryAnchor = positionAnchor.localPosition;
             if (supportedProfile.GrownBack != null)
                 positionAnchor.localPosition = MountedRiderPoseAdapter.GrownAnchor(ordinaryAnchor, supportedProfile.GrownBack, supportedProfile.UsesAnimatedSaddle,
-                    GrownMountSeat.Of(enlarged.y, supportedProfile.OrdinaryMountScale));
+                    GrownMountSeat.Of(enlarged.y, supportedProfile.OrdinaryMountScale), enlarged.y);
             positionAnchor.localScale = supportedProfile.Bareback != null || supportedProfile.SmallRiderBody != null || supportedProfile.GrownBack != null
                 ? ToUnity(MountScaleCompensation.AnchorScale(new PoseVector3(1f, 1f, 1f), new PoseVector3(enlarged.x, enlarged.y, enlarged.z)))
                 : Vector3.one;
@@ -660,7 +660,8 @@ namespace KingmakerMountedCombat.Integration
                     supportedProfile.UsesAnimatedSaddle, supportedProfile.SmallRiderBody == null);
             if (supportedProfile.Bareback != null)
             {
-                poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor);
+                poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor,
+                    supportedProfile.SmallRiderBody != null);
             }
             else if (supportedProfile.UsesAnimatedSaddle)
             {
@@ -675,6 +676,7 @@ namespace KingmakerMountedCombat.Integration
                     ToUnity(supportedProfile.AnimatedSeatCorrection), supportedProfile.SmallRiderBody != null,
                     supportedProfile.SettlesSeatFromIdlePose, positionAnchor,
                     supportedProfile.RestingSeat is PoseVector3 rest ? ToUnity(rest) : (Vector3?)null);
+                if (supportedProfile.OutgrownSaddle != null) poseAdapter.LayLegsOverSaddle(supportedProfile.OutgrownSaddle);
                 if (supportedProfile.SmallRiderBody != null && supportedProfile.GrownBack == null)
                 {
                     poseAdapter.CompensateMountScale(positionAnchor);
@@ -773,6 +775,17 @@ namespace KingmakerMountedCombat.Integration
                 try
                 {
                     var observeRestore = riderAttachmentLease.IsAcquired;
+                    // The rider can grow or shrink while seated. Only the completed attachment on this same view
+                    // has a scale-neutral anchor. Rollback, view replacement and unrelated changes keep the snapshot.
+                    if (observeRestore && presentationConfigured && riderView != null && rider?.View == riderView &&
+                        positionAnchor != null &&
+                        riderAttachmentLease.OriginalParent != null && Vector3.Distance(riderAttachmentLease.OriginalParent.lossyScale, Vector3.one) < 0.0001f)
+                    {
+                        var before = riderAttachmentLease.OriginalLocalScale;
+                        var now = riderView.transform.localScale;
+                        if (MountScaleCompensation.IsUniformResize(new PoseVector3(before.x, before.y, before.z), new PoseVector3(now.x, now.y, now.z)))
+                            riderAttachmentLease.TryRetainLocalScale(Vector3.Distance(before, now) <= 0.0001f ? before : now);
+                    }
                     if (observeRestore) ObserveAttachmentBoundary("restore-before");
                     try { riderAttachmentLease.Restore(); }
                     catch { if (observeRestore) ObserveAttachmentBoundary("restore-failed"); throw; }
