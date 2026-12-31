@@ -15,3 +15,5 @@ Case 'the retrained Gendarme has a new Horse of rank 3, level 3 and 5,000 experi
     Assert-RecoveryRegraded $Run @('loaded','later') @('retrained','settled') 'save'
 }
 Case 'the save holds the new Horse alive' { $life = Get-RecoveryLife (Get-KmcPlanRow $Run 'save').result.lives 'riderMount' 'The save'; Assert-RecoveryAlive $Run $life 'riderMount' 'The saved companion'; Assert-RecoverySameAnimal (Get-RecoverySeen $Run 'settled' 'riderMount') $life 'The saved companion' }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

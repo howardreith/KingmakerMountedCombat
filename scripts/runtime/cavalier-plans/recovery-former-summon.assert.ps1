@@ -13,3 +13,5 @@ Case 'both owners lose their dead animals, which stay where they lie' { foreach 
 Case 'the camp is one full rest of the party' { [void](Assert-RecoveryRest $Run 'camp' @()) }
 Case "the rest treats the former Horse as the game's own former Dog" { Assert-RecoveryFormer $Run 'camp' 'without' 'woke' $both }
 Case 'the rest does nothing for the summoned creature' { Assert-RecoverySummoned $Run 'call' 'blow-called' 'camp' 's-called' 'owner' 't-foe' }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

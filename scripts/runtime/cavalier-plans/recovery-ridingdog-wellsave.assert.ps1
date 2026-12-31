@@ -8,3 +8,5 @@ Case "the companion dies by the hostile's blow under its rider" {
 }
 Case 'the camp brings it back as it was' { Assert-RecoveryBack $Run 'camp' 'riderMount'; Assert-RecoveryAsBefore $Run 'alive' 'woke' 'riderMount' }
 Case 'the save holds it alive' { $life = Get-RecoveryLife (Get-KmcPlanRow $Run 'save').result.lives 'riderMount' 'The save'; Assert-RecoveryAlive $Run $life 'riderMount' 'The saved companion'; Assert-RecoverySameAnimal (Get-RecoverySeen $Run 'woke' 'riderMount') $life 'The saved companion' }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

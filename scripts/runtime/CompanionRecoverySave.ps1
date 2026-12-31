@@ -158,6 +158,7 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         if ($pairs[0] -ceq $pairs[1]) { throw 'The second ride is the pair that died.' }
         foreach ($name in 'off','off-again') { if ((Get-KmcPlanRow $run $name).result.dismounted -ne $true) { throw "Nobody got off in $name." } }
     }
+    Step 'every look of the run agrees with every other' { Assert-RecoveryWhole $run }
     if ($failures.Count) { throw ('Recovery load evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
     return $passed.ToArray()
 }

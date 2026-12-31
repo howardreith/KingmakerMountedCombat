@@ -13,3 +13,5 @@ Case 'the camp heals them and revives nobody' {
     foreach ($unit in 'riderMount','secondMount') { Assert-RecoveryAsBefore $Run 'alive' 'woke' $unit; Assert-KmcPlanEqual (Get-RecoverySeen $Run 'woke' $unit).damage 0 "the wounds of $unit" }
 }
 Case 'the Horse is ridden and left again' { Assert-RecoveryRidden $Run 'horse-up' 'horse-ride' 'horse-off' 'rider' }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

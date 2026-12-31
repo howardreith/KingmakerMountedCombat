@@ -22,3 +22,5 @@ Case 'the rider is healed and the Horse is untouched' {
     }
 }
 Case 'the Horse is ridden and left again' { Assert-RecoveryRidden $Run 'horse-up' 'horse-ride' 'horse-off' 'rider' }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

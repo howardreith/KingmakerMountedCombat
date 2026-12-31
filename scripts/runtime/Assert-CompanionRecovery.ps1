@@ -508,6 +508,9 @@ function Assert-RecoveryTurnOrder($Run, [string]$From, [string]$To, [string]$Rid
         } }
     if ($rolls.Count -lt 4) { throw "Only $($rolls.Count) rolled initiative in the fight of $From." }
     $rounds = @($had | ForEach-Object { [int]@($_.turn)[0] }); for ($i = 1; $i -lt $rounds.Count; $i++) { if ($rounds[$i] -ne $rounds[$i - 1] + 1) { throw "$Rider had turns in the rounds $($rounds -join ', ')." } }
+    # And each turn is over before the next one begins; the last one of the record may be open. A ridden animal's is over with its rider's, without a word.
+    $open = ''; foreach ($one in @($mine | Where-Object { [string]$_.k -ceq 'turn' -and [string]$_.unit -cne $mount } | Sort-Object n)) { $unit = [string]$one.unit
+        if ([string]$one.phase -ceq 'start') { if ($open) { throw "$unit began a turn in the fight of $From before the one of $open was over (row $($one.n))." }; $open = $unit } else { if ($open -cne $unit) { throw "The turn of $unit ended in the fight of $From, and it was the one of '$open' (row $($one.n))." }; $open = '' } }
 }
 # One order of the pair inside a fight in turns: every command, attack and roll of the two in this step belongs to one turn, and that turn is the one the
 # pair's rider began last and had not ended. Returns that turn's own beginning, so that two orders can be told to lie in two turns.
@@ -632,6 +635,75 @@ function Assert-RecoveryLevels($Run, [string]$Owner, [string]$Pet) {
         $right = @('level 1, rank 1, due level 2, companion level 2 with 2000 of 5000 experience','level 2, rank 2, due level 3, companion level 3 with 5000 of 9000 experience','level 3, rank 3, due level 3, companion level 3 with 5000 of 9000 experience')[$i]
         if ($is -cne $right) { throw "$Owner at $is, where the game's table has $right." }
     }
+}
+# Is this a look at one unit, as the driver and the record of the lives both take it?
+function Test-RecoveryLook($Value) { return $Value -is [pscustomobject] -and $Value.PSObject.Properties['hp'] -and $Value.PSObject.Properties['finallyDead'] -and $Value.PSObject.Properties['id'] }
+# The whole run at once, whatever its plan asks of it: every look at every unit, in every step and in every row of the record of the lives, has to agree with
+# every other one. The plan's own cases read chosen moments; a contradiction in any other moment is found here. In each look the life state, its flags and the
+# hit points say the same. A name is one and the same unit all the time. An owner and the companion have each other, in both directions, or neither has one.
+# Nobody dies, comes back or loses hit points while dead without a row of the record between the two looks that says so. Level, experience and companion rank
+# change by a step that gives levels and by nothing else.
+function Assert-RecoveryWhole($Run) {
+    # Every roll, attack and damage of a fight is told once, and so is every beginning, act and end of an order.
+    $told = @{}; foreach ($one in @($Run.events | Where-Object { [string]$_.k -cin 'deal','roll','attack','command' })) { $key = $(if ([string]$one.k -ceq 'command') { "$($one.phase) of order $($one.command)" } else { "$($one.k) $($one.id)" }); if ($told.ContainsKey($key)) { throw "The $key is in the record twice (rows $($told[$key]) and $($one.n))." }; $told[$key] = $one.n }
+    $log = Get-RecoveryLog $Run; $all = New-Object 'System.Collections.Generic.List[object]'; $names = @{}; $line = @{}
+    foreach ($one in $Run.units.PSObject.Properties) { $names[[string]$one.Value.id] = $one.Name }
+    # A retraining gives a companion's name to another animal: until then it is the old one's. Whose name an animal had, and from which step to which.
+    $i = 0; foreach ($row in $Run.steps) { $i++; if ([string]$row.do -cne 'retrain') { continue }; $two = Get-KmcPlanField $row.result 'mount'; if ($null -eq $two) { continue }; $two = @($two); $pet = [string]@($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$row.id })[0].actor + 'Mount'
+        if (-not $line.ContainsKey($pet)) { $line[$pet] = @([pscustomobject]@{ step = 0; id = [string]$two[0] }) }; $line[$pet] += [pscustomobject]@{ step = $i; id = [string]$two[1] }; foreach ($id in $two) { if ($id) { $names[[string]$id] = $pet } } }
+    $add = { param($Look, $Where, $At, $Step, $Name)
+        $id = [string]$Look.id; if ($null -ne (Get-KmcPlanField $Look 'fault')) { throw "$Where could not be read: $($Look.fault)." }
+        if ($Name -and $names[$id] -cne $Name) { throw "$Where shows $id under the name of $Name." }
+        # A retraining that gives none leaves the name to the companion that a later step gives: the one of the end.
+        if ($Name -and $Step -and $line.ContainsKey($Name)) { $due = @($line[$Name] | Where-Object { $_.step -le $Step })[-1].id; if (-not $due) { $due = [string]$Run.units.$Name.id } } else { $due = $id }
+        if ($id -cne $due) { throw "$Where shows the companion of the other side of a retraining." }
+        if ($Look.conscious -ne ([string]$Look.life -ceq 'Conscious') -or $Look.dead -ne ([string]$Look.life -ceq 'Dead') -or ($Look.finallyDead -eq $true -and $Look.dead -ne $true)) { throw "$Where contradicts itself: $($Look.life), conscious $($Look.conscious), dead $($Look.dead), finally dead $($Look.finallyDead)." }
+        if ($Look.hp + $Look.damage -ne $Look.maxHp) { throw "$Where has $($Look.hp) hit points and $($Look.damage) damage of $($Look.maxHp)." }
+        if ($names.ContainsKey($id)) { $all.Add([pscustomobject]@{ id = $id; name = $names[$id]; look = $Look; where = $Where; at = [double]$At; step = $Step }) } }
+    # Two that stand in one look or row: an owner and a companion who have each other, or nobody beside somebody who has nobody.
+    $pair = { param($One, $Other, $Where)
+        $has = $(if ($null -ne $One.master) { [string]$One.master } elseif ($null -ne $One.pet) { [string]$One.pet }); $is = $(if ($null -ne $Other) { [string]$Other.id })
+        if ([string]$has -cne [string]$is) { throw "$Where has '$has' and stands beside '$is'." }
+        if ($has -and [string]$(if ($null -ne $One.master) { $Other.pet } else { $Other.master }) -cne [string]$One.id) { throw "$Where is not had by the one it has." } }
+    $i = 0
+    foreach ($row in $Run.steps) { $i++
+        foreach ($field in @($row.result.PSObject.Properties)) { $where = "$($field.Name) of $($row.id)"
+            if (Test-RecoveryLook $field.Value) { $its = $(if ($field.Name -ceq 'killed') { $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$row.id })[0]; $of = Get-KmcPlanField $want 'target'; if (-not $of) { $of = Get-KmcPlanField $want 'unit' }; [string]$of }); if ($its -clike '*Mount' -and [string]$field.Value.master -cne [string]$Run.units.($its -creplace 'Mount$', '').id) { throw "$its in $where is not its owner's." }; & $add $field.Value $where ($field.Value.n + 0.5) $i $its; continue }
+            if ($field.Value -isnot [pscustomobject]) { continue }
+            $seen = @{}; foreach ($one in $field.Value.PSObject.Properties) { if (Test-RecoveryLook $one.Value) { $seen[$one.Name] = $one.Value; & $add $one.Value "$($one.Name) in $where" ($one.Value.n + 0.5) $i $one.Name } }
+            foreach ($unit in $seen.Keys) { $look = $seen[$unit]; if ($unit -clike '*Mount') { if ($null -eq $look.master) { throw "$unit in $where has no owner." }; $other = $seen[($unit -creplace 'Mount$', '')] } else { if ($null -ne $look.master) { throw "$unit in $where is somebody's companion." }; $other = $seen["${unit}Mount"] }
+                & $pair $look $other "$unit in $where" } }
+        # Whom nobody owns any more stands in lists of its own, taken with the look at everybody else that has the same name.
+        $when = { param($Look) $first = @($row.result.$Look.PSObject.Properties | Where-Object { Test-RecoveryLook $_.Value })[0]; if ($null -eq $first) { throw "$Look of $($row.id) shows nobody." }; $first.Value.n + 0.5 }
+        $alone = { param($Look, $Where) if ($names.ContainsKey([string]$Look.id) -and ($null -ne $Look.master -or $null -ne $Look.pet)) { throw "$($names[[string]$Look.id]) in $Where is listed without an owner and belongs to somebody." } }
+        foreach ($one in @(Get-KmcPlanField $row.result 'others')) { if (Test-RecoveryLook $one) { & $alone $one $row.id; & $add $one "$($names[[string]$one.id]) without an owner in $($row.id)" (& $when 'life') $i '' } elseif ($one -is [pscustomobject]) { foreach ($look in $one.PSObject.Properties) { foreach ($l in @($look.Value)) { if (Test-RecoveryLook $l) { & $alone $l "$($row.id) ($($look.Name))"; & $add $l "$($names[[string]$l.id]) without an owner in $($row.id) ($($look.Name))" (& $when $look.Name) $i '' } } } } } }
+    # Where the record says that something happened to one of them: before its own look for a new state, after it for an attempt, and as the recovery call of an
+    # attempt is over, which wakes the animal without a word.
+    $events = @{}; $tell = { param($Id, $At) if (-not $events.ContainsKey($Id)) { $events[$Id] = New-Object 'System.Collections.Generic.List[double]' }; $events[$Id].Add($At) }
+    foreach ($row in $log) { $where = "row $($row.n) ($($row.k) of $($row.step))"
+        if ([string]$row.k -cin 'life','finally','resurrected','try','night','rest' -and -not (Test-RecoveryLook (Get-KmcPlanField $row 'is'))) { throw "$where does not show its unit." }
+        if (Test-RecoveryLook (Get-KmcPlanField $row 'is')) { $id = [string]$row.id; if ([string]$row.is.id -cne $id) { throw "$where shows another unit than its own." }
+            & $add $row.is $where $row.n 0 ([string]$row.unit); $other = Get-KmcPlanField $row 'other'; & $pair $row.is $other $where; if ($null -ne $other) { & $add $other "the other in $where" $row.n 0 '' }
+            if (Test-RecoveryLook (Get-KmcPlanField $row 'left')) { if ([string]$row.left.id -cne $id) { throw "$where left another unit than its own." }; if ([string]$row.left.master -cne [string]$row.is.master -or [string]$row.left.pet -cne [string]$row.is.pet) { throw "$where changed whose companion it is." }; & $add $row.left "what $where left" ($row.done + 0.2) 0 ([string]$row.unit) }
+            if (([string]$row.k -ceq 'finally' -and $row.is.finallyDead -ne $true) -or ([string]$row.k -ceq 'resurrected' -and $row.is.finallyDead -ne $false) -or ([string]$row.k -ceq 'life' -and [string]$row.state -cne [string]$row.is.life)) { throw "$where shows its unit $($row.is.life), finally dead $($row.is.finallyDead)." }
+            switch -CaseSensitive ([string]$row.k) { 'life' { & $tell $id ($row.n - 0.1) } 'resurrected' { & $tell $id ($row.n - 0.1) } 'finally' { & $tell $id ($row.n - 0.1); & $tell $id ($row.n + 0.1) } 'try' { & $tell $id ($row.n + 0.1); $call = Get-KmcPlanField $row 'recovery'; if ($null -ne $call) { & $tell $id ($log[$call - 1].done + 0.25) } } } }
+        foreach ($list in 'roster','ended') { foreach ($one in @(Get-KmcPlanField $row $list)) { if ($null -eq $one) { continue }; $of = "$($one.unit) in the $list of $where"; if (-not (Test-RecoveryLook $one.is) -or [string]$one.is.id -cne [string]$one.id) { throw "$of is not shown." }
+            $at = $(if ($list -ceq 'roster') { $row.n } else { $row.done + 0.3 }); & $add $one.is $of $at 0 ([string]$one.unit); & $pair $one.is $one.other $of; if ($null -ne $one.other) { & $add $one.other "the other of $of" $at 0 '' } } } }
+    $order = 0; foreach ($one in $all) { $one | Add-Member order ($order++) }
+    foreach ($its in @($all | Group-Object id)) { $was = $null; $grade = $null
+        foreach ($one in @($its.Group | Sort-Object at, order)) { $l = $one.look
+            if ($null -ne $was) { $w = $was.look; $told = $events.ContainsKey($one.id) -and @($events[$one.id] | Where-Object { $_ -ge $was.at -and $_ -le $one.at }).Count
+                if (-not $told -and ([string]$l.life -cne [string]$w.life -or $l.finallyDead -ne $w.finallyDead)) { throw "$($one.name) is $($w.life) (finally dead $($w.finallyDead)) in $($was.where) and $($l.life) ($($l.finallyDead)) in $($one.where), and the record has nothing between them." }
+                if (-not $told -and $l.dead -eq $true -and $l.hp -ne $w.hp) { throw "$($one.name) lies dead with $($w.hp) hit points in $($was.where) and with $($l.hp) in $($one.where)." } }
+            $was = $one
+            if (-not $l.PSObject.Properties['level']) { continue }
+            # Those without an owner are listed with their level and without their experience.
+            if (-not $l.PSObject.Properties['experience']) { if ($null -ne $grade -and $l.level -ne $grade.level) { throw "$($one.name) has $($grade.now) in $($grade.where) and level $($l.level) in $($one.where)." }; continue }
+            $rank = @(Get-KmcPlanField $l 'features' | Where-Object { [string]$_ -clike '1670990255e4fe948a863bafd5dbda5d:*' }) -join '+'; $now = "level $($l.level) with $($l.experience) experience" + $(if ($rank) { ' and rank ' + $rank.Split(':')[1] })
+            if ($null -ne $grade -and $now -cne $grade.now -and $one.step -and $grade.step) {
+                $gave = @(for ($k = $grade.step + 1; $k -le $one.step; $k++) { $s = $Run.steps[$k - 1]; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0]; if ([string]$s.do -ceq 'levelUp' -and [string]$want.actor -ceq ($one.name -creplace 'Mount$', '')) { $s.id } })
+                if (-not $gave.Count -and $grade.level -ne 0) { throw "$($one.name) has $($grade.now) in $($grade.where) and $now in $($one.where), and no step gave it a level." } }
+            $grade = [pscustomobject]@{ now = $now; where = $one.where; step = $one.step; level = $l.level } } }
 }
 # Whom a camp found without an owner, at one of its looks: a list, also of one alone or of nobody.
 function Get-RecoveryOthers($Result, [string]$Look) {

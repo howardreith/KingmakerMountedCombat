@@ -35,3 +35,5 @@ Case 'the living lose their fatigue, the animal its curse too and the person not
     }
 }
 Case 'the Horse is ridden and left again' { Assert-RecoveryRidden $Run 'up' 'ride' 'off' 'rider'; Assert-RecoveryAlive $Run (Get-RecoverySeen $Run 'end' 'riderMount') 'riderMount' 'The Horse at the end' }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

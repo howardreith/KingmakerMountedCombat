@@ -18,3 +18,5 @@ Case 'Raise Dead and Resurrection take the halfling and neither companion' {
 }
 Case 'the camp is one full rest of the party' { [void](Assert-RecoveryRest $Run 'camp' @('riderMount','secondMount')) }
 Case 'the camp brings both back as they were' { foreach ($unit in 'riderMount','secondMount') { Assert-RecoveryBack $Run 'camp' $unit; Assert-RecoveryAsBefore $Run 'alive' 'woke' $unit } }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

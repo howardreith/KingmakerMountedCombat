@@ -17,3 +17,5 @@ Case 'the second lethal wound is final' { foreach ($one in @('dies','riderMount'
 Case 'the camp is one full rest of the party' { [void](Assert-RecoveryRest $Run 'camp' $both) }
 Case 'the camp brings both back as they were' { foreach ($unit in $both) { Assert-RecoveryBack $Run 'camp' $unit; Assert-RecoveryAsBefore $Run 'alive' 'woke' $unit } }
 Case 'the Horse is ridden and left again' { Assert-RecoveryRidden $Run 'horse-up' 'horse-ride' 'horse-off' 'rider'; Assert-RecoveryAlive $Run (Get-RecoverySeen $Run 'end' 'riderMount') 'riderMount' 'The Horse at the end' }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

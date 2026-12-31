@@ -20,3 +20,5 @@ Case 'the Riding Dog is ridden, fights and is left again' {
     Assert-RecoveryRidden $Run 'dog-up' 'dog-ride' 'dog-off' 'rider'; Assert-RecoveryFought $Run 'hit' 'rider' 't-next'
     foreach ($unit in 'riderMount','secondMount') { Assert-RecoveryAlive $Run (Get-RecoverySeen $Run 'end' $unit) $unit "$unit at the end" }
 }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

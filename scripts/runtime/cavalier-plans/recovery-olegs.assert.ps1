@@ -19,3 +19,5 @@ Case 'the Horse of the earlier save comes back as it was' {
     Assert-KmcPlanEqual (Get-RecoverySeen $Run 'alive' 'ownerMount').blueprint '4016c7db400ab721ff125aef9e65e202' 'the saved Horse'
     Assert-RecoveryBack $Run 'camp' 'ownerMount'; Assert-RecoveryAsBefore $Run 'alive' 'woke' 'ownerMount'
 }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

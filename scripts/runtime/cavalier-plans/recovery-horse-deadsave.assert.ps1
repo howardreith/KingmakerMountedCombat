@@ -8,3 +8,5 @@ Case "the companion dies by the hostile's blow under its rider" {
 }
 Case 'it still lies dead after the way home' { Assert-RecoveryLying (Get-RecoverySeen $Run 'arrived' 'riderMount') 'riderMount at home' }
 Case 'the save holds it as it lies' { $life = Get-RecoveryLife (Get-KmcPlanRow $Run 'save').result.lives 'riderMount' 'The save'; Assert-RecoveryLying $life 'The saved companion'; Assert-RecoverySameAnimal (Get-RecoverySeen $Run 'arrived' 'riderMount') $life 'The saved companion' }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

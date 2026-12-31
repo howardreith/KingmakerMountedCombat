@@ -31,3 +31,5 @@ Case 'both grow with their riders and are ridden again' {
         Assert-RecoveryRidden $Run "$($one[1])-up" "$($one[1])-ride" "$($one[1])-off" $one[0]
     }
 }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run

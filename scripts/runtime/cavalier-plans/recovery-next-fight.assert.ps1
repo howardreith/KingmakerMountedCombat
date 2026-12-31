@@ -25,3 +25,5 @@ Case 'both are alive and on their own feet at the end' {
     foreach ($off in 'horse-off','dog-off') { if ((Get-KmcPlanRow $Run $off).result.dismounted -ne $true) { throw "Nobody got off in $off." } }
     foreach ($unit in $both) { $is = Get-RecoverySeen $Run 'end' $unit; Assert-RecoveryAlive $Run $is $unit "$unit at the end"; Assert-RecoverySameAnimal (Get-RecoverySeen $Run 'alive' $unit) $is "$unit at the end" }
 }
+# And every other look of the run agrees with these.
+Assert-RecoveryWhole $Run
