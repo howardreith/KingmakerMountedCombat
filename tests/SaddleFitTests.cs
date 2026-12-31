@@ -436,10 +436,10 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(ways == 210, "Of the 210 changes by one size " + ways + " were played.");
         }
         // The same changes while the back rolls to and fro under the rider, by up to two degrees in a thirtieth of a second, and Codex's own case (round 31), in which an earlier bound threw a
-        // foot 73 mm in one step (before 14, now 20). A second bound snapped a knee straight, from 61 to 5 degrees in one step, even at constant sizes (round 32): those are among the ways too.
+        // foot 73 mm in one step (before 14, now 2, and 6 in the longest step of that way). A second bound snapped a knee straight, from 61 to 5 degrees in one step, even at constant sizes (round 32): those are among the ways too.
         // And a fallback pose that lay in the tilting back turned a knee over by 117 mm when the back dipped by 19 degrees as well (round 33); now that leg does not move against the hip at all.
         // The seat before all bounds moved a foot by up to 0.134 and a knee by up to 0.099 of the rider's own metre and bent the knee by up to 48 degrees in a step, this one
-        // by 0.063, 0.057 and 27. On a back that dips too it was 0.117, 0.107 and 52, and is 0.072, 0.060 and 28.
+        // by 0.063, 0.057 and 27. On a back that dips too it was 0.111, 0.107 and 52, and is 0.073, 0.060 and 28.
         private static void OutgrownDogRolling()
         {
             Func<int, int, float> drawn = (size, ordinary) => (float)Math.Pow(1.0 / 0.66, size - ordinary); int ways = 0;
