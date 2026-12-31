@@ -504,6 +504,16 @@ namespace KingmakerMountedCombat.Integration
             PairedAttackClickProbe.NativeTick selected;
             int evaluated;
             var heading = new Vector2(steering.HeadingX, steering.HeadingZ);
+            // The path's next point is exactly where the mount stands (a search may name its start twice). The game's first tick then moves
+            // nobody and goes on to the next point, however short it is. The search below would find no movement and end the step here
+            // (docs/STEP-PREVIEW-AND-EXECUTION.md). The shortest tick is granted, so that standing still costs nothing worth naming.
+            var passing = Math.Min(permitted, PairedAttackClickProbe.StepMarginMetres / speed);
+            if (PairedAttackClickProbe.OnlyPassesItsPoint(PairedAttackClickProbe.SimulateTick(path, cursor, position, heading, speed, steering.AgentSpeed, angular, passing, rule, waypoint), position))
+            {
+                executable = passing;
+                detail = ";stepExecutable(toEnd=" + toEnd.ToString("R") + ";cursor=" + cursor + ";tick=" + executable.ToString("R") + ";the next point is where the mount stands;result=Bounded)";
+                return StepBound.Bounded;
+            }
             var found = PairedAttackClickProbe.StepExecutableDuration(path, cursor, position, heading, speed, steering.AgentSpeed,
                 angular, rule, physicalLeft, permitted, out selected, out evaluated, waypoint);
             var zeroTurn = !rule.DirectDirection && !(angular > 0f);

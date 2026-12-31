@@ -637,6 +637,7 @@ namespace KingmakerMountedCombat.Integration
             }
 
             if (PairedLifecycleEnabled && !CanAddressActor(relationship.Mount, turn)) { deltaTime = 0f; return; }
+            if (PairedLifecycleEnabled) RideWhereStepFallsShort(turn);
             LastMovementObservation = movementState.TickDelegated(PairedLifecycleEnabled ? MovementInputContext(turn) : turn,
                 relationship.Mount, ref deltaTime);
             if (PairedLifecycleEnabled)

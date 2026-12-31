@@ -27,6 +27,10 @@ namespace KingmakerMountedCombat.Integration
         private UnitEntityData riderStepTarget;
         private object riderStepTurn;
         private float riderNativePath = float.PositiveInfinity;
+        // From how far away the pair strikes that enemy, what of its step the mount had used when it was offered, and the last way judged for it.
+        private float riderStepReach, riderStepUsed;
+        private object riderStepWay;
+        private bool riderStepTooLong;
 
         // The exact rider of the current paired turn, holding a melee weapon (or none).
         private bool IsPairedMeleeRider(UnitEntityData unit)
@@ -87,6 +91,12 @@ namespace KingmakerMountedCombat.Integration
             var target = steps ? NativeHighlightedUnit.GetValue(context) as UnitEntityData : null;
             if (ReferenceEquals(target, riderStepTarget) && ReferenceEquals(context, riderStepTurn)) return;
             riderStepTarget = target; riderStepTurn = context;
+            riderStepWay = null; riderStepTooLong = false;
+            if (target != null)
+            {
+                riderStepReach = context.ActionsStates.ApproachRadius + relationship.Mount.View.Corpulence - context.Unit.View.Corpulence;
+                riderStepUsed = partnerContext.MetersMovedByFiveFootStep;
+            }
             NativeNeedNewPredictions.SetValue(context, true);
         }
 
@@ -98,6 +108,46 @@ namespace KingmakerMountedCombat.Integration
         private bool IsRiderAttackStep(TurnController context) => riderStepTarget != null && ReferenceEquals(context, riderStepTurn) &&
             partnerContext.HasFiveFootStep() && (ReferenceEquals(NativeHighlightedUnit.GetValue(context), riderStepTarget) ||
                 ReferenceEquals(PredictedStandard(context)?.TargetUnit, riderStepTarget));
+
+        // The way the mount was really given, before it takes the first tick of its step. A step that cannot bring the pair into reach would be
+        // spent for nothing: the mount then has its whole movement, as when there was no way to show, and the rider's attack follows from the
+        // way walked.
+        private void RideWhereStepFallsShort(TurnController context)
+        {
+            if (partnerContext != null && (TurnController.MovementLimit)NativeMovementLimit.GetValue(partnerContext) == TurnController.MovementLimit.FiveFootStep &&
+                !(bool)NativeModifyCurrent.GetValue(partnerContext) && IsRiderAttackStep(context) && WayOutrunsStep())
+                NativeMovementLimit.SetValue(partnerContext, hasMirroredGroundLimit ? mirroredGroundLimit : TurnController.MovementLimit.TwoActions);
+        }
+
+        private bool WayOutrunsStep()
+        {
+            var way = relationship.Mount?.View?.AgentASP?.Path;
+            if (way?.vectorPath == null || ReferenceEquals(way, riderStepWay) || partnerContext.MetersMovedByFiveFootStep != riderStepUsed) return riderStepTooLong;
+            riderStepWay = way;
+            riderStepTooLong = MountedRiderFullAttackPolicy.WayOutrunsStep(MetresToReach(way.vectorPath, relationship.Mount.Position, riderStepTarget.Position, riderStepReach),
+                partnerContext.GetRemainingFiveFootStepRange());
+            if (riderStepTooLong) logger.Info("Mounted rider attack: the way to " + riderStepTarget.UniqueId + " is longer than the rest of the mount's step; it rides instead.");
+            return riderStepTooLong;
+        }
+
+        // How much of the way is walked until the target is in reach; all of it when it never is.
+        private static float MetresToReach(System.Collections.Generic.List<UnityEngine.Vector3> way, UnityEngine.Vector3 from, UnityEngine.Vector3 target, float reach)
+        {
+            var metres = 0f;
+            for (var next = 1; next < way.Count; next++)
+            {
+                var length = GeometryUtils.MechanicsDistance(from, way[next]);
+                metres += MountedRiderFullAttackPolicy.MetresToDisc(way[next].x - from.x, way[next].z - from.z, target.x - from.x, target.z - from.z, reach, length, out var arrives);
+                if (arrives) return metres;
+                from = way[next];
+            }
+            return metres;
+        }
+
+        // Native keeps the limit chosen for the ground when the pointer goes from the ground to somebody. While the rider's order runs, the limit
+        // in place is still the attacked enemy's, a step perhaps, and would be kept as the player's choice for the rest of the turn.
+        internal bool KeepsGroundLimit(TurnController context) => activation != null && context != null && ReferenceEquals(context, activation.Boundary) &&
+            NativeHighlightedUnit.GetValue(context) == null && PredictedStandard(context) != null;
 
         // A five-foot step provokes nobody for leaving, and native says so on the turn of the unit that steps, in every tick of the step. The
         // rider holds the turn and does not move by itself, so an enemy that loses reach of the saddle would still get its attack. The rider's

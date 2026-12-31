@@ -14,6 +14,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Rider full attack: the cursor counts travel made and travel needed", Cursor);
             runner.Run("Rider full attack: the player's right-click choice stands", Manual);
             runner.Run("Rider full attack: the mount steps up when native's whole path fits in its step", StepUp);
+            runner.Run("Rider full attack: a way longer than the rest of the step is not stepped", Way);
             runner.Run("Rider full attack: a click without a native choice gets the default attack", Default);
         }
 
@@ -41,6 +42,19 @@ namespace KingmakerMountedCombat.Tests
             Near(MountedRiderFullAttackPolicy.PairTravelMetres(5f, 4f, 2.5096f, 0.5f, 0.9f), 4.6f, "A detour stays a detour");
             Near(MountedRiderFullAttackPolicy.PairTravelMetres(1f, 2f, 2.5096f, 0.5f, 0.9f), 1f, "A path around an obstacle to sight");
             Near(MountedRiderFullAttackPolicy.PairTravelMetres(0f, 2.4f, 2.5f, 0.5f, 0.3f), 0.1f, "A smaller mount's shorter reach");
+        }
+
+        private static void Way()
+        {
+            bool arrives;
+            Near(MountedRiderFullAttackPolicy.MetresToDisc(4f, 0f, 4f, 0f, 2.9f, 4f, out arrives), 1.1f, "Straight ahead"); TestRunner.True(arrives, "It arrives.");
+            Near(MountedRiderFullAttackPolicy.MetresToDisc(0f, 4f, 2f, 3f, 2.5f, 4f, out arrives), 1.5f, "Past the enemy at 2 m"); TestRunner.True(arrives, "It arrives there.");
+            Near(MountedRiderFullAttackPolicy.MetresToDisc(0f, 1f, 2f, 3f, 2.5f, 1f, out arrives), 1f, "A leg that ends before"); TestRunner.True(!arrives, "It arrives too early.");
+            Near(MountedRiderFullAttackPolicy.MetresToDisc(-4f, 0f, 4f, 0f, 2.9f, 4f, out arrives), 4f, "Away from the enemy"); TestRunner.True(!arrives, "It arrives walking away.");
+            Near(MountedRiderFullAttackPolicy.MetresToDisc(1f, 0f, 2f, 0f, 2.9f, 1f, out arrives), 0f, "Already in reach"); TestRunner.True(arrives, "It is there.");
+            Near(MountedRiderFullAttackPolicy.MetresToDisc(0f, 0f, 4f, 0f, 2.9f, 0f, out arrives), 0f, "A leg without length"); TestRunner.True(!arrives, "It arrives without moving.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.WayOutrunsStep(Step, Step) && MountedRiderFullAttackPolicy.WayOutrunsStep(Step + 0.02f, Step), "The end of the step is not the limit.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.WayOutrunsStep(float.NaN, Step), "An unknown way took the step away.");
         }
 
         private static void Cursor()

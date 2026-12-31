@@ -1,0 +1,65 @@
+The FiveFoot scenarios: a five-foot step and an attack, promised and made on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS FiveFoot.Changed:a wall
+FAIL FiveFoot.Changed:a wall with a way around   because: expected the rider strikes
+PASS FiveFoot.Changed:the enemy comes near
+PASS FiveFoot.Changed:the enemy goes a step farther
+PASS FiveFoot.Changed:the enemy goes far
+PASS FiveFoot.ChangedOnFoot:a wall
+PASS FiveFoot.ChangedOnFoot:a wall with a way around
+PASS FiveFoot.ChangedOnFoot:the enemy comes near
+PASS FiveFoot.ChangedOnFoot:the enemy goes a step farther
+PASS FiveFoot.ChangedOnFoot:the enemy goes far
+PASS FiveFoot.ChosenStep:mounted
+PASS FiveFoot.ChosenStep:on foot
+FAIL FiveFoot.Cursor:from the ground over somebody during the attack   because: expected the ride goes all the way: 2.286 m
+PASS FiveFoot.Cursor:over somebody else during the attack
+PASS FiveFoot.Cursor:straight back to the ground
+PASS FiveFoot.CursorOnFoot:from the ground over somebody during the attack
+PASS FiveFoot.CursorOnFoot:over somebody else during the attack
+PASS FiveFoot.CursorOnFoot:straight back to the ground
+PASS FiveFoot.Edge:1.6
+PASS FiveFoot.Edge:1.9
+PASS FiveFoot.Edge:2.1
+PASS FiveFoot.Edge:2.25
+PASS FiveFoot.Edge:2.35
+PASS FiveFoot.OnFoot:around a corner
+PASS FiveFoot.OnFoot:blocked
+PASS FiveFoot.OnFoot:short
+PASS FiveFoot.OnFoot:short, its start twice
+PASS FiveFoot.OnFoot:too far
+PASS FiveFoot.OnFoot:whole
+PASS FiveFoot.OnFoot:whole, its start twice
+PASS FiveFoot.Promise:a short step away
+PASS FiveFoot.Promise:after a ride
+PASS FiveFoot.Promise:after a ride, a step away
+PASS FiveFoot.Promise:after a step
+PASS FiveFoot.Promise:far away
+PASS FiveFoot.Promise:farther than a step
+PASS FiveFoot.Promise:in reach
+PASS FiveFoot.Promise:nearly a whole step away
+PASS FiveFoot.PromiseOnFoot:a short step away
+PASS FiveFoot.PromiseOnFoot:far away
+PASS FiveFoot.PromiseOnFoot:farther than a step
+PASS FiveFoot.PromiseOnFoot:in reach
+PASS FiveFoot.PromiseOnFoot:nearly a whole step away
+PASS FiveFoot.Spent:the animal selected
+PASS FiveFoot.Spent:the animal selected, 3000 m out
+PASS FiveFoot.Spent:the rider selected
+PASS FiveFoot.Spent:the rider selected, 3000 m out
+PASS FiveFoot.Spent:the rider selected, 500 m out
+PASS FiveFoot.Spent:the rider selected, 9000 m out
+PASS FiveFoot.Stopped:on foot
+PASS FiveFoot.Stopped:the animal selected
+PASS FiveFoot.Stopped:the rider selected
+PASS FiveFoot.Walks:around a corner
+PASS FiveFoot.Walks:blocked
+PASS FiveFoot.Walks:short
+FAIL FiveFoot.Walks:short, its start twice   because: expected short, its start twice: the step is 1.4 m, not 0
+PASS FiveFoot.Walks:too far
+PASS FiveFoot.Walks:whole
+FAIL FiveFoot.Walks:whole, its start twice   because: expected it goes on: 0 m
+
+Mounted interaction behaviour: 55 passed, 4 failed, 39 s.

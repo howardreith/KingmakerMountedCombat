@@ -287,6 +287,7 @@ namespace KingmakerMountedCombat.Integration
             return null;
         }
         internal bool RestrictsRiderFullAttack(UnitEntityData unit) => !disposed && (Find(unit)?.RestrictsRiderFullAttack(unit) ?? false);
+        internal bool KeepsGroundLimit(TurnController context) => !disposed && Find(context)?.KeepsGroundLimit(context) == true;
         internal void AdjustRiderCursorPath(TurnController context, ref float? pathLength)
         { if (!disposed) Find(context)?.AdjustRiderCursorPath(context, ref pathLength); }
         internal void ResolveRiderManualMode(TurnController context, float? pathLength)

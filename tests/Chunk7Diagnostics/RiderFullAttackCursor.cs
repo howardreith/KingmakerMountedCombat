@@ -21,7 +21,9 @@ namespace Kingmaker.EntitySystem.Entities
     using UnityEngine;
     public class WeaponBlueprint { public bool IsRanged; }
     public class Weapon { public WeaponBlueprint Blueprint = new WeaponBlueprint(); }
-    public class View { public float Corpulence; }
+    // The way the horse was given is played on the offline table (tests/MountedInteractions/FiveFoot.cs); here it has none.
+    public class Way { public List<Vector3> vectorPath; } public class Agent { public Way Path; }
+    public class View { public float Corpulence; public Agent AgentASP = new Agent(); }
     public class Cooldowns { public float StandardAction, MoveAction; }
     public class CombatState { public Cooldowns Cooldown = new Cooldowns(); }
     public class Commands { public UnitCommand Standard; public UnitCommand GetCommand(UnitCommand.CommandType type) => type == UnitCommand.CommandType.Standard ? Standard : null; }
@@ -55,7 +57,7 @@ namespace TurnBased.Controllers
         public UnitEntityData Unit; public ActionsState ActionsStates = new ActionsState();
         public AttackMode m_AttackMode; public bool m_SmartCursorChangedManually; public int m_CurrentSmartCursorIndex = -1;
         public enum MovementLimit { TwoActions, FiveFootStep, OneAction }
-        public UnitEntityData m_HighlightedUnit; public MovementLimit m_MovementLimit; public bool m_NeedNewPredictions;
+        public UnitEntityData m_HighlightedUnit; public MovementLimit m_MovementLimit; public bool m_NeedNewPredictions, m_ModifyMovementCurrentValue;
         public bool StepLimit { get { return m_MovementLimit == MovementLimit.FiveFootStep; } set { m_MovementLimit = value ? MovementLimit.FiveFootStep : MovementLimit.TwoActions; } }
         // Native's rules over the fields KMC copies from the mount's allocation (CopyGrantedMovementToContext).
         public float TimeMoved, TimeMovedByFiveFootStep, MetersMovedByFiveFootStep; public bool Slow;
@@ -116,6 +118,8 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo NativeAttackMode = ResolveField(typeof(TurnController), "m_AttackMode", 0);
         private static readonly FieldInfo NativeMovementLimit = ResolveField(typeof(TurnController), "m_MovementLimit", 0);
         private static readonly FieldInfo NativeNeedNewPredictions = ResolveField(typeof(TurnController), "m_NeedNewPredictions", 0);
+        private static readonly FieldInfo NativeModifyCurrent = ResolveField(typeof(TurnController), "m_ModifyMovementCurrentValue", 0);
+        private TurnController.MovementLimit mirroredGroundLimit = TurnController.MovementLimit.TwoActions; private bool hasMirroredGroundLimit = false;
         private static readonly MethodInfo NativeSetAttackMode = typeof(TurnController).GetMethod("SetAttackMode");
         private static FieldInfo ResolveField(Type type, string name, int token) => type.GetField(name);
         private static MethodInfo ResolveMethod(Type type, string name, int token, Type[] parameters) => type.GetMethod(name, parameters);

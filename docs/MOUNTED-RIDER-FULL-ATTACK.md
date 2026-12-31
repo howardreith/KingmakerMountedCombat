@@ -126,7 +126,7 @@ itself is not installed on this computer, so it was not read again.
   step and the horse rides. The rider's attack is still full.
 - **A detour.** If the approach has to go around something the preview did not show and rides more than a step, the cursor can show
   Full and the rider makes one attack. The log line names the reason.
-- **A step may stay on the ground cursor after a single attack.** Found by reading, not confirmed: if the pointer crosses another unit during
+- **A step may stay on the ground cursor after a single attack.** *Reproduced and repaired after 0.3.9 ([details](STEP-PREVIEW-AND-EXECUTION.md)).* Found by reading: if the pointer crosses another unit during
   the attack and then returns to the ground, the horse's preview may offer only a step. Right-click changes it.
 - **Reach weapons and Lunge** use the same distances as before.
 

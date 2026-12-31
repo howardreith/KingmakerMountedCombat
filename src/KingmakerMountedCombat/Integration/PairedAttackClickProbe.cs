@@ -2103,6 +2103,11 @@ namespace KingmakerMountedCombat.Integration
             return GeometryUtils.MechanicsDistance(tick.Stop, waypoint) >= NativeLastSegmentArrivalMetres + StepMarginMetres && plane >= StepMarginMetres;
         }
 
+        // A tick straight toward a point the unit already stands on: no movement, and the game goes on to the next point. Not the path's last
+        // point, where the walk is over; and not a steering tick, which moves ahead at half speed there.
+        internal static bool OnlyPassesItsPoint(NativeTick tick, Vector3 origin) => tick.Moving && tick.Direct && !tick.OnLast && tick.Passed &&
+            GeometryUtils.MechanicsDistance(origin, tick.Stop) < StepMinimumDisplacementMetres;
+
         // Round 16 (R13-F5, R15-F1, R15-F2): the longest duration within the permitted one whose installed tick (SimulateTick: the waypoint
         // native selects at THAT duration, its steering and its completion) settles within the physical step remainder. The permitted duration
         // itself when it settles within it; otherwise a downward scan at the established resolution (InDiscSampleMetres of shift, at least

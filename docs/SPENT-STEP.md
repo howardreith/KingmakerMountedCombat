@@ -27,7 +27,7 @@ with 12,000 walks.
 
 Nothing else has the tolerance. An order under way, the click on an enemy and its approach, costs, saves and ordinary moves are as before. An ordinary move needs none: it has no such floor and uses up its own remnant.
 
-Farther than 1000 m from the origin the positions are coarser than 0.1 mm and the old message could still come. Whether an area of the game reaches that far was not checked.
+Farther out the positions are coarser. Measured later: none up to 2000 m, 3 to 9 % of the steps at 4000 m ([details](STEP-PREVIEW-AND-EXECUTION.md)). There the old message could still come. Whether an area of the game reaches that far was not checked.
 
 ## Check
 

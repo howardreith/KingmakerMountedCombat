@@ -206,7 +206,7 @@ namespace KingmakerMountedCombat.Tests
         {
             var random = new System.Random(20261228);
             var remnants = 0;
-            foreach (var span in new[] { 20f, 1000f })
+            foreach (var span in new[] { 20f, 1000f, 2000f })
                 foreach (var frames in new[] { 30f, 60f })
                     for (var trial = 0; trial < 3000; trial++)
                     {

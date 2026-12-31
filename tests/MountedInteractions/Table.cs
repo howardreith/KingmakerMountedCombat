@@ -384,7 +384,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // ---- What the player does ----
     // It reaches the game in the next frame, in the order given, where the game reads the mouse.
 
-    private static void Input(Action act) => Ground.Input.Enqueue(act);
+    internal static void Input(Action act) => Ground.Input.Enqueue(act);
 
     // A click on one portrait, or a frame drawn around several.
     public void Select(params UnitEntityData[] units) => Input(() =>

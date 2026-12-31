@@ -102,6 +102,16 @@ static class Ground
     // From one point to another, first and last point included. A way that ends short is a blocked one.
     private static List<Vector3> Way(Vector3 from, Vector3 to)
     {
+        var way = Straight(from, to);
+        // The game's search may name the place it starts from twice.
+        if (StartTwice) way.Insert(1, way[0]);
+        return way;
+    }
+
+    public static bool StartTwice;
+
+    private static List<Vector3> Straight(Vector3 from, Vector3 to)
+    {
         var stop = Barrier(from, to);
         if (stop == null) return new List<Vector3> { from, to };
         if (Around != null && Barrier(from, Around.Value) == null && Barrier(Around.Value, to) == null) return new List<Vector3> { from, Around.Value, to };
