@@ -18,6 +18,11 @@ seat steps take on the way.
 | BD08A3 | plan `barding-onleopard`: while it is too small for its rider, grown, striking and charging, with the seat with and without the armor |
 | BD08A4 | the same plans: every class on every animal, taken off, and the Leopard unreadable and after a journey; a load in a fresh process, with the drawing before and after the suit comes off, is in the eight `saveworn` plans: Dog, Wolf, Ekundayo's wolf, Leopard, Boar, Elk, Smilodon and Monitor Lizard, all in leather. Horse, Riding Dog, Bear and Mammoth have no drawing after a load; their suits do |
 
+**The Wolf's plate failed in motion.** `barding-onwolf` on OLD LAPTOP (52877266781, `299e7955`; the game passed, everything restored, the reader refused it) found leather and mail sound on the Wolf at every look, standing, ridden and fighting, and plate too when it
+stood, was ridden and lay dead. In the lunge of a charge the throat folds over the upper right corner of the piece before the chest: six of the nine points measured there lay under the coat (0.667, where 0.30 is allowed at a look and 0.55 in motion). Everything else of
+the plate was within the limits. Fifteen other cuts were measured on the model; each that eased the throat broke another limit at the chest or in leather, and that pose, a blend of two clips, does not occur in the measurement. The cut and the limits are therefore unchanged and
+the Wolf in plate, Ekundayo's too, counts as **failed**, not as passed. The suit itself works. Next remedy: let the upper edge of that piece follow the chest bone alone and not the neck, or give plate a cut of its own on this body.
+
 **Limit for Ekundayo's wolf.** The test gives Ekundayo's companion to a hired character of the test campaign. Ekundayo's own story, a rename and a change of owner were not played: there is no such save among
 the test campaigns. Nothing of the mod looks at a name, a quest or an owner's identity to draw an armor.
 
