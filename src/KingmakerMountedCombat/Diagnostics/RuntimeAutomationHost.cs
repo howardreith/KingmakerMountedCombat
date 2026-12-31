@@ -2615,7 +2615,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 Phase3dHorseScenarioTranche.EvidenceKind);
             AddRuntimeArtifactIfPresent(artifacts, request.EvidenceRoot,
                 Chunk6aMammothScenarioEngine.EvidenceFileName, Chunk6aMammothScenarioEngine.EvidenceKind);
-            AddRuntimeArtifactIfPresent(artifacts, request.EvidenceRoot, FrameRecorder.EvidenceFileName, FrameRecorder.EvidenceKind);
+            if (request.Scenario == RuntimeRequest.CavalierPlanScenario && RuntimeRequest.FrameRun(request.RunId))
+                AddRuntimeArtifactIfPresent(artifacts, request.EvidenceRoot, FrameRecorder.EvidenceFileName, FrameRecorder.EvidenceKind);
 
             var visualRoot = Path.Combine(request.EvidenceRoot, "movement-visuals");
             if (Directory.Exists(visualRoot))

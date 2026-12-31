@@ -7,7 +7,7 @@ $script:pass = 0; $script:fail = 0
 function Check([bool]$Value, [string]$Label) { if ($Value) { $script:pass++; Write-Output "PASS $Label" } else { $script:fail++; Write-Output "FAIL $Label" } }
 function Reason([scriptblock]$Body) { try { $null = & $Body; return $null } catch { return $_.Exception.Message } }
 $layout = (Get-Content -Raw -LiteralPath (Join-Path ([IO.Path]::GetFullPath((Join-Path $root '..\..'))) 'environment-intake.json') | ConvertFrom-Json).requestedLayout
-$managed = Join-Path $layout.kingmakerInstallDir 'Kingmaker_Data\Managed'; $script:resolving = @{}
+$managed = Join-Path $layout.kingmakerInstallDir 'Kingmaker_Data\Managed'; $resolving = @{}
 # Hooks compile the mod's methods, and those call Unity's native side. The prepared modules of the mounted interaction tests stand in for it, held in memory: the folder with the
 # game's code does not outlive this block.
 $compiler = 'C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Current/Bin/Roslyn/csc.exe'
@@ -22,11 +22,11 @@ try {
 }
 finally { Remove-Item -LiteralPath $made -Recurse -Force }
 [AppDomain]::CurrentDomain.add_AssemblyResolve({ param($sender, $eventArgs)
-    $short = ($eventArgs.Name -split ',')[0]; if ($short.EndsWith('.resources') -or $script:resolving.ContainsKey($short)) { return $null }
+    $short = ($eventArgs.Name -split ',')[0]; if ($short.EndsWith('.resources') -or $resolving.ContainsKey($short)) { return $null }
     $loaded = @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq $short }) | Select-Object -First 1; if ($loaded) { return $loaded }
     if ($unity.ContainsKey($short)) { return [Reflection.Assembly]::Load([byte[]]$unity[$short]) }
-    $script:resolving[$short] = $true
-    try { foreach ($dir in $managed, (Join-Path $managed 'UnityModManager')) { $path = Join-Path $dir ($short + '.dll'); if (Test-Path -LiteralPath $path) { return [Reflection.Assembly]::LoadFile($path) } }; return $null } finally { $script:resolving.Remove($short) } })
+    $resolving[$short] = $true
+    try { foreach ($dir in $managed, (Join-Path $managed 'UnityModManager')) { $path = Join-Path $dir ($short + '.dll'); if (Test-Path -LiteralPath $path) { return [Reflection.Assembly]::LoadFile($path) } }; return $null } finally { $resolving.Remove($short) } }.GetNewClosure())
 [void][Reflection.Assembly]::LoadFile((Join-Path $managed 'Assembly-CSharp.dll')); $h12 = [Reflection.Assembly]::LoadFile((Join-Path $managed 'UnityModManager\0Harmony12.dll'))
 $kmc = [Reflection.Assembly]::LoadFile([IO.Path]::GetFullPath($ProductDll)); $any = [Reflection.BindingFlags]'Instance,Static,Public,NonPublic'
 Add-Type -ReferencedAssemblies 'System.Core' -TypeDefinition @'
@@ -60,9 +60,13 @@ public static class KmcFramePlayer {
     }
     // Measured methods of the test itself, patched with the recorder's own hooks: what they give the recorder goes through Harmony.
     static object held; static int spin; static bool fail, stop; public static int Left;
-    [MethodImpl(MethodImplOptions.NoInlining)] public static void Whole(int a) { Wait(spin); try { Part(a); } catch (InvalidOperationException) { } Part(a); if (stop) { stop = false; ((IDisposable)held).Dispose(); } Left++; }
-    [MethodImpl(MethodImplOptions.NoInlining)] public static void Part(int a) { Wait(spin * 2); if (fail) { fail = false; throw new InvalidOperationException(); } if (a < 0) throw new ArgumentException(); }
+    [MethodImpl(MethodImplOptions.NoInlining)] public static void Whole(int a) { Wait(spin); try { Part(a); } catch (InvalidOperationException) { } Part(a); Left++; }
+    [MethodImpl(MethodImplOptions.NoInlining)] public static void Part(int a) { Wait(spin * 2); if (fail) { fail = false; throw new InvalidOperationException(); } if (stop) { stop = false; ((IDisposable)held).Dispose(); } if (a < 0) throw new ArgumentException(); }
+    // Fewer than 65,535 calls in the running frame, the bound of the counter.
+    public static void Inner(int count) { spin = 0; for (var i = 0; i < count; i++) Part(i); }
     static void Wait(int ticks) { var began = Stopwatch.GetTimestamp(); while (Stopwatch.GetTimestamp() - began < ticks) { } }
+    // Another mod's prefix on the same method: it has to stay when the recorder's hooks go.
+    public static int Seen; public static void Other() { Seen++; }
     public static void Run(object recorder, KmcFakeFrames world, int count, int spinTicks, int failAt, int stopAt) {
         held = recorder; spin = spinTicks; for (var i = 0; i < count; i++) { world.Next(); fail = i == failAt; stop = i == stopAt; Whole(i); } }
 }
@@ -121,12 +125,23 @@ try {
     Check ($n -gt 20 -and $nested.Sum('update_n') -eq $n -and $nested.Sum('host_n') -eq 2 * $n -and $nested.Sum('update_ex') -ge $ms -and [Math]::Abs($nested.Sum('update_in') - $nested.Sum('update_ex') - $nested.Sum('host_in')) -le 2 * $n -and $nested.Sum('host_in') -ge 4 * $ms -and $nested.Sum('update_in') -ge 5 * $ms) 'through Harmony: each call is counted once, and its time stands with the method that spent it'
     $world = New-World; $recorder = New-Hooked $world; Call 'Arm' $recorder @([double]0.2); [KmcFramePlayer]::Run($recorder, $world, 400, 10000, 5, -1)
     Check ([string](Member 'Fault' $recorder) -clike '*did not end*' -and -not (Member 'Complete' $recorder) -and (Reason { Call 'Write' $recorder @((Join-Path $folder 'thrown.csv'), $identity) }) -clike '*not whole*') 'a measured call that throws, caught by its caller, ends the recording'
-    $recorder.Dispose(); $world = New-World; $recorder = New-Hooked $world; Call 'Arm' $recorder @([double]5); $left = [KmcFramePlayer]::Left; [KmcFramePlayer]::Run($recorder, $world, 40, 1000, -1, 10)
-    Check ([KmcFramePlayer]::Left -eq $left + 40 -and (Member 'Released' $recorder) -and (Hooked) -eq 0 -and @($look.GetPatchInfo([KmcFramePlayer].GetMethod('Whole')).Owners) -cnotcontains $owner) 'hooks taken back while a measured method runs leave that call and every later one whole'
+    $recorder.Dispose(); $other = $harmonyType.GetMethod('Create').Invoke($null, @('another.mod')); [void]$other.Patch([KmcFramePlayer].GetMethod('Part'), ([Activator]::CreateInstance($hookType, @([Reflection.MethodInfo][KmcFramePlayer].GetMethod('Other')))), $null, $null)
+    $world = New-World; $recorder = New-Hooked $world; Call 'Arm' $recorder @([double]5); [KmcFramePlayer]::Seen = 0; $left = [KmcFramePlayer]::Left; [KmcFramePlayer]::Run($recorder, $world, 40, 1000, -1, 10)
+    Check ([KmcFramePlayer]::Left -eq $left + 40 -and (Member 'Released' $recorder) -and (Hooked) -eq 0 -and @($look.GetPatchInfo([KmcFramePlayer].GetMethod('Whole')).Owners) -cnotcontains $owner) 'hooks taken back while two measured methods run leave those calls and every later one whole'
+    Check ([KmcFramePlayer]::Seen -eq 80 -and (@($look.GetPatchInfo([KmcFramePlayer].GetMethod('Part')).Owners) -join ',') -ceq 'another.mod') 'another mod''s hook on a measured method stays and goes on'
+    # Every end hook writes its own columns: each is put on one method in turn, and only its own name may have been counted.
+    $mixed = @(for ($k = 1; $k -lt $names.Count; $k++) {
+        $world = New-World; $recorder = New-Recorder $world; $own = $harmonyType.GetMethod('Create').Invoke($null, @($owner)); [void]$own.Patch([KmcFramePlayer].GetMethod('Whole'), (Hook 'BeginFrame'), (Hook 'End00'), $null); [void]$own.Patch([KmcFramePlayer].GetMethod('Part'), (Hook 'Begin'), (Hook ('End{0:00}' -f $k)), $null)
+        [void](Call 'Arm' $recorder @([double]0.005)); [KmcFramePlayer]::Run($recorder, $world, 40, 2000, -1, -1); $recorder.Dispose(); $each = Join-Path $folder "end-$k.csv"; [void](Call 'Write' $recorder @($each, $identity))
+        $rowOf = ([IO.File]::ReadAllLines($each)[2] -split ','); $counted = @(for ($s = 0; $s -lt $names.Count; $s++) { if ($rowOf[12 + 3 * $s] -ne '0') { $names[$s] + $rowOf[12 + 3 * $s] } }) -join ','
+        if ($counted -cne "update1,$($names[$k])2") { "$k gave $counted" } })
+    Check ($mixed.Count -eq 0) "each end hook counts for its own method only$(if ($mixed.Count) { ': ' + ($mixed -join '; ') })"
 
     # A measured call allocates nothing: 20,000 of them, by the recorder's own calibration.
     [AppDomain]::MonitoringIsEnabled = $true; $recorder = New-Recorder (New-World); $calibrate = [Delegate]::CreateDelegate([Action], $recorder, $type.GetMethod('Calibrate', $any)); $calibrate.Invoke(); [GC]::Collect()
     $was = [AppDomain]::CurrentDomain.MonitoringTotalAllocatedMemorySize; $calibrate.Invoke(); [GC]::Collect(); $made = [AppDomain]::CurrentDomain.MonitoringTotalAllocatedMemorySize - $was; $recorder.Dispose()
+    $world = New-World; $recorder = New-Hooked $world; Call 'Arm' $recorder @([double]60); [KmcFramePlayer]::Run($recorder, $world, 50, 0, -1, -1); [KmcFramePlayer]::Inner(1000); [GC]::Collect(); $was = [AppDomain]::CurrentDomain.MonitoringTotalAllocatedMemorySize; [KmcFramePlayer]::Inner(20000); [GC]::Collect()
+    $hooked = [AppDomain]::CurrentDomain.MonitoringTotalAllocatedMemorySize - $was; Check ($null -eq (Member 'Fault' $recorder) -and $hooked -lt 100000) "nor through Harmony's own wrappers ($hooked bytes)"; $recorder.Dispose()
     Check ($made -lt 100000) "20,000 measured calls allocate nothing of their own ($made bytes with the test's own calls)"
 
     # ---- the readers, on one sound recording of each workload and on spoiled ones
@@ -147,15 +162,15 @@ try {
         if ($sound.ContainsKey($Name)) { return $sound[$Name] }
         $selection = Get-KmcCavalierPlanSelection "cav08-plan-$Name-01"; $plan = ConvertFrom-Json -InputObject $selection.text; $work = [string]@($plan.steps | Where-Object { $_.do -ceq 'record' })[0].workload; $mounted = $Name -cin 'frames-mounted','frames-fight'
         $id = @{ run = "cav08-plan-$Name-01"; token = ('a' * 64); commit = ('b' * 40); dll = ('c' * 64); mvid = '00000000-0000-0000-0000-000000000001'; plan = $selection.sha256; workload = $work }
-        $party = @('owner','ownerMount','main','rider','riderMount'); $moved = [ordered]@{}; foreach ($u in $party) { $moved[$u] = @(380.0, 1.5) }
+        $party = @('owner','ownerMount','main','rider','riderMount'); $moved = [ordered]@{}; foreach ($u in $party) { $moved[$u] = $(if ($work -ceq 'walk') { @(380.0, 1.5) } else { @(0.0, 120.0) }) }
         $conditions = @{ area = 'x'; screen = @(1280, 720, 60, 'Windowed'); frameCap = -1; vSync = 0; quality = 3; textures = 0; background = $true; fixedDelta = 0.02; machine = 'm'; mods = @('KingmakerMountedCombat 0.3.7'); units = 9; pets = @('rider:riderMount:Medium'); buffs = @('rider:0')
             cavalier = @{ state = 'Registered'; privatelyPublished = $false; ordinaryOffer = $true; offered = $false; rotation = 9; stockOffered = 9; patches = $null; refusal = $null } }
-        $legs = @(if ($work -ceq 'walk') { foreach ($i in 0..24) { @{ f = 6000 + $i * 200; armed = $i -gt 4; took = 5 - [int]$mounted; seconds = 6.0; gap = 3.0 } } })
+        $legs = @(if ($work -ceq 'walk') { foreach ($i in 0..24) { @{ f = 6000 + $i * 200; armed = $i -gt 4; took = @($party | Where-Object { -not $mounted -or $_ -cne 'rider' }); short = @(@(0.2) * (5 - [int]$mounted)); seconds = 6.0; gap = 3.0 } } })
         $result = @{ workload = $work; party = $party; selected = $party; pair = $(if ($mounted) { @('rider','riderMount') } else { $null }); route = @(@(0,0,0), @(24,0,0), 24.0); conditions = $conditions; conditionsAfter = $conditions; warmup = 30.01; reselected = 0; legs = $legs; moved = $moved; pairTicks = 3.0
-            camera = @{ at = @(1,2,3); turn = 0.0; zoom = 30.0; drift = 0.0; turned = 0.0; zoomed = 0.0 }; file = @{ name = 'cavalier-frames.csv'; bytes = 0; sha256 = ''; rows = 4000 } }
+            camera = @{ at = @(1,2,3); turn = 0.0; zoom = 30.0; drift = 0.0; turned = 0.0; zoomed = 0.0; shaken = 0.0 }; file = @{ name = 'cavalier-frames.csv'; bytes = 0; sha256 = ''; rows = 4000 } }
         $n = 0; $events = @(if ($work -ceq 'fight') { foreach ($i in -5..24) { foreach ($by in 'rider','riderMount') { $n++; @{ n = $n; f = 7080 + $i * 160; k = 'attack'; step = 'window'; by = $by; to = 't-long'; opportunity = $false; t = 100.0 + $i * 6 } } } }
             if ($work -ceq 'walk') { foreach ($i in 0..24) { foreach ($by in @($party | Where-Object { -not $mounted -or $_ -cne 'rider' })) { $n++; @{ n = $n; f = 6001 + $i * 200; k = 'command'; step = 'window'; unit = $by; phase = 'start'; type = 'UnitMoveTo'; t = 100.0 + $i * 6 } } } })
-        $sound[$Name] = @{ lines = (New-Lines $work $id $mounted); json = (ConvertTo-Json -Depth 12 -Compress -InputObject @{ request = @{ runId = $id.run; transactionToken = $id.token; commit = $id.commit; dllSha256 = $id.dll; dllMvid = $id.mvid; evidenceRoot = $folder; cavalierPlan = @{ sha256 = $id.plan } }
+        $sound[$Name] = @{ lines = (New-Lines $work $id $mounted); json = (ConvertTo-Json -Depth 12 -Compress -InputObject @{ request = @{ runId = $id.run; scenario = 'cavalier-plan'; transactionToken = $id.token; commit = $id.commit; dllSha256 = $id.dll; dllMvid = $id.mvid; evidenceRoot = $folder; cavalierPlan = @{ sha256 = $id.plan } }
             party = $party; plan = $plan; recorder = @{ released = $true; complete = $true; fault = $null }; events = $events; steps = @(@{ id = 'window'; do = 'record'; t = 98.0; done = @{ t = 252.0 }; result = $result }) }) }
         return $sound[$Name]
     }
@@ -165,7 +180,7 @@ try {
         $good = Get-Sound $Name; $run = ConvertFrom-Json -InputObject $good.json; $text = [string[]]$good.lines.Clone(); if ($Lines) { $text = @(& $Lines $text) }
         $file = Join-Path $folder 'cavalier-frames.csv'; [IO.File]::WriteAllText($file, (($text -join "`n") + "`n")); $told = @($run.steps)[0].result.file
         if ($Stale) { $told.bytes = 1; $told.sha256 = 'e' * 64 } else { $told.bytes = (Get-Item -LiteralPath $file).Length; $told.sha256 = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant() }
-        [IO.File]::WriteAllText((Join-Path $folder 'runtime-artifacts.json'), (ConvertTo-Json -Depth 5 -InputObject @{ runId = $run.request.runId; artifacts = @(@{ relativePath = 'cavalier-frames.csv'; kind = 'cavalier-frames'; length = $told.bytes; sha256 = $told.sha256 }) }))
+        [IO.File]::WriteAllText((Join-Path $folder 'runtime-artifacts.json'), (ConvertTo-Json -Depth 5 -InputObject @{ schemaVersion = 1; scenario = 'cavalier-plan'; createdAtUtc = '2026-12-31T10:00:00Z'; runId = $run.request.runId; artifacts = @(@{ relativePath = 'cavalier-frames.csv'; kind = 'cavalier-frames'; length = $told.bytes; sha256 = $told.sha256 }) }))
         & $Change $run $run.steps[0].result; $said = Reason { & (Join-Path $PSScriptRoot "runtime/cavalier-plans/$Name.assert.ps1") $run }
         Check $(if ($Refusal) { [string]$said -clike "*$Refusal*" } else { $null -eq $said }) ("${Name}: $What" + $(if ($Refusal) { ' is refused' } else { ' is taken' }) + $(if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (!$Refusal -and $said)) { " (said: $said)" }))
     }
@@ -173,14 +188,24 @@ try {
     foreach ($name in 'frames-idle','frames-foot','frames-mounted','frames-fight') { Test-Frames $name 'a sound recording' '' }
     $foot = 'frames-foot'
     foreach ($key in 'transactionToken','commit','dllSha256','dllMvid') { Test-Frames $foot "a file of another $key" 'belongs to another' { param($run) $run.request.$key = 'f' * 40 } }
-    Test-Frames $foot 'a file of another runId' 'list of the run''s artifacts' { param($run) $run.request.runId = 'f' * 40 }
+    Test-Frames $foot 'a file of another runId' 'identity does not match' { param($run) $run.request.runId = 'f' * 40 }
     $list = Join-Path $folder 'runtime-artifacts.json'
     Test-Frames $foot 'a run without a list of its artifacts' 'no list of its artifacts' { Remove-Item -LiteralPath $list }
-    Test-Frames $foot 'a list with another hash' 'does not name this frame file' { [IO.File]::WriteAllText($list, ([IO.File]::ReadAllText($list) -replace '"sha256":\s*"[0-9a-f]{8}', '"sha256": "00000000')) }
+    Test-Frames $foot 'a list of another scenario' 'identity does not match' { [IO.File]::WriteAllText($list, [IO.File]::ReadAllText($list).Replace('cavalier-plan', 'cavalier-own-cold')) }
+    Test-Frames $foot 'a list without its schema' 'runtime artifact manifest' { [IO.File]::WriteAllText($list, ([IO.File]::ReadAllText($list) -replace '"schemaVersion":\s*1', '"other": 1')) }
+    Test-Frames $foot 'a list with a second artifact that is not allowed' 'outside the exact allowlist' { $o = ConvertFrom-Json ([IO.File]::ReadAllText($list)); $o.artifacts = @($o.artifacts) + (ConvertFrom-Json (ConvertTo-Json $o.artifacts[0])); $o.artifacts[1].relativePath = 'more.csv'; [IO.File]::WriteAllText($list, (ConvertTo-Json -Depth 5 $o)) }
+    Test-Frames $foot 'a list with another hash' 'do not match the manifest' { [IO.File]::WriteAllText($list, ([IO.File]::ReadAllText($list) -replace '"sha256":\s*"[0-9a-f]{8}', '"sha256": "00000000')) }
     Test-Frames $foot 'a file of another plan' 'belongs to another plan' { param($run) $run.request.cavalierPlan.sha256 = 'f' * 64 }
     Test-Frames $foot 'a file with another hash than the run told' 'not the one its run wrote' -Stale
     Test-Frames $foot 'a file whose end was moved away' 'clock and the recorder' -Lines { param($t) $c = $t[-1] -split ','; $c[2] = [string]([long]$c[2] + 100000000); $t[-1] = $c -join ','; $t }
-    Test-Frames $foot 'a frame shorter than the plan engine''s part of it' 'longer than the update' -Lines { param($t) Cell (Cell $t 10 'host_in' '5000') 10 'host_ex' '5000' }
+    Test-Frames $foot 'a frame shorter than the plan engine''s part of it' 'longer than it left' -Lines { param($t) Cell (Cell $t 10 'host_in' '5000') 10 'host_ex' '5000' }
+    Test-Frames $foot 'an update that claims the time of its parts' 'longer than it left' -Lines { param($t) Cell $t 10 'update_ex' '3000' }
+    foreach ($span in 'controls','persistence','saddles','shield','custody') { Test-Frames $foot "a build that never came to $span" "The time of $span is missing" -Lines ([scriptblock]::Create("param(`$t) foreach (`$k in 0..3999) { `$t = Cell (Cell (Cell `$t `$k '${span}_n' '0') `$k '${span}_in' '0') `$k '${span}_ex' '0' }; `$t")) }
+    Test-Frames $foot 'more walkers than there are' 'movement is impossible' -Lines { param($t) Cell $t 100 'moving' '6' }
+    Test-Frames $foot 'walkers that covered no way' 'movement is impossible' -Lines { param($t) Cell $t 100 'moved_mm' '0' }
+    Test-Frames $foot 'ways that do not add up' 'way of each unit' { param($run, $r) $r.moved.main = @(500.0, 1.5) }
+    Test-Frames $foot 'a view that shook' 'view shook' { param($run, $r) $r.camera.shaken = 0.3 }
+    Test-Frames $foot 'an order that is no walk' 'no part of this workload' { param($run) $run.events[3].type = 'UnitUseAbility' }
     Test-Frames $foot 'more calls than can be counted' 'is impossible' -Lines { param($t) Cell $t 10 'pairs_n' '65536' }
     Test-Frames $foot 'a view that was zoomed' 'camera moved' { param($run, $r) $r.camera.zoomed = 3.0 }
     Test-Frames $foot 'a file of another workload' 'belongs to another workload' -Lines { param($t) $t[0] = $t[0].Replace('workload=walk', 'workload=idle'); $t }
@@ -213,21 +238,25 @@ try {
     Test-Frames $foot 'a short warm-up' 'warm-up' { param($run, $r) $r.warmup = 12.0 }
     Test-Frames $foot 'hooks left behind' 'take back its hooks' { param($run) $run.recorder.released = $false }
     Test-Frames $foot 'a recorder that failed' 'take back its hooks' { param($run) $run.recorder.fault = 'more than 40000 frames' }
-    Test-Frames $foot 'an order that one of them did not take' 'taken by 4 of 5' { param($run, $r) $r.legs[3].took = 4 }
+    Test-Frames $foot 'an order that one of them did not take' 'rider did not take the order' { param($run, $r) $r.legs[3].took = @($r.legs[3].took | Where-Object { $_ -cne 'rider' }); $r.legs[3].short = @(0.2, 0.2, 0.2, 0.2) }
     Test-Frames $foot 'somebody stuck on the way' 'stopped 14 m' { param($run, $r) $r.legs[3].gap = 14.0 }
-    Test-Frames $foot 'an order that somebody started no move after' 'started no move' { param($run) $run.events = @($run.events | Where-Object { $_.unit -cne 'owner' -or $_.f -ne 8001 }) }
+    Test-Frames $foot 'one who stopped away from the place in the formation' 'main stopped 7 m' { param($run, $r) $r.legs[3].short = @(0.2, 0.2, 7.0, 0.2, 0.2) }
+    Test-Frames $foot 'an order that does not tell where they stopped' 'does not tell where' { param($run, $r) $r.legs[3].short = @(0.2) }
     Test-Frames $foot 'a party of which one was not selected' 'Selected were' { param($run, $r) $r.selected = @($r.selected | Where-Object { $_ -cne 'main' }) }
     Test-Frames $foot 'a party with a stranger selected' 'Selected were' { param($run, $r) $r.selected = @($r.selected) + 'stranger' }
+    Test-Frames $foot 'an order cell that is one too high' 'not the ones the run tells of' -Lines { param($t) Cell $t 150 'orders' '7' }
+    Test-Frames $foot 'orders told out of their order' 'after a later one' { param($run, $r) $r.legs[10].f = 7800 }
     Test-Frames $foot 'orders that the run does not tell of' 'not the ones' { param($run, $r) $r.legs = @($r.legs | Where-Object { $_.f -ne $r.legs[10].f }) }
-    Test-Frames $foot 'one who stood still for long' 'stood still' { param($run, $r) $r.moved.ownerMount = @(200.0, 30.0) }
-    Test-Frames $foot 'a unit that covered no ground' 'main covered only' { param($run, $r) $r.moved.main = @(12.0, 900) }
-    Test-Frames $foot 'a party that stopped early' 'walked' -Lines { param($t) foreach ($i in 2000..3999) { $c = $t[$i + 2] -split ','; $c[7] = '0'; $t[$i + 2] = $c -join ',' }; $t }
-    Test-Frames $foot 'too few orders' 'new orders' -Lines { param($t) foreach ($i in 0..3999) { $c = $t[$i + 2] -split ','; $c[10] = '5'; $t[$i + 2] = $c -join ',' }; $t }
-    Test-Frames $foot 'an order in every frame' 'new orders' -Lines { param($t) foreach ($i in 0..3999) { $c = $t[$i + 2] -split ','; $c[10] = [string]$i; $t[$i + 2] = $c -join ',' }; $t }
+    Test-Frames $foot 'one who stood still for long' 'stood still' { param($run, $r) $r.moved.ownerMount = @(380.0, 30.0) }
+    Test-Frames $foot 'a unit that covered no ground' 'main covered only' { param($run, $r) $r.moved.main = @(12.0, 1.5); $r.moved.owner = @(748.0, 1.5) }
+    Test-Frames $foot 'a party that stopped early' 'walked' -Lines { param($t) foreach ($i in 2000..3999) { $c = $t[$i + 2] -split ','; $c[7] = '0'; $c[8] = '0'; $t[$i + 2] = $c -join ',' }; $t } -Change { param($run, $r) foreach ($u in @($r.party)) { $r.moved.$u = @(190.0, 1.5) } }
+    Test-Frames $foot 'too few orders' 'new orders' -Lines { param($t) foreach ($i in 0..3999) { $c = $t[$i + 2] -split ','; $c[10] = '6'; $t[$i + 2] = $c -join ',' }; $t } -Change { param($run, $r) $r.legs = @($r.legs)[0..5] }
+    Test-Frames $foot 'an order in every frame' 'new orders' -Lines { param($t) foreach ($i in 0..3999) { $c = $t[$i + 2] -split ','; $c[10] = [string](6 + [Math]::Floor($i / 20)); $t[$i + 2] = $c -join ',' }; $t } -Change { param($run, $r) $one = @($r.legs)[0]; $r.legs = @(@($r.legs)[0..4]) + @(foreach ($k in 0..199) { $n = $one | Select-Object *; $n.f = 7000 + 20 * $k; $n }) }
     Test-Frames 'frames-mounted' 'a rider left behind by their mount' 'from their mount' -Lines { param($t) Cell $t 10 'residual_mm' '4000' }
     Test-Frames 'frames-mounted' 'a pair that is on foot in one frame' 'say otherwise who rides' -Lines { param($t) Cell $t 10 'state' '0' }
-    Test-Frames 'frames-idle' 'a party that walked' 'The party moved' -Lines { param($t) Cell $t 10 'moved_mm' '5000' }
-    Test-Frames 'frames-idle' 'an order in the window' 'order(s)' { param($run) $run.events = @([pscustomobject]@{ n = 1; k = 'command'; step = 'window'; unit = 'main' }) }
+    Test-Frames 'frames-idle' 'a party that walked' 'The party moved' -Lines { param($t) Cell (Cell $t 10 'moved_mm' '5000') 10 'moving' '1' } -Change { param($run, $r) $r.moved.main = @(5.0, 100.0) }
+    Test-Frames 'frames-fight' 'another member of the party who joined' 'no part of this workload' { param($run) $run.events = @($run.events) + [pscustomobject]@{ n = 99; f = 8000; k = 'command'; step = 'window'; unit = 'main'; type = 'UnitAttack' } }
+    Test-Frames 'frames-idle' 'an order in the window' 'no part of this workload' { param($run) $run.events = @([pscustomobject]@{ n = 1; k = 'command'; step = 'window'; unit = 'main' }) }
     Test-Frames 'frames-fight' 'a fight that paused' 'in combat' -Lines { param($t) Cell $t 10 'state' '32' }
     Test-Frames 'frames-fight' 'a pair that stopped striking' 's between two strikes' { param($run) $run.events = @($run.events | Where-Object { $_.f -lt 8000 -or $_.f -gt 8900 }) }
     Test-Frames 'frames-fight' 'a pair that struck during the warm-up only' 'struck 0 times' { param($run) foreach ($e in $run.events) { $e.f -= 4000 } }
@@ -251,7 +280,7 @@ try {
     function New-Entry([int]$At) {
         $side = @('b','9')[$At % 2]; $text = [string[]]$pairLines.Clone(); $run = ConvertFrom-Json -InputObject (Get-Sound 'frames-mounted').json
         $text[0] = $text[0].Replace('mounted-01', "mounted-0$($At + 1)").Replace(('a' * 64), ([string]$At * 64)).Replace(('b' * 40), ($side * 40)).Replace(('c' * 64), ($side * 64)).Replace('mvid=00000000', "mvid=0000000$side")
-        $where = Join-Path $folder "pair-$At.csv"; [IO.File]::WriteAllText($where, (($text -join "`n") + "`n")); return [pscustomobject]@{ file = [KmcFrameFile]::Read($where, $script:KmcFrameColumns, $script:KmcFrameBound); row = $run.steps[0]; started = ([DateTimeOffset]'2026-12-31T10:00:00Z').AddMinutes(10 * $At); ended = ([DateTimeOffset]'2026-12-31T10:05:00Z').AddMinutes(10 * $At) }
+        $where = Join-Path $folder "pair-$At.csv"; [IO.File]::WriteAllText($where, (($text -join "`n") + "`n")); return [pscustomobject]@{ file = [KmcFrameFile]::Read($where, $script:KmcFrameColumns, $script:KmcFrameBound); row = $run.steps[0]; platform = [pscustomobject]@{ gameVersion = '2.1.7b'; ummSha256 = 'u' }; started = ([DateTimeOffset]'2026-12-31T10:00:00Z').AddMinutes(10 * $At); ended = ([DateTimeOffset]'2026-12-31T10:05:00Z').AddMinutes(10 * $At) }
     }
     function Matched([string]$What, [string]$Refusal, [scriptblock]$Change) { $six = @(0..3 | ForEach-Object { New-Entry $_ }); $six = @(& $Change $six); $said = Reason { Assert-KmcFramesMatched $six }
         Check $(if ($Refusal) { [string]$said -clike "*$Refusal*" } else { $null -eq $said }) ("comparison: $What" + $(if ($Refusal) { ' is refused' } else { ' is taken' }) + $(if ($said -and [string]$said -cnotlike "*$Refusal*" -or $said -and !$Refusal) { " (said: $said)" })) }
@@ -265,6 +294,7 @@ try {
     Matched 'another plan' 'another plan' { param($s) $s[2].file.Identity['plan'] = 'x'; $s }
     Matched 'another frame cap' 'another frameCap' { param($s) $s[3].row.result.conditions.frameCap = 60; $s }
     Matched 'other mods' 'another mods' { param($s) $s[1].row.result.conditions.mods = @('Other 1.0'); $s }
+    Matched 'another mod loader' 'another ummSha256' { param($s) $s[1].platform.ummSha256 = 'v'; $s }
     Matched 'another camera' 'another route or view' { param($s) $s[1].row.result.camera.at[0] = 1.5; $s }
     Matched 'another route' 'another route or view' { param($s) $s[1].row.result.route[1][2] = 3.0; $s }
     Matched 'another pair' 'another pair' { param($s) $s[1].row.result.pair = @('second','secondMount'); $s }
@@ -285,6 +315,16 @@ try {
     Verdict 'saves not protected' 'put back' { param($q, $g, $v) $v.saveProtectionPassed = $null }
     Verdict 'another game result' 'another game result' { param($q, $g, $v) $v.gameResultSha256 = 'bb' }
     Verdict 'an end before the start' 'no usable times' { param($q, $g, $v) $v.completedAtUtc = '2026-12-31T03:00:00Z' }
+
+    # ---- the receipt of the launcher's own last checks, and the platform
+    function Receipt([string]$What, [string]$Refusal, [scriptblock]$Change) { $q = [pscustomobject]@{ runId = 'r'; transactionToken = 't' }; $o = [pscustomobject][ordered]@{ schemaVersion = 1; runId = 'r'; transactionToken = 't'; resultSha256 = 'v'; gameResultSha256 = 'g'; completedAtUtc = 'x' }; & $Change $o; $said = Reason { Assert-KmcFrameReceipt $o $q 'v' 'g' }
+        Check $(if ($Refusal) { [string]$said -clike "*$Refusal*" } else { $null -eq $said }) ("receipt: $What" + $(if ($Refusal) { ' is refused' } else { ' is taken' }) + $(if ($said -and !$Refusal) { " (said: $said)" })) }
+    Receipt 'one of this run' '' { }
+    foreach ($name in 'runId','transactionToken','resultSha256','gameResultSha256') { Receipt "one with another $name" 'belongs to another' ([scriptblock]::Create("param(`$o) `$o.$name = 'z'")) }
+    Receipt 'one without a field' 'no receipt' { param($o) $o.PSObject.Properties.Remove('resultSha256') }
+    Check ((Reason { Get-KmcFramePlatform ([pscustomobject]@{ gameVersion = '2.1.7b' }) }) -clike '*does not tell its gameAssemblySha256*') 'a result that does not name its game assembly is refused'
+    $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1')); $lastReader = $launcher.LastIndexOf("'scripts\runtime\Test-RuntimeResult.ps1'"); $writes = $launcher.IndexOf('$script:KmcFrameReceipt')
+    Check ($lastReader -gt 0 -and $writes -gt $lastReader -and $launcher.IndexOf('$script:KmcFrameReceipt', $writes + 1) -lt 0) 'the launcher writes the receipt once, after its last reader'
 
     # ---- names, artifacts and the plan's own rules
     foreach ($id in 'cav08-plan-frames-idle-05','cav08-plan-frames-foot-09','cav08-plan-frames-swim-01','cav07-plan-frames-foot-01','cav08-plan-frames-foot-05b') { Check (-not (Test-KmcFrameRun $id) -and $null -ne (Reason { Get-KmcCavalierPlanSelection $id })) "$id is no recorded run" }
