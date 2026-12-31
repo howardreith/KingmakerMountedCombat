@@ -331,8 +331,10 @@ namespace KingmakerMountedCombat.Tests
             internal readonly Dictionary<string, object[]> Arrays = new Dictionary<string, object[]>();
             internal readonly Dictionary<string, object[]> Originals = new Dictionary<string, object[]>();
             internal readonly KmcCombatFeatPublicationSet<string, object> Set;
-            internal int Reads, Writes;
+            internal readonly Dictionary<string, int> Reads = new Dictionary<string, int> { { "ordinary", 0 }, { "fighter", 0 }, { "extra", 0 } };
+            internal int Writes;
             internal bool FailWrites;
+            internal Action BeforeWrite = () => { };
 
             internal Lists(bool archery = true, bool shield = true)
             {
@@ -341,8 +343,9 @@ namespace KingmakerMountedCombat.Tests
                 Arrays["extra"] = new[] { new object(), Power, Dodge };
                 foreach (var key in Arrays.Keys) Originals[key] = Arrays[key];
                 Set = new KmcCombatFeatPublicationSet<string, object>(new[] { "ordinary", "fighter", "extra" }, new[] { "ordinary", "fighter" },
-                    MountedCombat, archery ? MountedArchery : null, shield ? MountedShield : null, key => { Reads++; return Arrays[key]; }, (key, value) =>
+                    MountedCombat, archery ? MountedArchery : null, shield ? MountedShield : null, key => { Reads[key]++; return Arrays[key]; }, (key, value) =>
                     {
+                        BeforeWrite();
                         if (FailWrites) throw new InvalidOperationException("The write fails.");
                         Writes++;
                         Arrays[key] = value;
@@ -412,11 +415,12 @@ namespace KingmakerMountedCombat.Tests
                 {
                     var before = lists.Arrays.ToDictionary(pair => pair.Key, pair => pair.Value);
                     var entries = lists.Arrays.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
-                    int reads = lists.Reads, writes = lists.Writes;
+                    var reads = lists.Reads.ToDictionary(pair => pair.Key, pair => pair.Value);
+                    var writes = lists.Writes;
                     for (var call = 1; call <= 3; call++)
                     {
                         TestRunner.True(!lists.Set.Refresh(true) && lists.Writes == writes, when + ": nothing is withdrawn or written.");
-                        TestRunner.True(lists.Reads >= reads + call * 3, when + ": every list is read in every call.");
+                        TestRunner.True(lists.Reads.All(pair => pair.Value >= reads[pair.Key] + call), when + ": every list is read in every call.");
                     }
                     TestRunner.True(before.All(pair => ReferenceEquals(lists.Arrays[pair.Key], pair.Value) && pair.Value.SequenceEqual(entries[pair.Key])), when + ": every list is the same object with the same entries.");
                 };
@@ -455,10 +459,25 @@ namespace KingmakerMountedCombat.Tests
                 lists.Arrays[key][Array.IndexOf(lists.Arrays[key], lists.MountedArchery)] = new object();
             }
             lists.Arrays["extra"][0] = lists.MountedCombat;
-            TestRunner.True(lists.Set.Refresh(true), "The one comparison withdraws.");
+            var atFirstWrite = 0;
+            lists.BeforeWrite = () =>
+            {
+                if (atFirstWrite++ == 0) TestRunner.True(lists.Set.WithdrawalReason == "ordinary,fighter" && lists.Set.MountedShieldWithdrawalReason == "ordinary,fighter", "Every loss is on record before the first write.");
+            };
+            TestRunner.True(lists.Set.Refresh(true) && atFirstWrite > 0, "The one comparison withdraws.");
             TestRunner.True(lists.Set.WithdrawalReason == "ordinary,fighter" && lists.Set.MountedShieldWithdrawalReason == "ordinary,fighter", "Both reasons name both lists, in KMC's order.");
             TestRunner.True(lists.Arrays.Keys.All(key => !lists.Has(key, lists.MountedArchery) && !lists.Has(key, lists.MountedShield) && lists.Count(key, lists.MountedCombat) == 1), "Neither feat is offered and Mounted Combat once.");
             TestRunner.True(lists.Arrays["extra"][0] == lists.MountedCombat, "The first copy is the one that stays.");
+
+            // A second Mounted Combat and nothing else out of order: only that list is written, once.
+            foreach (var key in new[] { "ordinary", "fighter", "extra" })
+            {
+                var copied = new Lists();
+                copied.Set.Apply(true, name => name);
+                var before = copied.Writes;
+                copied.Arrays[key] = copied.Arrays[key].Concat(new[] { copied.MountedCombat }).ToArray();
+                TestRunner.True(!copied.Set.Refresh(true) && copied.Writes == before + 1 && copied.Count(key, copied.MountedCombat) == 1 && !copied.Set.Refresh(true) && copied.Writes == before + 1, key + ": the copy alone is taken out.");
+            }
 
             // One feat replaced by the other in a required list: the same length, one loss and one copy.
             var swapped = new Lists();

@@ -488,7 +488,7 @@ namespace KingmakerMountedCombat.Domain
         // Whether the full comparison below would find nothing to do: every required array holds each watched feat, no array holds
         // a withdrawn or suspended one, and none holds a KMC entry twice. Every entry of every array is looked at in every call
         // (another mod can write into an array in place, twice in one frame), nothing is written to an array and nothing is
-        // allocated. The only record it leaves is the one the full comparison leaves for a required array that is in order.
+        // allocated. Only then it leaves the records that the full comparison leaves: the required arrays while a feat is watched, all of them while one is closed.
         private bool Settled()
         {
             int watched = 0, closed = 0;
@@ -500,13 +500,13 @@ namespace KingmakerMountedCombat.Domain
             for (var at = 0; at < arrays.Count; at++)
             {
                 var pair = arrays[at];
-                var current = read(pair.Key);
-                var held = pair.Value.HeldOnce(current);
+                var held = pair.Value.HeldOnce(read(pair.Key));
                 if (held < 0 || (held & closed) != 0) return false;
-                if (!requiredAt[at]) continue;
-                if ((held & watched) != watched) return false;
-                lastSeen[pair.Key] = current;
+                if (requiredAt[at] && (held & watched) != watched) return false;
             }
+            if (closed != 0 || watched != 0)
+                for (var at = 0; at < arrays.Count; at++)
+                    if (closed != 0 || requiredAt[at]) lastSeen[arrays[at].Key] = read(arrays[at].Key);
             return true;
         }
 

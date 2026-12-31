@@ -63,6 +63,13 @@ static partial class Overhead
             "the next read in the same frame withdraws only Shield");
         foreach (var list in lists)
             table.Check(!list.AllFeatures.Any(item => ReferenceEquals(item, shield)), "Shield was removed everywhere");
+
+        // A withdrawn feat, and then a suspended one beside it, are settled states as well.
+        var suspend = publication.GetType().GetMethod("Suspend");
+        worst = Math.Max(worst, Cost(animal, "companions: settled, Shield withdrawn", refresh));
+        suspend.Invoke(publication, new[] { Enum.ToObject(suspend.GetParameters()[0].ParameterType, 0) });
+        refresh();
+        worst = Math.Max(worst, Cost(animal, "companions: settled, Shield withdrawn and Archery suspended", refresh));
         table.Check(worst == 0, "settled full feat verification allocated up to " + worst + " bytes per call");
     }
 
