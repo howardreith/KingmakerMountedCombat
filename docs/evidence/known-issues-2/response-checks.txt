@@ -1,0 +1,16 @@
+Steal Glory and the Shroud (KI09B) on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+The scripts of the commit that adds this file, run in a copy with the source and the build of main. On main the checks for a removed patch and for a request taken off the game's list cannot start, since main has nothing that notices either; the Shroud's pool of damage reduction was already right and is a guard. On this branch all pass.
+
+Test-CavalierCockatrice.ps1
+  FAIL C05C the rule probe stopped: System.InvalidOperationException: Sequence contains no matching element
+  FAIL the compiled product's Order of the Cockatrice rule probe passed
+  CAVALIER COCKATRICE REGISTRATION PASS=10 FAIL=0
+  CAVALIER COCKATRICE RULES PASS=76 FAIL=1
+  Cavalier Order of the Cockatrice: PASS=36 FAIL=1; offline rules, registration and native rule behaviour, not native gameplay
+
+Test-CavalierShroud.ps1
+  CAVALIER SHROUD REGISTRATION PASS=6 FAIL=0
+  CAVALIER SHROUD RULES PASS=80 FAIL=0
+  CAVALIER SHROUD DELIVERY PASS=30 FAIL=0
+  Cavalier Order of the Shroud: PASS=35 FAIL=0; offline rules, registration and native rule behaviour, not native gameplay

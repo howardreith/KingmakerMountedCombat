@@ -513,6 +513,14 @@ public static partial class CavalierChassisProbe
         ShroudSet(unit.D, typeof(UnitAlignment), alignment);
     }
 
+    // As native IgnoreTargetDR does it for a target.
+    sealed class StockBypass : Kingmaker.PubSubSystem.ITargetRulebookHandler<RuleCalculateDamage>
+    {
+        public UnitEntityData Target;
+        public UnitEntityData GetSubscribingUnit() { return Target; }
+        public void OnEventAboutToTrigger(RuleCalculateDamage evt) { foreach (var item in evt.DamageBundle) if (item is PhysicalDamage) item.IgnoreReduction = true; }
+        public void OnEventDidTrigger(RuleCalculateDamage evt) { }
+    }
     static void ShroudReductions()
     {
         ShroudStubs.Reset(); ShroudClock(2000);
@@ -530,6 +538,22 @@ public static partial class CavalierChassisProbe
         var lawless = ShroudUnit("lawless", 0, true, 10); ShroudResist(lawless, against(DamageAlignment.Lawful));
         ShroudAlign(paragon, Alignment.LawfulNeutral); string lawful = ShroudDamage(paragon, lawless, 0, true); ShroudAlign(paragon, Alignment.TrueNeutral);
         Check(lawful == "10/10/10" && ShroudDamage(paragon, lawless, 0, true) == "5/10/10", "C06A-2 a lawful neutral rider overcomes 5/lawful; a true neutral one does not");
+
+        // KI09B4: a reduction with a pool. The mark's bypass and the stock game's own (IgnoreTargetDR: the packet ignores reduction) spend it alike, a packet
+        // that meets the reduction's exception does not, and the hit that empties it still arrives in full.
+        ShroudAlign(paragon, Alignment.LawfulGood); var helper = ShroudUnit("helper", 0, false, 10);
+        string[] seen = new string[4]; int[] pools = new int[4];
+        for (int way = 0; way < 4; way++)
+        {
+            var target = ShroudUnit("pool-" + way, 0, true, 10); var dr = ShroudReduction(5); dr.UsePool = true; dr.Pool = 12; if (way == 3) { dr.BypassedByAlignment = true; dr.Alignment = DamageAlignment.Good; }
+            typeof(AddDamageResistanceBase).GetField("m_RemainPool", F).SetValue(dr, 12); ShroudResist(target, dr);
+            GameLogicComponent mine = way == 1 ? ShroudMark(paragon, target) : null; var stock = new StockBypass { Target = target.Unit }; if (way == 2) Kingmaker.PubSubSystem.EventBus.Subscribe(stock);
+            try { seen[way] = ShroudDamage(way == 2 ? helper : paragon, target, 0, true); } finally { if (way == 2) Kingmaker.PubSubSystem.EventBus.Unsubscribe(stock); }
+            pools[way] = dr.GetRemainingPool(); if (mine != null) ShroudEnd(mine);
+        }
+        ShroudAlign(paragon, Alignment.TrueNeutral);   // as he was: what follows reads a rider without an alignment that overcomes
+        Check(seen[0] == "5/10/10" && pools[0] == 7 && seen[1] == "10/10/10" && seen[2] == "10/10/10" && pools[1] == 7 && pools[2] == 7 && seen[3] == "10/10/10" && pools[3] == 12,
+            "KI09B4 a pool of 12 behind 5/-: reduced hits spend it (" + pools[0] + " left), damage that ignores it spends the same for the Shroud (" + pools[1] + ") as for the stock effect (" + pools[2] + "), damage its exception lets through spends none (" + pools[3] + ")");
 
         // Against the marked undead: every kind of physical reduction, for this rider only.
         var dread = ShroudUnit("dread", 0, true, 10); ShroudResist(dread, ShroudReduction(5)); var silver = ShroudReduction(8); silver.BypassedByMaterial = true; silver.Material = PhysicalDamageMaterial.Silver; ShroudResist(dread, silver);

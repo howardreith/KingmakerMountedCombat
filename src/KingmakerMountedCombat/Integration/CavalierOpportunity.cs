@@ -252,7 +252,9 @@ namespace KingmakerMountedCombat.Integration
         internal static void TickCompleted()
         {
             working = false;
+            var unseen = following.Find(each => each.Seen <= each.Nth);
             following.Clear();
+            if (unseen != null) Doubt(unseen);
             if (waiting.Count == 0) return;
             foreach (var request in waiting.ToArray())
             {
@@ -260,6 +262,19 @@ namespace KingmakerMountedCombat.Integration
                 waiting.Remove(request);
                 if (!request.Prevented) Ask(request);
             }
+        }
+
+        // Native asks for every pair on its list. One this service noted and never saw asked for was taken off by another mod, or the native tick did
+        // not run, so which attack goes back to which can no longer be told. Nothing is guessed, paid or given back; the log names the two, once a session.
+        private static WeakReference doubted;
+
+        private static void Doubt(Following unseen)
+        {
+            var session = Game.Instance.Player;
+            if (ReferenceEquals(doubted?.Target, session)) return;
+            doubted = new WeakReference(session);
+            CavalierChallengeService.Report("Another mod changed the game's list of attacks of opportunity: the one of " + unseen.Actor.UniqueId + " on " + unseen.Target.UniqueId +
+                " that follows a Cavalier's answer was not asked for. A critical hit of that unit may be answered once too often or not at all.");
         }
 
         private static bool Fighting(UnitEntityData unit) => unit.IsInState && unit.IsInGame && unit.IsInCombat && unit.Descriptor.State.IsConscious;

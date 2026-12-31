@@ -380,6 +380,8 @@ namespace KingmakerMountedCombat.Integration
             bool settled = false, known = judged.TryGetValue(evt, out var units) && units.TryGetValue(self, out settled);
             if (settled) return true;
             if (!evt.IsCriticalConfirmed || !evt.IsHit || ReferenceEquals(evt.Initiator, self) || ReferenceEquals(target?.View, null)) return false;
+            // The same when a mod has taken one of the group's patches off by name since. Asked here, for a confirmed critical hit only.
+            if (!CavalierPatchPolicy.Stands(CavalierPatchPolicy.StealGlory)) return false;
             var available = self.CombatState.CanAttackOfOpportunity;
             var earned = !known && !evt.IsTriggererd && CavalierCockatriceRules.StealsGlory(true, true, false, origin is CavalierStealGlory, !target.Descriptor.State.IsDead && self.IsEnemy(target), available, CavalierCockatrice.Threatens(self, target));
             settled = !available || asked || earned;
