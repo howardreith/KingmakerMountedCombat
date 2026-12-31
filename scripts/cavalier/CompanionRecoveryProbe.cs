@@ -129,7 +129,7 @@ public static class CompanionRecoveryProbe
         Func<UnitEntityData, string> name = u => u == horse ? "horse" : u == dog ? "dog" : null;
         Func<UnitEntityData, JObject> vital = u => { if (faulty) throw new InvalidOperationException("unreadable"); return new JObject { { "id", u.UniqueId }, { "finallyDead", u.Descriptor.State.IsFinallyDead }, { "master", u.Descriptor.Master.Value == null ? null : u.Descriptor.Master.Value.UniqueId }, { "pet", u.Descriptor.Pet == null ? null : u.Descriptor.Pet.UniqueId } }; };
         Func<object> open = () => Activator.CreateInstance(type, F, null, new object[] { name, (Func<int>)(() => frame), (Func<double>)(() => 1.23456), vital, (Func<IEnumerable<UnitEntityData>>)(() => new[] { horse, dog, stranger }) }, null);
-        object log = open(); var rows = (JArray)Get(log, "Rows"); var record = (JObject)Get(log, "Record"); MethodInfo recover = typeof(RestController).GetMethod("UseSpells", F);
+        object log = open(); var rows = (JArray)Get(log, "Rows"); var record = (JObject)Get(log, "Record"); MethodInfo recover = typeof(RestController).GetMethod("UseSpells", F), allowed = typeof(Kingmaker.View.UnitMovementAgent).GetMethod("CanMoveInTurnBased", F);
         Func<JObject> last = () => (JObject)rows.Last;
         Action<string, object[]> hook = (hooked, args) => type.GetMethod(hooked, F).Invoke(null, args);
         Action<UnitEntityData, bool> back = (unit, comes) =>
@@ -159,10 +159,15 @@ public static class CompanionRecoveryProbe
             Check((int)Call(log, "Since", 0, "resurrected") == 3 && (int)Call(log, "Since", 3, "resurrected") == 2, "rows are counted from the row asked for");
             faulty = true; ((IUnitFinallyDeadHandler)log).HandleUnitBecameFinallyDead(horse); Check(((string)last()["is"]["fault"]).Contains("unreadable") && record["fault"] == null, "a unit that cannot be read is recorded as that, and the game goes on");
             hook("BeforeRecover", new object[] { null }); Check(((string)record["fault"]).StartsWith("recover: "), "a fault of the record is written into it and never reaches the game");
+            // What the game lets a unit walk: seconds, what they are worth at the speed of that moment, and frames; from one moment on, and nobody the plan does not name.
+            var walked = type.GetMethod("Walked", F, null, new[] { typeof(UnitEntityData), typeof(float), typeof(float) }, null); var sum = type.GetMethod("Walked", F, null, new[] { typeof(string) }, null); var since = type.GetMethod("Walked", F, null, new[] { typeof(string), typeof(double[]) }, null);
+            walked.Invoke(log, new object[] { horse, .5f, 4f }); var held = (double[])sum.Invoke(log, new object[] { "horse" }); walked.Invoke(log, new object[] { horse, .25f, 4f }); walked.Invoke(log, new object[] { horse, .25f, 2f }); walked.Invoke(log, new object[] { stranger, 9f, 9f });
+            Check(held[0] == .5 && ((JArray)since.Invoke(log, new object[] { "horse", held })).ToString(Newtonsoft.Json.Formatting.None) == "[0.5,1.5,2]" && ((JArray)since.Invoke(log, new object[] { "dog", new double[3] })).ToString(Newtonsoft.Json.Formatting.None) == "[0.0,0.0,0]", "the time that the game lets a unit walk is counted from the moment asked for, each unit's own");
+            Check(harmony.GetPatchInfo(allowed).Owners.Count == 1 && harmony.GetPatchInfo(allowed).Prefixes.Count == 0 && harmony.GetPatchInfo(allowed).Postfixes.Count == 1, "the game's answer to a walking unit is read after it, and never before it");
             int limit = (int)type.GetField("Limit", F).GetValue(null); while (rows.Count < limit) rows.Add(new JObject()); ((IUnitFinallyDeadHandler)log).HandleUnitBecameFinallyDead(horse); Check(rows.Count == limit && (bool)record["overflow"], "a full record takes no more and says so");
         }
         finally { ((IDisposable)log).Dispose(); }
-        var patches = harmony.GetPatchInfo(recover); Check((bool)record["released"] && (patches == null || patches.Owners.Count == 0), "a closed log leaves no patch behind");
+        Func<MethodInfo, bool> free = method => { var patches = harmony.GetPatchInfo(method); return patches == null || patches.Owners.Count == 0; }; Check((bool)record["released"] && free(recover) && free(allowed), "a closed log leaves no patch behind");
         int kept = rows.Count; hook("BeforeRecover", new object[] { rest }); Check(rows.Count == kept, "and writes nothing more"); ((IDisposable)open()).Dispose();
         // A watch that cannot be taken back: the end of the log fails, and does not only note it.
         object stays = open(); Stub(type.GetMethod("Patched", F), "Yes"); string kepts = Reason(() => ((IDisposable)stays).Dispose()); harmony.Unpatch(type.GetMethod("Patched", F), Harmony12.HarmonyPatchType.All, Id);

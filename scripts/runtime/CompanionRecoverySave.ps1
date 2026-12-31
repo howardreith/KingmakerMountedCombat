@@ -116,6 +116,9 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         if ($wasDead) { Assert-RecoveryStayed $run 'riderMount' 0 $camp 'any rest' }
         # What the owner's rank made of the animal, as it was loaded.
         $rank = (Get-KmcPlanRow $run 'loaded').result.rank; Assert-RecoveryRank $run $rank 'rider' ([string]$pick.mountId) 'The load'; Assert-RecoveryGrades (Get-RecoverySeen $run 'loaded' 'rider') (Get-RecoverySeen $run 'loaded' 'riderMount') 'The loaded pair'; Assert-RecoverySettled $rank (Get-RecoverySeen $run 'loaded' 'riderMount') 'The loaded companion'
+        # And so it stays: seconds later, on the way, in each rest, dead or alive, in every look of the run at everybody.
+        foreach ($row in $run.steps) { foreach ($field in 'life','before','evening','after','later','ready') { $look = Get-KmcPlanField $row.result $field; if ($look -isnot [pscustomobject] -or $null -eq (Get-KmcPlanField $look 'riderMount')) { continue }
+            $its = Get-RecoveryLife $look 'riderMount' $row.id; Assert-RecoveryGrades (Get-RecoveryLife $look 'rider' $row.id) $its "The pair in $($row.id) ($field)"; Assert-RecoverySettled $rank $its "The companion in $($row.id) ($field)" } }
     }
     Step 'the first rest' {
         if ($wasDead) { Assert-RecoveryBack $run 'camp' 'riderMount' } else { Assert-RecoveryNobodyBack $run 'camp' }

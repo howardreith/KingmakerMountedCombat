@@ -10,7 +10,9 @@ using Kingmaker.EntitySystem.Stats;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Parts;
+using Kingmaker.View;
 using Newtonsoft.Json.Linq;
+using TurnBased.Controllers;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
@@ -31,6 +33,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly MethodInfo Scripted = typeof(RestController).GetMethod("StartScripted", Any, null, new[] { typeof(bool) }, null);
         private static readonly MethodInfo Night = typeof(RestController).GetMethod("HealAndApplyRest", Any, null, new[] { typeof(UnitEntityData), typeof(RestStatus) }, null);
         private static readonly MethodInfo Resurrect = typeof(UnitDescriptor).GetMethod("Resurrect", Any, null, new[] { typeof(float), typeof(bool), typeof(bool) }, null);
+        // The game's own answer to a moving unit in turn-based combat, in every frame: for how much of the frame it may still walk.
+        private static readonly MethodInfo Allowed = typeof(UnitMovementAgent).GetMethod("CanMoveInTurnBased", Any, null, new[] { typeof(float).MakeByRefType() }, null);
         private static readonly FieldInfo IsScripted = typeof(RestController).GetField("m_ScriptedRest", Any);
         private static CompanionRecoveryLog active;
 
@@ -43,6 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly IDisposable subscription;
         private JObject recovering, resting, scene;
         private UnitEntityData[] asked;
+        private readonly Dictionary<string, double[]> walked = new Dictionary<string, double[]>();
 
         internal readonly JArray Rows = new JArray();
         internal readonly JObject Record;
@@ -56,7 +61,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal CompanionRecoveryLog(Func<UnitEntityData, string> name, Func<int> frame, Func<double> seconds, Func<UnitEntityData, JObject> vital, Func<IEnumerable<UnitEntityData>> roster)
         {
             if (active != null) throw new InvalidOperationException("A recovery log is already kept");
-            if (new object[] { Recover, Interval, Scripted, Night, Resurrect }.Contains(null) || IsScripted?.FieldType != typeof(bool)) throw new MissingMethodException("The native recovery of a rest changed");
+            if (new object[] { Recover, Interval, Scripted, Night, Resurrect, Allowed }.Contains(null) || IsScripted?.FieldType != typeof(bool)) throw new MissingMethodException("The native recovery of a rest, or the native turn-based movement, changed");
             this.name = name; this.frame = frame; this.seconds = seconds; this.vital = vital; this.roster = roster;
             Record = new JObject { ["rows"] = Rows, ["overflow"] = false, ["released"] = false };
             active = this;
@@ -67,6 +72,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 Watch(Scripted, nameof(BeforeScripted), nameof(AfterScripted));
                 Watch(Night, nameof(BeforeNight), null);
                 Watch(Resurrect, nameof(BeforeResurrect), nameof(AfterResurrect));
+                harmony.Patch(Allowed, null, new HarmonyMethod(typeof(CompanionRecoveryLog).GetMethod(nameof(AfterAllowed), Any)) { prioritiy = Priority.Last });
                 subscription = EventBus.Subscribe(this);
             }
             catch { Dispose(); throw; }
@@ -83,7 +89,7 @@ namespace KingmakerMountedCombat.Diagnostics
             finally
             {
                 harmony.UnpatchAll(HarmonyId);
-                Record["released"] = !new[] { Recover, Interval, Scripted, Night, Resurrect }.Any(Patched);
+                Record["released"] = !new[] { Recover, Interval, Scripted, Night, Resurrect, Allowed }.Any(Patched);
             }
             // A watch that stays in the game is a failed cleanup of the run, not only a note in its record.
             if (!(bool)Record["released"]) throw new InvalidOperationException("The watch over the native rest was not taken back");
@@ -184,6 +190,28 @@ namespace KingmakerMountedCombat.Diagnostics
             try { write(log); }
             catch (Exception error) { log.Record["fault"] = log.Record["fault"] ?? what + ": " + error.GetType().Name + ": " + error.Message; }
         }
+
+        // What the walking agent was allowed at last, after everybody who has a say in it: the seconds, the metres they are worth at its speed in that
+        // moment, and the frames. The action cooldown that is charged for the walk is not read here: the two are compared by whoever judges the run.
+        private static void AfterAllowed(UnitMovementAgent __instance, float deltaTime, bool __result) => Safely("allowed", log =>
+        {
+            var unit = __instance.Unit?.EntityData;
+            if (!__result || unit == null || !CombatController.IsInTurnBasedCombat()) return;
+            log.Walked(unit, deltaTime, unit.CurrentSpeedMps);
+        });
+
+        private void Walked(UnitEntityData unit, float allowed, float speed)
+        {
+            var called = name(unit);
+            if (called == null) return;
+            double[] sum;
+            if (!walked.TryGetValue(called, out sum)) walked[called] = sum = new double[3];
+            sum[0] += allowed; sum[1] += allowed * speed; sum[2]++;
+        }
+
+        // One unit's sum so far, and what came to it since an earlier one.
+        internal double[] Walked(string unit) => walked.TryGetValue(unit, out var sum) ? (double[])sum.Clone() : new double[3];
+        internal JArray Walked(string unit, double[] since) { var now = Walked(unit); return new JArray(Math.Round(now[0] - since[0], 4), Math.Round(now[1] - since[1], 3), (int)(now[2] - since[2])); }
 
         private void Done(JObject row) { if (row != null) row["done"] = Rows.Count; }
 

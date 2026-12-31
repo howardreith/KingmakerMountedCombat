@@ -489,17 +489,22 @@ function Assert-RecoveryTurnOrder($Run, [string]$From, [string]$To, [string]$Rid
         for ($i = 1; $i -lt $names.Count; $i++) { if (-not $rolls.ContainsKey($names[$i]) -or -not $rolls.ContainsKey($names[$i - 1]) -or $rolls[$names[$i]] -gt $rolls[$names[$i - 1]]) { throw "$($names[$i]) came after $($names[$i - 1]) in round $($round.Name), against their initiative." } }
     }
     # Every round from the first on is whole as far as the record needs it: up to the pair's last turn. Whoever rolled higher than the pair had a turn in that round
-    # before it, whoever rolled lower had one after it and before the pair's next; with an equal roll the game's own order in another round says which. Only
-    # round 0 leaves people out, the surprised ones. Who had not rolled when the round began, or went down before the turn would have come, has none.
+    # before it, whoever rolled lower had one after it and before the pair's next; with an equal roll the game's own order says which, and it is one order: the
+    # same in every round in which both had a turn. Between two turns of the pair's that makes one turn of everybody else's, no less and no more. Only round 0
+    # leaves people out, the surprised ones. Who had not rolled when the round began, or went down before the turn would have come, has none.
     $by = @{}; foreach ($one in $had) { $by[[int]@($one.turn)[0]] = $one }; $end = [int]@($had[-1].turn)[0]
     for ($round = 1; $round -le $end; $round++) { if (-not $by.ContainsKey($round)) { throw "$Rider had no turn in round $round of the fight of $From." } }
     foreach ($unit in $rolls.Keys) { if ([string]$unit -ceq $mount) { continue }; $down = @($mine | Where-Object { [string]$_.k -ceq 'life' -and [string](Get-KmcPlanField $_ 'unit') -ceq [string]$unit -and [string]$_.state -cne 'Conscious' })
         if ([string]$unit -ceq $Rider) { continue }; $its = @($begins | Where-Object { [string]$_.unit -ceq [string]$unit }); $rolled = @($mine | Where-Object { [string]$_.k -ceq 'init' -and [string]$_.by -ceq [string]$unit })[0].n
-        $first = $rolls[$unit] -gt $rolls[$Rider]; $tied = $rolls[$unit] -eq $rolls[$Rider]; if ($tied) { foreach ($one in $its) { $of = $by[[int]@($one.turn)[0]]; if ($null -ne $of) { $first = $one.n -lt $of.n; $tied = $false } } }
+        $first = $rolls[$unit] -gt $rolls[$Rider]; $tied = $rolls[$unit] -eq $rolls[$Rider]; 
+        if ($tied) { $sides = @(foreach ($one in $its) { $of = $by[[int]@($one.turn)[0]]; if ($null -ne $of) { $one.n -lt $of.n } } ); if (@($sides | Select-Object -Unique).Count -gt 1) { throw "$unit and $Rider rolled the same, and $unit came before $Rider in one round of the fight of $From and after $Rider in another." }; $first = $sides.Count -gt 0 -and $sides[0] }
         for ($round = 1; $round -le $end; $round++) {
             $until = $(if ($first) { $by[$round].n } elseif ($round -lt $end) { $by[$round + 1].n } else { $null }); if ($null -eq $until) { continue }
             $open = @($begins | Where-Object { [int]@($_.turn)[0] -eq $round })[0].n; if ($rolled -gt $open -or @($down | Where-Object { $_.n -lt $until }).Count) { continue }
             if (@($its | Where-Object { [int]@($_.turn)[0] -eq $round -and $_.n -lt $until }).Count -ne 1) { throw "$unit had no turn in round $round of the fight of $From, and was there to have one." }
+            # From the pair's turn before that one, or from the first round's beginning where the pair had none.
+            $since = $(if (-not $first) { $by[$round].n } elseif ($by.ContainsKey($round - 1)) { $by[$round - 1].n } else { $open - 1 }); $between = @($its | Where-Object { $_.n -gt $since -and $_.n -lt $until }).Count
+            if ($between -ne 1) { throw "$unit had $between turns between two of $Rider's (round $round of the fight of $From)." }
         } }
     if ($rolls.Count -lt 4) { throw "Only $($rolls.Count) rolled initiative in the fight of $From." }
     $rounds = @($had | ForEach-Object { [int]@($_.turn)[0] }); for ($i = 1; $i -lt $rounds.Count; $i++) { if ($rounds[$i] -ne $rounds[$i - 1] + 1) { throw "$Rider had turns in the rounds $($rounds -join ', ')." } }
@@ -530,12 +535,19 @@ function Assert-RecoverySpent($Run, [string]$Step, [string]$Unit, $Cost) {
         $had = $sight
     }
 }
-# A ride by one ground order: the animal's own move action, as much as its one move paid and no more than one action holds, and nothing of its rider's.
+# A ride by one ground order: the animal's own move action, and nothing of its rider's. How much of it is not taken from what was charged: the game allows a
+# walking unit so many seconds, frame by frame, and those are what the walk costs. The driver counts them where the game gives them, in no cooldown. They also
+# have to be worth the way that the animal was seen to go (it turns on the way, so that they may be worth a little more).
 function Assert-RecoveryRideCost($Run, [string]$Step, [string]$Rider) {
     $act = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.phase -ceq 'act' }); $paid = @(Get-KmcPlanField $(if ($act.Count -eq 1) { $act[0] }) 'paid' | Where-Object { $null -ne $_ })
     if ($act.Count -ne 1 -or [string]$act[0].unit -cne $Rider + 'Mount' -or [string]$act[0].type -cne 'UnitMoveTo' -or $paid.Count -ne 3) { throw "$Step is not one move of ${Rider}'s animal with its price." }
     $from = [double]@(@((Get-KmcPlanRow $Run $Step).before | Where-Object { [string]$_.unit -ceq $Rider + 'Mount' })[0].actions)[1]; $cost = [double]$paid[1] - $from
-    if ($cost -le 0 -or $cost -gt 3.01) { throw "$Step cost ${Rider}'s animal $cost of a move action." }
+    $row = Get-KmcPlanRow $Run $Step; $may = Get-KmcPlanField $row.result 'allowed'; $its = @(Get-KmcPlanField $may ($Rider + 'Mount') | Where-Object { $null -ne $_ }); $his = @(Get-KmcPlanField $may $Rider | Where-Object { $null -ne $_ })
+    if ($its.Count -ne 3 -or $his.Count -ne 3 -or @($its + $his | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Step does not say how long the game let $Rider's pair walk." }
+    $walks = $(if ($row.result.PSObject.Properties['walks']) { ,$row.result.walks }); $way = 0.0; if ($walks -isnot [array] -or $walks.Count -ne 1 -or $walks[0] -isnot [array]) { throw "$Step does not hold the one walk of its order." }; foreach ($part in $walks[0]) { $way += [double]$part[0] }
+    if ([double]$its[0] -le 0 -or [double]$its[0] -gt 3.01 -or [double]$its[2] -lt 1 -or $way -lt 1 -or $way -gt [double]$its[1] + 0.35) { throw "The game let ${Rider}'s animal walk $($its[0]) s in $Step, worth $($its[1]) m, and it went $([Math]::Round($way, 2)) m." }
+    if (@($his | Where-Object { [double]$_ -ne 0 }).Count) { throw "$Step let $Rider walk too, $($his[0]) s." }
+    if ([Math]::Abs($cost - [double]$its[0]) -ge 0.02) { throw "$Step cost ${Rider}'s animal $([Math]::Round($cost, 3)) of its move action for $($its[0]) s that the game let it walk." }
     Assert-RecoverySpent $Run $Step $Rider @(0, 0, 0); Assert-RecoverySpent $Run $Step ($Rider + 'Mount') @(0, $cost, 0)
 }
 # An ordinary attack from the saddle: one standard action of the rider's (Assert-ChosenPaidAttack reads that order swing by swing). The animal pays only for
@@ -628,6 +640,25 @@ function Get-RecoveryOthers($Result, [string]$Look) {
 }
 # Two animals under one rest: as much healed, or the lesser amount because that one is whole with it.
 function Test-RecoveryAlike($A, $B, $AFrom, $BFrom) { $x = $A.hp - $AFrom; $y = $B.hp - $BFrom; return $x -eq $y -or ($x -lt $y -and $A.damage -eq 0) -or ($y -lt $x -and $B.damage -eq 0) }
+# Every look that a row of the record holds: its unit, the other of the two, how an attempt left it, and both of each member of a recovery call.
+function Get-RecoveryLooks($Row) {
+    $all = @(foreach ($name in 'is','other','left') { Get-KmcPlanField $Row $name }); foreach ($list in 'roster','ended') { foreach ($one in @(Get-KmcPlanField $Row $list)) { if ($null -ne $one) { foreach ($name in 'is','other') { $all += Get-KmcPlanField $one $name } } } }
+    return @($all | Where-Object { $null -ne $_ })
+}
+# Nobody's, from both sides, in every moment that the record holds from the camp on: the animal without an owner, its last owner without a companion, and
+# nobody else with it. What stands beside an animal in a row is its owner or its companion: beside this one there is nobody.
+function Assert-RecoveryNobodys($Log, [int]$From, [string]$Id, [string]$OwnerId, [string]$Unit) {
+    foreach ($row in @($Log | Where-Object { $_.n -gt $From })) {
+        $where = "$($row.k) of $($row.step), row $($row.n)"
+        foreach ($look in @(Get-RecoveryLooks $row)) {
+            if (-not $look.PSObject.Properties['master'] -or -not $look.PSObject.Properties['pet']) { throw "A look does not say whose companion it is or who is its own ($where)." }
+            if ([string]$look.id -ceq $Id) { if ($null -ne $look.master -or $null -ne $look.pet) { throw "$Unit belongs to somebody again ($where)." } }
+            elseif ([string]$look.pet -ceq $Id) { throw "Somebody has $Unit as companion again ($where)." }
+            elseif ([string]$look.id -ceq $OwnerId -and $null -ne $look.pet) { throw "The last owner of $Unit has a companion again ($where)." }
+        }
+        foreach ($one in @($row) + @(foreach ($list in 'roster','ended') { Get-KmcPlanField $row $list })) { if ($null -ne $one -and [string](Get-KmcPlanField $one 'id') -ceq $Id -and $null -ne (Get-KmcPlanField $one 'other')) { throw "$Unit has somebody at its side again ($where)." } }
+    }
+}
 # Two companions whose owners lost them after their death. They are nobody's and no owner has one. Whether the game's rest still knows them is the game's own
 # rule (its roster, the final death, the mark); it is read here, not presumed, and must be one and the same for the chosen animal and for the game's own.
 function Assert-RecoveryFormer($Run, [string]$Camp, [string]$Before, [string]$After, [string[]]$Units) {
@@ -637,6 +668,8 @@ function Assert-RecoveryFormer($Run, [string]$Camp, [string]$Before, [string]$Af
     foreach ($unit in $Units) {
         $id = $gone[$unit]; $owner = $unit -creplace 'Mount$', ''; if ($id -cne [string]$Run.units.$unit.id) { throw "$owner lost another animal than $unit." }
         foreach ($look in $Before, $After) { if ($null -ne (Get-RecoverySeen $Run $look $owner).pet) { throw "$owner still has a companion in $look." } }
+        foreach ($look in 'before','evening','after','later') { $l = Get-KmcPlanField $r.$look $owner; if ($null -eq $l -or -not $l.PSObject.Properties['pet'] -or $null -ne $l.pet) { throw "$owner still has a companion in $Camp ($look)." } }
+        Assert-RecoveryNobodys $log $r.from $id ([string]$Run.units.$owner.id) $unit
         # Between its death and the camp it lay dead like any other: the loss of its owner is no recovery.
         $fell = @($log | Where-Object { [string]$_.k -ceq 'life' -and [string](Get-KmcPlanField $_ 'id') -ceq $id -and [string]$_.state -ceq 'Dead' -and $_.n -le $r.from })
         if ($fell.Count -ne 1) { throw "$unit died $($fell.Count) times before $Camp." }
@@ -668,9 +701,9 @@ function Assert-RecoveryFormer($Run, [string]$Camp, [string]$Before, [string]$Af
         # What a call finds is what the one before it left, or more; the dead go in as they lay, and the first call finds nobody changed.
         $known = $seen[1].look; foreach ($one in $met[$unit]) { if ($null -eq $one.in) { continue }
             if ($one.in.conscious -ne $known.conscious -or $one.in.finallyDead -ne $known.finallyDead -or $one.in.hp -lt $known.hp -or ($known.finallyDead -eq $true -and ($one.in.hp -ne $known.hp -or $one.in.damage -ne $known.damage))) { throw "The recovery of $Camp (row $($one.n)) found $unit $($one.in.life) with $($one.in.hp) hit points, where it had been $($known.life) with $($known.hp)." }; $known = $one.out }
-        # What each look finds against the dead animal at the start of the camp, in words that two animals of other size and wounds share.
+        # What each look finds, in words that two animals of other size and wounds share. How much of it is healed is no word but a number, compared below.
         $lay = $seen[1].look; $way = @(foreach ($one in $seen[1..5]) { $l = $one.look
-            $one.at + ': ' + $(if ($null -eq $l) { 'gone' } else { "$($l.life), finally dead $($l.finallyDead), " + $(if ($l.damage -eq $lay.damage) { 'as wounded' } elseif ($l.damage -eq 0) { 'whole' } elseif ($l.hp -eq 1) { 'one hit point' } elseif ($l.damage -lt $lay.damage) { 'better' } else { 'worse' }) + ", leaving $($l.leaving)" }) })
+            $one.at + ': ' + $(if ($null -eq $l) { 'gone' } else { "$($l.life), finally dead $($l.finallyDead), leaving $($l.leaving)" }) })
         if (-not $due) {
             # Not due: whatever the game does with it, it gets nothing from the rest, also not for one moment before it goes.
             foreach ($one in $seen[1..5]) { if ($null -ne $one.look -and ($one.look.finallyDead -ne $true -or $one.look.conscious -ne $false -or $one.look.hp -ne $lay.hp -or $one.look.damage -ne $lay.damage)) { throw "$unit was not due and is $($one.look.life) with $($one.look.hp) hit points ($($one.at)), $($lay.hp) before." } }
@@ -678,11 +711,16 @@ function Assert-RecoveryFormer($Run, [string]$Camp, [string]$Before, [string]$Af
         }
         elseif ($null -eq $seen[5].look -or $seen[5].look.conscious -ne $true) { throw "$unit is $(if ($null -eq $seen[5].look) { 'gone' } else { $seen[5].look.life }) in $After." }
         # How much each look finds healed since that call: the game gives by level, and never more than is missing.
-        else { foreach ($at in $seen[0..5]) { if ($null -ne $at.look -and -not (Test-KmcPlanInteger (Get-KmcPlanField $at.look 'level'))) { throw "$Camp does not say what level $unit has ($($at.at))." } }; $healed[$unit] = @{ level = $seen[1].look.level; looks = $seen[2..5]; start = $ends[0].is.hp } }
+        else { foreach ($at in $seen[0..5]) { if ($null -ne $at.look -and -not (Test-KmcPlanInteger (Get-KmcPlanField $at.look 'level'))) { throw "$Camp does not say what level $unit has ($($at.at))." } }; 
+            # The night's own two moments: as it began for this one, and as its rest was over. Neither is behind what the calls before it had left.
+            $nights = @($mine | Where-Object { [string]$_.k -cin 'night','rest' }); foreach ($one in $nights) { if ($one.is -isnot [pscustomobject] -or $null -ne (Get-KmcPlanField $one.is 'fault') -or [string]$one.is.id -cne $id -or $one.is.conscious -ne $true -or -not (Test-KmcPlanInteger $one.is.hp) -or -not (Test-KmcPlanInteger $one.is.damage)) { throw "The $($one.k) of $unit in $Camp (row $($one.n)) does not show it up." } }
+            $healed[$unit] = @{ level = $seen[1].look.level; looks = @($seen[2..5]) + @($nights | ForEach-Object { [pscustomobject]@{ at = "$($_.k), row $($_.n)"; look = $_.is } }); start = $ends[0].is.hp }
+            foreach ($one in $healed[$unit].looks) { if ($null -ne $one.look -and $one.look.hp -lt $ends[0].is.hp) { throw "$unit has fewer hit points than its revival gave it: $($one.look.hp) ($($one.at))." } } }
         $said[$unit] = "$(if ($asked.Count) { "listed, finally dead $($asked[0].finallyDead), mark $([int]($asked[0].resurrectOnRest -ge 1))" } else { 'not listed' }); rows $(@($mine | Where-Object { [string]$_.step -ceq $Camp -and [string]$_.k -cin 'life','try','resurrected','rest','night','finally' } | ForEach-Object { [string]$_.k + $(if ([string]$_.k -ceq 'life') { ' ' + [string]$_.state }) }) -join ', '); $($way -join '; ')"
     }
     if ($healed.Count -eq 2) { $a = $healed[$Units[0]]; $b = $healed[$Units[1]]; if ($a.level -ne $b.level -or $a.start -ne $b.start) { throw "The rest did not treat both alike: up with $($a.start) and $($b.start) hit points, of level $($a.level) and $($b.level)." }
-        for ($i = 0; $i -lt 4; $i++) { $x = $a.looks[$i].look; $y = $b.looks[$i].look; if ($null -eq $x -or $null -eq $y) { continue }; if ($x.level -ne $y.level -or -not (Test-RecoveryAlike $x $y $a.start $b.start)) { throw "The rest did not treat both alike: $($x.hp - $a.start) and $($y.hp - $b.start) hit points healed ($($a.looks[$i].at))." } } }
+        if ($a.looks.Count -ne $b.looks.Count) { throw "The rest did not treat both alike: $($a.looks.Count - 4) and $($b.looks.Count - 4) moments of the night." }
+        for ($i = 0; $i -lt $a.looks.Count; $i++) { $x = $a.looks[$i].look; $y = $b.looks[$i].look; if ($null -eq $x -or $null -eq $y) { continue }; if (($i -lt 4 -and $x.level -ne $y.level) -or -not (Test-RecoveryAlike $x $y $a.start $b.start)) { throw "The rest did not treat both alike: $($x.hp - $a.start) and $($y.hp - $b.start) hit points healed ($($a.looks[$i].at))." } } }
     # And in every call: both in the game's roster or neither, in the same state, with the same made of it, and as much healed since the first call at its start and at its end.
     for ($i = 0; $i -lt $calls.Count; $i++) { $x = $met[$Units[0]][$i]; $y = $met[$Units[1]][$i]
         if ($x.says -cne $y.says) { throw "The rest did not treat both alike in the recovery of row $($calls[$i].n): $($Units[0]) $($x.says) | $($Units[1]) $($y.says)." }

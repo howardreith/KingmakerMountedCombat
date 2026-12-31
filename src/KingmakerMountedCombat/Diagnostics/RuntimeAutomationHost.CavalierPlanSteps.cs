@@ -715,6 +715,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var mover = PlanMountOf(actor) ?? actor;
             var walks = new JArray();
             result["walks"] = walks;
+            // Where the lives are watched, also what the game allowed the two of them to walk in the meantime: the measure for what the walk may cost.
+            var watch = planLog;
+            var held = new[] { actor, mover }.Distinct().Select(unit => PlanName(unit)).Where(unit => unit != null).ToDictionary(unit => unit, unit => watch?.Walked(unit));
             var shifts = new JArray();
             result["shifts"] = shifts;
             var previews = new JArray();
@@ -742,6 +745,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var updates = 0;
                 yield return PlanWait(() => { pace.Rest(); return updates++ != 0; }, 5, "the update after the walk");
                 shifts.Add(pace.Shift);
+                if (watch != null) result["allowed"] = new JObject(held.Select(one => new JProperty(one.Key, watch.Walked(one.Key, one.Value))));
             }
             if (refuse)
             {
