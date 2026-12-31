@@ -71,6 +71,8 @@
     {"id": "dog-hit", "do": "attack", "actor": "second", "target": "t-dog"},
     {"id": "dog-done", "do": "end", "actor": "second"},
     {"id": "dog-again", "do": "wait", "for": "turn", "unit": "second", "within": 120},
+    {"id": "dog-last", "do": "end", "actor": "second"},
+    {"id": "dog-third", "do": "wait", "for": "turn", "unit": "second", "within": 120},
     {"id": "dog-clear", "do": "remove", "unit": "t-dog"},
     {"id": "dog-peace", "do": "wait", "for": "combat", "present": false, "within": 30},
     {"id": "dog-off", "do": "dismount", "actor": "second"},

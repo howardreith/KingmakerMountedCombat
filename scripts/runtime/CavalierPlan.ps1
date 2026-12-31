@@ -1345,7 +1345,13 @@ function Get-KmcPlanControlOwners($Request, $Holder) {
         $steps = @($plan.steps | Where-Object { (Get-KmcPlanField $_ 'actor') -ceq $name }); $last = @($steps | Where-Object { $_.do -ceq 'retrain' }) | Select-Object -Last 1
         # Retrained into another class, he owns a mount again only where a later first level of Cavalier continues the companion of that class.
         $continues = $null -ne $last -and $last.class -cin 'Druid','Ranger' -and @($steps | Select-Object -Skip ([Array]::IndexOf($steps, $last) + 1) | Where-Object { $_.do -ceq 'levelUp' -and (Get-KmcPlanField $_ 'class') -ceq 'Cavalier' -and (Get-KmcPlanField $_ 'mount') -ceq 'Continue' }).Count -eq 1
-        if ($null -eq $last -or $last.class -ceq 'Cavalier' -or $continues) { $ids += [string]$units.$name.id }
+        # An owner whose animal the plan took away, and the game let go by its own word, has nobody to mount and holds no control: only that very animal of his
+        # counts, taken after whatever last gave him one.
+        $since = $(if ($null -eq $last) { -1 } else { [Array]::IndexOf(@($plan.steps), $last) }); $freed = $false
+        for ($i = $since + 1; $i -lt @($plan.steps).Count; $i++) { $one = $plan.steps[$i]; if ($one.do -cne 'inject' -or [string]$one.unit -cne $name -or -not (Get-KmcPlanField $one 'remove')) { continue }
+            $said = @($Holder.combatFixture.plan.steps | Where-Object { [string]$_.id -ceq [string]$one.id }); $lost = $(if ($said.Count -eq 1) { Get-KmcPlanField $said[0].result 'released' }); if ($null -eq $lost) { continue }
+            if ([string]$lost -cne [string]$units.($name + 'Mount').id) { throw "$($one.id) let go another animal than the one of $name." }; $freed = $true }
+        if (-not $freed -and ($null -eq $last -or $last.class -ceq 'Cavalier' -or $continues)) { $ids += [string]$units.$name.id }
     }
     # The one exception, for a plan that ends in save: its rider keeps the companion, and with a supported pair its mounted controls.
     $kept = Get-KmcBearBoarKeptRider $plan $Holder
@@ -1490,7 +1496,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         if (-not (Test-KmcCavalierControlUnchanged $f.controlIdentityBefore $f.controlIdentityAfter)) { throw 'The ordinary control changed.' }
     }
     Step 'units' {
-        $expected = $party + @($plan.steps | Where-Object { $_.do -ceq 'spawn' } | ForEach-Object { [string]$_.as })
+        # A hostile the plan set down, and a creature a declared spell called up: both by the name the plan gives them.
+        $expected = $party + @($plan.steps | Where-Object { $_.do -ceq 'spawn' -or ($_.do -ceq 'cast' -and $null -ne (Get-KmcPlanField $_ 'as')) } | ForEach-Object { [string]$_.as })
         $names = @(Get-KmcPlanNames $p.units)
         if ((@($names | Sort-Object) -join ',') -cne (@($expected | Sort-Object) -join ',')) { throw 'The named units are not the plan''s.' }
         foreach ($name in $names) { if ($p.units.$name -isnot [pscustomobject] -or $p.units.$name.id -isnot [string]) { throw 'Missing native unit identity.' } }

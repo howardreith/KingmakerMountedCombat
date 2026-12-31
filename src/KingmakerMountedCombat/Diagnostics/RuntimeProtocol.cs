@@ -185,15 +185,13 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool DwarfHorseSave(string run) => run != null && Regex.IsMatch(run, "^cav08-(plan-dwarf-horse-save-0[1-4]|dwarfhorse-cold-0[1-4][b-d]?)$", RegexOptions.CultureInvariant);
         // Companion recovery takes the route a third time: a plan that ends in the save of a Horse or a Riding Dog, lying dead or brought back by a rest, and the runs
         // that load it, rest, ride, and go through a second death and rest. Its Manual may come from an earlier build: that is what an existing save is.
-        internal static bool RecoverySave(string run) => run != null && Regex.IsMatch(run, "^cav08-(plan-recovery-((horse|ridingdog)-(dead|well)|horse-new)save-0[1-4]|recovery-cold-((horse|ridingdog)-(dead|well)|horse-new)save-0[1-4][b-d]?|recovery-cold-horse-(dead|well)save-0[1-4]r)$", RegexOptions.CultureInvariant);
-        // A loading run named ...r retrains the loaded Cavalier to a Gendarme before anything else, with the Horse dead or alive as it was saved.
-        internal static bool RecoveryRetrains(string run) => RecoverySave(run) && run.EndsWith("r", StringComparison.Ordinal);
+        internal static bool RecoverySave(string run) => run != null && Regex.IsMatch(run, "^cav08-(plan-recovery-((horse|ridingdog)-(dead|well)|horse-new)save-0[1-4]|recovery-cold-((horse|ridingdog)-(dead|well)|horse-new)save-0[1-4][b-d]?)$", RegexOptions.CultureInvariant);
         internal static bool BearBoarWriter(string run) => run != null && Regex.IsMatch(run, "^(cav0[78]-plan-bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*|cav08-plan-dwarf-horse-save|cav08-plan-recovery-((horse|ridingdog)-(dead|well)|horse-new)save)-0[1-4]$", RegexOptions.CultureInvariant);
         internal static string BearBoarProducer(string run)
         {
             var match = run == null ? null : Regex.Match(run, "^(cav0[78])-bearboar-cold-((bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*-0[1-4])[b-d]?$", RegexOptions.CultureInvariant);
             if (match != null && match.Success) return match.Groups[1].Value + "-plan-bearboar-" + match.Groups[2].Value;
-            if (RecoverySave(run) && run.StartsWith("cav08-recovery-cold-", StringComparison.Ordinal)) return "cav08-plan-recovery-" + Regex.Replace(run.Substring("cav08-recovery-cold-".Length), "[b-dr]$", "");
+            if (RecoverySave(run) && run.StartsWith("cav08-recovery-cold-", StringComparison.Ordinal)) return "cav08-plan-recovery-" + Regex.Replace(run.Substring("cav08-recovery-cold-".Length), "[b-d]$", "");
             return DwarfHorseSave(run) && run.StartsWith("cav08-dwarfhorse-cold-", StringComparison.Ordinal) ? "cav08-plan-dwarf-horse-save-" + run.Substring("cav08-dwarfhorse-cold-".Length, 2) : null;
         }
         internal bool BearBoarSave => Scenario == CavalierPlanScenario && BearBoarWriter(RunId);

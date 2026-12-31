@@ -81,11 +81,34 @@ These plans add what the first ones leave open. In each a disposable hostile kil
 | `recovery-door-fight` | Horse and stock Dog, twice, in two fights | the first death leaves Death's Door, the second is final |
 | `recovery-next-fight` | Horse and Riding Dog, ridden | Mount on a dead animal is refused; a camp whose window is closed again revives nobody; after the full camp each pair fights in turns, with the order of the turns and what its ride and attacks cost |
 | `recovery-former-summon` | Horse, stock Dog and a creature called up by a spell | both owners then lose the feature that gave the animal; the rest must treat the former Horse as the game's own former Dog |
+| `recovery-wolf-fight` | Ekundayo's Wolf ridden, the Giant Centipede with nobody on it, on disposable Fighters | the Centipede has no seat and is never offered for riding |
+| `recovery-conditions-fight` | Horse and stock Dog, nobody on them, with the same curse, fatigue and carried disease | whom Raise Dead and Resurrection would take; what the living lose and keep |
+| `recovery-rider-fight` | stock Dog, nobody on it | the rider knocked out beside a healthy Horse |
 | `recovery-horse-newsave` | nobody | a save right after the retraining to a Gendarme, for the companion rank over a restart |
 
-The save plans `recovery-horse-deadsave`, `recovery-ridingdog-deadsave` and `recovery-horse-wellsave` now have such a fight too. The engine writes a save after one only if the hostile, its group, its faction and its memory are gone and every unit of the world stands in a faction of the game's own library.
+The four `deadsave` and `wellsave` plans now have such a fight too; earlier runs of them had wounds. The engine writes a save after one only if the hostile, its group, its faction and its memory are gone and every unit of the world stands in a faction of the game's own library.
 
-A loading run now also sends the owner alone nine metres on and records that the companion comes after it by itself, and its second death is damage of a hostile in a fight. A loading run named `...r` has its Cavalier retrained to a Gendarme at once, with the companion rank, where it comes from and what it entitles the animal to after every level.
+A loading run now also sends the owner alone nine metres on and records that the companion comes after it by itself, and its second death is damage of a hostile in a fight.
+
+What counts as a hostile's kill: the last damage to the animal in that step comes from an attack the hostile was ordered to make and that hit; it took the animal from alive to below the game's threshold (its constitution below zero); the game called it dead in the same frame; both were in combat; and the roll met the animal under exactly the rider the plan names, or under nobody.
+
+The driver keeps every unit's own mind still during a plan, and the game writes that switch into its saves. A save plan therefore gives each unit its own value back for the write. The saves written before this change hold the animals with their mind off, so no following was judged on them.
+
+### Which plan answers which question
+
+| Question | Plans with a hostile's kill | Older plans with wounds, kept as controls |
+| --- | --- | --- |
+| Horse, dead while ridden and on its own, camp | `recovery-horse`, `recovery-turns`, `recovery-next-fight`; alone: `recovery-dog-ridden`, `recovery-conditions-fight` | `recovery-door` |
+| Riding Dog, dead while ridden and on its own, camp | `recovery-ridingdog`, `recovery-next-fight`; alone, in turns: `recovery-turns` | |
+| Oleg's, reached with the dead | `recovery-olegs-fight` | `recovery-olegs` |
+| Owners who are no Cavaliers | `recovery-druid-fight` | `recovery-druid-ranger` |
+| Each stock mount | the four `...-ridden` plans, `recovery-dog-ridden` | the four pair plans |
+| Ekundayo's Wolf, Giant Centipede | `recovery-wolf-fight` | `recovery-wolf-centipede` |
+| A save with a dead or a recovered animal, cold load, second death and rest | the four save plans with their loading runs | earlier runs of the same plans |
+| Collapse, Death's Door, rising after combat | `recovery-horse`, `recovery-door-fight`, `recovery-rise` | `recovery-door` |
+| Refused Mount, closed camp, the next fight | `recovery-next-fight` | |
+| Ailments, Raise Dead and Resurrection, knocked-out rider | `recovery-conditions-fight`, `recovery-rider-fight` | `recovery-conditions`, `recovery-spells`, `recovery-rider` |
+| Former companion, summoned creature | `recovery-former-summon` | |
 
 ### Before the repair
 
@@ -161,7 +184,8 @@ A player reported a Horse with 15,000 experience after a retraining to Gendarme.
 - The death settings are set in memory for the run, as the options menu would set them, and returned at the end. The player's stored settings are not written.
 - The camp is given its rations and one night without a random encounter. The driver does not revive, heal or move anybody and does not write a death flag.
 - `recovery-olegs` sets the one story flag that makes the rest button play the scene at Oleg's.
-- At Oleg's and in the save plans the death comes from wounds dealt by the driver, not from a hostile's blow. The two field plans have the real blow.
+- The second death of a loading run is damage that the driver deals in a hostile's name inside a fight, with the game's own damage rule, not a swing of its weapon.
+- Ekundayo's Wolf is the game's own unit and upgrade on a disposable Fighter, not on Ekundayo.
 
 ### Safety
 

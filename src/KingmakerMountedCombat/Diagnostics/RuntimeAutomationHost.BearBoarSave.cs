@@ -41,11 +41,13 @@ namespace KingmakerMountedCombat.Diagnostics
             if (lost != null) throw new InvalidOperationException("The save is refused: " + lost);
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             result["atSave"] = BearBoarPair(game, rider, mount);
-            if (recovery) result["lives"] = PlanLives(planUnits.Values.ToArray());
+            // Whoever loads this Manual must find the units as they are, not as the plan holds them (RecoveryMinds); while the write is on the way nothing holds them.
+            if (recovery) { result["minds"] = RecoveryMinds(true); result["lives"] = PlanLives(planUnits.Values.ToArray()); }
             planSaving = true;
             WriteCavalierCheckpoint(game, ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph));
             yield return PlanWait(() => PlanSaveEnded(game, graph), 60, "the native save");
             planSaving = false;
+            if (recovery) result["mindsAfter"] = RecoveryMinds(false);
             PlanLive();
             result["committed"] = BearBoarPair(game, rider, mount);
             // What binds the cold run: the Manual as the game wrote it, and the pair as it stood in the frame of the request.

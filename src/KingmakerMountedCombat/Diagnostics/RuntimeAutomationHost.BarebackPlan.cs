@@ -166,6 +166,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (planPolicy != null && pet.Descriptor.State.IsFinallyDead)
             {
                 result["stays"] = true;
+                planOthers = true;
                 yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls after the release");
                 yield break;
             }

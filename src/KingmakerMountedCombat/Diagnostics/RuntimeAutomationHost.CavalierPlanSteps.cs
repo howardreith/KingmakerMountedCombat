@@ -2248,7 +2248,7 @@ namespace KingmakerMountedCombat.Diagnostics
             bool Owns() => own != null && ReferenceEquals(ui, game.UI.CharacterBuildController) && ReferenceEquals(own, ui.LevelUpController) && ReferenceEquals(subject, ui.Unit);
             void Require()
             {
-                if (RecoveryReload) BearBoarCustody(game); else PlanLive();
+                PlanLive();
                 if (!Owns() || CavalierDialogShown() || game.Player.IsInCombat) throw new InvalidOperationException("The retraining's native builder was replaced");
                 HorseCompanionAddPet.RespecObservation?.Invoke(opening ? "opened" : "filled", null, null);
                 opening = false;

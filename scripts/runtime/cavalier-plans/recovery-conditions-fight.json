@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "name": "recovery-conditions-fight",
+  "purpose": "The ailments and the spells after deaths in a fight. The chosen Horse of a level 3 Cavalier and the game's own Dog of a halfling have the same curse, the same fatigue and the same carried disease when a hostile's own blows kill them, nobody in the saddle; the Horse of the foundation save and the main character are cursed and tired too and live. The fight is over. The game is asked, by its own question for a target, whom Raise Dead and Resurrection would take: both dead companions, the healthy rider, and the halfling, who stands at Death's Door for that moment. Nothing is cast. After a full camp in the wild the Horse has what the Dog has, the living have what the game leaves them, and the Horse is ridden.",
+  "cases": [
+    "the Horse and the Dog die by the hostile's blows with the same ailments",
+    "Raise Dead and Resurrection take the halfling and neither companion",
+    "the camp is one full rest that brings back the dead alone",
+    "the Horse comes back with what the stock Dog comes back with",
+    "the living lose their fatigue, the animal its curse too and the person not",
+    "the Horse is ridden and left again"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "horse-cursed", "do": "inject", "unit": "riderMount", "fact": "caae9592917719a41b601b678a8e6ddf"},
+    {"id": "horse-tired", "do": "inject", "unit": "riderMount", "fact": "e6f2fc5d73d88064583cb828801212f4"},
+    {"id": "horse-carries", "do": "inject", "unit": "riderMount", "fact": "d97e60ae53bb37742beb787678cb9552"},
+    {"id": "dog-cursed", "do": "inject", "unit": "secondMount", "fact": "caae9592917719a41b601b678a8e6ddf"},
+    {"id": "dog-tired", "do": "inject", "unit": "secondMount", "fact": "e6f2fc5d73d88064583cb828801212f4"},
+    {"id": "dog-carries", "do": "inject", "unit": "secondMount", "fact": "d97e60ae53bb37742beb787678cb9552"},
+    {"id": "living-cursed", "do": "inject", "unit": "ownerMount", "fact": "caae9592917719a41b601b678a8e6ddf"},
+    {"id": "living-tired", "do": "inject", "unit": "ownerMount", "fact": "e6f2fc5d73d88064583cb828801212f4"},
+    {"id": "leader-cursed", "do": "inject", "unit": "main", "fact": "caae9592917719a41b601b678a8e6ddf"},
+    {"id": "leader-tired", "do": "inject", "unit": "main", "fact": "e6f2fc5d73d88064583cb828801212f4"},
+    {"id": "raise-dead", "do": "inject", "unit": "owner", "fact": "a0fc99f0933d01643b2b8fe570caa4c5"},
+    {"id": "resurrection", "do": "inject", "unit": "owner", "fact": "80a1a388ee938aa4e90d427ce9a7a3e9"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 5},
+    {"id": "blow", "do": "attack", "actor": "t-foe", "target": "riderMount", "kills": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "blow-second", "do": "attack", "actor": "t-foe", "target": "secondMount", "kills": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "at-the-door", "do": "inject", "unit": "second", "condition": "DeathDoor", "on": true},
+    {"id": "ask-raise", "do": "observe", "units": ["rider", "second", "riderMount", "secondMount"], "actor": "owner", "ability": "a0fc99f0933d01643b2b8fe570caa4c5"},
+    {"id": "ask-resurrection", "do": "observe", "units": ["rider", "second", "riderMount", "secondMount"], "actor": "owner", "ability": "80a1a388ee938aa4e90d427ce9a7a3e9"},
+    {"id": "well-again", "do": "inject", "unit": "second", "condition": "DeathDoor", "on": false},
+    {"id": "asked", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "ride-lane", "do": "arena", "actor": "rider"},
+    {"id": "up", "do": "mount", "actor": "rider"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}

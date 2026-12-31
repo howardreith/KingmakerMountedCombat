@@ -157,7 +157,7 @@ namespace KingmakerMountedCombat.Diagnostics
             life.Merge(new JObject
             {
                 ["n"] = planLog?.Count, ["frame"] = PlanFrame(), ["seconds"] = Math.Round(Game.Instance.TimeController.GameTime.TotalSeconds, 3),
-                ["name"] = unit.CharacterName, ["customName"] = d.CustomName, ["portrait"] = d.UISettings?.PortraitBlueprint?.AssetGuid,
+                ["ai"] = (bool)PartyAi.GetValue(unit), ["name"] = unit.CharacterName, ["customName"] = d.CustomName, ["portrait"] = d.UISettings?.PortraitBlueprint?.AssetGuid,
                 ["attributeDamage"] = attributes.Sum(stat => stat.Damage), ["attributeDrain"] = attributes.Sum(stat => stat.Drain),
                 ["at"] = StrikeXYZ(unit.Position), ["level"] = d.Progression.CharacterLevel, ["experience"] = d.Progression.Experience,
                 ["petsOfMaster"] = d.Master.Value == null ? null : new JArray(Game.Instance.Player.AllCharacters.Where(other => ReferenceEquals(other.Descriptor.Master.Value, d.Master.Value)).Select(other => (object)other.UniqueId).ToArray()),
@@ -235,11 +235,29 @@ namespace KingmakerMountedCombat.Diagnostics
             creature.IsAIEnabled = false;
             creature.Commands.InterruptAll();
             PlanBind(name, creature);
+            planOthers = true;
             result["summoned"] = PlanLife(creature);
             result["summoner"] = creature.Descriptor.Get<UnitPartSummonedMonster>().Summoner.UniqueId;
         }
 
         // ---- an existing save
+
+        // The plan holds everybody's own mind still, and the game writes that switch into its saves. For the write each unit has its own value back,
+        // whatever it was before the plan took it; after the write the plan holds it again.
+        private JObject RecoveryMinds(bool own) =>
+            RecoveryMindsOf(fixturePairAi.States.Select(state => new KeyValuePair<UnitEntityData, bool>(state.Unit, state.RawAiBefore)).Concat(planFallen ?? new Dictionary<UnitEntityData, bool>()), own, PlanName);
+
+        private static JObject RecoveryMindsOf(IEnumerable<KeyValuePair<UnitEntityData, bool>> minds, bool own, Func<UnitEntityData, string> name)
+        {
+            var rows = new JObject();
+            foreach (var mind in minds.ToArray())
+            {
+                var found = (bool)PartyAi.GetValue(mind.Key);
+                mind.Key.IsAIEnabled = own && mind.Value;
+                rows.Add(name(mind.Key), new JObject { ["own"] = mind.Value, ["found"] = found, ["now"] = (bool)PartyAi.GetValue(mind.Key) });
+            }
+            return rows;
+        }
 
         // A recovery save may follow a fight: its hostile, and every group, faction and memory made for it, must be gone, and no unit of the world or of the
         // party may stand in a faction that the game's library does not have, for that one could not be read again.
@@ -260,8 +278,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The loaded save, whether its companion lies dead or stands: looked at as loaded and seven seconds later (a load revives nobody), taken to the
         // field, a full rest, a ride and a walk of its owner; then its death there by a hostile in a fight, a second full rest and a second ride. Every
-        // death lasts until a rest. Nothing is written. A run named ...r retrains the loaded owner at once instead, dead companion or living one, and
-        // rests and rides with the animal that this gives (RuntimeRequest.RecoveryRetrains).
+        // death lasts until a rest. Nothing is written.
         private IEnumerator RecoveryColdSteps(Game game, UnitEntityData rider, UnitEntityData mount)
         {
             var units = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Where(unit => unit != null).Distinct().ToArray();
@@ -295,25 +312,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 var since = game.TimeController.GameTime.TotalSeconds;
                 yield return PlanWait(() => game.TimeController.GameTime.TotalSeconds - since >= 7, 40, "seven seconds after the load");
                 begin("still", "observe")["life"] = PlanLives(everybody);
-                if (RuntimeRequest.RecoveryRetrains(request.RunId))
-                {
-                    yield return RecoveryColdRetrain(game, rider, begin("retrain", "retrain"));
-                    since = game.TimeController.GameTime.TotalSeconds;
-                    yield return PlanWait(() => game.TimeController.GameTime.TotalSeconds - since >= 7, 40, "seven seconds after the retraining");
-                    everybody = planUnits.Values.ToArray();
-                    var grown = begin("retrained", "observe");
-                    grown["life"] = PlanLives(everybody); grown["others"] = PlanStrangers(game); grown["rank"] = PlanRank(rider);
-                }
                 yield return PlanTravel(game, "field", begin("away", "travel"));
                 yield return PlanCamp(game, "field", begin("camp", "camp"));
                 begin("woke", "observe")["life"] = PlanLives(everybody);
                 yield return RecoveryColdRide(rider, begin("up", "mount"), () => begin("off", "dismount"));
-                if (RuntimeRequest.RecoveryRetrains(request.RunId))
-                {
-                    var last = begin("end", "observe");
-                    last["life"] = PlanLives(everybody); last["others"] = PlanStrangers(game); last["rank"] = PlanRank(rider);
-                    yield break;
-                }
                 yield return RecoveryColdFollow(game, rider, mount, begin("follow", "walk"));
                 yield return RecoveryColdStrike(game, rider, mount, begin("dies", "strike"));
                 since = game.TimeController.GameTime.TotalSeconds;
@@ -407,35 +409,6 @@ namespace KingmakerMountedCombat.Diagnostics
             finally { foreach (var one in held) if (one.Key.IsInState) one.Key.IsAIEnabled = one.Value; }
         }
 
-        // The loaded Cavalier of the plan becomes a Gendarme by the game's own retraining. The animal it had is no longer its own; the new one takes its name here.
-        private bool recoveryRetraining;
-        private UnitEntityData recoveryGranted;
-        private IEnumerator RecoveryColdRetrain(Game game, UnitEntityData rider, JObject result)
-        {
-            var graph = CavalierClass.Graph;
-            var old = rider.Descriptor.Pet;
-            var level = rider.Descriptor.Progression.CharacterLevel;
-            if (!PlanPeace(game) || PlanMounted(rider) || !game.Player.Difficulty.RespecAllowed || recoveryGranted != null) throw new InvalidOperationException("Retraining needs a pair on foot out of combat");
-            var step = new JObject { ["class"] = "Cavalier", ["archetype"] = "25d03c8015ffc2c5485ec5a7251a176b", ["order"] = "Sword", ["mount"] = "Horse" };
-            var build = PlanBuild(graph, step, rider.CharacterName);
-            build.Race = rider.Descriptor.Progression.Race;
-            var publication = new JObject(); var commits = new JArray();
-            result["publication"] = publication; result["commits"] = commits; result["levels"] = build.Levels; result["before"] = PlanSheet(rider, graph); result["rankBefore"] = PlanRank(rider);
-            recoveryRetraining = true;
-            yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, rider, build, level, commits));
-            RequireRestoredPublication(publication);
-            yield return PlanWait(() => rider.Descriptor.Pet != null && !ReferenceEquals(rider.Descriptor.Pet, old) && rider.Descriptor.Pet.IsInState &&
-                rider.Descriptor.Pet.Descriptor.Progression.CharacterLevel == HorseCompanionProgressionPolicy.ExpectedCharacterLevel((int)PlanRank(rider)["rank"]), 30, "the companion after retraining");
-            recoveryGranted = rider.Descriptor.Pet;
-            planNames.Remove(old);
-            planUnits["riderMount"] = recoveryGranted; planNames[recoveryGranted] = "riderMount";
-            recoveryIds.Remove(old.UniqueId); recoveryIds.Add(recoveryGranted.UniqueId, "riderMount");
-            recoveryRetraining = false;
-            RecoveryColdIdentity(game);
-            result["levels"] = new JArray(build.Levels); result["sheet"] = PlanSheet(rider, graph); result["rankAfter"] = PlanRank(rider); result["mount"] = new JArray(old.UniqueId, recoveryGranted.UniqueId);
-            yield return PlanWait(PlanIdle, 20, "an idle party");
-        }
-
         private IEnumerator RecoveryColdRide(UnitEntityData rider, JObject up, Func<JObject> off)
         {
             yield return PlanMount(rider, up);
@@ -514,12 +487,10 @@ namespace KingmakerMountedCombat.Diagnostics
             if (recoveryAstray) throw new InvalidOperationException("The declared area change of this run did not arrive");
             if (bearBoarTravelling || recoveryArea == null) return;
             var rider = planUnits["rider"]; var mount = planUnits["riderMount"];
-            // While the declared retraining is under way the rider's animal is the game's to change; everybody else stays bound, and afterwards the new one is.
-            if (recoveryRetraining) mount = null;
             if (game.CurrentlyLoadedArea?.AssetGuidThreadSafe != recoveryArea || game.Player.MainCharacter.Value?.UniqueId != request.CavalierCold.MainId ||
-                rider.UniqueId != request.BearBoarCold.RiderId || mount != null && mount.UniqueId != (recoveryGranted?.UniqueId ?? request.BearBoarCold.MountId) || planUnits["owner"].UniqueId != request.CavalierCold.OwnerId || planUnits["ownerMount"].UniqueId != request.CavalierCold.PetId ||
-                new[] { rider, mount, planUnits["owner"], planUnits["ownerMount"] }.Any(unit => unit != null && (unit.Destroyed || unit.ShouldBeDestroyed)) ||
-                mount != null && (!ReferenceEquals(rider.Descriptor.Pet, mount) || !ReferenceEquals(mount.Descriptor.Master.Value, rider)) || !ReferenceEquals(planUnits["owner"].Descriptor.Pet, planUnits["ownerMount"]))
+                rider.UniqueId != request.BearBoarCold.RiderId || mount.UniqueId != request.BearBoarCold.MountId || planUnits["owner"].UniqueId != request.CavalierCold.OwnerId || planUnits["ownerMount"].UniqueId != request.CavalierCold.PetId ||
+                new[] { rider, mount, planUnits["owner"], planUnits["ownerMount"] }.Any(unit => unit.Destroyed || unit.ShouldBeDestroyed) ||
+                !ReferenceEquals(rider.Descriptor.Pet, mount) || !ReferenceEquals(mount.Descriptor.Master.Value, rider) || !ReferenceEquals(planUnits["owner"].Descriptor.Pet, planUnits["ownerMount"]))
                 throw new InvalidOperationException("The loading run's area or actors are not the declared ones");
         }
 
@@ -553,7 +524,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var now = game.CurrentMode + "/" + game.RestController.CurrentPhase + "/" + game.UI.RestCampUI?.Mode + "/" + game.CutsceneLock;
                     if (phases.Count == 0 || (string)phases.Last[1] != now) phases.Add(new JArray(PlanFrame(), now));
                 };
-                result["before"] = PlanLives(planUnits.Values.ToArray());
+                PlanCampLook(game, result, "before");
                 if (at == "olegs") yield return PlanCampScene(game, watch, from, result); else yield return PlanCampField(game, watch, from, result, cancel);
                 var quiet = 0;
                 yield return PlanWait(() =>
@@ -565,10 +536,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["to"] = planLog.Count;
                 result["gameHoursAfter"] = Math.Round(game.TimeController.GameTime.TotalHours, 4);
                 // Two looks a second of game time apart: whoever only got up for a moment is seen lying again.
-                result["after"] = PlanLives(planUnits.Values.ToArray());
+                PlanCampLook(game, result, "after");
                 var since = game.TimeController.GameTime.TotalSeconds;
                 yield return PlanWait(() => game.TimeController.GameTime.TotalSeconds - since >= 6, 30, "six seconds after the rest");
-                result["later"] = PlanLives(planUnits.Values.ToArray());
+                PlanCampLook(game, result, "later");
             }
             finally
             {
@@ -581,6 +552,16 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             // The party woke in the places of the camp: an earlier arena's lane does not hold any more.
             planHome = null;
+        }
+
+        // One look of a rest at everybody the plan names, and once the plan has lost or called up somebody, at whoever it does not name.
+        private bool planOthers;
+        private void PlanCampLook(Game game, JObject result, string name)
+        {
+            result[name] = PlanLives(planUnits.Values.ToArray());
+            if (!planOthers) return;
+            if (result["others"] == null) result["others"] = new JObject();
+            result["others"][name] = PlanStrangers(game);
         }
 
         // The player's camp: the rest button, one click on free ground, one click on the camp, the window's own Start and Continue.
@@ -653,7 +634,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var onward = (Behaviour)typeof(RestLog).GetField("ContinueButton").GetValue(window.RestLog);
             window.HandleSkipPhase();
             yield return PlanWait(() => { watch(); return window.Mode == RestCampController.RestUIMode.CampProcess && onward.isActiveAndEnabled || planLog.Since(from, "finished") != 0; }, 90, "the end of the evening");
-            result["evening"] = PlanLives(planUnits.Values.ToArray());
+            PlanCampLook(game, result, "evening");
             result["healedByParty"] = new JArray((game.RestController.CharactersToBeHealedOnRest ?? new List<UnitEntityData>()).Select(unit => (object)PlanName(unit)).ToArray());
             if (planLog.Since(from, "finished") != 0) throw new InvalidOperationException("The rest ended before the night");
             window.HandleSkipPhase();

@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "name": "recovery-wolf-fight",
+  "purpose": "The game's two companions that no Cavalier can choose, in a fight: Ekundayo's Wolf, grown by the game's own upgrade, and the Giant Centipede, both given to disposable Fighters by the game's own companion features at the companion rank of a level 3 owner. A hostile's own blow kills the Wolf under its rider and the Centipede, which has no seat, on its own. The fight is over, and both still lie dead when the party makes a full camp in the wild. Both come back as they were; the Wolf is ridden, and nobody is told to ride the Centipede.",
+  "cases": [
+    "both companions die by the hostile's blows, the first under its rider",
+    "the camp is one full rest of the party",
+    "the Wolf of Ekundayo comes back as it was and is ridden",
+    "the Centipede comes back as it was"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 3, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "wolf", "do": "inject", "unit": "rider", "fact": "e992949eba096644784592dc7f51a5c7"},
+    {"id": "rank-1", "do": "inject", "unit": "rider", "fact": "1670990255e4fe948a863bafd5dbda5d"},
+    {"id": "rank-2", "do": "inject", "unit": "rider", "fact": "1670990255e4fe948a863bafd5dbda5d"},
+    {"id": "rank-3", "do": "inject", "unit": "rider", "fact": "1670990255e4fe948a863bafd5dbda5d"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "fb27e69b4ca4e904bac8e97833c4a12c"},
+    {"id": "fighter-second", "do": "retrain", "actor": "second", "class": "Fighter"},
+    {"id": "centipede", "do": "inject", "unit": "second", "fact": "f9ef7717531f5914a9b6ecacfad63f46"},
+    {"id": "rank-second-1", "do": "inject", "unit": "second", "fact": "1670990255e4fe948a863bafd5dbda5d"},
+    {"id": "rank-second-2", "do": "inject", "unit": "second", "fact": "1670990255e4fe948a863bafd5dbda5d"},
+    {"id": "rank-second-3", "do": "inject", "unit": "second", "fact": "1670990255e4fe948a863bafd5dbda5d"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "saddled", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount"], "life": true},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 5},
+    {"id": "blow", "do": "attack", "actor": "t-foe", "target": "riderMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "blow-second", "do": "attack", "actor": "t-foe", "target": "secondMount", "kills": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "first-lane", "do": "arena", "actor": "rider"},
+    {"id": "first-up", "do": "mount", "actor": "rider"},
+    {"id": "first-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "first-off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "e992949eba096644784592dc7f51a5c7"},
+    {"id": "release-second", "do": "inject", "unit": "second", "remove": "f9ef7717531f5914a9b6ecacfad63f46"}
+  ]
+}

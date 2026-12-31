@@ -34,8 +34,8 @@
     {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
     {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
     {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
-    {"id": "lose", "do": "inject", "unit": "rider", "remove": "b9cfcda10883b8e6a33f85f7ba829127"},
-    {"id": "lose-second", "do": "inject", "unit": "second", "remove": "b094085febe29674a35cfcbe383cda93"},
+    {"id": "lose", "do": "inject", "unit": "rider", "remove": "Bond.Horse"},
+    {"id": "lose-second", "do": "inject", "unit": "second", "remove": "Bond.Dog"},
     {"id": "without", "do": "observe", "units": ["rider", "second", "owner", "ownerMount", "main"], "life": true, "others": true},
     {"id": "camp", "do": "camp", "at": "field"},
     {"id": "woke", "do": "observe", "units": ["rider", "second", "owner", "ownerMount", "main"], "life": true, "others": true}

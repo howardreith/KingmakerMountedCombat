@@ -112,7 +112,7 @@ public static class CompanionRecoveryProbe
         try
         {
             instance.SetValue(null, game);
-            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) }, { "native recovery", () => Native(game) }, { "rest mark", () => Mark(game) } })
+            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "minds", () => Minds() }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) }, { "native recovery", () => Native(game) }, { "rest mark", () => Mark(game) } })
                 try { part.Value(); } catch (Exception error) { Check(false, "the part '" + part.Key + "' ended: " + error); }
         }
         finally { harmony.UnpatchAll(Id); instance.SetValue(null, held); }
@@ -193,6 +193,19 @@ public static class CompanionRecoveryProbe
         var left = rows[1]["left"]; var word = rows[2]["is"]; Check(!(bool)left["finallyDead"] && (bool)left["dead"] && !(bool)left["conscious"] && (int)left["hp"] >= 1 && !(bool)word["finallyDead"] && (bool)word["dead"], "its revival returns with the final death ended and hit points, the life state still Dead: " + left.ToString(Newtonsoft.Json.Formatting.None));
         var ended = (JArray)rows[0]["ended"]; Check((string)ended[0]["unit"] == "dog" && (bool)ended[0]["is"]["conscious"] && !(bool)ended[0]["is"]["dead"] && (int)ended[0]["is"]["hp"] == 1, "and the same call ends with it awake and with one hit point: " + ended[0]["is"].ToString(Newtonsoft.Json.Formatting.None));
         Check((string)ended[1]["unit"] == "horse" && (bool)ended[1]["is"]["finallyDead"] && (int)rows[0]["roster"][1]["resurrectOnRest"] == 0 && (int)rows[0]["roster"][0]["resurrectOnRest"] == 1, "while the one without the mark is passed over and lies as before");
+    }
+
+    // ---- the switch of each unit's own mind, which the game writes into a save: its own value for the write, still again after it
+    static void Minds()
+    {
+        UnitEntityData dead = Unit("id-dead"), back = Unit("id-back"), off = Unit("id-off"); FieldInfo mind = typeof(UnitEntityData).GetField("m_AiEnabled", F); MethodInfo minds = hostType.GetMethod("RecoveryMindsOf", F);
+        dead.Descriptor.State.LifeState = UnitLifeState.Dead; dead.Descriptor.State.IsFinallyDead = true; foreach (var unit in new[] { dead, back, off }) mind.SetValue(unit, false);
+        var own = new Dictionary<UnitEntityData, bool> { { dead, true }, { back, true }, { off, false } }; Func<UnitEntityData, string> name = u => u.UniqueId;
+        Func<string> now = () => string.Join(",", new[] { dead, back, off }.Select(u => mind.GetValue(u).ToString()).ToArray());
+        var said = (JObject)minds.Invoke(null, new object[] { own, true, name });
+        Check(now() == "True,True,False" && said.Count == 3 && (bool)said["id-dead"]["now"] && !(bool)said["id-dead"]["found"] && !(bool)said["id-off"]["now"], "for the write the dead companion and the recovered one have their own minds, and one that was off stays off: " + now());
+        said = (JObject)minds.Invoke(null, new object[] { own, false, name });
+        Check(now() == "False,False,False" && (bool)said["id-back"]["own"] && (bool)said["id-back"]["found"] && !(bool)said["id-back"]["now"] && dead.Descriptor.State.IsFinallyDead, "after it the plan holds all three again, and nobody's life changed");
     }
 
     // ---- a companion saved without the mark, dead, under the product's own fixer and then the game's own recovery
