@@ -531,31 +531,38 @@ function Assert-RecoveryOwnTurn($Run, [string]$Step, [string]$Rider) {
     foreach ($one in $mine) { $at = @(Get-KmcPlanField $one 'turn'); if ($at.Count -ne 3 -or [string]$at[1] -cne $Rider -or $at[0] -ne @($begun.turn)[0] -or $at[2] -ne @($begun.turn)[2]) { throw "$Step holds an act of the pair in another turn than its own: $($at -join '/') instead of $(@($begun.turn) -join '/')." } }
     return $begun.n
 }
-# What the driver wrote down of the three between the two ends of a step, wherever it did. A row of the fight may hold the place, the three and the reactions of
-# everybody: a swing holds them as it falls, a maneuver before and after it. An act of this unit holds the three right after it, and the beginning of its paired
-# attack the standard action it owes. Each sight has what the one before it had, or more, and never more than is spent at the end; an attack that begins has cost
-# nothing yet. The clock of these actions stands still inside a turn and all are written with the same three decimals, so there is nothing to allow for.
-function Assert-RecoverySights($Run, [string]$Step, [string]$Unit, $Was, $Is, [double]$After = -1) {
-    $names = 'standard','move','swift'; $had = @($Was)[0..2]
-    foreach ($one in @($Run.events | Where-Object { [string]$_.step -ceq $Step -and $_.n -gt $After } | Sort-Object n)) { $sights = @(); $k = [string]$one.k
+# What this unit has spent after the rows of one step, by what the game charges and nothing else: an ordered attack of the pair costs one standard action, and the
+# move action too if it is a full one, both at its first act; its later swings, a strike of opportunity, a maneuver and the beginning of an attack cost nothing; a
+# walk takes from the move action while it lasts, up to what the step shows at its end ($After; what it may cost is judged by Assert-RecoveryRideCost); and the end
+# of the turn ($Due) takes the rest at once. Everything the driver wrote down on the way has to say exactly that: a row that holds the place, the three and the
+# reactions of everybody (a swing as it falls, a maneuver before and after it, and any other), an act of this unit with the three right after it, and the beginning
+# of its paired attack with the standard action it owes. The clock of these actions stands still inside a turn and all are written with the same three decimals.
+function Get-RecoverySpent($Run, [string]$Step, [string]$Unit, $Had, $After, $Due, [hashtable]$Orders, [double]$From = -1) {
+    $now = @(0..2 | ForEach-Object { [double]@($Had)[$_] }); $walks = $false
+    foreach ($one in @($Run.events | Where-Object { [string]$_.step -ceq $Step -and $_.n -gt $From } | Sort-Object n)) { $sights = @(); $k = [string]$one.k; $its = $k -ceq 'command' -and [string]$one.unit -ceq $Unit; $act = $its -and [string]$one.phase -ceq 'act'; $kind = $(if ($its) { [string]$one.type })
+        if ($kind -ceq 'UnitMoveTo') { $walks = $true }
+        elseif ($act -and $kind -cne 'UnitAttackOfOpportunity' -and (Get-KmcPlanField $one 'free') -ne $true) { if ($kind -cne 'MountedPairAttackCommand') { throw "$Step holds a $kind of $Unit at a price nobody has named (row $($one.n))." }
+            if (-not $Orders.ContainsKey([string]$one.command)) { $swing = @($Run.events | Where-Object { [string]$_.k -ceq 'attack' -and [string]$_.by -ceq $Unit -and $_.order -eq $one.command -and $_.n -lt $one.n }); if ($swing.Count -ne 1 -or $swing[0].full -isnot [bool]) { throw "$Step does not show the one swing for which $Unit paid (row $($one.n))." }
+                $Orders[[string]$one.command] = $true; $now[0] += 6; if ($swing[0].full) { $now[1] += 3 } } }
         $must = @($(if ($k -ceq 'attack') { 'standing' } elseif ($k -ceq 'maneuver') { 'before'; 'standing' }))
         foreach ($field in $must + @($one.PSObject.Properties | Where-Object { $must -cnotcontains $_.Name -and $_.Value -is [pscustomobject] } | ForEach-Object { $_.Name })) {
             $at = @(Get-KmcPlanField (Get-KmcPlanField $one $field) $Unit); if ($must -cnotcontains $field -and $at.Count -ne 6) { continue }
-            if ($at.Count -ne 6 -or @($at | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Step does not show the actions of $Unit at row $($one.n)." }; $sights += ,@($at[2..4]) }
-        if ($k -ceq 'command' -and [string]$one.unit -ceq $Unit -and [string]$one.phase -ceq 'act') { $paid = @(Get-KmcPlanField $one 'paid'); if ($paid.Count -ne 3 -or @($paid | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Step does not show the actions of $Unit at row $($one.n)." }; $sights += ,$paid }
-        if ($k -ceq 'command' -and [string]$one.unit -ceq $Unit -and [string]$one.phase -ceq 'start' -and [string]$one.type -ceq 'MountedPairAttackCommand') { $owed = Get-KmcPlanField $one 'owed'
-            if (-not (Test-KmcPlanNumber $owed) -or [double]$owed -ne [double]$had[0]) { throw "$Step had $Unit begin its attack with '$owed' of a standard action still to wait for, not $($had[0]) (row $($one.n))." } }
-        foreach ($sight in $sights) {
-            foreach ($i in 0..2) { if ([double]$sight[$i] -lt [double]$had[$i] -or [double]$sight[$i] -gt [double]$Is[$i]) { throw "$Step had $Unit at $($sight[$i]) of its $($names[$i]) action on the way (row $($one.n)), between $($had[$i]) and $($Is[$i])." } }
-            $had = $sight }
+            $sights += ,@($(if ($at.Count -eq 6) { $at[2..4] })) }
+        if ($act) { $sights += ,@(Get-KmcPlanField $one 'paid') }
+        foreach ($sight in $sights) { if ($sight.Count -ne 3 -or @($sight | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Step does not show the actions of $Unit at row $($one.n)." }
+            if ($walks -and [double]$sight[1] -ge $now[1] -and [double]$sight[1] -le [double]@($After)[1]) { $now[1] = [double]$sight[1] }
+            if ($Due -and -not @(0..2 | Where-Object { [double]$sight[$_] -ne $Due[$_] }).Count) { $now = @($Due) }
+            if (@(0..2 | Where-Object { [double]$sight[$_] -ne $now[$_] }).Count) { throw "$Step had $Unit at $($sight -join '/') on the way (row $($one.n)), and $($now -join '/') was spent." } }
+        if ($its -and [string]$one.phase -ceq 'start' -and $kind -ceq 'MountedPairAttackCommand') { $owed = Get-KmcPlanField $one 'owed'; if (-not (Test-KmcPlanNumber $owed) -or [double]$owed -ne $now[0]) { throw "$Step had $Unit begin its attack with '$owed' of a standard action still to wait for, not $($now[0]) (row $($one.n))." } }
     }
+    if ($walks -and [double]@($After)[1] -ge $now[1]) { $now[1] = [double]@($After)[1] }; if ($Due) { $now = @($Due) }
+    return ,$now
 }
 # What the step cost the two, each of standard, move and swift action by itself, and exactly: what is named and nothing else; nothing comes back either.
 function Assert-RecoverySpent($Run, [string]$Step, [string]$Unit, $Cost) {
     $was = @((Get-KmcPlanRow $Run $Step).before | Where-Object { [string]$_.unit -ceq $Unit } | ForEach-Object { $_.actions }); $is = @((Get-KmcPlanRow $Run $Step).after | Where-Object { [string]$_.unit -ceq $Unit } | ForEach-Object { $_.actions }); $names = 'standard','move','swift'
     if ($was.Count -lt 3 -or $is.Count -lt 3 -or @(@($was)[0..2] + @($is)[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Step does not show the actions of $Unit." }
     foreach ($i in 0..2) { $by = [double]$is[$i] - [double]$was[$i]; if ([Math]::Abs($by - [double]@($Cost)[$i]) -gt $(if ([double]@($Cost)[$i] -in 0, 3, 6) { 0 } else { 0.01 })) { throw "$Step cost $Unit $([Math]::Round($by, 3)) of its $($names[$i]) action, not $([Math]::Round([double]@($Cost)[$i], 3))." } }
-    Assert-RecoverySights $Run $Step $Unit $was $is
 }
 # A ride by one ground order: the animal's own move action, and nothing of its rider's. How much of it is not taken from what was charged: the game allows a
 # walking unit so many seconds, frame by frame, and those are what the walk costs. The driver counts them where the game gives them, in no cooldown. They also
@@ -573,9 +580,10 @@ function Assert-RecoveryRideCost($Run, [string]$Step, [string]$Rider) {
     Assert-RecoverySpent $Run $Step $Rider @(0, 0, 0); Assert-RecoverySpent $Run $Step ($Rider + 'Mount') @(0, $cost, 0)
 }
 # One whole turn of a pair by what both have spent of their three actions, from the moment the wait for it ($Wait) is over to its end ($End). Which steps lie
-# between is taken from the run and not from the caller, and every sight of the two in them is read (Assert-RecoverySights): they are ready with nothing spent,
-# each step goes on from what the one before it left, and the end of the turn takes the rest. Then both are where every ordinary end of a mounted turn leaves them:
-# the standard and the swift action gone, once, and the move action too, whether it was untouched, begun or spent. Without an end only the ready pair is read.
+# between is taken from the run and not from the caller. They are ready with nothing spent; from there on what is spent is worked out from what they did
+# (Get-RecoverySpent), and every step has to begin and end with it and to show it on the way. The end of the turn leaves both where every ordinary end of a mounted
+# turn does: the standard and the swift action gone, once, and the move action too, whether it was untouched, begun or spent. Without an end only the ready pair is
+# read.
 function Assert-RecoveryTurnSpent($Run, [string]$Wait, [string]$End, [string]$Rider) {
     $pair = $Rider, ($Rider + 'Mount'); $ids = @($Run.steps | ForEach-Object { [string]$_.id }); $i = [Array]::IndexOf($ids, $Wait); $j = $(if ($End) { [Array]::IndexOf($ids, $End) } else { $i })
     if ($i -lt 0 -or $j -lt $i) { throw "The run has no turn from $Wait to $End." }; $steps = @(@($Run.steps)[$i..$j]); $until = $steps[0].done.f
@@ -583,16 +591,16 @@ function Assert-RecoveryTurnSpent($Run, [string]$Wait, [string]$End, [string]$Ri
     $turns = @($Run.events | Where-Object { [string]$_.k -ceq 'turn' } | Sort-Object n); $begun = @($turns | Where-Object { [string]$_.phase -ceq 'start' -and [string]$_.unit -ceq $Rider -and $_.f -le $until }); if (-not $begun.Count) { throw "$Wait shows no turn of $Rider." }; $begun = $begun[-1]
     $inside = @($ids[$i..$(if ($j -gt $i) { $j - 1 } else { $j })]); $other = @($turns | Where-Object { $_.n -gt $begun.n -and $inside -ccontains [string]$_.step -and ([string]$_.phase -ceq 'end' -or $pair -cnotcontains [string]$_.unit) }); if ($other.Count) { throw "The turn of $Rider that $Wait waited for was over in $($other[0].step) (row $($other[0].n))." }
     foreach ($step in @($steps | Select-Object -Skip 1)) { if (@($Run.events | Where-Object { [string]$_.step -ceq [string]$step.id -and (([string]$_.k -ceq 'command' -and $pair -ccontains [string]$_.unit) -or ([string]$_.k -ceq 'attack' -and $pair -ccontains [string]$_.by)) }).Count -and (Assert-RecoveryOwnTurn $Run ([string]$step.id) $Rider) -ne $begun.n) { throw "$($step.id) is not in the turn that $Wait waited for." } }
-    foreach ($unit in $pair) { $left = @(0.0, 0.0, 0.0)
+    foreach ($unit in $pair) { $left = @(0.0, 0.0, 0.0); $orders = @{}
         foreach ($step in $steps) { $name = [string]$step.id; $is = @{}; foreach ($side in 'before','after') { $is[$side] = @(@($step.$side | Where-Object { [string]$_.unit -ceq $unit } | ForEach-Object { $_.actions })) }
             # Putting another unit somewhere shows only that unit.
-            if ([string]$step.do -ceq 'place' -and -not $is.before.Count -and -not $is.after.Count) { Assert-RecoverySights $Run $name $unit $left $left; continue }
+            if ([string]$step.do -ceq 'place' -and -not $is.before.Count -and -not $is.after.Count) { $is.before = $left; $is.after = $left }
             foreach ($side in 'before','after') { if ($is[$side].Count -lt 3 -or @(@($is[$side])[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$name does not show the actions of $unit." } }
-            if ($name -ceq $Wait) { if (@(@($is.after)[0..2] | Where-Object { [double]$_ -ne 0 }).Count) { throw "$Wait ended with $unit at $(@($is.after)[0..2] -join '/'), and its turn had just begun." }; Assert-RecoverySights $Run $name $unit $left $is.after $begun.n }
-            else { if (@(0..2 | Where-Object { [double]$is.before[$_] -ne [double]$left[$_] }).Count) { throw "$name began with $unit at $(@($is.before)[0..2] -join '/'), and the step before had left it at $(@($left)[0..2] -join '/')." }; Assert-RecoverySights $Run $name $unit $is.before $is.after }
-            $left = $is.after }
-        if (-not $End) { continue }
-        $due = @(6, [Math]::Max(3.0, [double]$is.before[1]), 6); if (@(0..2 | Where-Object { [double]$left[$_] -ne $due[$_] }).Count) { throw "The end of the turn in $End left $unit at $(@($left)[0..2] -join '/'), not at $($due -join '/')." } }
+            $ready = $name -ceq $Wait; if ($ready -and @(@($is.after)[0..2] | Where-Object { [double]$_ -ne 0 }).Count) { throw "$Wait ended with $unit at $(@($is.after)[0..2] -join '/'), and its turn had just begun." }
+            if (-not $ready -and @(0..2 | Where-Object { [double]$is.before[$_] -ne [double]$left[$_] }).Count) { throw "$name began with $unit at $(@($is.before)[0..2] -join '/'), and the step before had left it at $(@($left)[0..2] -join '/')." }
+            $due = $(if ($End -and $name -ceq $End) { ,@(6.0, [Math]::Max(3.0, [double]$left[1]), 6.0) })
+            $left = Get-RecoverySpent $Run $name $unit $left $is.after $due $orders $(if ($ready) { $begun.n } else { -1 })
+            if (@(0..2 | Where-Object { [double]$is.after[$_] -ne [double]$left[$_] }).Count) { throw "$(if ($due) { "The end of the turn in $name" } else { $name }) left $unit at $(@($is.after)[0..2] -join '/'), not at $($left -join '/')." } } }
 }
 # An ordinary attack from the saddle in turns: one click, whose order is held until the animal has struck too. The rider's part ($Step) costs the rider one
 # standard action (Assert-ChosenPaidAttack reads it swing by swing) and the animal nothing. The animal's part ($Own) follows once the rider's command is over: one
@@ -612,6 +620,7 @@ function Assert-RecoveryAttackCost($Run, [string]$Step, [string]$Own, [string]$S
     $over = @($Run.events | Where-Object { [string]$_.step -cin $Step, $Own -and [string]$_.k -ceq 'command' -and [string]$_.unit -ceq $Rider -and [string]$_.phase -ceq 'end' -and $_.command -eq (Get-KmcPlanRow $Run $Step).result.order })
     if ($over.Count -ne 1 -or [string]$over[0].result -cne 'Success' -or $over[0].n -gt $start[0].n) { throw "${Rider}'s animal began its attack in $Own before the one of its rider was over." }
     $ended = @($rows | Where-Object { [string]$_.phase -ceq 'end' }); if ($ended.Count -ne 1 -or [string]$ended[0].result -cnotin 'Interrupt','Success' -or $ended[0].n -lt $acts[-1].n) { throw "The attack of ${Rider}'s animal in $Own was not over once, after its last act, with the Stop in $Stop." }
+    $his = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.unit -ceq $Rider -and [string]$_.phase -ceq 'start' -and $_.command -eq (Get-KmcPlanRow $Run $Step).result.order }); $owed = Get-KmcPlanField $(if ($his.Count -eq 1) { $his[0] }) 'owed'; if (-not (Test-KmcPlanNumber $owed) -or [double]$owed -ne 0) { throw "$Rider began its attack in $Step with '$owed' of a standard action still to wait for." }
     $owed = Get-KmcPlanField $start[0] 'owed'; if (-not (Test-KmcPlanNumber $owed) -or [double]$owed -ne 0) { throw "${Rider}'s animal began its attack in $Own with '$owed' of a standard action still to wait for." }
     $was = @(@((Get-KmcPlanRow $Run $Own).before | Where-Object { [string]$_.unit -ceq $pet })[0].actions); if ($was.Count -lt 3 -or @(@($was)[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count -or @(@($was)[0..2] | Where-Object { [double]$_ -ne 0 }).Count) { throw "$Own does not begin with every action of ${Rider}'s animal unspent." }
     if ($swings[0].full -isnot [bool]) { throw "$Own does not say whether ${Rider}'s animal made a full attack." }; $price = @(6, $(if ($swings[0].full) { 3 } else { 0 }), 0); $spent = @(0..2 | ForEach-Object { [double]$was[$_] + $price[$_] }); $had = @(0..2 | ForEach-Object { [double]$was[$_] })
