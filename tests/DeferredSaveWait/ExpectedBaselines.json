@@ -37,7 +37,8 @@
       "a whole battle seen only through its native events overtakes active and queued exploration saves",
       "one battle reported again and again is still one battle for its own save",
       "a combat save queued behind a load is not written into the loaded battle",
-      "readiness is read again after other code ran, and a new effect is waited for within the same bound"
+      "readiness is read again after other code ran, and a new effect is waited for within the same bound",
+      "a save asked for from an open window that cannot wait there says so, and asks to close it"
     ],
     "stranded": [
       "an attacker killed for good between two hits no longer blocks a save",
@@ -83,7 +84,12 @@
       "two autosaves that wait for a living attacker are refused by name when a scene puts up a loading screen, and neither reaches the writer",
       "a dead attacker holds neither of two autosaves when a scene puts up a loading screen",
       "saves the game drops on the way to the main menu each end by name, the queued one too, and free everything",
-      "a travel save holds the area it was made in, whether it is written before the exit, after the arrival, or refused"
+      "a travel save holds the area it was made in, whether it is written before the exit, after the arrival, or refused",
+      "the waiting order table: what starts, what is held, and what each costs the save",
+      "an opening attack that a later guard refuses still ends the waiting save, which is said, and the retry is written",
+      "a reaction that starts in the tick that admits a save is kept: that save is refused, the blow lands once and the retry is written",
+      "ending a dead caster's spell leaves no pause behind, and a pause of the player's own stays",
+      "an unload is refused while a save waits, writes or stands in the queue, and only then"
     ]
   },
   "baselines": {
@@ -138,7 +144,13 @@
         "stranded: a fence lost between admission and the header refuses only that save",
         "stranded: the party's opening blow starts at once and retires every exploration save made before it",
         "stranded: a dead attacker holds neither of two autosaves when a scene puts up a loading screen",
-        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything"
+        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything",
+        "wait: a save asked for from an open window that cannot wait there says so, and asks to close it",
+        "stranded: the waiting order table: what starts, what is held, and what each costs the save",
+        "stranded: an opening attack that a later guard refuses still ends the waiting save, which is said, and the retry is written",
+        "stranded: a reaction that starts in the tick that admits a save is kept: that save is refused, the blow lands once and the retry is written",
+        "stranded: ending a dead caster's spell leaves no pause behind, and a pause of the player's own stays",
+        "stranded: an unload is refused while a save waits, writes or stands in the queue, and only then"
       ]
     },
     "a32664d2fd9028d4de4733ae348c8d2178887ccc": {
@@ -180,7 +192,13 @@
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
         "stranded: a fence lost between admission and the header refuses only that save",
         "stranded: the party's opening blow starts at once and retires every exploration save made before it",
-        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything"
+        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything",
+        "wait: a save asked for from an open window that cannot wait there says so, and asks to close it",
+        "stranded: the waiting order table: what starts, what is held, and what each costs the save",
+        "stranded: an opening attack that a later guard refuses still ends the waiting save, which is said, and the retry is written",
+        "stranded: a reaction that starts in the tick that admits a save is kept: that save is refused, the blow lands once and the retry is written",
+        "stranded: ending a dead caster's spell leaves no pause behind, and a pause of the player's own stays",
+        "stranded: an unload is refused while a save waits, writes or stands in the queue, and only then"
       ]
     },
     "af4108c6d7116d011b439f2575fdfc4426721784": {
@@ -218,7 +236,13 @@
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
         "stranded: a fence lost between admission and the header refuses only that save",
         "stranded: the party's opening blow starts at once and retires every exploration save made before it",
-        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything"
+        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything",
+        "wait: a save asked for from an open window that cannot wait there says so, and asks to close it",
+        "stranded: the waiting order table: what starts, what is held, and what each costs the save",
+        "stranded: an opening attack that a later guard refuses still ends the waiting save, which is said, and the retry is written",
+        "stranded: a reaction that starts in the tick that admits a save is kept: that save is refused, the blow lands once and the retry is written",
+        "stranded: ending a dead caster's spell leaves no pause behind, and a pause of the player's own stays",
+        "stranded: an unload is refused while a save waits, writes or stands in the queue, and only then"
       ]
     }
   }

@@ -1,0 +1,8 @@
+The SaveWaits scenarios on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+FAIL SaveWaits.RefusedOrder:in real time   because: expected nothing is left to do, and no save waits
+FAIL SaveWaits.RefusedOrder:in turns   because: expected nobody strikes and nothing is paid
+
+Mounted interaction behaviour: 0 passed, 2 failed, 4 s.

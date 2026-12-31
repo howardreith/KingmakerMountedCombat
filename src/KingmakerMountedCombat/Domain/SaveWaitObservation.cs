@@ -78,7 +78,7 @@ namespace KingmakerMountedCombat.Domain
         // Player-facing; "while it waited for X" names the blocker the save was
         // actually holding for, so a menu opened during a long wait is not read
         // as an area change.
-        internal static string FailureMessage(SaveWaitWorldState state, string mode, string waitingFor)
+        internal static string FailureMessage(SaveWaitWorldState state, string mode, string waitingFor, bool openBefore = false)
         {
             var subject = string.IsNullOrEmpty(waitingFor) ? "current actions to finish" : waitingFor;
             switch (state)
@@ -87,6 +87,9 @@ namespace KingmakerMountedCombat.Domain
                     return "Save was not written: its native world was replaced while it waited for " + subject + ".";
                 case SaveWaitWorldState.LoadingScreen:
                     return "Save was not written: a loading screen started while it waited for " + subject + ".";
+                // KI03B3: the save was asked for from a window that stops the game, so what it waits for can never finish there.
+                case SaveWaitWorldState.ModeChanged when openBefore && (mode == "FullScreenUi" || mode == "EscMode"):
+                    return "Save was not written: it cannot wait for " + subject + " while this window is open. Close it and save again.";
                 case SaveWaitWorldState.ModeChanged:
                     return "Save was not written: " + DescribeMode(mode) + " while it waited for " + subject + ".";
                 default:

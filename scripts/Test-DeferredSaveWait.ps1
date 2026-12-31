@@ -155,7 +155,7 @@ function Get-StrandedSource([hashtable]$Text) {
         Replace('__PATCH_METHODS__', (Join-Members $plain.patch @('internal static bool SaveCommandStartPrefix(', 'internal static void DeferredSaveLoadingPostfix(',
             'internal static void SavePostfix(SaveInfo saveInfo, ref IEnumerator<object> __result, bool __state)', 'internal static void NativeSaveHeaderPrefix('))).
         Replace('__NATIVE_METHODS__', ((Join-Members $plain.native @('internal static bool Waiting(LoadingProcess owner)', 'internal static void StartScreen(',
-            'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)', 'private static bool RetireFailedSave(', 'internal static void AbandonOwned(')) + [Environment]::NewLine +
+            'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)', 'private static bool RetireFailedSave(', 'internal static void AbandonOwned(')) + [Environment]::NewLine + (Get-MemberOr $plain.native 'internal static bool HasOwned(LoadingProcess owner)' 'internal static bool HasOwned(LoadingProcess owner) => false;') + [Environment]::NewLine +
             (Get-MemberOr $plain.native 'internal static bool HoldsCommands(LoadingProcess owner)' ''))).
         Replace('__SERVICE_METHODS__', ((Join-Members $plain.service @('internal IEnumerator<object> WrapSaveRoutine(', 'private static IEnumerator<object> TrackNativeSave(',
             'private static void CaptureWorker(', 'private static bool ResolveWorker(', 'private void ReleaseSaveScope(SaveScope scope)', 'internal void BeforeNativeHeader(')) + [Environment]::NewLine +
@@ -353,6 +353,10 @@ $strandedMutations = @(
        cases = @('a battle that begins once the snapshot is captured cancels nothing') }
     @{ id = 'S36-dropped-save-not-reported'; file = 'defer'; old = 'if (observation == null) ReportNeverStarted(request, label);'; new = ';'
        cases = @('saves the game drops on the way to the main menu each end by name, the queued one too, and free everything') }
+    @{ id = 'S38-pause-left-behind'; file = 'defer'; old = 'if (!paused && Game.Instance.IsPaused) Game.Instance.IsPaused = false;'; new = ';'
+       cases = @("ending a dead caster's spell leaves no pause behind, and a pause of the player's own stays") }
+    @{ id = 'S39-queued-save-not-seen-at-unload'; file = 'native'; old = 'return ((IEnumerable)Queue.GetValue(owner)).Cast<object>().Any(record => Enumerator(record) is DeferredSaveEnumerator<object>);'; new = 'return false;'
+       cases = @('an unload is refused while a save waits, writes or stands in the queue, and only then') }
     @{ id = 'S37-loading-screen-ignored'; file = 'defer'; old = 'var manualScreen = LoadingProcess.Instance.IsManualLoadingScreenActive;'; new = 'var manualScreen = false;'
        cases = @('two autosaves that wait for a living attacker are refused by name when a scene puts up a loading screen, and neither reaches the writer') }
     @{ id = 'S22-list-not-restored-before-the-header'; file = 'service'; old = 'catch (CompletedSaveFailureException) { scope.RecoverRefusedHeader?.Invoke(); throw; }'; new = 'catch (CompletedSaveFailureException) { throw; }'

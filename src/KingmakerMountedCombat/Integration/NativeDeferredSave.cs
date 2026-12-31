@@ -103,6 +103,14 @@ namespace KingmakerMountedCombat.Integration
             return code;
         }
 
+        // Whether a save of this mod still waits, writes or stands in the queue. Without the mod's hooks the game cannot run it: it would drop
+        // everything it is loading and go back to the main menu.
+        internal static bool HasOwned(LoadingProcess owner)
+        {
+            if (Enumerator(Current.GetValue(owner)) is DeferredSaveEnumerator<object>) return true;
+            return ((IEnumerable)Queue.GetValue(owner)).Cast<object>().Any(record => Enumerator(record) is DeferredSaveEnumerator<object>);
+        }
+
         internal static void AbandonOwned(LoadingProcess owner, Action<Exception> report)
         {
             // Native StopAll drops enumerators without disposing them. Capture

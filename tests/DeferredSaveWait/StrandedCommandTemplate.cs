@@ -338,7 +338,8 @@ __PREDICATE_METHODS__
     }
     static class PatchMethods
     {
-        internal static bool ChargeExecutionPrefix(UnitCommand command) => true;
+        internal static bool ChargeRefuses;
+        internal static bool ChargeExecutionPrefix(UnitCommand command) => !ChargeRefuses;
 __PATCH_METHODS__
     }
     static class NativeDeferredSave
@@ -863,6 +864,65 @@ __SCOPE_TYPE__
                 Frames(10);
                 True(!request.Succeeded && save.Failures.Count == 1 && NativeMountedArchiveCommit.CommitCount == 0 && request.Archive == "previous archive" && travelled && save.Idle &&
                     Game.Instance.MainMenu == null, "failures=" + save.Failures.Count + "; travelled=" + travelled + "; menu=" + Game.Instance.MainMenu);
+            });
+            // KI03B2: one row for each order the player can give while a save waits outside combat.
+            Check("the waiting order table: what starts, what is held, and what each costs the save", () =>
+            {
+                foreach (var row in new[] { "attack|foe|yields", "attack|neutral|yields", "harmful|foe|yields", "touch|foe|yields", "harmful|place|yields", "warding|place|yields", "challenge|foe|yields",
+                    "healing|friend|holds", "harmful|friend|holds", "healing|place|holds", "channel|self|holds", "burst|self|holds", "harmful|neutral|holds", "walk|foe|holds", "scripted|foe|holds", "reaction|foe|starts" })
+                {
+                    Reset(); var cell = row.Split('|');
+                    var hero = Unit("hero"); hero.IsPlayerFaction = true; var friend = Unit("friend"); friend.IsPlayerFaction = true; var foe = Unit("foe"); var neutral = Unit("neutral"); neutral.Neutral = true;
+                    var at = cell[1] == "foe" ? foe : cell[1] == "neutral" ? neutral : cell[1] == "friend" ? friend : cell[1] == "self" ? hero : null;
+                    var command = cell[0] == "reaction" ? new UnitAttackOfOpportunity { Executor = hero, TargetUnit = foe } : cell[0] == "scripted" ? order("attack", foe, neutral) :
+                        order(cell[0] == "attack" ? "attack" : cell[0] == "walk" ? "other" : cell[0] == "challenge" ? "ability" : "harmful", hero, at);
+                    if (cell[0] == "healing" || cell[0] == "channel") ((UnitUseAbility)command).Spell.Blueprint.EffectOnAlly = AbilityEffectOnUnit.Helpful;
+                    NativeSaveEffectBoundary.Projectile = new object(); var request = save.Request(SaveInfo.SaveType.Quick); Frames(2);
+                    var started = PatchMethods.SaveCommandStartPrefix(command);
+                    True(started == (cell[2] != "holds"), row + ": started=" + started);
+                    NativeSaveEffectBoundary.Projectile = null; Frames(10);
+                    True(request.Succeeded == (cell[2] != "yields") && save.Idle && Admitted(), row + ": written=" + request.Succeeded + "; " + string.Join(" | ", save.Failures));
+                    True(cell[2] != "yields" || save.Failures.Count == 1 && save.Failures[0].Contains("combat began"), row + ": the player is not told");
+                }
+            });
+            Check("an opening attack that a later guard refuses still ends the waiting save, which is said, and the retry is written", () =>
+            {
+                var hero = Unit("hero"); hero.IsPlayerFaction = true; var foe = Unit("foe"); NativeSaveEffectBoundary.Projectile = new object();
+                var request = save.Request(SaveInfo.SaveType.Quick); Frames(2);
+                PatchMethods.ChargeRefuses = true;
+                try { True(!PatchMethods.SaveCommandStartPrefix(order("attack", hero, foe)), "the guard was passed over"); } finally { PatchMethods.ChargeRefuses = false; }
+                NativeSaveEffectBoundary.Projectile = null; Frames(10); Refused(request, "a refused opener");
+                save.Failures.Clear(); save.Snapshot();
+            });
+            Check("a reaction that starts in the tick that admits a save is kept: that save is refused, the blow lands once and the retry is written", () =>
+            {
+                var hero = Unit("hero"); hero.IsPlayerFaction = true; UnitAttackOfOpportunity reaction = null;
+                var request = save.Request(SaveInfo.SaveType.Quick);
+                save.BeforeHeader = () => { if (reaction != null) return; reaction = new UnitAttackOfOpportunity(); True(PatchMethods.SaveCommandStartPrefix(reaction), "the reaction was held"); hero.Run(reaction); };
+                Frames(4); True(!request.Succeeded && save.Failures.Count == 1 && !reaction.IsFinished && reaction.Result != UnitCommand.ResultType.Interrupt, "the reaction was cut short, or the save claims success");
+                True(request.Archive == "previous archive" && save.Idle && Game.Instance.MainMenu == null, "the refusal left something behind");
+                Frames(6); True(reaction.Delivered == 1 && reaction.IsFinished, "the reaction landed " + reaction.Delivered + " times");
+                save.Snapshot(); True(NativeMountedArchiveCommit.CommitCount == 1, "the retry was not written once");
+            });
+            Check("ending a dead caster's spell leaves no pause behind, and a pause of the player's own stays", () =>
+            {
+                foreach (var playerPaused in new[] { false, true })
+                {
+                    Reset(); var caster = Unit("caster"); MidSwing(caster); caster.Kill(final: true);
+                    // The game's own answer to an interrupted spell, for a player who asked for it.
+                    caster.Commands.AfterInterrupt = () => Game.Instance.IsPaused = true;
+                    Game.Instance.IsPaused = playerPaused; save.Snapshot();
+                    True(Game.Instance.IsPaused == playerPaused, "paused=" + Game.Instance.IsPaused + " after a save from paused=" + playerPaused);
+                }
+            });
+            Check("an unload is refused while a save waits, writes or stands in the queue, and only then", () =>
+            {
+                Func<bool> refused = () => NativeDeferredSave.HasOwned(LoadingProcess.Instance);
+                True(!refused(), "refused in peace");
+                NativeSaveEffectBoundary.Projectile = new object(); save.Request(SaveInfo.SaveType.Quick); True(refused(), "allowed while a save waits");
+                NativeSaveEffectBoundary.Projectile = null; Frames(1); True(refused(), "allowed while a save is written"); Frames(10); True(!refused(), "refused after the save");
+                LoadingProcess.Instance.StartLoadingProcess(new object[3].AsEnumerable().GetEnumerator(), null); True(!refused(), "refused for the game's own loading");
+                save.Request(SaveInfo.SaveType.Auto); True(refused(), "allowed while a save is queued"); LoadingProcess.Instance.StopAll(); True(!refused(), "refused after the queue was dropped");
             });
             // KI03A2: a scene puts up its own loading screen, or fades out, while two saves wait.
             foreach (var died in new[] { false, true })

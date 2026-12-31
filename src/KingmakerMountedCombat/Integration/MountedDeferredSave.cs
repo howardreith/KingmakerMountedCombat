@@ -178,8 +178,11 @@ namespace KingmakerMountedCombat.Integration
                 try { detail = string.Join(" | ", owed.Value.Select(c => NativeSaveEffectBoundary.DescribeCommand(owed.Key, c, owed.Key.Commands.Queue.Contains(c))).ToArray()); }
                 catch (Exception error) { detail = "undescribed (" + error.GetType().Name + ")"; }
                 Exception failure = null;
+                var paused = Game.Instance.IsPaused;
                 try { NativeSaveEffectBoundary.EndStrandedCommands(owed.Key); }
                 catch (Exception error) { failure = error; fault = fault ?? error; }
+                // KI03B3: the game pauses for an interrupted spell if the player wants that. This one ended with its caster, long before the save.
+                if (!paused && Game.Instance.IsPaused) Game.Instance.IsPaused = false;
                 var remaining = owed.Value.Count(NativeSaveEffectBoundary.IsStrandedByFinalDeath);
                 left += remaining;
                 try
@@ -346,6 +349,7 @@ namespace KingmakerMountedCombat.Integration
             // ended, must neither hold a later battle's orders nor be written in or after it. That is settled once: when
             // another battle has begun, the request stays overtaken, queued or active, whether or not that battle lasts.
             var requestedIn = Game.Instance?.Player;
+            var requestedMode = Game.Instance?.CurrentMode;
             ObservePartyCombat(requestedIn?.IsInCombat == true);
             var battleAtRequest = battlesBegun;
             Func<bool> overtaken = () =>
@@ -373,7 +377,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     refused = SaveWaitWorldPolicy.Outcome(state);
                     refusedReason = "mode=" + mode + "; manualLoadingScreen=" + manualScreen + "; worldBound=" + (world != null);
-                    throw new InvalidOperationException(SaveWaitWorldPolicy.FailureMessage(state, mode.ToString(), observation?.WaitingFor));
+                    throw new InvalidOperationException(SaveWaitWorldPolicy.FailureMessage(state, mode.ToString(), observation?.WaitingFor, mode == requestedMode));
                 }
                 // Pair validation runs on the mod update even in Pause. Only native effects need combat to advance.
                 if (waitingForSizeDismount)

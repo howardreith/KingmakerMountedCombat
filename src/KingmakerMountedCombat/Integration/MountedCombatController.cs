@@ -836,9 +836,10 @@ namespace KingmakerMountedCombat.Integration
                 return MountedCombatClickResult.HandledRejected;
             }
 
+            MountedPairAttackCommand orderOfThisCall = null;
             try
             {
-                var command = new MountedPairAttackCommand(
+                var command = orderOfThisCall = new MountedPairAttackCommand(
                     relationship,
                     relationship.Rider,
                     relationship.Mount,
@@ -944,6 +945,7 @@ namespace KingmakerMountedCombat.Integration
                     !pairedCommandScheduler.ConfirmAdmission(command, out schedulerReason))
                 {
                     activeCommand = null;
+                    WithdrawRefused(command);
                     LastFeedback = "Mounted pair scheduler rejected native admission: " +
                         schedulerReason + ".";
                     LastRejectionCodes = new[] { MountedCombatRejectionCode.CommandAdmissionFailure };
@@ -964,14 +966,25 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception exception)
             {
                 pairedCommandScheduler.AbandonRegistration(
-                    activeCommand,
+                    orderOfThisCall ?? activeCommand,
                     "command admission exception " + exception.GetType().Name);
                 activeCommand = null;
+                WithdrawRefused(orderOfThisCall);
                 LastFeedback = "Mounted pair command failed closed: " + exception.GetType().Name + ".";
                 LastRejectionCodes = new[] { MountedCombatRejectionCode.CommandAdmissionFailure };
                 logger.Exception("Mounted combat request from " + inputSurface, exception);
                 return MountedCombatClickResult.HandledRejected;
             }
+        }
+
+        // KI03B4: the player is told that this order was refused. If the game had already taken it, it would still strike, owned by nobody, and
+        // if its unit then died for good between two blows, every later save would wait for it.
+        private void WithdrawRefused(MountedPairAttackCommand command)
+        {
+            var actor = command?.Executor;
+            if (actor == null || command.IsFinished) return;
+            try { actor.Commands.InterruptAll(own => ReferenceEquals(own, command)); }
+            catch (Exception exception) { try { logger.Exception("Mounted combat refused order withdrawal", exception); } catch { } }
         }
 
         public void Update()

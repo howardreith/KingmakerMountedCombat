@@ -364,6 +364,17 @@ static class Restart
         return table;
     }
 
+    // The pair and one enemy within reach, in a fight in turns or in real time.
+    internal static Table Ready(bool turns, out UnitEntityData enemy, out Rolls rolls)
+    {
+        var table = Prepare();
+        enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        Meet(table, enemy, out rolls);
+        if (turns) table.Fight(table.Rider, table.Mount, enemy);
+        else { Fight.Set("m_Enabled", false); foreach (var one in new[] { table.Rider, table.Mount, enemy }) one.JoinCombat(); table.Frames(3); }
+        return table;
+    }
+
     internal static void Meet(Table table, UnitEntityData enemy, out Rolls rolls, params UnitEntityData[] more)
     {
         var party = new[] { table.Rider, table.Mount }.Concat(more).ToArray();

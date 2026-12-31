@@ -37,6 +37,45 @@ reports (`Quick_433` of 22 December and one before the Ratnook door) are not ava
 
 **Proposal for the owner:** close X05, and S01 as not repeated, or reopen either with a log.
 
+## Superseding note, 2026-12-31 (Remediation II, KI03B)
+
+**The life of one save request.** Every request ends in exactly one of the last three rows, and its name is in the log line.
+
+| Step | What holds | What ends it |
+|---|---|---|
+| Queued behind other loading | Nothing | Its turn; or the game drops the queue: "ended before its turn" |
+| Waiting (at most 30 seconds, counted from its turn) | New orders of everybody, except as below; the game runs, also from a pause | Everything has settled; or a refusal by name: a battle, a menu, dialog, cutscene or loading screen, another world, the 30 seconds, a fault |
+| Admitted, for the rest of that tick | The same orders | The writer's first step, which reads everything again |
+| Refused | Nothing. The old archive and its place in the list stay, the "saving" notice goes, what was queued behind runs | Ask again: a refused request never comes back by itself |
+| Completed | Nothing | |
+| Failed while writing | Nothing | The game's own error; the old archive stays |
+
+**Orders while a save waits outside combat** (each row but the last is played through the whole route):
+
+| Order | Starts | The save |
+|---|---|---|
+| Attack by the party, also on a neutral unit; attack on the party; an ability aimed at an enemy (a Challenge too); a harmful area spell | At once | Refused: "combat began" |
+| Guarded Hearth: a ward that the game marks like a harmful area spell | At once | Refused, although nobody is attacked. Ask again |
+| An opening attack that a later guard then refuses | No | Refused all the same, with the message. Ask again |
+| Healing, also at a place; a channel or burst around the caster, a harmful one too; anything aimed at a friend, a neutral unit or oneself; walking; a scene's attack between others | Waits | Written |
+| A reaction, or a touch already cast | At once | Waits for it. In the very tick that admits a save: refused, the reaction stays, ask again |
+| Mounted Charge | Refused, as before | Written |
+
+These priorities are unchanged. They need a new save only where the table says "ask again".
+
+**Corrected here.** Released main fails each of these; the rest passed there too:
+
+- **An attack that fails after the game has taken it.** An error at that moment was answered with "failed closed", but the blow was struck and paid all the same, without an owner. In section 5 this was only read from source, as a
+  way to hold saves for ever; now the refusal withdraws the order ([verdicts](evidence/known-issues-2/save-wait-scenarios.txt)). The endless wait itself was not reproduced: the offline game has no attack animation to stop in.
+- **Unloading Mounted Combat** while one of its saves waits, is written or is queued is refused with the reason. Before, a queued one would have failed inside the game's queue. Reached only through the mod manager's reload button.
+- **An extra pause.** Ending a dead caster's spell no longer leaves the game paused for a player who pauses on interrupted spells. The player's own pause stays.
+- **A save from an open window** that cannot wait there now says so and asks to close it. It used to say that the window had opened.
+
+**Mod switched off (X06).** Unchanged: such a save is refused during an unfinished attack, spell or projectile, the player stays in the game, the old slot and the list are kept, the next save is written. *For* refusing: the save
+would leave that effect out, and pairs or restored fights of the mod can still be settling. *Against:* the game without the mod writes it. The decision stays with the owner; an enabled mod waits instead, and with nothing running both write at once.
+
+**Still not shown in the game:** X06, a battle that overtakes a save, and the restored list on the screen (section 6, steps 3 and 4).
+
 ## 1. Verdicts
 
 **X05 stays open. Both defects are corrected in code and proven offline. Nothing was run in the game.**

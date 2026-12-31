@@ -556,6 +556,8 @@ namespace KingmakerMountedCombat
             }
             if (removal?.CleanupPending == true)
                 throw new InvalidOperationException("A cleanup save still owns the action bars. Retry unload after restoration.");
+            if (NativeDeferredSave.HasOwned(Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance))
+                throw new InvalidOperationException("A save is still waiting, being written or queued. Retry unload when it has ended.");
             if (CavalierLevelSessions.Pending())
                 throw new InvalidOperationException("An open level-up holds a choice that needs Mounted Combat; complete or cancel that level, then unload.");
             // The Cavalier is withdrawn from the class list before anything is torn down; if it cannot be, the unload is refused and nothing
