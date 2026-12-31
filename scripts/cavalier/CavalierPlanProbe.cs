@@ -190,7 +190,15 @@ public static class CavalierPlanProbe
     static CharacterBuildController builder; static UnitEntityData retrained; static int retrainedLevels, commits, wrongLevel, failsAt, closings; static bool sticks; static readonly List<object> cancelled = new List<object>();
     static LevelUpController Opened(UnitDescriptor unit, int next)
     {
-        var made = Blank<LevelUpController>(); var state = Blank<LevelUpState>(); Set(state, "NextLevel", next); Set(made, "State", state); Set(made, "Unit", unit); Set(builder, "LevelUpController", made); builder.Unit = unit; builder.IsShow = true; return made;
+        var made = Blank<LevelUpController>(); var state = Blank<LevelUpState>(); Set(state, "NextLevel", next); Set(made, "State", state); Set(made, "Unit", unit); Set(made, "Preview", unit); Set(builder, "LevelUpController", made); builder.Unit = unit; builder.IsShow = true; return made;
+    }
+    // Whether the class can be taken: the step asks it of the character and of the copy, and only writes the answers down.
+    static readonly List<UnitDescriptor> asked = new List<UnitDescriptor>();
+    public static bool Takes(UnitDescriptor unit, ref bool __result) { asked.Add(unit); __result = true; return false; }
+    static object Judged(Harmony12.HarmonyInstance harmony)
+    {
+        harmony.Patch(typeof(Kingmaker.Blueprints.Classes.BlueprintCharacterClass).GetMethod("MeetsPrerequisites", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Takes", F)), null, null);
+        object graph = Blank(K("Integration.CavalierClassGraph")); Set(graph, "Class", Blank<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>()); return graph;
     }
     public static bool OpenRespec(object __instance) { Opened(Unit(retrained.UniqueId).Descriptor, 1); return false; }
     public static bool OpenHire(object __instance) { var unit = Unit("id-hired").Descriptor; Opened(unit, 1); Set(__instance, "Hired", unit); return false; }
@@ -224,14 +232,15 @@ public static class CavalierPlanProbe
         Set(game, "UI", Blank(typeof(Game).GetField("UI", F).FieldType)); builder = Blank<CharacterBuildController>(); game.UI.CharacterBuildController = builder;
         Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
         stub(type.GetMethod("PlanLive", F), "Live"); stub(type.GetMethod("CavalierDialogShown", F), "Dialogs"); stub(build.GetMethod("StartRespec", F), "OpenRespec"); stub(build.GetMethods(F).Single(m => m.Name == "CommitBuilderLevel" && m.GetParameters().Length == 1), "CommitLevel"); stub(typeof(LevelUpController).GetMethod("Cancel", F), "CancelLevel"); harmony.Patch(type.GetMethod("ReleaseBuilder", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Releasing", F)));
-        object running = null; Func<bool> released = () => (bool)type.GetMethod("ReleaseBuilder", F).Invoke(running, null); Func<bool> open = () => builder.LevelUpController != null || builder.IsShow;
+        object judged = Judged(harmony); JArray next = null; object running = null; Func<bool> released = () => (bool)type.GetMethod("ReleaseBuilder", F).Invoke(running, null); Func<bool> open = () => builder.LevelUpController != null || builder.IsShow;
         Func<int, IEnumerator> start = wrong =>
         {
             retrained = Unit("id-retrained"); retrainedLevels = 3; commits = closings = 0; failsAt = 0; sticks = false; wrongLevel = wrong; cancelled.Clear(); Set(builder, "LevelUpController", null); builder.IsShow = false; running = Blank(type);
-            return (IEnumerator)type.GetMethod("PlanRebuild", F).Invoke(running, new object[] { game, JObject.Parse("{}"), retrained, Activator.CreateInstance(build, F, null, new object[] { null }, null), 3 });
+            return (IEnumerator)type.GetMethod("PlanRebuild", F).Invoke(running, new object[] { game, JObject.Parse("{}"), retrained, Activator.CreateInstance(build, F, null, new object[] { null }, null), 3, judged, next = new JArray() });
         };
         Func<IEnumerator, string> finish = steps => { try { while (steps.MoveNext()) { } return null; } catch (InvalidOperationException error) { return error.Message; } };
         Check(finish(start(0)) == null && commits == 3 && cancelled.Count == 0 && closings == 0 && !open() && released(), "a retraining commits each successor its own commit opened, and cancels nothing");
+        Check(next.Count == 2 && next.All(row => (bool)row["row"] && (bool)row["click"]) && (int)next[0]["level"] == 2 && (int)next[1]["level"] == 3 && asked.Count == 4, "a retraining writes down for each further level whether the class can be taken, on the character and a frame later on the copy: " + next.ToString(Newtonsoft.Json.Formatting.None));
         var lost = start(0); lost.MoveNext(); object successor = builder.LevelUpController; ((IDisposable)lost).Dispose();
         Check(commits == 1 && cancelled.Count == 1 && ReferenceEquals(cancelled[0], successor) && closings == 1 && !open() && released() && closings == 1, "a retraining that ends between two levels cancels the successor the last commit opened and closes its window, once");
         foreach (int level in new[] { 1, 2 })
@@ -274,7 +283,7 @@ public static class CavalierPlanProbe
         {
             object host = Blank(type), request = Blank(K("Diagnostics.RuntimeRequest")); Set(host, "CavalierClass", Blank(service)); Set(host, "request", request); authority = new System.IO.FileStream(file, System.IO.FileMode.Open); withdrawals = 0; var into = new JObject(); object before = value.GetValue(auto, null);
             retrained = Unit("id-retrained"); retrainedLevels = 3; commits = closings = failsAt = 0; sticks = false; wrongLevel = 0; cancelled.Clear(); Set(builder, "LevelUpController", null); builder.IsShow = false;
-            object sequence = type.GetMethod("PlanRebuild", F).Invoke(host, new object[] { game, JObject.Parse("{}"), retrained, Activator.CreateInstance(build, F, null, new object[] { null }, null), 3 });
+            object sequence = type.GetMethod("PlanRebuild", F).Invoke(host, new object[] { game, JObject.Parse("{}"), retrained, Activator.CreateInstance(build, F, null, new object[] { null }, null), 3, graph, new JArray() });
             var whole = (IEnumerator)type.GetMethod("PlanPublished", F).Invoke(host, new[] { game, graph, into, sequence }); whole.MoveNext(); bool shown = classList.CharacterClasses.Contains(published) && prefers == AutolevelupState.Off; object successor = builder.LevelUpController, other = null; string why = null;
             if (end == "custody") ((IDisposable)whole).Dispose(); else { if (end == "replaced") other = Opened(retrained.Descriptor, 2); try { while (whole.MoveNext()) { } } catch (InvalidOperationException error) { why = error.Message; } }
             bool own = end == "" ? why == null && commits == 3 && cancelled.Count == 0 : end == "custody" ? commits == 1 && cancelled.Count == 1 && ReferenceEquals(cancelled[0], successor) && !open() : why != null && commits == 1 && cancelled.Count == 0 && ReferenceEquals(builder.LevelUpController, other);
