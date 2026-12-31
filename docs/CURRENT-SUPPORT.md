@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.3.8](RELEASE-NOTES-0.3.8.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.8 has assembly version 0.1.0.0, and a
+For [0.3.9](RELEASE-NOTES-0.3.9.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.9 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -65,7 +65,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   ([state of each animal, sizes and open points](COMPANION-MOUNTS.md)). The Giant Centipede is no mount.
 - **Rider bodies.** Native Medium characters have seats on the Horse and Mammoth. Halflings and Gnomes have seats on the Horse and Riding Dog
   ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)). All three groups have seats on the Bear, Boar and six animals added in 0.3.4.
-- **Current sizes (draft #164, after 0.3.6).** A size spell preserves the rider's original seat. The companion must be at least one size
+- **Current sizes (since [0.3.9](RELEASE-NOTES-0.3.9.md)).** A size spell preserves the rider's original seat. The companion must be at least one size
   category larger than the rider now. An enlarged Large rider can mount a Huge Horse. If Enlarge Person ends first the rider stays mounted.
   If Animal Growth ends first and leaves both Large, the rider dismounts without harm or action cost. When an exploration save loads
   with that gap already gone, the rider stays on foot and other valid pairs can still restore. Combat saves require all pairs to restore
@@ -343,7 +343,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.8 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.9 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |
