@@ -83,7 +83,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly long[] inner = new long[Deep];
         private readonly float[] x, z;
         private readonly double[] distance;
-        private readonly int[] still;
+        private readonly long[] still;
+        private long before;
         private int row = -1, depth;
         private long length;
         private bool armed;
@@ -97,8 +98,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal double PairTicks { get; private set; }
         internal bool Released { get; private set; }
         internal double Distance(int unit) => distance[unit];
-        // The longest time in frames that this unit stood still.
-        internal int LongestStill(int unit) => still[unit * 2 + 1];
+        // The longest time in seconds that this unit stood still.
+        internal double LongestStill(int unit) => still[unit * 2 + 1] / (double)Stopwatch.Frequency;
 
         internal FrameRecorder(IFrameWorld world)
         {
@@ -109,7 +110,7 @@ namespace KingmakerMountedCombat.Diagnostics
             inclusive = Names.Select(_ => new int[Bound + 1]).ToArray();
             exclusive = Names.Select(_ => new int[Bound + 1]).ToArray();
             calls = Names.Select(_ => new ushort[Bound + 1]).ToArray();
-            x = new float[world.Units]; z = new float[world.Units]; distance = new double[world.Units]; still = new int[world.Units * 2];
+            x = new float[world.Units]; z = new float[world.Units]; distance = new double[world.Units]; still = new long[world.Units * 2];
             Calibrate();
             current = this;
             try
@@ -150,16 +151,24 @@ namespace KingmakerMountedCombat.Diagnostics
             var now = Stopwatch.GetTimestamp();
             var collections = GC.CollectionCount(0);
             var next = row + 1;
-            if (next > 0) Motion(row); else for (var i = 0; i < x.Length; i++) world.Where(i, out x[i], out z[i]);
-            if (next == Bound) { Fault = "more than " + Bound + " frames"; Recording = false; return; }
+            // What is known only now belongs to the frame that ends here: its length on the game's own clock, the orders given in it and the way walked in it.
+            if (next > 0)
+            {
+                if (depth != 0) { Fault = "a measured call did not end in its frame"; Recording = false; return; }
+                delta[row] = (int)(world.Delta * 1000000f); orders[row] = Orders; Motion(row, now - before);
+            }
+            else for (var i = 0; i < x.Length; i++) world.Where(i, out x[i], out z[i]);
+            before = now;
+            var last = next > 0 && now - at[0] >= length;
+            if (next == Bound && !last) { Fault = "more than " + Bound + " frames"; Recording = false; return; }
             row = next; depth = 0;
-            at[row] = now; gc[row] = collections; heap[row] = GC.GetTotalMemory(false); frame[row] = world.Frame; delta[row] = (int)(world.Delta * 1000000f); state[row] = world.State; orders[row] = Orders;
-            if (row > 0 && now - at[0] >= length) { Recording = false; Complete = true; Count = row; return; }
+            at[row] = now; gc[row] = collections; heap[row] = GC.GetTotalMemory(false); frame[row] = world.Frame; state[row] = world.State;
+            if (last) { Recording = false; Complete = true; Count = row; return; }
             Recording = true;
             own[row] = (int)(Stopwatch.GetTimestamp() - now);
         }
 
-        private void Motion(int into)
+        private void Motion(int into, long lasted)
         {
             double sum = 0; var walking = 0;
             for (var i = 0; i < x.Length; i++)
@@ -169,7 +178,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 x[i] = nowX; z[i] = nowZ;
                 distance[i] += step; sum += step;
                 if (step > .001) { walking++; still[i * 2] = 0; }
-                else if (++still[i * 2] > still[i * 2 + 1]) still[i * 2 + 1] = still[i * 2];
+                else if ((still[i * 2] += lasted) > still[i * 2 + 1]) still[i * 2 + 1] = still[i * 2];
             }
             moved[into] = (int)Math.Round(sum * 1000); moving[into] = (byte)walking;
             var off = world.Residual;
@@ -185,10 +194,11 @@ namespace KingmakerMountedCombat.Diagnostics
             span.Start = Stopwatch.GetTimestamp();
         }
 
-        // Inclusive counts the measured calls inside this one, exclusive does not. A call that threw has no end and is closed by the one around it.
+        // Inclusive counts the measured calls inside this one, exclusive does not. A call that threw has no end: its time would be told as the outer one's own.
         private void Leave(int index, Span span)
         {
-            if (!Recording || span.Start == 0 || span.Depth < 0 || span.Depth >= depth) return;
+            if (!Recording || span.Start == 0 || span.Depth < 0) return;
+            if (span.Depth != depth - 1) { Fault = "a measured call inside " + Names[index] + " did not end"; Recording = false; return; }
             var spent = Stopwatch.GetTimestamp() - span.Start;
             depth = span.Depth;
             if (depth > 0) inner[depth - 1] += spent;
