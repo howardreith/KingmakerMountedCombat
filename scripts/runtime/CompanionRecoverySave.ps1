@@ -22,7 +22,7 @@ function Assert-KmcRecoverySnapshot($State, $Lives, [string]$What) {
     # Both have to be there to be seen; only a dead animal may have lost its view, and then the look at it says so too. Without both views nothing says what is left.
     $left = Get-KmcPlanField $State 'residue'; $up = (Get-RecoveryLife $Lives 'riderMount' $What); $seen = $up.view -eq $true -and (Get-RecoveryLife $Lives 'rider' $What).view -eq $true
     if ($left -isnot [pscustomobject] -or $left.views -ne $seen -or (-not $seen -and $up.finallyDead -ne $true)) { throw "$What does not have both in view: $(if ($left -is [pscustomobject]) { $left.views } else { 'it says nothing' })." }
-    $level = Get-RecoveryLife $Lives 'rider' $What; Assert-RecoveryGranted (Get-KmcPlanField $State 'granted') ([string]$State.rider.id) ([string]$State.mount.id) 'Cavalier' ([int]$level.level) $What; if ([string]$State.granted.blueprint -cne [string]$State.mount.blueprint) { throw "$What has the feature of another animal." }
+    $level = Get-RecoveryLife $Lives 'rider' $What; Assert-RecoveryGranted (Get-KmcPlanField $State 'granted') ([string]$State.rider.id) ([string]$State.mount.id) 'Cavalier' ([int]$level.level) $What ([string]$up.blueprint) @([string]$script:RecoveryBond[[string]$up.blueprint])
     if ((Get-KmcPlanField $left 'held') -eq $true) { throw "$What still owes the last pair a cleanup." }
     if ($seen -and ($left.poses -ne 0 -or $left.carried -ne $false -or $left.points -ne 0 -or $left.owned -ne 0)) { throw "$What still has something of a ride." }
 }
