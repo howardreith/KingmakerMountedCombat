@@ -4,7 +4,7 @@
 # Bear and Boar: the one step save of a plan named bearboar-<animal>-save..., and the cold run that loads what it wrote.
 . (Join-Path $PSScriptRoot 'BearBoarCold.ps1')
 $script:KmcPlanRoot = Join-Path $PSScriptRoot 'cavalier-plans'
-$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[0-7])|(?<=^cav08-plan-lion-keep-)(?:0[5-9]|1[01])|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[5-7]|(?<=^cav08-plan-marks-l12-)(?:0[89]|1[0-4])|(?<=^cav08-plan-(?:charge-tb|shroud-l15)-)0[5-9]|(?<=^cav08-plan-(?:step-tb|flame-l5)-)0[5-8]|(?<=^cav08-plan-(?:orders-gendarme|cockatrice-l8|paw-l15|flame-pair|sword-l20|flame-kills|charge-joint)-)0[56]|(?<=^cav08-plan-charge-tb-)1[01])$'
+$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[0-7])|(?<=^cav08-plan-lion-keep-)(?:0[5-9]|1[01])|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[5-7]|(?<=^cav08-plan-marks-l12-)(?:0[89]|1[0-4])|(?<=^cav08-plan-(?:charge-tb|shroud-l15)-)0[5-9]|(?<=^cav08-plan-(?:step-tb|flame-l5)-)0[5-8]|(?<=^cav08-plan-(?:orders-gendarme|cockatrice-l8|paw-l15|flame-pair|sword-l20|flame-kills|charge-joint)-)0[56]|(?<=^cav08-plan-charge-tb-)1[01]|(?<=^cav08-plan-frames-(?:foot|mounted|fight)-)0[5-8])$'
 $script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*)$'
 $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.
@@ -17,7 +17,7 @@ $script:KmcPlanShapes = [ordered]@{
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
-    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@()
+    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); record = @('workload','warmup','seconds'),@()
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
@@ -27,7 +27,7 @@ $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','tex
 function Assert-KmcPlanInjected([string]$Id, [string]$Do, $Result) {
     if ((@(Get-KmcPlanNames $Result) -ccontains 'injected') -ne ($Do -cin $script:KmcPlanInjected)) { throw "Step $Id does not record its injected setup." }
 }
-$script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move','use')
+$script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move','use','record')
 # The animals a new cavalier can choose, by exact name: the granting feature and the pet unit, written here apart from the product.
 $script:KmcPlanMounts = [ordered]@{
     Horse = @('b9cfcda10883b8e6a33f85f7ba829127','4016c7db400ab721ff125aef9e65e202'); RidingDog = @('ddc68d9a8dd9645929f41037a8efdb9d','b7a14f25d3c94e0d8e6f1a2c5d90e431')
@@ -160,7 +160,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $recorded = 0
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
         $do = [string]$step.do
@@ -236,6 +236,13 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if (-not $arena) { Fail "$where needs an arena." }
                 if ($null -ne (Get-KmcPlanField $step 'step') -and (-not $turns -or -not $ridden[[string]$step.actor] -or $live.Count -ne 1)) { Fail "$where leaves no hostile on a mounted pair's turn." }
                 if ($null -ne (Get-KmcPlanField $step 'step') -and $null -ne (Get-KmcPlanField $step 'refuse')) { Fail "$where cannot both leave a hostile and be refused." }
+            }
+            'record' {
+                # One window of frames in real time: nobody ordered, the whole party walking, or a mounted pair whose held attack goes on.
+                $work = [string]$step.workload; $recorded++
+                if ($step.workload -isnot [string] -or $work -cnotin @('idle','walk','fight') -or $turns -ne $false -or $recorded -gt 1) { Fail "$where records no known workload once in real time." }
+                if (-not (Test-KmcPlanNumber $step.warmup) -or $step.warmup -lt 30 -or $step.warmup -gt 60 -or -not (Test-KmcPlanNumber $step.seconds) -or $step.seconds -lt 120 -or $step.seconds -gt 180) { Fail "$where needs 30 s of warm-up and a window of 120 s." }
+                if ($work -ceq 'fight') { if (-not $held -or $live.Count -ne 1) { Fail "$where needs the held attack of a mounted pair on one hostile." } } elseif ($held -or $live.Count) { Fail "$where needs a party at peace." }
             }
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
             'rename' { if ($step.name -isnot [string] -or $step.name.Trim() -cne $step.name -or $step.name.Length -lt 1 -or $step.name.Length -gt 24) { Fail "$where gives no plain name." } }
@@ -1406,7 +1413,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     if ($null -eq $p) { throw 'Native plan evidence is missing.' }
     $plan = ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)
     $riders = @(Get-KmcPlanNames $plan.actors); $party = @('owner','ownerMount','main') + $riders + @($riders | ForEach-Object { $_ + 'Mount' })
-    $run = [pscustomobject]@{ id = [string]$Request.runId; plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = $p.PSObject.Properties['finish'].Value }
+    $run = [pscustomobject]@{ id = [string]$Request.runId; plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = $p.PSObject.Properties['finish'].Value; request = $Request; recorder = Get-KmcPlanField $p 'recorder' }
 
     # Choose the profile from the declared writer, never from observed claims.
     $run | Add-Member -NotePropertyName minimalLion -NotePropertyValue ($plan.name -ceq 'lion-keep' -and

@@ -336,6 +336,8 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanMounts.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanUse.cs" />
+    <Compile Include="Diagnostics\FrameRecorder.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanRecord.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanWindow.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierRespec.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackHead.cs" />
