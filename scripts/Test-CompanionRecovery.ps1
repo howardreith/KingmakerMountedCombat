@@ -86,7 +86,7 @@ function New-Record([string]$Name) {
     $actors = [ordered]@{}; foreach ($actor in @($plan.actors.PSObject.Properties.Name)) { $kind = Get-KmcPlanField $plan.actors.$actor 'archetype'; $actors[$actor] = [ordered]@{ sheet = [ordered]@{ archetypes = @($(if ($kind) { 'GendarmeArchetype:25d03c8015ffc2c5485ec5a7251a176b' })) } } }
     # The companion a plan gives a retrained Fighter by the game's own companion feature.
     foreach ($step in $plan.steps) { $gift = @{ 'e992949eba096644784592dc7f51a5c7' = 'ef4e6551044872b4cb99dff10f707971'; 'f9ef7717531f5914a9b6ecacfad63f46' = 'f9df16ffd0c8cec4d99a0ae6f025a3f8' }[[string](Get-KmcPlanField $step 'fact')]; if ($gift) { $units[[string]$step.unit + 'Mount'].blueprint = "AnimalCompanionUnit:$gift"; $sizes[[string]$step.unit + 'Mount'] = 'Medium' } }
-    $names = @($units.Keys); $names_ = @{}; $lives = @{}; $events = New-Object 'System.Collections.Generic.List[object]'; $steps = @(); $permanent = $true; $ridden = @{}; $pairs = 0
+    $names = @($units.Keys); $names_ = @{}; $lives = @{}; $events = New-Object 'System.Collections.Generic.List[object]'; $steps = @(); $permanent = $true; $ridden = @{}; $services = @{}; $counts = @{}
     $seated = @{}; $lost = @(); $turnBased = $false; $script:round = 0; $script:ring = @(); $script:at = -1; $script:one = $false; $door = $false; $doored = @(); $levels = @{}; $ails = @{}; $hurt = @{}; foreach ($unit in $names) { $lives[$unit] = 'up'; $ails[$unit] = @(); $levels[$unit] = 3 }; $script:log = New-Object 'System.Collections.Generic.List[object]'
     # The people of the earlier save are of level 1, the plan's own of the level it gives them; an animal's level and experience are what the owner's rank makes.
     $classes = @{}; $worth = @(0,0,2000,5000,9000,15000,23000,35000); $levels['owner'] = 1; $levels['ownerMount'] = 2; $levels['main'] = 1; foreach ($actor in @($plan.actors.PSObject.Properties.Name)) { $levels[$actor] = [int]$plan.actors.$actor.level; $levels["${actor}Mount"] = $script:RecoveryDue[[int]$plan.actors.$actor.level][0]; $classes[$actor] = 'Cavalier' }
@@ -150,7 +150,9 @@ function New-Record([string]$Name) {
             }
             'mount' {
                 if (Get-KmcPlanField $step 'refuse') { $idle = [ordered]@{ rider = @(0.0, 0.0, 0.0); mount = @(0.0, 0.0, 0.0) }; $result.clicked = $false; $result.ordered = $false; $result.mounted = $false; $result.had = $idle; $result.has = $idle; $result.reason = 'Rider and Horse must both be alive and conscious.'; $result.counted = [ordered]@{ shells = 0; bindings = 0; requests = 0; accepted = 0; rejected = 0; refused = 1 }; break }
-                $pairs++; $seated[[string]$step.actor] = $pairs; $result.pair = [ordered]@{ id = [guid]::NewGuid().ToString(); generation = $pairs; rider = 'id-' + $step.actor; mount = 'id-' + $step.actor + 'Mount' } }
+                # Each relationship service of the product counts its own pairs, and a second pair at the same time is of another service: both may have number 1.
+                $k = 0; while (@($services.Keys | Where-Object { $services[$_] -eq $k -and $seated.ContainsKey($_) }).Count) { $k++ }; $services[[string]$step.actor] = $k; $counts[$k] = 1 + $counts[$k]; $number = $counts[$k]
+                $seated[[string]$step.actor] = $number; $result.pair = [ordered]@{ id = [guid]::NewGuid().ToString(); generation = $number; rider = 'id-' + $step.actor; mount = 'id-' + $step.actor + 'Mount' } }
             'dismount' { $result.dismounted = $true; $seated.Remove([string]$step.actor) }
             'mode' { $turnBased = [bool]$step.turnBased }
             'spawn' { if ($turnBased) { $script:round = 0; $script:at = -1; $script:ring = @($names) + [string]$step.as; $roll = 30; foreach ($unit in $script:ring) { $roll--; Event 'init' @{ by = $unit; result = $roll } } } }
@@ -504,7 +506,7 @@ foreach ($case in @(
     @('recovery-mammoth-ridden','a dead Wolf that wounds killed, not the hostile','*blow-second holds no blow of t-foe*',{ param($r) $r.events = @($r.events | Where-Object { -not ($_.k -ceq 'deal' -and $_.step -ceq 'blow-second') }) }),
     @('recovery-mammoth-ridden','two landings of the Wolf''s rider','*blow-second is not one landing check of second*',{ param($r) $x = @($r.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'blow-second' })[0]; $r.events = @($r.events) + $x }),
     @('recovery-leopard-ridden','a ride of the Leopard''s first pair','*first-up is no new pair*',{ param($r) (Row $r 'first-up').result.pair.id = (Row $r 'mount').result.pair.id }),
-    @('recovery-leopard-ridden','a remount numbered before the pair that ended','*first-up is no new pair*',{ param($r) (Row $r 'first-up').result.pair.generation = 1 }),
+    @('recovery-leopard-ridden','a remount that is the ended pair again','*first-up is no new pair*',{ param($r) (Row $r 'first-up').result.pair.id = (Row $r 'mount').result.pair.id }),
     @('recovery-leopard-ridden','a Monitor Lizard still dead after the camp','*secondMount back 0 times*',{ param($r) & $dead $r 'secondMount' }),
     @('recovery-dog-ridden','a level 3 Horse still dead after the camp','*secondMount back 0 times*it carries no mark*',{ param($r) & $dead $r 'secondMount' }),
     @('recovery-druid-fight','a Riding Dog that the Druid never sat on','*mount-second to blow-second*',{ param($r) $s = @($r.plan.steps | Where-Object { $_.id -ceq 'saddled' })[0]; $s.do = 'dismount'; $s | Add-Member actor 'second' }),
@@ -829,7 +831,24 @@ $wrong = @(
     @('recovery-dog-ridden','a Horse whose death the fight never told','*list and the record of the lives differ: secondMount Dead*',{ param($r) $r.events = @($r.events | Where-Object { -not ($_.k -ceq 'life' -and $_.unit -ceq 'secondMount') }) }),
     @('recovery-spells','a question that saw nobody','*ask-resurrection asked about ,*',{ param($r) (Row $r 'ask-resurrection').result.units = @() }),
     @('recovery-dog-ridden','a rider who is in no pair in the look from the saddle','*in no pair in*nothing had ended the pair*',{ param($r) foreach ($l in Looks-Of $r 'id-rider' { param($w) $w -clike 'saddled*' }) { $l.generation = $null } }),
-    @('recovery-dog-ridden','a second mount that is no new pair','*made no new pair*',{ param($r) (Row $r 'first-up').result.pair.generation = (Row $r 'mount').result.pair.generation }))
+    @('recovery-dog-ridden','a second mount that is the ended pair again','*made no new pair*',{ param($r) (Row $r 'first-up').result.pair.id = (Row $r 'mount').result.pair.id }),
+    @('recovery-mammoth-ridden','a second pair by the id of the first','*made no new pair*',{ param($r) (Row $r 'mount-second').result.pair.id = (Row $r 'mount').result.pair.id }),
+    @('recovery-mammoth-ridden','a pair with the animal of somebody else','*put second on another animal*',{ param($r) (Row $r 'mount-second').result.pair.mount = 'id-riderMount' }),
+    @('recovery-mammoth-ridden','a pair without a number','*made a pair without a number*',{ param($r) (Row $r 'mount-second').result.pair.generation = 0 }),
+    @('recovery-mammoth-ridden','the second pair''s end before anything ended it','*nothing had ended the pair*',{ param($r) foreach ($l in Looks-Of $r 'id-second' { param($w) $w -clike 'saddled*' }) { $l.generation = $null } }),
+    @('recovery-dog-ridden','a state of before the fatal blow as the one after it','*secondMount in after of blow-second is of frame*',{ param($r) $row = Row $r 'blow-second'; $was = @($row.before | Where-Object { $_.unit -ceq 'secondMount' })[0]; $row.after = @($row.after | Where-Object { $_.unit -cne 'secondMount' }) + (ConvertFrom-Json (ConvertTo-Json $was -Depth 9)) }),
+    @('recovery-dog-ridden','the same state again as the Horse lies','*secondMount in units of lying is of frame*',{ param($r) $was = @((Row $r 'blow-second').before | Where-Object { $_.unit -ceq 'secondMount' })[0]; $row = Row $r 'lying'; $row.result.units = @($row.result.units | Where-Object { $_.unit -cne 'secondMount' }) + (ConvertFrom-Json (ConvertTo-Json $was -Depth 9)) }),
+    @('recovery-dog-ridden','a Horse that lies in another frame with its old hit points','*secondMount in units of lying is Dead with -195*',{ param($r) foreach ($one in (Row $r 'lying').result.units) { if ($one.unit -ceq 'secondMount') { $one.hp = -195 } } }))
+# The fatal step over in the very frame of the death: a dead closing state is right, a living one is not.
+$soon = { param($r, $step) $row = Row $r $step; $f = $row.result.left.PSObject.Properties.Value[0].frame; $row.done.f = $f; foreach ($one in $row.after) { $one.f = $f } }
+$alive = { param($r, $step, $unit) foreach ($one in (Row $r $step).after) { if ($one.unit -ceq $unit) { $one.life = 'Conscious'; $one.hp = 30 } } }
+foreach ($pair in @('recovery-dog-ridden','blow-second','secondMount'), @('recovery-horse-deadsave','blow','riderMount')) {
+    $why = Judge $pair[0] $records[$pair[0]] { param($r) & $soon $r $pair[1] }; Check (-not $why.Count) "a death and the end of its step in one frame are right in $($pair[0])$(if ($why.Count) { ' - said: ' + ($why -join ' || ') })"
+    $wrong += ,@($pair[0],'a living closing state in the frame of the death',"*$($pair[2]) in after of $($pair[1]) is Conscious*",{ param($r) & $soon $r $pair[1]; & $alive $r $pair[1] $pair[2] }.GetNewClosure()) }
+# Two pairs at one time with the same number, and with numbers in no order: both right.
+$numbers = { param($r) foreach ($s in 'mount','mount-second') { (Row $r $s).result.pair.generation } }
+Check ((@(& $numbers (ConvertFrom-Json $records['recovery-mammoth-ridden'])) -join ',') -ceq '1,1') 'two pairs of two services have the same number, and the record of them is right'
+$why = Judge 'recovery-mammoth-ridden' $records['recovery-mammoth-ridden'] { param($r) (Row $r 'mount').result.pair.generation = 9; foreach ($its in 'id-rider','id-riderMount') { foreach ($l in Looks-Of $r $its { param($w) $w -clike 'saddled*' }) { $l.generation = 9 } } }; Check (-not $why.Count) "a second pair of a lower number is right$(if ($why.Count) { ' - said: ' + ($why -join ' || ') })"
 # The pair that a death ended stands again: in one kind of moment alone, on both or on one of the two.
 foreach ($name in 'recovery-mammoth-ridden','recovery-dog-ridden','recovery-horse-wellsave','recovery-horse','recovery-ridingdog','recovery-turns') { foreach ($moment in @('as the blow ends','blow.left*'), @('before the rest','lying*'), @('as the camp begins','camp.before*'), @('in the evening','camp.evening*'), @('in the rest''s calls','row * camp recover*'), @('in the night','row * camp night*'), @('after the healing','row * camp rest*')) {
     if ($name -clike '*-wellsave' -and $moment[1] -clike 'lying*') { continue }; $like = $moment[1]; $who = $(if ($moment[1] -clike '*night*') { ,'riderMount' } elseif ($moment[1] -clike '*rest*') { ,'rider' } else { 'rider','riderMount' })
