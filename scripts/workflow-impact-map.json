@@ -1118,6 +1118,28 @@
       "safetyChecks": [
         "a pair is registered only while the party, the rider and the mount are all out of combat; nothing is prepared, refunded or replayed there"
       ]
+    },
+    {
+      "id": "ranger-list",
+      "title": "the Ranger's companion list, which other mods change too",
+      "paths": [
+        "src/KingmakerMountedCombat/Integration/RangerCompanionOptions.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs",
+        "tests/Chunk7Diagnostics/RangerAdmissionProbe.cs",
+        "tests/Chunk7Diagnostics/RangerSelectionContractTemplate.cs",
+        "scripts/Test-RangerCompanionAdmission.ps1",
+        "scripts/chunk7/Test-Chunk7RangerSelectionContract.ps1"
+      ],
+      "focusedTests": [
+        "Test-RangerCompanionAdmission.ps1",
+        "chunk7/Test-Chunk7RangerSelectionContract.ps1",
+        "Test-CavalierWithdrawalContracts.ps1",
+        "Test-CavalierPublic.ps1",
+        "Test-MountedShieldSelectionRollback.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": ["the Cavalier's own list of companions (CavalierStockCompanions.cs)", "the other lists that offer the Riding Dog (HorseCompanionBlueprintService.cs)"],
+      "safetyChecks": ["a list that another mod changed is never overwritten; what was found is what a disable or a rollback leaves"]
     }
   ]
 }

@@ -183,25 +183,31 @@ internal static class RangerAdmissionProbe
         Withheld(product);
         foreach (var ids in new[] { CallOfTheWild, Native })
         {
-            Refused(product, ids, "is not registered", world => world.Library.BlueprintsByAssetId.Remove("85e2ff1ed2c64084863a39eadc9baf2c"));
-            Refused(product, ids, "is not the blueprint that the library holds", world => world.Library.BlueprintsByAssetId["85e2ff1ed2c64084863a39eadc9baf2c"] = New<BlueprintFeature>("85e2ff1ed2c64084863a39eadc9baf2c"));
-            Refused(product, ids, "0 AddPet", world => world.Original.Last().ComponentsArray = new BlueprintComponent[0]);
-            Refused(product, ids, "names no animal", world => world.Original.Last().ComponentsArray.OfType<AddPet>().Single().Pet = null);
-            Refused(product, ids, "names an animal that is not registered", world => world.Library.BlueprintsByAssetId.Remove("2a17d1595ec24e878c5c58c3cb62a29f"));
+            Kept(product, ids, "is not registered", world => world.Library.BlueprintsByAssetId.Remove("85e2ff1ed2c64084863a39eadc9baf2c"));
+            Kept(product, ids, "is not the blueprint that the library holds", world => world.Library.BlueprintsByAssetId["85e2ff1ed2c64084863a39eadc9baf2c"] = New<BlueprintFeature>("85e2ff1ed2c64084863a39eadc9baf2c"));
+            Kept(product, ids, "0 AddPet", world => world.Original.Last().ComponentsArray = new BlueprintComponent[0]);
+            Kept(product, ids, "names no animal", world => world.Original.Last().ComponentsArray.OfType<AddPet>().Single().Pet = null);
+            Kept(product, ids, "names an animal that is not registered", world => world.Library.BlueprintsByAssetId.Remove("2a17d1595ec24e878c5c58c3cb62a29f"));
             // A destroyed Unity object is still a reference, but the game treats it as null.
-            Refused(product, ids, "is missing", world => typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(world.Original.Last(), IntPtr.Zero));
-            Refused(product, ids, "AddPet that no longer exists", world => typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(world.Original.Last().ComponentsArray.OfType<AddPet>().Single(), IntPtr.Zero));
-            Refused(product, ids, "is a list of its own", world => Rename(world, New<BlueprintFeatureSelection>("85e2ff1ed2c64084863a39eadc9baf2c")));
-            Refused(product, ids, "is a list of its own", world => Rename(world, New<BlueprintParametrizedFeature>("85e2ff1ed2c64084863a39eadc9baf2c")), ", parametrized");
+            Kept(product, ids, "is missing", world => typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(world.Original.Last(), IntPtr.Zero));
+            Kept(product, ids, "AddPet that no longer exists", world => typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(world.Original.Last().ComponentsArray.OfType<AddPet>().Single(), IntPtr.Zero));
+            Kept(product, ids, "is a list of its own", world => Rename(world, New<BlueprintFeatureSelection>("85e2ff1ed2c64084863a39eadc9baf2c")));
+            Kept(product, ids, "is a list of its own", world => Rename(world, New<BlueprintParametrizedFeature>("85e2ff1ed2c64084863a39eadc9baf2c")), ", parametrized");
             // Two long ids that begin alike, and one with a comma: strange, but sound. The evidence still tells them apart.
             var odd = new World(product, ids, false, true); var names = new[] { new string('e', 90) + "1", new string('e', 90) + "2", "one,two" };
             var strange = names.Select((id, index) => Companion(id, "91a863d6310d4215a9bccfc8a0029c0" + index)).ToArray();
             foreach (var item in strange) { odd.Add(item); odd.Add(item.ComponentsArray.OfType<AddPet>().Single().Pet); }
             odd.Selection.AllFeatures = odd.Original.Concat(strange).ToArray(); var taken = odd.Register(); var told = (string[])odd.Snapshot("RangerAddedOptionGuids");
             Check(taken == null && told.Length == 3 && told.Distinct().Count() == 3 && told.All(id => id.Length < 80) && told[2] == "one,two", ids.Length + " + three companions with strange ids: admitted, and named briefly and apart");
-            foreach (var pair in Owned(product)) Refused(product, ids, "has an id that belongs to Mounted Combat", world => Rename(world, New<BlueprintFeature>(pair)), " " + pair);
-            Refused(product, ids, "whose id belongs to Mounted Combat", world => { var pet = New<BlueprintUnit>("e31d6f08a95c47b2b8c4f27a6d10e5c7"); world.Add(pet); world.Original.Last().ComponentsArray.OfType<AddPet>().Single().Pet = pet; });
-            Refused(product, ids, "does not begin with", world => { var first = world.Original[1]; world.Original[1] = world.Original[2]; world.Original[2] = first; });
+            foreach (var pair in Owned(product)) LeftAlone(product, ids, "has an id that belongs to Mounted Combat", world => Rename(world, New<BlueprintFeature>(pair)), " " + pair);
+            Kept(product, ids, "whose id belongs to Mounted Combat", world => { var pet = New<BlueprintUnit>("e31d6f08a95c47b2b8c4f27a6d10e5c7"); world.Add(pet); world.Original.Last().ComponentsArray.OfType<AddPet>().Single().Pet = pet; });
+            Kept(product, ids, "does not begin with", world => { var first = world.Original[1]; world.Original[1] = world.Original[2]; world.Original[2] = first; });
+            Kept(product, ids, "does not begin with", world => world.Selection.AllFeatures = world.Original.Where((item, index) => index != 1).ToArray(), ", one option gone");
+            Kept(product, ids, "does not begin with", world => { var extra = Companion("91a863d6310d4215a9bccfc8a0029f01", "91a863d6310d4215a9bccfc8a0029f02"); world.Add(extra); world.Add(extra.ComponentsArray.OfType<AddPet>().Single().Pet);
+                world.Selection.AllFeatures = new[] { extra }.Concat(world.Original).ToArray(); }, ", a sound companion before the others");
+            Kept(product, ids, "does not begin with", world => world.Selection.AllFeatures = new BlueprintFeature[0], ", an empty list");
+            LeftAlone(product, ids, "is missing", world => world.Original[3] = null, ", an empty place");
+            LeftAlone(product, ids, "there is no list", world => world.Selection.AllFeatures = null);
         }
     }
 
@@ -255,13 +261,30 @@ internal static class RangerAdmissionProbe
             .Concat(new[] { "26151090ad4744ea96dbb7e0537a4a7f", cavalier }).ToArray();
     }
 
-    private static void Refused(Assembly product, string[] ids, string reason, Action<World> spoil, string detail = "")
+    // Another mod's fault in the Ranger's list: reported, kept as it was found, and the pair is offered behind it and withdrawn again.
+    private static void Kept(Assembly product, string[] ids, string reason, Action<World> spoil, string detail = "")
     {
         var world = new World(product, ids, true, true); spoil(world);
-        var before = (BlueprintFeature[])world.Original.Clone(); var refusal = world.Register();
-        var untouched = ReferenceEquals(world.Selection.AllFeatures, world.Original) && Same(world.Original, before);
+        var found = world.Selection.AllFeatures; var before = (BlueprintFeature[])found.Clone(); var refusal = world.Register();
+        var told = world.Log.Lines.Count(line => line.StartsWith("Warning") && line.Contains(reason));
+        var untouched = refusal == null && ReferenceEquals(world.Selection.AllFeatures, found) && Same(found, before);
+        var offered = untouched && world.Enable(true) && Same(world.Selection.AllFeatures, before.Concat(new[] { world.Horse, world.Dog }).ToArray());
+        var withdrawn = offered && world.Enable(false) && Same(world.Selection.AllFeatures, before) && world.Enable(true);
         world.RollBack();
-        Check(refusal != null && refusal.StartsWith("InvalidOperationException") && refusal.Contains(reason) && untouched && ReferenceEquals(world.Selection.AllFeatures, world.Original) &&
-            Same(world.Original, before) && world.FeaturesUntouched, ids.Length + " + Sir Maximus refused (" + reason + detail + "), and the list stays as it was found");
+        Check(withdrawn && told == 1 && Same(world.Selection.AllFeatures, before) && Same(found, before) && !world.All.Contains(world.Horse),
+            ids.Length + " + Sir Maximus kept as found with the pair behind it (" + reason + detail + ")" + (refusal == null ? "" : ": " + refusal));
+    }
+
+    // A list to which nothing can be added safely. The Ranger goes without the pair; registration, enable, disable and rollback go on.
+    private static void LeftAlone(Assembly product, string[] ids, string reason, Action<World> spoil, string detail = "")
+    {
+        var world = new World(product, ids, true, true); spoil(world);
+        var found = world.Selection.AllFeatures; var before = found == null ? null : (BlueprintFeature[])found.Clone(); var refusal = world.Register();
+        var told = world.Log.Lines.Count(line => line.StartsWith("Error") && line.Contains(reason) && line.Contains("Rangers are not offered"));
+        var works = refusal == null && world.Enable(true) && ReferenceEquals(world.Selection.AllFeatures, found) && !(bool)world.Snapshot("RangerAppendOwned") &&
+            world.Enable(false) && world.Enable(true);
+        world.RollBack();
+        Check(works && told == 1 && ReferenceEquals(world.Selection.AllFeatures, found) && (found == null || Same(found, before)) && !world.All.Contains(world.Horse),
+            ids.Length + " + Sir Maximus left alone, and nothing else stops (" + reason + detail + ")" + (refusal == null ? "" : ": " + refusal));
     }
 }

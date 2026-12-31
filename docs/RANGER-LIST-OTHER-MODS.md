@@ -17,20 +17,26 @@ eighth entry and rolled back, and without its mounts the Cavalier is withheld on
 
 `RangerCompanionOptions` decides once, at registration:
 
-1. The list begins with the complete twelve or the complete seven, by id and in order. Nothing may stand between them.
+1. A **known list** begins with the complete twelve or the complete seven, by id and in order. Nothing stands between them.
 2. Each option behind them is a feature that the library holds under its id, as this object and once. No option comes twice, by object or by id, and none has the id of a Mounted
    Combat blueprint, whether that blueprint was registered or not. It has exactly one `AddPet`, whose animal is registered in the same way.
 3. Only these additions are examined. The base options are left alone: some of them are not ordinary companions.
+4. **Any other list is kept as it was found too, and the Horse and the Riding Dog go behind it** (after 0.3.9; 0.3.2 to 0.3.9 refused it, and the Horse, the Riding Dog and the Cavalier were
+   missing). The log warns once and names the difference. Mounted Combat uses none of these options, so another mod's fault in one of them costs nothing here; the option itself works or
+   fails as it would without Mounted Combat.
+5. Nothing is added where nothing can be added safely: there is no list, a place in it is empty, or an option has the id of a Mounted Combat blueprint. **Then only the Ranger goes without the
+   two;** every other class, the Cavalier and all mounted controls stay. The log says so as an error.
+
+What the Horse and the Riding Dog are built from is checked apart from this list, by identity: the game's Mammoth, its Dog and the riding horse, with their level data. Without those, nothing is
+registered and nothing of Mounted Combat's is offered, as before.
 
 The mod keeps the list it found, additions included, and puts Horse and Riding Dog behind it. Every later enable, disable and rollback compares by object. If another mod has changed
 the list since, nothing is overwritten. The separate list `Features` is never written.
 
-A refusal names its cause: the base list and the first differing place, or the place of the addition and its fault. An accepted list is logged as
+The warning names its cause: the base list and the first differing place, or the place of the addition and its fault. A known list is logged as
 `Ranger companion options: base=7; from other mods=<name>/<id>.`
 
-**Limits.** An addition that is a list of its own, or that brings its animal without `AddPet`, is refused, and then the Horse, the Riding Dog and the Cavalier are missing as
-before. So is an addition inside the base list, or a mod that removes a base option. A companion that a mod adds after registration is not taken into the capture. Sir Maximus stays a
-Ranger's companion: he cannot be ridden and is no Cavalier's mount.
+**Limits.** A companion that a mod adds after registration is not taken into the capture. Sir Maximus stays a Ranger's companion: he cannot be ridden and is no Cavalier's mount.
 
 The base-only test scenarios still demand the native twelve and Mounted Combat's pair alone. The seven with five additions are also twelve, and are refused there.
 
@@ -64,6 +70,21 @@ reader and in the release notes; they are corrected.
 - **Corrected in the checks:** the base-only check and the audit want Mounted Combat's own Riding Dog object under its fixed id; the evidence reader has a contract for today's evidence.
 - **Left, with reasons:** a rollback after another mod's edit would leave removed options in that mod's list. Registration and its rollback are one uninterrupted call, so no mod can edit
   between them. And the bootstrap reader named above.
+
+## Other reports looked at with this list (KI10B, 2026-12-31)
+
+- **Blank level-up window with Dice Roller 0.1.6: Dice Roller's.** The game's `CharacterBuildController.SetupUI` marks itself busy at the start and clears the mark only at its end. Dice Roller
+  0.1.6 calls it (`SkillsPhaseSynchronizationService`) when it has seen a first-level character being built. If the window was never opened for that character, the call fails half way
+  ([recorded](missions/cavalier/SPRINT-02-CHALLENGE.md)), the mark stays, and every later level-up window of that session is blank. Mounted Combat is not needed for it. The only known way there
+  is a character built without the window, which this project's own tests do; no player's way is known, and the pair was not isolated in a run of its own. If it happens: restart the game with
+  Dice Roller off. The same call is still in Dice Roller 0.2.1; whether that version can still reach it was not examined.
+- **A companion source that points to another character's animal (#169): not reachable by play.** The game writes that link in one place, `AddPet`, and only with the animal it has just made for that
+  same owner. A save edited by hand, or another mod that writes the private field, would be needed. No defence was added.
+- **Game data rebuilt inside a running game (#169): not reachable by play.** The game reads its library once, when it is first asked for. No defence was added.
+- **No other mod is needed.** `Info.json` requires none, and every bridge to another mod asks by name whether it is there. An option that is refused is never granted, and no saved blueprint of
+  Mounted Combat is removed because of another mod's list: the definitions stay in the library for characters who have them.
+- **Smallest combination that lost the class:** Call of the Wild + Evocation Plus 0.1.4 with Mounted Combat 0.3.1. The fault was in Mounted Combat's integration, corrected in 0.3.2 and kept here as
+  the control. Since this change no change to the Ranger's list is known that costs more than the Ranger's own two options.
 
 ## In the game
 

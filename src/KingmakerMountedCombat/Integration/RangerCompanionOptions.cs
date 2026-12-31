@@ -9,9 +9,10 @@ using Kingmaker.UnitLogic.FactLogic;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // Which Ranger companion list Mounted Combat may append to. The list must begin with one of two exactly observed base lists: the
-    // game's own twelve options, or the seven that Call of the Wild leaves. Another mod may have added companions behind them (Evocation
-    // Plus adds Sir Maximus). Only those additions are examined, and nothing here writes: a refused list stays as it was found.
+    // The Ranger companion list that Mounted Combat appends to. Two base lists are known exactly: the game's own twelve options, and the
+    // seven that Call of the Wild leaves. Another mod may have added companions behind them (Evocation Plus adds Sir Maximus). Any other
+    // list, or an addition that is no sound companion, is reported and kept as it was found: Mounted Combat uses none of these options, so
+    // another mod's fault in one of them costs nothing of its own. Nothing here writes.
     internal static class RangerCompanionOptions
     {
         private const int ReportedOptions = 32, ReportedCharacters = 64;
@@ -50,21 +51,29 @@ namespace KingmakerMountedCombat.Integration
             Matching(features, NativeBase) == NativeBase.Length ? NativeBase.Length :
             Matching(features, RewrittenBase) == RewrittenBase.Length ? RewrittenBase.Length : 0;
 
-        // The same array, or an exception that names what was wrong and the identities that were found.
-        internal static BlueprintFeature[] RequireAdmitted(BlueprintFeature[] features, LibraryScriptableObject library,
-            IList<BlueprintScriptableObject> allBlueprints)
+        // Why nothing can be added to this list, null when something can: it is not there, a place in it is empty, or an option has the id of
+        // one of Mounted Combat's own blueprints. Only the Ranger goes without the Horse and the Riding Dog then.
+        internal static string Unusable(BlueprintFeature[] features)
         {
-            var refusal = Refusal(features, library, allBlueprints);
-            if (refusal == null) return features;
-            throw new InvalidOperationException("The Ranger companion AllFeatures list is refused: " + refusal + "; observedCount=" +
-                (features == null ? "null" : Number(features.Length)) + "; observedFirst32=" + (features == null ? "<null>" :
-                    string.Join(",", features.Take(ReportedOptions).Select(feature => feature == null ? "<null>" : Shown(feature.AssetGuid)))) + ".");
+            if (features == null) return "there is no list";
+            for (var index = 0; index < features.Length; index++)
+            {
+                if (ReferenceEquals(features[index], null)) return "the option at index " + Number(index) + " is missing";
+                if (HorseCompanionBlueprintService.OwnsIdentity(features[index].AssetGuid))
+                    return "the option at index " + Number(index) + " has an id that belongs to Mounted Combat";
+            }
+            return null;
         }
+
+        // What was wrong, and the identities that were found.
+        internal static string Described(BlueprintFeature[] features, string reason) => reason + "; observedCount=" +
+            (features == null ? "null" : Number(features.Length)) + "; observedFirst32=" + (features == null ? "<null>" :
+                string.Join(",", features.Take(ReportedOptions).Select(feature => feature == null ? "<null>" : Shown(feature.AssetGuid)))) + ".";
 
         // Another mod chose this text: one value never fills the log.
         internal static string Shown(string text) => text == null || text.Length <= ReportedCharacters ? text : text.Substring(0, ReportedCharacters) + "...";
 
-        // Why the list cannot be taken, null when it can.
+        // How the list differs from a known one with sound additions, null when it does not.
         internal static string Refusal(BlueprintFeature[] features, LibraryScriptableObject library, IList<BlueprintScriptableObject> allBlueprints)
         {
             if (features == null) return "there is no list";

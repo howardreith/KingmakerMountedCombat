@@ -79,8 +79,9 @@ public static class RangerSelectionContractAdapter
     }
     private static void Check(bool condition, string name) { Console.WriteLine((condition ? "PASS " : "FAIL ") + name); if(condition) passed++; else failed++; }
     private static BlueprintFeature[] Admit(BlueprintFeature[] values, LibraryScriptableObject library, out string refusal) {
-        try { refusal = null; return RangerCompanionOptions.RequireAdmitted(values, library, library == null ? null : library.All); }
-        catch(InvalidOperationException error) { refusal = error.Message; return null; }
+        refusal = RangerCompanionOptions.Refusal(values, library, library == null ? null : library.All);
+        if (refusal == null) return values;
+        refusal = RangerCompanionOptions.Described(values, refusal); return null;
     }
     private static string Refusal(BlueprintFeature[] values, LibraryScriptableObject library) { string error; Admit(values, library, out error); return error; }
     private static string Refusal(BlueprintFeature[] values) { return Refusal(values, LibraryOf(values)); }
@@ -242,6 +243,11 @@ public static class RangerSelectionContractAdapter
         Check(RangerCompanionOptions.BaseCount(null)==0&&RangerCompanionOptions.BaseCount(new BlueprintFeature[0])==0&&RangerCompanionOptions.BaseCount(Values(Historical.Take(6).ToArray()))==0,"an absent, empty or shortened list has no base");
         var many=Enumerable.Range(0,1000).Select(index=>new BlueprintFeature{AssetGuid="observed-"+index.ToString("D4")}).ToArray();
         var message=Refusal(many); Check(message!=null&&message.Contains("observedCount=1000")&&message.Contains("observed-0031")&&!message.Contains("observed-0032"),"failure retains count and bounds emitted identities at32");
+        // What the list costs Mounted Combat: nothing, unless nothing can be added to it.
+        var damaged=Values(reported); damaged[7].ComponentsArray=null;
+        Check(new[]{Values(Historical),Values(Native),Values(Historical).Reverse().ToArray(),Values(Native.Skip(1).ToArray()),damaged,new BlueprintFeature[0],many}.All(list=>RangerCompanionOptions.Unusable(list)==null),"known, reordered, shortened, damaged, empty and foreign lists can all be added to");
+        var hole=Values(Native); hole[4]=null; var ours=Values(Native); ours[4].AssetGuid=HorseGuid;
+        Check(RangerCompanionOptions.Unusable(null)=="there is no list"&&RangerCompanionOptions.Unusable(hole)=="the option at index 4 is missing"&&RangerCompanionOptions.Unusable(ours).Contains("index 4 has an id that belongs to Mounted Combat"),"no list, an empty place and Mounted Combat's own id leave the list alone, by name");
         Check(message!=null&&message.Length<800,"large foreign surface produces bounded diagnostic text");
         var shortNative=Refusal(Values(Native.Take(11).ToArray()));
         Check(shortNative!=null&&shortNative.Contains("native twelve is at index 11"),"a shortened native list names the native base and the missing place");

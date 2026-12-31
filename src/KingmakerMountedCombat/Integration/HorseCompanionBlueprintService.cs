@@ -194,6 +194,7 @@ namespace KingmakerMountedCombat.Integration
         private BlueprintFeatureSelection rangerSelection;
         private ExactAppendOnlyArrayLease<BlueprintFeature> selectionLease;
         private int rangerBaseOptionCount;
+        private string rangerRefusal;   // why the Ranger's list is left alone; nothing else depends on that list
         private List<BlueprintScriptableObject> blueprintList;
         private string biteGuid;
 
@@ -539,7 +540,7 @@ namespace KingmakerMountedCombat.Integration
             // A repeated teardown still retries the Cavalier's own list release that another mod's edit refused before.
             if (disposed) { ReleaseCavalierEmptyLease(); return; }
             if (state == HorseCompanionBlueprintState.Registered && rangerSelection != null &&
-                selectionLease != null)
+                (selectionLease != null || rangerRefusal != null))
             {
                 string error;
                 if (!TryRestoreSelection(out error))
@@ -724,7 +725,7 @@ namespace KingmakerMountedCombat.Integration
             // admitted runtime selection array, so it is intentionally left
             // untouched. Lease only the exact Items-authoritative surface.
             LeaseRangerSelection(library);
-            logger.Info("Ranger companion options: base=" + rangerBaseOptionCount + "; from other mods=" + string.Join(",", RangerAddedOptions().Select(feature => RangerCompanionOptions.Shown(feature.name) + "/" + RangerCompanionOptions.Shown(feature.AssetGuid))) + ".");
+            if (rangerBaseOptionCount > 0) logger.Info("Ranger companion options: base=" + rangerBaseOptionCount + "; from other mods=" + string.Join(",", RangerAddedOptions().Select(feature => (feature == null ? "<missing>" : RangerCompanionOptions.Shown(feature.name)) + "/" + RangerCompanionOptions.Shown(feature.AssetGuid))) + ".");
             // Every other native selection that offers the stock Dog offers the Riding Dog too, with its own
             // class's rank progression. The Ranger's own lease above carries both of its additions.
             foreach (var selection in blueprintList.OfType<BlueprintFeatureSelection>().Where(value =>
@@ -894,6 +895,7 @@ namespace KingmakerMountedCombat.Integration
         private bool RangerTransitionPossible(out string error)
         {
             error = null;
+            if (rangerRefusal != null) return true;
             if (rangerSelection == null || selectionLease == null) { error = "The exact Ranger selection lease is unavailable."; return false; }
             var current = rangerSelection.AllFeatures;
             if (selectionLease.MatchesOriginal(current) || selectionLease.MatchesAppended(current)) return true;
@@ -906,6 +908,7 @@ namespace KingmakerMountedCombat.Integration
         private bool ApplyRangerSelection(out string error)
         {
             error = null;
+            if (rangerRefusal != null) return true;
             if (rangerSelection == null || selectionLease == null)
             {
                 error = "The exact Ranger selection lease is unavailable.";
@@ -963,6 +966,7 @@ namespace KingmakerMountedCombat.Integration
         private bool TryRestoreRangerSelection(out string error)
         {
             error = null;
+            if (rangerRefusal != null) return true;
             BlueprintFeature[] restored;
             string leaseError;
             if (!selectionLease.TryRestore(rangerSelection.AllFeatures, out restored, out leaseError))
@@ -991,7 +995,7 @@ namespace KingmakerMountedCombat.Integration
                 !ReferenceEquals(horseUpgrade.Icon, horseIcon) ||
                 horseFeature.DlcType != Kingmaker.Blueprints.Root.DlcType.None ||
                 horseUpgrade.DlcType != Kingmaker.Blueprints.Root.DlcType.None ||
-                !selectionLease.MatchesAppended(rangerSelection.AllFeatures))
+                rangerRefusal == null && !selectionLease.MatchesAppended(rangerSelection.AllFeatures))
             {
                 throw new InvalidOperationException("The initialized library, entitlement, or Ranger selection surfaces did not retain the exact KMC horse contract.");
             }
@@ -1033,10 +1037,22 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The Ranger list as it is at registration, companions of other mods included, with Mounted Combat's own behind it. Every
-        // later enable, disable and rollback compares with this capture by reference.
+        // later enable, disable and rollback compares with this capture by reference. What another mod did to the list never costs the
+        // Horse, the Riding Dog or the Cavalier: at worst the Ranger alone is not offered the two.
         private void LeaseRangerSelection(LibraryScriptableObject library)
         {
-            var original = RangerCompanionOptions.RequireAdmitted(rangerSelection.AllFeatures, library, blueprintList);
+            var original = rangerSelection.AllFeatures;
+            rangerRefusal = RangerCompanionOptions.Unusable(original);
+            if (rangerRefusal != null)
+            {
+                logger.Error("Rangers are not offered the Horse and the Riding Dog, and their companion list is left as it was found. Another mod probably changed it: " +
+                    RangerCompanionOptions.Described(original, rangerRefusal));
+                return;
+            }
+            var unexpected = RangerCompanionOptions.Refusal(original, library, blueprintList);
+            if (unexpected != null)
+                logger.Warning("The Ranger's companion list is not one that Mounted Combat knows. It is kept as it was found, with the Horse and the Riding Dog behind it: " +
+                    RangerCompanionOptions.Described(original, unexpected));
             selectionLease = new ExactAppendOnlyArrayLease<BlueprintFeature>(original,
                 ridingDogFeature == null ? new[] { horseFeature } : new[] { horseFeature, ridingDogFeature });
             rangerBaseOptionCount = RangerCompanionOptions.BaseCount(original);
@@ -1367,7 +1383,7 @@ namespace KingmakerMountedCombat.Integration
         {
             // PR-5 review R4-F3: no registered Bite identity survives a rolled-back registration (withdrawn first, before any removal).
             RegisteredBiteGuid = null;
-            if (selectionLease != null && rangerSelection != null)
+            if ((selectionLease != null || rangerRefusal != null) && rangerSelection != null)
             {
                 string ignored;
                 TryRestoreSelection(out ignored);
@@ -1392,6 +1408,7 @@ namespace KingmakerMountedCombat.Integration
             horseUpgrade = null;
             rangerSelection = null;
             selectionLease = null;
+            rangerRefusal = null;
             rangerBaseOptionCount = 0;
             blueprintList = null;
         }
