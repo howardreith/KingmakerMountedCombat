@@ -4,7 +4,6 @@ $foot = New-KmcPlanSample $kmc 'cav08-plan-liege-foot-01'; Accept $foot 'liege-f
 foreach ($heading in 'lane-45','lane-165','lane-285') { Accept (New-KmcPlanSample $kmc 'cav08-plan-liege-foot-01' $heading) "liege-foot on $heading" }
 foreach ($case in @(
     @('liege-free','strike-own actions of the Lion at the blow','a redirect is free'),
-    @('liege-forgets','rider-two actions','the debt is forgotten'),
     @('liege-deaf','strike-own holds not exactly one attack of t-one against rider','an attack of opportunity never comes to the redirect'),
     @('debt-kept','his next turn','the debt is never paid')
 )) { Refused (Read-Sample (New-KmcPlanSample $kmc 'cav08-plan-liege-foot-01' $case[0]) $null) $case[1] "a world where $($case[2])" }
@@ -19,7 +18,7 @@ foreach ($case in @(
     @('strike-foot was paid by owner','a payment of the ally',{ param($p) (Debt $p).unit = 'owner' }),
     @('Step strike-broke holds no attack of its actor','a redirect that nothing pays for',{ param($p) foreach ($k in 'roll','attack') { (At $p 'strike-broke' $k).to = 'rider' } }),
     @('strike-broke armor class over','an ally who lost the Lion''s shield',{ param($p) Shield $p 'strike-broke' 0 }),
-    @('strike-broke actions of the Lion','a refusal that costs a move action',{ param($p) (Unit $p 'strike-broke' 'rider').actions[1] = 3.0 }),
+    @('strike-broke actions of the Lion','a refusal that costs a move action',{ param($p) (Seen $p 'seen-broke' 'rider').actions[1] = 3.0 }),
     @('rider-two actions','a next turn that has its swift action',{ param($p) (Unit $p 'rider-two' 'rider').actions[2] = 0.0 }),
     @('rider-three actions','a debt paid twice',{ param($p) (Unit $p 'rider-three' 'rider').actions[2] = 6.0 }),
     @('The foe of strike-foot was','a foe out of his reach',{ param($p) $at = (At $p 'strike-foot' 'attack').standing; $at.'t-one'[0] = $at.rider[0] + 2.5; $at.'t-one'[1] = $at.rider[1] }),
