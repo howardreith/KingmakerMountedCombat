@@ -237,11 +237,11 @@ function Get-KmcBearBoarColdControlOwners($Holder) {
 # one shell, one binding, one request, accepted. A pair that lost its size was dismounted by no order.
 function Assert-KmcBearBoarColdFinalControls($Game) {
     $cold = $Game.cavalierIsolatedCold.bearBoarCold; $last = $cold.controls
-    # A recovery load rides twice, once after each rest.
+    # A recovery load rides twice, once after each rest; one that retrains its owner rests and rides once.
     $rides = [string]$cold.profileId -ceq $script:KmcRecoveryProfile
     if (-not $rides -and $cold.dismountOrdered -isnot [bool]) { throw 'The Bear and Boar cold run did not record whether it ordered a Dismount.' }
     # A pair still mounted gets off, on again and off: three orders. A pair that came off by itself was given none.
-    $orders = $(if ($rides) { 4 } else { 3 * [int]$cold.dismountOrdered })
+    $orders = $(if ($rides) { if (Test-KmcRecoveryRetrains ([string]$Game.runId)) { 2 } else { 4 } } else { 3 * [int]$cold.dismountOrdered })
     foreach ($pair in @(@('shells',$orders,'registeredRelationshipShellCount'), @('bindings',$orders,'relationshipProcessBindingCount'), @('requests',$orders,'nativeCastRequestCount'),
             @('accepted',$orders,'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'), @('refused',0,'nativeRefusalCount'))) {
         Assert-KmcPlanEqual $last.($pair[0]) $pair[1] "native control count $($pair[0])"

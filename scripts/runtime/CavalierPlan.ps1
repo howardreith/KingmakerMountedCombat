@@ -12,13 +12,13 @@ $script:KmcPlanShapes = [ordered]@{
     arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen','behind'); rest = @('actor'),@()
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats','owners','kills')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses','refuse'); dismount = @('actor'),@()
-    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats','kills'); stop = @('actor'),@()
+    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse','as'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats','kills'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse','follow','opening','during','lane','item'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules','life'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules','life','others'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
     use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@()
-    policy = @('death'),@(); travel = @('to'),@(); camp = @('at'),@()
+    policy = @('death'),@(); travel = @('to'),@(); camp = @('at'),@('cancel')
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
@@ -180,7 +180,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use','window') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove','loses') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
-        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats','kills','life') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats','kills','life','others','cancel') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
         foreach ($key in 'min','max','least','most','lane','behind','riding','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $do -cne 'travel' -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -ceq 'place' -and $null -ne (Get-KmcPlanField $step 'behind')) {
@@ -205,13 +205,14 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         # From there to the next rest it is given no order and no rider; the reader, not this rule, decides whether the rest brought it back.
         if (Get-KmcPlanField $step 'kills') {
             $dies = [string]$(if ($do -ceq 'inject') { $step.unit } else { $step.target })
-            if (-not $recovery -or -not $policy -or $dies -cnotlike '*Mount' -or $fallen[$dies] -or ($do -ceq 'attack' -and [string]$step.actor -cnotlike 't-*') -or
+            # A summoned creature (its name begins with s-) may be declared to die too, by a hostile alone; it never carries anybody.
+            if (-not $recovery -or -not $policy -or ($dies -cnotlike '*Mount' -and ($dies -cnotlike 's-*' -or $do -cne 'attack')) -or $fallen[$dies] -or ($do -ceq 'attack' -and [string]$step.actor -cnotlike 't-*') -or
                 ($do -ceq 'inject' -and $null -eq (Get-KmcPlanField $step 'damage') -and $null -eq (Get-KmcPlanField $step 'kill')) -or
                 [bool]$ridden[$dies -creplace 'Mount$', ''] -ne [bool](Get-KmcPlanField $step 'unseats')) { Fail "$where declares no death of a living companion." }
             # With Death's Door the first death is not final: that companion is up again when the fight is over.
             $fallen[$dies] = $(if ($policy -ceq 'door' -and -not $doored[$dies]) { $doored[$dies] = $true; 'door' } else { 'dead' })
         }
-        elseif ($do -cin 'mount','attack','cast','charge','move','toggle' -and ($fallen[[string]$step.actor] -or ($do -ceq 'mount' -and $fallen[[string]$step.actor + 'Mount']))) { Fail "$where gives an order to a dead companion or its rider." }
+        elseif ($do -cin 'mount','attack','cast','charge','move','toggle' -and ($fallen[[string]$step.actor] -or ($do -ceq 'mount' -and $fallen[[string]$step.actor + 'Mount'] -and -not (Get-KmcPlanField $step 'refuse')))) { Fail "$where gives an order to a dead companion or its rider." }
         switch ($do) {
             'policy' { if (-not $recovery -or $policy -or $live.Count -or [string]$step.death -cnotin @('permanent','door','rise')) { Fail "$where sets no known death settings, once and in peace." }; $policy = [string]$step.death }
             'travel' {
@@ -220,7 +221,14 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'camp' {
                 if (-not $recovery -or $live.Count -or $turns -ne $false -or @($ridden.Values | Where-Object { $_ }).Count -or [string]$step.at -cne $place) { Fail "$where rests no quiet party on foot in the area it was taken to." }
-                $fallen = @{}; $doored = @{}; $arena = $false
+                # A camp whose window is closed again is no rest: whoever lay dead before it lies so after it.
+                if (-not (Get-KmcPlanField $step 'cancel')) { $fallen = @{}; $doored = @{} } elseif ([string]$step.at -cne 'field') { Fail "$where cancels a rest that has no window." }
+                $arena = $false
+            }
+            'cast' {
+                # A creature that the actor's own spell calls up takes the name the plan gives it.
+                $called = Get-KmcPlanField $step 'as'
+                if ($null -ne $called) { if (-not $recovery -or -not $policy -or [string]$called -cnotmatch '^s-[a-z]+$' -or $known -ccontains [string]$called -or $null -ne (Get-KmcPlanField $step 'target') -or (Get-KmcPlanField $step 'refuse')) { Fail "$where calls up no new creature." }; $known.Add([string]$called) }
             }
             'arena' { $arena = $true }
             'window' {
@@ -242,7 +250,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                     if (-not $seat) { Fail "$where seats a $(if ($small) { 'halfling' } else { 'human' }) on a $animal of level $of, which is no pair." }
                 }
                 # A companion too small to carry its owner: the click is refused, and nobody rides afterwards.
-                if (Get-KmcPlanField $step 'refuse') { if ($ridden[[string]$step.actor] -or $null -ne (Get-KmcPlanField $step 'loses')) { Fail "$where is refused to a rider on foot, and for nothing else." } }
+                if (Get-KmcPlanField $step 'refuse') { if ($ridden[[string]$step.actor] -or $null -ne (Get-KmcPlanField $step 'loses') -or ($recovery -and $fallen[[string]$step.actor + 'Mount'] -cne 'dead')) { Fail "$where is refused to a rider on foot, and for nothing else." } }
                 elseif ($null -eq (Get-KmcPlanField $step 'loses')) { $ridden[[string]$step.actor] = $true } elseif ($ridden[[string]$step.actor]) { Fail "$where loses the size of a companion that is ridden." } }
             'dismount' { $ridden[[string]$step.actor] = $false; if ($held) { Fail "$where leaves the held order of $held." } }
             'charge' {
@@ -305,7 +313,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 $saved++
                 # Every other plan with a save step (the Cavalier's own state) keeps its one hostile over it.
                 if ([string]$Plan.name -cnotmatch $script:KmcBearBoarSavePlanPattern) { if ($turns -or -not $kept -or $saved -gt 1) { Fail "$where needs real time, the kept hostile and no save before it." } }
-                elseif ($turns -ne $false -or $held -or @($Plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count -or $known -cnotcontains 'riderMount') { Fail "$where needs real time, no held order, no hostile in the whole plan and the rider's companion." }
+                # A companion's recovery may follow a fight elsewhere: its hostile is gone and the party has travelled home since. The engine asks the world itself.
+                elseif ($turns -ne $false -or $held -or (@($Plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count -and ($Plan.name -cnotlike 'recovery-*' -or $live.Count -or $place -cne 'home')) -or $known -cnotcontains 'riderMount') { Fail "$where needs real time, no held order, no hostile in the whole plan and the rider's companion." }
             }
             'inject' {
                 $kinds = @('stat','fact','remove','condition','damage','kill','body','owners' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
@@ -327,6 +336,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                     if (($kinds[0] -cnotin @('fact','remove') -and -not ($kinds[0] -cin @('damage','kill') -and [string]$step.unit -clike '*Mount')) -or -not $ridden[$of] -or $held) { Fail "$where unseats no ridden pair at rest." }
                     $ridden[$of] = $false
                 }
+                # The feature that gave a chosen companion, taken back: the owner has none from here on, and the plan no name for it.
+                if ($recovery -and $kinds[0] -ceq 'remove' -and $riders -ccontains [string]$step.unit -and @($script:KmcPlanMounts.Values | ForEach-Object { $_[0] }) -ccontains [string]$step.remove) { [void]$known.Remove([string]$step.unit + 'Mount') }
                 # A companion feature given to a rider who has no companion (after a Fighter retraining): the game's own AddPet makes
                 # the pet and the engine names it. A fact that brings none leaves the name unknown to the engine, which then refuses it.
                 if ($kinds[0] -ceq 'fact' -and $riders -ccontains [string]$step.unit -and $known -cnotcontains ([string]$step.unit + 'Mount')) { $known.Add([string]$step.unit + 'Mount') }

@@ -157,7 +157,7 @@ namespace KingmakerMountedCombat.Diagnostics
             planUnits["rider"] = rider; planNames[rider] = "rider";
             planUnits["riderMount"] = mount; planNames[mount] = "riderMount";
 
-            if (RuntimeRequest.RecoverySave(request.RunId)) { yield return RecoveryColdSteps(game, rider, mount); yield break; }
+            if (RuntimeRequest.RecoverySave(request.RunId)) { yield return RecoveryColdSteps(game, rider, mount); RecoveryColdClosed(game, rider); yield break; }
             if (!bearBoarSpent.ContainsKey(rider) || !bearBoarSpent.ContainsKey(mount)) throw new InvalidOperationException("The saved rider and its mount were not watched from their restoration on");
 
             var started = elapsedSeconds;

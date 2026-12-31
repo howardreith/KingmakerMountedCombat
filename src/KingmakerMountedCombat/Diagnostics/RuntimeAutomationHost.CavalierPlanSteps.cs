@@ -46,12 +46,12 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
-            { "policy", "death" }, { "travel", "to" }, { "camp", "at" },
+            { "policy", "death" }, { "travel", "to" }, { "camp", "at cancel" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners kills" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
-            { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse as" },
             { "attack", "actor target full opportunity also hold refuse taker unseats kills" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules life" }, { "save", "" },
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules life others" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
         };
 
@@ -88,11 +88,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "mount": return refuse ? PlanRefusedMount(actor, result) : step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
+                case "cast" when step["as"] != null: return PlanSummon(game, actor, (string)step["as"], result, PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, false, result));
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
                 case "attack": return PlanFatal(step, target, result, () => PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result)));
                 case "policy": return PlanPolicy((string)step["death"], result);
                 case "travel": return PlanTravel(game, (string)step["to"], result);
-                case "camp": return PlanCamp(game, (string)step["at"], result);
+                case "camp": return PlanCamp(game, (string)step["at"], result, (bool?)step["cancel"] == true);
                 case "stop": return PlanStop(actor, result);
                 case "charge": return (string)step["during"] == "use"
                     ? PlanChargePastBag(game, actor, target, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), result)
@@ -115,6 +116,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (step["seat"] != null) return PlanSeat((string)step["seat"], step["units"].Select(PlanUnit).ToArray(), result);
                     // Life, death and what a companion keeps over both (RuntimeAutomationHost.CompanionRecovery.cs).
                     if ((bool?)step["life"] == true) result["life"] = PlanLives(step["units"].Select(PlanUnit).ToArray());
+                    if ((bool?)step["others"] == true) result["others"] = PlanStrangers(game);
                     // What the game makes of the rider's own point: how far it threatens and what it sees.
                     if (step["rules"] != null) return PlanRules(PlanUnit(step["units"][0]), PlanUnit(step["rules"]), result);
                     return PlanFrames(0);
@@ -2190,7 +2192,10 @@ namespace KingmakerMountedCombat.Diagnostics
             result["before"] = PlanSheet(actor, graph);
             var publication = new JObject();
             result["publication"] = publication;
-            yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level));
+            var commits = new JArray();
+            result["commits"] = commits;
+            result["rankBefore"] = PlanRank(actor);
+            yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level, commits));
             RequireRestoredPublication(publication);
             var observe = HorseCompanionAddPet.RespecObservation;
             observe?.Invoke("withdrawn", null, null);
@@ -2227,12 +2232,13 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             result["levels"] = new JArray(build.Levels);   // from here a copy: a later level of this hire is not this step's
             result["sheet"] = PlanSheet(actor, graph);
+            result["rankAfter"] = PlanRank(actor);
             result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
             yield return PlanWait(PlanIdle, 20, "an idle party");
             PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }
 
-        private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level)
+        private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level, JArray commits)
         {
             // The native chain opens a new builder for every level: only the one this retraining is filling is committed or cancelled.
             var ui = game.UI.CharacterBuildController;
@@ -2242,7 +2248,7 @@ namespace KingmakerMountedCombat.Diagnostics
             bool Owns() => own != null && ReferenceEquals(ui, game.UI.CharacterBuildController) && ReferenceEquals(own, ui.LevelUpController) && ReferenceEquals(subject, ui.Unit);
             void Require()
             {
-                PlanLive();
+                if (RecoveryReload) BearBoarCustody(game); else PlanLive();
                 if (!Owns() || CavalierDialogShown() || game.Player.IsInCombat) throw new InvalidOperationException("The retraining's native builder was replaced");
                 HorseCompanionAddPet.RespecObservation?.Invoke(opening ? "opened" : "filled", null, null);
                 opening = false;
@@ -2270,6 +2276,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     opening = true;
                     ended = !build.CommitBuilderLevel(Require);
                     HorseCompanionAddPet.RespecObservation?.Invoke("committed", null, null);
+                    commits.Add(PlanRank(actor));
                     if (!ended) Take();
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;

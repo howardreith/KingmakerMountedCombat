@@ -68,6 +68,25 @@ A companion counts as recovered when the game's own rest revived that very anima
 
 A loading run goes on to play, so it stands under the launcher's revocable launch phase from before the load to the end of its cleanup, like a plan run. An area change that does not end at its declared place with the declared actors closes the run for good.
 
+### Deaths in a fight, and what follows them
+
+These plans add what the first ones leave open. In each a disposable hostile kills with its own blow in a real fight; the fight ends, and the animal still lies dead when the rest begins. "Ridden" means: a look finds the pair in the saddle before the blow, the death ends that very pair once, and the animal is mounted again after the rest as a new pair. The older plans whose animals die by wounds, with nobody on them, stay as controls.
+
+| Plan | What dies and how | What else it shows |
+| --- | --- | --- |
+| `recovery-mammoth-ridden`, `recovery-bear-ridden`, `recovery-elk-ridden`, `recovery-leopard-ridden` | Mammoth and Wolf, Bear and Boar, Elk and Smilodon, Leopard and Monitor Lizard, all ridden at level 7 | the lasting growth of each before the death and after the rest |
+| `recovery-dog-ridden` | the stock Dog ridden at level 7; a level 3 Horse with nobody on it | |
+| `recovery-olegs-fight` | Riding Dog and stock Dog ridden, the saved Horse alone, in the wild | the journey to Oleg's with three dead, and the scene's rest there |
+| `recovery-druid-fight` | a Ranger's Horse and a Druid's Riding Dog, ridden | owners who never were Cavaliers since their retraining |
+| `recovery-door-fight` | Horse and stock Dog, twice, in two fights | the first death leaves Death's Door, the second is final |
+| `recovery-next-fight` | Horse and Riding Dog, ridden | Mount on a dead animal is refused; a camp whose window is closed again revives nobody; after the full camp each pair fights in turns, with the order of the turns and what its ride and attacks cost |
+| `recovery-former-summon` | Horse, stock Dog and a creature called up by a spell | both owners then lose the feature that gave the animal; the rest must treat the former Horse as the game's own former Dog |
+| `recovery-horse-newsave` | nobody | a save right after the retraining to a Gendarme, for the companion rank over a restart |
+
+The save plans `recovery-horse-deadsave`, `recovery-ridingdog-deadsave` and `recovery-horse-wellsave` now have such a fight too. The engine writes a save after one only if the hostile, its group, its faction and its memory are gone and every unit of the world stands in a faction of the game's own library.
+
+A loading run now also sends the owner alone nine metres on and records that the companion comes after it by itself, and its second death is damage of a hostile in a fight. A loading run named `...r` has its Cavalier retrained to a Gendarme at once, with the companion rank, where it comes from and what it entitles the animal to after every level.
+
 ### Before the repair
 
 The unrepaired product ran first, on the same foundation save and with the same dice, on the test laptop:

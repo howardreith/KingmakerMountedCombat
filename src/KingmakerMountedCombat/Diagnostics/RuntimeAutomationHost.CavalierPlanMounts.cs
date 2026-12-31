@@ -77,7 +77,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["has"] = new JObject { ["rider"] = left(rider), ["mount"] = left(mount) };
             result["counted"] = new JObject(after.Properties().Select(value => new JProperty(value.Name, (long)value.Value - (long)before[value.Name])));
             result["mounted"] = PlanMounted(rider) || relationship.World.Registry.FindActive(rider) != null;
-            if (clicked || (bool)result["ordered"] || (bool)result["mounted"]) throw new InvalidOperationException("The game took an order to mount a companion that is too small");
+            if (clicked || (bool)result["ordered"] || (bool)result["mounted"]) throw new InvalidOperationException("The game took an order to mount a companion that nobody can ride now");
         }
 
         // The first level of Cavalier of a Druid or Ranger who has a companion by his own class: an ordinary level of the native builder, whose

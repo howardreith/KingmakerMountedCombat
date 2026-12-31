@@ -162,6 +162,13 @@ namespace KingmakerMountedCombat.Diagnostics
             owner.Descriptor.RemoveFact(feature);
             if (owner.Descriptor.Pet != null) throw new InvalidOperationException("The game kept the companion after its feature was removed");
             result["released"] = pet.UniqueId;
+            // One that lies finally dead under declared death settings stays where it lies: what the game does with it from here on is the question.
+            if (planPolicy != null && pet.Descriptor.State.IsFinallyDead)
+            {
+                result["stays"] = true;
+                yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls after the release");
+                yield break;
+            }
             pet.Destroy();
             yield return PlanWait(() => !pet.IsInState, 20, "the released companion leaving the world");
             yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls after the release");

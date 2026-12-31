@@ -164,6 +164,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var all = roster().ToArray();
             asked = all.Where(unit => name(unit) != null).ToArray();
             row["others"] = all.Length - asked.Length;
+            // Whom the plan does not name, by identity: a former companion or a summoned creature is shown to be among them, or not in the roster at all.
+            row["strangers"] = new JArray(all.Where(unit => name(unit) == null).Select(unit => (object)new JObject { ["id"] = unit.UniqueId, ["blueprint"] = unit.Blueprint?.AssetGuid,
+                ["finallyDead"] = unit.Descriptor.State.IsFinallyDead, ["resurrectOnRest"] = unit.Descriptor.State.ResurrectOnRest.Count }).ToArray());
             row["roster"] = Members();
         }
         // The same members when the call is over. A revival itself returns with the life state still Dead: the recovery call sets it Conscious and the

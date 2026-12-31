@@ -55,13 +55,13 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // 0 to 2: peace, no order left, settled controls; 3: no declared die unused; 4, 5: real time, not paused; 6 to 8: no dialog, no
-        // cutscene, the ordinary mode; 9: the plan never made a hostile; 10: no Challenge; 11 to 14: nothing loading, no write pending, no
+        // cutscene, the ordinary mode; 9: the plan never made a hostile (a recovery save: none is left of one); 10: no Challenge; 11 to 14: nothing loading, no write pending, no
         // save before it in this run, the native rule allows a save; 15, 16: the product's own save readiness, nothing outstanding.
         private bool[] PlanSaveConditions(Game game)
         {
             bool working;
             return new[] { PlanPeace(game), PlanIdle(), PlanControlsSettled(), planTrace.Unused == 0, planMode?.TemporaryValue == false, !game.IsPaused, !CavalierDialogShown(), !game.CutsceneLock,
-                game.CurrentMode == GameModeType.Default, fixtureTargets == null && challengeBystander == null && !partyPeaceHeld,
+                game.CurrentMode == GameModeType.Default, (RuntimeRequest.RecoverySave(request.RunId) ? RecoveryFoeGone(game) : fixtureTargets == null && challengeBystander == null) && !partyPeaceHeld,
                 CavalierChallengeService.Current.Count == 0, !LoadingProcess.Instance.IsLoadingInProcess, !NativePersistenceIsolation.HasPendingWrites, checkpointDescriptor == null, game.SaveManager.IsSaveAllowed(),
                 persistence.SaveEffectsReady(), SavesOutstanding(out working) == null };
         }

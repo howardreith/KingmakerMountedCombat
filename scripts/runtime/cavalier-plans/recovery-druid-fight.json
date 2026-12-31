@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "name": "recovery-druid-fight",
+  "purpose": "The Horse of a Ranger and the Riding Dog of a Druid, both level 5 by the game's own retraining and never Cavaliers since: a hostile's own blow kills each under its rider, the fight is over, and both still lie dead when the party makes a full camp in the wild. Both come back as they were and are ridden.",
+  "cases": [
+    "both companions die by the hostile's blows under their riders",
+    "the camp is one full rest of the party",
+    "the Horse of the Ranger comes back as it was and is ridden",
+    "the Riding Dog of the Druid comes back as it was and is ridden"
+  ],
+  "actors": {
+    "rider": {"level": 5, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 5, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "ranger", "do": "retrain", "actor": "rider", "class": "Ranger", "choices": {"4": {"b705c5184a96a84428eeb35ae2517a14": "ee63330662126374e8785cc901941ac7", "ee63330662126374e8785cc901941ac7": "7db7c50677e39f09feef56f3831fc723"}}},
+    {"id": "druid", "do": "retrain", "actor": "second", "class": "Druid", "choices": {"1": {"3830f3630a33eba49b60f511b4c8f2a8": "571f8434d98560c43935e132df65fe76", "571f8434d98560c43935e132df65fe76": "5c8e2b9a417f4d63a1d07e3bf26c9184"}}},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "mount-second", "do": "mount", "actor": "second"},
+    {"id": "saddled", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount"], "life": true},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 5},
+    {"id": "blow", "do": "attack", "actor": "t-foe", "target": "riderMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "blow-second", "do": "attack", "actor": "t-foe", "target": "secondMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "second", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "first-lane", "do": "arena", "actor": "rider"},
+    {"id": "first-up", "do": "mount", "actor": "rider"},
+    {"id": "first-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "first-off", "do": "dismount", "actor": "rider"},
+    {"id": "other-lane", "do": "arena", "actor": "second"},
+    {"id": "other-up", "do": "mount", "actor": "second"},
+    {"id": "other-ride", "do": "move", "actor": "second", "lane": 7},
+    {"id": "other-off", "do": "dismount", "actor": "second"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "7db7c50677e39f09feef56f3831fc723"},
+    {"id": "release-second", "do": "inject", "unit": "second", "remove": "5c8e2b9a417f4d63a1d07e3bf26c9184"}
+  ]
+}

@@ -459,12 +459,12 @@ public static class CompanionRecoveryProbe
             foreach (int wait in new[] { 0, 1, 7 })
             {
                 object host = ready(); var result = new JObject(); peace = wait == 0; Call(host, "PlanLives", new object[] { cast }); int looked = (int)Get(host, "planLooked"), at = -1; camp = () => { at = frame; return Evening(); };
-                string why = Drive(host, Flat(game, host, true, (IEnumerator)Call(host, "PlanCamp", game, "field", result)), i => { if (i == wait) peace = true; return true; });
+                string why = Drive(host, Flat(game, host, true, (IEnumerator)Call(host, "PlanCamp", game, "field", result, false)), i => { if (i == wait) peace = true; return true; });
                 Check(why == null && looked == 100 && at > looked && (int)result["before"]["riderMount"]["frame"] > looked && Raw(settings.AutosaveEnabled) == null && (bool)result["autosave"]["restored"], "a rest begins in a later frame than the last look (" + looked + "), with the party quiet after " + wait + " frames: " + at + "; " + why);
             }
             foreach (string end in new[] { "throws", "ends", "loses its phase" })
             {
-                object host = ready(); var result = new JObject(); fails = end == "throws"; string why = Drive(host, Flat(game, host, true, (IEnumerator)Call(host, "PlanCamp", game, "field", result)), i => { if (end == "loses its phase" && i == 2) phaseLock.Dispose(); return end != "ends" || i < 10; });
+                object host = ready(); var result = new JObject(); fails = end == "throws"; string why = Drive(host, Flat(game, host, true, (IEnumerator)Call(host, "PlanCamp", game, "field", result, false)), i => { if (end == "loses its phase" && i == 2) phaseLock.Dispose(); return end != "ends" || i < 10; });
                 Check(why != null && Raw(settings.AutosaveEnabled) == null && (bool)result["autosave"]["restored"] && result["to"] != null && result["last"]["riderMount"] != null && result["after"] == null, "a rest that " + end + " on its way returns the autosave setting and says who lay where: " + why);
             }
         }

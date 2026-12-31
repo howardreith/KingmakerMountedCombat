@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "name": "recovery-olegs-fight",
+  "purpose": "The rest scene at Oleg's after a real fight: in the wild a hostile's own blows kill the Riding Dog and the game's own Dog under their halfling riders and the Horse of the foundation save on its own. The fight is over, the party travels to Oleg's with all three dead and has the scene's full night there. All three come back as they were, and the two are ridden.",
+  "cases": [
+    "the three companions die by the hostile's blows, two under their riders",
+    "they still lie dead after the journey to Oleg's",
+    "the scene at Oleg's is one full rest of the party",
+    "the stock Dog comes back and is ridden",
+    "the Riding Dog comes back as it was and is ridden",
+    "the Horse of the earlier save comes back as it was"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Paw", "mount": "RidingDog", "race": "halfling"},
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "name", "do": "rename", "unit": "riderMount", "name": "Bramble"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "mount-second", "do": "mount", "actor": "second"},
+    {"id": "saddled", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount"], "life": true},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 5},
+    {"id": "blow", "do": "attack", "actor": "t-foe", "target": "riderMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "blow-second", "do": "attack", "actor": "t-foe", "target": "secondMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "second", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "blow-owner", "do": "attack", "actor": "t-foe", "target": "ownerMount", "kills": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "to-olegs", "do": "travel", "to": "olegs"},
+    {"id": "arrived", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "olegs"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "onward", "do": "travel", "to": "field"},
+    {"id": "stock-lane", "do": "arena", "actor": "second"},
+    {"id": "stock-up", "do": "mount", "actor": "second"},
+    {"id": "stock-ride", "do": "move", "actor": "second", "lane": 7},
+    {"id": "stock-off", "do": "dismount", "actor": "second"},
+    {"id": "dog-lane", "do": "arena", "actor": "rider"},
+    {"id": "dog-up", "do": "mount", "actor": "rider"},
+    {"id": "dog-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "dog-off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}
