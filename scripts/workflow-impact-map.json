@@ -1235,6 +1235,8 @@
         "scripts/runtime/cavalier-plans/barding-swaps.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-fought.json",
         "scripts/runtime/cavalier-plans/barding-swaps.json",
+        "scripts/runtime/cavalier-plans/barding-reduced.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-reduced.json",
         "scripts/runtime/cavalier-plans/barding-onmammoth.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-onmammoth.json",
         "scripts/runtime/cavalier-plans/barding-onmonitorlizard.assert.ps1",

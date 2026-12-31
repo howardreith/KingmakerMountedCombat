@@ -11,25 +11,25 @@ function Drawing([string]$Id) {
     $due = $(if ($m.suit -and -not $m.hidden -and -not $m.odd) { $styles[$m.suit] } else { $null }); $m.frame++
     $d = @{ unit = "$($m.animal)$($m.nr)"; kind = $kindOf[$m.animal]; frame = $m.frame; wears = $m.suit; shaped = $false; strays = 0; theirs = 0; dead = $m.dead; size = ('Small','Medium','Large','Huge')[$(if ($m.animal -ceq 'Leopard') { 0 } elseif ($m.animal -ceq 'Horse') { 2 } else { 1 }) + $(if ($m.big -or $m.up) { 1 } else { 0 })]; due = $due; count = $(if ($due) { 1 } else { 0 }); view = $m.view; coat = @{ name = 'coat'; points = 3000 + $m.nr; mesh = $m.nr; armor = $false; material = 70 }; saddle = @{ own = $m.grown -and $m.saddles; due = $m.grown -and $m.saddles; tack = 0 } }
     if (-not $due) { return $d }
-    $open = $(if ($(if ($m.animal -ceq 'Mammoth') { $m.riding } else { $m.grown })) { @{ Horse = 1.0; RidingDog = 0.5; Bear = 0.594; Boar = 0.6; Mammoth = 0.95; Dog = 0.55; Wolf = 0.6; Elk = 0.5; Smilodon = 0.65; Leopard = 0.45; MonitorLizard = 0.6 }[$m.animal] } else { 0.0 }); $key = "$($m.animal) $due $open"; if (-not $m.made.ContainsKey($key)) { $m.made[$key] = 100 + $m.made.Count }; $m.pictures["$due"] = 1
+    $open = $(if ($($m.riding -or ($m.animal -cne 'Mammoth' -and $m.grown))) { @{ Horse = 1.0; RidingDog = 0.5; Bear = 0.594; Boar = 0.6; Mammoth = 0.95; Dog = 0.55; Wolf = 0.6; Elk = 0.5; Smilodon = 0.65; Leopard = 0.45; MonitorLizard = 0.6 }[$m.animal] } else { 0.0 }); $key = "$($m.animal) $due $open"; if (-not $m.made.ContainsKey($key)) { $m.made[$key] = 100 + $m.made.Count }; $m.pictures["$due"] = 1
     return $d + @{ style = $due; open = $open; points = 2000 + [int][char]$due[0] + [int](100 * $open); back = @(0.0, 0.87, $(switch ($m.animal) { 'RidingDog' { 0.12 } 'Dog' { -0.06 } default { 0.0 } })); mesh = $m.made[$key]; material = 5000 + $m.frame; picture = "KMC_Barding_$($due.Split('/')[1])"; shader = 'Coat'; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true
         armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = $(if ($m.dead) { @(-1.36, -0.02, -1.79, 1.53, 1.71, 1.37) } else { @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }) }
 }
 # The neighbour, which the plan leaves alone.
 function Neighbour { if (-not $m.beside) { return $null }
-    $keep = $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden, $m.odd, $m.dead; $m.odd = $false; $m.dead = $false; $m.animal = $m.beside; $m.nr = 90; $m.suit = $m.wears; $m.grown = $false
-    try { return Drawing 'neighbour' } finally { $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden, $m.odd, $m.dead = $keep } }
+    $keep = $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden, $m.odd, $m.dead, $m.riding; $m.odd = $m.riding = $false; $m.dead = $false; $m.animal = $m.beside; $m.nr = 90; $m.suit = $m.wears; $m.grown = $false
+    try { return Drawing 'neighbour' } finally { $m.animal, $m.nr, $m.suit, $m.grown, $m.hidden, $m.odd, $m.dead, $m.riding = $keep } }
 # The run as the plan orders it, step by step.
 function Play([string]$Plan) {
     $script:m = @{ watched = $null; view = 5; odd = $false; refused = 0; big = $false; up = $false; animal = $null; nr = 0; suit = $null; hidden = $false; grown = $true; saddles = $true; riding = $false; dead = $false; made = @{}; pictures = @{}; frame = 0; puts = 0; beside = $null; wears = $null; short = $false }; $steps = @(); $events = @(); $n = 0
     foreach ($s in $Plan | ForEach-Object { (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$_.json"))) }) { $m.animal = [string]$s.actors.rider.mount; $m.nr = 1; $planned = $s.steps; $m.short = (Get-KmcPlanField $s.actors.rider 'race') -ceq 'halfling'; $o = Get-KmcPlanField $s.actors 'second'; if ($o) { $m.beside = [string]$o.mount } }
-    function Small-First { return @($planned | Where-Object { $_.id -ceq "grow-up-$($m.animal.ToLowerInvariant())" }).Count -gt 0 -and -not ($m.short -and $m.animal -cne 'Leopard') }; $m.grown = -not (Small-First)
+    function Small-First { return @($planned | Where-Object { $_.id -ceq "grow-up-$($m.animal.ToLowerInvariant())" }).Count -gt 0 -and -not ($m.short -and $m.animal -cne 'Leopard') }; $m.grown = -not (Small-First) -and $Plan -cne 'barding-reduced'
     foreach ($s in $planned) {
         $r = @{}; $id = [string]$s.id; $act = Get-KmcPlanField $s 'act'
         switch ($s.do) {
             'retrain' { $m.up = $false; $before = "$($m.animal)$($m.nr)"; $m.animal = [string]$s.mount; $m.nr++; $r.mount = @($before, "$($m.animal)$($m.nr)"); $m.grown = -not (Small-First); $m.saddles = $true }
             'mount' { $m.riding = $true } 'dismount' { $m.riding = $false } 'move' { if ($m.watched) { $m.watched += 'moves' } }
-            'inject' { if (Get-KmcPlanField $s 'kill') { $m.dead = $true }; if ($id -clike 'grow-up-*') { $m.up = $true } }
+            'inject' { if (Get-KmcPlanField $s 'kill') { $m.dead = $true }; if ($id -clike 'grow-up-*') { $m.up = $true }; if ($id -ceq 'regrow') { $m.up = $m.grown = $true } elseif ($id -ceq 'reduce-again') { $m.up = $m.grown = $false } }
             'wait' { if ($id -clike 'grown-*') { $m.grown = $true } }
             { $_ -cin 'attack','charge' } { if ($m.watched) { $m.watched += 'riderStrikes','mountStrikes','riderBlow','mountBlow'; if ($s.do -ceq 'charge') { $m.watched += 'charge' } }; foreach ($by in 'rider','riderMount') { $n++; $events += @{ step = $id; k = 'attack'; n = $n; id = $n; parent = 0; by = $by; to = [string]$s.target; weapon = 'W:1'; roll = 12 } } }
             'observe' { $r.seat = Model-Seated ($m.animal -cin 'Horse','RidingDog') ($m.animal -ceq 'Mammoth') }
@@ -132,6 +132,24 @@ Try-Bodies 'a spell that grows a grown Smilodon once more' 'the grown smilodon, 
 Try-Bodies 'a Horse without room for its saddle' 'the opening on the back is 0' { (Of 'draw-heavy-horse').open = 0 }
 Try-Bodies 'pictures of the ride in the place of the dead Horse''s' 'no picture from the side' { foreach ($x in @((Row 'dead-horse').shots)) { $x.name = $x.name.Replace('barding-dead', 'charge') } }
 Try-Bodies 'a missing picture' 'no picture from the play' { (Row 'dead-smilodon').shots = @((Row 'dead-smilodon').shots | Select-Object -First 3) }
+# A reduced rider on a Bear without a saddle.
+$n = 'barding-reduced'; Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written"; if (-not (Test-KmcOrdinaryRun "cav08-plan-$n-01")) { throw "No game of $n would be let in." }; Pass "$n may be played"
+$less = Play $n; function Try-Reduced([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan $n $less $What $Refusal $Change }
+Try-Reduced 'a sound run' ''
+Try-Reduced 'a back that stays closed under the rider' 'ridden-heavy: the opening on the back is 0' { (Of 'ridden-heavy').open = 0 }
+Try-Reduced 'a suit changed in the saddle that closes the back' 'ridden-light: the opening on the back is 0' { (Of 'ridden-light').open = 0 }
+Try-Reduced 'a back that closes when the saddle goes' 'again-heavy: the opening on the back is 0' { (Of 'again-heavy').open = 0 }
+Try-Reduced 'a back that stays open when the rider is down' 'foot-heavy: the opening on the back is 0.594' { (Of 'foot-heavy').open = 0.594 }
+Try-Reduced 'plate in the reduced rider' 'inside the rider' { (Row 'ridden-heavy').rider.worn.deepest = 0.09 }
+Try-Reduced 'mail in the reduced rider' 'inside the rider' { (Row 'ridden-medium').rider.worn.deep = 90 }
+Try-Reduced 'plate in the rider at a blow' 'the armor goes into the rider' { (Row 'after-heavy').motion.riderBlow.deepest = 0.2 }
+Try-Reduced 'a rider whom the armor lifts' 'away from where it is' { (Row 'show-heavy').seat.bones.L_foot[1] = 1.2 }
+Try-Reduced 'a Bear that was large all the time' 'its size' { (Of 'ridden-heavy').size = 'Large' }
+Try-Reduced 'a Bear with a saddle too large for it' 'a saddle' { (Of 'ridden-medium').saddle.own = $true }
+Try-Reduced 'a grown Bear without its saddle' 'grown-heavy, a saddle' { (Of 'grown-heavy').saddle.own = $false }
+Try-Reduced 'a Bear that never struck' 'The riderMount did not strike' { $run.events = @($run.events | Where-Object { $_.by -cne 'riderMount' }) }
+Try-Reduced 'an armor nobody took off' 'in the whole game' { (Row 'draw-off').service.parts = 1 }
+Try-Reduced 'an armor made anew at every change' 'armors made' { (Row 'draw-off').service.builds = 7 }
 # A neighbour beside the others: with the plan that has one.
 if (Test-Path "$plans/barding-ondog.json") {
 foreach ($a in 'dog','ridingdog','leopard') { $sound[$a] = Play "barding-on$a" }

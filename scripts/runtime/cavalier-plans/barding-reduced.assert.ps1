@@ -1,0 +1,38 @@
+param($Run)
+# A rider made small on a Bear of medium size (docs/missions/barding/SPRINT-08-COVERAGE.md): it has no saddle, and its armor must leave room for the rider all the same.
+. (Join-Path $PSScriptRoot '../BardingChecks.ps1')
+. (Join-Path $PSScriptRoot '../BardingDrawnChecks.ps1')
+function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
+$looks = @{ light = 'Light/Leather'; medium = 'Medium/Mail'; heavy = 'Heavy/Plate' }
+$suits = @{ light = '14a227093a21b7f73c8b5fe05329c937'; medium = '290dad4a3d51c1b1b7a1226f6fccf2ad'; heavy = '9ed54d2df18439da00c29efdca719e9a' }
+# Written here apart from the product (BardingFits.cs): the Bear, and the room a rider needs on it.
+$bear = 'a207eff7953731b44acf1a3fa4354c2d'; $room = 0.594
+# One armor in the look of its class, on this Bear and no other animal, lying on its coat; how large the Bear is, whether it has a saddle, and whether its back is open.
+function Stands([string]$Id, [string]$Kind, [string]$Size, [bool]$Saddle, [bool]$Open) {
+    $r = Bard $Id; $d = $r.drawn; One $d $looks[$Kind] $Id; Whom $d $Run.units.riderMount $bear $suits[$Kind] $Id; Lies $r $Id
+    Same $Size $d.size "$Id, its size"; Same $Saddle $d.saddle.own "$Id, a saddle"; Same $Saddle $d.saddle.due "$Id, a saddle that is due"; $wide = $(if ($Open) { $room } else { 0.0 })
+    if ([Math]::Abs([double]$d.open - $wide) -gt 0.006) { throw "$Id`: the opening on the back is $($d.open) wide, not $wide." }; foreach ($f in 'parts','renderers') { Same 1 $r.service.$f "$Id, armors in the whole game" }
+}
+Case 'the back is closed over a Bear too small for a saddle while nobody sits there' {
+    None (Bard 'bare').drawn 'bare'; Same 'Medium' (Bard 'bare').drawn.size 'the Bear, its size'; Same $false (Bard 'bare').drawn.saddle.own 'the bare Bear, a saddle'
+    Stands 'alone-heavy' 'heavy' 'Medium' $false $false; Four 'alone-heavy'
+}
+Case 'a reduced rider without a saddle has room in all three kinds of armor' {
+    foreach ($k in 'heavy','medium','light') { Stands "ridden-$k" $k 'Medium' $false $true; Four "ridden-$k"; Apart (Bard "ridden-$k") "ridden-$k" }
+    None (Bard 'hide-heavy').drawn 'hide-heavy'; foreach ($id in 'show-heavy','watch-heavy') { Stands $id 'heavy' 'Medium' $false $true; Apart (Bard $id) $id }
+    Sits (Bard 'show-heavy').seat (Bard 'hide-heavy').seat 'the seat on the Bear' @((Bard 'ridden-heavy').seat, (Bard 'watch-heavy').seat)
+}
+Case 'riding and striking leave that room, and the armor on the Bear' {
+    foreach ($by in 'rider','riderMount') { if (-not @(Get-KmcPlanEvents $Run 'strike' 'attack' @{ by = $by; to = 't-foe' }).Count -and -not @(Get-KmcPlanEvents $Run 'own-strike' 'attack' @{ by = $by; to = 't-foe' }).Count) { throw "The $by did not strike." } }
+    Stands 'after-heavy' 'heavy' 'Medium' $false $true; Apart (Bard 'after-heavy') 'after-heavy'; Moves 'after-heavy' @('moves','riderBlow','mountBlow') 'the Bear under a reduced rider'
+}
+Case 'the room stays through a growth with its saddle and back again, and closes behind the rider' {
+    Stands 'grown-heavy' 'heavy' 'Large' $true $true; Stands 'again-heavy' 'heavy' 'Medium' $false $true
+    foreach ($id in 'grown-heavy','again-heavy') { Four $id; Apart (Bard $id) $id }; if ($null -ne (Get-KmcPlanField (Bard 'foot-heavy') 'rider')) { throw 'Somebody still sits on the Bear.' }
+    Stands 'foot-heavy' 'heavy' 'Medium' $false $false; Four 'foot-heavy'
+}
+Case 'taken off, nothing is left and nothing has piled up' {
+    None (Bard 'draw-off').drawn 'draw-off'; $s = (Bard 'draw-off').service; foreach ($f in 'parts','renderers') { Same 0 $s.$f "draw-off, $f in the whole game" }; Same 0 $s.refusals 'armors refused'
+    # The plate with a closed back, and each of the three with an open one.
+    foreach ($f in 'fits','builds') { Same 4 $s.$f "armors made, $f" }; Same $s.fits $s.materials 'materials with no suit on'
+}

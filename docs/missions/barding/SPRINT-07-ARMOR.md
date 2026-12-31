@@ -15,8 +15,8 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
   stored model's with another picture, so light, fog and fading treat it like the animal; the animal's own material stays as it is. It is never copied from an animal in the game: the game puts blood
   on a wounded animal's material, and armor first made for that one would have kept the blood for every animal of its kind.
 - **The class makes the look.** Light is a leather or ring cloth, medium mail panels, heavy segmented plates. Magic alone changes nothing.
-- **The saddle keeps its place.** An animal with tack has an opening under saddle and thighs, of one size for its kind; one without has a closed back. The Mammoth never
-  has a saddle: its back is closed, and open only while somebody sits there, because the rider sits on the coat and not on the plates. The saddle itself is made larger or smaller
+- **The saddle keeps its place.** An animal with tack has an opening under saddle and thighs, of one size for its kind; one without has a closed back, and opens while somebody sits there, because the rider sits on the coat and not on the plates. The Mammoth never
+  has a saddle; another companion has none when it is too small for its owner's ordinary size, and an owner made small can ride it all the same. The saddle itself is made larger or smaller
   for its rider and for a grown animal, and the opening is not: whether it is wide enough then is for the pictures and the measures against the rider.
 - **Each kind has its own place for it.** What is measured on a model is kept by the model and the kind of animal. The Riding Dog and the game's Dog have one body and two saddles, and the backs
   their armor is cut from lie 18 cm apart.
@@ -42,7 +42,7 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 | BD07A1 | plan `barding-drawn`: every class worn twice on a Horse on foot, plate ridden too, all taken off; a Riding Dog on foot in its own leather beside it; leather first made while the Horse bleeds, and clean on it afterwards. Where the game is told to show no blood, the plan says so and only looks at what the service keeps |
 | BD07A2 | the same plan: the seat's body and the rider's bones with and without armor; the armor's points inside the drawn rider, by leg and part of the leg, and the same for a panel that nobody cut open for the legs, which must be found at both; how far off the coat, or how deep under it, each of twelve parts and each connected panel of the armor lies, how much of each made piece the coat covers, and the same armor lifted and pressed and one side piece alone moved in and out on purpose, which must be refused; the animal's own lists with its rider in the saddle and after, and the rider in sight, with what can be clicked switched on, while the animal alone is hidden, both ways. Nobody clicked there |
 | BD07A3 | the same plan: drawing switched off, the mod's own switch, a model that counts as unreadable, the Horse alone refused as if its skeleton were another one with the Riding Dog dressed beside it, and healed with its next figure, another shape, grown; the figure on the equipment page; `tests/BardingShapeTests.cs`: bodies that must be refused. A model that was really exchanged for one with other bones is not among them |
-| BD07A4 | the same plan: meshes, materials, pictures and parts in the whole game, no more than the suits and animals that were shown, after repeated changes; drawn parts without a mark are counted too. Time and memory each frame with and without the drawing: `barding-seen`, `barding-swaps` and `barding-fought` in Sprint 08. (Sprint 06's comparison is of bare and suited animals, so of rules and drawing together.) |
+| BD07A4 | the same plan: meshes, materials, pictures and parts in the whole game, no more than the suits and animals that were shown, after repeated changes; drawn parts without a mark are counted too. Time and memory each frame with and without the drawing: `barding-seen` and `barding-fought` in Sprint 08; ten changes of suit: `barding-swaps`. (Sprint 06's comparison is of bare and suited animals, so of rules and drawing together.) |
 
 `scripts/Test-BardingRenderer.ps1` tries the plan's reader on sound and broken records.
 
@@ -59,7 +59,7 @@ first blow, because a retrained rider has no weapon in hand; so it showed the Be
 | BD07B1 | shapes and surfaces by numbers; whether they can be told apart from where one plays is for eyes, on the pictures `barding-draw-*-play.png` |
 | BD07B2 | the same plans; idle, riding, striking, charging, dead, raised and grown, with the pictures the seat steps take on the way. Each ride is measured three times a second and at every swing, by what the pair is doing; the ride in plate begins after the armor was hidden once for the seat: how deep the armor is in the rider and how far it is off the coat, the worst of each. That is a sample, not every frame of a blow |
 | BD07B3 | the armor against the rider in each class before, during and after a fight, how each part of it lies on the coat, and the seat with the armor hidden and shown; no seat threshold is touched |
-| BD07B4 | the counts at the end of each plan; time and memory with and without the drawing: `barding-seen`, `barding-swaps` and `barding-fought` in Sprint 08 |
+| BD07B4 | the counts at the end of each plan; time and memory with and without the drawing: `barding-seen` and `barding-fought` in Sprint 08; ten changes of suit: `barding-swaps` |
 
 The owner's own judgment of the look is a separate decision and is not in any of these.
 

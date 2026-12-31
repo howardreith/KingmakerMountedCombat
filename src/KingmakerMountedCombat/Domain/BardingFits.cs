@@ -15,9 +15,10 @@ namespace KingmakerMountedCombat.Domain
         // The room left open for a saddle and its rider's thighs, against the Horse's.
         public float Saddle { get; }
         public BardingCut Cut { get; }
-        // It never has a saddle: its back is closed, and opens only while somebody sits there.
+        // It never has a saddle: its back is closed while nobody sits there.
         public bool Bareback { get; }
-        public float Opening(bool saddled, bool ridden) => (Bareback ? ridden : saddled) ? Saddle : 0f;
+        // Whoever sits there needs the room, with a saddle or without: a reduced rider can sit on an animal that is too small for one.
+        public float Opening(bool saddled, bool ridden) => ridden || saddled && !Bareback ? Saddle : 0f;
     }
 
     // Measured on the eleven models of 2.1.7b. For the drawn armor alone: no seat, reach or size is taken from here.

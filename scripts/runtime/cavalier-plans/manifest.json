@@ -279,6 +279,7 @@
     { "name": "barding-plain", "sha256": "ce0d12f8a18192d2ea4e57792893182bd282a037ab4ed3e7e833a4b310e422c3", "runs": ["cav08-plan-barding-plain-01", "cav08-plan-barding-plain-02", "cav08-plan-barding-plain-03", "cav08-plan-barding-plain-04"] },
     { "name": "barding-seen", "sha256": "720c6c6244611a87fa1a51b0139daddae83ac5aa2cab1703c9f932717be20c12", "runs": ["cav08-plan-barding-seen-01", "cav08-plan-barding-seen-02", "cav08-plan-barding-seen-03", "cav08-plan-barding-seen-04"] },
     { "name": "barding-fought", "sha256": "8bff4aed975b52e4e4b8511225e6ab73386f443cf8543156ceaae2b3b2054f31", "runs": ["cav08-plan-barding-fought-01", "cav08-plan-barding-fought-02", "cav08-plan-barding-fought-03", "cav08-plan-barding-fought-04"] },
-    { "name": "barding-swaps", "sha256": "7936bb19b7d26ed58c2a1e2b8f02dc022451158be91c883a31af3ba04f7d6d21", "runs": ["cav08-plan-barding-swaps-01", "cav08-plan-barding-swaps-02", "cav08-plan-barding-swaps-03", "cav08-plan-barding-swaps-04"] }
+    { "name": "barding-swaps", "sha256": "7936bb19b7d26ed58c2a1e2b8f02dc022451158be91c883a31af3ba04f7d6d21", "runs": ["cav08-plan-barding-swaps-01", "cav08-plan-barding-swaps-02", "cav08-plan-barding-swaps-03", "cav08-plan-barding-swaps-04"] },
+    { "name": "barding-reduced", "sha256": "95c4b7bd2481bf1e6a5a7b94c14195bba83ad6a399e5ba1cd134315c374914f2", "runs": ["cav08-plan-barding-reduced-01", "cav08-plan-barding-reduced-02", "cav08-plan-barding-reduced-03", "cav08-plan-barding-reduced-04"] }
   ]
 }
