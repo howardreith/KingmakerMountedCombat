@@ -285,30 +285,22 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             internal int Pieces => pieces.Length;
             // The share of a piece's outer side with coat right before it, up to thirty centimetres off: nobody sees that. The piece as it is, or moved. In the animal's own measure, not in metres, so a grown one is asked the same.
-            internal double Covered(int which, int asked, Vector3 moved) => Covered(pieces[which], asked, moved);
-            internal double Covered(int[] piece, int asked, Vector3 moved) { var step = Math.Max(1, piece.Length / asked); var hid = 0; var all = 0; for (var i = 0; i < piece.Length; i += step) { all++; if (Coat.Before(Armor[piece[i]] + moved, ways[piece[i]].normalized, 0.0005f, 0.3f)) hid++; } return Math.Round(hid / (double)all, 3); }
-            // The largest piece that hangs at one side only, well out from the middle: a narrow one before the chest is at one side as soon as the animal stands askew. Plate without an opening has none, each of its bands goes over the back: there, the outer half of one side of the longest band.
-            internal int[] Flank(out float side)
+            internal double Covered(int which, int asked) => Covered(pieces[which], asked, 0f);
+            internal double Covered(int[] piece, int asked, float inward) { var step = Math.Max(1, piece.Length / asked); var hid = 0; var all = 0; for (var i = 0; i < piece.Length; i += step) { all++; if (Coat.Before(Out(piece[i], -inward), ways[piece[i]].normalized, 0.0005f, 0.3f)) hid++; } return Math.Round(hid / (double)all, 3); }
+            // One side of the armor for the planted faults: of the pieces in the middle of its length, those points of one whose outer side looks to the same side of the animal. Chosen and moved by the armor's
+            // own surface and not by left and right, so an animal that turns, lies askew or lifts its chest is asked the same.
+            internal int[] Flank()
             {
-                float least = Armor.Min(point => point.x), most = Armor.Max(point => point.x), middle = (least + most) * 0.5f, half = (most - least) * 0.5f; Func<int, float> out_ = k => Armor[k].x - middle;
-                var flank = pieces.Where(piece => (piece.All(k => out_(k) > 0f) || piece.All(k => out_(k) < 0f)) && Math.Abs(piece.Average(out_)) > 0.5f * half).OrderByDescending(piece => piece.Length).FirstOrDefault() ??
-                    pieces.SelectMany(piece => new[] { piece.Where(k => out_(k) > 0.5f * half).ToArray(), piece.Where(k => out_(k) < -0.5f * half).ToArray() }).OrderByDescending(part => part.Length).First();
-                side = Math.Sign(out_(flank[0])); return flank;
+                float least = Armor.Min(point => point.z), most = Armor.Max(point => point.z); Func<int[], bool> middle = piece => { var at = (piece.Average(k => Armor[k].z) - least) / (most - least); return at > 0.2f && at < 0.8f; };
+                return pieces.Where(middle).SelectMany(piece => new[] { 1f, -1f }.Select(side => piece.Where(k => ways[k].normalized.x * side > 0.7f).ToArray())).OrderByDescending(part => part.Length).First();
             }
+            internal Vector3 Out(int k, float far) => Armor[k] + ways[k].normalized * far;
             internal int Panels => panels.Length;
-            internal JObject Panel(int which, int asked, Func<Vector3, Vector3> moved) { var row = Panel(panels[which], asked, moved); row["panel"] = which; return row; }
-            internal JObject Panel(int[] own, int asked, Func<Vector3, Vector3> moved)
+            internal JObject Panel(int which, int asked) { var row = Panel(panels[which], asked, 0f); row["panel"] = which; return row; }
+            internal JObject Panel(int[] own, int asked, float outward)
             {
-                var step = Math.Max(1, own.Length / asked); var row = BardingRow(Enumerable.Range(0, own.Length / step).Select(i => moved(Armor[own[i * step]])), Coat, Scale); return row;
+                var step = Math.Max(1, own.Length / asked); var row = BardingRow(Enumerable.Range(0, own.Length / step).Select(i => Out(own[i * step], outward)), Coat, Scale); return row;
             }
-            // The largest panel that hangs at a side; without an opening each goes over the back, and then the outer half of one side of the longest one, as with the pieces.
-            internal int[] Hanging(out float side)
-            {
-                var own = panels[Side()]; float least = Armor.Min(point => point.x), most = Armor.Max(point => point.x), middle = (least + most) * 0.5f, half = (most - least) * 0.5f; Func<int, float> out_ = k => Armor[k].x - middle;
-                if (!own.All(k => out_(k) > 0f) && !own.All(k => out_(k) < 0f)) own = panels.SelectMany(panel => new[] { panel.Where(k => out_(k) > 0.5f * half).ToArray(), panel.Where(k => out_(k) < -0.5f * half).ToArray() }).OrderByDescending(part => part.Length).First();
-                side = Math.Sign(out_(own[0])); return own;
-            }
-            private int Side() { Func<int[], float> out_ = own => Math.Abs(own.Average(i => Armor[i].x)); var far = panels.Max(out_); return Enumerable.Range(0, panels.Length).Where(i => out_(panels[i]) > 0.7f * far).OrderByDescending(i => panels[i].Length).First(); }
         }
 
         // How the drawn armor lies on the drawn coat, by twelve parts of it (rear, middle, front; upper and lower half; left and right) and by each of its panels, in metres: the middle distance, the
@@ -316,13 +308,13 @@ namespace KingmakerMountedCombat.Diagnostics
         // of one side panel alone moved by fifteen centimetres into the animal and thirty away from it: a sound rule refuses all four.
         private static JObject BardingLies(UnitEntityData unit)
         {
-            if (BardingAppearanceService.On(unit.View) == null) return null; var lie = new BardingLie(unit); var armor = lie.Armor; var scale = lie.Scale; var middle = (armor.Aggregate(Vector3.Min) + armor.Aggregate(Vector3.Max)) * 0.5f; var side = lie.Hanging(out var hangs); var way = Vector3.right * hangs / scale; var flank = lie.Flank(out var flankSide);
+            if (BardingAppearanceService.On(unit.View) == null) return null; var lie = new BardingLie(unit); var armor = lie.Armor; var scale = lie.Scale; var middle = (armor.Aggregate(Vector3.Min) + armor.Aggregate(Vector3.Max)) * 0.5f; var flank = lie.Flank();
             return new JObject
             {
                 ["worn"] = BardingParts(armor, lie.Coat, scale, 500, point => point), ["lifted"] = BardingParts(armor, lie.Coat, scale, 300, point => point + Vector3.up * (0.4f / scale)), ["pressed"] = BardingParts(armor, lie.Coat, scale, 300, point => new Vector3(middle.x + (point.x - middle.x) * 0.5f, point.y, point.z)),
-                ["panels"] = new JArray(Enumerable.Range(0, lie.Panels).Select(i => (object)lie.Panel(i, 40, point => point)).ToArray()), ["sunk"] = lie.Panel(side, 40, point => point - way * 0.15f), ["loose"] = lie.Panel(side, 40, point => point + way * 0.3f),
+                ["panels"] = new JArray(Enumerable.Range(0, lie.Panels).Select(i => (object)lie.Panel(i, 40)).ToArray()), ["sunk"] = lie.Panel(flank, 40, -0.15f / scale), ["loose"] = lie.Panel(flank, 40, 0.3f / scale),
                 // How much of each piece the coat covers, and of one side piece alone, moved in by ten centimetres of the animal's own measure.
-                ["covered"] = new JArray(Enumerable.Range(0, lie.Pieces).Select(i => (object)lie.Covered(i, 40, Vector3.zero)).ToArray()), ["concealed"] = lie.Covered(flank, 40, Vector3.left * (flankSide * 0.1f))
+                ["covered"] = new JArray(Enumerable.Range(0, lie.Pieces).Select(i => (object)lie.Covered(i, 40)).ToArray()), ["concealed"] = lie.Covered(flank, 40, 0.1f)
             };
         }
 
@@ -444,11 +436,11 @@ namespace KingmakerMountedCombat.Diagnostics
             if (watch.Unit.Descriptor.State.IsCharging || watch.Rider.Descriptor.State.IsCharging) kinds.Add("charge"); if (strikes(watch.Unit)) kinds.Add("mountStrikes"); if (strikes(watch.Rider)) kinds.Add("riderStrikes");
             if (watch.Unit.View.AgentASP != null && watch.Unit.View.AgentASP.IsReallyMoving) kinds.Add("moves"); if (kinds.Count == 0) kinds.Add("stands");
             var lie = new BardingLie(watch.Unit); var armor = lie.Armor.Where((point, i) => i % 4 == 0).ToArray(); var grids = BardingRiderSkins(watch.Unit, watch.Rider, out var unread); var legs = BardingLegs(watch.Unit, watch.Rider);
-            var rider = BardingInside(armor, grids, legs, lie.Scale); var lies = BardingParts(lie.Armor, lie.Coat, lie.Scale, 300, point => point); var panels = Enumerable.Range(0, lie.Panels).Select(i => lie.Panel(i, 12, point => point)).ToArray(); watch.Looks++; foreach (var swing in swings) watch.Blows.Add(swing);
+            var rider = BardingInside(armor, grids, legs, lie.Scale); var lies = BardingParts(lie.Armor, lie.Coat, lie.Scale, 300, point => point); var panels = Enumerable.Range(0, lie.Panels).Select(i => lie.Panel(i, 12)).ToArray(); watch.Looks++; foreach (var swing in swings) watch.Blows.Add(swing);
             var lasts = new List<BardingLasting> { watch.Always }; foreach (var kind in kinds) { if (!watch.By.TryGetValue(kind, out var own)) watch.By[kind] = own = new BardingLasting(); lasts.Add(own); }
             Action<Func<BardingLasting, Dictionary<int, double>>, int, double> note = (of, which, now) => { foreach (var last in lasts) BardingLasting.Least(of(last), which, now); };
             foreach (var panel in panels) { note(last => last.Buried, (int)panel["panel"], (double)panel["under"]); note(last => last.Away, (int)panel["panel"], (double)panel["middle"]); }
-            for (var i = 0; i < lie.Pieces; i++) note(last => last.Covered, i, lie.Covered(i, 12, Vector3.zero));
+            for (var i = 0; i < lie.Pieces; i++) note(last => last.Covered, i, lie.Covered(i, 12));
             for (var side = 0; side < 2; side++)
             {
                 var deep = 0; var deepest = 0f;
