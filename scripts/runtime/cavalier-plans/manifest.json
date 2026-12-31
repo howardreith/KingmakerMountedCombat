@@ -260,6 +260,6 @@
     { "name": "barding-onboar", "sha256": "299d78ff11346cf339e4fe7e4bfd56b6c51bc7273460952c720fec2d2a06832f", "runs": ["cav08-plan-barding-onboar-01", "cav08-plan-barding-onboar-02", "cav08-plan-barding-onboar-03", "cav08-plan-barding-onboar-04"] },
     { "name": "barding-onelk", "sha256": "938c3645e0ecbbe20405f3231692122c0e6c29b414408206d75cc17b42b6dd37", "runs": ["cav08-plan-barding-onelk-01", "cav08-plan-barding-onelk-02", "cav08-plan-barding-onelk-03", "cav08-plan-barding-onelk-04"] },
     { "name": "barding-onmammoth", "sha256": "d353ae6fe6bc022014e01aad2e2e3b548ff78f812a2bff43dbd0c498d03ac8de", "runs": ["cav08-plan-barding-onmammoth-01", "cav08-plan-barding-onmammoth-02", "cav08-plan-barding-onmammoth-03", "cav08-plan-barding-onmammoth-04"] },
-    { "name": "barding-onmonitorlizard", "sha256": "ff1230b89fc7d666aaa4fea3b8565c5e14597a7a1dd6e5ecf75a7f0ae8b465de", "runs": ["cav08-plan-barding-onmonitorlizard-01", "cav08-plan-barding-onmonitorlizard-02", "cav08-plan-barding-onmonitorlizard-03", "cav08-plan-barding-onmonitorlizard-04"] }
+    { "name": "barding-onmonitorlizard", "sha256": "5cf16c874fddfad5d0b342493df5ba82b196b1f93655ebbada7608470b2ab547", "runs": ["cav08-plan-barding-onmonitorlizard-01", "cav08-plan-barding-onmonitorlizard-02", "cav08-plan-barding-onmonitorlizard-03", "cav08-plan-barding-onmonitorlizard-04"] }
   ]
 }
