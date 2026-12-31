@@ -37,7 +37,7 @@ function Lies-Fallen($R, [string]$What) {
     $wrong = @(Off-The-Coat $l.worn 0.14 0.28 0.55) + @($l.panels | ForEach-Object { Off-Panel $_ 0.16 0.28 0.60 }); if ($wrong.Count) { throw "$What`: $($wrong -join '; ')." }
     if (@(Off-The-Coat $l.lifted 0.14 0.28 0.55).Count -lt 2) { throw "$What`: the question does not find an armor that was lifted." }
 }
-# Offline, on all eleven animals: standing and in every idle pose at most 0.56 of a piece is covered, where a raised paw or a lowered throat comes before it; one flank piece moved in by ten centimetres 0.68 or more, all in the
+# Offline, on all eleven animals: standing and in the idle poses at most 0.60 of a piece is covered (in finer frames up to 0.72 for a moment, where the Riding Dog lifts a hind leg before its plate), where a raised paw or a lowered throat comes before it; one flank piece moved in by ten centimetres 0.68 or more, all in the
 # animal's own measure, so that a grown one is asked the same.
 $KmcBardingCovered = 0.62
 # Offline, on the stored bodies of all eleven animals and in every stored animation, a panel's middle lies up to 7 cm off the standing coat and 10 cm off the moving one, its hem 13 and 19, and
