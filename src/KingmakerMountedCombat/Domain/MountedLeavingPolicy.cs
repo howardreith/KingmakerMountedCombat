@@ -23,6 +23,19 @@ namespace KingmakerMountedCombat.Domain
             // Nobody walked out of anybody's reach.
             return targetSeated ? !targetCarried : !targetMoved;
         }
+
+        // The mount stands and turns, and the target moves in the same moment. reachedFromOldSeat: from where the seat was at the last
+        // check the target would still be in reach, so its own step did not take it out. Then it left only if it is walking away.
+        public static bool OnlyTheSeatLeft(bool attackerSeated, bool reachedFromOldSeat, bool walksAway) => attackerSeated && reachedFromOldSeat && !walksAway;
+
+        // Whether a step leads away from a place that stands still: at least a quarter of it is outward, seen from its middle. A circle
+        // around the place has no outward part, and walking past has one only once the nearest point is behind.
+        public static bool WalksAway(float placeX, float placeZ, float fromX, float fromZ, float toX, float toZ)
+        {
+            float stepX = toX - fromX, stepZ = toZ - fromZ, outX = (fromX + toX) / 2f - placeX, outZ = (fromZ + toZ) / 2f - placeZ;
+            double step = System.Math.Sqrt(stepX * stepX + stepZ * stepZ), way = System.Math.Sqrt(outX * outX + outZ * outZ);
+            return step > 0d && (stepX * outX + stepZ * outZ) >= 0.25d * step * way;
+        }
     }
 
     // Where each unit stood at the last engagement check. HasMotionThisTick cannot answer this: UnitMoveController stamps
@@ -64,6 +77,15 @@ namespace KingmakerMountedCombat.Domain
         {
             last.Clear();
             next.Clear();
+        }
+
+        // Where the unit stood at the last check; false when it was not there.
+        public bool Was(TUnit unit, out float x, out float y, out float z)
+        {
+            var before = default(Place);
+            var known = unit != null && last.TryGetValue(unit, out before);
+            x = before.X; y = before.Y; z = before.Z;
+            return known;
         }
 
         // Whether the unit moved since the last check; null when it was not there.

@@ -965,11 +965,14 @@
         "src/KingmakerMountedCombat/Domain/MountedLeavingPolicy.cs",
         "src/KingmakerMountedCombat/Integration/MountedLeavingAdapter.cs",
         "tests/MountedLeavingTests.cs",
+        "tests/MountedInteractions/Leaving.cs",
+        "scripts/Test-LeavingScenarios.ps1",
         "scripts/Test-LeavingReachPlan.ps1",
         "scripts/runtime/cavalier-plans/step-tb.json",
         "scripts/runtime/cavalier-plans/step-tb.assert.ps1"
       ],
       "focusedTests": [
+        "Test-LeavingScenarios.ps1",
         "Test-LeavingReachPlan.ps1",
         "Test-MountedAlpha2AttackPathHarness.ps1",
         "Test-Harness.ps1",

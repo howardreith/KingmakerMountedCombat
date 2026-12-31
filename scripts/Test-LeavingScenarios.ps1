@@ -1,0 +1,7 @@
+# Attacks of opportunity for leaving reach, in the game's own rules, offline (tests/MountedInteractions/Leaving.cs), as a selected check of a gate.
+[CmdletBinding()]
+param([string]$DllPath)
+$ErrorActionPreference = 'Stop'
+Write-Host ("Scenarios of revision {0}, {1} file(s) changed since" -f (& git -C (Split-Path $PSScriptRoot) rev-parse HEAD), @(& git -C (Split-Path $PSScriptRoot) status --porcelain -- tests/MountedInteractions).Count)
+$choice = @{}; if ($DllPath) { $choice.DllPath = $DllPath }
+& (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario 'Leaving.' @choice

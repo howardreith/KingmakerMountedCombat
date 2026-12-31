@@ -1,0 +1,31 @@
+The Leaving scenarios: attacks of opportunity for leaving reach on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS Leaving.Leaves:mounted, real time
+PASS Leaving.Leaves:mounted, real time, reflexes
+PASS Leaving.Leaves:mounted, real time, spear
+PASS Leaving.Leaves:mounted, turns
+PASS Leaving.Leaves:mounted, turns, reflexes
+PASS Leaving.Leaves:mounted, turns, spear
+PASS Leaving.Leaves:on foot, real time
+PASS Leaving.Leaves:on foot, real time, spear
+PASS Leaving.Leaves:on foot, turns
+PASS Leaving.Leaves:on foot, turns, spear
+FAIL Leaving.Others:another pair   because: expected it left the first rider and came to the second: Rider>Enemy Second>Enemy
+PASS Leaving.Others:one reaction
+FAIL Leaving.Others:reflexes   because: expected only the one that walks away: Rider>Enemy Rider>Other
+PASS Leaving.RidesOff:one reaction, real time
+PASS Leaving.RidesOff:one reaction, turns
+PASS Leaving.RidesOff:reflexes, real time
+PASS Leaving.RidesOff:reflexes, turns
+FAIL Leaving.TurnsOnTheSpot:circles   because: expected 29 of 32 wrong: 5 degrees and 0.03 m a frame from 0.005 m inside: 1; 5 degrees and 0.03 m a frame from 0.05 m inside: 1; 5 degrees and 0.03 m
+FAIL Leaving.TurnsOnTheSpot:circles, spear   because: expected 29 of 32 wrong: 5 degrees and 0.03 m a frame from 0.005 m inside: 1; 5 degrees and 0.03 m a frame from 0.05 m inside: 1; 5 degrees and 0.03 m
+FAIL Leaving.TurnsOnTheSpot:comes nearer   because: expected 23 of 32 wrong: 20 degrees and 0.03 m a frame from 0.005 m inside: 1; 20 degrees and 0.03 m a frame from 0.05 m inside: 1; 20 degrees and 0.0
+FAIL Leaving.TurnsOnTheSpot:comes nearer, spear   because: expected 22 of 32 wrong: 20 degrees and 0.03 m a frame from 0.005 m inside: 1; 20 degrees and 0.03 m a frame from 0.05 m inside: 1; 20 degrees and 0.0
+PASS Leaving.TurnsOnTheSpot:stands
+PASS Leaving.TurnsOnTheSpot:stands, spear
+PASS Leaving.TurnsOnTheSpot:walks away
+PASS Leaving.TurnsOnTheSpot:walks away, spear
+
+Mounted interaction behaviour: 19 passed, 6 failed, 11 s.

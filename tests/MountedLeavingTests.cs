@@ -19,6 +19,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("leaving reach (modelled ticks): a pushed foe counts as moved though it has no native motion", PushedFoe);
             runner.Run("leaving reach (modelled ticks): the seat's last step after the mount stopped is still the ride; one check later it is not", SeatArrivesLater);
             runner.Run("leaving reach (modelled ticks): a five-foot step and a push that does not provoke expose the rider no more than the mount, up to the seat's last step; the next ordinary step does", StepsAndPushes);
+            runner.Run("leaving reach: a foe in reach of where the seat was leaves only by walking away from the animal; no other step, no circle and nobody on foot", OnlyTheSeat);
             runner.Run("leaving reach: a unit not seen at the last check is unknown, and Forget and a missed check make it so", UnknownUnits);
         }
 
@@ -126,8 +127,32 @@ namespace KingmakerMountedCombat.Tests
             }
         }
 
+        private static void OnlyTheSeat()
+        {
+            for (var bits = 0; bits < 8; bits++)
+                TestRunner.Equal(bits == 3, MountedLeavingPolicy.OnlyTheSeatLeft((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0), "facts " + bits);
+            // Seen from (1, 1), the foe 2 m to the east. The angle is the step's own, 0 straight away.
+            foreach (var step in new[] { 0.001f, 0.03f, 0.1f })
+                for (var angle = 0; angle < 360; angle += 5)
+                {
+                    float x = (float)System.Math.Cos(angle * System.Math.PI / 180) * step, z = (float)System.Math.Sin(angle * System.Math.PI / 180) * step;
+                    TestRunner.Equal(angle <= 75 || angle >= 285, MountedLeavingPolicy.WalksAway(1f, 1f, 3f, 1f, 3f + x, 1f + z), "a step of " + step + " at " + angle + " degrees");
+                }
+            // Along a circle around the animal, however long the step.
+            foreach (var turn in new[] { 1, 10, 45, 90 })
+            {
+                double a = turn * System.Math.PI / 180;
+                TestRunner.True(!MountedLeavingPolicy.WalksAway(1f, 1f, 3f, 1f, 1f + 2f * (float)System.Math.Cos(a), 1f + 2f * (float)System.Math.Sin(a)), "a circle, " + turn + " degrees");
+            }
+            TestRunner.True(!MountedLeavingPolicy.WalksAway(1f, 1f, 3f, 1f, 3f, 1f), "no step at all");
+        }
+
         private static void UnknownUnits()
         {
+            float x, y, z; var seen = new MountedMotionRecord<Unit>(); var somebody = new Unit();
+            TestRunner.True(!seen.Was(somebody, out x, out y, out z) && !seen.Was(null, out x, out y, out z), "nobody seen yet");
+            seen.Begin(); seen.Note(somebody, 1f, 2f, 3f); seen.End();
+            TestRunner.True(seen.Was(somebody, out x, out y, out z) && x == 1f && y == 2f && z == 3f, "where it was seen");
             var places = new MountedMotionRecord<Unit>(); var one = new Unit(); var two = new Unit();
             TestRunner.True(places.Moved(one, 0f, 0f, 0f) == null, "unknown units, check 1"); TestRunner.True(places.Carried(null, 0f, 0f, 0f) == null, "unknown units, check 2");
             places.Begin(); places.Note(one, 0f, 0f, 0f); places.Note(two, 0f, 0f, 0f); places.Note(null, 0f, 0f, 0f); places.End();
