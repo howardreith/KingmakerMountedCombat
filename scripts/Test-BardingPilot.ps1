@@ -100,6 +100,8 @@ Try-Bodies 'a turned rider whose foot armor lifts in every look' 'their posture 
 Try-Bodies 'a turned rider whose feet armor pushes ahead in every look' 'their posture is' { Push $three $feet 2 0.07; Turns 'show-heavy-bear' 9; Turns 'watch-heavy-bear' -5 }
 Try-Bodies 'a turned rider whose leg armor pushes aside in one look' 'their posture is' { Push 'watch' 'L_foot' 0 -0.12; Turns 'show-heavy-bear' 9; Turns 'watch-heavy-bear' -5 }
 Try-Bodies 'a foot lifted in one look while the rider sits still' 'their posture is' { (Row 'show-heavy-bear').seat.bones.R_foot[1] += 0.07 }
+Try-Bodies 'a turned rider whom armor turns farther in every look' 'they are turned by' { Turns 'ridden-heavy-bear' 8; Turns 'show-heavy-bear' 17; Turns 'watch-heavy-bear' 11 }
+Try-Bodies 'a foot far out of place in another look' 'no animal moves a leg so far' { (Row 'watch-heavy-bear').seat.bones.R_foot[2] += 0.18 }
 Try-Bodies 'a rider whom armor turns on a still Bear' 'they are turned by' { Turns 'ridden-heavy-bear' 9; Turns 'show-heavy-bear' 9; Turns 'watch-heavy-bear' 9 }
 Try-Bodies 'a Bear that sways with its rider' '' { foreach ($o in 'hips','declaredSeatTop') { @((Row 'seat-heavy-bear').seat)[0].seat.$o.z += 0.16 }; foreach ($b in 'Pelvis','L_foot','R_foot') { (Row 'show-heavy-bear').seat.bones.$b[2] += 0.16 } }
 Try-Bodies 'an armor that lies beside the dead Horse' 'dead-horse: ' { foreach ($x in @((Row 'dead-horse').lies.panels)) { $x.middle = 0.4; $x.far = 0.6 } }
