@@ -111,6 +111,8 @@ if (Planned "back-$($who[-1])") {
         foreach ($k in 'readable','back') { Whose "$k-$a" $looks.heavy $a }
         # Refused by the service's own rule for an odd figure: once, and not tried again on that figure; the one the game makes after another shape has its armor.
         foreach ($k in "misfit-$a","misfit-over-$a") { Bare $k $a $suits.heavy; Same 1 (Bard $k).service.refusals "$k, armors refused"; Same $beside (Bard $k).service.parts "$k, armors in the whole game"; Same (Drawn "raised-$a").saddle.own (Drawn $k).saddle.own "$k, the saddle"; foreach ($f in 'ac','speed') { Same (Bard "raised-$a").after.$f (Bard $k).after.$f "$k, its $f" } }
+        # On the very next figure, before anybody leaves the place.
+        Whose "next-$a" $looks.heavy $a; Same 1 (Bard "next-$a").service.refusals "next-$a, armors refused"; if ((Drawn "next-$a").view -eq (Drawn "misfit-$a").view) { throw "next-$a is on the figure that did not fit." }
         Same (Drawn "readable-$a").view (Drawn "misfit-over-$a").view "the $a, its figure"; if ((Drawn "back-$a").view -eq (Drawn "misfit-$a").view) { throw "The $a kept the figure that did not fit." }
     }
 }

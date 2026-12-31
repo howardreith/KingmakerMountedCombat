@@ -133,6 +133,8 @@ Try-Group 'a neighbour nobody sees' 'the neighbour: wanted 1' { (Row 'ridden-hea
 Try-Group 'the Riding Dog in the Dog''s armor' 'wears the armor of' { (Of 'draw-light-ridingdog').mesh = (Of 'neighbour').mesh }
 Try-Group 'an armor on bones that do not fit' 'misfit-leopard, armors' { (Of 'misfit-leopard').count = 1 }
 Try-Group 'an odd figure tried again and again' 'armors refused' { (Row 'misfit-over-leopard').service.refusals = 9; $null = 'back-leopard' }
+Try-Group 'an armor that comes back only with the journey' 'next-leopard, armors' { (Of 'next-leopard').count = 0 }
+Try-Group 'the next look at the same figure' 'did not fit' { (Of 'next-leopard').view = 5 }
 Try-Group 'a figure that keeps its fault for ever' 'kept the figure' { (Of 'back-leopard').view = 5 }
 Try-Group 'a suit that goes with its picture' 'the suit' { (Of 'unreadable-leopard').wears = $null }
 Try-Group 'a suit that is worth nothing without its picture' 'its ac' { (Row 'unreadable-leopard').after.ac = 18 }
