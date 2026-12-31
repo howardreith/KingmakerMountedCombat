@@ -171,6 +171,13 @@ under the turned throat. Tried in eight tilts, seven cuts of the Wolf's plate ea
   mail before the chest of both dogs (0.34 in one idle pose, 0.30 allowed), the Monitor Lizard's leather at the belly while it walks (0.60, 0.55 allowed), and on the Wolf the throat, where the coat covered 0.60 of a plate and now 0.49 (0.62 allowed). With them no part, panel or hem of any animal is over a limit there.
 - The games of Horse, Bear, Smilodon, Leopard, Riding Dog and Dog were passed with the upright parts. Both dogs and the Wolf are played again, with their new cuts.
 
+### Legs that swing with the animal
+
+`barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 5.8 cm from where it is without armor, and 5 are allowed. The Boar rocks where it stands and its rider's legs swing along: in the
+same plate that foot differs by 10.5 cm from one look to another, and by 2.2 cm between the look just before the armor was hidden and the one without it. So the question compared two moments and not two conditions. Where the feet differ by more than the limit in the **same** armor, and the rider's pelvis went along at
+least as far, the look without armor must now be like at least one of the three looks with it, both feet at once, within the same 5 cm; a swing of more than 15 cm is refused as such. Everywhere else the one look is asked as before. Armor that pushes a leg aside is aside in all three looks. What this no longer
+finds is armor that moves a leg by five to ten centimetres at one moment only, on an animal that rocks that far.
+
 ### What the numbers are asked of
 
 - The twelve parts of a fitted armor, offline on the stored poses of all eleven animals: up to 4 cm off the coat in the middle and up to 13 at nineteen of twenty points, less than a quarter of any part
