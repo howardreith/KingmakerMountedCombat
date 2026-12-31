@@ -109,6 +109,8 @@ The same plans, foundation save and dice, with the repaired product. "Back" mean
 | `recovery-rider` (52853548585) | camp | the rider is knocked out at -8 hit points and on their feet in the same frame with 3, by the game's own rule outside a fight. The camp heals the rider and revives the stock Dog; the healthy Horse is not revived and is ridden |
 | `recovery-conditions` (52772443054, 52822180361) | camp | Horse and stock Dog are back with the same conditions as each other; the second run passed at once |
 | `recovery-mammoth-wolf` (52781255909), `recovery-bear-boar` (52789755808), `recovery-elk-smilodon` (52797954694), `recovery-leopard-monitorlizard` (52804288201) | camp | each of the eight at level 7 is back and ridden; the Horse of the foundation save is back too |
+| `recovery-druid-ranger` (52869360126) | camp | the Horse that a level 5 Ranger chose and the Riding Dog that a level 5 Druid chose are back and ridden; the Horse of the foundation save is back too |
+| `recovery-wolf-centipede` (52874729524) | camp | Ekundayo's Wolf and the Giant Centipede, both at level 3, are back; the Wolf is ridden, the Centipede is offered to nobody |
 
 Three of these runs, and the first run about experience below, first failed on a fault of the test, not of the game:
 
@@ -117,7 +119,7 @@ Three of these runs, and the first run about experience below, first failed on a
 - `recovery-rider` (also the earlier run 52816103450): the expectation was that a rider can lie out cold when a rest begins. Outside a fight the game never leaves anybody out cold.
 - `recovery-gendarme-dead`: the first look came in the frame that created the new Horse, before the game had listed it as awake.
 
-These records were judged again unchanged, and both verdicts are kept. Two more runs prove less than they were meant to and are played again with a corrected plan. In `recovery-wolf-centipede` (52859345707) the Wolf and the Centipede did come back, but the plan had given them no level, and the game revives with one hit point or the level, whichever is less. `recovery-druid-ranger` (52848593753) stopped before any death, because the plan asked a Druid's list for the Horse, which only a Ranger's list offers.
+These records were judged again unchanged, and both verdicts are kept. Two more runs proved less than they were meant to, so their plans were corrected and played again; the table names the second runs. In `recovery-wolf-centipede` (first run, 52859345707) the Wolf and the Centipede did come back, but the plan had given them no level, and the game revives with one hit point or the level, whichever is less. `recovery-druid-ranger` (first run, 52848593753) stopped before any death, because the plan asked a Druid's list for the Horse, which only a Ranger's list offers.
 
 The rows of each run, its hashes and its restoration are in [evidence/companion-recovery/candidate.json](evidence/companion-recovery/candidate.json).
 

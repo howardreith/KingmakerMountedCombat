@@ -2596,6 +2596,235 @@
     "ownerMount": "4016c7db400ab721ff125aef9e65e202"
    },
    "deathsForGood": []
+  },
+  {
+   "run": "52869360126",
+   "plan": "recovery-druid-ranger",
+   "machine": "test laptop",
+   "commit": "f681d29660df7e919a9db90f37c337625e28a82e",
+   "runId": "cav08-plan-recovery-druid-ranger-04",
+   "productVersion": "0.3.8",
+   "dllSha256": "171d4662aba2a576d1263e22ae9bcf8de98158282abdbe6fde2cd179a22993da",
+   "gameResultSha256": "a3ce0e8a0bfbe0214b0932123aa5081f590d343e67a13bd4042308617ae9b4f9",
+   "verdict": "PASS",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "started": "2026-12-31T00:53:25Z",
+   "completed": "2026-12-31T00:57:03Z",
+   "kmtest": "unknown (no upload)",
+   "recovered": "pass",
+   "restorationVerified": true,
+   "steps": [
+    {
+     "id": "ranger",
+     "do": "retrain",
+     "result": {
+      "mount": "a new animal"
+     }
+    },
+    {
+     "id": "druid",
+     "do": "retrain",
+     "result": {
+      "mount": "a new animal"
+     }
+    },
+    {
+     "id": "alive",
+     "do": "observe",
+     "result": {
+      "riderMount": ["Conscious", false, 1, 23, 23, 3, 5000],
+      "secondMount": ["Conscious", false, 1, 53, 53, 5, 15000],
+      "ownerMount": ["Conscious", false, 1, 13, 13, 2, 2000]
+     }
+    },
+    {
+     "id": "lying",
+     "do": "observe",
+     "result": {
+      "riderMount": ["Dead", true, 1, -877, 23, 3, 5000],
+      "secondMount": ["Dead", true, 1, -847, 53, 5, 15000],
+      "ownerMount": ["Dead", true, 1, -887, 13, 2, 2000]
+     }
+    },
+    {
+     "id": "camp",
+     "do": "camp",
+     "result": {
+      "at": "field",
+      "gameHours": [12.0027, 21.0102],
+      "riderMount": {
+       "before": ["Dead", true, 1, -877, 23, 3, 5000],
+       "evening": ["Conscious", false, 1, 1, 23, 3, 5000],
+       "after": ["Conscious", false, 1, 23, 23, 3, 5000],
+       "later": ["Conscious", false, 1, 23, 23, 3, 5000]
+      },
+      "secondMount": {
+       "before": ["Dead", true, 1, -847, 53, 5, 15000],
+       "evening": ["Conscious", false, 1, 1, 53, 5, 15000],
+       "after": ["Conscious", false, 1, 53, 53, 5, 15000],
+       "later": ["Conscious", false, 1, 53, 53, 5, 15000]
+      },
+      "ownerMount": {
+       "before": ["Dead", true, 1, -887, 13, 2, 2000],
+       "evening": ["Conscious", false, 1, 1, 13, 2, 2000],
+       "after": ["Conscious", false, 1, 13, 13, 2, 2000],
+       "later": ["Conscious", false, 1, 13, 13, 2, 2000]
+      },
+      "log": ["6219 try ownerMount", "6219 resurrected ownerMount", "6219 try riderMount", "6219 resurrected riderMount", "6219 try secondMount", "6219 resurrected secondMount", "6238 finished None"]
+     }
+    },
+    {
+     "id": "woke",
+     "do": "observe",
+     "result": {
+      "riderMount": ["Conscious", false, 1, 23, 23, 3, 5000],
+      "secondMount": ["Conscious", false, 1, 53, 53, 5, 15000],
+      "ownerMount": ["Conscious", false, 1, 13, 13, 2, 2000]
+     }
+    },
+    {
+     "id": "first-up",
+     "do": "mount",
+     "result": true
+    },
+    {
+     "id": "other-up",
+     "do": "mount",
+     "result": true
+    },
+    {
+     "id": "end",
+     "do": "observe",
+     "result": {
+      "riderMount": ["Conscious", false, 1, 23, 23, 3, 5000],
+      "secondMount": ["Conscious", false, 1, 53, 53, 5, 15000],
+      "ownerMount": ["Conscious", false, 1, 13, 13, 2, 2000]
+     }
+    }
+   ],
+   "companions": {
+    "riderMount": "4016c7db400ab721ff125aef9e65e202",
+    "secondMount": "b7a14f25d3c94e0d8e6f1a2c5d90e431",
+    "ownerMount": "4016c7db400ab721ff125aef9e65e202"
+   },
+   "deathsForGood": [
+    [4145, "dies", "riderMount"],
+    [4147, "dies-second", "secondMount"],
+    [4149, "dies-owner", "ownerMount"]
+   ]
+  },
+  {
+   "run": "52874729524",
+   "plan": "recovery-wolf-centipede",
+   "machine": "test laptop",
+   "commit": "ce985b7afeb36e2725d659ff2cce6aa549064486",
+   "runId": "cav08-plan-recovery-wolf-centipede-04",
+   "productVersion": "0.3.8",
+   "dllSha256": "171d4662aba2a576d1263e22ae9bcf8de98158282abdbe6fde2cd179a22993da",
+   "gameResultSha256": "9e39bd6c67cd5d6f30dcb5e5b472171c827a3ec6b8539c621e8ab2b78177a9b7",
+   "verdict": "PASS",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "started": "2026-12-31T01:28:39Z",
+   "completed": "2026-12-31T01:32:17Z",
+   "kmtest": "unknown (no upload)",
+   "recovered": "pass",
+   "restorationVerified": true,
+   "steps": [
+    {
+     "id": "fighter",
+     "do": "retrain",
+     "result": {
+      "mount": "a new animal"
+     }
+    },
+    {
+     "id": "fighter-second",
+     "do": "retrain",
+     "result": {
+      "mount": "a new animal"
+     }
+    },
+    {
+     "id": "alive",
+     "do": "observe",
+     "result": {
+      "riderMount": ["Conscious", false, 1, 29, 29, 3, 5000],
+      "secondMount": ["Conscious", false, 1, 20, 20, 3, 5000],
+      "ownerMount": ["Conscious", false, 1, 13, 13, 2, 2000]
+     }
+    },
+    {
+     "id": "lying",
+     "do": "observe",
+     "result": {
+      "riderMount": ["Dead", true, 1, -871, 29, 3, 5000],
+      "secondMount": ["Dead", true, 1, -880, 20, 3, 5000],
+      "ownerMount": ["Dead", true, 1, -887, 13, 2, 2000]
+     }
+    },
+    {
+     "id": "camp",
+     "do": "camp",
+     "result": {
+      "at": "field",
+      "gameHours": [12.0042, 21.0117],
+      "riderMount": {
+       "before": ["Dead", true, 1, -871, 29, 3, 5000],
+       "evening": ["Conscious", false, 1, 1, 29, 3, 5000],
+       "after": ["Conscious", false, 1, 29, 29, 3, 5000],
+       "later": ["Conscious", false, 1, 29, 29, 3, 5000]
+      },
+      "secondMount": {
+       "before": ["Dead", true, 1, -880, 20, 3, 5000],
+       "evening": ["Conscious", false, 1, 1, 20, 3, 5000],
+       "after": ["Conscious", false, 1, 20, 20, 3, 5000],
+       "later": ["Conscious", false, 1, 20, 20, 3, 5000]
+      },
+      "ownerMount": {
+       "before": ["Dead", true, 1, -887, 13, 2, 2000],
+       "evening": ["Conscious", false, 1, 1, 13, 2, 2000],
+       "after": ["Conscious", false, 1, 13, 13, 2, 2000],
+       "later": ["Conscious", false, 1, 13, 13, 2, 2000]
+      },
+      "log": ["6409 try ownerMount", "6409 resurrected ownerMount", "6409 try riderMount", "6409 resurrected riderMount", "6409 try secondMount", "6409 resurrected secondMount", "6429 finished None"]
+     }
+    },
+    {
+     "id": "woke",
+     "do": "observe",
+     "result": {
+      "riderMount": ["Conscious", false, 1, 29, 29, 3, 5000],
+      "secondMount": ["Conscious", false, 1, 20, 20, 3, 5000],
+      "ownerMount": ["Conscious", false, 1, 13, 13, 2, 2000]
+     }
+    },
+    {
+     "id": "first-up",
+     "do": "mount",
+     "result": true
+    },
+    {
+     "id": "end",
+     "do": "observe",
+     "result": {
+      "riderMount": ["Conscious", false, 1, 29, 29, 3, 5000],
+      "secondMount": ["Conscious", false, 1, 20, 20, 3, 5000],
+      "ownerMount": ["Conscious", false, 1, 13, 13, 2, 2000]
+     }
+    }
+   ],
+   "companions": {
+    "riderMount": "ef4e6551044872b4cb99dff10f707971",
+    "secondMount": "f9df16ffd0c8cec4d99a0ae6f025a3f8",
+    "ownerMount": "4016c7db400ab721ff125aef9e65e202"
+   },
+   "deathsForGood": [
+    [4364, "dies", "riderMount"],
+    [4366, "dies-second", "secondMount"],
+    [4368, "dies-owner", "ownerMount"]
+   ]
   }
  ]
 }
