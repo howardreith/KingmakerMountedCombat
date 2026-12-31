@@ -30,9 +30,10 @@ namespace KingmakerMountedCombat.Diagnostics
     // The first repeated-world evidence (chunk7b previews up to .99) listed 13 lifecycle interfaces and the two
     // control interfaces. It never carried a revision name; the reader knows that set as r1. Later builds added the
     // defence and tack services and two lifecycle interfaces without a revision, so no evidence describes them.
+    // r2 is the set up to release 0.3.7. r3 adds IUnitBuffHandler to the controls: a pending Mount order hears of a changed size.
     internal static class Chunk7ReplaySubscriberContract
     {
-        internal const string Revision = "kmc-global-subscribers-r2";
+        internal const string Revision = "kmc-global-subscribers-r3";
         internal const string HorseFactType = Integration + "HorseCompanionAddPet";
         internal const string HorseFactInterface = Events + "ISceneHandler";
         private const string Events = "Kingmaker.PubSubSystem.";
@@ -45,7 +46,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 "IPartyCombatHandler", "IPartyHandler", "IPartyLeaveAreaHandler", "ISceneHandler", "ITeleportHandler",
                 "ITurnBasedModeEnabledHandler", "IUnitCombatHandler", "IUnitFallProneHandler", "IUnitFinallyDeadHandler",
                 "IUnitHandler", "IUnitLifeStateChanged", "IUnitViewAttachedUIHandler"),
-            Owned("NativeMountedControlService", "IAbilityTargetSelectionUIHandler", "IClickActionHandler"),
+            Owned("NativeMountedControlService", "IAbilityTargetSelectionUIHandler", "IClickActionHandler", "IUnitBuffHandler"),
             Owned("MountedCombatDefenseService", "IUnitCombatHandler", "IUnitNewCombatRoundHandler"),
             Owned("RidingDogTackService", "ISceneHandler", "IUnitViewAttachedUIHandler")
         };

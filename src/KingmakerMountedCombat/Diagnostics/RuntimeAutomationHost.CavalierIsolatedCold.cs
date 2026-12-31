@@ -188,6 +188,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);
                         if (ReloadPaidMarks) PaidLoadBoundary(game, loaded: false);
                         if (BearBoarReload) BearBoarAdmit(game);
+                        if (ClosingReload) ClosingLend();
+                        if (BearBoarLapses) BearBoarListen();
                         if (CavalierPublic.IsCold(request.Scenario)) PublicLoad(game); else game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:
@@ -335,6 +337,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // A recovery load that ended before its steps has the log of its load still open.
             try { if (RecoveryReload && planLog != null) PlanRecoveryBack(); }
             catch (Exception error) { coldFailures.Add("Recovery cleanup: " + error.Message); }
+            try { if (ClosingReload) ClosingReturn(); else ClosingUnwitness(); }
+            catch (Exception error) { coldFailures.Add("Turn mode: " + error.Message); }
             try { CloseArmorProbe(); }
             catch (Exception error) { coldFailures.Add(error.Message); }
             try { if (WaitForChallengeTargetCleanup()) return; }

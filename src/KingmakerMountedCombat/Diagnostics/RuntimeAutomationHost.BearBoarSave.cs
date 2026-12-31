@@ -31,25 +31,30 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!planUnits.TryGetValue("rider", out rider) || rider.Descriptor.Pet == null || !ReferenceEquals(PlanUnit("riderMount"), rider.Descriptor.Pet))
                 throw new InvalidOperationException("The save needs the rider and its kept companion");
             var mount = rider.Descriptor.Pet;
+            if (RuntimeRequest.ClosingWriter(request.RunId)) { yield return ClosingPlanSave(game, graph, result); yield break; }
             BearBoarRoute(rider, mount);
             var recovery = RuntimeRequest.RecoverySave(request.RunId);
             yield return PlanWait(() => PlanPeace(game) && PlanIdle() && PlanControlsSettled() && persistence.SaveEffectsReady(), 20, "a quiet world");
             PlanLive();
             var clear = PlanSaveConditions(game);
             var pair = relationship.World.Registry.FindActive(rider);
-            var lost = recovery ? RecoverySaveRefusal(rider, mount) : BearBoarColdSelection.SaveRefusal(PlanMounted(rider), pair?.Mount?.UniqueId, mount.UniqueId, pair?.Id.ToString("D"), planPair);
+            var lost = recovery ? RecoverySaveRefusal(rider, mount) : BearBoarColdSelection.SaveRefusal(PlanMounted(rider), pair?.Mount?.UniqueId, mount.UniqueId, pair?.Id.ToString("D"), planPairs, rider.UniqueId);
+            // Every other pair that rides is held to its own rider's order and companion as well.
+            foreach (var other in relationship.World.Registry.Owners.Where(owner => !ReferenceEquals(owner.Rider, rider)))
+                lost = lost ?? BearBoarColdSelection.SaveRefusal(PlanMounted(other.Rider), other.Mount?.UniqueId, other.Rider?.Descriptor.Pet?.UniqueId, other.Id.ToString("D"), planPairs, other.Rider?.UniqueId);
             if (lost != null) throw new InvalidOperationException("The save is refused: " + lost);
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             result["atSave"] = BearBoarPair(game, rider, mount);
             // Whoever loads this Manual must find the units as they are, not as the plan holds them (RecoveryMinds); while the write is on the way nothing holds them.
             if (recovery) { result["minds"] = RecoveryMinds(true); result["lives"] = PlanLives(planUnits.Values.ToArray()); }
+            result["othersAtSave"] = BearBoarOthers(game, rider); result["slotsAtSave"] = BearBoarSlots(rider);
             planSaving = true;
             WriteCavalierCheckpoint(game, ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph));
             yield return PlanWait(() => PlanSaveEnded(game, graph), 60, "the native save");
             planSaving = false;
             PlanLive();
             if (recovery) result["mindsAfter"] = RecoveryMinds(false);
-            result["committed"] = BearBoarPair(game, rider, mount);
+            result["committed"] = BearBoarPair(game, rider, mount); result["othersCommitted"] = BearBoarOthers(game, rider);
             // What binds the cold run: the Manual as the game wrote it, and the pair as it stood in the frame of the request.
             result["saved"] = new JObject { ["manual"] = fixtureEvidence["checkpoint"]["manual"].DeepClone(), ["riderId"] = rider.UniqueId, ["mountId"] = mount.UniqueId,
                 ["mounted"] = result["atSave"]["mounted"], ["pairId"] = result["atSave"]["pairId"], ["profile"] = recovery ? BearBoarColdSelection.RecoveryProfile : result["atSave"]["profile"],

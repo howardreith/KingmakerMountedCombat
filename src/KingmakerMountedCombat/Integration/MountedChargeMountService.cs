@@ -18,7 +18,7 @@ namespace KingmakerMountedCombat.Integration
     //
     // - The strike is known by its command (MountedPairAttackCommand.OnAction). Its attack rule becomes a charge attack here, when the rule is under
     //   way and before any roll of it, so the charge's readers in the rolls see it. What decides about an attack before its rule begins, as whether a
-    //   maneuver takes its place, sees an ordinary one: the mount's one strike stays an attack.
+    //   maneuver takes its place, sees an ordinary one. This applies to each blow of a Pounce.
     // - The penalty lasts as long as the rider's effect. It is applied where the game reads Armor Class for an attack and, because that
     //   penalty also counts there, in the combat maneuver defense. The character sheet's Armor Class, a plain statistic, does not show it.
     internal sealed class MountedChargeMountService : IGlobalRulebookHandler<RuleAttackWithWeapon>, IGlobalRulebookHandler<RuleCalculateAttackBonus>,

@@ -98,8 +98,10 @@ function Assert-KmcChunk7ReplaySubscriberSerials($Repeated,[bool]$V2){
 #       required r1, so they could not emit passing evidence, and preview.100 and .103 each cover two different
 #       sets. No revision describes them.
 #   r2  Declared by chunk7-repeated-worlds-v3 producers (Chunk7ReplaySubscriberContract.Revision): 15 lifecycle
-#       interfaces, controls, defence and tack; every profile that mounts the KMC Horse blueprint.
-# scripts/chunk7/Test-Chunk7ReplaySubscriberContract.ps1 compares r2 with the compiled product as the installed
+#       interfaces, controls, defence and tack; every profile that mounts the KMC Horse blueprint. Releases 0.2.11 to 0.3.7.
+#   r3  r2 with IUnitBuffHandler on the controls: a Mount order on its way hears that a spell changed a size. Builds after
+#       release 0.3.7 carry it; those made before the next version number still call themselves 0.3.7.
+# scripts/chunk7/Test-Chunk7ReplaySubscriberContract.ps1 compares r3 with the compiled product as the installed
 # EventBus registers it, and r1 with the qualified chunk7 source. Neither comparison is native execution.
 function Get-KmcChunk7ReplaySubscriberContracts {
     $events='Kingmaker.PubSubSystem.';$integration='KingmakerMountedCombat.Integration.'
@@ -108,20 +110,24 @@ function Get-KmcChunk7ReplaySubscriberContracts {
     $historicalLifecycle=@('IAreaLoadingStagesHandler','IGameModeHandler','IInGameHandler','IPartyCombatHandler','IPartyHandler','IPartyLeaveAreaHandler','ISceneHandler',
         'ITurnBasedModeEnabledHandler','IUnitCombatHandler','IUnitFinallyDeadHandler','IUnitHandler','IUnitLifeStateChanged','IUnitViewAttachedUIHandler')
     $historicalHorse=@('medium-humanoid-horse-v1','small-default-halfling-horse-v1')
+    $lifecycle=@($historicalLifecycle+@('IUnitFallProneHandler','ITeleportHandler'))
+    # small-default-halfling-horse-v1 is the default-build male Halfling; every other Small rig has its own id.
+    $horses=@($historicalHorse+@('small-halfling-female-horse-v1','small-gnome-male-horse-v1','small-gnome-female-horse-v1',
+        'small-halfling-male-fat-horse-v1','small-halfling-male-thin-horse-v1','small-halfling-female-fat-horse-v1','small-halfling-female-thin-horse-v1',
+        'small-gnome-male-fat-horse-v1','small-gnome-male-thin-horse-v1','small-gnome-female-fat-horse-v1','small-gnome-female-thin-horse-v1'))
     @(
         [pscustomobject]@{revision='kmc-global-subscribers-r1';firstRelease=$null
             processOwned=@((& $owned 'MountedLifecycleSubscriber' $historicalLifecycle),(& $owned 'NativeMountedControlService' $controls))
             horseProfileIds=$historicalHorse},
-        # firstRelease: the lowest 0.2.x product version whose builds can carry the revision.
-        [pscustomobject]@{revision='kmc-global-subscribers-r2';firstRelease=11
-            processOwned=@((& $owned 'MountedLifecycleSubscriber' ($historicalLifecycle+@('IUnitFallProneHandler','ITeleportHandler'))),
-                (& $owned 'NativeMountedControlService' $controls),
-                (& $owned 'MountedCombatDefenseService' @('IUnitCombatHandler','IUnitNewCombatRoundHandler')),
+        # firstRelease: the lowest product version whose builds can carry the revision. Release 0.3.7 itself declares r2.
+        [pscustomobject]@{revision='kmc-global-subscribers-r2';firstRelease='0.2.11'
+            processOwned=@((& $owned 'MountedLifecycleSubscriber' $lifecycle),(& $owned 'NativeMountedControlService' $controls),(& $owned 'MountedCombatDefenseService' @('IUnitCombatHandler','IUnitNewCombatRoundHandler')),
                 (& $owned 'RidingDogTackService' @('ISceneHandler','IUnitViewAttachedUIHandler')))
-            # small-default-halfling-horse-v1 is the default-build male Halfling; every other Small rig has its own id.
-            horseProfileIds=@($historicalHorse+@('small-halfling-female-horse-v1','small-gnome-male-horse-v1','small-gnome-female-horse-v1',
-                'small-halfling-male-fat-horse-v1','small-halfling-male-thin-horse-v1','small-halfling-female-fat-horse-v1','small-halfling-female-thin-horse-v1',
-                'small-gnome-male-fat-horse-v1','small-gnome-male-thin-horse-v1','small-gnome-female-fat-horse-v1','small-gnome-female-thin-horse-v1'))}
+            horseProfileIds=$horses},
+        [pscustomobject]@{revision='kmc-global-subscribers-r3';firstRelease='0.3.7'
+            processOwned=@((& $owned 'MountedLifecycleSubscriber' $lifecycle),(& $owned 'NativeMountedControlService' @($controls+@('IUnitBuffHandler'))),(& $owned 'MountedCombatDefenseService' @('IUnitCombatHandler','IUnitNewCombatRoundHandler')),
+                (& $owned 'RidingDogTackService' @('ISceneHandler','IUnitViewAttachedUIHandler')))
+            horseProfileIds=$horses}
     )
 }
 # Names in evidence are compared ordinally. PowerShell's -ceq, -cin and -ccontains are culture-sensitive and ignore
@@ -154,9 +160,9 @@ function Resolve-KmcChunk7ReplaySubscriberContract($Request,$Repeated) {
     if($null-eq$contract.firstRelease){throw ('Unsupported repeated-world evidence: '+$contract.revision+' is the implicit historical contract and cannot be declared.')}
     $version=[string]$Request.productVersion
     # A release 0.2.N, or a private alpha of it, 0.2.N-alpha.M (owner amendment 2, controller review R1-F3): N is the release
-    # compared with the revision's first release. Every 0.3.N (since 2026-12-26) is later than all of 0.2. Any other shape is refused.
-    if($version-cne'synthetic'-and($version-cnotmatch'\A0[.]([23])[.]([0-9]{1,4})(?:-alpha[.][0-9]{1,4})?\z'-or($Matches[1]-ceq'2'-and[int]$Matches[2]-lt$contract.firstRelease))){
-        throw ('Unsupported repeated-world evidence: producer '+$version+' cannot carry '+$contract.revision+' (first release 0.2.'+$contract.firstRelease+').')
+    # compared with the revision's first release; so is 0.3.N (since 2026-12-26). Any other shape is refused.
+    if($version-cne'synthetic'-and($version-cnotmatch'\A0[.]([23])[.]([0-9]{1,4})(?:-alpha[.][0-9]{1,4})?\z'-or[version]('0.'+$Matches[1]+'.'+$Matches[2])-lt[version]$contract.firstRelease)){
+        throw ('Unsupported repeated-world evidence: producer '+$version+' cannot carry '+$contract.revision+' (first release '+$contract.firstRelease+').')
     }
     [pscustomobject]@{contract=$contract;serials=$true}
 }

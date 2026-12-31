@@ -240,7 +240,7 @@ namespace KingmakerMountedCombat.Diagnostics
             Vector3 position, bool bystander, bool kept)
         {
             // The hostile that goes into a save needs a faction the library has; only the plan with a save step gets one.
-            if (admission?.Plan != true || kept && (bystander || !admission.OwnSave)) throw new InvalidOperationException("No plan admission.");
+            if (admission?.Plan != true || kept && (bystander || !admission.OwnSave && !admission.ClosingSave)) throw new InvalidOperationException("No plan admission.");
             admission.AssertLive();
             return SpawnCore(rider, mount, position, admission.TargetGroupKey(bystander), false, false, kept, others, admission);
         }

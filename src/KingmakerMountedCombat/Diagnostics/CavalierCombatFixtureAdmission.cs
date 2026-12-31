@@ -63,6 +63,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool OwnSave => request.OwnSave;
         // Bear and Boar: a plan that ends in save writes its one guarded Manual the same way.
         internal bool BearBoarSave => request.BearBoarSave;
+        internal bool ClosingSave => BearBoarSave && RuntimeRequest.ClosingWriter(request.RunId);
         internal bool Checkpoint => ChargeSave || PartySave || OwnSave || BearBoarSave;
         private string committedCharge;
         internal void ConfirmChargeSave(string hash)

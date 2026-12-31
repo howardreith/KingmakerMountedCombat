@@ -317,7 +317,7 @@ namespace KingmakerMountedCombat.Integration
         public PoseVector3 SourceAnchorOffset, RiderEulerOffset, MountRootPositionOffset, AnimatedSeatCorrection;
         public MountedRiderPoseProfile RiderPoseProfile = new MountedRiderPoseProfile();
         public object SmallRiderBody;
-        public BarebackSeatProfile Bareback, ShortLegSeat;
+        public BarebackSeatProfile Bareback, ShortLegSeat, OutgrownSaddle;
         public PoseVector3? RestingSeat;
         public BarebackSeatProfile GrownBack;
         public float OrdinaryMountScale = 1f;
@@ -355,8 +355,9 @@ namespace KingmakerMountedCombat.Integration
             bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null, Vector3? sourceAtAnchor = null) { }
         internal void CompensateMountScale(Transform anchor) { }
         internal void FollowMountSize(Transform root, Transform anchor, Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, float ordinaryScale, bool rulesPlaceOnly, bool refitsSeat) { }
-        internal static Vector3 GrownAnchor(Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, bool rulesPlaceOnly, float size) => anchorAtOrdinarySize;
-        internal void ConfigureBarebackSeat(Transform root, Transform source, BarebackSeatProfile profile, Transform anchor) { }
+        internal static Vector3 GrownAnchor(Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, bool rulesPlaceOnly, float size, float mountScale) => anchorAtOrdinarySize;
+        internal void ConfigureBarebackSeat(Transform root, Transform source, BarebackSeatProfile profile, Transform anchor, bool smallRider) { }
+        internal void LayLegsOverSaddle(BarebackSeatProfile saddled) { }
         internal void ConfigureShortLegSeat(Transform root, Transform source, BarebackSeatProfile profile) { }
         internal static bool TryPlaceBarebackAnchor(UnitEntityView view, MountedRiderPoseProfile pose, BarebackSeatProfile profile, Transform root, Transform anchor) => false;
         public void Deconfigure() { Deconfigures++; configured = false; restored = true; }

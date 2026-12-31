@@ -75,6 +75,7 @@ namespace KingmakerMountedCombat.Integration
         internal readonly Logger logger = new Logger();
         internal SaveWaitBlockerKind Blocker;
         internal object Subject;
+        internal string Reason;
         internal string Summary = "current actions";
         internal string Condition = "condition";
         internal bool ThrowReadiness, ThrowNotice;
@@ -88,7 +89,7 @@ namespace KingmakerMountedCombat.Integration
         private SaveReadiness EvaluateSaveEffects()
         {
             if (ThrowReadiness) throw new InvalidOperationException("readiness probe failed");
-            return Blocker == SaveWaitBlockerKind.None ? default(SaveReadiness) : new SaveReadiness { Kind = Blocker, Subject = Subject };
+            return Blocker == SaveWaitBlockerKind.None ? default(SaveReadiness) : new SaveReadiness { Kind = Blocker, Subject = Subject, Reason = Reason };
         }
         // The retirement itself runs on the actual route in StrandedCommandTemplate.cs. Here it stands for "other code ran".
         internal Func<bool> Retire;
@@ -510,6 +511,45 @@ __NATIVE_METHODS__
                     "a ready exploration save serialized in combat");
                 True(NativeDeferredSave.Retired.Count == 1 && NativeDeferredSave.Retired[0] == "Save was not written: combat began before it could start." &&
                     persistence.Notices.Count == 0 && persistence.Released == 1, "outcome: " + string.Join(" | ", NativeDeferredSave.Retired));
+            });
+
+            Check("a size dismount preserves combat pause while a later projectile still gets game time", () =>
+            {
+                foreach (var next in new[] { "write", "cancel", "projectile", "other pair" })
+                {
+                    Game.Instance = new Game { IsPaused = true, CurrentMode = GameModeType.Pause };
+                    Game.Instance.Player.IsInCombat = true;
+                    var persistence = new Persistence { Blocker = SaveWaitBlockerKind.PairOwnership, Subject = new object(),
+                        Reason = "dismount after a size change is pending" };
+                    var operation = persistence.Wrap(out var writer);
+                    Activate(operation);
+                    True(Game.Instance.IsPaused && Tick(operation) && Game.Instance.IsPaused && writer.Moves == 0 && !DoorAdmitted(),
+                        "the dismount advanced combat, wrote early or lost its hold");
+                    if (next == "cancel")
+                    {
+                        operation.Dispose();
+                        LoadingProcess.Instance.CurrentProcess = null;
+                        True(Game.Instance.IsPaused && writer.Moves == 0 && persistence.Released == 1 && DoorAdmitted(),
+                            "cancelling the wait changed pause or leaked the fence");
+                        continue;
+                    }
+                    if (next != "write")
+                    {
+                        persistence.Subject = new object();
+                        persistence.Blocker = next == "projectile" ? SaveWaitBlockerKind.Projectile : SaveWaitBlockerKind.PairOwnership;
+                        persistence.Reason = next == "projectile" ? null : "native paired preparation is unsettled";
+                        True(Tick(operation) && !Game.Instance.IsPaused && writer.Moves == 0, next + " could not settle");
+                        if (next == "projectile")
+                        {
+                            persistence.Blocker = SaveWaitBlockerKind.PairOwnership;
+                            persistence.Reason = "dismount after a size change is pending";
+                            True(Tick(operation) && Game.Instance.IsPaused && writer.Moves == 0, "a second dismount left combat running");
+                        }
+                    }
+                    persistence.Blocker = SaveWaitBlockerKind.None;
+                    True(Tick(operation) && Game.Instance.IsPaused && writer.Moves == 1 && !Tick(operation) && DoorAdmitted(),
+                        "writing after " + next + " lost the pause or the save");
+                }
             });
 
             Check("a deliberate combat save keeps its wait, its hold and its write in the same battle", () =>

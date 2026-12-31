@@ -24,6 +24,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("admitted native Move shell preserves non-resource combat gates", CommittedNativeMoveShellPreservesOtherGates);
             runner.Run("combat mount adjacency includes both native corpulence radii", UsesNativeAdjacencyEnvelope);
             runner.Run("native Mount approach stops inside its execution envelope", MountApproachMatchesExecution);
+            runner.Run("a Mount order whose bodies shrink on the way still arrives where it may mount", MountApproachFollowsShrinkingBodies);
             runner.Run("player action becomes dismount while mounted", BecomesDismountWhileMounted);
             runner.Run("player action permits fault cleanup when feature disabled", PermitsFaultCleanupWhenFeatureDisabled);
             runner.Run("player action rejects double activation during transition", RejectsDoubleActivationDuringTransition);
@@ -60,6 +61,40 @@ namespace KingmakerMountedCombat.Tests
                 "Negative infinite native radius admitted.");
             TestRunner.True(!CombatMountDismountPolicy.TryGetMountApproachRadius(float.NaN, 0.5f, 1.1f, out radius), "Invalid native radius admitted.");
             TestRunner.True(!CombatMountDismountPolicy.TryGetMountApproachRadius(5f, -1f, 1.1f, out radius), "Missing body radius admitted.");
+        }
+
+        // The walk of OLD LAPTOP run 52548734331: a rider of 0.7576 falls to 0.5 beside a Horse of 1.3636, about 0.103 m a frame.
+        private static void MountApproachFollowsShrinkingBodies()
+        {
+            TestRunner.True(!CombatMountDismountPolicy.IsAdjacent(MountWalk(.7576f, .5f, 1.3636f, 1.3636f, 24, false), .5f, 1.3636f),
+                "The recorded refusal is not reproduced: this test would prove nothing.");
+            var bodies = new[] { .5f, .7576f, .9f, 1.1478f, 1.3636f, 2.066f };
+            foreach (var rider in bodies) foreach (var riderAfter in bodies) foreach (var mount in bodies) foreach (var mountAfter in bodies)
+                for (var change = 0; change <= 100; change += 4)
+                {
+                    var stop = MountWalk(rider, riderAfter, mount, mountAfter, change, true);
+                    // A body that grows leaves the distance alone, so a later end of that growth is safe as well.
+                    TestRunner.True(CombatMountDismountPolicy.IsAdjacent(stop, riderAfter, mountAfter), "Stopped " + stop + " m away after " + rider + "/" + mount + " became " + riderAfter + "/" + mountAfter + ".");
+                    if (riderAfter >= rider && mountAfter >= mount)
+                        TestRunner.True(stop == MountWalk(rider, rider, mount, mount, change, false), "An order that needed no change was given another distance.");
+                }
+            float radius;
+            TestRunner.True(!CombatMountDismountPolicy.TryShortenMountApproach(2f, .5f, 1.1f, out radius), "A tighter distance was lengthened.");
+            TestRunner.True(!CombatMountDismountPolicy.TryShortenMountApproach(3.05f, .5f, 1.1f, out radius), "The same distance was given again.");
+            TestRunner.True(!CombatMountDismountPolicy.TryShortenMountApproach(3.05f, float.NaN, 1.1f, out radius), "An unmeasured body changed the distance.");
+        }
+
+        private static float MountWalk(float rider, float riderAfter, float mount, float mountAfter, int change, bool follows)
+        {
+            float kept, shorter;
+            CombatMountDismountPolicy.TryGetMountApproachRadius(float.PositiveInfinity, rider, mount, out kept);
+            var away = 10f;
+            for (var frame = 0; ; frame++)
+            {
+                if (frame == change && follows && CombatMountDismountPolicy.TryShortenMountApproach(kept, riderAfter, mountAfter, out shorter)) kept = shorter;
+                if (away <= kept && frame >= change) return away;
+                if (away > kept) away -= .103f;
+            }
         }
 
         private static void HiddenWithoutLoadedGame()

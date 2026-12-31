@@ -2,19 +2,37 @@ using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Tests
 {
-    // Owner decision of 25 December 2026: the mount charges too, +2 to hit on its one strike and -2 to Armor Class while its rider's charge lasts.
     internal static class MountedChargeMountRulesTests
     {
         public static void Register(TestRunner runner)
         {
-            runner.Run("only the mount's first blow at the charged enemy is its charge attack", () =>
+            runner.Run("only a mount with its own Pounce can make a full attack against the charged enemy", () =>
             {
-                TestRunner.Equal(true, MountedChargeMountRules.Charges(true, true, false), "the mount's strike of the charge");
-                TestRunner.Equal(false, MountedChargeMountRules.Charges(false, true, false), "the rider's strike, which has its own");
-                TestRunner.Equal(false, MountedChargeMountRules.Charges(true, false, false), "an ordinary attack, or one carried on to another enemy");
-                TestRunner.Equal(false, MountedChargeMountRules.Charges(true, true, true), "a later blow");
+                TestRunner.Equal(true, MountedChargeMountRules.CanPounce(true, true, true, false), "Pounce on the mount");
+                TestRunner.Equal(false, MountedChargeMountRules.CanPounce(true, true, false, false), "no Pounce on the mount");
+                TestRunner.Equal(false, MountedChargeMountRules.CanPounce(false, true, true, false), "the rider uses its own rules");
+                TestRunner.Equal(false, MountedChargeMountRules.CanPounce(true, false, true, false), "the rider felled the original enemy");
+                TestRunner.Equal(false, MountedChargeMountRules.CanPounce(true, true, true, true), "the mount is staggered");
             });
-            runner.Run("the mount's charge strike gets +2 once, and nothing else of the mount does", () =>
+            runner.Run("a Pounce ignores its own travel on a turn only, and never a lost move action", () =>
+            {
+                TestRunner.Equal(true, MountedChargeMountRules.IgnoresTravel(true, false), "on a turn");
+                TestRunner.Equal(false, MountedChargeMountRules.IgnoresTravel(true, true), "on a turn without a move action");
+                TestRunner.Equal(false, MountedChargeMountRules.IgnoresTravel(false, false), "in real time native decides");
+                TestRunner.Equal(false, MountedChargeMountRules.IgnoresTravel(false, true), "in real time native decides");
+            });
+            runner.Run("the mount charges on the first blow and on the rest of its Pounce against that enemy", () =>
+            {
+                TestRunner.Equal(true, MountedChargeMountRules.Charges(true, true, false, false), "ordinary charge");
+                TestRunner.Equal(false, MountedChargeMountRules.Charges(false, true, false, false), "rider");
+                TestRunner.Equal(false, MountedChargeMountRules.Charges(true, false, false, false), "carried attack");
+                TestRunner.Equal(false, MountedChargeMountRules.Charges(true, true, true, false), "later blow without Pounce");
+                TestRunner.Equal(true, MountedChargeMountRules.Charges(true, true, false, true), "first blow of Pounce");
+                TestRunner.Equal(true, MountedChargeMountRules.Charges(true, true, true, true), "later blow of Pounce");
+                TestRunner.Equal(false, MountedChargeMountRules.Charges(true, false, true, true), "another enemy");
+                TestRunner.Equal(false, MountedChargeMountRules.Charges(false, true, true, true), "another actor");
+            });
+            runner.Run("each charge roll gets +2 once and reactions get nothing", () =>
             {
                 TestRunner.Equal(2, MountedChargeMountRules.Attack(true, false, false, false), "the strike");
                 TestRunner.Equal(0, MountedChargeMountRules.Attack(false, false, false, false), "an ordinary attack");

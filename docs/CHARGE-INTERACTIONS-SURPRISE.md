@@ -1,5 +1,109 @@
 # Mounted Charge follow-through, carried interactions and the surprise round
 
+## Mounted Pounce
+
+**30 December 2026, development branch, unreleased. Played in both combat modes; some special cases are not.** The earlier [companion tests](COMPANION-MOUNTS.md)
+recorded a grown Smilodon biting and clawing four times on its own charge (52008288081) but only biting once
+while ridden (51957461180). Both ways of starting the mount's attack required a single strike.
+
+The mount now uses its own Pounce automatically. The rider and mount qualify independently. The pair still
+needs a legal charge, a target in reach and the mount's available Standard. Without Pounce the mount attacks once.
+
+- The joint strike and the delayed strike both check the primary weapon and reach first. At attack start,
+  `MountedPairAttackCommand.StartNativeAttack` reads the mount's current Pounce feature and asks Kingmaker for
+  the full routine against the original target. A staggered mount gets no exception.
+- In a paired turn the forced ride can make the game limit the attack to one swing. The game's own charge ignores
+  its actor's travel there, and the attack mode chosen with the cursor, by ignoring cooldowns. The mount's command must
+  pay, so it uses the game's switch for a full attack (`ForceFullAttack`) for its own start only, only on a turn and only
+  while it holds the mount's Standard slot. A lost move action still allows one swing.
+  In real time the switch stays off: a ride restricts nothing there, and what does restrict (a move action such as
+  drinking a potion) is left to the game. The shared movement check is unchanged. The travel and the native cost of the
+  attack stand. No second attack command or charge effect is added.
+- Each swing against the charged enemy gets the normal +2 once. The charge marker used for planning ends before
+  delivery. The existing rule handler checks each attack's identity, target and opportunity flag. A joint Mighty
+  Charge bull rush waits for the last swing or the command's end.
+- If the mount has begun striking, its remaining charge attacks end when the enemy falls. If the rider kills
+  the enemy before the mount strikes, the existing fallback can still deliver one ordinary attack to another
+  enemy in reach, if the mount's action is back by then. A mount that still recovers attacks nobody and pays nothing. The charge summary reports the last roll of the mount's command.
+
+The single-attack examples and checklist below describe mounts without Pounce. For Pounce, run these guarded
+plans against a surviving enemy and check each mount's weapon rolls on one paid command.
+
+| Plan | Expected result |
+| --- | --- |
+| `chosen-pounce` | A level 7 Cavalier's own Smilodon charges more than 3 m in the rider's turn. One rider strike, one bite and four claws. |
+| `bearboar-smilodon-charge` and `bearboar-leopard-charge` | In real time the grown cats use all five and three natural attacks respectively. |
+| `bearboar-elk-charge` and `charge-tb` | The Elk gets just its gore. Pounce on the rider alone still gives the Horse one attack. |
+| `pounce-late` | Real time, an Elk that still recovers when its rider strikes. Its late strike is one gore, or gore and two hooves with Pounce lent by the plan. Pounce taken or given while the strike waits decides. |
+| `pounce-cases` | Level 11 Smilodon. Real time: the charged foe dies before the first blow, with a second foe in reach (one ordinary bite at it if the mount's action is back when the rider's attack ends, nothing while it still recovers) or after three blows (the other claws are lost), a reaction in the middle, an opening charge, Stop, Pounce on both, a staggered mount, a bull rush. Turn-based: the mount first in initiative, Pounce on both, an ordinary attack after a ride. Replaces `pounce-loss` and `pounce-turns`. |
+
+The mount's command records at each blow the feature it had when its strike began, whether it was staggered, and the
+plan the game made, weapon by weapon (`plan` on the `act` rows). The reader judges by that, not by what the mount had at the order.
+Every present build must show that plan. Only the named builds from before the mount's Pounce (`KmcPlanUnplannedMounts` in
+`scripts/runtime/CavalierPlan.ps1`) may leave it out; a branch that adds records of an older build adds that build there.
+`scripts/Test-MountedPounceSelection.ps1` runs the offline checks of this feature together, the harness of the real attack command among them.
+A blow redirected to another unit is refused by the rule handler and covered offline only. Read archived cat runs
+with their original readers. They predate the mount's Pounce observation.
+
+### Played on 30 December 2026
+
+All on DATA, on one unchanged DLL (`d4816f06`, product source `02760bd2`). Every run was restored exactly.
+The first four ran with Mounted Combat alone, the others beside 16 other mods, Call of the Wild among them.
+"First reader" is the verdict of the live run. "Now" is the same unchanged record judged by the present reader.
+
+| Run | Seen | Game | First reader | Now |
+| --- | --- | --- | --- | --- |
+| `cav08-plan-chosen-pounce-01` | Turn-based, level 7. Smilodon: bite hit, claws hit, hit, miss, hit, one command, one Standard. Rider: one sword blow. | PASS | PASS | PASS |
+| `cav08-plan-bearboar-smilodon-charge-01` | Real time. Bite hit, claws hit, miss, miss, hit; one sword blow; nothing more in the 8 s after it. | PASS | **FAIL** | PASS |
+| `cav08-plan-bearboar-leopard-charge-01` | Real time. One bite and two claws; one sword blow. | PASS | PASS | PASS |
+| `cav08-plan-bearboar-elk-charge-01` | Real time. One gore, no hooves; one sword blow. | PASS | **FAIL** | PASS |
+| `cav08-plan-charge-tb-11` | Turn-based and real time. The Horse bites once every time, also when only its rider has Pounce (his three sword blows). | PASS | PASS | PASS |
+| `cav08-plan-pounce-late-01` | Real time, Elk. Delayed strike without Pounce: one gore. With Pounce lent: gore and two hooves on one Standard. Pounce lost while waiting: one gore. Gained while waiting: all three. | PASS | PASS | PASS |
+| `cav08-plan-pounce-loss-01` | Real time, Smilodon. See below. | PASS | **FAIL** | **FAIL** |
+| `cav08-plan-pounce-loss-02` | Stopped at its second charge. See below. | **FAIL** | **FAIL** | not judged, incomplete |
+| `cav08-plan-pounce-cases-01` | Refused before the game started: the wrong branch was checked out. | not started | | |
+| `cav08-plan-pounce-cases-02` | Smilodon, 13 of the 14 cases below. See below for the other. | PASS | **FAIL** | **FAIL** |
+| `cav08-plan-pounce-cases-03` | Smilodon, all 14 cases below. | PASS | PASS | PASS |
+
+The two first-reader failures that pass now were wrong clocks in the reader: it dated the return of an action from the end of the step, not from the payment.
+
+`pounce-loss-01` stays a failed run. Its second foe stood outside the Smilodon's 2.37 m reach, so three cases could not happen as planned. Its second charge
+also could not have shown the bite at another enemy: the mount still recovered when the rider's attack ended. Its record shows
+that after three blows on a foe that then died the last two claws were lost, and that a foe killed by the rider's blow, with nobody else in reach, cost the mount nothing.
+`pounce-loss-02` placed the foe 4.70 m away where this charge needs 4.81 m, so the charge was refused. Its first charge was complete: five blows at the charged enemy, none at a
+second enemy in reach.
+
+`pounce-cases-02` missed one case by its plan's timing. The staggered charge before it runs at half speed, so the Smilodon's action came back 0.25 s after the
+end of the rider's attack, and a mount that still recovers then attacks nobody. For `-03` that charge was shortened from 7.6 m to 5.5 m; nothing else changed.
+
+### The special cases, as `cav08-plan-pounce-cases-03` played them
+
+Level 11 Smilodon with its own Pounce. "Five blows" is one bite and four claws at the charged enemy on one command and one Standard.
+
+| Case | Seen |
+| --- | --- |
+| Second enemy in reach | five blows, none at the second enemy |
+| Mount still recovering at the rider's strike | the rider strikes first, then the same five blows |
+| Charged enemy dies after three blows, second enemy in reach | three blows, the other two claws lost |
+| Charged enemy falls to the rider's blow, mount still recovering, second enemy in reach | no attack, nothing paid |
+| The same, but the mount's action is back when the rider's attack ends | one bite at the second enemy, an ordinary attack without the charge's bonus, one Standard |
+| Opportunity attack between two claws | one bite at the other enemy without the charge's bonus; all five blows still go to the charged enemy |
+| Opening charge, mount still waiting for its initiative | five blows |
+| Stop after three blows | three blows, nothing more in the 10 s after it, nothing given back |
+| Pounce on rider and mount, real time and turn-based | three sword blows and five blows, each paid once |
+| Staggered Smilodon | one bite |
+| Turn-based, mount first in initiative | one sword blow and five blows, all in the rider's turn |
+| Turn-based, attack after a ride | one ordinary bite |
+| Bull rush of Mighty Charge | five blows, then one bull rush |
+
+### Not seen in the game
+
+A blow redirected to another unit is offline only and in no plan. `bearboar-smilodon-strikes` (on foot) and `charge-joint` were not repeated on this build.
+
+While a mount that is charging still waits for its initiative, the game plays its five blows faster (about 0.6 s apart, not 1.25 s). Their number and price are the same.
+
+## Earlier charge changes
+
 Later change, 25 December 2026: the mount strikes together with the rider. When the rider's charge strike starts, the mount gets
 one native attack command of its own. It pays the mount's own Standard action when it lands. In real time it does not wait for the
 mount's initiative, as the rider's strike does not. The attack after the charge, described below, stays for the cases where the
@@ -30,7 +134,7 @@ arrived. It made the rider's strike reliable and added nothing for the mount.
 This is the state an order carried past a fallen target already has, so dispatch, reach, spending and completion are the
 existing ones. The old behavior was a qualified rule, not an omission: `Diagnostics/Sprint7ChargeScenario.cs:639` reads "The
 mount keeps its own Standard action and its own ordinary attack", and the player had to click for it. The owner's report
-replaces that rule. The mount makes one attack, not its full routine, from where it stands, with its own Standard action.
+replaces that rule. The mount spends its own Standard from where it stands. The Pounce exception is described above.
 
 - The hand-over runs in the next pair update, never inside the drain, because a drain can run during another order's
   admission, a save or a Stop.
@@ -46,12 +150,12 @@ pair order. If there is none it is skipped, the order ends and the log gives the
 **Charge bonus.** Up to 0.2.29 the mount's attack was an ordinary natural attack without the charge's +2. The owner decided on
 25 December 2026: "Yes, the mount is also charging and gets a +2." Since then, in every Mounted Charge:
 
-- The mount's one attack gets +2 to hit, shown in the combat log under the rider's Charge effect. It counts as a charge attack,
-  so a Cavalier's Banner helps it. Attacks of opportunity, later attacks and an attack carried on to another enemy get nothing.
+- The mount gets +2 to hit on each charge attack, shown in the combat log under the rider's Charge effect.
+  A Cavalier's Banner helps it. Attacks of opportunity, ordinary attacks and attacks carried to another enemy get nothing.
 - The mount takes the charge's -2 to Armor Class, and to its combat maneuver defense, for as long as the rider's Charge effect
   lasts. A Cavalier's exemption is the rider's alone. The combat log shows it at each attack on the mount; the Armor Class on
   the mount's character sheet does not.
-- What belongs to the rider stays the rider's: the Cavalier's Charge, Mighty Charge, Supreme Charge, lance damage, Pounce.
+- The rider keeps the Cavalier's Charge, Mighty Charge, Supreme Charge, lance damage and the rider's own Pounce.
 - Nothing is put on the mount or saved with it (`Integration/MountedChargeMountService.cs`). After loading a save made in that
   round the mounted pair is recognized again and the mount keeps the -2; if the pair had dismounted before the save, it does not.
 - The game's Powerful Charge reads the Charge effect on the attacker itself, so it still does nothing for a mount.

@@ -349,6 +349,8 @@ public static class CavalierPlanProbe
             Set(native, "logger", quiet); Set(player, "logger", quiet); Set(player, "feedbackState", Activator.CreateInstance(K("Domain.MountedPlayerActionFeedbackState"), new object[] { "" })); Set(boundary, "PlayerActions", player); Set(boundary, "LastResult", "PASS: state=Mounted"); Set(boundary, "coordinator", coordinator); Set(boundary, "World", world);
             FieldInfo roster = world.GetType().GetField("Registry", F);
             object registry = Activator.CreateInstance(roster.FieldType, F, null, new object[] { (Func<UnitEntityData, string>)(unit => unit.UniqueId) }, null); roster.SetValue(world, registry); Set(host, "nativeControls", native); Set(host, "relationship", boundary);
+            // As the real host has it: the pair of each rider's last order, here with an earlier one of somebody else.
+            var made = new Dictionary<string, string>(StringComparer.Ordinal); made["id-other"] = "earlier"; Set(host, "planPairs", made);
             // As TryDispatch does it: the player action refuses or not, and the service rejects the dispatch.
             Func<string, UnitEntityData, UnitEntityData, bool> dispatch = (kind, by, to) =>
             {
@@ -364,16 +366,17 @@ public static class CavalierPlanProbe
             order(dispatch, rider, other, null); clicked = () => order(dispatch, rider, dog, pair);
             var step = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new[] { type.GetMethod("PlanMount", F).Invoke(host, new object[] { rider, result }), (Action)(() => { }) });
             try { while (step.MoveNext()) { waits++; Set(host, "elapsedSeconds", (double)Get(host, "elapsedSeconds") + 10); } } catch (InvalidOperationException error) { why = error.Message; }
-            return new[] { why, result["pair"] == null ? "" : (string)result["pair"]["rider"], waits.ToString(), (string)Get(boundary, "LastResult"), Get(native, "DispatchRejectedCount").ToString() };
+            return new[] { why, result["pair"] == null ? "" : (string)result["pair"]["rider"], waits.ToString(), (string)Get(boundary, "LastResult"), Get(native, "DispatchRejectedCount").ToString(),
+                made.Count + (made["id-other"] == "earlier" && result["pair"] != null && made.ContainsKey("id-rider") && made["id-rider"] == (string)result["pair"]["id"] ? ":kept" : ":") };
         };
         Func<object, string, UnitEntityData, UnitEntityData, bool> give = (dispatch, kind, by, to) => ((Func<string, UnitEntityData, UnitEntityData, bool>)dispatch)(kind, by, to);
         string[] refused = mount((dispatch, rider, to, pair) => { if (pair != null) give(dispatch, "MountCompanion", rider, to); });
-        Check(refused[0] == "The mount was refused: Mount can execute only in the active world view." && refused[2] == "0" && refused[3] == "PASS: state=Mounted" && refused[4] == "1", "a click that is accepted and refused at delivery ends the step with that dispatch's own reason, not the relationship's stale result: " + refused[0]);
+        Check(refused[0] == "The mount was refused: Mount can execute only in the active world view." && refused[2] == "0" && refused[3] == "PASS: state=Mounted" && refused[4] == "1" && refused[5] == "1:", "a click that is accepted and refused at delivery ends the step with that dispatch's own reason, not the relationship's stale result: " + refused[0]);
         string[] mounted = mount((dispatch, rider, to, pair) => { if (pair == null) give(dispatch, "MountCompanion", rider, to); else pair(); });
-        Check(mounted[0] == "" && mounted[1] == "id-rider" && mounted[4] == "1", "a mount succeeds although an earlier dispatch had been refused");
+        Check(mounted[0] == "" && mounted[1] == "id-rider" && mounted[4] == "1" && mounted[5] == "2:kept", "a mount succeeds although an earlier dispatch had been refused, and its pair is kept beside another rider's");
         string[] beside = mount((dispatch, rider, to, pair) => { if (pair != null) { give(dispatch, "Dismount", rider, rider); give(dispatch, "MountCompanion", to, rider); pair(); } });
-        Check(beside[0] == "" && beside[1] == "id-rider" && beside[4] == "2", "another dispatch refused meanwhile is not taken for this one");
-        string[] silent = mount((dispatch, rider, to, pair) => { }); Check(silent[0].Contains("waited 30 s for the mounted pair") && silent[1] == "", "a mount that is neither refused nor made still runs out of time");
+        Check(beside[0] == "" && beside[1] == "id-rider" && beside[4] == "2" && beside[5] == "2:kept", "another dispatch refused meanwhile is not taken for this one");
+        string[] silent = mount((dispatch, rider, to, pair) => { }); Check(silent[0].Contains("waited 30 s for the mounted pair") && silent[1] == "" && silent[5] == "1:", "a mount that is neither refused nor made still runs out of time");
     }
 
     // ---- what the first failure leaves behind, written by the product's own release

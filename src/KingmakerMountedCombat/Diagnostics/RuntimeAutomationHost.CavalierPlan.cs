@@ -113,8 +113,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (elapsedSeconds - started > limit) throw new InvalidOperationException("Plan step " + planTrace?.Step + " waited " + limit + " s for " + what);
             // The save's worker reads the living world: it is only watched.
             if (planSaving) return;
-            // Armed only once a plan has been given a bareback companion; the offline plan worlds never reach it.
-            if (planSeatArmed) PlanSeatTick();
+            // Armed only once a plan has been given a bareback companion. The offline plan worlds make this host without its constructor and never arm it.
+            if (planSeats?.Armed == true) PlanSeatTick();
             foreach (var unit in fixturePair ?? new UnitEntityData[0])
                 // The native end of turn-based combat turns every controllable character's AI on again (CombatController.HandleCombatEnd).
                 if ((bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }

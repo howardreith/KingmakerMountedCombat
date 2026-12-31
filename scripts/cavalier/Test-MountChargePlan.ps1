@@ -67,7 +67,9 @@ foreach ($case in @(
 function Follow([scriptblock]$Edit, [bool]$Charges = $true) {
     $p = (ConvertFrom-Json -InputObject $charging).game.cavalierIsolatedCold.combatFixture.plan; $a = @($p.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq 'charge-low' -and $_.by -ceq 'riderMount' })[0]
     $r = @($p.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })[0]; $row = Row $p 'charge-low'; if ($Edit) { $null = & $Edit $a $r $row.result.follow }
-    $run = [pscustomobject]@{ events = $p.events; mountCharges = $Charges }; return Reason { Assert-KmcPlanFollowThrough $run $row @((ConvertFrom-Json -InputObject (Get-KmcCavalierPlanSelection 'cav08-plan-charge-tb-01').text).steps | Where-Object { $_.id -ceq 'charge-low' })[0] }
+    # The writers before the decision did not record the strike's plan either.
+    if (-not $Charges) { foreach ($e in $p.events) { $e.PSObject.Properties.Remove('plan') } }
+    $run = [pscustomobject]@{ steps = $p.steps; events = $p.events; mountCharges = $Charges; strikePlans = $Charges }; return Reason { Assert-KmcPlanFollowThrough $run $row @((ConvertFrom-Json -InputObject (Get-KmcCavalierPlanSelection 'cav08-plan-charge-tb-01').text).steps | Where-Object { $_.id -ceq 'charge-low' })[0] }
 }
 foreach ($case in @(@('a hit',$null,$true), @('a miss',{ param($a, $r, $f) $r.hit = $false; $f.strike = 'miss' },$true), @('an ordinary strike of a writer before the decision',{ param($a, $r) $a.charge = $false; $r.charge = $false; $r.sources = @() },$false))) {
     $why = Follow $case[1] $case[2]; Check ($null -eq $why) "the mount's strike with natural dice, $($case[0]), is read$(if ($why) { ': ' + $why })"

@@ -103,7 +103,7 @@ param(
     [ValidateRange(0,120)][int]$BearBoarColdWaitSeconds=0,
     [ValidateSet('restored','on-foot')][string]$BearBoarColdExpect='restored',
     # carry: one area change of the restored pair; expire: the same, with the mount's timed growth forced to run out on the way.
-    [ValidateSet('none','carry','expire')][string]$BearBoarColdTransfer='none',
+    [ValidateSet('none','carry','expire','lapse')][string]$BearBoarColdTransfer='none',
     [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedPackageSha256,
     [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedPackageManifestSha256,
     [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedDllSha256,

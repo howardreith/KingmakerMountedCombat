@@ -517,14 +517,14 @@ public static partial class CavalierChassisProbe
             for (int n = 0; strikes && n < (orderFault == "follow-twice" ? 2 : 1); n++)
             {
                 Ready(mount, false, false); Order order; following = true; try { order = Begin(mount, at, false, new JObject()); } finally { following = false; }
-                if (orderFault != "follow-uncharged") MountedChargePlay.Order(order.Command, units[at]); if (orderFault == "mount-marked-command") order.Command.IsCharge = true; own = order.Command; Pass(Strikes); following = orderFault == "mount-rerouted"; try { Strike(order); } finally { following = false; }
+                if (orderFault != "follow-uncharged") { MountedChargePlay.Order(order.Command, units[at]); MountedChargePlay.Begin(order.Command, order.Weapon); } if (orderFault == "mount-marked-command") order.Command.IsCharge = true; own = order.Command; Pass(Strikes); following = orderFault == "mount-rerouted"; try { Strike(order); } finally { following = false; }
                 if (orderFault == "follow-unpaid") order.Actor.CombatState.Cooldown.StandardAction = 0f;
                 Phase(order.Command, false, UnitCommand.ResultType.Success);
             }
             InvokeOn(trace, "Flush"); var roll = Events.Skip(from).LastOrDefault(e => (string)e["k"] == "roll" && (string)e["by"] == mount);
             if (orderFault == "follow-silent") return;
             result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" },
-                { "reason", strikes ? null : gap <= reach ? "a newer order" : orderFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "distance", gap }, { "reach", reach }, { "within", within },
+                { "reason", strikes ? null : gap <= reach ? "a newer order" : orderFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "command", strikes ? (int?)Id(own) : null }, { "distance", gap }, { "reach", reach }, { "within", within },
                 { "defense", MountedChargePlay.Defense(kmc, units[at], units[mount], Charging(units[by]) > 0, Charging(units[mount])) } };
         }
         // One swing of one order at the end of its approach: the native attack rule, for a charge inside the product's paired command.
@@ -678,7 +678,7 @@ public static partial class CavalierChassisProbe
             CavalierChassisProbe.Put(command, "Target", wrapper); CavalierChassisProbe.Put(command, "Executor", actor);
             if (mounted)
             {
-                CavalierChassisProbe.Put(command, "attackTarget", target); CavalierChassisProbe.Put(command, "mount", units[Mover(by)]);
+                CavalierChassisProbe.Put(command, "attackTarget", target); CavalierChassisProbe.Put(command, "actionActor", command.Executor); CavalierChassisProbe.Put(command, "mount", units[Mover(by)]);
                 CavalierChassisProbe.Put(command, "deliveredStrikeTargets", new List<UnitEntityData>()); CavalierChassisProbe.Put(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
             }
             FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); int swings = (charge ? actor.Descriptor.State.Features.Pounce : Riding && by == "rider") ? 1 + Math.Max(0, (actor.Stats.BaseAttackBonus.BaseValue - 1) / 5) : 1; for (int i = 0; i < swings; i++) planned.Add(System.Runtime.Serialization.FormatterServices.GetUninitializedObject(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
@@ -889,7 +889,7 @@ public static partial class CavalierChassisProbe
                             Ready(actor, false, true); if (step["during"] != null) { rideFrom = units[Mover(actor)].Position; rideBag = (string)step["during"] == "use" ? Lane((float)step["lane"]) : (Vector3?)null; result["during"] = during = new JObject { { "from", Spot(rideFrom) } }; }
                             Swing(actor, target, true, result);
                             if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
-                            result["admissions"] = 1; result["attacks"] = PlanAttacks; FollowThrough((string)step["follow"], actor, target, result); if (during != null) RideBack(actor, result); Pass(0.3); break;
+                            result["admissions"] = 1; if (Mover(actor) != actor) result["mountPounce"] = false; result["attacks"] = PlanAttacks; FollowThrough((string)step["follow"], actor, target, result); if (during != null) RideBack(actor, result); Pass(0.3); break;
                         case "attack":
                             if ((bool?)step["opportunity"] == true) { Opportunity(actor, target, result); break; }
                             InterveningReaction(id, "before");
@@ -1041,7 +1041,7 @@ public static partial class CavalierChassisProbe
             old(Native(typeof(Game), "get_BlueprintRoot"), "RootOf"); old(typeof(UnitPartConcealment).GetMethods(F).Single(m => m.Name == "Calculate"), "Concealed"); old(Native(typeof(UnitCombatState), "get_IsFlanked"), "False");
             old(Native(difficulty, "get_CritsOnParty"), "Crits"); old(Native(difficulty, "get_StatsAdjustmentsType"), "Adjust"); old(Native(difficulty, "get_TrueDeath"), "True"); old(Native(typeof(UnitEntityView), "get_IsGetUp"), "False"); old(Native(typeof(UnitEntityView), "HandleDamage"), "Skip");
             old(Native(entity, "get_IsPlayerFaction"), "False"); old(Native(typeof(UnitDescriptor), "get_IsPlayerFaction"), "False"); old(Native(entity, "get_IsPlayersEnemy"), "False"); old(typeof(UnitDescriptor).GetMethod("ToString"), "Words"); old(typeof(UnitCommand).GetMethod("ToString"), "Words"); old(typeof(TargetWrapper).GetMethod("ToString"), "Words");
-            own(Native(entity, "IsEnemy"), "Hostile"); own(Native(entity, "IsAlly"), "Friendly"); stub(Native(entity, "get_HasMotionThisTick"), typeof(Ground), "Motion"); old(Native(typeof(EntityDataBase), "get_IsInGame"), "True"); old(typeof(EntityDataBase).GetProperty("IsVisibleForPlayer", F).DeclaringType.GetProperty("IsVisibleForPlayer").GetGetMethod(true), "True"); own(Native(entity, "GetFirstWeapon"), "Weapon"); own(Native(typeof(UnitEntityView), "get_Corpulence"), "Body"); own(Native(typeof(UnitEngagementExtension), "IsEngage"), "Engages"); own(Native(typeof(Kingmaker.Designers.GameHelper), "IsUnitInRange"), "Near");
+            MountedChargePlay.Stub(harmony); own(Native(entity, "IsEnemy"), "Hostile"); own(Native(entity, "IsAlly"), "Friendly"); stub(Native(entity, "get_HasMotionThisTick"), typeof(Ground), "Motion"); old(Native(typeof(EntityDataBase), "get_IsInGame"), "True"); old(typeof(EntityDataBase).GetProperty("IsVisibleForPlayer", F).DeclaringType.GetProperty("IsVisibleForPlayer").GetGetMethod(true), "True"); own(Native(entity, "GetFirstWeapon"), "Weapon"); own(Native(typeof(UnitEntityView), "get_Corpulence"), "Body"); own(Native(typeof(UnitEngagementExtension), "IsEngage"), "Engages"); own(Native(typeof(Kingmaker.Designers.GameHelper), "IsUnitInRange"), "Near");
             own(entity.GetMethod("HasLOS", F, null, new[] { entity }, null), "Looks"); old(Native(typeof(UnitState), "get_CanAct"), "Acts"); own(Native(typeof(UnitState), "UpdateStatusEffect"), "Marked"); old(Native(typeof(UnitState), "get_IsHelpless"), "False"); old(typeof(UnitGroupMemory).GetMethod("Contains", new[] { entity }), "True"); old(Native(entity, "get_Memory"), "MemoryOf");
             old(Native(typeof(UnitCombatEngagementController), "TickUnit"), "Skip"); old(Native(entity, "get_AreHandsBusyWithAnimation"), "False"); old(Native(typeof(Game), "get_IsPaused"), "False"); old(Native(typeof(UnitCommand), "get_IsUnitEnoughClose"), "True"); old(Native(typeof(UnitCommand), "TurnToTarget"), "Skip"); old(Native(typeof(UnitAttackOfOpportunity), "OnRun"), "Skip");
             old(Native(typeof(Kingmaker.Controllers.Units.UnitStealthExtension), "InStealthFor"), "False"); old(Native(entity, "CanAttack"), "True"); old(Native(entity, "UpdateGroup"), "Skip"); old(Native(typeof(UnitEntityView), "HideOffWeapon"), "Skip"); old(Native(hands, "IsUpdateScheduledFor"), "False"); own(Native(typeof(ItemEntityWeapon), "get_HoldInTwoHands"), "Two"); own(Native(typeof(RuleCalculateBaseCMB), "OnTrigger"), "AsAttack"); own(Native(typeof(RuleAttackRoll), "OnTrigger"), "Bonus");

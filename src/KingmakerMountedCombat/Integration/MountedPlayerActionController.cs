@@ -706,7 +706,7 @@ namespace KingmakerMountedCombat.Integration
             var exactOwnership = profile != null && rider.Descriptor.Pet == mount &&
                 mount.Descriptor?.Master.Value == rider && mount.Descriptor.IsPet;
 
-            context.RiderIsExactlyMedium = riderState != null && (int)riderState.Size == 4 && (int)rider.Descriptor.OriginalSize == 4;
+            context.RiderIsExactlyMedium = profile != null && profile.SmallRiderBody == null;
             context.SmallRiderBodyMatch = SupportedMountedProfiles.MatchSmall(rider, mount, profile);
             context.RiderBodyProfileSupported = IsSupportedRiderBodySurface(rider, profile);
             context.ExactActiveOwnedSupportedMount = exactOwnership;

@@ -20,6 +20,7 @@
       "combat that begins while exploration saves wait frees orders at once and retires every one of them",
       "the step on which the last blocker settles as combat begins retires the save",
       "a queued exploration save activated in combat retires although nothing blocks it",
+      "a size dismount preserves combat pause while a later projectile still gets game time",
       "a deliberate combat save keeps its wait, its hold and its write in the same battle",
       "a combat save that outlives its battle is written after it, or retired by the next one",
       "a combat save still queued when its battle ends never holds or enters the next one; peace seen by the save ahead",
@@ -88,6 +89,7 @@
         "wait: combat that begins while exploration saves wait frees orders at once and retires every one of them",
         "wait: the step on which the last blocker settles as combat begins retires the save",
         "wait: a queued exploration save activated in combat retires although nothing blocks it",
+        "wait: a size dismount preserves combat pause while a later projectile still gets game time",
         "wait: a combat save that outlives its battle is written after it, or retired by the next one",
         "wait: a combat save still queued when its battle ends never holds or enters the next one; peace seen by the save ahead",
         "wait: a combat save still queued when its battle ends never holds or enters the next one; peace reported by the end of combat",
@@ -136,6 +138,7 @@
     "a32664d2fd9028d4de4733ae348c8d2178887ccc": {
       "what": "first X05 repair",
       "failed": [
+        "wait: a size dismount preserves combat pause while a later projectile still gets game time",
         "wait: a combat save still queued when its battle ends never holds or enters the next one; peace seen by the save ahead",
         "wait: a combat save still queued when its battle ends never holds or enters the next one; peace reported by the end of combat",
         "wait: a save that released orders for combat cannot write when peace returns before its next tick",
@@ -176,6 +179,7 @@
     "af4108c6d7116d011b439f2575fdfc4426721784": {
       "what": "head reviewed in Pro review R1 of PR #121",
       "failed": [
+        "wait: a size dismount preserves combat pause while a later projectile still gets game time",
         "wait: a save that released orders for combat cannot write when peace returns before its next tick",
         "wait: an overtaken save cannot restore its command hold between combat end and queue tick",
         "wait: an exploration retry cannot write after an intervening battle while still queued",
