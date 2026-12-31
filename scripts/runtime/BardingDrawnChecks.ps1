@@ -91,8 +91,8 @@ function Sits($With, $Without, [string]$What) {
     foreach ($f in 'skins','triangles','points') { Same $Without.$f $With.$f "$What, the body the seat is measured on, $f" }
     foreach ($b in 'L_foot','R_foot') { foreach ($i in 0..2) { $far = [Math]::Abs(([double]@($With.bones.$b)[$i] - [double]@($With.bones.Pelvis)[$i]) - ([double]@($Without.bones.$b)[$i] - [double]@($Without.bones.Pelvis)[$i])); if ($far -gt 0.05) { throw "${What}: the rider's $b is $($far.ToString('F3')) away from where it is without armor." } } }
 }
-# Where the rider sits, on the animal's own bone and in one frame: the pelvis from the chest a saddle hangs on, or the hips from the seat's place on a bare back. In twelve games of the Horse this is the same
-# to a millimetre, with armor and without; the limit is the seat's own old five centimetres.
+# Where the rider sits, on the animal's own bone and in one frame: the pelvis from the chest a saddle hangs on, or the hips from the seat's place on a bare back. The animal breathes between the two looks,
+# so up to 13 mm lie between them, once 25 on the Dog; the limit is the seat's own old 0.05, in the animal's own measure.
 function Seat-Place($R, [string]$What) {
     $s = @($R.seat); if ($s.Count -ne 1 -or $s[0].mounted -ne $true -or $s[0].poseHealthy -ne $true) { throw "$What holds no sound seat." }
     $top = Get-KmcPlanField $s[0].seat 'declaredSeatTop'; if ($null -ne $top) { return @(foreach ($i in 'x','y','z') { [double]$s[0].seat.hips.$i - [double]$top.$i }) }

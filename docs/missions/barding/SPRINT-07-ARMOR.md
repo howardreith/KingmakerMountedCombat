@@ -110,9 +110,10 @@ cases lacked the new one about the skeleton. Every single check in it passed, th
 The first game of the Horse alone (Sprint 07, `pilot`) and Codex's second review showed three, all of the test and none of the armor. No limit was widened for any of them.
 
 - **The seat.** The rider was measured from the ground up, and a standing Horse sways by up to sixteen centimetres with its rider, armor or not. Now the rider is measured on the animal's own bone: the pelvis from the
-  chest the saddle hangs on, or the hips from the seat's place on a bare back. That is the same with and without armor to a tenth of a millimetre in the later games, and the limit stays at five centimetres.
-- **A fallen animal.** The armor had to be half as wide as the animal, but a fallen Horse stretches its legs far out. A fallen one is now asked how the armor lies on its coat, by the limits of motion, and whether it is the
-  same armor.
+  chest the saddle hangs on, or the hips from the seat's place on a bare back. The animal breathes between the two looks: in the games so far
+  the difference was at most 6 mm on the Horse, 7 on the Bear, 11 on the Smilodon and 13 on the Mammoth, and once 25 on the Dog. The limit is the seat's old 0.05, in the animal's own measure, which is 7.6 cm on a Horse grown to 1.52.
+- **A fallen animal.** The armor had to be half as wide as the animal, but a fallen Horse stretches its legs far out. A fallen one is now asked how the armor lies on its coat, by the limits of motion, whether it is the
+  same armor, and whether it is still as wide, high and long as at least 0.6 of what it was standing, so that a folded one is refused.
 - **Plate on a closed back.** The planted fault moves a plate that hangs at one side only. Without a saddle opening there is none, and the Mammoth's game would have stopped there. It now moves the outer half of the longest band;
   offline, on the stored models, the coat then covers all of it on the Mammoth. `barding-onmammoth-01` (DATA, `cbd02ba7`; game passed, everything restored, **failed** at its reader) showed the same slip in the second planted
   fault, the panel that is moved fifteen centimetres in, and it is repaired the same way: 0.09 of the moved panel was under the coat in the game, offline it is now 0.98.
@@ -124,7 +125,7 @@ The first game of the Horse alone (Sprint 07, `pilot`) and Codex's second review
 - **The planted faults on the Mammoth.** `barding-onmammoth-02` (DATA, `96ae4970`; game passed, everything restored, **failed** at its reader). At every look at most two of about 6500 points of the worn armor are in the rider and none is deep,
   but the uncut panel that must be found at both legs was once found at 3 and 35 points: this rider crouches at a fixed place and their feet hardly touch the breathing back. `barding-onridingdog-01` (DATA, `1813e19c`; the same
   outcome) found it at 7 and 0: a halfling's legs hang beside a dog and not on it. A flat panel where the calves hang came next; `barding-onridingdog-02` (DATA, `97c7236d`) passed with it, and `barding-ondog-01` (DATA, `97c7236d`; the game passed, the reader refused) found it at 5 points of the right leg where 10 are asked,
-  because a rider leans with a moving animal and their legs are then not upright. The planted armor is now a strip that follows each leg from hip to toe, on every animal, and must be found at both legs at every look. And with the animal standing askew the piece that is moved under the coat was a narrow one from the chest; it must now hang well out at the side.
+  because a rider leans with a moving animal and their legs are then not upright. The planted armor is now a strip that follows each leg from hip to toe, on every animal, and must be found at both legs at every look at a standing pair (the looks three times a second in motion plant nothing). And with the animal standing askew the piece that is moved under the coat was a narrow one from the chest; it must now hang well out at the side.
 
 ### What the Smilodon's game found in the armor
 
@@ -140,7 +141,7 @@ front rim, and a blow leans further than that. The Mammoth's opening is 0.95 now
 ### What the Wolf's game found in the armor
 
 `barding-onwolf-01` (DATA, `ecb69b1a`; the game passed, the reader refused) found two true faults. At the wolf's own bite the rear hem of the mail hung up to 34 cm off the coat, where 28 is allowed; and on the raised wolf the neck's fur lay over the
-piece before the chest, 0.41 of it, where 0.30 is allowed. The rear edge is 4 cm shorter now, and the piece before the chest begins 12 cm lower, below that fur. The limits are unchanged. Measured on the model at the grown wolf's size, over its two
+lower front of the armor, 0.41 of that one part of twelve, where 0.30 is allowed. The rear edge is 4 cm shorter now, and the piece before the chest begins 12 cm lower, below that fur. The limits are unchanged. Measured on the model at the grown wolf's size, over its two
 bites, its idle, alert, rising, walking and running clips, at most 0.23 of a panel lies hidden while it stands or rises and 0.48 while it moves (0.33 and 0.52 before), and no hem is more than 17 cm off (27 before). Until then this measurement had shown the Wolf
 and the Monitor Lizard in their standing pose alone, because the tool looked for their clips' bones under the wrong root; the Monitor Lizard, measured again, keeps its cut: 0.27 standing, 0.45 moving, 22 cm.
 
