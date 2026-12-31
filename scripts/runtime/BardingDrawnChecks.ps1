@@ -37,7 +37,7 @@ function Lies-Fallen($R, [string]$What) {
     $wrong = @(Off-The-Coat $l.worn 0.14 0.28 0.55) + @($l.panels | ForEach-Object { Off-Panel $_ 0.16 0.28 0.60 }); if ($wrong.Count) { throw "$What`: $($wrong -join '; ')." }
     if (@(Off-The-Coat $l.lifted 0.14 0.28 0.55).Count -lt 2) { throw "$What`: the question does not find an armor that was lifted." }
 }
-# Offline, on all eleven animals: standing and in every idle pose at most 0.56 of a piece is covered, where a raised paw or a lowered throat comes before it; one flank piece moved in by ten centimetres 0.68 or more, all in the
+# Offline, on all eleven animals: standing and in the idle poses at most 0.60 of a piece is covered (in finer frames up to 0.72 for a moment, where the Riding Dog lifts a hind leg before its plate), where a raised paw or a lowered throat comes before it; one flank piece moved in by ten centimetres 0.68 or more, all in the
 # animal's own measure, so that a grown one is asked the same.
 $KmcBardingCovered = 0.62
 # Offline, on the stored bodies of all eleven animals and in every stored animation, a panel's middle lies up to 7 cm off the standing coat and 10 cm off the moving one, its hem 13 and 19, and
@@ -108,12 +108,14 @@ function Posture($A, $B) {
 function Sits($With, $Without, [string]$What, $Also = @()) {
     foreach ($s in $With, $Without) { if ($null -eq $s) { throw "${What}: nobody rides." }; Same 0 $s.lost "$What, bodies nobody could read"; if ($s.skins -lt 1 -or $s.triangles -lt 500 -or $s.points -lt 100) { throw "${What}: no body was measured." } }
     foreach ($f in 'skins','triangles','points') { Same $Without.$f $With.$f "$What, the body the seat is measured on, $f" }
-    $near = Feet-Apart $With $Without; $also = @($Also | Where-Object { $null -ne $_ }); if ($near.far -le 0.05) { return }; $bad = "${What}: the rider's $($near.foot) is $($near.far.ToString('F3')) away from where it is without armor"
+    $near = Feet-Apart $With $Without; $also = @($Also); if (@($also | Where-Object { $null -eq $_ }).Count) { throw "${What}: a look with the armor has no rider." }
+    foreach ($s in $also) { $d = Feet-Apart $s $Without; if ($d.far -gt 0.15) { throw "${What}: in another look with the armor the rider's $($d.foot) is $($d.far.ToString('F3')) away from where it is without armor; no animal moves a leg so far." } }
+    if ($near.far -le 0.05) { return }; $bad = "${What}: the rider's $($near.foot) is $($near.far.ToString('F3')) away from where it is without armor"
     if ($also.Count -eq 0) { throw "$bad." }
-    # An animal that rocks where it stands (the Boar) turns its rider as a whole, one foot ahead and one back, and then a foot is elsewhere though no leg has moved. So the turn is taken out: in every look with the
-    # armor the rider holds head and feet as without it, in their own frame and within the same limit; and they are turned against the look without it no more than from one look to another in the same armor.
+    # On an animal that rocks where it stands (the Boar) pelvis, head and feet of the rider turn together, one foot ahead and one back, and then a foot is elsewhere without any armor. So the turn is taken out: in every look with the
+    # armor the rider holds head and feet as without it, in their own frame and within the same limit; and at the one look they are turned against the look without it no more than from one look to another in the same armor.
     $all = @($With) + $also; $own = 0.0; foreach ($s in $all) { foreach ($t in $all) { $own = [Math]::Max($own, (Posture $s $t).turn) } }
-    $found = @($all | ForEach-Object { Posture $_ $Without }); $off = ($found | Measure-Object off -Maximum).Maximum; $turn = ($found | Measure-Object turn -Minimum).Minimum
+    $found = @($all | ForEach-Object { Posture $_ $Without }); $off = ($found | Measure-Object off -Maximum).Maximum; $turn = $found[0].turn
     if ($off -gt 0.05) { throw "$bad, and their posture is $($off.ToString('F3')) from the one without it." }
     if ($turn -gt $own) { throw "$bad, and they are turned by $($turn.ToString('F1')) degrees, in the same armor by $($own.ToString('F1'))." }
     "    ${What}: the animal turns its rider by up to $($own.ToString('F1')) degrees in the same armor; their posture stays within $($off.ToString('F3')) of the one without it"
