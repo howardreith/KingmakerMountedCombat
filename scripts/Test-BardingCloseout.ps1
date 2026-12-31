@@ -35,7 +35,7 @@ function Play([string]$Plan, [string]$Mine, [string]$Other, [int]$Money) {
     }
     return @{ steps = $steps; events = $events; units = @{ rider = @{ id = 'Man' }; owner = @{ id = 'Man' }; riderMount = @{ id = $Mine }; ownerMount = @{ id = $Other } } }
 }
-foreach ($n in 'barding-plain','barding-seen') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
+foreach ($n in 'barding-plain','barding-seen','barding-fought') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
 
 # ---- one suit's life with nothing drawn
 $life = Play 'barding-plain' 'Bear' 'Horse' 1500
@@ -71,10 +71,7 @@ $seen = Play 'barding-seen' 'Horse' 'Bear' 2000
 function Try-Seen([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-seen' $seen $What $Refusal $Change }
 function Slower([string]$Like, [double]$By) { foreach ($x in $run.steps) { if ($x.id -clike $Like) { $x.result.ms = @($x.result.ms | ForEach-Object { $_ * $By }) } } }
 Try-Seen 'a sound run' ''
-Try-Seen 'drawn armor that makes a fight slower' 'fight: a frame takes' { Slower 'fight-drawn-*' 1.6 }
-Try-Seen 'a fight that was over before it was measured' 'Fewer than two blows' { foreach ($x in $run.events) { if ([string]$x.step -clike 'fight-*') { $x.f = 990 } } }
 Try-Seen 'somebody else''s page' 'whose page was shown' { (Row 'page-drawn-2').pages = @(1..10 | ForEach-Object { 'Man' }) }
-Try-Seen 'frames that stop the fight now and then' 'frames over 100 ms' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 50, 150, 350) { $x.result.ms[$i] = 110 } } } }
 Try-Seen 'one slow window among three' '' { Slower 'still-drawn-2' 1.6 }
 Try-Seen 'drawn armor that asks for memory in every frame' 'still: a frame asks for' { foreach ($x in $run.steps) { if ($x.id -clike 'still-drawn-*') { $x.result.bytes = $x.result.bytes * 4 } } }
 Try-Seen 'a window that compares nothing' 'draw-drawn-2, armors' { (Row 'draw-drawn-2').drawn.count = 0 }
@@ -85,7 +82,6 @@ Try-Seen 'a game that stops for the first rings' 'an armor took 305' { (Row 'see
 Try-Seen 'a look that stops the game later on' 'one look at the animals took 345' { (Row 'end').service.longest = 345 }
 Try-Seen 'an armor that comes long after its suit' 'the armor came after' { (Row 'swap-chain-3').drawnAfter = 2.6 }
 Try-Seen 'an armor that never comes while the page is open' 'not within three seconds' { (Row 'swap-leather-2').drawnAfter = $null }
-Try-Seen 'a few long frames in every fight' 'fight: all frames together' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 1..13) { $x.result.ms[$i * 30] = 90 } } } }
 Try-Seen 'two materials that stay behind' 'materials with no suit on' { (Row 'end').service.materials += 2 }
 Try-Seen 'materials that pile up with the suits on' 'materials with two suits on' { (Row 'see-leather-5').service.materials += 1 }
 Try-Seen 'drawn parts without a mark that stay behind' 'renderers in the whole game at the end' { (Row 'end').service.renderers = 2 }
@@ -93,4 +89,13 @@ Try-Seen 'an armor made anew at every change' 'after the tenth' { (Row 'end').se
 Try-Seen 'materials that pile up' 'materials with no suit on' { (Row 'end').service.materials = 30 }
 Try-Seen 'an armor nobody took off' 'at the end' { (Row 'end').service.parts = 1 }
 Try-Seen 'rings that stay after leather is put on' 'the look it has' { (Row 'see-leather-4').drawn.style = 'Light/Rings' }
+$fought = Play 'barding-fought' 'Horse' 'Bear' 2000
+function Try-Fought([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-fought' $fought $What $Refusal $Change }
+Try-Fought 'a sound run' ''
+Try-Fought 'drawn armor that makes a fight slower' 'fight: a frame takes' { Slower 'fight-drawn-*' 1.6 }
+Try-Fought 'a fight that was over before it was measured' 'Fewer than two blows' { foreach ($x in $run.events) { if ([string]$x.step -clike 'fight-*') { $x.f = 990 } } }
+Try-Fought 'frames that stop the fight now and then' 'frames over 100 ms' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 50, 150, 350) { $x.result.ms[$i] = 110 } } } }
+Try-Fought 'a few long frames in every fight' 'fight: all frames together' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 1..13) { $x.result.ms[$i * 30] = 90 } } } }
+Try-Fought 'a fight that compares nothing' 'draw-drawn-2, armors' { (Row 'draw-drawn-2').drawn.count = 0 }
+Try-Fought 'an armor nobody took off' 'at the end' { (Row 'end').service.parts = 1 }
 Write-Output "Barding, the end: $($script:passed) checks passed."

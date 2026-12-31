@@ -49,14 +49,17 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 |---|---|
 | BD08D1 | the table of animals and classes below, from the eleven plans of drawn armor and the save plan of Ekundayo's wolf |
 | BD08D2 | `bearboar-bear-saveplay` and its loading run on the combined build, on the closing build; plan `barding-plain`: the same life of a suit as `barding-life` with the drawing switched off, on the Bear and on the Horse, and two charges on the Bear that must be alike to the rules, one with nothing drawn and one with the armor drawn: orders and after how long the two are free again, weapons, attack rolls with their bonus and its sources, damage from the dice to the wound, buffs; both attacks of a charge have the plan's own attack dice. A save made by the build before the drawing and loaded by this one was not played: the save plans load with the build that saved |
-| BD08D3 | plan `barding-seen`: two suited animals standing, on the page and in a fight, three times each with the armor drawn and not, in turn in one game; then ten changes of suit |
+| BD08D3 | plan `barding-seen`: two suited animals standing and on the page, three times each with the armor drawn and not, in turn in one game; then ten changes of suit. Plan `barding-fought`: the same two in a fight, three times each |
 | BD08D4 | the decisions below |
 
-`barding-seen` refuses a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, all frames of a window together taking a tenth and half a millisecond more
+`barding-seen` and `barding-fought` refuse a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, all frames of a window together taking a tenth and half a millisecond more
 each, more than eight kilobytes a frame beyond a tenth more, any armor and any look at the animals that took more than a tenth of a second, an armor that comes more than a second after the game's slot holds the suit, and anything that is left over: with two suits on there is one material for each armor made and one for each worn, after the first change as after the tenth, and with none on only the first.
 It compares drawn with not drawn in one build, on two Horses; it does not compare with a build that has no drawing at all, nor measure a crowd, a long ride or a Monitor Lizard whose armor was refused. Like `barding-cost` it also counts frames over a tenth of a second, compares the
-wait for the page by itself, and wants two blows inside the measured frames of each fight. `scripts/Test-BardingCloseout.ps1` tries both readers on sound and broken runs.
+wait for the page by itself, and `barding-fought` wants two blows inside the measured frames of each fight. `scripts/Test-BardingCloseout.ps1` tries both readers on sound and broken runs.
 The fight has two enemies, because the older guard of the test plans allows no more; it is not a crowd.
+
+The two were one plan until 2026-12-31. It never came to its end inside the 480 seconds a plan may take: twice on DATA (`barding-seen-01`, `-02`) all eighteen windows were measured and the time ran out in the changes of suit, and on OLD LAPTOP (52936583191), where a frame takes twice as long, in the last round. The limit was not raised and no window was made shorter; the
+plan was cut in two. Those three games stay failed. What they had measured is no proof, but it shows what to expect: the middle frame took at most 1.0 ms longer with the armor drawn (13.3 and 14.3 ms standing; on the laptop 31.2 and 32.2 in a fight), the first armor of a kind 7 to 18 ms, once.
 
 [EVIDENCE.json](EVIDENCE.json) now has all 68 criteria: the 44 of Sprints 01 to 06 with the decision on the equipment, and apart from them (`drawn`) the 24 of Sprints 07 and 08 with a
 decision of their own. The drawn armor on HOLD never holds up the equipment. Each of the 24

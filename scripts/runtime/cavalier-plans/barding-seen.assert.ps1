@@ -1,5 +1,5 @@
 param($Run)
-# What the drawn armor costs (docs/missions/barding/SPRINT-08-COVERAGE.md): the same two suited animals with their armor drawn and not, three times in turn in one run, and ten changes of suit.
+# What the drawn armor costs (docs/missions/barding/SPRINT-08-COVERAGE.md): the same two suited animals with their armor drawn and not, three times in turn in one run, standing and on the page, and ten changes of suit. The fights are in barding-fought.
 . (Join-Path $PSScriptRoot '../BardingChecks.ps1')
 . (Join-Path $PSScriptRoot '../BardingDrawnChecks.ps1')
 . (Join-Path $PSScriptRoot '../BardingWindows.ps1')
@@ -14,8 +14,8 @@ Case 'three suits are bought, and two are worn through every window' {
         }
     }
 }
-Case 'every window counted its frames and its memory' { Whole-Windows $read; Struck $read @(foreach ($n in 1..3) { "fight-plain-$n"; "fight-drawn-$n" }) }
-Case 'standing, a page and a fight cost with the armor drawn what they cost without it' { Same-Cost $read 'plain' 'drawn' 'the armor drawn' }
+Case 'every window counted its frames and its memory' { Whole-Windows $read }
+Case 'standing and a page cost with the armor drawn what they cost without it' { Same-Cost $read 'plain' 'drawn' 'the armor drawn' 'still','page' }
 Case 'the first armor of a kind is made quickly, once, and nothing piles up over ten changes' {
     # A tenth of a second is where one begins to see that a game stops.
     $first = (Bard 'draw-drawn-1').service; if ($first.lastFit -le 0) { throw 'No armor was made.' }

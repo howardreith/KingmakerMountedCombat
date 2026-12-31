@@ -1,4 +1,4 @@
-# Windows of measured frames: shared by the plans barding-cost (Sprint 06) and barding-seen (Sprint 08). Needs $Run.
+# Windows of measured frames: shared by the plans barding-cost (Sprint 06) and barding-seen and barding-fought (Sprint 08). Needs $Run.
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 function Middle([double[]]$All, [double]$Share = 0.5) { $sorted = @($All | Sort-Object); return $sorted[[Math]::Min($sorted.Count - 1, [int][Math]::Floor($Share * $sorted.Count))] }
 function Read-Windows {
@@ -22,8 +22,8 @@ function Whole-Windows($Read) {
 }
 function Struck($Read, [string[]]$Fights) { foreach ($k in $Fights) { $r = $Read[$k].r; if (@($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $k -and $_.f -gt $r.from -and $_.f -le $r.to }).Count -lt 2) { throw "Fewer than two blows in the measured frames of $k." } } }
 # Three windows of each kind one way and three the other, in turn. The numbers are printed for the report; only a difference that a player could notice fails.
-function Same-Cost($Read, [string]$Without, [string]$With, [string]$What) {
-    foreach ($kind in 'still','page','fight') {
+function Same-Cost($Read, [string]$Without, [string]$With, [string]$What, [string[]]$Kinds = @('still','page','fight')) {
+    foreach ($kind in $Kinds) {
         $line = @{}; foreach ($how in $Without, $With) { $all = @(1..3 | ForEach-Object { $Read["$kind-$how-$_"] }); $line[$how] = @{ mean = Middle @($all | ForEach-Object { $_.mean }); middle = Middle @($all | ForEach-Object { $_.middle }); high = Middle @($all | ForEach-Object { $_.high }); longest = Middle @($all | ForEach-Object { $_.longest }) 1; kb = Middle @($all | ForEach-Object { $_.kb }); runs = ($all | ForEach-Object { $_.runs } | Measure-Object -Sum).Sum; seconds = ($all | ForEach-Object { $_.seconds } | Measure-Object -Sum).Sum; stalls = ($all | ForEach-Object { $_.stalls } | Measure-Object -Sum).Sum; open = Middle @($all | ForEach-Object { $_.open }); turn = Middle @($all | ForEach-Object { $_.turn }) } }
         foreach ($how in $Without, $With) { $x = $line[$how]; "    ${kind}, ${how}: a frame takes $($x.mean.ToString('F2')) ms on average, the middle one $($x.middle.ToString('F2')) ms, 95 of 100 under $($x.high.ToString('F2')) ms, longest $($x.longest.ToString('F0')) ms, the heap grows $($x.kb.ToString('F1')) KB a frame, $($x.runs) collections in $($x.seconds.ToString('F0')) s, $($x.stalls) frames over 100 ms$(if ($kind -ceq 'page') { ", $($x.open.ToString('F0')) ms to open it and $($x.turn.ToString('F0')) ms to turn to the animal" })" }
         # A quarter and a millisecond more is what a player could begin to notice, and more than two windows of the same thing differ by.

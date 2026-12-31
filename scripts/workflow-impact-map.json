@@ -1207,6 +1207,8 @@
         "scripts/runtime/cavalier-plans/barding-plain.json",
         "scripts/runtime/cavalier-plans/barding-seen.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-seen.json",
+        "scripts/runtime/cavalier-plans/barding-fought.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-fought.json",
         "scripts/runtime/cavalier-plans/barding-onmammoth.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-onmammoth.json",
         "scripts/runtime/cavalier-plans/barding-onmonitorlizard.assert.ps1",
