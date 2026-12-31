@@ -48,7 +48,7 @@ with their original readers. They predate the mount's Pounce observation.
 ### Played on 30 December 2026
 
 All on DATA, on one unchanged DLL (`d4816f06`, product source `02760bd2`). Every run was restored exactly.
-The first four ran with Mounted Combat alone, the other four beside 16 other mods, Call of the Wild among them.
+The first four ran with Mounted Combat alone, the others beside 16 other mods, Call of the Wild among them.
 "First reader" is the verdict of the live run. "Now" is the same unchanged record judged by the present reader.
 
 | Run | Seen | Game | First reader | Now |
@@ -61,6 +61,9 @@ The first four ran with Mounted Combat alone, the other four beside 16 other mod
 | `cav08-plan-pounce-late-01` | Real time, Elk. Delayed strike without Pounce: one gore. With Pounce lent: gore and two hooves on one Standard. Pounce lost while waiting: one gore. Gained while waiting: all three. | PASS | PASS | PASS |
 | `cav08-plan-pounce-loss-01` | Real time, Smilodon. See below. | PASS | **FAIL** | **FAIL** |
 | `cav08-plan-pounce-loss-02` | Stopped at its second charge. See below. | **FAIL** | **FAIL** | not judged, incomplete |
+| `cav08-plan-pounce-cases-01` | Refused before the game started: the wrong branch was checked out. | not started | | |
+| `cav08-plan-pounce-cases-02` | Smilodon, 13 of the 14 cases below. See below for the other. | PASS | **FAIL** | **FAIL** |
+| `cav08-plan-pounce-cases-03` | Smilodon, all 14 cases below. | PASS | PASS | PASS |
 
 The two first-reader failures that pass now were wrong clocks in the reader: it dated the return of an action from the end of the step, not from the payment.
 
@@ -70,18 +73,32 @@ that after three blows on a foe that then died the last two claws were lost, and
 `pounce-loss-02` placed the foe 4.70 m away where this charge needs 4.81 m, so the charge was refused. Its first charge was complete: five blows at the charged enemy, none at a
 second enemy in reach.
 
+`pounce-cases-02` missed one case by its plan's timing. The staggered charge before it runs at half speed, so the Smilodon's action came back 0.25 s after the
+end of the rider's attack, and a mount that still recovers then attacks nobody. For `-03` that charge was shortened from 7.6 m to 5.5 m; nothing else changed.
+
+### The special cases, as `cav08-plan-pounce-cases-03` played them
+
+Level 11 Smilodon with its own Pounce. "Five blows" is one bite and four claws at the charged enemy on one command and one Standard.
+
+| Case | Seen |
+| --- | --- |
+| Second enemy in reach | five blows, none at the second enemy |
+| Mount still recovering at the rider's strike | the rider strikes first, then the same five blows |
+| Charged enemy dies after three blows, second enemy in reach | three blows, the other two claws lost |
+| Charged enemy falls to the rider's blow, mount still recovering, second enemy in reach | no attack, nothing paid |
+| The same, but the mount's action is back when the rider's attack ends | one bite at the second enemy, an ordinary attack without the charge's bonus, one Standard |
+| Opportunity attack between two claws | one bite at the other enemy without the charge's bonus; all five blows still go to the charged enemy |
+| Opening charge, mount still waiting for its initiative | five blows |
+| Stop after three blows | three blows, nothing more in the 10 s after it, nothing given back |
+| Pounce on rider and mount, real time and turn-based | three sword blows and five blows, each paid once |
+| Staggered Smilodon | one bite |
+| Turn-based, mount first in initiative | one sword blow and five blows, all in the rider's turn |
+| Turn-based, attack after a ride | one ordinary bite |
+| Bull rush of Mighty Charge | five blows, then one bull rush |
+
 ### Not seen in the game
 
-`pounce-cases` holds these. Its launch was refused before anything started, because the time allowance of this work was too small for its declared limit. What is known about them comes from offline checks of the code and the reader.
-
-- the ordinary bite at another enemy in reach when the charged one falls before the mount's first blow and its action is back, and no attack at that enemy while it still recovers;
-- a kill in the middle of Pounce with another enemy in reach, and a reaction between two claws;
-- an opening charge with Pounce, Stop after three blows, a staggered Smilodon, and a Mighty Charge bull rush with Pounce;
-- Pounce on rider and mount together, in real time and on a turn;
-- the mount first in initiative with Pounce, and its ordinary attack after a ride on a turn;
-- a delayed strike by the Smilodon itself (played with the Elk).
-
-A blow redirected to another unit is also offline only and is in no plan. The next run is `cav08-plan-pounce-cases-01`.
+A blow redirected to another unit is offline only and in no plan. `bearboar-smilodon-strikes` (on foot) and `charge-joint` were not repeated on this build.
 
 While a mount that is charging still waits for its initiative, the game plays its five blows faster (about 0.6 s apart, not 1.25 s). Their number and price are the same.
 
