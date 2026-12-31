@@ -133,6 +133,33 @@ namespace KingmakerMountedCombat.Domain
             return result.ToArray();
         }
 
+        // What one walk over the array finds: bit i is set where optional feat i stands exactly once, and -1 stands for any KMC
+        // entry (Mounted Combat included) that stands twice. By reference, as every removal here compares, and nothing is
+        // allocated. A null entry is nobody's: a feat that did not register is null as well.
+        internal int HeldOnce(T[] current)
+        {
+            if (current == null) return 0;
+            T archery = optional[0], shield = optional[1];
+            var held = 0;
+            var combat = false;
+            for (var at = 0; at < current.Length; at++)
+            {
+                var entry = current[at];
+                if (entry == null) continue;
+                if (ReferenceEquals(entry, mountedCombat))
+                {
+                    if (combat) return -1;
+                    combat = true;
+                    continue;
+                }
+                var bit = ReferenceEquals(entry, archery) ? 1 : ReferenceEquals(entry, shield) ? 2 : 0;
+                if (bit == 0) continue;
+                if ((held & bit) != 0) return -1;
+                held |= bit;
+            }
+            return held;
+        }
+
         // The mask that offers every registered optional feat the predicate accepts.
         internal int Mask(Func<KmcOptionalCombatFeat, bool> offered)
         {
@@ -245,6 +272,8 @@ namespace KingmakerMountedCombat.Domain
     {
         private readonly List<KeyValuePair<TKey, KmcCombatFeatArrayPublication<T>>> arrays = new List<KeyValuePair<TKey, KmcCombatFeatArrayPublication<T>>>();
         private readonly List<TKey> required;
+        // For each of the arrays, in their order: whether it is a required path.
+        private readonly bool[] requiredAt;
         private readonly Dictionary<TKey, T[]> lastSeen = new Dictionary<TKey, T[]>();
         private readonly Func<TKey, T[]> read;
         private readonly Action<TKey, T[]> write;
@@ -281,6 +310,7 @@ namespace KingmakerMountedCombat.Domain
             required = (requiredSelections ?? throw new ArgumentNullException(nameof(requiredSelections))).ToList();
             if (required.Count == 0 || required.Any(key => !arrays.Any(pair => ReferenceEquals(pair.Key, key))))
                 throw new ArgumentException("Every required path must be a published selection.", nameof(requiredSelections));
+            requiredAt = arrays.Select(pair => required.Any(key => ReferenceEquals(key, pair.Key))).ToArray();
         }
 
         public bool Has(KmcOptionalCombatFeat feat) => registered[(int)feat];
@@ -416,9 +446,12 @@ namespace KingmakerMountedCombat.Domain
         // check would miss that (owner re-review of 713dd621). The required arrays are examined before any removal, so the
         // reference record a removal leaves never hides a replaced array from a feat still being watched. Returns true when
         // this call withdrew a feat (each feat is withdrawn once).
+        // The full comparison runs in every update and at every question, nearly always over lists nobody touched. Settled
+        // answers for those in one walk per array; anything else is examined and repaired below, from the arrays as they are then.
         public bool Refresh(bool fullComparison)
         {
             if (!published) return false;
+            if (fullComparison && Settled()) return false;
             List<TKey>[] lost = null;
             if (Enumerable.Range(0, registered.Length).Any(Watched))
             {
@@ -450,6 +483,31 @@ namespace KingmakerMountedCombat.Domain
             // One occurrence of each KMC entry per array: a copied second reference would be offered twice.
             if (fullComparison) RemoveKmcDuplicates();
             return withdrewNow;
+        }
+
+        // Whether the full comparison below would find nothing to do: every required array holds each watched feat, no array holds
+        // a withdrawn or suspended one, and none holds a KMC entry twice. Every entry of every array is looked at in every call
+        // (another mod can write into an array in place, twice in one frame), nothing is written to an array and nothing is
+        // allocated. The only record it leaves is the one the full comparison leaves for a required array that is in order.
+        private bool Settled()
+        {
+            int watched = 0, closed = 0;
+            for (var index = 0; index < registered.Length; index++)
+            {
+                if (Watched(index)) watched |= 1 << index;
+                else if (withdrawn[index] || suspended[index]) closed |= 1 << index;
+            }
+            for (var at = 0; at < arrays.Count; at++)
+            {
+                var pair = arrays[at];
+                var current = read(pair.Key);
+                var held = pair.Value.HeldOnce(current);
+                if (held < 0 || (held & closed) != 0) return false;
+                if (!requiredAt[at]) continue;
+                if ((held & watched) != watched) return false;
+                lastSeen[pair.Key] = current;
+            }
+            return true;
         }
 
         public bool Offers(TKey key) => Offers(key, KmcOptionalCombatFeat.MountedArchery);

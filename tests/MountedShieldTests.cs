@@ -28,6 +28,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("kmc publication: losing Mounted Archery from a required list withdraws only Mounted Archery", ArcheryWithdrawalIsolated);
             runner.Run("kmc publication: withdrawals keep watching the other feat, remove in-place reintroductions and restore exactly", WithdrawalLifecycle);
             runner.Run("kmc publication: a feat that did not register is never offered and the other optional feat is unaffected", PartialRegistration);
+            runner.Run("kmc publication: a settled full comparison reads every list in every call and writes none", SettledComparison);
+            runner.Run("kmc publication: every loss is found before the first write, and a failed write is tried again", LossesBeforeWrites);
             runner.Run("mounted shield contract: the donor contract diagnostics name Mounted Shield; Mounted Archery's text is unchanged", ContractDiagnostics);
             runner.Run("mounted shield ledger: one rider is reconciled alone at the mount's AC read or its equipment change (review finding 2)", ReconcileOneRider);
             runner.Run("kmc publication: the per-frame full refresh withdraws an in-place required edit before any selection (review finding 3)", InPlaceRequiredEditWithdrawsWithinAFrame);
@@ -329,6 +331,8 @@ namespace KingmakerMountedCombat.Tests
             internal readonly Dictionary<string, object[]> Arrays = new Dictionary<string, object[]>();
             internal readonly Dictionary<string, object[]> Originals = new Dictionary<string, object[]>();
             internal readonly KmcCombatFeatPublicationSet<string, object> Set;
+            internal int Reads, Writes;
+            internal bool FailWrites;
 
             internal Lists(bool archery = true, bool shield = true)
             {
@@ -337,7 +341,12 @@ namespace KingmakerMountedCombat.Tests
                 Arrays["extra"] = new[] { new object(), Power, Dodge };
                 foreach (var key in Arrays.Keys) Originals[key] = Arrays[key];
                 Set = new KmcCombatFeatPublicationSet<string, object>(new[] { "ordinary", "fighter", "extra" }, new[] { "ordinary", "fighter" },
-                    MountedCombat, archery ? MountedArchery : null, shield ? MountedShield : null, key => Arrays[key], (key, value) => Arrays[key] = value);
+                    MountedCombat, archery ? MountedArchery : null, shield ? MountedShield : null, key => { Reads++; return Arrays[key]; }, (key, value) =>
+                    {
+                        if (FailWrites) throw new InvalidOperationException("The write fails.");
+                        Writes++;
+                        Arrays[key] = value;
+                    });
             }
 
             internal bool Has(string key, object item) => Array.IndexOf(Arrays[key], item) >= 0;
@@ -388,6 +397,95 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!lists.Set.Refresh(false) && lists.Set.MountedShieldAvailable() && lists.Set.MountedArcheryAvailable() &&
                 ReferenceEquals(lists.Arrays["ordinary"], appended), "Foreign appends and reorders keep both rules and are never rewritten.");
             lists.AssertCoherent("foreign changes");
+        }
+
+        private static void SettledComparison()
+        {
+            foreach (var registered in new[] { new[] { true, true }, new[] { true, false }, new[] { false, true }, new[] { false, false } })
+            {
+                var lists = new Lists(registered[0], registered[1]);
+                lists.Set.Apply(true, key => key);
+                // What other mods may leave in a list: a gap, and an entry of their own twice. Neither is KMC's to repair.
+                lists.Arrays["extra"] = lists.Arrays["extra"].Concat(new object[] { null, lists.Power, null }).ToArray();
+                lists.Arrays["ordinary"] = new object[] { null, lists.Dodge }.Concat(lists.Arrays["ordinary"]).ToArray();
+                Action<string> untouched = when =>
+                {
+                    var before = lists.Arrays.ToDictionary(pair => pair.Key, pair => pair.Value);
+                    var entries = lists.Arrays.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
+                    int reads = lists.Reads, writes = lists.Writes;
+                    for (var call = 1; call <= 3; call++)
+                    {
+                        TestRunner.True(!lists.Set.Refresh(true) && lists.Writes == writes, when + ": nothing is withdrawn or written.");
+                        TestRunner.True(lists.Reads >= reads + call * 3, when + ": every list is read in every call.");
+                    }
+                    TestRunner.True(before.All(pair => ReferenceEquals(lists.Arrays[pair.Key], pair.Value) && pair.Value.SequenceEqual(entries[pair.Key])), when + ": every list is the same object with the same entries.");
+                };
+                untouched("published");
+                TestRunner.True(lists.Set.MountedArcheryAvailable() == registered[0] && lists.Set.MountedShieldAvailable() == registered[1], "A feat is available exactly when it registered.");
+                if (!registered[1]) continue;
+
+                // Suspended and withdrawn are settled states too, and an entry put back in either is taken out in the same call.
+                lists.Set.Suspend(KmcOptionalCombatFeat.MountedShield);
+                untouched("suspended");
+                foreach (var key in new[] { "ordinary", "fighter", "extra" })
+                {
+                    lists.Arrays[key][0] = lists.MountedShield;
+                    TestRunner.True(!lists.Set.Refresh(true) && !lists.Has(key, lists.MountedShield), key + ": put back in place during the suspension, gone in the next call.");
+                }
+                TestRunner.True(lists.Set.Resume(KmcOptionalCombatFeat.MountedShield, key => key) == null && lists.Set.MountedShieldAvailable(), "It comes back.");
+                untouched("resumed");
+                var fighter = lists.Arrays["fighter"];
+                fighter[Array.IndexOf(fighter, lists.MountedShield)] = new object();
+                TestRunner.True(lists.Set.Refresh(true) && lists.Set.MountedShieldWithdrawalReason == "fighter", "A list changed in place right after a settled call is seen by the next one.");
+                untouched("withdrawn");
+                lists.Arrays["extra"][0] = lists.MountedShield;
+                TestRunner.True(!lists.Set.Refresh(true) && !lists.Has("extra", lists.MountedShield), "And a withdrawn feat put back into the last list is gone again.");
+                TestRunner.True(lists.Set.MountedArcheryAvailable() == registered[0], "The other feat is where it was.");
+            }
+        }
+
+        private static void LossesBeforeWrites()
+        {
+            // Both required lists lose both feats, and the extra list holds two copies, before a single comparison.
+            var lists = new Lists();
+            lists.Set.Apply(true, key => key);
+            foreach (var key in new[] { "fighter", "ordinary" })
+            {
+                lists.Arrays[key][Array.IndexOf(lists.Arrays[key], lists.MountedShield)] = new object();
+                lists.Arrays[key][Array.IndexOf(lists.Arrays[key], lists.MountedArchery)] = new object();
+            }
+            lists.Arrays["extra"][0] = lists.MountedCombat;
+            TestRunner.True(lists.Set.Refresh(true), "The one comparison withdraws.");
+            TestRunner.True(lists.Set.WithdrawalReason == "ordinary,fighter" && lists.Set.MountedShieldWithdrawalReason == "ordinary,fighter", "Both reasons name both lists, in KMC's order.");
+            TestRunner.True(lists.Arrays.Keys.All(key => !lists.Has(key, lists.MountedArchery) && !lists.Has(key, lists.MountedShield) && lists.Count(key, lists.MountedCombat) == 1), "Neither feat is offered and Mounted Combat once.");
+            TestRunner.True(lists.Arrays["extra"][0] == lists.MountedCombat, "The first copy is the one that stays.");
+
+            // One feat replaced by the other in a required list: the same length, one loss and one copy.
+            var swapped = new Lists();
+            swapped.Set.Apply(true, key => key);
+            var ordinary = swapped.Arrays["ordinary"];
+            ordinary[Array.IndexOf(ordinary, swapped.MountedShield)] = swapped.MountedArchery;
+            TestRunner.True(swapped.Set.Refresh(true) && swapped.Set.MountedShieldWithdrawalReason == "ordinary" && !swapped.Set.MountedArcheryWithdrawn && swapped.Count("ordinary", swapped.MountedArchery) == 1,
+                "The missing feat goes everywhere, the copied one stays once.");
+
+            // A list only another mod's menu needs loses a feat: it is not offered there, and that is a settled state.
+            var optional = new Lists();
+            optional.Set.Apply(true, key => key);
+            optional.Arrays["extra"] = optional.Arrays["extra"].Where(item => item != optional.MountedShield).ToArray();
+            var writes = optional.Writes;
+            TestRunner.True(!optional.Set.Refresh(true) && !optional.Set.Refresh(true) && optional.Writes == writes && optional.Set.MountedShieldAvailable() && !optional.Has("extra", optional.MountedShield), "The rule stays, the list stays as it is.");
+
+            // The write of a removal fails: the withdrawal stands, and the next comparison removes what is left.
+            var failing = new Lists();
+            failing.Set.Apply(true, key => key);
+            failing.Arrays["ordinary"] = failing.Arrays["ordinary"].Where(item => item != failing.MountedShield).ToArray();
+            failing.FailWrites = true;
+            var threw = false;
+            try { failing.Set.Refresh(true); } catch (InvalidOperationException) { threw = true; }
+            TestRunner.True(threw && failing.Set.MountedShieldWithdrawn && failing.Has("fighter", failing.MountedShield), "The fault is not hidden, and the list still holds the feat.");
+            failing.FailWrites = false;
+            TestRunner.True(!failing.Set.MountedShieldAvailable() && failing.Arrays.Keys.All(key => !failing.Has(key, failing.MountedShield)), "The next question removes it from the lists that were left.");
+            failing.AssertCoherent("after a failed write");
         }
 
         private static void ShieldWithdrawalIsolated()

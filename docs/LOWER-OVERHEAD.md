@@ -103,11 +103,31 @@ the feat that service returned before its scan. The numbers above replace it.
 
 Not measured: the Cavalier class, so a complete total is **unknown**; and anything in the game: frame times, long frames, collections, the cost of the hooks. **No statement about stutter follows from these tables.**
 
+## M2: the feat lists, 31 December 2026
+
+A change of its own, not in 0.3.8 and not in the numbers above. In every update, and at every question whether a feat is offered, the mod compares the seven feat lists with what it published. It did so by building new lists.
+Now `KmcCombatFeatPublicationSet.Refresh(true)` first walks over each list once, without a new list and without a write. If each required list holds each watched feat, no list holds a withdrawn or suspended one, and none holds an entry of the mod twice, that is the answer.
+Anything else goes the old way, which reads the lists again and is unchanged. Every entry of every list is still read in every call, so an edit inside a list is still seen in the same frame.
+
+Offline, the setting of the tables above, five trials of 500 calls after 100 warm-ups; before is main `c24da019` (DLL `30690a92`), after is the same with this change (DLL `4793d761`). The bytes of all five trials were equal. The empty call counts 0 bytes and 0.01 µs.
+
+| One call | Before | After |
+| --- | ---: | ---: |
+| Feat lists compared | 1,896 bytes, 59 to 121 µs | **0 bytes**, 0.5 to 1.1 µs |
+| Whole update, peace, dismounted, without the Cavalier class | 2,760 bytes, 94 to 97 µs | 864 bytes, 37 to 39 µs |
+| Whole update, peace, mounted, without the Cavalier class | 3,461 bytes, 87 µs | 1,565 bytes, 44 µs |
+| Mounted Shield, both passes, feat and shield worn | 4,896 bytes, 154 µs | 1,104 bytes, 4.5 µs |
+
+The times are one run each on a computer in use: a direction. `Overhead.FeatBudget:Horse` fails the build before on the 1,896 bytes and on nothing else, and passes the one after. In 1.2 million calls over 20,000 random sequences of edits, failed writes,
+suspensions and questions, the old and the new code left the same entries, replaced the same arrays, wrote as often, and gave the same withdrawals, reasons and exceptions; a version with a fault put in on purpose did not (done by hand, not in this repository).
+
+Not run in the game. **No statement about stutter follows**: that needs the frame comparison described below, and this change belongs to neither side of it.
+
 ## What still runs every update
 
 - The comparison itself: the abilities and slots of the party, the rosters and the pairs. A change is therefore seen in the next update, as
   before. After the main reading of the abilities the bar looks up its own control again where it did before; that allocates nothing.
-- The feat lists (1,896 bytes), turns (72 to 432) and saves (240 to 256). Not part of this work.
+- The feat lists (1,896 bytes; 0 since M2, see above), turns (72 to 432) and saves (240 to 256). Not part of this work.
 - Pair updates: 264 bytes without a pair, 779 to 1,147 with one, 1,555 with two. That is 24 bytes less than before each time: the list of pairs that could not be cleaned up is no longer copied while it is empty. The rest was not touched.
 - The defense service (0) and the saddle check (0 with one pair or none, up to 540 with two).
 
@@ -186,8 +206,8 @@ It stays open. This branch answers M1, M5, the shield part of M3 and the observe
 | Item | State |
 | --- | --- |
 | M1 action bar, M5 pair lookup | here |
-| M2 feat lists compared in every update | a change of its own, **after** the timing comparison above, so that this one can be judged alone: measured above; one walk per list without new arrays, looking into every array as now |
-| M3 shield passes | here, except for the two feat comparisons of a worn shield, which belong to M2 |
+| M2 feat lists compared in every update | done as a change of its own (31 December, above); apart from the timing comparison, which has it on neither side |
+| M3 shield passes | here, except for the two feat comparisons of a worn shield, which belong to M2 and went with it |
 | M3 companion progression | measured: 32 bytes, about 4 µs. No change proposed |
 | M4 defense scan | measured: 0 bytes, 3.3 µs at 660 buffs, once in thirty updates. No change proposed |
 | M6 portraits, M7 zones, M8 seat and pose, M10 mount availability | open, not measured |
