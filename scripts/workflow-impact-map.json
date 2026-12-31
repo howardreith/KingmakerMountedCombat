@@ -1123,10 +1123,12 @@
         "src/KingmakerMountedCombat/Diagnostics/Sprint8PaladinScenario.cs",
         "scripts/runtime/Sprint8PaladinEvidence.ps1",
         "scripts/Test-Sprint8PaladinReaders.ps1",
+        "scripts/Test-DivineMountScenarios.ps1",
         "tests/MountedInteractions/Smite.cs"
       ],
       "focusedTests": [
         "Test-Sprint8PaladinReaders.ps1",
+        "Test-DivineMountScenarios.ps1",
         "Test-CavalierChallenge.ps1"
       ],
       "nativeRoutes": [],
@@ -1134,7 +1136,7 @@
         "the Cavalier's Challenge, which decides per attack in the same way (CavalierChallengeBlueprints.cs)"
       ],
       "safetyChecks": [
-        "no smite number is lent to the attacker's own statistics; the scenarios are played by Test-MountedInteractionBehavior.ps1 -Scenario Smite."
+        "no smite number is lent to the attacker's own statistics; the scenarios are played by Test-DivineMountScenarios.ps1"
       ]
     }
   ]

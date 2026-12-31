@@ -1,0 +1,21 @@
+The Smite scenarios on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS Smite.Nested:its damage, mark
+FAIL Smite.Nested:its damage, other   because: expected the inner attack: no bonus in its own damage, not 7
+PASS Smite.Nested:its end, mark
+FAIL Smite.Nested:its end, other   because: expected the inner attack: no bonus in its own damage, not 7
+PASS Smite.Nested:its end, second animal
+PASS Smite.Nested:its end, the other way round
+PASS Smite.Nested:its roll, mark
+FAIL Smite.Nested:its roll, other   because: expected the inner attack: no bonus in its own damage, not 7
+PASS Smite.Own:critical
+PASS Smite.Own:ordinary
+PASS Smite.Own:with fire
+PASS Smite.Unwinds:its damage
+PASS Smite.Unwinds:its end
+PASS Smite.Unwinds:its roll
+PASS Smite.Unwinds:miss
+
+Mounted interaction behaviour: 12 passed, 3 failed, 10 s.

@@ -215,8 +215,9 @@ same, and the Hit Dice stay in the weapon's part of the damage, which a critical
 
 **Checks.** `tests/MountedInteractions/Smite.cs`, 15 scenarios with the game's own attack and damage rules on stand-in Unity: before the mark, on the mark, on another enemy, the rider
 on the mark, a second smiting animal; a plain hit, a critical one, one with extra fire damage; an attack inside an attack at the roll, at the damage and at the end, on the
-mark, on another enemy, by the other animal and the other way round; a miss and a failing reaction at each of the three moments. On main `39284f464` three fail, each an
-inner attack on another enemy that got 7 damage too much; the other twelve pass there too.
+mark, on another enemy, by the other animal and the other way round; a miss and a failing reaction at each of the three moments. On main `c24da019b` three fail, each an
+inner attack on another enemy that got 7 damage too much; the other twelve pass there too ([every verdict there](evidence/known-issues-2/smite-scenarios.txt)).
+`scripts/Test-DivineMountScenarios.ps1` plays them as a selected check of a gate.
 
 **Not shown.** The game itself, its combat log, and the same beside Call of the Wild: no Paladin with a smiting mount and a granted second attack exists as a fixture. An attack cancelled
 before it is rolled runs no rule of ours; that was read, not played.
