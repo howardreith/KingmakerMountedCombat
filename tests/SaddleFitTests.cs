@@ -20,6 +20,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("resized riders keep their own leg proportions and boots clear of the companion", ResizedLegs);
             runner.Run("a boot judged by the faces near it is judged as by all of them", BootCoverNear);
             runner.Run("the Riding Dog's saddle hides no boot of a rider it has outgrown, and the recorded poses in which it did are told from it", OutgrownDog);
+            runner.Run("a rider of any size the mod lets ride keeps its feet within reach of its legs on the Riding Dog", OutgrownDogExtremes);
             runner.Run("a boot in the saddle keeps its sole along the back whatever the animation does to the foot", FlatBoots);
             runner.Run("a rider's boots follow a swaying back without jumps", SmoothLegs);
             runner.Run("a rider moves over to another saddle without a jump while its animal grows", EasedSaddle);
@@ -204,14 +205,17 @@ namespace KingmakerMountedCombat.Tests
 
         // One leg as the adapter solves it, in the frame of a level mount root, its back rolled: ankle and knee from the hip joint in world metres, and how much of the boot is covered.
         // The toes start from the animation's heading and level; as far as the leg is over the saddle they point along the back, never inward and at most 35 degrees outward.
-        private static float DogLeg(int body, float mount, float rider, float spacing, float lean, float roll, int side, float heading, bool look, out PoseVector3 knee, out PoseVector3 foot)
+        private static float DogLeg(int body, float mount, float rider, float spacing, float lean, float roll, int side, float heading, bool look, out PoseVector3 knee, out PoseVector3 foot) =>
+            DogLeg(body, mount, rider, spacing, lean, roll, side, heading, look, out knee, out foot, out _, out _);
+        // solved is in the Dog's own measure, and above is how far the foot asked for lies above the hip on the back, in the same measure.
+        private static float DogLeg(int body, float mount, float rider, float spacing, float lean, float roll, int side, float heading, bool look, out PoseVector3 knee, out PoseVector3 foot, out TwoBonePoseSolution solved, out float above)
         {
             var part = rider / mount; var rig = Rigs[FirstSmall + body]; var leg = side < 0 ? DogPoses[body].LeftLeg : DogPoses[body].RightLeg;
             var turn = roll * (float)Math.PI / 180f; var right = new PoseVector3((float)Math.Cos(turn), (float)Math.Sin(turn), 0f); var up = new PoseVector3(-(float)Math.Sin(turn), (float)Math.Cos(turn), 0f);
             var hip = up * (0.025f + (body < 2 ? 0.135f : 0.155f) * part) + new PoseVector3(lean * part + side * 0.5f * spacing * part, side * 0.5f * lean * part, 0.01f);
             var growth = GrownMountSeat.Proportion(mount, rider, 1f); var share = SaddleSeat.OutgrownTurn(growth);
             var target = SaddleSeat.OnLeather(hip + leg.FootTargetFromThigh * part, hip, new PoseVector3(), right, up, new PoseVector3(0f, 0f, 1f), side, (rig[0] + rig[1]) * part, growth);
-            var solved = TwoBonePoseSolver.Solve(hip, target, hip + leg.KneeHintFromThigh * part, rig[0] * part, rig[1] * part);
+            above = PoseVector3.Dot(target - hip, up); solved = TwoBonePoseSolver.Solve(hip, target, hip + leg.KneeHintFromThigh * part, rig[0] * part, rig[1] * part);
             knee = (solved.Joint - hip) * mount; foot = (solved.Target - hip) * mount;
             return look ? Covered(new PoseVector3(PoseVector3.Dot(solved.Target, right), PoseVector3.Dot(solved.Target, up), solved.Target.Z), side,
                 heading * (1f - share) + Math.Max(0f, Math.Min(35f, heading)) * share, mount, rider, roll * (1f - share)) : 0f;
@@ -345,9 +349,63 @@ namespace KingmakerMountedCombat.Tests
             Func<float, float, float, PoseVector3> laid = (side1, length, growth) => SaddleSeat.OnLeather(place, joint, new PoseVector3(), Right, Up, ahead1, side1, length, growth);
             TestRunner.True((laid(1f, 0.35f, 1.005f) - place).Magnitude == 0f && (laid(1f, 0.35f, 0.7f) - place).Magnitude == 0f, "A foot at or under the ordinary size was moved.");
             TestRunner.True((laid(1f, 0.35f, 1.0051f) - place).Magnitude < 0.0002f, "The foot jumps as the ordinary size ends.");
-            var refused = 0; foreach (var bad in new[] { new[] { 0f, 0.35f, 1f }, new[] { 1f, 0f, 1f }, new[] { 1f, 0.35f, 11f }, new[] { 1f, 0.35f, float.NaN } }) try { laid(bad[0], bad[1], bad[2]); } catch (ArgumentException) { refused++; }
+            var refused = 0; foreach (var bad in new[] { new[] { 0f, 0.35f, 1f }, new[] { 1f, 0f, 1f }, new[] { 1f, 0.35f, 28f }, new[] { 1f, 0.35f, -2f }, new[] { 1f, 0.35f, float.PositiveInfinity }, new[] { 1f, 0.35f, float.NaN } }) try { laid(bad[0], bad[1], bad[2]); } catch (ArgumentException) { refused++; }
             foreach (var bad in new[] { new[] { 0f, 1f, 1f }, new[] { 1f, 0f, 1f }, new[] { 1f, 1f, float.NaN }, new[] { float.PositiveInfinity, 1f, 1f } }) try { GrownMountSeat.Proportion(bad[0], bad[1], bad[2]); } catch (InvalidOperationException) { refused++; }
-            TestRunner.True(refused == 8, "A boot without a side, a leg without a length or a pair without a size was accepted.");
+            TestRunner.True(refused == 10, "A boot without a side, a leg without a length or a pair without a size was accepted.");
+        }
+
+        // Every size the mod lets ride, from a Fine rider on a Colossal Dog to a rider one size smaller than the Dog: the foot asked for is one the leg reaches, never above the hip on
+        // the back, and the leg keeps its lengths. Owner's review of #164: the boot refused a proportion over 10 and the rider lost the whole pose.
+        private static void OutgrownDogExtremes()
+        {
+            const int smallest = 0, largest = 8, ordinaryRider = 3, ordinaryDog = 4; Func<int, int, float> drawn = (size, ordinary) => (float)Math.Pow(1.0 / 0.66, size - ordinary);
+            // Native Small -> Diminutive, native Medium -> Colossal.
+            float diminutiveRiderScale = 0.66f * 0.66f, colossalDogScale = (float)Math.Pow(1f / 0.66f, 4), extremeRatio = GrownMountSeat.Proportion(colossalDogScale, diminutiveRiderScale, 1f);
+            var extremeBoot = SaddleSeat.OnLeather(new PoseVector3(0.24f, -0.05f, 0.05f), new PoseVector3(0.05f, 0.16f, 0.01f), new PoseVector3(), Right, Up, Ahead, 1f, 0.35f / extremeRatio, extremeRatio);
+            TestRunner.True(extremeBoot.IsFinite, "The size policy allowed a pair the pose could not draw.");
+            TestRunner.True(SaddleSeat.LargestProportion == drawn(largest, smallest) && MountedSizePolicy.SizeName(largest) == "Colossal" && MountedSizePolicy.SizeName(largest + 1) == "larger than Colossal" && MountedSizePolicy.SizeName(smallest) == "Fine" && MountedSizePolicy.SizeName(smallest - 1) == "smaller than Fine", "The largest proportion is not that of the game's nine sizes.");
+            int pairs = 0, over = 0; PoseVector3 knee, foot;
+            for (var rider = smallest; rider <= largest; rider++) for (var dog = smallest; dog <= largest; dog++)
+            {
+                if (MountedSizePolicy.Refusal(rider, dog) != null) continue;
+                pairs++; float riderScale = drawn(rider, ordinaryRider), dogScale = drawn(dog, ordinaryDog); if (dogScale / riderScale > 10f) over++;
+                for (var body = 0; body < 4; body++) foreach (var spacing in new[] { Rigs[FirstSmall + body][2], 0.0552f, 0.0393f }) foreach (var lean in new[] { -0.039f, 0f, 0.039f }) foreach (var roll in new[] { 0f, 8f, -8f })
+                {
+                    for (var side = -1; side <= 1; side += 2) Reached(body, dogScale, riderScale, spacing, lean, roll, side);
+                    if (roll != 0f || lean != 0f) continue;
+                    DogLeg(body, dogScale, riderScale, spacing, 0f, 0f, 1, 0f, false, out var rightKnee, out var rightFoot); DogLeg(body, dogScale, riderScale, spacing, 0f, 0f, -1, 0f, false, out var leftKnee, out var leftFoot);
+                    TestRunner.True(Math.Abs(rightFoot.X + leftFoot.X) <= 0.02f * riderScale && Math.Abs(rightFoot.Y - leftFoot.Y) <= 0.02f * riderScale && Math.Abs(rightFoot.Z - leftFoot.Z) <= 0.02f * riderScale, "The two legs of a " + rider + " on a " + dog + " are not mirror images.");
+                }
+            }
+            TestRunner.True(pairs == 36 && over == 3, "The size policy has " + pairs + " pairs, " + over + " of them over ten times.");
+            // One size up or down, as the game draws it, between any two of these pairs: no leg is thrown. In the rider's own measure, for a Fine rider's whole leg is 10 cm long.
+            for (var rider = smallest; rider <= largest; rider++) for (var dog = rider + 1; dog <= largest; dog++) foreach (var change in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 }, new[] { -1, 1 }, new[] { 1, -1 } })
+            {
+                int nextRider = rider + change[0], nextDog = dog + change[1]; if (nextRider < smallest || nextDog > largest || nextDog <= nextRider) continue; var farthest = change[0] != 0 && change[1] != 0 ? 0.055f : 0.036f; // Half as fast a change makes half the step.
+                for (var body = 0; body < 4; body++) foreach (var roll in new[] { 0f, 8f }) for (var side = -1; side <= 1; side += 2)
+                {
+                    PoseVector3 lastKnee = new PoseVector3(), lastFoot = new PoseVector3(); var left = 1f;
+                    for (var step = 0; step < 90; step++, left *= 14f / 15f)
+                    {
+                        float riderScale = drawn(nextRider, ordinaryRider) + (drawn(rider, ordinaryRider) - drawn(nextRider, ordinaryRider)) * left, dogScale = drawn(nextDog, ordinaryDog) + (drawn(dog, ordinaryDog) - drawn(nextDog, ordinaryDog)) * left;
+                        DogLeg(body, dogScale, riderScale, Rigs[FirstSmall + body][2], 0f, roll, side, 0f, false, out knee, out foot); knee *= 1f / riderScale; foot *= 1f / riderScale;
+                        TestRunner.True(step == 0 || (foot - lastFoot).Magnitude <= farthest && (knee - lastKnee).Magnitude <= farthest, "From " + rider + " on " + dog + " to " + nextRider + " on " + nextDog + ", step " + step + ", " + DogBodies[body] + ", roll " + roll + ": the foot went " + (foot - lastFoot).Magnitude + " and the knee " + (knee - lastKnee).Magnitude + " of an ordinary metre.");
+                        lastKnee = knee; lastFoot = foot;
+                    }
+                }
+            }
+        }
+
+        // The leg of DogLeg again, asked for its target before the solver bounds it.
+        private static void Reached(int body, float mount, float rider, float spacing, float lean, float roll, int side)
+        {
+            PoseVector3 knee, foot; DogLeg(body, mount, rider, spacing, lean, roll, side, 0f, false, out knee, out foot, out var solved, out var above); var rig = Rigs[FirstSmall + body];
+            var where = DogBodies[body] + " on " + mount + " by " + rider + ", hips " + spacing + ", lean " + lean + ", roll " + roll + ", side " + side;
+            var growth = mount / rider; var leg = (rig[0] + rig[1]) * rider / mount; // The released seat asks one body, a Halfling woman, for a hair more than her leg, and the ordinary band adds its half percent.
+            DogLeg(body, 1f, 1f, spacing, lean, roll, side, 0f, false, out _, out _, out var usual, out _); var most = Math.Max(1f, usual.RequestedDistance / (rig[0] + rig[1]) * (1f + SaddleSeat.OrdinaryBand)) + 0.0005f;
+            TestRunner.True(foot.IsFinite && knee.IsFinite && most < 1.02f && solved.RequestedDistance <= most * leg, where + ": the leg cannot reach its foot, " + solved.RequestedDistance / leg + " of its length.");
+            TestRunner.True(!SaddleSeat.IsOutgrown(growth) || above <= 0.001f * leg, where + ": the foot is " + above / leg + " of a leg above the hip.");
+            TestRunner.True(Math.Abs(knee.Magnitude - rig[0] * rider) <= 0.002f * rider && Math.Abs((foot - knee).Magnitude - rig[1] * rider) <= 0.002f * rider, where + ": a limb changed its length.");
         }
 
         // Thigh, shin and hip width in metres, as measured in the game (docs/BEAR-BOAR-SEATS.json, the elf from the left-handed plans): human, elf, dwarf,
