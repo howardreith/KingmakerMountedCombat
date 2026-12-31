@@ -197,7 +197,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var bestRise = float.NegativeInfinity;
             Vector3 bestHome = default(Vector3), bestEnd = default(Vector3), bestBack = default(Vector3);
             List<Vector3> bestTaken = null;
-            foreach (var home in PlacementOrigins(mover.Position, 4f, 8f, 12f, 16f, 22f))
+            // A recorded window needs the same ground in every run. The native placement of a hire is random by some metres; where the party's own character began is not.
+            foreach (var home in PlacementOrigins(name.StartsWith("frames-", StringComparison.Ordinal) ? planOrigin.Value : mover.Position, 4f, 8f, 12f, 16f, 22f))
             {
                 List<Vector3> barriers = null;
                 for (var angle = 0; angle < 360; angle += 15)

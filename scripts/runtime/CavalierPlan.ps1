@@ -1422,6 +1422,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     foreach ($e in $run.events) { Set-KmcPlanFinalOutcome $e }
 
     Step 'identity' {
+        if (-not (Test-KmcFrameRun ([string]$Request.runId)) -and (Test-Path -LiteralPath (Join-Path ([string]$Request.evidenceRoot) 'cavalier-frames.csv'))) { throw 'Only a recorded frame run may hold cavalier-frames.csv.' }
         if ($Request -isnot [pscustomobject] -or $f -isnot [pscustomobject] -or $src -isnot [pscustomobject] -or $src.manual -isnot [pscustomobject]) { throw 'Missing identity record.' }
         foreach ($value in $Request.scenario,$Request.runId,$Request.commit,$Request.dllSha256,$f.runId,$f.candidate,$f.dll,
             $f.sourceRun,$f.sourceSha256,$src.producerRunId,$src.manual.sha256,$f.rider,$f.horse,$f.control,$src.ownerId,$src.petId,$src.mainId) {

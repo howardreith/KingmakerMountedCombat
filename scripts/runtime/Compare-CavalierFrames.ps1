@@ -10,11 +10,12 @@ foreach ($part in 'RuntimeHarness.Common.ps1','RuntimeArtifactManifestEvidence.p
 $entries = @(foreach ($folder in $RunFolders) {
     $folder = (Resolve-Path -LiteralPath $folder).ProviderPath
     $request = Read-KmcJson (Join-Path $folder 'runtime-request.json'); $game = Read-KmcJson (Join-Path $folder 'runtime-game-result.json'); $verdict = Read-KmcJson (Join-Path $folder 'runtime-result.json')
-    if (-not (Test-KmcFrameRun ([string]$request.runId)) -or $verdict.status -cne 'PASS' -or $game.status -cne 'PASS') { throw "$folder holds no passed recorded run." }
+    if (-not (Test-KmcFrameRun ([string]$request.runId))) { throw "$folder holds no recorded run." }
+    $times = @(Assert-KmcFrameVerdict $request $game $verdict (Get-FileHash -LiteralPath (Join-Path $folder 'runtime-game-result.json') -Algorithm SHA256).Hash.ToLowerInvariant())
     $request.evidenceRoot = $folder; [void](Assert-KmcCavalierPlanEvidence $request $game.cavalierIsolatedCold -Game $game -PassThru)
     $plan = ConvertFrom-Json -InputObject ([string]$request.cavalierPlan.text); $steps = @($game.cavalierIsolatedCold.combatFixture.plan.steps); $row = @($steps | Where-Object { $_.id -ceq 'window' })[0]
     $file = Read-KmcFrames (Join-Path $folder 'cavalier-frames.csv') $request $row.result ([string]$row.result.workload) ([double]@($plan.steps | Where-Object { $_.id -ceq 'window' })[0].seconds)
-    [pscustomobject]@{ file = $file; row = $row }
+    [pscustomobject]@{ file = $file; row = $row; started = $times[0]; ended = $times[1] }
 })
 Assert-KmcFramesMatched $entries
 $Output = [IO.Path]::GetFullPath($Output); if (Test-Path -LiteralPath $Output) { throw "$Output exists." }

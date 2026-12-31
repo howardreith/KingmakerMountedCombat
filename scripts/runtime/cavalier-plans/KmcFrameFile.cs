@@ -70,19 +70,22 @@ public sealed class KmcFrameFile
             if (start[r] <= 0 || next <= start[r]) throw new InvalidDataException("The clock stands or runs back at frame " + frame[r] + ".");
             if ((last ? file.CloseGc : gc[r + 1]) < gc[r] || heap[r] <= 0) throw new InvalidDataException("The memory counters are impossible at frame " + frame[r] + ".");
             if (own[r] < 0 || own[r] > next - start[r]) throw new InvalidDataException("The recorder's own time is impossible at frame " + frame[r] + ".");
-            if (r > 0) told += delta[r];
+            if (delta[r] < 0) throw new InvalidDataException("The game's clock runs back at frame " + frame[r] + ".");
+            told += delta[r];
         }
-        // The game's own clock tells the same time, apart from its first row, which belongs to the frame before the window.
-        var taken = (start[file.Rows - 1] - start[0]) * 1000000.0 / file.Frequency;
+        // The game's own clock tells the same time for the whole window, the last frame included.
+        var taken = (file.CloseAt - start[0]) * 1000000.0 / file.Frequency;
         if (Math.Abs(told - taken) > 100000 + taken * .02) throw new InvalidDataException("The game's clock and the recorder's differ: " + (long)(told / 1000) + " and " + (long)(taken / 1000) + " ms.");
         for (var c = 0; c < file.Columns.Length; c++)
         {
             if (!file.Columns[c].EndsWith("_n", StringComparison.Ordinal)) continue;
             var name = file.Columns[c].Substring(0, file.Columns[c].Length - 2); long[] calls = file.Data[c], whole = file.Column(name + "_in"), alone = file.Column(name + "_ex");
             for (var r = 0; r < file.Rows; r++)
-                if (calls[r] < 0 || alone[r] < 0 || whole[r] < alone[r] || calls[r] == 0 && whole[r] != 0 || whole[r] > (r == file.Rows - 1 ? file.CloseAt : start[r + 1]) - start[r])
+                if (calls[r] < 0 || calls[r] > ushort.MaxValue || alone[r] < 0 || whole[r] < alone[r] || calls[r] == 0 && whole[r] != 0 || whole[r] > (r == file.Rows - 1 ? file.CloseAt : start[r + 1]) - start[r])
                     throw new InvalidDataException("The time of " + name + " is impossible at frame " + frame[r] + ".");
         }
+        long[] update = file.Column("update_in"), host = file.Column("host_in");
+        for (var r = 0; r < file.Rows; r++) if (host[r] > update[r]) throw new InvalidDataException("The plan engine is told to have taken longer than the update around it at frame " + frame[r] + ".");
         return file;
     }
 
@@ -99,7 +102,7 @@ public sealed class KmcFrameFile
     {
         var gc = Column("gc"); var heap = Column("heap");
         if (CloseGc != gc[0]) return "counted";
-        for (var r = 0; r < Rows; r++) if (heap[r] - (r == Rows - 1 ? CloseHeap : heap[r + 1]) > 1048576) return "unknown";
+        for (var r = 0; r < Rows; r++) if (heap[r] - (r == Rows - 1 ? CloseHeap : heap[r + 1]) > 0) return "unknown";
         return "none";
     }
 
