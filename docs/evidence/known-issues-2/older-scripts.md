@@ -1,6 +1,6 @@
 # Older test scripts that stopped before their checks (KI12A)
 
-Offline, on DATA, 31 December 2026. No game was started and no recording was made up. Base: released main `c24da019` (0.3.8).
+Offline, on DATA, 31 December 2026. No game was started and no recording was made up. Base: released main `c24da019` (0.3.9).
 242 of the repository's 624 test scripts were run on it once, with 120 seconds each: those that compile code
 or load the mod by a search of their text, without those that can reach a game or the installed mods and a few long ones. The scripts of T06, T07 and T09 and the others named in
 the plan were run apart from these.
