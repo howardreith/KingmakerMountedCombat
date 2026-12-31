@@ -18,11 +18,9 @@ seat steps take on the way.
 | BD08A3 | plan `barding-onleopard`: while it is too small for its rider, grown, striking and charging, with the seat with and without the armor |
 | BD08A4 | the same plans: every class on every animal, taken off, and the Leopard unreadable and after a journey; a load in a fresh process, with the drawing before and after the suit comes off, is in the eight `saveworn` plans: Dog, Wolf, Ekundayo's wolf, Leopard, Boar, Elk, Smilodon and Monitor Lizard, all in leather. Horse, Riding Dog, Bear and Mammoth have no drawing after a load. The Horse's and the Bear's suits were loaded without looking at a drawing; no suit was loaded on a Riding Dog or a Mammoth |
 
-**The Wolf's plate failed in motion.** `barding-onwolf` on OLD LAPTOP (52877266781, `299e7955`; the game passed, everything restored, the reader refused it) found leather and mail sound on the Wolf at every look, standing, ridden and fighting, and plate too at every
-look while it was ridden, stood again and lay dead. At the first look in plate, on foot in the middle of a leap, the throat folds over the upper right corner of the piece before the chest: six of the nine points measured there lay under the coat (0.667, where 0.30 is allowed at a look);
-the same share was seen again in motion and in the charge, where 0.55 is allowed and the record does not name the part. Everything else of the plate was within the limits. Twenty other cuts were tried on the model; of those asked everything the game asks, none kept every limit.
-No single clip of the Wolf's has that pose; it seems to be a blend of two, which the measurement does not make. The cut and the limits are therefore unchanged and
-the Wolf in plate, Ekundayo's too, counts as **failed**, not as passed. The suit itself works. Next remedy: let the upper edge of that piece follow the chest bone alone and not the neck, or give plate a cut of its own on this body.
+**The Wolf's plate failed a game, and why.** `barding-onwolf` on OLD LAPTOP (52877266781, `299e7955`; the game passed, everything restored, the reader refused it) found 0.667 of one of the twelve parts of the plate under the coat. It was nine points at the rim under the turned throat, cut out as a
+part by the slope the Wolf stood on: see "What a slope did to the question" in [SPRINT-07-ARMOR.md](SPRINT-07-ARMOR.md). The parts are the armor's own now, the limits are unchanged, and the piece before the chest is cut so that less of it lies under the throat. The failed run stays failed; the Wolf counts in plate
+only when its new game has passed.
 
 **Limit for Ekundayo's wolf.** The test gives Ekundayo's companion to a hired character of the test campaign. Ekundayo's own story, a rename and a change of owner were not played: there is no such save among
 the test campaigns. Nothing of the mod looks at a name, a quest or an owner's identity to draw an armor.

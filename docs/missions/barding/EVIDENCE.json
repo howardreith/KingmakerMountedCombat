@@ -96,7 +96,7 @@
    "result": "fail",
    "restored": true,
    "stale": true,
-   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "verdict": "kmtest: unknown, GitHub kept no copy. Not recovered by kmtest; the laptop's own summary, copied by hand: test-failed",
    "settled": "failed: a fault of the plan",
    "evidence": "0ff6fa3c9e74c6a6f1c509a97dbdc080c032e261795232c51d9ac54fb2039491",
    "dll": "b558ffc9563682213a991185bffa692754ab6d58c8e1dd2c7f9120a0ccb14f7f"
@@ -550,7 +550,7 @@
    "result": "fail",
    "restored": true,
    "stale": true,
-   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "verdict": "kmtest: unknown, GitHub kept no copy. Not recovered by kmtest; the laptop's own summary, copied by hand: test-failed",
    "settled": "test-failed: the member could get no nearer than two metres to the Fort's chest",
    "evidence": "1dd7d195c25a7304b54184e9b99ae3603336090f7e25375050e1760b428db0a3",
    "dll": "02a610c95aafa4397eb3fcc0d2bb9130f7a9107691fd6da80583f2eabfd78b0e"
