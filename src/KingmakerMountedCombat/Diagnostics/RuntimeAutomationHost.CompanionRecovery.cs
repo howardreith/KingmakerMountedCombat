@@ -193,7 +193,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var part = unit.Descriptor.Get<UnitPartSummonedMonster>();
                 if (planUnits.Values.Any(known => ReferenceEquals(known, unit)) || !unit.IsPlayerFaction && part == null && string.IsNullOrEmpty(unit.Descriptor.Master.UniqueId)) continue;
                 var row = PlanVital(unit);
-                row["masterId"] = unit.Descriptor.Master.UniqueId; row["summoner"] = part?.Summoner?.UniqueId; row["leaving"] = unit.Destroyed || unit.ShouldBeDestroyed;
+                row["masterId"] = unit.Descriptor.Master.UniqueId; row["summoner"] = part?.Summoner?.UniqueId; row["leaving"] = unit.Destroyed || unit.ShouldBeDestroyed; row["level"] = unit.Descriptor.Progression.CharacterLevel;
                 rows.Add(row);
             }
             return rows;
@@ -390,6 +390,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanFatal(new JObject { ["kills"] = true }, mount, result, () =>
                 {
                     result["fight"] = new JArray(game.Player.IsInCombat, rider.IsInCombat, mount.IsInCombat, foe.IsInCombat);
+                    result["ready"] = PlanLives(new[] { rider, mount });   // The last look before the blow; "hurt" is the first one after it.
                     var before = mount.HPLeft;
                     var deal = Rulebook.Trigger(new RuleDealDamage(foe, mount, new DamageBundle(new DirectDamage(new DiceFormula(0, DiceType.Zero), asked))));
                     result["deal"] = new JObject { ["by"] = deal.Initiator.UniqueId, ["to"] = deal.Target.UniqueId, ["asked"] = asked, ["share"] = share, ["damage"] = deal.Damage, ["from"] = before, ["left"] = mount.HPLeft };

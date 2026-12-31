@@ -12,9 +12,7 @@ function Assert-RecoveryGrown($Of, [string]$Look, [string]$Rider) {
     $owner = Get-RecoverySeen $Of $Look $Rider; $pet = Get-RecoverySeen $Of $Look ($Rider + 'Mount')
     # The look 'retrained' comes in the frame that ends the retraining; 'settled', seven seconds later, asks for the rider's new Horse awake.
     Assert-RecoveryAlive $Of $pet ($Rider + 'Mount') "The Horse of $Rider ($Look)" -New:($Look -ceq 'retrained' -and $Rider -ceq 'rider')
-    $rank = @($owner.features | Where-Object { [string]$_ -clike '1670990255e4fe948a863bafd5dbda5d:*' } | ForEach-Object { ([string]$_).Split(':')[1] }) -join '+'
-    $is = "owner level $($owner.level), rank $rank, Horse level $($pet.level) with $($pet.experience) experience"
-    if ($is -cne 'owner level 3, rank 3, Horse level 3 with 5000 experience') { throw "$Rider in ${Look}: $is." }
+    Assert-RecoveryGrades $owner $pet "$Rider in $Look"
     Assert-KmcPlanEqual $pet.blueprint '4016c7db400ab721ff125aef9e65e202' "the Horse of $Rider ($Look)"
 }
 if ($Died) { Case 'the Horse dies for good' {
