@@ -2,7 +2,7 @@ namespace KingmakerMountedCombat
 {
     internal static class BuildIdentity
     {
-        internal const string ProductVersion = "0.3.8";
+        internal const string ProductVersion = "0.3.9";
 
         // The last commit that changed the mod's own source, stamped by the project file (target StampBuildCommit), or "unknown" for a build
         // without one. An alpha's private build names its own switch commit, whose parent is the published source.

@@ -14,7 +14,7 @@ yet still follows, fights and advances.
 companion add to it, up to 20.
 
 **The rider's natural size is Small or Medium, and the sizes both have now decide.** A rider whom a spell has made larger or smaller mounts whatever is at
-least one size larger at that moment, on the seat of the natural body (#164, in review; 0.3.7 and earlier refuse every rider of changed size).
+least one size larger at that moment, on the seat of the natural body (since [0.3.9](RELEASE-NOTES-0.3.9.md); 0.3.8 and earlier refuse every rider of changed size).
 
 Two different things can stand in the way, and the tables keep them apart:
 
