@@ -177,12 +177,16 @@ under the turned throat. Tried in eight tilts, seven cuts of the Wolf's plate ea
   farthest hem 0.198 of 0.20. That last margin is thin. The failed game stays failed; the new cut has to pass its own.
 - The games of Horse, Bear, Smilodon, Leopard, Riding Dog and Dog were passed with the upright parts. Both dogs and the Wolf are played again, with their new cuts.
 
-### Legs that swing with the animal
+### A rider whom the animal turns
 
-`barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 0.058 from where it is without armor, and 0.05 is allowed. The Boar rocks where it stands and its rider's legs swing along: in the
-same plate that foot differs by 0.105 from one look to another, and by 0.022 between the look just before the armor was hidden and the one without it. So the question compared two moments and not two conditions. Where the feet differ by more than the limit in the **same** armor, and the rider's pelvis went along at
-least as far, the look without armor must now be like that one of the three looks with it in which the rider's pelvis was nearest to its place without, both feet, within the same limit; a swing of more than 0.15 is refused as such. Everywhere else the one look is asked as before. All these are in the animal's own measure: on this Boar, grown to 1.52, 0.05 are 7.6 cm of the world and
-0.15 are 23. What this can miss on an animal that rocks so far: armor that moves a leg, even all the time, by up to about the limit and what the animal's own swing happens to take back (Codex's fifth review: 0.07 forward at all three looks of this Boar pass). Nothing in the mod moves a leg for armor.
+`barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 0.058 from where it is without armor, seen from the pelvis, and 0.05 is allowed. In the same plate that foot is up to 0.105 elsewhere from one look to another.
+I first took this for swinging legs and compared the most alike moments; that was wrong, and Codex's fifth review showed a foot pushed 0.07 ahead in every look that it let through. The records of two Boar games tell what happens: the Boar rocks where it stands and **turns its rider as a whole** by up to 10 degrees about the spine, so one foot goes
+ahead and the other back, while head and feet stay within 0.035 of their places in the rider's own frame (up along the spine, aside from foot to foot).
+
+So, where a foot is more than 0.05 elsewhere at the one look, that frame is asked: in **all three** looks with the armor head and feet are where they are without it, within the same 0.05, and the rider is turned against the look without armor no more than from one look to another in the same armor. Everywhere else the one look is asked as before. Both Boar games hold under
+this, and Codex's example is refused. All these are in the animal's own measure: on this Boar, grown to 1.52, 0.05 are 7.6 cm of the world.
+
+What this can miss: a single foot moved along the animal, for that looks like half a turn (up to about twice the limit on an animal that turns its rider so far); a rider turned by armor no farther than the animal turns them anyway; and, as before, whatever one look alone does not show on an animal that stands still. Nothing in the mod moves a leg for armor.
 
 ### What the numbers are asked of
 

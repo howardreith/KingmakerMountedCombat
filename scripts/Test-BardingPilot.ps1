@@ -90,14 +90,17 @@ Try-Bodies 'shapes nobody ever saw' 'that were seen' { foreach ($f in 'fits','bu
 Try-Bodies 'a rider lifted by the armor' 'the seat on the smilodon: the rider sits 0.100 away' { @((Row 'seat-heavy-smilodon').seat)[0].seat.hips.y += 0.1 }
 Try-Bodies 'a rider the armor pushes back on the Horse' 'the seat on the horse: the rider sits 0.060 away' { $x = @((Row 'seat-heavy-horse').seat)[0]; $x.presentation = $x.presentation.Replace('0.2810', '0.2210') }
 Try-Bodies 'a foot that armor lifts' 'away from where it is' { (Row 'show-heavy-smilodon').seat.bones.L_foot[1] = 1.2 }
-# The rider of the Bear goes along with it by so much, their right foot by less.
-function Rocks([string]$Look, [double]$By, [double]$Foot) { $b = (Row $Look).seat.bones; foreach ($n in 'Pelvis','Head','L_foot','R_foot') { if ($b.$n) { $b.$n[2] += $By } }; $b.R_foot[2] -= $Foot }
-# Legs that swing with the animal are no fault of the armor; legs that are aside in every look with it are, swinging or not; and still legs are asked at the one look.
-Try-Bodies 'legs that swing with a rocking Bear' '' { Rocks 'show-heavy-bear' 0.09 0.06; Rocks 'watch-heavy-bear' 0.11 0.08 }
-Try-Bodies 'swinging legs that armor lifts in every look' 'away from where it is' { foreach ($k in 'ridden','show','watch') { (Row "$k-heavy-bear").seat.bones.R_foot[1] += 0.06 }; Rocks 'watch-heavy-bear' 0.11 0.08 }
-Try-Bodies 'a foot aside in one look while the rider sits still' 'away from where it is' { (Row 'show-heavy-bear').seat.bones.R_foot[2] += 0.06; (Row 'watch-heavy-bear').seat.bones.R_foot[2] += 0.08 }
-Try-Bodies 'legs that swing farther than an animal rocks' 'at another look' { Rocks 'watch-heavy-bear' 0.2 0.18 }
-Try-Bodies 'one foot like one look and the other like another' 'away from where it is' { (Row 'ridden-heavy-bear').seat.bones.L_foot[1] += 0.07; (Row 'show-heavy-bear').seat.bones.R_foot[1] += 0.07; Rocks 'watch-heavy-bear' 0.11 0.08 }
+# The Bear turns its rider by so many degrees about the spine, as one stiff body; what armor does to the legs is planted before that.
+function Turns([string]$Look, [double]$By) { $b = (Row $Look).seat.bones; $p = @($b.Pelvis); $c = [Math]::Cos($By * [Math]::PI / 180); $s = [Math]::Sin($By * [Math]::PI / 180); foreach ($n in 'Head','L_foot','R_foot') { $u = $b.$n[0] - $p[0]; $v = $b.$n[2] - $p[2]; $b.$n[0] = $p[0] + $c * $u - $s * $v; $b.$n[2] = $p[2] + $s * $u + $c * $v } }
+function Push([string[]]$Looks, [string[]]$Feet, [int]$Axis, [double]$By) { foreach ($k in $Looks) { foreach ($f in $Feet) { (Row "$k-heavy-bear").seat.bones.$f[$Axis] += $By } } }
+$three = 'ridden','show','watch'; $feet = 'L_foot','R_foot'
+# A rider whom the animal turns is no fault of the armor; one whose legs it moves is, turned or not, and so is one who is turned though the animal stands still.
+Try-Bodies 'a Bear that turns its rider' '' { Turns 'show-heavy-bear' 9; Turns 'watch-heavy-bear' -5 }
+Try-Bodies 'a turned rider whose foot armor lifts in every look' 'their posture is' { Push $three 'R_foot' 1 0.07; Turns 'show-heavy-bear' 9; Turns 'watch-heavy-bear' -5 }
+Try-Bodies 'a turned rider whose feet armor pushes ahead in every look' 'their posture is' { Push $three $feet 2 0.07; Turns 'show-heavy-bear' 9; Turns 'watch-heavy-bear' -5 }
+Try-Bodies 'a turned rider whose leg armor pushes aside in one look' 'their posture is' { Push 'watch' 'L_foot' 0 -0.12; Turns 'show-heavy-bear' 9; Turns 'watch-heavy-bear' -5 }
+Try-Bodies 'a foot lifted in one look while the rider sits still' 'their posture is' { (Row 'show-heavy-bear').seat.bones.R_foot[1] += 0.07 }
+Try-Bodies 'a rider whom armor turns on a still Bear' 'they are turned by' { Turns 'ridden-heavy-bear' 9; Turns 'show-heavy-bear' 9; Turns 'watch-heavy-bear' 9 }
 Try-Bodies 'a Bear that sways with its rider' '' { foreach ($o in 'hips','declaredSeatTop') { @((Row 'seat-heavy-bear').seat)[0].seat.$o.z += 0.16 }; foreach ($b in 'Pelvis','L_foot','R_foot') { (Row 'show-heavy-bear').seat.bones.$b[2] += 0.16 } }
 Try-Bodies 'an armor that lies beside the dead Horse' 'dead-horse: ' { foreach ($x in @((Row 'dead-horse').lies.panels)) { $x.middle = 0.4; $x.far = 0.6 } }
 Try-Bodies 'a saddle opening as wide as the Horse''s on the Bear' 'the opening on the back is 1' { (Of 'draw-heavy-bear').open = 1.0 }
