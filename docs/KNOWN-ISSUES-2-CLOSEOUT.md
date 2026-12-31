@@ -4,15 +4,15 @@
 
 ## In short
 
-- Of the 80 groups of open issues, these are 23 repaired, 8 repaired or answered in part, 22 checked and kept as they are, 2 without a fault, 7 for you to decide, 8 still open, 10 handled by other work.
-- **Nothing here is merged, released or installed.** Every change is a draft for the owner to review. The released version is 0.3.9; no draft has changed it.
+- Of the 80 groups of open issues, these are 22 repaired, 9 repaired or answered in part, 22 checked and kept as they are, 2 without a fault, 7 for you to decide, 8 still open, 10 handled by other work.
+- **Nothing here is merged, released or installed.** Every change is a draft for the owner to review. The released version is 0.3.10; it holds none of these drafts.
 - Nearly everything was checked **outside the game**, with the game's own rules on a test table. The few game runs are named below.
 - No draft is known to lose data, to spend an action twice, to leave a fight that cannot end, or to restore something wrongly.
 - What to play first: [the play sheet](KNOWN-ISSUES-2-PLAY-SHEET.md).
 
 ## Which drafts are ready
 
-Base of all drafts: main `c24da019b` (0.3.9 with #164 and #179). Each draft names its own checks and limits. "Ready" means: checked outside the game and reviewed as the table says; a short look in the game before a release is still wise.
+Base of all drafts: main `c24da019b` (0.3.9 with #164 and #179). 0.3.10 is the same program with a new number, so the comparisons with "released main" hold for it too. [#205](https://github.com/howardreith/KingmakerMountedCombat/pull/205), ground, [#208](https://github.com/howardreith/KingmakerMountedCombat/pull/208) and fit already contain 0.3.10. Each draft names its own checks and limits. "Ready" means: checked outside the game and reviewed as the table says; a short look in the game before a release is still wise.
 
 | Drafts, in order | What a player notices | Advice | Smallest next check | Without it |
 | --- | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ Base of all drafts: main `c24da019b` (0.3.9 with #164 and #179). Each draft name
 | [#208](https://github.com/howardreith/KingmakerMountedCombat/pull/208) then fit | Small riders sit a little wider and steadier on the Riding Dog, and their boots stay out of its coat | Hold until the owner has seen it | Look at a Halfling on the Riding Dog for a minute | It is cosmetic |
 | [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) then regressions | Nothing; tests only | Ready | - | - |
 
-**Together.** All twelve chains were merged in the order of this table into one tree that was not published. They overlap only in documents, tests and lists. (suite)
+**Together.** All twelve chains were merged in the order of this table into one tree that was not published. They overlap only in documents, tests and lists. The combined build (DLL SHA-256 `8de93877…2c22eb`, on this development PC, no game) passes all 1,156 scenarios of the offline table, 1,855 component tests and 167 source checks. It is not a release candidate and was not packaged.
 
 ## What still blocks an answer
 
@@ -40,8 +40,8 @@ Base of all drafts: main `c24da019b` (0.3.9 with #164 and #179). Each draft name
 | S01 and X05, saving at Ratnook Hill and in the Hunting Grounds | Never repeated since 0.2.27 | Close them, or a new log |
 | M04, a second green marker | Not reproduced | A picture or a log |
 | A click in a crowd that struck the wrong one | A test cannot stand in for a hand on the mouse | Item 6 of the play sheet |
-| WORLD-02, a trap disarmed from the saddle | the run is due | Your word whether a trap laid by a test may count |
-| The recording r05 and five of `c6a` | Two old test programs need them | They are not on this machine; say so if you have them |
+| WORLD-02, a trap disarmed from the saddle | The plan for it is ready and queued; its result is still due | Your word whether a trap laid by a test may count |
+| The recording r05 and five of `c6a` | Two old test programs need them. `Test-Chunk6aEligibilityEvidence.ps1` therefore fails in every release check; [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) makes it say that its recordings are missing, no more | The recordings, or new ones, or your word to retire the program |
 
 ## Decisions for the owner
 
@@ -63,7 +63,7 @@ None of these holds up a draft. The first choice of each row is what the drafts 
 
 ## Every reported issue
 
-"Checked, kept" means that the behaviour was tested and is the game's rule, or a limit that is written down. "In part" means that the row holds several things with different answers. Merged, released and installed are the same for all rows: only the rows of #164 and #179 are merged, and #164 is in 0.3.9.
+"Checked, kept" means that the behaviour was tested and is the game's rule, or a limit that is written down. "In part" means that the row holds several things with different answers. Merged, released and installed are the same for all rows: only the rows of #164 and #179 are merged and released, in 0.3.9 and 0.3.10.
 
 ### Deferrals
 
@@ -84,7 +84,7 @@ None of these holds up a draft. The first choice of each row is what the drafts 
 | 2.1 | Turn-based fight never ends after reload | Other work | Merged with #164, released in 0.3.9. | - | - |
 | 2.2 | Size-changing spells prevent mounting | Other work | Merged with #164, released in 0.3.9. | - | - |
 | 2.3 | Dead Horse and Riding Dog fail to revive on rest | Other work | Belongs to draft #174. | - | - |
-| 2.4 | Mount’s own Pounce ignored | Other work | Merged with #179. | - | - |
+| 2.4 | Mount’s own Pounce ignored | Other work | Merged with #179, released in 0.3.10. | - | - |
 | 2.5 | Hiding an animal can also hide its rider | Other work | Belongs to draft #190. | - | - |
 
 ### Saves and scenes
@@ -182,14 +182,19 @@ None of these holds up a draft. The first choice of each row is what the drafts 
 | 8.1 | Walking hitch | Other work | Measured by the performance work: on foot 1.04 ms a frame before #172 and 0.53 ms after, 6 and 4 collections in 120 s. | Its own report. | sampler, frames |
 | 8.2 | Remaining audit | Other work | Being worked on there. | Its own report. | feats, audit |
 | 8.3 | Older named tests | Repaired | T06 and T07 run again. T09 says that its recording is missing. | The recording r05 is not on this machine. | [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) |
-| 8.4 | Two failures on the 0.3.8 release selection | Repaired | The city, toolbar and prone script runs again. The eligibility check says that its recordings are missing. The 62 scripts are sorted by cause. | Five recorded runs are absent. | [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) |
+| 8.4 | Two failures on the 0.3.8 release selection | In part | The city, toolbar and prone script runs again. The eligibility check only says that its recordings are missing. The 62 scripts are sorted by cause. | Owner: new recordings for the eligibility check, or retire it. | [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) |
 | 8.5 | Other older tooling | Repaired | The two compile errors, the attack policies and the fourteen options are repaired. A refused settlement names the changed settings. | - | [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) |
 
 ## Runs in the game
 
 All on the old laptop, with that machine's own mods, on disposable copies of a test save. The runner put the installation back and checked it. GitHub could not keep results that day, so its own verdict is "unknown"; the verdict here was read from the laptop itself, and the plan's reader was run again on that result.
 
-(runs)
+| Run | What it shows | Verdict |
+| --- | --- | --- |
+| 52999635309, `bearboar-elk-charge` at `722de995` | A grown Elk's Powerful Charge in a Mounted Charge, in real time | GitHub: unknown. Laptop: PASS |
+| 53048810647, `liege-foot` at `1e7af96b` | Redirect Attack for an ally on foot in turns, also in the Lion's own turn | GitHub: unknown. Laptop: PASS, all 16 general checks and 4 cases |
+
+Queued and still due: `dog-alert` and `small-enlarged` ([#208](https://github.com/howardreith/KingmakerMountedCombat/pull/208)), `trap-use` ([#204](https://github.com/howardreith/KingmakerMountedCombat/pull/204)), `retrain-next` ([#207](https://github.com/howardreith/KingmakerMountedCombat/pull/207)).
 
 ## Work that others own
 

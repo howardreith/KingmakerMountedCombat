@@ -55,6 +55,6 @@ Other resolutions than yours; the tooltips of Mount / Dismount, of Mounted Charg
 
 ## What a machine can still do
 
-Ready plans that have not run: @LEFT@
+Ready plans that have not run: the eight seat plans for Half-Orcs, left-handed and tall riders (`bearboar-*-halforc`, `bearboar-wolf-tall`, `bearboar-leopard-tall`).
 
 Not ready: a fight with three or more pairs, a save and load of a rider lying on the ground, a level 20 cavalier from a real campaign, a Paladin of level 11 without Call of the Wild.
