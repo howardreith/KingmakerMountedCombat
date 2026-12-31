@@ -109,7 +109,7 @@ function Sits($With, $Without, [string]$What, $Also = @()) {
     foreach ($s in $With, $Without) { if ($null -eq $s) { throw "${What}: nobody rides." }; Same 0 $s.lost "$What, bodies nobody could read"; if ($s.skins -lt 1 -or $s.triangles -lt 500 -or $s.points -lt 100) { throw "${What}: no body was measured." } }
     foreach ($f in 'skins','triangles','points') { Same $Without.$f $With.$f "$What, the body the seat is measured on, $f" }
     $near = Feet-Apart $With $Without; $also = @($Also); if (@($also | Where-Object { $null -eq $_ }).Count) { throw "${What}: a look with the armor has no rider." }
-    foreach ($s in $also) { $d = Feet-Apart $s $Without; if ($d.far -gt 0.15) { throw "${What}: in another look with the armor the rider's $($d.foot) is $($d.far.ToString('F3')) away from where it is without armor; no animal moves a leg so far." } }
+    foreach ($s in @($With) + $also) { $d = Feet-Apart $s $Without; if ($d.far -gt 0.15) { throw "${What}: in a look with the armor the rider's $($d.foot) is $($d.far.ToString('F3')) away from where it is without armor; no animal moves a leg so far." } }
     if ($near.far -le 0.05) { return }; $bad = "${What}: the rider's $($near.foot) is $($near.far.ToString('F3')) away from where it is without armor"
     if ($also.Count -eq 0) { throw "$bad." }
     # On an animal that rocks where it stands (the Boar) pelvis, head and feet of the rider turn together, one foot ahead and one back, and then a foot is elsewhere without any armor. So the turn is taken out: in every look with the
