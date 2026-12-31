@@ -34,7 +34,7 @@ namespace KingmakerMountedCombat.Integration
         private BarebackSeatProfile shortLegSeat, seatedBack;
         // The Riding Dog's saddle, and how far the legs are laid over it: none while the Dog and its rider keep their usual proportion.
         private BarebackSeatProfile outgrownSaddle;
-        private float outgrownTurn, outgrown = 1f;
+        private float outgrownTurn, outgrown = 1f, legsTurn;
         private Transform shortLegSource;
         internal BarebackSeatProfile SeatedBack => seatedBack;
         // Horse and Mammoth: the back the rider is refitted to while the animal is larger than usual, the anchor's place at the ordinary size, and how
@@ -561,7 +561,7 @@ namespace KingmakerMountedCombat.Integration
             fittedSaddleSize = 0f;
             shortLegSeat = null;
             seatedBack = null;
-            outgrownSaddle = null; outgrownTurn = 0f; outgrown = 1f;
+            outgrownSaddle = null; outgrownTurn = legsTurn = 0f; outgrown = 1f;
             grownBack = null; backFromSource = null; fixedSeatClearance = 0f; riderGrowth = relativeGrowth = grown = 1f; grownShare = 0f; grownRefitsSeat = false;
             shortLegSource = null;
             saddleMountRoot = null;
@@ -659,7 +659,11 @@ namespace KingmakerMountedCombat.Integration
             if (grownShare > 0f) ObserveBack(shortLegSeat, shortLegSource);
             outgrown = outgrownSaddle != null ? GrownMountSeat.Proportion(MountScale(), Math.Abs(riderView.transform.localScale.y), Math.Abs(riderView.OriginalScale.y)) : 1f;
             outgrownTurn = SaddleSeat.OutgrownTurn(outgrown);
-            if (SaddleSeat.IsOutgrown(outgrown)) ObserveBack(outgrownSaddle, saddleSource);
+            if (outgrownSaddle != null)
+            {
+                ObserveBack(outgrownSaddle, saddleSource);
+                legsTurn = SaddleSeat.TurnOfBack(barebackForward);
+            }
 
             ApplyLeg(leftLeg, profile.LeftLeg.On(IsMirrored()));
             ApplyLeg(rightLeg, profile.RightLeg.On(IsMirrored()));
@@ -756,7 +760,18 @@ namespace KingmakerMountedCombat.Integration
             var root = binding.Thigh.position;
             var requestedTarget = root + riderView.transform.TransformVector(ToUnity(legProfile.FootTargetFromThigh));
             var bendHint = root + riderView.transform.TransformVector(ToUnity(legProfile.KneeHintFromThigh));
-            var side = 1f;
+            var side = 1f; var hanging = default(PoseVector3);
+            if (outgrownSaddle != null)
+            {
+                // Riding Dog: the feet belong to the seat and turn with the back under it, whatever the hip joints do.
+                var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
+                var usual = ToPose(saddleMountRoot.InverseTransformVector(requestedTarget - root));
+                var knee = ToPose(saddleMountRoot.InverseTransformVector(bendHint - root));
+                requestedTarget = saddleMountRoot.TransformPoint(ToUnity(SaddleSeat.FootFromSeat(usual, hip, ToPose(saddleMountRoot.InverseTransformPoint(pelvis.position)), legsTurn)));
+                hanging = hip + SaddleSeat.Turned(usual, legsTurn);
+                bendHint = saddleMountRoot.TransformPoint(ToUnity(hip + SaddleSeat.Turned(knee, legsTurn)));
+                evaluatedFootRotation = animatedFootRotation = Quaternion.AngleAxis(legsTurn, saddleMountRoot.TransformDirection(Vector3.up)) * evaluatedFootRotation;
+            }
             if (seatedBack != null && seatedBack == bareback && saddle.Share > 0f)
             {
                 var mountScale = MountScale();
@@ -792,7 +807,7 @@ namespace KingmakerMountedCombat.Integration
                 var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
                 side = SideByHips(binding, hip);
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(SaddleSeat.OnLeather(ToPose(saddleMountRoot.InverseTransformPoint(requestedTarget)), hip, barebackTop, barebackRight, barebackUp,
-                    barebackForward, side, (firstLengthBefore + secondLengthBefore) / MountScale(), outgrown)));
+                    barebackForward, side, (firstLengthBefore + secondLengthBefore) / MountScale(), outgrown, hanging)));
                 if (outgrownTurn > 0f) evaluatedFootRotation = Quaternion.FromToRotation(saddleMountRoot.TransformDirection(Vector3.up), saddleMountRoot.TransformDirection(ToUnity(barebackUp))) * evaluatedFootRotation;
             }
             var solution = TwoBonePoseSolver.Solve(

@@ -268,7 +268,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     return "upper";
                 };
-                var boots = (string)planDocument?["name"] == "small-enlarged" ? new[] { new List<float[]>(), new List<float[]>() } : null;
+                var boots = PlanSeatSampling.WatchesBoots((string)planDocument?["name"]) ? new[] { new List<float[]>(), new List<float[]>() } : null;
                 float nearHead = float.MaxValue, nearKnee = float.MaxValue, nearFoot = float.MaxValue;
                 // movers: the bone that moves each point, or null where only the nearest bone can decide.
                 Action<Vector3[], bool, Transform[]> measure = (points, skinned, movers) =>

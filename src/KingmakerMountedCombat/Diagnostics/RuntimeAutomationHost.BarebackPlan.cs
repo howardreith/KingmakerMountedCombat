@@ -562,7 +562,9 @@ namespace KingmakerMountedCombat.Diagnostics
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
-            internal readonly BootCoverWatch Boots = new BootCoverWatch(); internal int Resizing; // Plan small-enlarged only.
+            internal readonly BootCoverWatch Boots = new BootCoverWatch(); internal int Resizing; // The plans that watch the boots only.
+            // There one row for every look: step, frame, the animal's clip and its time, then the covered points and all points of the left and of the right boot.
+            internal readonly JArray BootFrames = new JArray(); internal int BootFramesLost;
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
             // The left-handed riders' plans only, one row a sampled frame: step, frame, the animal's clip and its time, the rider's clip and its
@@ -582,7 +584,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
                 ["framesResizing"] = Resizing, ["bootCover"] = Boots.Frames == 0 ? null : new JObject { ["frames"] = Boots.Frames, ["leather"] = Boots.LeastLeather, ["coat"] = Boots.LeastCoat, ["leftPoints"] = Boots.LeastPoints[0], ["rightPoints"] = Boots.LeastPoints[1],
-                    ["left"] = Boots.Covered[0], ["right"] = Boots.Covered[1], ["leftAt"] = Boots.At[0], ["rightAt"] = Boots.At[1] },
+                    ["left"] = Boots.Covered[0], ["right"] = Boots.Covered[1], ["leftAt"] = Boots.At[0], ["rightAt"] = Boots.At[1], ["byFrame"] = BootFrames, ["byFrameLost"] = BootFramesLost },
                 ["meshWorst"] = new JObject(MeshWorst.Select(part => new JProperty(part.Key, part.Value))) };
         }
 
@@ -622,8 +624,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 // In the left-handed plans one drawn frame counts once, however often the plan asks within it; elsewhere all stays as it was.
                 // While a body of plan small-enlarged changes its size every frame counts, once: a boot hidden for three frames would fall between the others (Codex, walk-fix round 17).
-                var resizing = PlanSeatSampling.EveryFrameOfAChange((string)planDocument?["name"], PlanSizeLeft(rider), PlanSizeLeft(mount));
-                if ((resizing || Time.frameCount % 6 == 0) && (!PlanComparesHands && !resizing || Time.frameCount != planSeatSampled))
+                var plan = (string)planDocument?["name"]; var resizing = PlanSeatSampling.EveryFrameOfAChange(plan, PlanSizeLeft(rider), PlanSizeLeft(mount));
+                float dogTime = 0f; var dogClip = PlanSeatSampling.WatchesBoots(plan) ? PlanLeadingClip(mount, out dogTime) : null;
+                var every = resizing || PlanSeatSampling.EveryFrameOfAClip(plan, dogClip);
+                if ((every || Time.frameCount % 6 == 0) && (!PlanComparesHands && !every || Time.frameCount != planSeatSampled))
                 {
                     planSeatSampled = Time.frameCount;
                     var seat = PlanSeatGeometry(rider, mount, PlanMountSurface(mount, rider));
@@ -694,8 +698,12 @@ namespace KingmakerMountedCombat.Diagnostics
                         }
                         var cover = drawn["bootCover"] as JObject;
                         if (cover != null)
+                        {
                             watch.Boots.Add((int)cover["leather"], (int)cover["coat"], new[] { (int)cover["left"]["points"], (int)cover["right"]["points"] },
                                 new[] { (int)cover["left"]["covered"], (int)cover["right"]["covered"] }, where);
+                            if (watch.BootFrames.Count >= 3000) watch.BootFramesLost++;
+                            else watch.BootFrames.Add(new JArray(step, Time.frameCount, dogClip, Math.Round(dogTime, 3), cover["left"]["covered"], cover["left"]["points"], cover["right"]["covered"], cover["right"]["points"]));
+                        }
                         foreach (var name in new[] { "thigh", "shin", "boot", "upper", "carried" })
                         {
                             var deepest = (float)drawn[name]["deepest"]; float before;

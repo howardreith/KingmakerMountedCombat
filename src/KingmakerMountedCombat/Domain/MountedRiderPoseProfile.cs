@@ -410,13 +410,44 @@ namespace KingmakerMountedCombat.Domain
         // From the ankle to the inner side and to the sole of a Small body's boot, its toes along the back, in metres. A boot is as large as the body, whatever the hip joints do.
         private const float BootInner = 0.03f, BootSole = 0.075f;
         // For each 1.0 of growth a boot under the leather comes up by so much, and moves out by so much, in the Dog's own measure; and no leg is spread wider than this share of its length.
-        private const float OutgrownRise = 0.75f, OutgrownOut = 0.15f, WidestSpread = 0.80f, StretchedLeg = 0.999f, TurnFrom = 0.15f, TurnOver = 0.15f;
+        private const float OutgrownRise = 0.75f, OutgrownOut = 0.10f, WidestSpread = 0.80f, StretchedLeg = 0.999f, TurnFrom = 0.15f, TurnOver = 0.15f;
         // GrownMountSeat.OrdinaryBand, written down again: many save and protocol tests compile this file without that one, and SaddleFitTests holds the two together.
         public const float OrdinaryBand = 0.005f;
         // The game draws a body 1/0.66 times as large for each size category, and its nine sizes lie eight steps apart (UnitEntityView.GetSizeScale). So no two bodies can change
         // their proportion by more than this, whatever spells they carry; a larger number is a broken scale. The boot is bounded at every proportion up to here.
         public static readonly float LargestProportion = (float)Math.Pow(1.0 / 0.66, 8);
         private static readonly float TwoSizes = (float)Math.Pow(1.0 / 0.66, 2), FourSizes = (float)Math.Pow(1.0 / 0.66, 4);
+        // The Riding Dog twists its back up to 25 degrees to either side when it looks about on the alert, and the saddle goes with it. Feet that kept to the Dog's root came to lie in
+        // its shoulder (left boot 0.337 of its points covered, run 52913095104). And each foot hung from its own hip joint: those come together and sway in the rider's idle clips, and the
+        // feet went into the flaps with them. So on this mount the feet belong to the seat, which does neither: as far beside its middle as legs with their joints apart reach, and turned
+        // with the back. BesideSeat is that place as a multiple of the profile's own distance from the hip joint; WidestLeg the share of the leg that may point sideways.
+        private const float BesideSeat = 1.25f, WidestLeg = 0.90f, MostTurn = 40f, LevelFrom = 0.25f, LevelFull = 0.50f;
+        // How far the back is turned from the animal's own direction, in degrees about its upright axis, to its right positive. A back that stands on end has no such direction.
+        public static float TurnOfBack(PoseVector3 forward)
+        {
+            if (!forward.IsFinite) throw new ArgumentException("The turn of a back needs a finite direction.");
+            var level = (float)Math.Sqrt(forward.X * forward.X + forward.Z * forward.Z); if (level <= LevelFrom) return 0f;
+            var turn = (float)(Math.Atan2(forward.X, forward.Z) * 180.0 / Math.PI);
+            return Math.Max(-MostTurn, Math.Min(MostTurn, turn)) * Math.Min(1f, (level - LevelFrom) / (LevelFull - LevelFrom));
+        }
+
+        public static PoseVector3 Turned(PoseVector3 offset, float degrees)
+        {
+            var turn = degrees * Math.PI / 180.0; float sine = (float)Math.Sin(turn), cosine = (float)Math.Cos(turn);
+            return new PoseVector3(offset.X * cosine + offset.Z * sine, offset.Y, offset.Z * cosine - offset.X * sine);
+        }
+
+        // The ankle of a rider on the Riding Dog, in the root's own measure: usual is the profile's place from the hip joint, seat the drawn pelvis. The leg is never straighter than in
+        // that usual place: where the hips lean away from a foot, the foot comes up.
+        public static PoseVector3 FootFromSeat(PoseVector3 usual, PoseVector3 hip, PoseVector3 seat, float turn)
+        {
+            if (!usual.IsFinite || !hip.IsFinite || !seat.IsFinite || float.IsNaN(turn) || Math.Abs(turn) > MostTurn || !(usual.Magnitude > 0.0001f))
+                throw new ArgumentException("A foot beside the seat needs finite places and a turn in its bounds.");
+            var way = seat + Turned(new PoseVector3(usual.X * BesideSeat, usual.Y, usual.Z), turn) - hip;
+            float reach = usual.Magnitude, flat = (float)Math.Sqrt(way.X * way.X + way.Z * way.Z), wide = Math.Min(flat, WidestLeg * reach), share = flat > 0.0001f ? wide / flat : 1f;
+            return hip + new PoseVector3(way.X * share, Math.Max(way.Y, -(float)Math.Sqrt(reach * reach - wide * wide)), way.Z * share);
+        }
+
         public static bool IsOutgrown(float growth) => growth - 1f - OrdinaryBand > 0f;
         // How far a boot is turned to lie along the leather: not before it has come up.
         public static float OutgrownTurn(float growth) => Math.Max(0f, Math.Min(1f, (growth - 1f - OrdinaryBand - TurnFrom) / TurnOver));
@@ -429,9 +460,11 @@ namespace KingmakerMountedCombat.Domain
         // lifting the boot onto it would point the legs at the sky. So from two sizes too small on (one body reduced, the other grown: until there nothing changes) the foot passes over, evenly
         // until four sizes, to its usual place under
         // the hip, whatever the leather does there. The leg then hangs as in the ordinary pose and moves with the hips alone, so that no tilt of the back can throw it; the leather may hide it.
-        public static PoseVector3 OnLeather(PoseVector3 foot, PoseVector3 hip, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side, float legLength, float growth)
+        // hanging: that usual place under the hip joint, where the foot itself is told from the seat (FootFromSeat).
+        public static PoseVector3 OnLeather(PoseVector3 foot, PoseVector3 hip, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side, float legLength, float growth, PoseVector3? hanging = null)
         {
-            if (!foot.IsFinite || !hip.IsFinite || !backTop.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || side != 1f && side != -1f || !(legLength > 0f) || legLength > 100f || !(growth > 0.1f) || growth > LargestProportion)
+            var under = hanging ?? foot;
+            if (!foot.IsFinite || !under.IsFinite || !hip.IsFinite || !backTop.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || side != 1f && side != -1f || !(legLength > 0f) || legLength > 100f || !(growth > 0.1f) || growth > LargestProportion)
                 throw new ArgumentException("A boot on the leather needs finite places, a finite back frame, a side, a leg and a proportion.");
             if (!IsOutgrown(growth)) return foot;
             var over = growth - 1f - OrdinaryBand; var larger = growth / (1f + OrdinaryBand); var seat = new PoseVector3(0f, RidingDogScale * RidingDogLiftPerScale, 0.01f);
@@ -443,7 +476,7 @@ namespace KingmakerMountedCombat.Domain
             // Too far for the leg: nearer along the same line, as the solver would draw it. Shortening the height alone would throw the foot as the leg comes to lie level.
             var place = new PoseVector3(x, y, z); float most = StretchedLeg * legLength, far = (place - from).Magnitude; if (far > most) place = from + (place - from) * (most / far);
             var passed = Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand)));
-            if (passed > 0f) place += (OnBack(foot, backTop, right, up, forward, side) - place) * passed;
+            if (passed > 0f) place += (OnBack(under, backTop, right, up, forward, side) - place) * passed;
             return backTop + right * (place.X * side) + up * place.Y + forward * place.Z;
         }
 
