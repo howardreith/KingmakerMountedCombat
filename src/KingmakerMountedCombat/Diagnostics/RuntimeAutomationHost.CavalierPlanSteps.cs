@@ -190,15 +190,18 @@ namespace KingmakerMountedCombat.Diagnostics
             if (mover == null || PlanMounted(rider) || !PlanPeace(game)) throw new InvalidOperationException("The arena needs an idle dismounted pair");
             const float length = 11f;
             var width = mover.View.Corpulence + .4f;
-            var strangers = game.State.Units.Where(u => u.IsInGame && u.View != null && PlanName(u) == null).ToArray();
+            // A recorded window's lane may not depend on where strangers happen to stand; one that stands in it ends the run (PlaceArena).
+            var frames = ((string)planDocument["name"]).StartsWith("frames-", StringComparison.Ordinal);
+            var standing = game.State.Units.Where(u => u.IsInGame && u.View != null && PlanName(u) == null).ToArray();
+            var strangers = frames ? new UnitEntityData[0] : standing;
             var others = planUnits.Values.Where(u => u.IsInState && u != rider && u != mover).ToArray();
             var name = (string)planDocument["name"];
             var rankRise = name == "reach-tb" || name == "reach-rt";
             var bestRise = float.NegativeInfinity;
             Vector3 bestHome = default(Vector3), bestEnd = default(Vector3), bestBack = default(Vector3);
             List<Vector3> bestTaken = null;
-            // A recorded window needs the same ground in every run. The native placement of a hire is random by some metres; where the party's own character began is not.
-            foreach (var home in PlacementOrigins(name.StartsWith("frames-", StringComparison.Ordinal) ? planOrigin.Value : mover.Position, 4f, 8f, 12f, 16f, 22f))
+            // The native placement of a hire is random by some metres; where the party's own character began is not.
+            foreach (var home in PlacementOrigins(frames ? planOrigin.Value : mover.Position, 4f, 8f, 12f, 16f, 22f))
             {
                 List<Vector3> barriers = null;
                 for (var angle = 0; angle < 360; angle += 15)
@@ -271,6 +274,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
             IEnumerator PlaceArena()
             {
+                if (frames)
+                {
+                    var lane = PlanFlat(bestEnd - bestHome).normalized;
+                    var blocking = standing.FirstOrDefault(u => { var d = PlanFlat(u.Position - bestHome); return (d - lane * Mathf.Clamp(Vector3.Dot(d, lane), -3f, length + 3f)).magnitude <= u.View.Corpulence + width + .5f; });
+                    if (blocking != null) throw new InvalidOperationException("The recorded window's lane is blocked by " + blocking.Blueprint.name + " at " + blocking.Position);
+                }
                 planHome = bestHome;
                 planLaneEnd = bestEnd;
                 mover.Position = bestHome;
@@ -1325,6 +1334,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanReady(actor, full);
                 SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
                 var accepted = pair.StockAttackIntentStartCount + 1;
+                planHeldOrder = accepted; planHeldTarget = target;
                 planTrace.ArmAttack(actor, target, () => pair.StockAttackIntentStartCount == accepted && !pair.StockIntentIsAutomatic &&
                     ReferenceEquals(pair.CurrentStockIntentTarget, target) ? pair.CurrentPairCommand : null);
                 var samples = crowd ? new JArray() : null;

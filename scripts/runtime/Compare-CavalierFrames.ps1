@@ -13,7 +13,7 @@ $entries = @(foreach ($folder in $RunFolders) {
     if (-not (Test-KmcFrameRun ([string]$request.runId))) { throw "$folder holds no recorded run." }
     $gameHash = Get-KmcSha256 (Join-Path $folder 'runtime-game-result.json'); $times = @(Assert-KmcFrameVerdict $request $game $verdict $gameHash)
     $receipt = Join-Path $folder $script:KmcFrameReceipt; if (-not (Test-Path -LiteralPath $receipt -PathType Leaf)) { throw "$folder has no receipt: its launcher did not finish the last checks." }
-    Assert-KmcFrameReceipt (Read-KmcJson $receipt) $request (Get-KmcSha256 (Join-Path $folder 'runtime-result.json')) $gameHash
+    Assert-KmcFrameReceipt (Read-KmcJson $receipt) $request (Get-KmcSha256 (Join-Path $folder 'runtime-result.json')) $gameHash (Get-KmcSha256 (Join-Path $folder 'runtime-artifacts.json'))
     $request.evidenceRoot = $folder; [void](Assert-KmcCavalierPlanEvidence $request $game.cavalierIsolatedCold -Game $game -PassThru)
     $plan = ConvertFrom-Json -InputObject ([string]$request.cavalierPlan.text); $steps = @($game.cavalierIsolatedCold.combatFixture.plan.steps); $row = @($steps | Where-Object { $_.id -ceq 'window' })[0]
     $file = Read-KmcFrames (Join-Path $folder 'cavalier-frames.csv') $request $row.result ([string]$row.result.workload) ([double]@($plan.steps | Where-Object { $_.id -ceq 'window' })[0].seconds)
@@ -25,7 +25,7 @@ $Output = [IO.Path]::GetFullPath($Output); if (Test-Path -LiteralPath $Output) {
 $runs = @(for ($i = 0; $i -lt $entries.Count; $i++) {
     $e = $entries[$i]; $label = @('A','B')[$i % 2] + ([Math]::Floor($i / 2) + 1); Export-KmcFrames $e.file (Join-Path $Output "$label.csv")
     [pscustomobject]@{ label = $label; run = $e.file.Identity.run; commit = $e.file.Identity.commit; dll = $e.file.Identity.dll; mvid = $e.file.Identity.mvid; frameFile = $e.row.result.file.sha256; units = $e.row.result.conditions.units; buffs = @($e.row.result.conditions.buffs)
-        pairTicks = $e.row.result.pairTicks; numbers = Measure-KmcFrames $e.file }
+        pairTicks = $e.row.result.pairTicks; camera = $e.row.result.camera; numbers = Measure-KmcFrames $e.file }
 })
 $sides = [ordered]@{}
 foreach ($name in Get-KmcPlanNames $runs[0].numbers) {

@@ -149,7 +149,7 @@ try {
     # Made-up numbers of a sound run: 30 ms frames for a little more than the window, one collection every ten seconds.
     function New-Lines([string]$Workload, [hashtable]$Id, [bool]$Mounted) {
         $n = 4000; $at = 5000000L; $out = New-Object 'System.Collections.Generic.List[string]'; $state = $(if ($Mounted) { 32 } else { 0 }) + $(if ($Workload -ceq 'fight') { 2 } else { 0 })
-        $tail = (@(foreach ($s in $spans) { switch -CaseSensitive ($s) { 'update' { '1,3000,1000' } 'host' { '1,900,900' } 'shield' { '2,200,200' } default { '1,50,50' } } }) -join ',')
+        $tail = (@(foreach ($s in $spans) { switch -CaseSensitive ($s) { 'update' { '1,3000,1000' } 'host' { '1,900,800' } 'shield' { '2,200,200' } default { '1,50,50' } } }) -join ',')
         for ($i = 0; $i -lt $n; $i++) {
             $walk = $Workload -ceq 'walk' -and ($i % 200) -ge 10; $orders = if ($Workload -ceq 'walk') { 6 + [Math]::Floor($i / 200) } else { 0 }
             $out.Add((@($i, (7000 + $i), $at, 30000, [Math]::Floor($i / 333), (400000000 + ($i % 333) * 100000), $state, $(if ($walk) { 5 } else { 0 }), $(if ($walk) { 500 } else { 0 }), $(if ($Mounted) { 200 } else { -1 }), $orders, 40) -join ',') + ',' + $tail); $at += 300000
@@ -162,13 +162,14 @@ try {
         if ($sound.ContainsKey($Name)) { return $sound[$Name] }
         $selection = Get-KmcCavalierPlanSelection "cav08-plan-$Name-01"; $plan = ConvertFrom-Json -InputObject $selection.text; $work = [string]@($plan.steps | Where-Object { $_.do -ceq 'record' })[0].workload; $mounted = $Name -cin 'frames-mounted','frames-fight'
         $id = @{ run = "cav08-plan-$Name-01"; token = ('a' * 64); commit = ('b' * 40); dll = ('c' * 64); mvid = '00000000-0000-0000-0000-000000000001'; plan = $selection.sha256; workload = $work }
-        $party = @('owner','ownerMount','main','rider','riderMount'); $moved = [ordered]@{}; foreach ($u in $party) { $moved[$u] = $(if ($work -ceq 'walk') { @(380.0, 1.5) } else { @(0.0, 120.0) }) }
+        $party = @('owner','ownerMount','main','rider','riderMount'); $moved = [ordered]@{}; foreach ($u in $party) { $moved[$u] = $(if ($work -ceq 'walk') { @(380.0, 0.3) } else { @(0.0, 120.0) }) }
         $conditions = @{ area = 'x'; screen = @(1280, 720, 60, 'Windowed'); frameCap = -1; vSync = 0; quality = 3; textures = 0; background = $true; fixedDelta = 0.02; machine = 'm'; mods = @('KingmakerMountedCombat 0.3.7'); units = 9; pets = @('rider:riderMount:Medium'); buffs = @('rider:0')
             cavalier = @{ state = 'Registered'; privatelyPublished = $false; ordinaryOffer = $true; offered = $false; rotation = 9; stockOffered = 9; patches = $null; refusal = $null } }
-        $legs = @(if ($work -ceq 'walk') { foreach ($i in 0..24) { @{ f = 6000 + $i * 200; armed = $i -gt 4; took = @($party | Where-Object { -not $mounted -or $_ -cne 'rider' }); short = @(@(0.2) * (5 - [int]$mounted)); seconds = 6.0; gap = 3.0 } } })
-        $result = @{ workload = $work; party = $party; selected = $party; pair = $(if ($mounted) { @('rider','riderMount') } else { $null }); route = @(@(0,0,0), @(24,0,0), 24.0); conditions = $conditions; conditionsAfter = $conditions; warmup = 30.01; reselected = 0; legs = $legs; moved = $moved; pairTicks = 3.0
-            camera = @{ at = @(1,2,3); turn = 0.0; zoom = 30.0; drift = 0.0; turned = 0.0; zoomed = 0.0; shaken = 0.0 }; file = @{ name = 'cavalier-frames.csv'; bytes = 0; sha256 = ''; rows = 4000 } }
-        $n = 0; $events = @(if ($work -ceq 'fight') { foreach ($i in -5..24) { foreach ($by in 'rider','riderMount') { $n++; @{ n = $n; f = 7080 + $i * 160; k = 'attack'; step = 'window'; by = $by; to = 't-long'; opportunity = $false; t = 100.0 + $i * 6 } } } }
+        $legs = @(if ($work -ceq 'walk') { foreach ($i in 0..24) { @{ f = 6000 + $i * 200; armed = $i -gt 4; took = @($party | Where-Object { -not $mounted -or $_ -cne 'rider' }); short = @(@(0.2) * (5 - [int]$mounted)); aside = @(@(0.1) * (5 - [int]$mounted)); others = 0; seconds = 6.0; gap = 3.0 } } })
+        $result = @{ workload = $work; party = $party; selected = $party; pair = $(if ($mounted) { @('rider','riderMount') } else { $null }); arena = @(@(0,0,0), @(11,0,0)); order = @('t-long', 1); places = @(@{ owner = @(1,0,0); main = @(2,0,0) }, @{ owner = @(23,0,0); main = @(22,0,0) }); route = @(@(0,0,0), @(24,0,0), 24.0); conditions = $conditions; conditionsAfter = $conditions; warmup = 30.01; reselected = 0; legs = $legs; moved = $moved; pairTicks = 3.0
+            camera = @{ at = @(1,2,3); turn = 0.0; zoom = 30.0; drift = 0.0; turned = 0.0; zoomed = 0.0; shaken = 0.0; shaking = 0; lens = @(1,5,3) }; file = @{ name = 'cavalier-frames.csv'; bytes = 0; sha256 = ''; rows = 4000 } }
+        $n = 0; $events = @(if ($work -ceq 'fight') { foreach ($i in -5..24) { foreach ($by in 'rider','riderMount') { $n++; @{ n = $n; f = 7080 + $i * 160; k = 'attack'; step = 'window'; by = $by; to = 't-long'; opportunity = $false; order = 1000 + $n; t = 100.0 + $i * 6 } } } }
+            if ($work -ceq 'fight') { foreach ($k in 1..60) { @{ n = 100 + $k; f = 7000; k = 'command'; step = 'window'; unit = @('riderMount','rider')[$k % 2]; phase = 'act'; type = 'MountedPairAttackCommand'; command = 1000 + $k; t = 100.0 } } }
             if ($work -ceq 'walk') { foreach ($i in 0..24) { foreach ($by in @($party | Where-Object { -not $mounted -or $_ -cne 'rider' })) { $n++; @{ n = $n; f = 6001 + $i * 200; k = 'command'; step = 'window'; unit = $by; phase = 'start'; type = 'UnitMoveTo'; t = 100.0 + $i * 6 } } } })
         $sound[$Name] = @{ lines = (New-Lines $work $id $mounted); json = (ConvertTo-Json -Depth 12 -Compress -InputObject @{ request = @{ runId = $id.run; scenario = 'cavalier-plan'; transactionToken = $id.token; commit = $id.commit; dllSha256 = $id.dll; dllMvid = $id.mvid; evidenceRoot = $folder; cavalierPlan = @{ sha256 = $id.plan } }
             party = $party; plan = $plan; recorder = @{ released = $true; complete = $true; fault = $null }; events = $events; steps = @(@{ id = 'window'; do = 'record'; t = 98.0; done = @{ t = 252.0 }; result = $result }) }) }
@@ -200,10 +201,11 @@ try {
     Test-Frames $foot 'a file whose end was moved away' 'clock and the recorder' -Lines { param($t) $c = $t[-1] -split ','; $c[2] = [string]([long]$c[2] + 100000000); $t[-1] = $c -join ','; $t }
     Test-Frames $foot 'a frame shorter than the plan engine''s part of it' 'longer than it left' -Lines { param($t) Cell (Cell $t 10 'host_in' '5000') 10 'host_ex' '5000' }
     Test-Frames $foot 'an update that claims the time of its parts' 'longer than it left' -Lines { param($t) Cell $t 10 'update_ex' '3000' }
-    foreach ($span in 'controls','persistence','saddles','shield','custody') { Test-Frames $foot "a build that never came to $span" "The time of $span is missing" -Lines ([scriptblock]::Create("param(`$t) foreach (`$k in 0..3999) { `$t = Cell (Cell (Cell `$t `$k '${span}_n' '0') `$k '${span}_in' '0') `$k '${span}_ex' '0' }; `$t")) }
+    Test-Frames $foot 'a plan engine that claims the time of its parts' 'parts of the plan engine' -Lines { param($t) Cell $t 10 'host_ex' '900' }
+    foreach ($span in 'controls','persistence','saddles','shield','custody','trace','pairs','observer','turn') { Test-Frames $foot "a build that never came to $span" "The time of $span is missing" -Lines ([scriptblock]::Create("param(`$t) foreach (`$k in 0..3999) { `$t = Cell (Cell (Cell `$t `$k '${span}_n' '0') `$k '${span}_in' '0') `$k '${span}_ex' '0' }; `$t")) }
     Test-Frames $foot 'more walkers than there are' 'movement is impossible' -Lines { param($t) Cell $t 100 'moving' '6' }
     Test-Frames $foot 'walkers that covered no way' 'movement is impossible' -Lines { param($t) Cell $t 100 'moved_mm' '0' }
-    Test-Frames $foot 'ways that do not add up' 'way of each unit' { param($run, $r) $r.moved.main = @(500.0, 1.5) }
+    Test-Frames $foot 'ways that do not add up' 'way of each unit' { param($run, $r) $r.moved.main = @(500.0, 0.3) }
     Test-Frames $foot 'a view that shook' 'view shook' { param($run, $r) $r.camera.shaken = 0.3 }
     Test-Frames $foot 'an order that is no walk' 'no part of this workload' { param($run) $run.events[3].type = 'UnitUseAbility' }
     Test-Frames $foot 'more calls than can be counted' 'is impossible' -Lines { param($t) Cell $t 10 'pairs_n' '65536' }
@@ -225,7 +227,7 @@ try {
     Test-Frames $foot 'other columns' 'other columns' -Lines { param($t) $t[1] = $t[1] + ',more'; $t }
     Test-Frames $foot 'a call longer than its frame' 'is impossible' -Lines { param($t) Cell $t 10 'pairs_in' '400000' }
     Test-Frames $foot 'more time alone than in all' 'is impossible' -Lines { param($t) Cell $t 10 'pairs_ex' '60' }
-    Test-Frames $foot 'a frame without the plan engine' 'The time of host is missing' -Lines { param($t) Cell (Cell (Cell $t 10 'host_n' '0') 10 'host_in' '0') 10 'host_ex' '0' }
+    Test-Frames $foot 'a frame without the plan engine' 'The time of host is missing' -Lines { param($t) foreach ($part in 'host','custody','trace') { foreach ($c in '_n','_in','_ex') { $t = Cell $t 10 "$part$c" '0' } }; $t }
     foreach ($bit in 'paused','loading','turns','scaled','otherMode') { $value = $script:KmcFrameState[$bit]; Test-Frames $foot "a frame that was $bit" "was $bit" -Lines ([scriptblock]::Create("param(`$t) Cell `$t 10 'state' '$value'")) }
     Test-Frames $foot 'a window that lost the focus' 'focus' -Lines { param($t) Cell $t 10 'state' '8' }
     Test-Frames $foot 'a fight on the way' 'were in combat' -Lines { param($t) Cell $t 10 'state' '2' }
@@ -240,6 +242,9 @@ try {
     Test-Frames $foot 'a recorder that failed' 'take back its hooks' { param($run) $run.recorder.fault = 'more than 40000 frames' }
     Test-Frames $foot 'an order that one of them did not take' 'rider did not take the order' { param($run, $r) $r.legs[3].took = @($r.legs[3].took | Where-Object { $_ -cne 'rider' }); $r.legs[3].short = @(0.2, 0.2, 0.2, 0.2) }
     Test-Frames $foot 'somebody stuck on the way' 'stopped 14 m' { param($run, $r) $r.legs[3].gap = 14.0 }
+    Test-Frames $foot 'a second move in one leg' 'by another order' { param($run, $r) $r.legs[3].others = 1 }
+    Test-Frames $foot 'a goal beside the formation' 'another place than the formation' { param($run, $r) $r.legs[3].aside = @(0.1, 0.1, 3.0, 0.1, 0.1) }
+    Test-Frames $foot 'a goal of nobody''s place' 'another place than the formation' { param($run, $r) $r.legs[3].aside = @(0.1, 0.1, -1.0, 0.1, 0.1) }
     Test-Frames $foot 'one who stopped away from the place in the formation' 'main stopped 7 m' { param($run, $r) $r.legs[3].short = @(0.2, 0.2, 7.0, 0.2, 0.2) }
     Test-Frames $foot 'an order that does not tell where they stopped' 'does not tell where' { param($run, $r) $r.legs[3].short = @(0.2) }
     Test-Frames $foot 'a party of which one was not selected' 'Selected were' { param($run, $r) $r.selected = @($r.selected | Where-Object { $_ -cne 'main' }) }
@@ -247,22 +252,31 @@ try {
     Test-Frames $foot 'an order cell that is one too high' 'not the ones the run tells of' -Lines { param($t) Cell $t 150 'orders' '7' }
     Test-Frames $foot 'orders told out of their order' 'after a later one' { param($run, $r) $r.legs[10].f = 7800 }
     Test-Frames $foot 'orders that the run does not tell of' 'not the ones' { param($run, $r) $r.legs = @($r.legs | Where-Object { $_.f -ne $r.legs[10].f }) }
-    Test-Frames $foot 'one who stood still for long' 'stood still' { param($run, $r) $r.moved.ownerMount = @(380.0, 30.0) }
-    Test-Frames $foot 'a unit that covered no ground' 'main covered only' { param($run, $r) $r.moved.main = @(12.0, 1.5); $r.moved.owner = @(748.0, 1.5) }
-    Test-Frames $foot 'a party that stopped early' 'walked' -Lines { param($t) foreach ($i in 2000..3999) { $c = $t[$i + 2] -split ','; $c[7] = '0'; $c[8] = '0'; $t[$i + 2] = $c -join ',' }; $t } -Change { param($run, $r) foreach ($u in @($r.party)) { $r.moved.$u = @(190.0, 1.5) } }
+    Test-Frames $foot 'one who stood longer than the frames allow' 'do not allow' { param($run, $r) $r.moved.ownerMount = @(380.0, 1.5) }
+    Test-Frames $foot 'one who stood shorter than the party' 'do not allow' { param($run, $r) $r.moved.ownerMount = @(380.0, 0.1) }
+    Test-Frames $foot 'one who stood still for long' 'stood still' -Lines { param($t) foreach ($i in 1000..1329) { $t = Cell (Cell $t $i 'moving' '4') $i 'moved_mm' '500' }; foreach ($i in 1000..1009 + 1200..1209) { $t = Cell $t $i 'moved_mm' '4' }; $t } -Change { param($run, $r) $r.moved.ownerMount = @(380.0, 9.9) }
+    Test-Frames $foot 'two who waited six seconds for the others' '' -Lines { param($t) foreach ($i in 1010..1199) { $t = Cell $t $i 'moving' '3' }; $t } -Change { param($run, $r) $r.moved.rider = @(380.0, 6.0); $r.moved.riderMount = @(380.0, 6.0) }
+    Test-Frames $foot 'a unit that covered no ground' 'main covered only' { param($run, $r) $r.moved.main = @(12.0, 0.3); $r.moved.owner = @(748.0, 0.3) }
+    Test-Frames $foot 'a party of which most stood most of the time' 'The party walked 0 %' -Lines { param($t) foreach ($i in 0..3999) { $c = $t[$i + 2] -split ','; $c[7] = '3'; if ($c[8] -eq '0') { $c[8] = '4' }; $t[$i + 2] = $c -join ',' }; $t } -Change { param($run, $r) foreach ($u in @($r.party)) { $r.moved.$u[1] = 6.0 } }
+    Test-Frames $foot 'a party that stopped early' 'stood still' -Lines { param($t) foreach ($i in 2000..3999) { $c = $t[$i + 2] -split ','; $c[7] = '0'; $c[8] = '0'; $t[$i + 2] = $c -join ',' }; $t } -Change { param($run, $r) foreach ($u in @($r.party)) { $r.moved.$u = @(190.0, 60.0) } }
     Test-Frames $foot 'too few orders' 'new orders' -Lines { param($t) foreach ($i in 0..3999) { $c = $t[$i + 2] -split ','; $c[10] = '6'; $t[$i + 2] = $c -join ',' }; $t } -Change { param($run, $r) $r.legs = @($r.legs)[0..5] }
     Test-Frames $foot 'an order in every frame' 'new orders' -Lines { param($t) foreach ($i in 0..3999) { $c = $t[$i + 2] -split ','; $c[10] = [string](6 + [Math]::Floor($i / 20)); $t[$i + 2] = $c -join ',' }; $t } -Change { param($run, $r) $one = @($r.legs)[0]; $r.legs = @(@($r.legs)[0..4]) + @(foreach ($k in 0..199) { $n = $one | Select-Object *; $n.f = 7000 + 20 * $k; $n }) }
     Test-Frames 'frames-mounted' 'a rider left behind by their mount' 'from their mount' -Lines { param($t) Cell $t 10 'residual_mm' '4000' }
     Test-Frames 'frames-mounted' 'a pair that is on foot in one frame' 'say otherwise who rides' -Lines { param($t) Cell $t 10 'state' '0' }
-    Test-Frames 'frames-idle' 'a party that walked' 'The party moved' -Lines { param($t) Cell (Cell $t 10 'moved_mm' '5000') 10 'moving' '1' } -Change { param($run, $r) $r.moved.main = @(5.0, 100.0) }
+    Test-Frames 'frames-idle' 'a party that walked' 'The party moved' -Lines { param($t) Cell (Cell $t 10 'moved_mm' '5000') 10 'moving' '1' } -Change { param($run, $r) $r.moved.main = @(5.0, $r.moved.main[1]) }
+    Test-Frames 'frames-fight' 'strikes of another command' 'struck 0 times' { param($run) foreach ($e in $run.events) { if ($e.k -ceq 'attack') { $e.order = 5 } } }
+    Test-Frames 'frames-fight' 'a held order at somebody else' 'somebody else' { param($run, $r) $r.order[0] = 'main' }
+    Test-Frames 'frames-fight' 'an ordinary attack of the rider' 'no part of this workload' { param($run) @($run.events | Where-Object { $_.k -ceq 'command' })[4].type = 'UnitAttack' }
+    Test-Frames 'frames-fight' 'a blow that shook the view' '' { param($run, $r) $r.camera.shaken = 0.4; $r.camera.shaking = 90 }
+    Test-Frames 'frames-fight' 'a view that stayed away' 'away from its place' { param($run, $r) $r.camera.shaken = 0.4; $r.camera.shaking = 1500 }
     Test-Frames 'frames-fight' 'another member of the party who joined' 'no part of this workload' { param($run) $run.events = @($run.events) + [pscustomobject]@{ n = 99; f = 8000; k = 'command'; step = 'window'; unit = 'main'; type = 'UnitAttack' } }
     Test-Frames 'frames-idle' 'an order in the window' 'no part of this workload' { param($run) $run.events = @([pscustomobject]@{ n = 1; k = 'command'; step = 'window'; unit = 'main' }) }
     Test-Frames 'frames-fight' 'a fight that paused' 'in combat' -Lines { param($t) Cell $t 10 'state' '32' }
-    Test-Frames 'frames-fight' 'a pair that stopped striking' 's between two strikes' { param($run) $run.events = @($run.events | Where-Object { $_.f -lt 8000 -or $_.f -gt 8900 }) }
+    Test-Frames 'frames-fight' 'a pair that stopped striking' 's between two strikes' { param($run) $run.events = @($run.events | Where-Object { $_.k -ceq 'command' -or $_.f -lt 8000 -or $_.f -gt 8900 }) }
     Test-Frames 'frames-fight' 'a pair that struck during the warm-up only' 'struck 0 times' { param($run) foreach ($e in $run.events) { $e.f -= 4000 } }
-    Test-Frames 'frames-fight' 'a pair whose blows were all answers' 'struck 0 times' { param($run) foreach ($e in $run.events) { $e.opportunity = $true } }
+    Test-Frames 'frames-fight' 'a pair whose blows were all answers' 'struck 0 times' { param($run) foreach ($e in $run.events) { if ($e.k -ceq 'attack') { $e.opportunity = $true } } }
     Test-Frames 'frames-fight' 'a rider away from their mount' 'from their mount' -Lines { param($t) Cell $t 10 'residual_mm' '4000' }
-    Test-Frames 'frames-fight' 'an animal that never struck' 'riderMount struck' { param($run) $run.events = @($run.events | Where-Object { $_.by -ceq 'rider' }) }
+    Test-Frames 'frames-fight' 'an animal that never struck' 'riderMount struck' { param($run) $run.events = @($run.events | Where-Object { $_.k -ceq 'command' -or $_.by -ceq 'rider' }) }
 
     # ---- numbers and export
     [IO.File]::WriteAllText($path, (((Get-Sound $foot).lines -join "`n") + "`n")); $file = [KmcFrameFile]::Read($path, $script:KmcFrameColumns, $script:KmcFrameBound); $m = Measure-KmcFrames $file
@@ -297,6 +311,9 @@ try {
     Matched 'another mod loader' 'another ummSha256' { param($s) $s[1].platform.ummSha256 = 'v'; $s }
     Matched 'another camera' 'another route or view' { param($s) $s[1].row.result.camera.at[0] = 1.5; $s }
     Matched 'another route' 'another route or view' { param($s) $s[1].row.result.route[1][2] = 3.0; $s }
+    Matched 'another lens' 'another route or view' { param($s) $s[1].row.result.camera.lens[1] = 5.5; $s }
+    Matched 'another lane' 'another route or view' { param($s) $s[1].row.result.arena[1][0] = 9; $s }
+    Matched 'another place in the formation' 'another route or view' { param($s) $s[1].row.result.places[1].main[2] = 2; $s }
     Matched 'another pair' 'another pair' { param($s) $s[1].row.result.pair = @('second','secondMount'); $s }
 
     # ---- the launcher's verdict
@@ -317,14 +334,14 @@ try {
     Verdict 'an end before the start' 'no usable times' { param($q, $g, $v) $v.completedAtUtc = '2026-12-31T03:00:00Z' }
 
     # ---- the receipt of the launcher's own last checks, and the platform
-    function Receipt([string]$What, [string]$Refusal, [scriptblock]$Change) { $q = [pscustomobject]@{ runId = 'r'; transactionToken = 't' }; $o = [pscustomobject][ordered]@{ schemaVersion = 1; runId = 'r'; transactionToken = 't'; resultSha256 = 'v'; gameResultSha256 = 'g'; completedAtUtc = 'x' }; & $Change $o; $said = Reason { Assert-KmcFrameReceipt $o $q 'v' 'g' }
+    function Receipt([string]$What, [string]$Refusal, [scriptblock]$Change) { $q = [pscustomobject]@{ runId = 'r'; transactionToken = 't' }; $o = [pscustomobject][ordered]@{ schemaVersion = 1; runId = 'r'; transactionToken = 't'; resultSha256 = 'v'; gameResultSha256 = 'g'; artifactsSha256 = 'l'; completedAtUtc = 'x' }; & $Change $o; $said = Reason { Assert-KmcFrameReceipt $o $q 'v' 'g' 'l' }
         Check $(if ($Refusal) { [string]$said -clike "*$Refusal*" } else { $null -eq $said }) ("receipt: $What" + $(if ($Refusal) { ' is refused' } else { ' is taken' }) + $(if ($said -and !$Refusal) { " (said: $said)" })) }
     Receipt 'one of this run' '' { }
-    foreach ($name in 'runId','transactionToken','resultSha256','gameResultSha256') { Receipt "one with another $name" 'belongs to another' ([scriptblock]::Create("param(`$o) `$o.$name = 'z'")) }
+    foreach ($name in 'runId','transactionToken','resultSha256','gameResultSha256','artifactsSha256') { Receipt "one with another $name" 'belongs to another' ([scriptblock]::Create("param(`$o) `$o.$name = 'z'")) }
     Receipt 'one without a field' 'no receipt' { param($o) $o.PSObject.Properties.Remove('resultSha256') }
     Check ((Reason { Get-KmcFramePlatform ([pscustomobject]@{ gameVersion = '2.1.7b' }) }) -clike '*does not tell its gameAssemblySha256*') 'a result that does not name its game assembly is refused'
-    $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1')); $lastReader = $launcher.LastIndexOf("'scripts\runtime\Test-RuntimeResult.ps1'"); $writes = $launcher.IndexOf('$script:KmcFrameReceipt')
-    Check ($lastReader -gt 0 -and $writes -gt $lastReader -and $launcher.IndexOf('$script:KmcFrameReceipt', $writes + 1) -lt 0) 'the launcher writes the receipt once, after its last reader'
+    $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1')); $lastReader = $launcher.LastIndexOf('-Status completed'); $writes = $launcher.IndexOf('$script:KmcFrameReceipt')
+    Check ($lastReader -gt 0 -and $writes -gt $lastReader -and $launcher.IndexOf('$script:KmcFrameReceipt', $writes + 1) -lt 0) 'the launcher writes the receipt once, after its last reader and when its entry is completed'
 
     # ---- names, artifacts and the plan's own rules
     foreach ($id in 'cav08-plan-frames-idle-05','cav08-plan-frames-foot-09','cav08-plan-frames-swim-01','cav07-plan-frames-foot-01','cav08-plan-frames-foot-05b') { Check (-not (Test-KmcFrameRun $id) -and $null -ne (Reason { Get-KmcCavalierPlanSelection $id })) "$id is no recorded run" }
