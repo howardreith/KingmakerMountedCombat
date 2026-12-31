@@ -1,0 +1,13 @@
+After a retraining (KI10A), offline on the development machine, no game started, 31 December 2026.
+
+Released main c24da019bf86d30ce720c542eb220b54a1e83ce2 has neither of the two repairs, so the new checks cannot run on it: scripts/Test-CavalierBond.ps1 stops at the
+changed repair of the link, and the toolbar has no AfterRetraining. What main does was seen in games and is recorded in docs/CURRENT-KNOWN-ISSUES.md under release 0.3.7:
+Cavalier barred at the next level until the window is closed, and a Mount button that has to be put back by hand.
+
+On this branch:
+  Test-CavalierBond.ps1            491 checks pass, among them the link that is right before the game opens the next level
+  Test-RetrainNextReader.ps1       15 checks pass (the reader of the plan retrain-next on made-up runs)
+  Test-ToolbarLifecycleMutations   31 checks pass, each mutation is found
+  component tests                  1844 pass (MountedControlPlacementIntentTests: the button after a retraining)
+
+Not run in a game: the plan retrain-next. The level-up window itself needs a person.

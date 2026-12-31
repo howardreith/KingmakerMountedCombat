@@ -91,6 +91,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("toolbar: the departure of the unit seen last is not missed", LastObservedDeparts);
             runner.Run("toolbar: a settled pending slot, reserve rider and bar without the control stay as recorded until something changes", SettledPendingAndReserve);
             runner.Run("toolbar: a roster changed during a rider's own preparation loses nothing of either rider", RosterChangedDuringPreparation);
+            runner.Run("toolbar: a retraining gives the control back to the slot where the player kept it, and never where he took it away", RetrainingKeepsTheChoice);
+            runner.Run("toolbar: a retraining overwrites nothing, and without a companion the control waits for one", RetrainingOccupiedOrAlone);
         }
 
         // The production record itself (its references are not part of the component's public view).
@@ -2627,6 +2629,111 @@ namespace KingmakerMountedCombat.Tests
                 Load(game, file);
                 Update(game);
                 Equal(replaced ? new int[0] : new[] { 9 }, Controls(Find(game, "A")), "replaced=" + replaced + ": cold restore");
+            }
+        }
+
+        // The end of native Player.RespecCompanion in its own order: a new sheet (the old facts are gone), the new companion, the bar emptied, the
+        // game's autofill of what it never placed before, and only then KMC's own call. pet: null when he has none now.
+        private static void Retrain(Game game, Unit rider, string pet, int autofilled = -1, bool told = true)
+        {
+            rider.ControlFact = 0; rider.FactActive = false;
+            rider.PetLink = pet; rider.Desired = pet != null;
+            rider.Pet = pet == null ? null : new Unit(pet, game.Current) { IsPet = true, Master = rider };
+            rider.Bar = new Slot[BarSize];
+            if (autofilled >= 0) rider.Bar[autofilled] = new AbilitySlot("NewFeat", 1);
+            if (told) game.Toolbar.AfterRetraining(rider);
+        }
+
+        private static void RetrainingKeepsTheChoice()
+        {
+            foreach (var other in new[] { true, false })
+            {
+                var note = other ? "another companion" : "the same companion";
+                var game = new Game();
+                var rider = Arranged(game, "A", 9);
+                var second = Rider(game, "B");
+                Update(game);
+                Retrain(game, rider, other ? "pet-new" : "pet-A");
+                Update(game); Update(game);
+                Equal(new[] { 9 }, Live(game, rider), note + ": back in its slot");
+                Equal(new[] { 0 }, Live(game, second), note + ": the other rider keeps his");
+                var file = Save(game);
+                ExpectRows(file.Rows, "A", new[] { 9 }, 1, note + ": saved so");
+                Load(game, file);
+                Equal(new[] { 9 }, Controls(Find(game, "A")), note + ": loaded so");
+                rider = Find(game, "A");
+                rider.Bar[9] = null;
+                Update(game);
+                Retrain(game, rider, "pet-third");
+                Update(game); Update(game);
+                Equal(new int[0], Controls(rider), note + ": taken off the bar, it stays off");
+                file = Save(game);
+                ExpectRows(file.Rows, "A", new int[0], 1, note + ": the removal is saved");
+                Load(game, file);
+                Update(game);
+                Equal(new int[0], Controls(Find(game, "A")), note + ": and loaded");
+            }
+            {
+                // What a retraining was before: the empty bar read as the player's own removal.
+                var game = new Game();
+                var rider = Arranged(game, "A", 9);
+                Retrain(game, rider, "pet-A", told: false);
+                Update(game); Update(game);
+                Equal(new int[0], Controls(rider), "control: not told of the retraining, the button is lost");
+            }
+            {
+                // A bar that was not emptied is nobody's business here.
+                var game = new Game();
+                var rider = Arranged(game, "A", 9);
+                game.Toolbar.AfterRetraining(rider);
+                Update(game);
+                Equal(new[] { 9 }, Live(game, rider), "a bar that still holds the control");
+                game.Toolbar.AfterRetraining(rider.Pet); game.Toolbar.AfterRetraining(null);
+                Equal(new[] { 9 }, Live(game, rider), "neither a pet nor nobody changes it");
+            }
+            {
+                // Retrained while waiting outside the party.
+                var game = new Game();
+                var rider = Arranged(game, "A", 9);
+                game.Party.Remove(rider); game.Remote.Add(rider);
+                Update(game);
+                Retrain(game, rider, "pet-new");
+                Update(game);
+                Equal(new int[0], Controls(rider), "waiting outside the party he has no control");
+                game.Remote.Remove(rider); game.Party.Add(rider);
+                Update(game); Update(game);
+                Equal(new[] { 9 }, Live(game, rider), "back in the party he has it where he kept it");
+            }
+        }
+
+        private static void RetrainingOccupiedOrAlone()
+        {
+            {
+                var game = new Game();
+                var rider = Arranged(game, "A", 9);
+                Retrain(game, rider, "pet-new", autofilled: 9);
+                var feat = rider.Bar[9];
+                Update(game); Update(game);
+                TestRunner.True(ReferenceEquals(rider.Bar[9], feat), "What the game had placed there was overwritten.");
+                Equal(new[] { 0 }, Live(game, rider), "his slot is taken: the first free one, once");
+            }
+            foreach (var autofill in new[] { true, false })
+            {
+                var note = "autofill=" + autofill + ": ";
+                var game = new Game();
+                var rider = Arranged(game, "A", 9);
+                Retrain(game, rider, null);
+                Update(game); Update(game);
+                Equal(new int[0], Controls(rider), note + "without a companion there is no control");
+                game.Autofill = autofill;
+                rider.PetLink = "pet-later"; rider.Desired = true;
+                rider.Pet = new Unit("pet-later", game.Current) { IsPet = true, Master = rider };
+                Update(game); Update(game);
+                Equal(autofill ? new[] { 0 } : new int[0], Controls(rider), note + "with the next companion it is placed as at first, if the player lets the game place abilities");
+                if (!autofill) continue;
+                rider.Bar[0] = null;
+                Update(game); Update(game);
+                Equal(new int[0], Controls(rider), note + "and once only");
             }
         }
 

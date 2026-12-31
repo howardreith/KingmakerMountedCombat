@@ -693,6 +693,31 @@ namespace KingmakerMountedCombat.Domain
         private static bool IsPublic(MountedToolbarSlot content) =>
             content == MountedToolbarSlot.PublicControl || content == MountedToolbarSlot.LegacyAlias;
 
+        // ---- retraining ----------------------------------------------------------------------------------------------
+
+        // Native Player.RespecCompanion gave the character a new sheet and emptied his whole bar (UnitUISettings.CleanupSlots); its own autofill
+        // places an ability only once in a character's life. Called in that same frame, when the record still says where the player kept the
+        // control. Kept on the bar: it is owed back to its slot, whichever companion he has now. Where something else stands there, or he has no
+        // companion yet, he gets the one automatic placement again. Taken off the bar by the player: it stays off. A bar that still holds the
+        // control was not emptied, and nothing is done.
+        public void AfterRetraining(TUnit unit)
+        {
+            Housekeeping();
+            if (!Enabled || records == null || unit == null || host.IsPet(unit) || !host.OnPlayerRoster(unit)) return;
+            var id = host.ActorId(unit);
+            var kept = records.Get(id);
+            if (kept == null || kept.Slot < 0 || BarHoldsPublicBinding(unit)) return;
+            var slot = kept.Slot;
+            var link = host.PetLink(unit);
+            var count = host.SlotCount(unit);
+            records.Forget(id);
+            if (string.IsNullOrEmpty(link) || count > 0 && (slot >= count || host.ReadSlot(unit, slot) != MountedToolbarSlot.Empty)) return;
+            var owed = records.Create(id, link);
+            owed.Observed = true;
+            owed.Slot = slot;
+            owed.Pending = true;
+        }
+
         // ---- save ----------------------------------------------------------------------------------------------------
 
         // The archive rows of the public control. Every capture first prepares (every placement unit's bar observed now), so

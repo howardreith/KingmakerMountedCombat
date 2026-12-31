@@ -3798,7 +3798,7 @@ public static partial class CavalierChassisProbe
                 string before = life.Owner.PetUniqueId;
                 Action apply = delegate {
                     Invoke(type, "Restore", life.OwnerUnit, fault == "preview" ? NewLife(race).Owner : life.Owner, old,
-                        fault == "wrongBond" ? other : mount, add, fault == "stale" ? "prior" : id, roster, roster);
+                        fault == "wrongBond" ? other : mount, add, fault == "stale" ? "prior" : id, roster, roster, null);
                 };
                 apply();
                 Check(fault == "none" ? life.Owner.PetUniqueId == id && ReferenceEquals(life.Owner.Pet, life.Pet) &&
@@ -3821,6 +3821,8 @@ public static partial class CavalierChassisProbe
         FieldInfo master = typeof(UnitDescriptor).GetField("Master"), report = K("KingmakerMountedCombat.Integration.CavalierTacticianService").GetField("report", F);
         object saved = write.GetValue(null), heldReport = report.GetValue(null), heldGame = null;
         BlueprintFeature wolf = PetFeature("AnimalCompanionFeatureCentipede", New<BlueprintUnit>("AnimalCompanionUnitCentipede"), false), none = null;
+        // Another class's own companion of a kind that can be ridden: neither side of the retraining is the bond's.
+        BlueprintFeature strange = PetFeature("AnimalCompanionFeatureOfAnotherClass", ((BlueprintFeature)a.ById[Animals.Single(row => row[0] == "Wolf")[4]]).ComponentsArray.OfType<AddPet>().Single().Pet, false);
         var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.retraining");
         var said = new List<string>();
         try
@@ -3838,19 +3840,21 @@ public static partial class CavalierChassisProbe
             Invoke(challenge, "Start", new object[] { new Action<string>(text => { }), readGraph, new Func<object>(() => null), new Func<IEnumerable<UnitEntityData>>(() => new UnitEntityData[0]), new Action<Buff>(b => { }) });
             // before, after, what else happens, whether the owner gets the new animal, how many checks are scheduled
             foreach (var row in new[] {
-                new { From = dog, To = horse, Also = "", Linked = true, Checks = 1 }, new { From = horse, To = dog, Also = "", Linked = true, Checks = 1 },
-                new { From = dog, To = dog, Also = "", Linked = true, Checks = 1 }, new { From = horse, To = horse, Also = "", Linked = true, Checks = 1 },
-                new { From = wolf, To = horse, Also = "", Linked = true, Checks = 1 }, new { From = wolf, To = dog, Also = "", Linked = true, Checks = 1 },
+                new { From = dog, To = horse, Also = "", Linked = true, Checks = 0 }, new { From = horse, To = dog, Also = "", Linked = true, Checks = 0 },
+                new { From = dog, To = dog, Also = "", Linked = true, Checks = 0 }, new { From = horse, To = horse, Also = "", Linked = true, Checks = 0 },
+                new { From = wolf, To = horse, Also = "", Linked = true, Checks = 0 }, new { From = wolf, To = dog, Also = "", Linked = true, Checks = 0 },
+                new { From = strange, To = strange, Also = "another class's own", Linked = true, Checks = 0 }, new { From = wolf, To = strange, Also = "another class's own", Linked = true, Checks = 0 },
+                new { From = strange, To = strange, Also = "another class's own, a save is being written", Linked = true, Checks = 1 },
                 new { From = horse, To = none, Also = "", Linked = false, Checks = 0 }, new { From = dog, To = none, Also = "", Linked = false, Checks = 0 },
-                new { From = horse, To = wolf, Also = "", Linked = true, Checks = 1 }, new { From = dog, To = wolf, Also = "", Linked = true, Checks = 1 }, new { From = wolf, To = wolf, Also = "", Linked = false, Checks = 0 }, new { From = none, To = horse, Also = "", Linked = false, Checks = 0 },
+                new { From = horse, To = wolf, Also = "", Linked = true, Checks = 0 }, new { From = dog, To = wolf, Also = "", Linked = true, Checks = 0 }, new { From = wolf, To = wolf, Also = "", Linked = false, Checks = 0 }, new { From = none, To = horse, Also = "", Linked = false, Checks = 0 },
                 new { From = dog, To = horse, Also = "the link stood already", Linked = true, Checks = 0 }, new { From = dog, To = horse, Also = "a later level linked it", Linked = true, Checks = 1 },
                 new { From = dog, To = horse, Also = "it belongs to somebody else", Linked = false, Checks = 1 }, new { From = dog, To = horse, Also = "the old animal stayed", Linked = false, Checks = 0 },
-                new { From = dog, To = horse, Also = "the rider left the party", Linked = false, Checks = 1 }, new { From = horse, To = wolf, Also = "the rider waits elsewhere", Linked = true, Checks = 1 },
+                new { From = dog, To = horse, Also = "the rider left the party", Linked = false, Checks = 1 }, new { From = horse, To = wolf, Also = "the rider waits elsewhere", Linked = true, Checks = 0 },
                 new { From = horse, To = horse, Also = "a save is being written", Linked = true, Checks = 2 }, new { From = horse, To = horse, Also = "its master is not found yet", Linked = true, Checks = 2 },
                 new { From = horse, To = horse, Also = "it is not among the units yet", Linked = true, Checks = 2 }, new { From = horse, To = horse, Also = "it never appears", Linked = false, Checks = 0 },
                 new { From = horse, To = horse, Also = "the area changes meanwhile", Linked = false, Checks = 2 }, new { From = horse, To = horse, Also = "another game is loaded meanwhile", Linked = false, Checks = 2 },
                 new { From = horse, To = horse, Also = "the rider is retrained again meanwhile", Linked = false, Checks = 2 }, new { From = horse, To = horse, Also = "somebody on the bench claims it", Linked = false, Checks = 1 },
-                new { From = dog, To = horse, Also = "the rider waits elsewhere", Linked = true, Checks = 1 }, new { From = dog, To = horse, Also = "another game was loaded", Linked = false, Checks = 1 } })
+                new { From = dog, To = horse, Also = "the rider waits elsewhere", Linked = true, Checks = 0 }, new { From = dog, To = horse, Also = "another game was loaded", Linked = false, Checks = 1 } })
             {
                 string title = "C08 retraining " + (row.From == null ? "no companion" : names[row.From.ComponentsArray.OfType<AddPet>().Single().Pet]) + " to " +
                     (row.To == null ? "no companion" : names[row.To.ComponentsArray.OfType<AddPet>().Single().Pet]) + (row.Also == "" ? "" : ", " + row.Also);
@@ -3873,7 +3877,14 @@ public static partial class CavalierChassisProbe
                 // The game's own list of units passes over everyone who is not in the game.
                 foreach (var unit in new[] { life.OwnerUnit, next.Pet }) typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(unit, !elsewhere);
                 game.State.Units.All.Add(life.OwnerUnit);
-                int succeeded = 0; Action original = () => succeeded++;
+                // The native callback runs before the game opens the next level, so what stands then is what that level's copy of the character has.
+                bool linkedThen = false, knownThen = false;
+                int succeeded = 0; Action original = () =>
+                {
+                    succeeded++; linkedThen = ReferenceEquals(life.Owner.Pet, next.Pet);
+                    var asked = new object[] { life.Owner, null, false, null };
+                    knownThen = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite").GetMethod("CurrentSource", F).Invoke(null, asked) != null && !(bool)asked[2];
+                };
                 var wrapped = (Action)Invoke(type, "Wrap", life.OwnerUnit, original);
                 Check(ReferenceEquals(wrapped, original) == (row.From == null), title + ": only a rider with a companion is watched");
                 if (row.From != null) life.Owner.Progression.Features.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, row.From));
@@ -3881,7 +3892,18 @@ public static partial class CavalierChassisProbe
                 if (row.From != null && row.Also != "the old animal stayed") { life.Pet.Destroyed = true; master.SetValue(life.PetD, default(UnitReference)); }
                 if (row.From != null && row.Also != "the link stood already") link.SetValue(life.Owner, default(UnitReference));
                 string before = life.Owner.PetUniqueId;
+                // At that moment the new animal is in no scene and not among the game's units.
+                bool atOnce = row.Linked && row.Checks == 0 && row.Also != "the link stood already";
+                PropertyInfo scene = typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F); object held = scene.GetValue(next.Pet, null);
+                if (atOnce) { game.State.Units.All.Remove(next.Pet); scene.GetSetMethod(true).Invoke(next.Pet, new object[] { null }); }
+                else write.SetValue(null, new Func<bool>(() => false));
                 wrapped();
+                write.SetValue(null, new Func<bool>(() => true));
+                if (atOnce)
+                {
+                    Check(linkedThen && knownThen && ReferenceEquals(life.Owner.Pet, next.Pet), title + ": he has the new animal, and the class knows it, before the game opens the next level");
+                    before = life.Owner.PetUniqueId; game.State.Units.All.Add(next.Pet); scene.GetSetMethod(true).Invoke(next.Pet, new object[] { held });
+                }
                 bool late = row.Also == "a save is being written" || row.Also == "its master is not found yet" || row.Also == "it is not among the units yet" || row.Also == "it never appears" || row.Also.EndsWith("meanwhile");
                 Check(succeeded == 1 && nextFrame.Count == (late ? 1 : row.Checks) && life.Owner.PetUniqueId == before, title + ": the native callback runs once, and the check waits for the next frame");
                 if (row.Also == "a later level linked it") link.SetValue(life.Owner, Ref(next.Pet, next.Pet.UniqueId));

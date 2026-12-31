@@ -1951,6 +1951,13 @@ namespace KingmakerMountedCombat.Integration
                 Guard(() => CavalierTacticianService.Suspend(unit?.Descriptor));
                 try { successCallback = CavalierHorseRetraining.Wrap(unit, successCallback); }
                 catch (Exception error) { CavalierTacticianService.Report("Horse retraining capture failed: " + error); }
+                // Last of all: the bar is empty and the new companion linked where it could be.
+                var retrained = successCallback;
+                successCallback = () =>
+                {
+                    try { retrained?.Invoke(); }
+                    finally { Guard(() => PatchBridge.NativeControls?.AfterRetraining(unit)); }
+                };
             }
 
             internal static void TacticianRespecPostfix(UnitEntityData unit) => Guard(() => CavalierTacticianService.Resume(unit?.Descriptor));

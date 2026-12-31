@@ -312,6 +312,13 @@ namespace KingmakerMountedCombat.Integration
             toolbar.RecordNativeSlotWrite(owner, index);
         }
 
+        // The game has just retrained this character and emptied his bar (the end of native Player.RespecCompanion).
+        internal void AfterRetraining(UnitEntityData unit)
+        {
+            if (disposed || !enabled || mountStateAbility == null || areaSuspended || serializationSuspended) return;
+            toolbar.AfterRetraining(unit);
+        }
+
         // The unit whose bar a native slot operation reads, from the verified native relationship between the bar and its
         // owner, never from a slot's contents (a stale slot can name a discarded rider object): GetSlot's unit argument when
         // that unit's own bar is this one, else the settings' Owner (UnitUISettings.Owner, the descriptor CleanupBadSlots

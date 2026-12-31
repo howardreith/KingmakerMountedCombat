@@ -17,8 +17,10 @@ namespace KingmakerMountedCombat.Integration
     // master's m_Pet even when it already pointed to the replacement. At L1
     // there is no later level to refresh it. Repair only that lost forward
     // reference. SetMaster would replay faction, group and master side effects.
-    // The old or the new animal must be one the Cavalier's own bond grants; the
-    // other may be any single companion, of another class too.
+    // The old or the new animal must be one the Cavalier's own bond grants, or
+    // the new one any that can be ridden: without the link its owner can neither
+    // mount it nor take it along into the class. The other may be any single
+    // companion, of another class too.
     internal static class CavalierHorseRetraining
     {
         // How many frames the repair waits for what is only not there yet: a save being written, or an animal or master the game does not find yet.
@@ -74,15 +76,24 @@ namespace KingmakerMountedCombat.Integration
             {
                 try
                 {
-                    // The freshly spawned animal enters State.Units on the next frame.
+                    // The freshly spawned animal enters the scene and State.Units on the next frame.
                     var game = Game.Instance;
                     var current = OnlySource(owner);
                     var granting = current?.Fact.Blueprint as BlueprintFeature;
-                    if (!ours && !Bonds().Contains(granting)) current = null;
+                    if (!ours && !Bonds().Contains(granting) && SupportedMountedProfiles.Resolve(current?.Pet?.AssetGuid) == null) current = null;
                     var id = CavalierExistingPetPrerequisite.SpawnedPetId(current);
-                    if (game != null && current != null && !ReferenceEquals(prior, current) &&
+                    bool Lost() => game != null && current != null && !ReferenceEquals(prior, current) &&
                         string.IsNullOrEmpty(owner.PetUniqueId) && !string.IsNullOrEmpty(id) && id != old.UniqueId &&
-                        (old.Destroyed || old.ShouldBeDestroyed))
+                        (old.Destroyed || old.ShouldBeDestroyed);
+                    if (Lost())
+                    {
+                        // The game opens the next level in this very frame, on a copy of the character as he is now; Cavalier is refused there to one
+                        // whose link is missing, until the window is closed. So the link is set at once, with the animal its source has just brought.
+                        // What cannot be shown now is asked again below, from the next frame on.
+                        var here = place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All;
+                        if (place != 0 && Place(game, rider) == place) Restore(rider, owner, old, granting, current, id, here, game.State.Units.All, current.SpawnedPet);
+                    }
+                    if (Lost())
                     {
                         var looks = 0;
                         // The wait belongs to this retraining, this loaded game and this area. A change of any of them ends it.
@@ -97,7 +108,7 @@ namespace KingmakerMountedCombat.Integration
                                     Latest.TryGetValue(rider, out var latest) && ReferenceEquals(latest, turn) && CavalierTacticianService.Graph != null &&
                                     place != 0 && Place(game, rider) == place &&
                                     // The game's own walk over its units passes over those who are not in the game: a companion on the bench and his animal.
-                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All, game.State.Units.All) && ++looks < Looks)
+                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All, game.State.Units.All, null) && ++looks < Looks)
                                     DelayedInvoker.InvokeInFrames(look, 1);
                             }
                             catch (Exception error) { CavalierTacticianService.Report("Horse retraining check failed: " + error); }
@@ -112,7 +123,7 @@ namespace KingmakerMountedCombat.Integration
 
         // True when nothing speaks against the repair but something is not there yet. Every other answer is final.
         private static bool Restore(UnitEntityData rider, UnitDescriptor owner, UnitEntityData old, BlueprintFeature granting,
-            AddPet current, string id, IEnumerable<UnitEntityData> units, IEnumerable<UnitEntityData> everyone)
+            AddPet current, string id, IEnumerable<UnitEntityData> units, IEnumerable<UnitEntityData> everyone, UnitEntityData fresh)
         {
             if (Link == null || Link.FieldType != typeof(UnitReference) || Link.MetadataToken != 0x04001575 ||
                 rider.Destroyed || rider.ShouldBeDestroyed || !rider.IsInState ||
@@ -140,9 +151,12 @@ namespace KingmakerMountedCombat.Integration
                 }
                 else if (unit.Descriptor?.Master.UniqueId == rider.UniqueId) return false;
             }
+            // In the frame it is made the new animal stands neither among the game's units nor in a scene yet. The game itself linked it so.
+            if (pet == null && fresh != null && fresh.UniqueId == id && !fresh.Destroyed && !fresh.ShouldBeDestroyed) pet = fresh;
             if (riders > 1) return false;
             if (riders == 0 || pet == null) return true;
-            if (!pet.IsInState || !ReferenceEquals(pet.HoldingState, rider.HoldingState) || !ReferenceEquals(pet.Blueprint, current.Pet) ||
+            var arriving = ReferenceEquals(pet, fresh) && pet.HoldingState == null;
+            if (!arriving && (!pet.IsInState || !ReferenceEquals(pet.HoldingState, rider.HoldingState)) || !ReferenceEquals(pet.Blueprint, current.Pet) ||
                 pet.Descriptor.Master.UniqueId != rider.UniqueId) return false;
             // The ids agree; the game may not find one of the two units by its id yet.
             var spawned = current.SpawnedPet;

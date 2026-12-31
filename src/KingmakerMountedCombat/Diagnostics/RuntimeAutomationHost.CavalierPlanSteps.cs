@@ -2251,7 +2251,11 @@ namespace KingmakerMountedCombat.Diagnostics
             result["before"] = PlanSheet(actor, graph);
             var publication = new JObject();
             result["publication"] = publication;
-            yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level));
+            var button = new JArray(PlanButton(actor));
+            result["button"] = button;   // the place of the Mount button on his bar before and after, -1 for none
+            var next = new JArray();
+            result["nextLevels"] = next;
+            yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level, graph, next));
             RequireRestoredPublication(publication);
             var observe = HorseCompanionAddPet.RespecObservation;
             observe?.Invoke("withdrawn", null, null);
@@ -2273,6 +2277,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 return ready;
             }, 20, "the companion after retraining");
             var pet = actor.Descriptor.Pet;
+            // Read, not demanded: the plan's own reader decides what the button should have done.
+            for (int frames = 0; frames < 120 && (int)button[0] >= 0 && PlanButton(actor) < 0; frames++) yield return null;
+            button.Add(PlanButton(actor));
             if (cavalier)
             {
                 fixtureAdmission.AdmitPlanHire(actor, new UnitEntityData[0], Math.Max(level, PlanCeiling(key)), (string)step["mount"]);
@@ -2293,7 +2300,10 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }
 
-        private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level)
+        private static int PlanButton(UnitEntityData unit) => Array.FindIndex(unit.UISettings?.Slots ?? new Kingmaker.UI.UnitSettings.MechanicActionBarSlot[0],
+            slot => (slot as Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility)?.Ability?.Blueprint?.AssetGuid == NativeMountedControlService.MountStateAbilityGuid);
+
+        private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level, CavalierClassGraph graph, JArray nextLevels)
         {
             // The native chain opens a new builder for every level: only the one this retraining is filling is committed or cancelled.
             var ui = game.UI.CharacterBuildController;
@@ -2319,6 +2329,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 own = next;
                 subject = unit;
                 HoldBuilder(ui, own, subject);
+                // What the game's own window has to go on in the frame it opens the next level: the character, and the copy it makes of him.
+                if (build.Levels.Count > 0) nextLevels.Add(new JObject { ["level"] = next.State.NextLevel, ["linked"] = next.Unit.PetUniqueId, ["copy"] = next.Preview.PetUniqueId,
+                    ["row"] = graph.Class.MeetsPrerequisites(next.Unit, next.State) });
             }
             var ended = false;
             try
@@ -2335,6 +2348,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;
+                    // The click is judged on the copy, on which the new animal is found from this frame on.
+                    if (!ended && Owns()) nextLevels.Last["click"] = graph.Class.MeetsPrerequisites(own.Preview, own.State);
                     HorseCompanionAddPet.RespecObservation?.Invoke("next-frame", null, null);
                 }
             }
