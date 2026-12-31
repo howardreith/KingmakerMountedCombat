@@ -1,360 +1,1251 @@
 {
  "schema": 1,
  "decision": "HOLD",
- "reason": "The runs of the combined build are not made yet.",
- "runs": [],
+ "reason": "Ready for the owner's review, not for a release. Nobody has played it: no campaign was carried up to the capital's smith or to one of the three places. No old campaign of a player was opened with it, and no save was opened again with the mod removed. It was never run beside the owner's whole set of mods at once. The fight in which its cost was measured had two enemies, not a crowd.",
+ "runs": [
+  {
+   "name": "barding-horse-04, barding-retrain-02",
+   "plan": "barding-horse",
+   "commit": "fe58ed0627a9120334500e3330fd1899e65bcc7f",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "6a2d92f976bb5e68cd7f77b6667641e62a85d5b2f8fe43fb85d7bf3df6a0059a",
+   "dll": "ecdbc4c21988edc76f1b75191f8aca58bbf4aecdd9b3946e414d7705a3420e0d"
+  },
+  {
+   "name": "barding-horse-04 (job 52608756395)",
+   "plan": "barding-horse",
+   "commit": "866f07264c97d594afe8d2176e646c823754c3c6",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "2db41726fee36e65917fb2e79ac347f0c34fe2e6395b736f42dcab50fa4922ae",
+   "dll": "5ae14df73df1fa81f68e165a695f083cb5bc31ddbe1bc4dc97f1bcb7805c6fa3"
+  },
+  {
+   "name": "savesuit-01, saved and loaded (52611608538)",
+   "plan": "bearboar-bear-savesuit",
+   "commit": "866f07264c97d594afe8d2176e646c823754c3c6",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "load": "c68b70d53b3e8af5dfcf1cc181ffcd4cbff3defb4efc3b7459001388541646cf",
+   "dll": "5ae14df73df1fa81f68e165a695f083cb5bc31ddbe1bc4dc97f1bcb7805c6fa3",
+   "evidence": "06d9a40e95616a638947c091e5e31e3332338ebf6199a1e82e03bb23ea8f6c42"
+  },
+  {
+   "name": "savesold-03, saved and loaded (52617537414)",
+   "plan": "bearboar-bear-savesold",
+   "commit": "866f07264c97d594afe8d2176e646c823754c3c6",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "load": "3a7b7e63c2ad37db4de1b0ff046e7f58adfd33f510d07386997c0b9e379b0a7e",
+   "dll": "5ae14df73df1fa81f68e165a695f083cb5bc31ddbe1bc4dc97f1bcb7805c6fa3",
+   "evidence": "67e9ff857697f09f9f723d63383cfe4d61c4a4e0e54442bc23f126f255deceee"
+  },
+  {
+   "name": "barding-custody-01",
+   "plan": "barding-custody",
+   "commit": "a64dadf3e3e96407f0099b21694b2fd4c51d3a6a",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "c93bd5425fab36586b9a32f64aabea32517089d1dcc6c313814721f922c57f31",
+   "dll": "f3b05d40d42517b6c8a7f9ef5c04fb43e6ed4e963bf59ab0349eeaeca4021a7c"
+  },
+  {
+   "name": "barding-custody (job 52659777039)",
+   "plan": "barding-custody",
+   "commit": "805aa8976e58a065f35d7257ce63771e62761026",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "f0486003d754cb0cf2cba7f2ba223e55ece52388c77dd7ba52734edb2a43c18d",
+   "dll": "eaaffca90e238fcf1f12c595bba2ed13f2550de4df02b2a6b61f8190ebcb31e2"
+  },
+  {
+   "name": "savesuit and its load, with a journey (52677875496)",
+   "plan": "bearboar-bear-savesuit",
+   "commit": "e8c13a1b84621ba9dab6fedfda41078f34e52d59",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "load": "4450fac6f359ee1ff513aeb024e7cb07bee486ed2ec6462169fcf4842445d3b5",
+   "dll": "22cbc9cdc843bfed0f1c706b5c86fd52242faf271a67fb8e8c1184fe9f5d3202"
+  },
+  {
+   "name": "barding-fall (52664466460)",
+   "plan": "barding-fall",
+   "commit": "5f9f037ea6fbf745a01c6329aa750fa9757fb895",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "failed: a fault of the plan",
+   "evidence": "0ff6fa3c9e74c6a6f1c509a97dbdc080c032e261795232c51d9ac54fb2039491",
+   "dll": "b558ffc9563682213a991185bffa692754ab6d58c8e1dd2c7f9120a0ccb14f7f"
+  },
+  {
+   "name": "barding-fall-01",
+   "plan": "barding-fall",
+   "commit": "a64dadf3e3e96407f0099b21694b2fd4c51d3a6a",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "failed: the test program held the killed animal's orders. Repaired in the test program",
+   "evidence": "84c48df2c8d993a50fa8a8c91a4a8ee7c3e987e3d9ea0418cdae79120ef73539",
+   "dll": "f3b05d40d42517b6c8a7f9ef5c04fb43e6ed4e963bf59ab0349eeaeca4021a7c"
+  },
+  {
+   "name": "savedead and its load (52673058727)",
+   "plan": "bearboar-bear-savedead",
+   "commit": "e8c13a1b84621ba9dab6fedfda41078f34e52d59",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "failed: a fault of the test program",
+   "evidence": "d0762b7eb6a7f45ee1450f47a972166f02654b6bdc21cafc3c7a38936b388036",
+   "dll": "22cbc9cdc843bfed0f1c706b5c86fd52242faf271a67fb8e8c1184fe9f5d3202"
+  },
+  {
+   "name": "savedead and its load (52689385203)",
+   "plan": "bearboar-bear-savedead",
+   "commit": "e4207c0476f554483f4a1203470edb68bd46e688",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "load": "0eb6c94242dd353244d413f9a9be50308da6bf69d56c5a46c9471a13267f8929",
+   "dll": "587dbec8004814b537fcc2c188763fb1404e31c082d5aff693a25705f9479c47"
+  },
+  {
+   "name": "barding-fall (52692403859)",
+   "plan": "barding-fall",
+   "commit": "e4207c0476f554483f4a1203470edb68bd46e688",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered: test-failed. The reader of 40ceac39 accepts the same record",
+   "evidence": "614fee8c06465af6009f7f20cdd2d8aa8e8e3bedcef2184670e29e578cc763cc",
+   "dll": "587dbec8004814b537fcc2c188763fb1404e31c082d5aff693a25705f9479c47"
+  },
+  {
+   "name": "barding-fitting-04 (job 52646720236)",
+   "plan": "barding-fitting",
+   "commit": "944b1a435e2f30966e4cb29303c621ab9c8d30c9",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "843a15d3a3c9cf121b706485b33c222106ae37dd68837ac349a8b74a45d8a284",
+   "dll": "24d39477df251f0ee42d2687e9c7187213fa09ab4661465d345fab439adbeda8"
+  },
+  {
+   "name": "barding-beside-04 (52651308309)",
+   "plan": "barding-beside",
+   "commit": "944b1a435e2f30966e4cb29303c621ab9c8d30c9",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered: infrastructure-failed. The game passed; the runner's last check did not know a feature that Call of the Wild gives a loaded companion",
+   "evidence": "447e3006c4e3f8c9d7998d47272778f51038d3ae19f8e8845a408179372e9350",
+   "dll": "24d39477df251f0ee42d2687e9c7187213fa09ab4661465d345fab439adbeda8"
+  },
+  {
+   "name": "barding-beside-04 (52656544671)",
+   "plan": "barding-beside",
+   "commit": "0c00888da867de7e67a8f8ae1c4b9f0525ad9dc3",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "baebbc3836bee11a14779a5372451bd0b913e6b41f654ee70c63de2abf7f546b",
+   "dll": "24d39477df251f0ee42d2687e9c7187213fa09ab4661465d345fab439adbeda8"
+  },
+  {
+   "name": "barding-wards-01",
+   "plan": "barding-wards",
+   "commit": "c5de4de0a26f29b86331a0cf72274d65a1bfeff9",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. Two faults of the test: the spell had no caster level and so did nothing, and the shield was read in the frame of mounting, before the sheet has it. All other checks passed",
+   "evidence": "0566aa465bde08f8878b713c979ca03609683146d541e7095f7dc45c56566931",
+   "dll": "1d636c381d59707ee73d21a5d20aa78cff74b9545561947124a4e44a4b0d77a5"
+  },
+  {
+   "name": "barding-wards-02",
+   "plan": "barding-wards",
+   "commit": "71372f4591617c73954ae23e87fb42f330553661",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The shield is right; the spell still had no level, because the game's own call drops it. The test host is corrected",
+   "evidence": "05d0572f636497ae58b2daac052a790e2cac89d9bab5862caf651dc10d522720",
+   "dll": "72eb73eb30a9fdecb7b46b6bd0d13f6eee3f4317e353e3ed0a931c6e91c040b5"
+  },
+  {
+   "name": "barding-wards (52721382796)",
+   "plan": "barding-wards",
+   "commit": "64ab4e50cd339fb54cfc8e7e9e2ff2a4aa6bd001",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "91bd893aec7913cd53350bc496db6022b95ebdbca29360f5b52504093c0137f2",
+   "dll": "a573b851c444f62856468450e819fd4478af7b6fbd40523d316d21b01456c195"
+  },
+  {
+   "name": "barding-combat-01",
+   "plan": "barding-combat",
+   "commit": "b150e3592437ab6dccff8c78d6331fdca781cabe",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The test asked for a suit before the mod had registered it",
+   "evidence": "5f16cbac5b9c5ccf8d21e4e71fdbfee696bdf8ed4c3bc88d034b647d5b5dc13f",
+   "dll": "e0e76c8d68e1d331892994d21b5170d2a837e4248b00ae01b297916f8678cc1c"
+  },
+  {
+   "name": "barding-combat-02",
+   "plan": "barding-combat",
+   "commit": "1016398b44b129e4b06080f9d603dc71f3fda7d2",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The game went through; the test's reader misread the dexterity in plate and the footing of the blow. The reader is corrected",
+   "evidence": "ff78cfdbf1fedf8a9cbd1b0ab99b7edc05e780fef92744bae4eeb8e95a454208",
+   "dll": "78b17f326fd7784a441a328b8b34a07d4129773e91b6adf208099d35cb3d3ed2"
+  },
+  {
+   "name": "barding-combat (52728586787)",
+   "plan": "barding-combat",
+   "commit": "64ab4e50cd339fb54cfc8e7e9e2ff2a4aa6bd001",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "b973455666bf34f7b1365712b533af9a98163ba3aa91f0a8ddaca2e073b642e9",
+   "dll": "a573b851c444f62856468450e819fd4478af7b6fbd40523d316d21b01456c195"
+  },
+  {
+   "name": "barding-turns (52632312030)",
+   "plan": "barding-turns",
+   "commit": "8d949902f3e87f4db48ec3f65c4fb5775a1b7798",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered: test-failed. The test waited in vain for the rider to be ready; the plan is corrected",
+   "evidence": "d2f1077027fd3cd5c98e008f619028b6146f158342f5dbf71f9b960626604678",
+   "dll": "486d7ffa4b900de02a5784b7c6b8c1a557d10282e5d6ec11d122e6c796334b14"
+  },
+  {
+   "name": "barding-turns-01",
+   "plan": "barding-turns",
+   "commit": "b150e3592437ab6dccff8c78d6331fdca781cabe",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The same early question for a suit",
+   "evidence": "a9be4ff03facecf3de1ddcb312be4ed2e084a635b7b05a0a921111ac2363bc5b",
+   "dll": "e0e76c8d68e1d331892994d21b5170d2a837e4248b00ae01b297916f8678cc1c"
+  },
+  {
+   "name": "barding-turns-02",
+   "plan": "barding-turns",
+   "commit": "1016398b44b129e4b06080f9d603dc71f3fda7d2",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The bare animal stopped half a foot short of the blow the plan expected; the plan is corrected",
+   "evidence": "d65ad71931b0d6481a05dfc8dd0d0b08e50fd5f273f39fe3ad692052d0023b03",
+   "dll": "78b17f326fd7784a441a328b8b34a07d4129773e91b6adf208099d35cb3d3ed2"
+  },
+  {
+   "name": "barding-turns (52736396189)",
+   "plan": "barding-turns",
+   "commit": "64ab4e50cd339fb54cfc8e7e9e2ff2a4aa6bd001",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "bb7736ce1e87e49f37bf43a5c1890b34f94f2015a6d43459bf83336fb2b8dfe6",
+   "dll": "a573b851c444f62856468450e819fd4478af7b6fbd40523d316d21b01456c195"
+  },
+  {
+   "name": "barding-training (52706433615)",
+   "plan": "barding-training",
+   "commit": "fa75a90077a615d9a9e179d3d348e0529f5b582d",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "ad2e90b81cb71556309dd2c2a41772beb0f5c4014b3215a4655a59eeb6a3d191",
+   "dll": "b5efb8c427f85253724702f8aa0efd7e583b62cf17e06da03168ec45fa41c82a"
+  },
+  {
+   "name": "barding-training (52696943822)",
+   "plan": "barding-training",
+   "commit": "80b77c181e86683267ea97d5d0dfc477614e0f04",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered: test-failed. The feat was refused in the middle of a Druid's retraining. That was a fault of the change; it is repaired and passes in the run above",
+   "evidence": "b5eb6c76366cca15365c5c4e37b1d4b4bd8e3e612b66df6cbfe349766839f936",
+   "dll": "497eb7a38c30e5a0506c7800c628a84b26a358daf963d145a8302aeee2f1704c"
+  },
+  {
+   "name": "barding-training-01",
+   "plan": "barding-training",
+   "commit": "a64dadf3e3e96407f0099b21694b2fd4c51d3a6a",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "failed: a fault of the test program",
+   "evidence": "8dff13eed03f2cb7d8017688c100e4b90b8977614982aedb78d4b184cccc6a7b",
+   "dll": "78b17f326fd7784a441a328b8b34a07d4129773e91b6adf208099d35cb3d3ed2"
+  },
+  {
+   "name": "barding-classes (52701399774)",
+   "plan": "barding-classes",
+   "commit": "26eb6894c2c82bef9e983c9e62a574864a86839e",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "7cb40f1453d3318113910c8e6a38c8404c5008cb31458471d8e0aaeb3d0acd34",
+   "dll": "cf9739d27b9199931b5f4ae65c83ea237f4480e15a67975c6a09ca850665d83c"
+  },
+  {
+   "name": "barding-beside-01",
+   "plan": "barding-beside",
+   "commit": "5157c750878d551602c3159ab48784885e79f0b6",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The test put the enemy too close to the rider; the plan is corrected",
+   "evidence": "6a2b641c0881e9a7e9da7ccdbe88433a45d8a64c9fb1218424470316030d6e28",
+   "dll": "982c6f17fd11c4241d31b9721a03c225f1c8b42d5c1b188bc65683e53da3bfeb"
+  },
+  {
+   "name": "barding-beside-02",
+   "plan": "barding-beside",
+   "commit": "fb9f80fb9d62cd38324ffac76f77912d1971918a",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "514fe55cd6462c7decdad47abde64f88c7ddbdec2ea7776d18b3a1c383d5a0c9",
+   "dll": "982c6f17fd11c4241d31b9721a03c225f1c8b42d5c1b188bc65683e53da3bfeb"
+  },
+  {
+   "name": "savetrain (52801936444)",
+   "plan": "bearboar-bear-savetrain",
+   "commit": "5157c750878d551602c3159ab48784885e79f0b6",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "load": "277d65c06ebacebf504d31b619b3de9ae24078a1ef1ffb88084a9aea394d1039",
+   "dll": "03e95728ec356d0aa0a3d4492f04c0f741bf585aa34422fdd785dc1cb5de43f8"
+  },
+  {
+   "name": "barding-shop-01",
+   "plan": "barding-shop",
+   "commit": "054e8af5d3f9295509862b8943f6380dec593dad",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "failed: the trade window did not show the chain shirt the plan asked for",
+   "evidence": "be486fe9d0cf09ba0b07583a6e998e2166f23c24d885b2706d30dc4f85e917f6",
+   "dll": "bea5b66086e77df69f25f60dbab9faee7f84a9c045640510e63c6e159d8029f3"
+  },
+  {
+   "name": "barding-shop (52668777520)",
+   "plan": "barding-shop",
+   "commit": "f4dbe8def3223c03fe5f1dfe84fcbc66c99536d5",
+   "machine": "OLD LAPTOP",
+   "result": "not judged",
+   "restored": false,
+   "stale": true,
+   "settled": "infrastructure-failed: the runner's own last checks failed",
+   "evidence": "1ed474fbcd73a2b2554184db8dbc1a65e063d27c98f872cf6fe15deb135dfc1e",
+   "dll": "d16a14c8af008b1fd00d1d8c83d36c371ea41c0f421eb1e02f318b0242a90e9f"
+  },
+  {
+   "name": "barding-shop (52681487013)",
+   "plan": "barding-shop",
+   "commit": "9c569a285a0f1dad1160f8a7492f07dc6b91995b",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "e5d18a7116fe7ca9a1e4dd314c9fb4e06065cb10e3b11dbeda4105d5b87022bb",
+   "dll": "882adad9dfe21cf3bd64dbdb125d1cb2578c00369ee1c6314d481c374dac323e"
+  },
+  {
+   "name": "barding-shop-02",
+   "plan": "barding-shop",
+   "commit": "3e9f513544b7fdf6d5fa55b75b2109b8763997e6",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "9abade46756f19b65346fa63d6fa585db8d51d4756667b7f71b9ac4dd0f8c8f7",
+   "dll": "63108c268b86e3daab87adf1a76e3cd9b56bc836b08a3674e99ebd16d8d8004b"
+  },
+  {
+   "name": "saveshop (52629913879)",
+   "plan": "bearboar-bear-saveshop",
+   "commit": "054e8af5d3f9295509862b8943f6380dec593dad",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "test-failed: another suit than the chosen one arrived",
+   "evidence": "02f03147f427a5395ed2cb9a85240006ba4542c43460b1d7b2e9f5d6af5ed450",
+   "dll": "f6f217c92eb68c69608947c85043f4ca0b54fdbd89e0ea8dc415d1107f7407a4"
+  },
+  {
+   "name": "saveshop (52743900064)",
+   "plan": "bearboar-bear-saveshop",
+   "commit": "3e9f513544b7fdf6d5fa55b75b2109b8763997e6",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "load": "3896a59f76486c98fe5a510b499cd4ff18b09ef29e1597de2f4d53da156c776b",
+   "dll": "8d272714869a8e955259940fdcfe6a85319189a3a105c85aa83540f40834b924",
+   "evidence": "a43ff9b71ef1031c04063d35f0addc3cf49908ed14668e13d829a95d868ebb73"
+  },
+  {
+   "name": "barding-capital (52684046769)",
+   "plan": "barding-capital",
+   "commit": "477e6afa669be1f911fc30158c3e64df22f7ba47",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered: test-failed. The game went through; the test's reader looked for the wrong mark of a person one can talk to. The corrected reader accepts the same evidence. Both verdicts are kept, and it was not run again",
+   "evidence": "a52d867865f8de43837b39bdd4ce71c68c6d569a7134763db1e405198dbbcb07",
+   "dll": "44c1defb53975df786f06c6e0a19c46a34e495786dfebca6eb0d1241e4d9e5a0"
+  },
+  {
+   "name": "barding-supply-01",
+   "plan": "barding-supply",
+   "commit": "ff0ff76bf52097a89a88474959ff942f78e98a2d",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The test did not get from Verdel's talk to his trade window; the test is corrected",
+   "evidence": "2d0f9a48b6300b16a23294f68f861b70ac5e565526e475830274f1f632c60f68",
+   "dll": "7705f36a341f6ef4f991983cc44708e48060d8fe78368ea7a99a60cbaa0b3da7"
+  },
+  {
+   "name": "barding-supply-02",
+   "plan": "barding-supply",
+   "commit": "7f053b77b73c39c668cf787d15205a559262ea36",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The game went through; the test's reader refused the record and is corrected",
+   "evidence": "ce95e0d1922e0bd2a0294961348a3a544339b1e672b5f5669092e160951c8803",
+   "dll": "0a7a572e157c13cabda6f17be40585b760fc858bb967f1c3401263052496611b"
+  },
+  {
+   "name": "barding-supply (52753008707)",
+   "plan": "barding-supply",
+   "commit": "3b76e1f1e7be46b31c7e45d77268dfd740704c3c",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "561bb83dcfa029d8189ad24812413377d60fa72739181a64a3182b6cc73bd2c5",
+   "dll": "c6d6fe09075a556f5600525acb5facdee149fc3b06911e3656eb7b9ec6b993e1"
+  },
+  {
+   "name": "barding-sites-01",
+   "plan": "barding-sites",
+   "commit": "9319c599b670fff84f84b0e930fe7e9d3fab708a",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The test tried to put a suit back; these containers take nothing back, so that step is gone",
+   "evidence": "8a4be3ab2c99a26028648dacd1ce556781c2781bb930905ecdf9aadb1dd4fed7",
+   "dll": "45c5d1fb9c75f6a9f541f4025dc2ea0f7b376e654c7dbce3024bc22c85211095"
+  },
+  {
+   "name": "barding-sites-02",
+   "plan": "barding-sites",
+   "commit": "d5fde046a5079cb67581591c6371a7be0a1118c4",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. A talk of the game's story began on the way to the tomb's chest. The test now switches such talks off",
+   "evidence": "cf528e5fc6b959f4c379093bd500b7de8cda0c20373453f902af0d3ff9230c11",
+   "dll": "8810b551ac0624219eb6b07cf68baaf3d27758e81fa491c43ee1ece94ee9de20"
+  },
+  {
+   "name": "barding-sites (52769210721)",
+   "plan": "barding-sites",
+   "commit": "21f64abd1fc42ee874b21801974a547c2f1638d3",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "test-failed: the member could get no nearer than two metres to the Fort's chest",
+   "evidence": "1dd7d195c25a7304b54184e9b99ae3603336090f7e25375050e1760b428db0a3",
+   "dll": "02a610c95aafa4397eb3fcc0d2bb9130f7a9107691fd6da80583f2eabfd78b0e"
+  },
+  {
+   "name": "barding-sites (52788415145)",
+   "plan": "barding-sites",
+   "commit": "c715d555a806312c3dc2794e28e358cf53cd4dcd",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered from the laptop: test-failed at the same chest. The cause, found in the game's own scene: a pile of boxes stands before it, which somebody has to clear away first (one Athletics check, about 18; a failure clears them too and costs four hours). The test now does that",
+   "evidence": "12f765284d8a442b200c77b83a846be776a23324b945b4c358f9683093577846",
+   "dll": "8dbf8cc4f6060faf78bbab96c16fe2e8f52bb56c4679ee0903fd9b5c2e37cd5c"
+  },
+  {
+   "name": "barding-sites (52808060062)",
+   "plan": "barding-sites",
+   "commit": "3feb658205319d7e8c57aee885f31579cd558e2b",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered from the laptop: test-failed, one check: the game's own little scene that takes the boxes away also moves the party, and cut off the walk to the chest that had just begun. The test now waits for its end. All else passed",
+   "evidence": "5f47cac73eb6d2318dae551b4a48331000398ae96874e0009fe91b1cc57b6eeb",
+   "dll": "c990d0107096376060fa2f555a840cbeaea4a8bfc2c68f5c0e386b40775ec993"
+  },
+  {
+   "name": "barding-sites (52814749334)",
+   "plan": "barding-sites",
+   "commit": "ecafbcde9b1165ec72fed0a5d3758b8cddb1d1e1",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "deb4e45681510ba2ff8b460d976009cb22cbe9a6dcaca740c4fef8f2d321ce0f",
+   "dll": "2e008f8de00bd4f2334d40ec3868421d02e000ea050c29bb68d82ca193e84855"
+  },
+  {
+   "name": "barding-treasures-01",
+   "plan": "barding-treasures",
+   "commit": "91b47efe77f9409d255ae95ae7bf3a370add7678",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The cold spell of the test hit more than once and could not be judged. The test now uses one hit",
+   "evidence": "096d624ab333cf5ba8f249ad6eff9c5a16d49094e288c0e9fc6e1f8b5e7dd418",
+   "dll": "b017fa2bb4e580ce74f3117af9d267ca54b10b43d5b1d13dce1a706827d989f6"
+  },
+  {
+   "name": "barding-treasures-02",
+   "plan": "barding-treasures",
+   "commit": "7b2e87657b7167690618672fa2c0ddcd6b11bbb2",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. A dialogue of the game opened in the middle of the test",
+   "evidence": "49699eaa3d523161da38c37a6c9c69d422880a4254cef2096cd52d8a55bce175",
+   "dll": "b900cc7bdac7cf308ac29d7c5dbc46f5a1f366ee5ed21bbff6e0f8dfda94f900"
+  },
+  {
+   "name": "barding-treasures (52761012888)",
+   "plan": "barding-treasures",
+   "commit": "5b70f2f176e4f237b0b535a375629a17bfc71e84",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered from the laptop: failed. The two casters of the test carried weapons and struck instead of casting",
+   "evidence": "5eb888e0278b618e808b557ffeb6119ef927e59f725736e5a2d603aa76ddf829",
+   "dll": "29da831b9dbca011b100ea74e815ae392d465716c083cd9a1ceaf76159b48d7d"
+  },
+  {
+   "name": "barding-treasures (52778643956)",
+   "plan": "barding-treasures",
+   "commit": "72bf47fddaee7ed3066b23b43d8fd3184678541d",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered from the laptop: failed. A die was set one step too late. The suit's resistance worked: 17 cold damage became 7",
+   "evidence": "3fcf203c7cc27d19519c27a25e5b47f534ece56740e54c50b0108818999e7fd7",
+   "dll": "29da831b9dbca011b100ea74e815ae392d465716c083cd9a1ceaf76159b48d7d"
+  },
+  {
+   "name": "barding-treasures (52795450676)",
+   "plan": "barding-treasures",
+   "commit": "4fbe5a02dc14e8a001efa6dce236d54c1266ef6f",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "kmtest: unknown. Recovered from the laptop: the game passed, the reader of the test refused it on one point. It did not know that a watcher in this game rolls once and keeps that die until it notices somebody. With the reader corrected, the same evidence is accepted, also by the stricter rule of 72a837b6; the game was not repeated",
+   "evidence": "645defa436b67048dc3f60a2b26627fd741686e548d3c5a685bc573c85b17296",
+   "dll": "d3f73b01d4cd5bd2f33836a6dd7f6295d39ad4758bb7e197e170e7a980cd9a16"
+  },
+  {
+   "name": "barding-life-01",
+   "plan": "barding-life",
+   "commit": "ad8f7b20ec73d9161e93909410634029bce4671f",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. A human cannot ride a Bear of medium size, which is right; the plan now starts when the Bear has grown",
+   "evidence": "e49fc9c485583e0c4435f9d16d71a69bdb8af590b2d3bbc3961e6e613b2da5be",
+   "dll": "a64e39a4b68795499e49e7b08f613587322c2eebeeff7e9b997c2d2fcf239506"
+  },
+  {
+   "name": "barding-life-02",
+   "plan": "barding-life",
+   "commit": "5adef9128abeb4a12c196eb54f4eb878c7d346c2",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "dc028a6bd316dfc4fded8194f9dbc0f866c3a40b3d2f55b28c8e64cdfcc72d3d",
+   "dll": "6f5f5e77d8b0a351567dd880f09df356a5c688fa730305e1371dbe7e07887a8d"
+  },
+  {
+   "name": "barding-wearers-01",
+   "plan": "barding-wearers",
+   "commit": "ad8f7b20ec73d9161e93909410634029bce4671f",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "0a05ea4f52b275045e0e34e1e116eb80e5aab86d79895418f387827e99400b8b",
+   "dll": "a64e39a4b68795499e49e7b08f613587322c2eebeeff7e9b997c2d2fcf239506"
+  },
+  {
+   "name": "bearboar-bear-savegifts-01",
+   "plan": "bearboar-bear-savegifts",
+   "commit": "b219dee550042dde623ec1b005daace302f8e6cb",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": false,
+   "stale": true,
+   "settled": "failed for a reason outside the mod: the PC was switched to remote desktop during the game, which changed the game's saved screen settings, and the test's guard refused them. The settings were put back with the repository's own recovery scripts, and mods, saves and settings were read again as before the run. The game itself went through, and the reader accepts it",
+   "evidence": "1a8a8f7f7d2a4cd841a1ccbdb89c65eb0df1235058428c5b9493ef5ee68bdaf4",
+   "dll": "f9b67c5b2557a6b5802e21fde19d8f959a569a4edd8e2623b7a9c50824c43cc8"
+  },
+  {
+   "name": "barding-cost-01",
+   "plan": "barding-cost",
+   "commit": "c98dbdd4010052c0572f900204524d5a93e8dbb9",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The plan was longer than the 480 seconds a plan may take, and was split in two",
+   "evidence": "91b352ee02824fa648db1adee8b033c6992b0111e4ca6f65f2ce82b44dc24550",
+   "dll": "e71a9087e12d759aef9a1d1c9fc04d0a3f79f079a06eb200db2a0c7336357792"
+  },
+  {
+   "name": "barding-cost-02",
+   "plan": "barding-cost",
+   "commit": "43a00ff1405be67b601d9153ee565a988e697fee",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "6f90b2369e2cea4aee1f5861f04b5d2edad5e2a4b3d27c1be3576c48f2398511",
+   "dll": "945fe6040fe5db80b97eda6aa6140dfef4d44da2aa7404a6c726acd2287d0a68"
+  },
+  {
+   "name": "bearboar-bear-savegifts (52819379204)",
+   "plan": "bearboar-bear-savegifts",
+   "commit": "c201e8067dceb48e957954fd494150483b047112",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "load": "639689a10c4bca35cceeae334cbfe5d287ca9354972dff808be249b87977e9a0",
+   "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
+  },
+  {
+   "name": "bearboar-bear-saveplay (52834536142)",
+   "plan": "bearboar-bear-saveplay",
+   "commit": "0cfc15c901a8f20a5003abe4ec79e05b2cbf0c29",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "load": "5aebd96c2a3db10d8b5e61235d10e198addc006e044d31847a71e476d5b40329",
+   "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3",
+   "evidence": "f4535fc134bc28501116b4b0fa524ffa1b2a7b59809b156e6f9862d138ea2182"
+  },
+  {
+   "name": "barding-trips (52843067523)",
+   "plan": "barding-trips",
+   "commit": "0cfc15c901a8f20a5003abe4ec79e05b2cbf0c29",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "c387b78583807e03067c250b58d895191a2d315c02645cbb3a96d0abe5f8d14c",
+   "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
+  }
+ ],
  "criteria": [
   {
    "id": "BD01A1",
-   "native": true,
-   "state": "not run",
+   "native": false,
+   "state": "carried",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingProof.ps1"
+   ],
+   "gap": "",
+   "note": "The two dogs were not seen in a running game"
   },
   {
    "id": "BD01A2",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "carried",
+   "runs": [
+    "barding-horse-04 (job 52608756395)"
+   ],
+   "tests": [
+    "Test-BardingProof.ps1"
+   ],
+   "gap": "",
+   "note": "Oleg's unit and table stood in the test campaign, not in his trading post. The plan stocks the table and gives the training"
   },
   {
    "id": "BD01A3",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingProof.ps1"
+   ],
+   "gap": "The second reload follows a sale of its own game, not the sale after the first load. One continuous history is due in Sprint 06"
   },
   {
    "id": "BD01A4",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-horse-04 (job 52608756395)"
+   ],
+   "tests": [
+    "Test-BardingProof.ps1"
+   ],
+   "gap": "Attack bonuses were compared, not rolls in a fight"
   },
   {
    "id": "BD02A1",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "carried",
+   "runs": [
+    "barding-fitting-04 (job 52646720236)"
+   ],
+   "tests": [
+    "Test-BardingFitting.ps1"
+   ],
+   "gap": "",
+   "note": ""
   },
   {
    "id": "BD02A2",
-   "native": true,
-   "state": "not run",
+   "native": false,
+   "state": "carried",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingFitting.ps1"
+   ],
+   "gap": "",
+   "note": "Each animal was not seen in a running game; Horse and dog were"
   },
   {
    "id": "BD02A3",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "carried",
+   "runs": [
+    "barding-beside-04 (52656544671)"
+   ],
+   "tests": [
+    "Test-BardingFitting.ps1"
+   ],
+   "gap": "",
+   "note": "The game's inventory has no menu command that puts an item on"
   },
   {
    "id": "BD02A4",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "carried",
+   "runs": [
+    "barding-beside-04 (52656544671)"
+   ],
+   "tests": [
+    "Test-BardingFitting.ps1"
+   ],
+   "gap": "",
+   "note": ""
   },
   {
    "id": "BD02B1",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "carried",
+   "runs": [
+    "barding-custody-01",
+    "barding-custody (job 52659777039)"
+   ],
+   "tests": [
+    "Test-BardingCustody.ps1"
+   ],
+   "gap": "",
+   "note": "Growth and shape in the custody plan are set by the test, not cast by a player"
   },
   {
    "id": "BD02B2",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "carried",
+   "runs": [
+    "barding-custody-01",
+    "barding-custody (job 52659777039)"
+   ],
+   "tests": [
+    "Test-BardingCustody.ps1"
+   ],
+   "gap": "",
+   "note": "Dismissal of a hired and departure of a story companion only with the game's own code offline"
   },
   {
    "id": "BD02B3",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingCustody.ps1"
+   ],
+   "gap": "The hits' size and the time of the rest are ordered by the plan. Horse and dog are revived by a direct call of what the game's revival spells do, not by a cast"
   },
   {
    "id": "BD02B4",
-   "native": true,
-   "state": "not run",
+   "native": false,
+   "state": "carried",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingCustody.ps1"
+   ],
+   "gap": "",
+   "note": "Removing the mod from a real campaign was not tried"
   },
   {
    "id": "BD03A1",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-training (52706433615)",
+    "barding-classes (52701399774)"
+   ],
+   "tests": [
+    "Test-BardingTraining.ps1"
+   ],
+   "gap": "A Paladin without a Cavalier level, a grant of another mod that overlaps the feat, and an owner with heavy armor training of their own: offline only"
   },
   {
    "id": "BD03A2",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-training (52706433615)",
+    "savetrain (52801936444)"
+   ],
+   "tests": [
+    "Test-BardingTraining.ps1"
+   ],
+   "gap": "A third feat and a level-up given up after the feat was chosen: offline only"
   },
   {
    "id": "BD03A3",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-training (52706433615)",
+    "barding-beside-02"
+   ],
+   "tests": [
+    "Test-BardingTraining.ps1"
+   ],
+   "gap": "Losing and regaining the training with the suit on: offline only"
   },
   {
    "id": "BD03A4",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-training (52706433615)"
+   ],
+   "tests": [
+    "Test-BardingTraining.ps1"
+   ],
+   "gap": "The leather came from a shelf the test filled. The shops follow in Sprint 04"
   },
   {
    "id": "BD03B1",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-wards (52721382796)",
+    "barding-combat (52728586787)"
+   ],
+   "tests": [
+    "Test-BardingCombat.ps1"
+   ],
+   "gap": "Touch and brilliant weapons only by the numbers the game reckons, not by a real attack. An animal has no slot for bracers"
   },
   {
    "id": "BD03B2",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-wards (52721382796)",
+    "barding-combat (52728586787)"
+   ],
+   "tests": [
+    "Test-BardingCombat.ps1"
+   ],
+   "gap": "A ride while growth or a spell ends was not played. Heavy armor at 50 and 60 feet only by the sheet"
   },
   {
    "id": "BD03B3",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-turns (52736396189)"
+   ],
+   "tests": [
+    "Test-BardingCombat.ps1"
+   ],
+   "gap": "A second defence in one round, a dismount during the fight and the same fight by an unmounted animal were not played"
   },
   {
    "id": "BD03B4",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-combat (52728586787)"
+   ],
+   "tests": [
+    "Test-BardingCombat.ps1"
+   ],
+   "gap": "The preview's attack part was never more than zero in a game. An exchange whose numbers change while the question is open: offline only"
   },
   {
    "id": "BD04A1",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "saveshop (52743900064)"
+   ],
+   "tests": [
+    "Test-BardingCatalog.ps1"
+   ],
+   "gap": "A suit made better by Craft Magic Items was checked offline, not over a real save"
   },
   {
    "id": "BD04A2",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-shop (52681487013)",
+    "barding-shop-02"
+   ],
+   "tests": [
+    "Test-BardingCatalog.ps1"
+   ],
+   "gap": "His first-visit form was not opened in a game; both forms use the one table. Selling back after the cold load was played by saveshop, a week's wait was not. A campaign that knew Oleg before: offline only"
   },
   {
    "id": "BD04A3",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingCatalog.ps1"
+   ],
+   "gap": "Bag of Tricks with zero weight, and a comparison beside Tabletop, were not run in a game"
   },
   {
    "id": "BD04A4",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-shop (52681487013)",
+    "barding-shop-02"
+   ],
+   "tests": [
+    "Test-BardingCatalog.ps1"
+   ],
+   "gap": "Not every tooltip and icon was looked at. The test had gold given to it, so whether an early party can afford a suit was not shown"
   },
   {
    "id": "BD04B1",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingSaddler.ps1"
+   ],
+   "gap": "Two separate layouts, not a played campaign"
   },
   {
    "id": "BD04B2",
    "native": true,
-   "state": "not run",
+   "state": "does not apply",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingSaddler.ps1"
+   ],
+   "gap": "Clicks on Verdel belong to PR 8"
   },
   {
    "id": "BD04B3",
    "native": true,
    "state": "not run",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingSaddler.ps1"
+   ],
+   "gap": "This is the reason for the decision above"
   },
   {
    "id": "BD04B4",
-   "native": true,
-   "state": "not run",
+   "native": false,
+   "state": "carried",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingSaddler.ps1"
+   ],
+   "gap": "",
+   "note": "Suits on his shelf when the mod is removed belong to PR 8"
   },
   {
    "id": "BD04C1",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-supply (52753008707)"
+   ],
+   "tests": [
+    "Test-BardingSupply.ps1"
+   ],
+   "gap": "Better Vendors was read, not run beside this"
   },
   {
    "id": "BD04C2",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-supply (52753008707)"
+   ],
+   "tests": [
+    "Test-BardingSupply.ps1"
+   ],
+   "gap": "Verdel's shelf over a save and a new process was not played. Oleg's was, in PR 6"
   },
   {
    "id": "BD04C3",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-supply (52753008707)"
+   ],
+   "tests": [
+    "Test-BardingSupply.ps1"
+   ],
+   "gap": "No real save from late in a campaign was available"
   },
   {
    "id": "BD04C4",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingSupply.ps1"
+   ],
+   "gap": "The mod really taken away, and a broken merchant in a running game, were not played"
   },
   {
    "id": "BD05A1",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingTreasures.ps1"
+   ],
+   "gap": "The pictures were checked as files inside the mod, not looked at by a person in the game's bags"
   },
   {
    "id": "BD05A2",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingTreasures.ps1"
+   ],
+   "gap": "Opened as a test with set dice, not a played encounter"
   },
   {
    "id": "BD05A3",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingTreasures.ps1"
+   ],
+   "gap": "A load in a new process and the change to another animal follow with Sprint 06 (savegifts). Offline: both, on the item itself"
   },
   {
    "id": "BD05A4",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingTreasures.ps1"
+   ],
+   "gap": "No game of barding-treasures has passed outright: the last one went through, and its evidence was accepted by the corrected reader only. It is being played again on the build of Sprint 06. The balance is a judgement; please check it"
   },
   {
    "id": "BD05B1",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-sites (52814749334)"
+   ],
+   "tests": [
+    "Test-BardingSites.ps1"
+   ],
+   "gap": "Beside other mods only with made-up rows"
   },
   {
    "id": "BD05B2",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-sites (52814749334)"
+   ],
+   "tests": [
+    "Test-BardingSites.ps1"
+   ],
+   "gap": "Entered by the game's own test starts, with the enemies taken out. The walk through each place was not played. A save and a new process are not possible in this kind of test"
   },
   {
    "id": "BD05B3",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-sites (52814749334)"
+   ],
+   "tests": [
+    "Test-BardingSites.ps1"
+   ],
+   "gap": "Not every history at every place"
   },
   {
    "id": "BD05B4",
    "native": true,
-   "state": "not run",
+   "state": "partly",
    "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "tests": [
+    "Test-BardingSites.ps1"
+   ],
+   "gap": "A game beside Tabletop was not run. A save opened without the mod was not tried"
   },
   {
    "id": "BD06A1",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-life-02",
+    "bearboar-bear-savegifts (52819379204)",
+    "bearboar-bear-saveplay (52834536142)"
+   ],
+   "tests": [
+    "Test-BardingPlayable.ps1"
+   ],
+   "gap": "The save is a test of its own, because no test that saves may fight or travel. The places are entered by test starts"
   },
   {
    "id": "BD06A2",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-wearers-01"
+   ],
+   "tests": [
+    "Test-BardingPlayable.ps1"
+   ],
+   "gap": "No save of a real player. A suit whose definition is gone, and a step back to an older version, were not tried. The worn save of a Riding Dog and of a Mammoth, and Ekundayo's own story, were not played"
   },
   {
    "id": "BD06A3",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "partly",
+   "runs": [
+    "barding-cost-02",
+    "barding-trips (52843067523)"
+   ],
+   "tests": [
+    "Test-BardingPlayable.ps1"
+   ],
+   "gap": "Better Vendors, Bag of Tricks, Tabletop Expansion and Craft Magic Items were read or tried alone, never your whole set together. Two enemies, no crowd"
   },
   {
    "id": "BD06A4",
    "native": true,
-   "state": "not run",
-   "runs": [],
-   "tests": [],
-   "gap": "Not yet entered."
+   "state": "carried",
+   "runs": [
+    "barding-cost-02",
+    "bearboar-bear-savegifts (52819379204)",
+    "bearboar-bear-saveplay (52834536142)",
+    "barding-trips (52843067523)"
+   ],
+   "tests": [
+    "Test-BardingPlayable.ps1"
+   ],
+   "gap": "",
+   "note": "The decision is HOLD"
   }
  ]
 }
