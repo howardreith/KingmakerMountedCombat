@@ -1095,12 +1095,15 @@
         "scripts/Test-EncounterRestart.ps1",
         "scripts/Invoke-EncounterRestartScenarios.ps1",
         "tests/MountedInteractions/Restart.cs",
+        "tests/MountedInteractions/Rejoin.cs",
+        "scripts/Test-EncounterRestartScenarios.ps1",
         "scripts/Test-RestartReader.ps1",
         "scripts/runtime/cavalier-plans/restart-tb.json",
         "scripts/runtime/cavalier-plans/restart-tb.assert.ps1"
       ],
       "focusedTests": [
         "Test-EncounterRestart.ps1",
+        "Test-EncounterRestartScenarios.ps1",
         "Test-RestartReader.ps1",
         "Test-PairedActivationContracts.ps1",
         "Test-PostLoadViewReadinessContracts.ps1",

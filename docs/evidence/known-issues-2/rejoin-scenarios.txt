@@ -1,0 +1,55 @@
+The Rejoin scenarios on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played with: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Rejoin. -DllPath <that DLL>, scenarios of the commit that adds this file.
+On this branch all of them pass; their verdicts, the DLL and the full record of every fight are in the log of the gate (Test-EncounterRestartScenarios.ps1).
+
+FAIL Rejoin.AgainAndAgain:both by turns   because: expected one shared turn in the next
+FAIL Rejoin.AgainAndAgain:mount   because: expected one shared turn in the next
+FAIL Rejoin.AgainAndAgain:rider   because: expected one shared turn in the next
+FAIL Rejoin.BeforeTheirTurn:mount   because: expected round 1: the rider's own blow falls once: 0
+FAIL Rejoin.BeforeTheirTurn:mount, mount acts first   because: expected round 1: the rider's own blow falls once: 0
+FAIL Rejoin.BeforeTheirTurn:mount, two rounds later   because: expected round 3: the rider's own blow falls once: 0
+PASS Rejoin.BeforeTheirTurn:never left
+FAIL Rejoin.BeforeTheirTurn:rider   because: expected round 1: the rider's own blow falls once: 0
+FAIL Rejoin.BeforeTheirTurn:rider, mount acts first   because: expected round 1: the rider's own blow falls once: 0
+FAIL Rejoin.BeforeTheirTurn:rider, two rounds later   because: expected round 3: the rider's own blow falls once: 0
+FAIL Rejoin.BusyAtTheRound:mount   because: expected both can act at the start of the shared turn
+FAIL Rejoin.BusyAtTheRound:rider   because: expected round 3: the rider's own blow falls once: 0
+FAIL Rejoin.ComesBack:mount   because: expected both can act at the start of the shared turn
+FAIL Rejoin.ComesBack:mount, after a blow   because: expected both can act at the start of the shared turn
+FAIL Rejoin.ComesBack:mount, in the enemy's turn   because: expected both can act at the start of the shared turn
+FAIL Rejoin.ComesBack:mount, mount acts first   because: expected both can act at the start of the shared turn
+FAIL Rejoin.ComesBack:mount, two rounds later   because: expected both can act at the start of the shared turn
+FAIL Rejoin.ComesBack:rider   because: expected round 2: the rider's own blow falls once: 0
+FAIL Rejoin.ComesBack:rider, after a blow   because: expected round 2: the rider's own blow falls once: 0
+FAIL Rejoin.ComesBack:rider, in the enemy's turn   because: expected round 2: the rider's own blow falls once: 0
+FAIL Rejoin.ComesBack:rider, mount acts first   because: expected both can act at the start of the shared turn
+FAIL Rejoin.ComesBack:rider, two rounds later   because: expected round 4: the rider's own blow falls once: 0
+PASS Rejoin.NeverComesBack:mount
+PASS Rejoin.NeverComesBack:mount, before their turn
+PASS Rejoin.NeverComesBack:rider
+FAIL Rejoin.NeverComesBack:rider, before their turn   because: expected round 1: Enemy
+PASS Rejoin.NoPairAnyMore:after the return
+PASS Rejoin.NoPairAnyMore:while away
+PASS Rejoin.OnFoot:mount
+PASS Rejoin.OnFoot:rider
+FAIL Rejoin.OrderPassesToTheMount:mount   because: expected both can act at the start of the shared turn
+PASS Rejoin.OrderPassesToTheMount:never left
+FAIL Rejoin.OrderPassesToTheMount:rider   because: expected round 2: the rider's own blow falls once: 0
+FAIL Rejoin.SecondPairUntouched:mount   because: expected both can act at the start of the shared turn
+FAIL Rejoin.SecondPairUntouched:rider   because: expected round 2: the rider's own blow falls once: 0
+PASS Rejoin.SizeLostOnTheLastTick:the enemy acts first
+PASS Rejoin.SizeLostOnTheLastTick:the mount acts first
+PASS Rejoin.SizeLostOnTheLastTick:the rider acts first
+PASS Rejoin.TheChecksNotice:a blow outside the turn
+PASS Rejoin.TheChecksNotice:a second blow
+PASS Rejoin.TheChecksNotice:a second end
+PASS Rejoin.TheChecksNotice:a second payment
+PASS Rejoin.TheChecksNotice:a second turn of the one who stayed
+PASS Rejoin.TheChecksNotice:a turn that never ended
+PASS Rejoin.TheChecksNotice:an end without a turn
+PASS Rejoin.TheChecksNotice:costs given back early
+FAIL Rejoin.TurnsSwitched:mount   because: expected round 2: the rider's own blow falls once: 0
+FAIL Rejoin.TurnsSwitched:rider   because: expected both can act at the start of the shared turn
+
+Mounted interaction behaviour: 20 passed, 28 failed, 25 s.

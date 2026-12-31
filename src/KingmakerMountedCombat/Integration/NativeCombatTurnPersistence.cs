@@ -36,6 +36,12 @@ namespace KingmakerMountedCombat.Integration
         private static readonly MethodInfo Revert = Method("RevertNavmeshForUnit", 0x06000BB9, typeof(CombatController.TBUnitInfo));
         private static readonly MethodInfo GridTags = Method("UpdateNavigationGridTags", 0x06000BBA);
 
+        // Native's own list, in the order in which it asks: who is not hidden from the tracker as CombatController.SortedUnits may be.
+        internal static List<CombatController.TBUnitInfo> Order(CombatController controller) =>
+            (List<CombatController.TBUnitInfo>)Units.GetValue(controller);
+
+        internal static bool ActsInSurpriseRound(CombatController.TBUnitInfo info) => (bool)ActingSurprise.GetValue(info);
+
         internal static long CurrentStartTicks(CombatController controller) =>
             ((TimeSpan)Start.GetValue(controller)).Ticks;
 

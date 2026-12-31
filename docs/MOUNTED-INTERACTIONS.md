@@ -54,7 +54,7 @@ know nothing of the classes above. Most are also played on foot, where only the 
 The same scenarios run against any build of the mod: `-DllPath`, `-Scenario <part of a name>`, `-EveryOnFoot`.
 
 A scene that ends a fight and hands the pair straight back to its enemies ([that repair](ENCOUNTER-RESTART.md)) has its scenarios here, too
-(`Restart.cs`; alone: `scripts/Invoke-EncounterRestartScenarios.ps1`). One of them joins the two subjects: the scene comes while the rider is on the way to a
+(`Restart.cs`, and `Rejoin.cs` for one partner who leaves and returns; alone: `scripts/Invoke-EncounterRestartScenarios.ps1`). One of them joins the two subjects: the scene comes while the rider is on the way to a
 chest, door, trap or skill check. The next fight brings no old order back, the pair shares its turn, and a new click is used and paid once, as on foot.
 
 It is no substitute for the game. It has no rendering, animation timing, real navmesh, real scenes or saves.
