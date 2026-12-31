@@ -427,7 +427,8 @@ namespace KingmakerMountedCombat.Domain
         // straight it would jump. The leg's length is in the Dog's own measure, like all places here.
         // The leather is measured over the length of an ordinary boot, with the pommel and cantle in it. A rider far too small for the Dog sits down between those, lower than that edge, and
         // lifting the boot onto it would point the legs at the sky. So from two sizes too small on (one body reduced, the other grown: until there nothing changes) the foot passes over, evenly
-        // until four sizes, to a pose that leaves the leather alone: as far from the hip as ever, level with it, out to its own side. The leather may hide such a boot.
+        // until four sizes, to its usual place under
+        // the hip, whatever the leather does there. The leg then hangs as in the ordinary pose and moves with the hips alone, so that no tilt of the back can throw it; the leather may hide it.
         public static PoseVector3 OnLeather(PoseVector3 foot, PoseVector3 hip, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side, float legLength, float growth)
         {
             if (!foot.IsFinite || !hip.IsFinite || !backTop.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || side != 1f && side != -1f || !(legLength > 0f) || legLength > 100f || !(growth > 0.1f) || growth > LargestProportion)
@@ -442,11 +443,7 @@ namespace KingmakerMountedCombat.Domain
             // Too far for the leg: nearer along the same line, as the solver would draw it. Shortening the height alone would throw the foot as the leg comes to lie level.
             var place = new PoseVector3(x, y, z); float most = StretchedLeg * legLength, far = (place - from).Magnitude; if (far > most) place = from + (place - from) * (most / far);
             var passed = Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand)));
-            if (passed > 0f)
-            {
-                var usual = OnBack(foot, backTop, right, up, forward, side) - from; var level = new PoseVector3(usual.X, 0f, usual.Z);
-                if (level.Magnitude > 0.0001f * legLength) place += (from + level * (Math.Min(most, usual.Magnitude) / level.Magnitude) - place) * passed;
-            }
+            if (passed > 0f) place += (OnBack(foot, backTop, right, up, forward, side) - place) * passed;
             return backTop + right * (place.X * side) + up * place.Y + forward * place.Z;
         }
 
