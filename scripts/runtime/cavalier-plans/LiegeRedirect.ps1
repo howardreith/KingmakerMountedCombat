@@ -29,7 +29,9 @@ function Taken([string]$Step, [string]$Ally, [string]$Buff, [switch]$Opportunity
     Riding; if (-not (On $Step -Before)) { throw "The toggle was off in $Step." }; if (-not (On $Step)) { throw "The toggle did not stay on in $Step." }
     $s = Get-KmcPlanStrike $Run $Step -By 't-one' -To 'rider' -Charge $false -Opportunity:$Opportunity; InReach $s $Step; Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"
     Assert-KmcPlanEqual $s.roll.ac ([int](Get-KmcPlanState $Run $Step 'rider' -Before).stats.AC) "$Step armor class of the Lion"
-    if ((Hp $Step 'rider') -le 0) { throw "The Lion lost no hit points in $Step." }; Assert-KmcPlanEqual (Hp $Step $Ally) 0 "$Step hit points lost by the ally"; Assert-KmcPlanEqual (Hp $Step 'riderMount') 0 "$Step hit points lost by the horse"
+    if ((Hp $Step 'rider') -le 0) { throw "The Lion lost no hit points in $Step." }; Assert-KmcPlanEqual (Hp $Step $Ally) 0 "$Step hit points lost by the ally"
+    # On foot his horse stands apart, and the steps hold no state of it.
+    if (@($Run.plan.steps | Where-Object { $_.do -ceq 'mount' }).Count) { Assert-KmcPlanEqual (Hp $Step 'riderMount') 0 "$Step hit points lost by the horse" }
     $paid = @(Paid $Step); Assert-KmcPlanEqual $paid.Count 1 "$Step immediate actions paid"
     if ($paid[0].unit -cne 'rider' -or [string]$paid[0].buff -cnotlike "${Buff}:*") { throw "$Step was paid by $($paid[0].unit) with $($paid[0].buff)." }
     Assert-KmcPlanEqual ([double]$paid[0].t) ([double]$s.attack.t) "$Step moment of the payment"; Assert-KmcPlanTrue ($paid[0].n -lt $s.weapon.n) "$Step was paid after its attack had begun."
