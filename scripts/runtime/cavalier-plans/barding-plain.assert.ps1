@@ -11,17 +11,17 @@ Case 'nothing is drawn of the suit while the drawing is off, and one armor when 
 }
 # What a charge is to the rules, without what the damage dice and the clock make of it: every order with what it was, and how long after their first order each is free again; every weapon with its damage,
 # every attack roll with its bonus and where that comes from, every damage with what is added to its dice and what is taken off, and what then reaches the foe beside what the dice gave; and the buffs.
-# The attack dice are the plan's own, so that both charges strike. When an order ended is left out: that can fall into the next step.
+# The attack dice are the plan's own, so that both charges strike. How each order ended is told with its beginning, by its own number, wherever the end was written: that can fall into the next step.
 function Charge-Facts([string]$Step, [string]$Target) {
     $facts = @{}; $say = { param($who, $text) if (-not $facts.ContainsKey($who)) { $facts[$who] = @() }; $facts[$who] += $text.Replace($Target, 'the foe') }; $plain = { param($x) ConvertTo-Json -InputObject @($x) -Depth 8 -Compress }
-    $first = @{}; $calc = @{}
+    $first = @{}; $calc = @{}; $ends = @{}; foreach ($e in @($Run.events | Where-Object { [string]$_.k -ceq 'command' -and $_.phase -ceq 'end' })) { $ends["$($e.command)"] = [string]$e.result }
     foreach ($e in @($Run.events | Where-Object { [string]$_.step -ceq $Step })) {
         switch ([string]$e.k) {
             # What is still to wait for, and the time since the first order: together the whole price, to half a second.
-            'command' { if ($e.phase -ceq 'end') { break }; if (-not $first.ContainsKey([string]$e.unit)) { $first[[string]$e.unit] = [double]$e.t }; $since = [double]$e.t - $first[[string]$e.unit]
+            'command' { if ($e.phase -ceq 'end') { break }; if ($e.phase -ceq 'start') { if (-not $ends.ContainsKey("$($e.command)")) { throw "An order of the $($e.unit) in $Step that nobody saw end." }; & $say $e.unit "order $($e.type) at $($e.to) ended: $($ends["$($e.command)"])" }; if (-not $first.ContainsKey([string]$e.unit)) { $first[[string]$e.unit] = [double]$e.t }; $since = [double]$e.t - $first[[string]$e.unit]
                 & $say $e.unit "order $($e.type) $($e.action) $($e.phase) at $($e.to) by $($e.ability), free $($e.free): $($e.result)$(if ($null -ne (Get-KmcPlanField $e 'paid')) { ', free again after ' + (@($e.paid | ForEach-Object { if ([double]$_ -gt 0) { ([Math]::Round(2 * ([double]$_ + $since)) / 2).ToString([Globalization.CultureInfo]::InvariantCulture) } else { '0' } }) -join '/') })" }
             'calc' { $calc["$($e.id)"] = (@($e.chunks | ForEach-Object { [double]$_.after }) | Measure-Object -Sum).Sum
-                foreach ($c in @($e.chunks)) { & $say $e.by "damage $($c.dice) + $($c.bonus) and $($c.bonusTarget) by the foe, $($c.type), weapon $($c.weapon), precision $($c.precision), critical $($c.critical), factors $(@($c.factors) -join '/'), less $($c.reduction), immune $($c.immune), between dice and wound $([double]$c.after - [double]$c.rolled)" } }
+                foreach ($c in @($e.chunks)) { & $say $e.by "damage $($c.dice) + $($c.bonus) and $($c.bonusTarget) by the foe, $($c.type), weapon $($c.weapon), precision $($c.precision), critical $($c.critical), factors $(@($c.factors) -join '/'), less $($c.reduction), immune $($c.immune), alignment $($c.alignment), ignores $($c.ignores), maximized $($c.maximized), rolled before $($c.preRolled), kept $($c.kept), between dice and wound $([double]$c.after - [double]$c.rolled)" } }
             'deal' { if (-not $calc.ContainsKey("$($e.calc)")) { throw 'A wound that nobody reckoned.' }; & $say $e.by "a wound at $($e.to) by $($e.source), fake $($e.fake), beside what was reckoned $([double]$e.damage - $calc["$($e.calc)"])" }
             'buff+' { & $say $e.unit "takes $($e.buff) for $($e.seconds)" }
             'weapon' { & $say $e.by "weapon $($e.weapon) edge $($e.edge)x$($e.multiplier) with $($e.statBonus) and $($e.additional): $(& $plain $e.damage) $(& $plain $e.modifiers)" }
