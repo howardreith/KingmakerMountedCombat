@@ -17,6 +17,8 @@ Current material comes first; the detail and the reconciliation history follow i
   [Sprint 3 closeout](KNOWN-ISSUES-SPRINT3-CLOSEOUT.md), [Sprint 5](KNOWN-ISSUES-SPRINT5-HANDOFF.md),
   [Sprint 6](KNOWN-ISSUES-SPRINT6-HANDOFF.md), [Sprint 7](KNOWN-ISSUES-SPRINT7-HANDOFF.md),
   [Sprint 8 and epic closeout](KNOWN-ISSUES-REMEDIATION-EPIC-CLOSEOUT.md).
+- **Second round (2026-12-31):** what became of every issue that was open then, which drafts repair them, and what is left:
+  [KNOWN-ISSUES-2-CLOSEOUT.md](KNOWN-ISSUES-2-CLOSEOUT.md), with a [play sheet](KNOWN-ISSUES-2-PLAY-SHEET.md). None of those drafts is merged or released.
 - **After release (2026-11-20):** X01, the 0.2.12 startup conflict with Tabletop Rules Expansion, is recorded under
   [After release 0.2.12](#after-release-0212); repaired and released in 0.2.13.
 - **After release 0.2.13 (2026-11-22):** X02–X04 are recorded under [After release 0.2.13](#after-release-0213). X02 is the
