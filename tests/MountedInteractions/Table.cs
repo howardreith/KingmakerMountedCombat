@@ -519,19 +519,28 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         Input(() =>
         {
             try { stick.Set("m_MoveVector", direction).Call("UpdateMovement"); }
-            // The game stumbles when the unit cannot take the stick's command at once and queues it. It asks again on the next frame.
-            catch (System.Reflection.TargetInvocationException error) when (error.InnerException is NullReferenceException && Walker.Commands.Queue.Any(order => order is UnitMoveContiniously)) { Stumbles++; }
+            // The game stumbles when the unit does not take the stick's command at once: it is queued, or somebody refused it. It asks again on the next frame.
+            catch (System.Reflection.TargetInvocationException error) when (error.InnerException is NullReferenceException && Walker.Commands.MoveContiniously == null) { Stumbles++; }
         });
         Frames(1);
     }
 
-    private void TakePad()
+    // The game asks once at its start whether a pad is there, and then loads another window scene, with another keeper of who is selected; the mouse's is not in it.
+    public void TakePad()
     {
         if (Game.Instance.IsControllerGamepad) return;
+        var selected = Game.Instance.UI.SelectionManager.SelectedUnits.ToArray();
         Game.Instance.Set("m_ControllerMode", Game.ControllerModeType.Gamepad);
         Only(Uninitialized<RewiredCursorController>());
-        Only(Uninitialized<UnitSelectionManager>()).Set("CurrentSelectUnit", new UniRx.ReactiveProperty<UnitEntityData>(Rider)).Set("m_GroupedUnits", new List<UnitEntityData>());
+        // The pad's cursor is not drawn.
+        foreach (var drawn in new[] { "SetCursor", "SetOutOfRangeState", "SetAbility", "SetText" })
+            Harmony12.HarmonyInstance.Create("kmc.tests.pad").Patch(typeof(RewiredCursorController).GetMethod(drawn), new Harmony12.HarmonyMethod(typeof(Table).GetMethod(nameof(NotDrawn), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)));
+        Only(Uninitialized<UnitSelectionManager>()).Set("CurrentSelectUnit", new UniRx.ReactiveProperty<UnitEntityData>(Rider)).Set("m_GroupedUnits", new List<UnitEntityData>()).Set("m_CombatGroupedUnits", new List<UnitEntityData>()).Set("m_DetachedUnits", new List<UnitEntityData>()).Set("m_UnitMarks", new List<Kingmaker.UI.Selection.CharacterUIDecal>());
+        typeof(Kingmaker.UI.Selection.SelectionManager).GetProperty("Instance", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly).GetSetMethod(true).Invoke(null, new object[] { null });
+        World.Select(selected);
     }
+
+    private static bool NotDrawn() => false;
 
     private static T Uninitialized<T>() => (T)FormatterServices.GetUninitializedObject(typeof(T));
 

@@ -1957,7 +1957,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 cleanupTrigger = transition?.Trigger;
             }
-            var selected = SelectionManager.Instance?.SelectedUnits;
+            var selected = NativeSelection.Current?.SelectedUnits;
             var selectedIds = selected == null || selected.Count == 0
                 ? "<none>"
                 : string.Join(",", selected.Select(unit => unit?.UniqueId ?? "<null>").ToArray());

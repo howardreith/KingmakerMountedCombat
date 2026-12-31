@@ -165,7 +165,7 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
 
-            var selection = SelectionManager.Instance?.SelectedUnits;
+            var selection = NativeSelection.Current?.SelectedUnits;
             var rider = selection != null && selection.Count == 1 ? selection[0] : null;
             var mount = rider?.Descriptor?.Pet;
             var profile = SupportedMountedProfiles.Resolve(rider, mount);
@@ -190,7 +190,7 @@ namespace KingmakerMountedCombat.Integration
         {
             ThrowIfDisposed();
             var availability = GetAvailability(nativeMoveActionShellAdmitted, caster);
-            var selection = SelectionManager.Instance?.SelectedUnits;
+            var selection = NativeSelection.Current?.SelectedUnits;
             var exactCasterSelected = caster != null;
             if (!availability.IsVisible || availability.Action != MountedPlayerActionKind.Mount)
             {
@@ -450,7 +450,7 @@ namespace KingmakerMountedCombat.Integration
             MountTargetClickCount++;
             var targetView = gameObject == null ? null : gameObject.GetComponent<UnitEntityView>();
             var target = targetView?.EntityData;
-            var selection = SelectionManager.Instance?.SelectedUnits;
+            var selection = NativeSelection.Current?.SelectedUnits;
             var exactRiderStillSelected = selection != null && selection.Count == 1 && selection[0] == armedRider;
             if (target != armedMount || targetView == null || !exactRiderStillSelected ||
                 armedRider.Descriptor?.Pet != armedMount || armedMount.Descriptor?.Master.Value != armedRider ||
@@ -562,7 +562,7 @@ namespace KingmakerMountedCombat.Integration
                 }
                 else if (availability.Action == MountedPlayerActionKind.Mount)
                 {
-                    var selection = SelectionManager.Instance?.SelectedUnits;
+                    var selection = NativeSelection.Current?.SelectedUnits;
                     rider = selection != null && selection.Count == 1 ? selection[0] : null;
                     transition = relationship.MountSelectedRider();
                 }
@@ -674,7 +674,7 @@ namespace KingmakerMountedCombat.Integration
                 return context;
             }
 
-            var selection = SelectionManager.Instance?.SelectedUnits;
+            var selection = NativeSelection.Current?.SelectedUnits;
             UnitEntityData rider;
             UnitEntityData mount;
             if (state == RelationshipState.Mounted || state == RelationshipState.Faulted)
@@ -782,7 +782,7 @@ namespace KingmakerMountedCombat.Integration
             var rider = relationship.Rider;
             if (rider == null)
             {
-                var selection = SelectionManager.Instance?.SelectedUnits;
+                var selection = NativeSelection.Current?.SelectedUnits;
                 rider = selection != null && selection.Count == 1 ? selection[0] : null;
             }
             var mount = relationship.Mount ?? rider?.Descriptor?.Pet;
@@ -875,7 +875,7 @@ namespace KingmakerMountedCombat.Integration
 
         private SupportedMountedProfile ResolveSelectedMountProfile()
         {
-            var selection = SelectionManager.Instance?.SelectedUnits;
+            var selection = NativeSelection.Current?.SelectedUnits;
             var rider = selection != null && selection.Count == 1 ? selection[0] : null;
             return SupportedMountedProfiles.Resolve(rider, rider?.Descriptor?.Pet);
         }
@@ -889,12 +889,12 @@ namespace KingmakerMountedCombat.Integration
 
         private static void NormalizeSelectionToRider(UnitEntityData rider)
         {
-            if (rider?.View == null || SelectionManager.Instance == null)
+            if (rider?.View == null || NativeSelection.Current == null)
             {
                 return;
             }
 
-            SelectionManager.Instance.SelectUnit(rider.View, true, true, false);
+            NativeSelection.Current.SelectUnit(rider.View, true, true, false);
         }
 
         private void EnsureOverlay()

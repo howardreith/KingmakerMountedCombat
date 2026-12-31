@@ -248,7 +248,7 @@ namespace KingmakerMountedCombat.Integration
         {
             get
             {
-                var selection = SelectionManager.Instance?.SelectedUnits;
+                var selection = NativeSelection.Current?.SelectedUnits;
                 var actor = selection != null && selection.Count == 1 ? selection[0] : null;
                 return ForActor(actor);
             }

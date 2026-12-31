@@ -615,7 +615,14 @@ sealed class GameWorld
     // A click on one portrait, or a frame drawn around several.
     public void Select(params UnitEntityData[] units)
     {
-        if (units.Length == 1) SelectionManager.Instance.SelectUnit(units[0].View);
+        if (Game.IsControllerGamepad)
+        {
+            // With a pad: the first is steered, and whoever is linked with it comes along.
+            var pad = Kingmaker.UI._ConsoleUI.Models.UnitSelectionManager.Instance;
+            pad.Set(Game.Player.IsInCombat ? "m_CombatGroupedUnits" : "m_GroupedUnits", units.Length > 1 ? units.ToList() : new List<UnitEntityData>());
+            pad.SelectUnit(units[0].View, true, true, false);
+        }
+        else if (units.Length == 1) SelectionManager.Instance.SelectUnit(units[0].View);
         else SelectionManager.Instance.MultiSelect(units.Select(unit => unit.View).ToArray());
     }
 

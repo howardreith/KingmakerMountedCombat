@@ -96,13 +96,13 @@ namespace KingmakerMountedCombat.Integration
             });
         }
 
-        private bool RiderSelected => UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(SelectionManager.Instance?.SelectedUnits, relationship.Rider);
+        private bool RiderSelected => UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(NativeSelection.Current?.SelectedUnits, relationship.Rider);
 
         internal bool HoldGroundOrder(UnitEntityData unit, Action give)
         {
             if (!ChargeUnderWay || unit != relationship.Rider && unit != relationship.Mount) return false;
             // The mount's part of a party order: the rider's is the pair's.
-            if (unit == relationship.Rider || SelectionManager.Instance?.SingleSelectedUnit == unit) Hold("ground order", give);
+            if (unit == relationship.Rider || NativeSelection.Current?.SingleSelectedUnit == unit) Hold("ground order", give);
             return true;
         }
 

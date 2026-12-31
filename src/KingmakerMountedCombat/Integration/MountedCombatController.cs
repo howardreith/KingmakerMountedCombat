@@ -2722,21 +2722,35 @@ namespace KingmakerMountedCombat.Integration
         internal void ObserveHoldInput()
         {
             if (!IsPairSelected()) return;
-            var selected = SelectionManager.Instance?.SelectedUnits;
+            var selected = NativeSelection.Current?.SelectedUnits;
             mountHold.ObservePlayerHoldInput(UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selected, relationship.Mount));
         }
 
         public void Cancel(string reason) => CancelCore(reason, false);
         internal void CancelForStick(string reason) => CancelCore(reason, false, false, true);
+        internal void CancelForWalk() => CancelCore("ground command", false, forWalk: true);
+
+        // Outside turns a new walk takes over from the one under way without a halt, as for anybody on foot: native Run replaces the command
+        // itself. Halted, the animal waits its place in the party again (UnitMoveTo.MovementDelay), and with a pad, whose party gets a new
+        // order several times a second, it never set off.
+        private bool WalkIsReplaced()
+        {
+            var commands = relationship.Mount?.Commands;
+            var walk = commands?.GetCommand(UnitCommand.CommandType.Move);
+            return walk != null && walk.GetType() == typeof(UnitMoveTo) && playerMove.IsCurrent(walk, relationship.MountedPairGeneration) &&
+                commands.Raw.All(one => one == null || ReferenceEquals(one, walk)) && commands.Queue.Count == 0 &&
+                Game.Instance.CurrentMode == GameModeType.Default && !CombatController.IsInTurnBasedCombat();
+        }
 
         // PR-1 review R4-F1: ordinaryRetarget is a fresh player order replacing the current one (not a hard lifecycle boundary): a
         // command whose strike was already delivered stays native's until it completes; every other boundary keeps its hard cleanup.
-        private void CancelCore(string reason, bool ordinaryRetarget, bool modDisableYieldsSuccessor = false, bool forStick = false)
+        private void CancelCore(string reason, bool ordinaryRetarget, bool modDisableYieldsSuccessor = false, bool forStick = false, bool forWalk = false)
         {
             if (disposed)
             {
                 return;
             }
+            var walkGoesOn = forWalk && WalkIsReplaced();
             EndChargeMountStrike(reason, ordinaryRetarget);
             if (chargeOwner != null && !TryDrainChargeOwnership(reason))
                 throw new InvalidOperationException("Mounted charge cleanup remains owned: " + ChargeCleanupStatus);
@@ -2759,7 +2773,7 @@ namespace KingmakerMountedCombat.Integration
             // PR-1 review R4-F1: CancelMountMovement interrupts the mount's IsMoveUnit commands, and native TickApproaching sets that
             // flag on a horse Standard attack that approached. On ordinary retargeting a delivered mount command stays native's (the
             // retired order's own movement was released with its wrappers); every hard boundary keeps the mount-wide interrupt.
-            if (!(ordinaryRetarget && MountCommandLeftToNative()))
+            if (!(ordinaryRetarget && MountCommandLeftToNative()) && !(walkGoesOn && WalkIsReplaced()))
             {
                 if (modDisableYieldsSuccessor) relationship.Runtime.CancelMountMovement(CleanupTrigger.ModDisabled);
                 else relationship.Runtime.CancelMountMovement();
@@ -2826,7 +2840,7 @@ namespace KingmakerMountedCombat.Integration
 
             var turnBased = CombatController.IsInTurnBasedCombat();
             var turn = turnBased ? Game.Instance?.TurnBasedCombatController?.CurrentTurn : null;
-            var selection = SelectionManager.Instance?.SelectedUnits;
+            var selection = NativeSelection.Current?.SelectedUnits;
             var principal = ownerIsMount ? mount : rider;
             var pairedActorTurn = settings.EnablePairedActivation && unifiedTurn.CanAddressActor(principal, turn);
             if (ownerIsMount && (!turnBased || turn?.Unit != mount && !pairedActorTurn))
@@ -4136,7 +4150,7 @@ namespace KingmakerMountedCombat.Integration
 
         private bool IsPairSelected()
         {
-            var selected = SelectionManager.Instance?.SelectedUnits;
+            var selected = NativeSelection.Current?.SelectedUnits;
             return UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selected, relationship.Rider) ||
                 UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selected, relationship.Mount);
         }
@@ -4425,7 +4439,7 @@ namespace KingmakerMountedCombat.Integration
             // A click that threw never reached its postfix: its walk is refused before the next one is asked for.
             if (groundOrderOpen) CompleteGroundCommandAdmission(null);
             var pairedMountInput = unifiedTurn.MaySelectPairedPartner(requestedUnit) &&
-                SelectionManager.Instance?.SingleSelectedUnit == requestedUnit;
+                NativeSelection.Current?.SingleSelectedUnit == requestedUnit;
             // The decision is MountedGroundOrderAdmissionPolicy: an order for any unit that is not
             // this pair's rider (or its selectable paired mount) passes through untouched; the save
             // serialization refusal precedes the pair-local ground-command cancel; paused real-time orders
@@ -4475,7 +4489,7 @@ namespace KingmakerMountedCombat.Integration
 
             public bool TryConsumePropagatedOverlayWorldClick() => controller.TrySuppressPropagatedOverlayWorldClick();
             public bool SaveSerializationSuspended => controller.relationship.SaveSerializationSuspended;
-            public void CancelPairCommands() => controller.Cancel("ground command");
+            public void CancelPairCommands() => controller.CancelForWalk();
             public string CurrentModeName => Game.Instance?.CurrentMode.ToString();
             public bool InTurnBasedCombat => CombatController.IsInTurnBasedCombat();
             public bool PairedActivationEnabled => controller.settings.EnablePairedActivation;
@@ -4598,7 +4612,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var rider = relationship.Rider;
             var mount = relationship.Mount;
-            var selection = SelectionManager.Instance?.SelectedUnits;
+            var selection = NativeSelection.Current?.SelectedUnits;
             var exactRiderSelection = selection != null && selection.Count == 1 && selection[0] == rider;
             var exactMountSelection = selection != null && selection.Count == 1 && selection[0] == mount;
             var targetState = target?.Descriptor?.State;
@@ -4847,7 +4861,7 @@ namespace KingmakerMountedCombat.Integration
                 var rider = relationship.Rider;
                 var mount = relationship.Mount;
                 var turnBased = CombatController.IsInTurnBasedCombat();
-                var selection = SelectionManager.Instance?.SelectedUnits;
+                var selection = NativeSelection.Current?.SelectedUnits;
                 var riderOnly = rider != null && selection != null && selection.Count == 1 && selection[0] == rider;
                 if (!turnBased || !riderOnly || target == null || mount == null || !rider.IsEnemy(target) || !target.IsInState) return false;
                 var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;

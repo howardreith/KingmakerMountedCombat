@@ -313,6 +313,7 @@ namespace KingmakerMountedCombat.Integration
                 TurnBasedSetting = opening && TurnBasedSettingOn,
                 PairSharesTurn = settings.EnablePairedActivation,
                 // The order was given to the rider alone. What is selected afterwards is native's to judge.
+                // The mouse's selection on purpose: so the game counts here itself (CombatController), and with a pad it counts one.
                 SeveralUnitsSelected = chargeOwner == null && SelectionManager.Instance?.SelectedUnits.Count > 1,
                 OpeningDelivery = openingDelivery,
                 OpeningInitiativePending = openingDelivery && OpeningPending(rider, mount),

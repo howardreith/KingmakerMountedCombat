@@ -151,7 +151,7 @@ namespace KingmakerMountedCombat.Integration
                 return Record(coordinator.Mount(null));
             }
 
-            var selection = SelectionManager.Instance?.SelectedUnits;
+            var selection = NativeSelection.Current?.SelectedUnits;
             if (selection == null || selection.Count != 1 || selection[0] == null)
             {
                 return Record(new TransitionResult(false, coordinator.State, null, new[] { "Select exactly one supported rider with an active supported companion." }, false, false));
@@ -527,7 +527,7 @@ namespace KingmakerMountedCombat.Integration
                 return true;
             }
 
-            var selected = SelectionManager.Instance?.SelectedUnits;
+            var selected = NativeSelection.Current?.SelectedUnits;
             var exactMountSelection = selected != null && selected.Count == 1 && selected[0] == runtime.Mount;
             var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
             if (MountedTurnSelectionPolicy.CanUseNativeMountTurnGroundCommand(
@@ -579,7 +579,7 @@ namespace KingmakerMountedCombat.Integration
 
             if (!single && coordinator.State == RelationshipState.Mounted && view == runtime.Rider?.View)
             {
-                var selected = SelectionManager.Instance?.SelectedUnits;
+                var selected = NativeSelection.Current?.SelectedUnits;
                 if (selected != null && selected.Contains(runtime.Rider))
                 {
                     return false;
@@ -637,7 +637,7 @@ namespace KingmakerMountedCombat.Integration
 
         public void ForwardStopOrHold()
         {
-            var selected = SelectionManager.Instance?.SelectedUnits;
+            var selected = NativeSelection.Current?.SelectedUnits;
             if (coordinator.State == RelationshipState.Mounted &&
                 (UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selected, runtime.Rider) ||
                  UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selected, runtime.Mount)))
@@ -868,7 +868,7 @@ namespace KingmakerMountedCombat.Integration
         private void CompleteNativeTurnBasedExitUiLeaseRestore()
         {
             var rider = runtime.Rider;
-            var selection = SelectionManager.Instance;
+            var selection = NativeSelection.Current;
             var selected = selection?.SelectedUnits;
             var exactRiderSelected = rider != null && selected != null &&
                 selected.Count == 1 && selected[0] == rider;

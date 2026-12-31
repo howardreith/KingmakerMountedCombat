@@ -85,9 +85,9 @@ static class Restart
         table.World.Set("mode", ((Stack<GameMode>)Game.Instance.Get("m_GameModes")).Peek());
     }
 
-    static void Knows(UnitEntityData one, UnitEntityData other) { one.Memory.Add(other); other.Memory.Add(one); }
+    internal static void Knows(UnitEntityData one, UnitEntityData other) { one.Memory.Add(other); other.Memory.Add(one); }
 
-    static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();
+    internal static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();
     static int Prepared => Lines("Paired activation prepared: ").Count;
 
     static void SceneStarts(Table table)

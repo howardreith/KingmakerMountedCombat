@@ -313,6 +313,9 @@ namespace KingmakerMountedCombat.Integration
                     0x0600B22A, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiClickPrefix));
                 PatchExact(typeof(Kingmaker.UI.ActionBar.QuickBarButton).GetNestedType("<>c__DisplayClass25_0", BindingFlags.NonPublic), "<InitAIToggle>b__1",
                     0x0600B22B, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiStatePrefix));
+                // With a pad every member has their own switch in the party window, the animal too: its own would end the ride in a turn.
+                PatchExact(typeof(Kingmaker.UI._ConsoleUI.GroupManager.GroupManagerCharacterVm), "SetAi", 0x06005DD0, new[] { typeof(bool) }, nameof(PatchMethods.PadSetAiPrefix));
+                PatchExact(typeof(Kingmaker.UI._ConsoleUI.GroupManager.GroupManagerCharacterVm), "SwitchAi", 0x06005DCF, Type.EmptyTypes, nameof(PatchMethods.PadSwitchAiPrefix));
                 PatchExact(typeof(SelectionManager), "MultiSelect", 0x060034F5, new[] { typeof(IEnumerable<UnitEntityView>), typeof(bool) }, nameof(PatchMethods.MultiSelectPrefix));
                 PatchExact(typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", 0x06003795,
                     Type.EmptyTypes, nameof(PatchMethods.InteractionIconPrefix), null, nameof(PatchMethods.PlayerInputTranspiler));
@@ -1466,7 +1469,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 try
                 {
-                    var selected = SelectionManager.Instance?.SelectedUnits;
+                    var selected = NativeSelection.Current?.SelectedUnits;
                     var simulated = simulate || PointerController.SimulatingClick;
                     foreach (var combat in ClickControllers()) combat.BeginClickObservation(selected, simulated);
                 }
@@ -1752,9 +1755,16 @@ namespace KingmakerMountedCombat.Integration
 
             // Known issues sprint 3 continuation (M05). The unit native stick movement drives for the selected unit: a
             // mounted pair's rider is answered by its mount. A fault leaves the selected unit.
+            // While the pair's charge runs there is nobody to drive: native ends the driven unit's move before it makes its own command,
+            // which would take the charge its carrier, and then uses that command although the charge had it refused. It returns for null.
             internal static UnitEntityData GamepadDrivenUnit(UnitEntityData selected)
             {
-                try { return PatchBridge.Owner(selected)?.ContinuousDriveMover(selected) ?? selected; }
+                try
+                {
+                    var owner = PatchBridge.Owner(selected);
+                    if (owner?.CombatOwner?.ChargeUnderWay == true && owner.IsExactActivePairUnit(selected)) return null;
+                    return owner?.ContinuousDriveMover(selected) ?? selected;
+                }
                 catch (Exception error) { ReportGroupPaceFault("Mounted stick movement: the driven unit was left native", error); return selected; }
             }
 
@@ -2697,6 +2707,27 @@ namespace KingmakerMountedCombat.Integration
             internal static bool QuickBarAiStatePrefix(object __instance, ref bool __result) =>
                 QuickBarAiSelection == null || ProjectedAiState(QuickBarAiSelection.GetValue(__instance) as List<UnitEntityData>, ref __result);
 
+            private static readonly FieldInfo PadShownAi = typeof(Kingmaker.UI._ConsoleUI.GroupManager.GroupManagerCharacterVm).GetField("IsAiEnabled");
+
+            internal static bool PadSwitchAiPrefix(Kingmaker.UI._ConsoleUI.GroupManager.GroupManagerCharacterVm __instance)
+            {
+                var rider = AiToggleRider(__instance.Unit);
+                if (rider == null) return true;
+                __instance.SetAi(!rider.IsAIEnabled);
+                return false;
+            }
+
+            internal static bool PadSetAiPrefix(Kingmaker.UI._ConsoleUI.GroupManager.GroupManagerCharacterVm __instance, bool value)
+            {
+                var rider = AiToggleRider(__instance.Unit);
+                if (rider == null) return true;
+                rider.IsAIEnabled = value;
+                // What the window shows, as native writes it. By name: the mod does not refer to the library that declares its type.
+                var shown = PadShownAi?.GetValue(__instance);
+                shown?.GetType().GetProperty("Value")?.SetValue(shown, rider.IsAIEnabled, null);
+                return false;
+            }
+
             // alpha.8 playtest (section 4): after native chose a non-attack cursor for a highlighted hostile in turn-based combat, the exact
             // selected rider's pair may show native's own attack cursor (MountedCombatController.PartnerAttackCursorAvailable).
             private static readonly MethodInfo NativeSetCursor = ExactInstanceMethod(typeof(Kingmaker.UI.CursorController), "SetCursor", 0x06002D7F);
@@ -2715,7 +2746,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!isUnitHighlighted || unit == null || NativeSetCursor == null || !TurnBased.Controllers.CombatController.IsInTurnBasedCombat()) return;
                     var turn = Kingmaker.Game.Instance?.TurnBasedCombatController?.CurrentTurn;
                     if (turn == null || turn.ActionsStates == null || turn.ActionsStates.IsAttack()) return;
-                    var rider = Kingmaker.UI.Selection.SelectionManager.Instance?.SingleSelectedUnit;
+                    var rider = NativeSelection.Current?.SingleSelectedUnit;
                     var combat = PatchBridge.CombatFor(rider);
                     if (combat == null || !combat.PartnerAttackCursorAvailable(unit)) return;
                     var cursor = Kingmaker.Game.Instance.BlueprintRoot.Cursors.AttackCursor;

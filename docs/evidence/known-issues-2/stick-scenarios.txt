@@ -1,0 +1,72 @@
+The Stick scenarios: a pair's orders with the mouse and with a pad, the held stick, followers and the AI switch on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS Stick.BesideACharge:held from before the order
+PASS Stick.BesideACharge:never
+FAIL Stick.BesideACharge:pushed on the way   because: expected blows: 
+FAIL Stick.BesideACharge:pushed on the way and let go   because: expected blows: 
+PASS Stick.BesideAChargeOnFoot:held from before the order
+PASS Stick.BesideAChargeOnFoot:never
+PASS Stick.BesideAChargeOnFoot:pushed on the way
+PASS Stick.BesideAChargeOnFoot:pushed on the way and let go
+PASS Stick.EachOrder:attack from afar, real time, mouse
+FAIL Stick.EachOrder:attack from afar, real time, pad   because: expected blows: 
+PASS Stick.EachOrder:attack from afar, turns, mouse
+FAIL Stick.EachOrder:attack from afar, turns, pad   because: expected blows: 
+PASS Stick.EachOrder:attack in reach, real time, mouse
+FAIL Stick.EachOrder:attack in reach, real time, pad   because: expected blows: 
+PASS Stick.EachOrder:attack in reach, turns, mouse
+FAIL Stick.EachOrder:attack in reach, turns, pad   because: expected blows: 
+PASS Stick.EachOrder:charge, real time, mouse
+PASS Stick.EachOrder:charge, real time, pad
+PASS Stick.EachOrder:charge, turns, mouse
+PASS Stick.EachOrder:charge, turns, pad
+PASS Stick.EachOrder:get off, mouse
+PASS Stick.EachOrder:get off, pad
+PASS Stick.EachOrder:get on, mouse
+PASS Stick.EachOrder:get on, pad
+PASS Stick.EachOrder:Hold, real time, mouse
+FAIL Stick.EachOrder:Hold, real time, pad   because: expected came 11.97292
+PASS Stick.EachOrder:Stop, real time, mouse
+FAIL Stick.EachOrder:Stop, real time, pad   because: expected came 11.97292
+PASS Stick.EachOrder:the animal attacks, real time, mouse
+PASS Stick.EachOrder:the animal attacks, real time, pad
+PASS Stick.EachOrder:the animal attacks, turns, mouse
+FAIL Stick.EachOrder:the animal attacks, turns, pad   because: expected blows: 
+PASS Stick.EachOrder:walk, real time, mouse
+PASS Stick.EachOrder:walk, real time, pad
+PASS Stick.EachOrder:walk, turns, mouse
+PASS Stick.EachOrder:walk, turns, pad
+PASS Stick.LeftToThemselves:everybody's off and on with a pad, real time
+FAIL Stick.LeftToThemselves:everybody's off and on with a pad, turns   because: expected switched: riding False, AI of the rider True, of the animal True, of the companion True
+PASS Stick.LeftToThemselves:the animal's twice with a pad, real time
+PASS Stick.LeftToThemselves:the animal's twice, real time
+FAIL Stick.LeftToThemselves:the animal's with a pad, real time   because: expected switched: riding True, AI of the rider True, of the animal False, of the companion True
+FAIL Stick.LeftToThemselves:the animal's with a pad, turns   because: expected switched: riding False, AI of the rider False, of the animal True, of the companion True
+PASS Stick.LeftToThemselves:the animal's, real time
+PASS Stick.LeftToThemselves:the animal's, turns
+PASS Stick.LeftToThemselves:the companion's off, real time
+PASS Stick.LeftToThemselves:the rider's off with a pad, real time
+PASS Stick.LeftToThemselves:the rider's off, real time
+PASS Stick.LeftToThemselves:untouched, real time
+PASS Stick.LeftToThemselves:untouched, turns
+PASS Stick.Party:a click, both
+PASS Stick.Party:a click, companions only
+PASS Stick.Party:a click, everybody
+PASS Stick.Party:a click, the animal alone
+PASS Stick.Party:a click, the animal and a companion
+PASS Stick.Party:a click, the rider alone
+FAIL Stick.Party:a companion leads with the stick   because: expected Mount was at 1.626896 when the stick was let go
+PASS Stick.Party:clicks again and again, everybody
+PASS Stick.Party:clicks again and again, the rider alone
+PASS Stick.Party:the rider leads with the stick
+PASS Stick.Party:the rider leads with the stick on foot
+PASS Stick.Unresponsive:busy
+PASS Stick.Unresponsive:busy on foot
+PASS Stick.Unresponsive:paralysed
+PASS Stick.Unresponsive:prone
+PASS Stick.Unresponsive:the rider busy
+PASS Stick.Unresponsive:the rider paralysed
+
+Mounted interaction behaviour: 53 passed, 13 failed, 40 s.

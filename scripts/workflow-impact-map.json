@@ -1053,6 +1053,39 @@
       ]
     },
     {
+      "id": "direct-control",
+      "title": "Who is selected and what the mouse, the keyboard and a pad order: walks, stick, Stop, Hold and the AI switch",
+      "paths": [
+        "src/KingmakerMountedCombat/Integration/NativeSelection.cs",
+        "src/KingmakerMountedCombat/Integration/ContinuousDriveTranspilers.cs",
+        "src/KingmakerMountedCombat/Integration/GameMountedRelationshipService.ContinuousDrive.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCombatController.GroupPace.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCombatController.ChargeHeldOrder.cs",
+        "tests/MountedInteractions/Stick.cs",
+        "scripts/Test-StickScenarios.ps1"
+      ],
+      "focusedTests": [
+        "Test-StickScenarios.ps1",
+        "Test-ContinuousDriveContracts.ps1",
+        "Test-PhysicalMoverPaceContracts.ps1",
+        "Test-Chunk6aNativeInputSemantics.ps1",
+        "Test-MountedInteractionOrders.ps1",
+        "Test-PatchOrder.ps1"
+      ],
+      "nativeRoutes": [
+        "a pair played with a real pad: an attack, a charge that opens a fight with the stick held, a companion leading with the stick"
+      ],
+      "neighbors": [
+        "the charge's waiting order (MountedChargeRequestPolicy.cs)",
+        "the AI lease of the animal (KingmakerMountedPairRuntime.cs)"
+      ],
+      "safetyChecks": [
+        "nobody reads the mouse's selection directly",
+        "a new walk ends the pair's own work as before; only the halt of the animal is left out, outside turns, and only for a plain walk of the player",
+        "the game's own exception for a busy unit is neither hidden nor caught"
+      ]
+    },
+    {
       "id": "ordinary-attack-targets",
       "title": "An ordinary attack of the pair: its target's life, who acts, and the applied roll",
       "paths": [

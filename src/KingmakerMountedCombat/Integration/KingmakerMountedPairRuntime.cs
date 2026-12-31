@@ -1150,7 +1150,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var currentRiderView = rider?.View;
             var currentMountView = mount?.View;
-            var selection = Kingmaker.UI.Selection.SelectionManager.Instance?.SelectedUnits;
+            var selection = NativeSelection.Current?.SelectedUnits;
             var riderSelected = rider != null && selection != null && selection.Count == 1 && selection[0] == rider;
             return "mode=" + (Game.Instance == null ? "unavailable" : Game.Instance.CurrentMode.ToString()) +
                 ";turnBased=" + TurnBased.Controllers.CombatController.IsInTurnBasedCombat() +
@@ -1233,7 +1233,7 @@ namespace KingmakerMountedCombat.Integration
                 var cameraUnit = cameraUnitField?.GetValue(follower) as UnitEntityData;
                 var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
                 var pointer = Game.Instance?.DefaultPointerController;
-                var selected = SelectionManager.Instance?.SelectedUnits;
+                var selected = NativeSelection.Current?.SelectedUnits;
                 var selectedUnit = selected != null && selected.Count == 1 ? selected[0] : null;
 
                 return "actionBarOwner=" + (actionBarOwner?.UniqueId ?? "<none>") +

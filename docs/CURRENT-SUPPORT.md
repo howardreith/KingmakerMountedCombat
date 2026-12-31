@@ -113,6 +113,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
     (X02).
   - In the capital, each companion's own animal companion is listed in the Inventory, Character and Spellbook screens
     (X03).
+- **Pad (unreleased, offline):** released versions refuse every attack of a mounted pair played with a pad; that, Stop, Hold, following a
+  stick-led companion and the animal's AI switch are repaired. No real pad was ever used ([details](DIRECT-CONTROL.md)).
 - **Since 0.2.12:** entrance and exit orders, the gamepad follower pass and group pace use the horse as the mover
   (M01–M03); a gamepad stick drives a mounted pair's mount (M05); extra destination markers from the entrance carry,
   scene regroup, door approach and cannot-attack click approach are removed (M04); a mounted party crosses the

@@ -40,7 +40,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool PreservePartnerSelection(TurnController turn) =>
             CanAddressActor(activation?.Partner, turn) &&
-            SelectionManager.Instance?.SingleSelectedUnit == activation.Partner;
+            NativeSelection.Current?.SingleSelectedUnit == activation.Partner;
 
         internal TurnController SelectedNativeInputContext(TurnController native)
         {
@@ -53,7 +53,7 @@ namespace KingmakerMountedCombat.Integration
         // untouched movement fields.
         internal TurnController PairedMovementContext(TurnController native)
         {
-            var selected = SelectionManager.Instance?.SingleSelectedUnit;
+            var selected = NativeSelection.Current?.SingleSelectedUnit;
             var riderSelected = activation != null && selected == activation.Principal;
             if (partnerContext == null || !PairedMovementInputPolicy.MountOwnsLocomotion(
                     CanAddressActor(activation?.Partner, native), riderSelected, selected != null && selected == activation?.Partner))
@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Integration
         internal CombatAction.ActionState PairedMovementPredictionState(CombatAction action, CombatAction.ActionState native)
         {
             if (partnerContext == null || action == null || activation == null ||
-                SelectionManager.Instance?.SingleSelectedUnit != activation.Principal) return native;
+                NativeSelection.Current?.SingleSelectedUnit != activation.Principal) return native;
             var mount = partnerContext.Unit;
             if (ReferenceEquals(action, partnerContext.ActionsStates.Move))
                 return mount.CombatState.Cooldown.MoveAction < 3f ? CombatAction.ActionState.Available : CombatAction.ActionState.Unable;
@@ -117,7 +117,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var boundary = activation?.Boundary;
             return partnerContext != null && boundary != null && PairedMovementInputPolicy.SlotsDescribeMount(
-                SelectionManager.Instance?.SingleSelectedUnit == activation.Principal, CanAddressActor(activation.Partner, boundary),
+                NativeSelection.Current?.SingleSelectedUnit == activation.Principal, CanAddressActor(activation.Partner, boundary),
                 boundary.IsOverTerrain, !requireFilled || mountStatesFilled);
         }
 
@@ -306,7 +306,7 @@ namespace KingmakerMountedCombat.Integration
             var meleeOnTarget = rider != null && mount != null && predicted != null && predicted.GetType() == typeof(UnitAttack) && target != null &&
                 predicted.TargetUnit == target && !target.Descriptor.State.IsDead && rider.IsEnemy(target) &&
                 weapon?.Blueprint != null && !weapon.Blueprint.IsRanged;
-            var riderSelected = SelectionManager.Instance?.SingleSelectedUnit == rider;
+            var riderSelected = NativeSelection.Current?.SingleSelectedUnit == rider;
             var riderAddressable = rider != null && CanAddressActor(rider, context);
             var predictionsCurrent = !(bool)NativeNeedNewPredictions.GetValue(context);
             var abilitySelected = Game.Instance?.SelectedAbilityHandler?.Ability != null;
