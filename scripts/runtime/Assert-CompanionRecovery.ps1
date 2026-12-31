@@ -212,8 +212,6 @@ function Assert-RecoveryDeath($Run, [string]$Step, [string]$Unit, [string]$By, [
     $hurt = Get-KmcPlanField $row0.result 'hurt'; $left = Get-KmcPlanField $row0.result 'left'
     # In this order: the damage, the first look after it, the confirmed death and the end of the step; and the game's own word of the death before it is confirmed.
     $wound = Get-RecoveryLife $hurt $Unit "The wound in $Step"; $end = Get-RecoveryLife $left $Unit "The end of $Step"; $fell = @($said[0]) + @(Select-RecoveryRows $log 'finally' $Unit | Where-Object { [string]$_.step -ceq $Step }); $hit = @($Run.events | Where-Object { $By -and [string]$_.k -ceq 'deal' -and [string]$_.step -ceq $Step -and [string]$_.to -ceq $Unit })
-    $blows = @($Run.events | Where-Object { [string]$_.k -ceq 'deal' -and [string]$_.step -ceq $Step -and [string]$_.to -ceq $Unit -and -not (Get-KmcPlanField $_ 'fake') } | Sort-Object n)
-    if ($blows.Count -and @($fell | Where-Object { $_.f -lt $blows[-1].f }).Count) { throw "The game had $Unit dead in $Step before the damage that is said to have killed it." }
     if (@($hit | Where-Object { $_.f -gt $wound.frame }).Count -or $wound.frame -gt $dead.frame -or $dead.frame -gt $end.frame -or @($fell | Where-Object { $_.f -gt $dead.frame -or $_.n -gt $dead.n }).Count) { throw "$Step confirmed the death of $Unit before it happened, or was over before it was confirmed." }
     foreach ($look in @(@($hurt, "The wound in $Step"), @($left, "The end of $Step"))) { $two = Get-RecoveryLife $look[0] $Unit $look[1]; if ($null -eq $two.owner -or [string]$two.owner.pet -cne [string]$two.id) { throw "$($look[1]) does not show $Unit beside its owner." } }
     # Whose rider was thrown: once, by the game's one landing check.
@@ -655,6 +653,11 @@ function Assert-RecoveryWithin($Run) {
             foreach ($look in $all) { if (-not (Test-RecoveryLook $look) -or $field.Name -ceq 'others') { continue }; $f = Get-KmcPlanField $look 'frame'; if ($null -eq $f -or $f -lt $row.f -or $f -gt $end) { throw "A look of $($row.id) ($($field.Name)) is of frame $f, and the step lasted from $($row.f) to $end." } } }
         # The pair as a save writes it down, at its request and when it is written.
         foreach ($name in 'atSave','committed') { $pair = Get-KmcPlanField $row.result $name; if ($null -eq $pair) { continue }; $f = Get-KmcPlanField $pair 'frame'; if ($null -eq $f -or $f -lt $row.f -or $f -gt $end) { throw "The pair of $($row.id) ($name) is of frame $f, and the step lasted from $($row.f) to $end." } } }
+    # Where a step dealt damage to somebody who died in it, the game's own words of that death, the change of life and the final one, are not of before the last
+    # of that damage: of everybody, a companion, a person or a creature called up.
+    $dealt = @{}; foreach ($one in @($Run.events | Where-Object { [string]$_.k -ceq 'deal' -and -not (Get-KmcPlanField $_ 'fake') })) { $key = "$($one.step) $($one.to)"; if (-not $dealt.ContainsKey($key) -or $dealt[$key] -lt $one.f) { $dealt[$key] = $one.f } }
+    $log = Get-RecoveryLog $Run; foreach ($one in $log) { if ([string]$one.k -cne 'finally' -and -not ([string]$one.k -ceq 'life' -and [string]$one.state -ceq 'Dead')) { continue }; $key = "$($one.step) $(Get-KmcPlanField $one 'unit')"
+        if ($dealt.ContainsKey($key) -and $one.f -lt $dealt[$key]) { throw "The game had $($one.unit) dead in $($one.step) before the damage that is said to have killed it ($($one.k) in frame $($one.f), damage in $($dealt[$key]))." } }
     foreach ($list in @('The record of the lives', (Get-RecoveryLog $Run)), @('The fight', @($Run.events))) { foreach ($one in $list[1]) { $own = $span[[string]$one.step]; if ($null -eq $own) { if ([string]$one.step -cin 'load','finish') { continue }; throw "$($list[0]) has row $($one.n) of the unknown step $($one.step)." }
         if ($one.f -lt $own[0] -or $one.f -gt $own[1]) { throw "$($list[0]) has row $($one.n) ($($one.k)) of $($one.step) in frame $($one.f), and the step lasted from $($own[0]) to $($own[1])." } } }
 }
@@ -755,11 +758,14 @@ function Assert-RecoveryGranted($Row, [string]$Owner, [string]$Pet, [string]$Cla
 # ranks have none at all; one that has any must have them all.
 function Assert-RecoverySettledRanks($Run) {
     $actors = Get-KmcPlanField $Run 'actors'; $wanted = Get-KmcPlanField $Run.plan 'actors'; if ($null -eq $actors -or $null -eq $wanted) { return }
-    $writes = @($actors.PSObject.Properties | Where-Object { $null -ne (Get-KmcPlanField $_.Value 'ranks') }).Count -gt 0
+    $writes = @($actors.PSObject.Properties | Where-Object { $null -ne (Get-KmcPlanField $_.Value 'ranks') }).Count + @(foreach ($s in $Run.steps) { if ([string]$s.do -cin 'retrain','levelUp') { foreach ($field in 'ranks','rankBefore','rankAfter','commits') { if ($null -ne (Get-KmcPlanField $s.result $field)) { $field } } } }).Count -gt 0
     foreach ($who in $wanted.PSObject.Properties.Name) { $class = 'Cavalier'; $level = [int]$wanted.$who.level; $owner = [string]$Run.units.$who.id; $actor = Get-KmcPlanField $actors $who
         $mine = @($Run.steps | Where-Object { [string]$_.do -cin 'retrain','levelUp' } | ForEach-Object { $s = $_; [pscustomobject]@{ row = $s; want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0] } } | Where-Object { [string]$_.want.actor -ceq $who })
         $pet = [string]$Run.units."${who}Mount".id; foreach ($one in $mine) { if ([string]$one.row.do -ceq 'retrain') { $pet = [string]@($one.row.result.mount)[0]; break } }
-        if ((Get-KmcPlanField $actor 'saved') -ne $true) { Assert-RecoveryGranted (Get-KmcPlanField $actor 'granted') $owner $pet $class $level "the hiring of $who"
+        # One whom the loaded save held was levelled by the run before: his grant and his one rank are of the moment he was found.
+        $kept = (Get-KmcPlanField $actor 'saved') -eq $true; Assert-RecoveryGranted (Get-KmcPlanField $actor 'granted') $owner $pet $class $level $(if ($kept) { "the save that held $who" } else { "the hiring of $who" })
+        if ($kept) { $each = @(Get-KmcPlanField $actor 'ranks' | Where-Object { $null -ne $_ }); if ($writes -and $each.Count -ne 1) { throw "$who of the save has the rank of $($each.Count) moments, not of one." }; foreach ($one in $each) { Assert-RecoveryMade $one $owner $pet 'Cavalier' $level "$who as the save had it" } }
+        else {
             $each = @(Get-KmcPlanField $actor 'ranks' | Where-Object { $null -ne $_ }); if ($writes -and $each.Count -ne $level) { throw "$who has the rank of $($each.Count) levels, not of $level." }
             for ($i = 0; $i -lt $each.Count; $i++) { Assert-RecoveryMade $each[$i] $owner $pet 'Cavalier' ($i + 1) "$who at level $($i + 1)" } }
         foreach ($one in $mine) { $id = [string]$one.row.id; $r = $one.row.result
@@ -967,6 +973,7 @@ function Assert-RecoverySummoned($Run, [string]$Cast, [string]$Death, [string]$C
     Assert-RecoveryBlow $Run $Death $Unit $By $dead
     $log = Get-RecoveryLog $Run; $from = (Get-KmcPlanRow $Run $Camp).result.from
     $fell = @($log | Where-Object { [string]$_.k -ceq 'life' -and [string](Get-KmcPlanField $_ 'id') -ceq $id -and [string]$_.state -ceq 'Dead' }); if ($fell.Count -ne 1 -or [string]$fell[0].step -cne $Death) { throw "The record of the lives has $($fell.Count) deaths of $Unit." }
+    foreach ($one in $fell + @($log | Where-Object { [string]$_.k -ceq 'finally' -and [string](Get-KmcPlanField $_ 'id') -ceq $id })) { if ([string]$one.step -cne $Death -or $one.f -gt $dead.frame -or $one.is.hp -ne $dead.hp) { throw "The game's word of the death of $Unit (row $($one.n)) is not of the death that $Death confirmed." } }
     foreach ($one in @(Select-RecoveryRows $log 'recover' '' $from)) { foreach ($asked in @($one.roster | Where-Object { [string]$_.id -ceq $id })) { if ($asked.resurrectOnRest -ne 0) { throw "$Camp found a mark on $Unit." } }
         # The recovery wakes without an event: what it left of the creature stands in the call's own end.
         foreach ($end in @(@($one.roster) + @(Get-KmcPlanField $one 'ended') | Where-Object { [string](Get-KmcPlanField $_ 'id') -ceq $id })) { $is = Get-KmcPlanField $end 'is'; if ($is -isnot [pscustomobject] -or $end.finallyDead -ne $true -or $is.finallyDead -ne $true -or $is.conscious -ne $false -or $is.hp -ne $dead.hp) { throw "$Unit is up after its death: in the recovery of row $($one.n)." } } }
