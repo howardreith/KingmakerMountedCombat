@@ -1,6 +1,6 @@
 # Release 0.3.9 · December 2026
 
-[Release notes](docs/RELEASE-NOTES-0.3.9.md): the entry below (#164) on top of 0.3.8, nothing else. Tag `v0.3.9` identifies the release source once it is published. Not included: companion recovery (#174), Mounted Pounce (#179), barding (#176, #177, #181 to #191).
+[Release notes](docs/RELEASE-NOTES-0.3.9.md): the entry below (#164) on top of 0.3.8, nothing else. Published on 31 December 2026: tag `v0.3.9`, [checks and package identity](docs/evidence/release-0.3.9/INDEX.md). Not installed for the owner. Not included: companion recovery (#174), Mounted Pounce (#179), barding (#176, #177, #181 to #191).
 
 # Resized riders · #164, released in 0.3.9 · 29 December 2026
 
