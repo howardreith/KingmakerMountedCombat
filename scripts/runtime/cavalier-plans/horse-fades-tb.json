@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "name": "horse-fades-tb",
+  "purpose": "The same walk to a standing Huge Horse in the rider's own turn. First a Medium rider. Then a rider whose Enlarge Person has one second left as they set out: whether that second passes inside a turn is what the record shows. Last the plan itself takes the effect away on the way: in a turn an order keeps the distance of its click, so this one is refused at the companion. That shows the limit of the correction, not an effect that runs out. The surprise round, which grants one action only, passes first.",
+  "cases": [
+    "a Medium rider mounts within their turn",
+    "the last second of Enlarge Person inside a turn",
+    "the limit: Enlarge Person is taken away on the way"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000,
+      "stats": {
+        "AdditionalAttackBonus": -50
+      }
+    }
+  },
+  "steps": [
+    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 300},
+    {"id": "hale", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 300},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 11},
+    {"id": "calm", "do": "inject", "unit": "t-foe", "condition": "DisableAttacksOfOpportunity", "on": true},
+    {"id": "turn-surprise", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "end-surprise", "do": "end", "actor": "rider"},
+    {"id": "turn-plain", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "foe-plain", "do": "place", "unit": "t-foe", "lane": 11},
+    {"id": "pet-plain", "do": "place", "unit": "riderMount", "lane": 0, "model": true},
+    {"id": "far-plain", "do": "place", "unit": "rider", "lane": 6.5, "model": true},
+    {"id": "plain", "do": "mount", "actor": "rider", "traced": true},
+    {"id": "end-plain", "do": "end", "actor": "rider"},
+    {"id": "turn-off-plain", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "off-plain", "do": "dismount", "actor": "rider"},
+    {"id": "over-plain", "do": "end", "actor": "rider"},
+    {"id": "turn-frozen", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "foe-frozen", "do": "place", "unit": "t-foe", "lane": 11},
+    {"id": "pet-frozen", "do": "place", "unit": "riderMount", "lane": 0, "model": true},
+    {"id": "far-frozen", "do": "place", "unit": "rider", "lane": 6.5, "model": true},
+    {"id": "enlarge-short", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 1},
+    {"id": "frozen", "do": "mount", "actor": "rider", "traced": true, "fades": "4f139d125bb602f48bfaec3d3e1937cb", "of": "rider"},
+    {"id": "end-frozen", "do": "end", "actor": "rider"},
+    {"id": "turn-off-frozen", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "off-frozen", "do": "dismount", "actor": "rider"},
+    {"id": "over-frozen", "do": "end", "actor": "rider"},
+    {"id": "turn-lost", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "foe-lost", "do": "place", "unit": "t-foe", "lane": 11},
+    {"id": "pet-lost", "do": "place", "unit": "riderMount", "lane": 0, "model": true},
+    {"id": "far-lost", "do": "place", "unit": "rider", "lane": 6.5, "model": true},
+    {"id": "enlarge", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 300},
+    {"id": "lost", "do": "mount", "actor": "rider", "traced": true, "loses": "4f139d125bb602f48bfaec3d3e1937cb", "of": "rider", "refuse": true},
+    {"id": "clear", "do": "remove", "unit": "t-foe"}
+  ]
+}

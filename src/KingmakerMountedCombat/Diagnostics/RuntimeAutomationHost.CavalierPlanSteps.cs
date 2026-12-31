@@ -45,13 +45,13 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
-            { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind model" }, { "rest", "actor" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners with" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
+            { "mount", "actor loses traced fades of left refuse target seatless" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
-            { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
+            { "textures", "limit" }, { "rename", "unit name" }, { "shortcut", "actor" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -76,15 +76,15 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 case "arena": return PlanArena(game, actor, result);
                 case "equip": return PlanEquip(actor, PlanBlueprint<BlueprintItemEquipment>(step["item"]), result);
-                case "place": return PlanPlace(unit, PlanPoint(step, unit), result);
+                case "place": return PlanPlace(unit, PlanPoint(step, unit), step, result);
                 case "rest":
                     result["injected"] = true;
                     Kingmaker.Controllers.Rest.RestController.ApplyRest(actor.Descriptor);
                     return PlanFrames(2);
-                case "inject": return PlanInject(step, unit, result);
+                case "inject": return step["with"] != null ? PlanTogether(step, unit, result) : PlanInject(step, unit, result);
                 case "spawn": return PlanSpawn(game, step, actor, result);
                 case "remove": return PlanWithdraw(game, unit, result);
-                case "mount": return refuse ? PlanRefusedMount(actor, result) : step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
+                case "mount": return (bool?)step["traced"] == true ? PlanTracedMount(actor, step, result) : refuse ? PlanRefusedMount(actor, target ?? actor.Descriptor.Pet, result) : step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
@@ -99,6 +99,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "end": return PlanEndTurn(game, actor);
                 case "textures": return PlanTextures((int)step["limit"], result);
                 case "rename": return PlanRename(PlanUnit(step["unit"]), (string)step["name"], result);
+                case "shortcut": return PlanShortcut(actor, result);
                 case "wait": return PlanAwait(game, step, unit, result);
                 case "levelUp": return PlanLevelUp(game, graph, step, actor, result);
                 case "bench": return PlanBench(game, graph, step, actor, result);
@@ -449,7 +450,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return start.node != null && end.node != null && start.node.Area == end.node.Area && BannerDistance(end.clampedPosition, to) <= 0.5f;
         }
 
-        private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject result)
+        private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject step, JObject result)
         {
             if (PlanMountOf(unit) != null) throw new InvalidOperationException("A mounted pair is never placed");
             result["injected"] = true;
@@ -457,7 +458,9 @@ namespace KingmakerMountedCombat.Diagnostics
             result["to"] = StrikeXYZ(point);
             if (planUnjoined != null && planUnjoined.Count != 0) result["unjoined"] = planUnjoined;
             planUnjoined = null;
-            unit.Position = point;
+            // In its own turn a unit's model does not follow a changed position, and the game measures every way from the model (OLD LAPTOP run 52563603264).
+            if (step["model"] != null) { unit.Translocate(point, null); result["model"] = StrikeXYZ(unit.View.transform.position); }
+            else unit.Position = point;
             if (!FlameBarrierPlan) return PlanFrames(5);
             // An unseen foe is refused for that, before the charge asks about its line.
             var until = Time.frameCount + 5;
@@ -960,7 +963,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var first = fixtureTargets?.Target == null;
             if (!first && challengeBystander?.Target != null) throw new InvalidOperationException("Two hostiles are already present");
             var quiet = RuntimeRequest.QuietMark(request.RunId);
-            var marked = RuntimeRequest.MarkWriter(request.RunId);
+            var marked = RuntimeRequest.MarkWriter(request.RunId) || RuntimeRequest.ClosingWriter(request.RunId);
             var fight = marked && !quiet;
             if (marked && ((quiet ? (bool?)step["peace"] != true : step["peace"] != null) || (string)step["target"] != "kept" || (string)step["as"] != "t-kept" ||
                 spec.Count != 1 || (string)spec["blueprint"] != MarkFoe || planKept != null || partyPeaceHeld))
@@ -1135,8 +1138,8 @@ namespace KingmakerMountedCombat.Diagnostics
             rules["mountAfter"] = StrikeXYZ(mount.Position);
         }
 
-        // The pair the last mount order made: what a save at the plan's end has to be of.
-        private string planPair;
+        // The pair each rider's last mount order made: what a save at the plan's end has to be of.
+        private readonly Dictionary<string, string> planPairs = new Dictionary<string, string>(StringComparer.Ordinal);
         private IEnumerator PlanMount(UnitEntityData rider, JObject result)
         {
             var mount = rider.Descriptor.Pet;
@@ -1153,7 +1156,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }, 30, "the mounted pair");
             var owner = relationship.World.Registry.FindActive(rider);
             result["pair"] = new JObject { ["id"] = owner.Id.ToString("D"), ["generation"] = owner.Generation, ["rider"] = owner.Rider.UniqueId, ["mount"] = owner.Mount.UniqueId };
-            planPair = owner.Id.ToString("D");
+            planPairs[rider.UniqueId] = owner.Id.ToString("D");
         }
 
         // An ordinary mount order that is legal when given and no longer when it would begin: while the rider is still on the way, the companion loses
@@ -1183,7 +1186,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private IEnumerator PlanDismount(UnitEntityData rider, JObject result)
         {
-            var boundary = relationship.World.Registry.FindActive(rider).Boundary;
+            var boundary = relationship.World.Registry.FindActive(rider)?.Boundary;
+            if (boundary == null) throw new InvalidOperationException("Nobody rides: there is nothing to dismount from");
             yield return PlanWait(() => rider.Commands.Empty && nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider).IsEnabled, 30, "the dismount control");
             if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.DismountAbility, rider)) throw new InvalidOperationException("The native dismount click was refused");
             yield return PlanWait(() => !PlanMounted(rider) && boundary.State == RelationshipState.Unmounted && !nativeControls.HasUnsettledShellFor(boundary) && rider.Commands.Empty, 30, "the dismounted pair");
@@ -1327,7 +1331,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var samples = crowd ? new JArray() : null;
                 var origin = mount.Position;
                 var victim = target.Position;
-                var edge = name == "horse-rear" ? new JObject { ["before"] = PlanEdge(actor, mount, target), ["gates"] = new JArray() } : null;
+                var edge = name == "horse-rear" || name == "horse-rear-large" || name == "mammoth-rear-large" ? new JObject { ["before"] = PlanEdge(actor, mount, target), ["gates"] = new JArray() } : null;
                 if (edge != null) result["edge"] = edge;
                 var previousTarget = MountedPairSingleAttack.ObservedTarget;
                 bool displaced = false, released = false;

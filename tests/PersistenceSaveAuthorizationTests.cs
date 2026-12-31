@@ -179,9 +179,21 @@ namespace KingmakerMountedCombat.Tests
             Func<string, string, string, bool> goes = (run, transfer, expect) => BearBoarColdSelection.Errors(new RuntimeRequest { RunId = run,
                 BearBoarCold = new BearBoarColdSelection { RiderId = "r", MountId = "h", ProfileId = "p", Expect = expect, Transfer = transfer } }).Any(error => error.StartsWith("The dwarf's load", StringComparison.Ordinal));
             TestRunner.True(goes(load, "none", "restored") && goes(load, "expire", "on-foot") && !goes(load, "carry", "restored") && !goes(bear, "none", "restored"), "The dwarf's load may leave out its area change.");
+            // The growth taken during a load belongs to the save of two pairs and to nothing else, and that save is loaded in no other way.
+            const string two = "cav08-bearboar-cold-bear-savepairs-02";
+            Func<string, string, string, bool> selected = (run, transfer, expect) => !BearBoarColdSelection.Errors(new RuntimeRequest { RunId = run,
+                BearBoarCold = new BearBoarColdSelection { RiderId = "r", MountId = "h", ProfileId = "p", Expect = expect, Transfer = transfer, WaitSeconds = 10 } }).Any(error => error.IndexOf("carries a restored pair", StringComparison.Ordinal) >= 0);
+            TestRunner.True(selected(two, "lapse", "on-foot") && !selected(two, "lapse", "restored") && !selected(two, "none", "on-foot") && !selected(two, "none", "restored") && !selected(two, "carry", "restored") &&
+                selected(bear, "none", "restored") && selected(bear, "none", "on-foot") && !selected(bear, "lapse", "on-foot") && !selected(load, "lapse", "on-foot"), "The growth is taken in another load than that of two pairs.");
             TestRunner.True(BearBoarColdSelection.SaveRefusal(true, "h", "h", "1", "1") == null && BearBoarColdSelection.SaveRefusal(false, null, "h", null, "1") != null &&
                 BearBoarColdSelection.SaveRefusal(true, "x", "h", "1", "1") != null && BearBoarColdSelection.SaveRefusal(true, "h", "h", "2", "1") != null &&
                 BearBoarColdSelection.SaveRefusal(true, "h", "h", "1", null) != null, "A save was let through without the pair it is for.");
+            // Two pairs, the second one mounted last: each rider is held to his own.
+            var made = new Dictionary<string, string>(StringComparer.Ordinal); made["first"] = "1"; made["second"] = "2";
+            TestRunner.True(BearBoarColdSelection.SaveRefusal(true, "bear", "bear", "1", made, "first") == null && BearBoarColdSelection.SaveRefusal(true, "horse", "horse", "2", made, "second") == null, "The pair that got on first cannot be saved after another got on.");
+            TestRunner.True(BearBoarColdSelection.SaveRefusal(true, "bear", "bear", "2", made, "first") != null && BearBoarColdSelection.SaveRefusal(true, "horse", "horse", "3", made, "second") != null &&
+                BearBoarColdSelection.SaveRefusal(true, "horse", "bear", "1", made, "first") != null && BearBoarColdSelection.SaveRefusal(false, null, "bear", null, made, "first") != null &&
+                BearBoarColdSelection.SaveRefusal(true, "bear", "bear", "1", made, "third") != null && BearBoarColdSelection.SaveRefusal(true, "bear", "bear", "1", made, null) != null, "A missing, replaced or mixed-up pair is saved.");
             ColdCustody(load, save, leafOwn);
             DwarfHorseWriter(save);
             // The write's authority takes no other foundation than the pinned one, and no other run.

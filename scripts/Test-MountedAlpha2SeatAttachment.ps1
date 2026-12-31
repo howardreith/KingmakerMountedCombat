@@ -19,11 +19,12 @@ $adapterPath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/M
 # ApplyLeg is a stub in the scene below, so its choice of side on a grown back is read here: by the two hip joints, for the foot and for the knee.
 foreach($needed in 'var told = seatedBack != null ? 0f : SideByHips(binding, hip);','hip, legLength, HipWidth() / mountScale, told)));','barebackRight, barebackUp, barebackForward, hip, legLength, told)));'){if($adapter.IndexOf($needed,[StringComparison]::Ordinal)-lt0){throw ('A leg on a grown back is not told its side: '+$needed)}}
 $profilePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/SupportedMountedProfile.cs';$profile=[IO.File]::ReadAllText($profilePath)
-$domain=@('ScopedTransformAttachmentLease.cs','ScopedPoseBaselineLease.cs','AnimatedSaddlePosition.cs','AnimatedSaddleCalibration.cs','MountedRiderPoseProfile.cs','PoseVector3.cs')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_)}
+$domain=@('ScopedTransformAttachmentLease.cs','ScopedPoseBaselineLease.cs','AnimatedSaddlePosition.cs','MountedCombatSpatialPolicy.cs','AnimatedSaddleCalibration.cs','MountedRiderPoseProfile.cs','PoseVector3.cs','MountedRiderProfileCatalog.cs','DeclaredSmallRiderBody.cs','StockCompanionMounts.cs')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_)}
 $members=[ordered]@{
  'HORSE_GUID'=(ExtractExpression $profile 'internal const string HorseBlueprintGuid =')
  'MAMMOTH_GUID'=(ExtractExpression $profile 'internal const string MammothBlueprintGuid =')
  'SHORT_LEG_SEAT'=(ExtractExpression $profile 'public BarebackSeatProfile ShortLegSeat =>')
+ 'OUTGROWN_SADDLE'=(ExtractExpression $profile 'public BarebackSeatProfile OutgrownSaddle =>')
  'RESTING_SEAT'=(ExtractExpression $profile 'public PoseVector3? RestingSeat =>')
  'GROWN_BACK'=(ExtractExpression $profile 'public BarebackSeatProfile GrownBack =>')
  'ORDINARY_SCALE'=(ExtractExpression $profile 'public float OrdinaryMountScale =>')
@@ -56,6 +57,7 @@ $members=[ordered]@{
  'ADAPTER_BAREBACK_FIRST_ANCHOR'=(Extract $adapter 'internal static bool TryPlaceBarebackAnchor(')
  'ADAPTER_BAREBACK_SEAT'=(Extract $adapter 'private void ApplyBarebackSeat()')
  'ADAPTER_SHORT_LEG_CONFIGURE'=(Extract $adapter 'internal void ConfigureShortLegSeat(')
+ 'ADAPTER_OUTGROWN_CONFIGURE'=(Extract $adapter 'internal void LayLegsOverSaddle(')
  'ADAPTER_SHORT_LEGS'=(ExtractExpression $adapter 'private bool HasShortLegs() =>')
  'ADAPTER_OBSERVE_BACK'=(Extract $adapter 'private void ObserveBack(')
  'ADAPTER_SEAT_HIPS'=(Extract $adapter 'private void SeatHipsOn(')

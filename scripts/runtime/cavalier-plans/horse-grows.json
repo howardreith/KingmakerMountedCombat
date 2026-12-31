@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "name": "horse-grows",
-  "purpose": "A Medium rider on the Horse, which grows from Large to Huge under them for a time and shrinks again, and is mounted once more while Huge: the rider keeps their own size, their place on the back and their place for the rules.",
+  "purpose": "A Medium rider on the Horse, which grows from Large to Huge under them for a time and shrinks again, and is mounted once more while Huge: the rider keeps their own size, their place on the back and their place for the rules. Finally the rider grows to Large, mounts while both effects are active and stays mounted as Enlarge Person wears off.",
   "cases": [
     "at normal size",
     "after growing to Huge under the rider",
     "after the ride on the Huge companion",
     "back to normal size under the rider",
-    "after mounting the Huge companion"
+    "after mounting the Huge companion",
+    "a Large rider mounts the Huge companion and stays on when Enlarge Person ends"
   ],
   "actors": {
     "rider": {
@@ -37,12 +38,24 @@
     {"id": "shrunk", "do": "observe", "units": ["rider"], "seat": "horse-grows-shrunk-quick"},
     {"id": "shrunk-rules", "do": "observe", "units": ["rider"], "rules": "main"},
     {"id": "off", "do": "dismount", "actor": "rider"},
-    {"id": "timed-again", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "seconds": 24},
+    {"id": "timed-again", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "seconds": 90},
     {"id": "swollen-again", "do": "wait", "for": "seconds", "count": 4},
     {"id": "again", "do": "mount", "actor": "rider"},
     {"id": "held", "do": "wait", "for": "seconds", "count": 4},
     {"id": "already", "do": "observe", "units": ["rider"], "seat": "horse-grows-already-quick"},
     {"id": "already-rules", "do": "observe", "units": ["rider"], "rules": "main"},
-    {"id": "off-again", "do": "dismount", "actor": "rider"}
+    {"id": "off-again", "do": "dismount", "actor": "rider"},
+    {"id": "enlarge", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 24},
+    {"id": "settle-large", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "large-foot", "do": "observe", "units": ["rider"], "seat": "horse-grows-large-foot-quick"},
+    {"id": "large-on", "do": "mount", "actor": "rider"},
+    {"id": "settle-pair", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "large-seat", "do": "observe", "units": ["rider"], "seat": "horse-grows-large-seat-quick"},
+    {"id": "expire-rider", "do": "wait", "for": "fact", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "present": false, "within": 40},
+    {"id": "settle-medium", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "returned", "do": "observe", "units": ["rider"], "seat": "horse-grows-returned-quick"},
+    {"id": "returned-rules", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "returned-off", "do": "dismount", "actor": "rider"},
+    {"id": "foot", "do": "observe", "units": ["rider"], "seat": "horse-grows-foot-quick"}
   ]
 }

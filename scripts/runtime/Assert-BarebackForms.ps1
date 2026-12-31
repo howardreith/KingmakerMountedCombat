@@ -31,7 +31,8 @@ Case 'seated before any change' {
 Case 'an enlarged owner rides no animal of its own size' {
     Assert-FormEnd 'enlarge' @('enlarged','large-owner'); $row = Get-BarebackSeat $Run 'large-owner'; Assert-FormFoot $row 'large-owner'
     if ([string]$row.riderSize -cne 'Large' -or [string]$row.riderOriginalSize -cne $own.size -or [string]$row.companion.size -cne 'Large') { throw "The owner was $($row.riderSize), its animal $($row.companion.size)." }
-    Assert-BarebackSizeRefusal $row 'large-owner' $Species $false
+    Assert-BarebackSizeRefusal $row 'large-owner' $Species $true
+    if ($row.mountControl.reason -cnotlike '*Large rider once it is Huge or larger*') { throw "Wrong required size: $($row.mountControl.reason)" }
     # The deliberate rule: the saddle follows the owner's own size, so it stays on for the minute.
     Assert-BarebackSaddle $row 'large-owner' $true
 }

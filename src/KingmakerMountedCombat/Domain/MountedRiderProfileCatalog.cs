@@ -166,7 +166,7 @@ namespace KingmakerMountedCombat.Domain
                 new PoseVector3(-footSpread * reach, -footDrop * reach, 0.13f * reach), new PoseVector3(-0.80f * reach, -0.06f * reach, 0.46f * reach), new PoseVector3(0f, 0f, 0f)),
             new MountedRiderLegPoseProfile("R_Up_leg", "R_leg", "R_foot",
                 new PoseVector3(footSpread * reach, -footDrop * reach, 0.13f * reach), new PoseVector3(0.80f * reach, -0.06f * reach, 0.46f * reach), new PoseVector3(0f, 0f, 0f)));
-        // The Riding Dog has no saddle: its back is about 0.89 high at z 0.12, between hips and shoulders, and
+        // The Riding Dog's back under the saddle is about 0.89 high at z 0.12, between hips and shoulders, and
         // 0.22 wide to each side, measured on the Medium dog. The seat is mount-local, so it follows native growth.
         public const string RidingDogBlueprintGuid = "b7a14f25d3c94e0d8e6f1a2c5d90e431";
         private const string RidingDogAnchor = "UpperTorso";
