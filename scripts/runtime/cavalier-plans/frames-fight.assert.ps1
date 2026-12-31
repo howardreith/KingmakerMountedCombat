@@ -11,6 +11,8 @@ Case 'the mounted pair fought during the whole window' {
     # Each ordinary strike of the two in a recorded frame has to be a swing of that order; an answer to somebody else's move is counted by nobody.
     $ours = @(Get-KmcPlanEvents $Run 'window' 'attack' | Where-Object { $_.by -cin 'rider','riderMount' -and -not $_.opportunity -and $_.f -ge $frame[0] -and $_.f -lt $held.file.CloseFrame })
     $strange = @($ours | Where-Object { $_.to -cne 't-long' -or $orders -cnotcontains "$($_.by) $($_.order)" }); if ($strange.Count) { throw "$($strange[0].by) struck $($strange[0].to) by another order at frame $($strange[0].f)." }
+    # The engine tells one act for each swing of a command.
+    foreach ($group in $ours | Group-Object { "$($_.by) $($_.order)" }) { if ($group.Count -gt @($orders | Where-Object { $_ -ceq $group.Name }).Count) { throw "The order $($group.Name) has $($group.Count) strikes and fewer swings." } }
     foreach ($unit in 'rider', 'riderMount') {
         # Strikes of the held order in recorded frames only; the clock is the frame file's own, and the window's two ends count as borders.
         $at = @($ours | Where-Object { $_.by -ceq $unit } | ForEach-Object { $start[$_.f - $frame[0]] / $held.file.Frequency })

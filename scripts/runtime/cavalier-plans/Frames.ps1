@@ -76,9 +76,12 @@ function Assert-KmcFrameWalk($Run, $File, [bool]$Mounted) {
     $movers = @($Run.party | Where-Object { -not $Mounted -or $_ -cne 'rider' }); $legs = @($r.legs)
     $missing = @($Run.party | Where-Object { @($r.selected) -cnotcontains $_ }); if ($Mounted -and $missing.Count -eq 1 -and $missing[0] -cin 'rider','riderMount') { $missing = @() }
     if ($missing.Count -or @($r.selected | Where-Object { @($Run.party) -cnotcontains $_ }).Count) { throw "Selected were $(@($r.selected) -join ', ')." }
+    $known = New-Object 'System.Collections.Generic.HashSet[string]'
     foreach ($leg in $legs) {
         # The native move's own start event comes only near its goal, so the taken command itself is the proof, and how far from its place in the formation it left the unit.
         $took = @(Get-KmcPlanField $leg 'took'); $late = @($movers | Where-Object { $took -cnotcontains $_ }); if ($late.Count) { throw "$($late -join ', ') did not take the order at frame $($leg.f)." }
+        if ($took.Count -ne $movers.Count) { throw "The order at frame $($leg.f) moved others than the party's walkers." }
+        foreach ($id in @($leg.commands)) { [void]$known.Add([string]$id) }; if (@($leg.commands).Count -ne $took.Count) { throw "The order at frame $($leg.f) does not tell its commands." }
         $far = @($leg.short); if ($far.Count -ne $took.Count) { throw "The order at frame $($leg.f) does not tell where everybody stopped." }
         if ($leg.others -ne 0) { throw "After the order at frame $($leg.f) somebody walked by another order." }
         $aside = @($leg.aside | Where-Object { $_ -lt 0 -or $_ -gt 1 }); if (@($leg.aside).Count -ne $took.Count -or $aside.Count) { throw "The order at frame $($leg.f) sent somebody to another place than the formation's." }
@@ -88,6 +91,8 @@ function Assert-KmcFrameWalk($Run, $File, [bool]$Mounted) {
     $frame = $File.Column('frame'); $fault = $File.OrderFault([long[]]@($legs | ForEach-Object { $_.f })); if ($fault) { throw "The recorded orders are not the ones the run tells of: $fault." }
     $given = @($legs | Where-Object { $_.f -ge $frame[0] -and $_.f -le $frame[$File.Rows - 1] }).Count
     if ($given -lt 3 -or $given -gt $want.seconds / 2) { throw "The window holds $given new orders." }
+    # The recorder looks once in each frame; a move that came and went between two looks still stands in the trace.
+    $other = @(Get-KmcPlanEvents $Run 'window' 'command' | Where-Object { @($Run.party) -ccontains [string]$_.unit -and -not $known.Contains([string]$_.command) }); if ($other.Count) { throw "$($other[0].unit) walked by another order at frame $($other[0].f)." }
     foreach ($name in $Run.party) {
         $far, $stood = @($r.moved.$name); if ($far -lt $want.seconds) { throw "$name covered only $([Math]::Round($far)) m." }
         if ($stood -gt 8) { throw "$name stood still for $([Math]::Round($stood, 1)) s." }
