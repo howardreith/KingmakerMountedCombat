@@ -166,17 +166,20 @@ the Wolf's alert pose, tilted by 32 degrees, point for point: the game tilts the
 under the turned throat. Tried in eight tilts, seven cuts of the Wolf's plate each had some such rim over the limit, so the ground decided the answer and not the cut. The failed run stays failed.
 
 - **The parts are the armor's own now:** divided once, by the armor as it was made, before any pose, so that a part is the same piece of armor on every ground and in every movement. The limits are unchanged, each part has to answer as before, and so have each panel and each piece. A
-  rim of a few points is no longer a part by itself; it counts in its part, its panel and its piece.
-- **Offline the same is asked now as in the game,** by the same points (after a script of Codex's fourth review): in ten frames of every ordinary clip of all eleven animals, in 170 blends of two clips each, in all three classes, on grown animals. That found four spots, and four cuts changed: the
+  rim of a few points is no longer a part by itself. It lies in a part, a panel and a piece, but each of these is asked at points of its own, and none of the nine need be among them: fur over one corner of a plate can pass all three. The six points of that look were on the plate's inner side and its rim, none on its
+  outer side (Codex's fifth review found that, and the same look again, on its own). Such corners are for eyes.
+- **Offline nearly the same is asked now as in the game** (after a script of Codex's fourth review; it takes the armor as fitted and not through the game's conversion, so a part can have a few points more or fewer; Codex repeated it with that conversion, with the same outcome): in ten frames of every ordinary clip of all eleven animals, in 170 blends of two clips each, in all three classes, on grown animals. That found four spots, and four cuts changed: the
   mail before the chest of both dogs (0.34 in one idle pose, 0.30 allowed), the Monitor Lizard's leather at the belly while it walks (0.60, 0.55 allowed), and on the Wolf the throat, where the coat covered 0.60 of a plate and now 0.49 (0.62 allowed). With them no part, panel or hem of any animal is over a limit there.
+- **Four times as many frames show what is left,** for the changed cuts and the Boar, each in a few frames of one clip: the Monitor Lizard's leather at the belly while it walks (0.60 covered, 0.55 allowed: nine points of fifteen where eight pass), the mail before the chest of both dogs in one fidget (0.36, 0.30 allowed), the
+  Boar's mail (a hem 20.4 cm off, 20 allowed) and the Wolf's (7.1 cm, 7 allowed). One cut serves all three classes of an animal, and what helps the lizard's leather lifts its plate. A game can meet such a frame and be refused for it.
 - The games of Horse, Bear, Smilodon, Leopard, Riding Dog and Dog were passed with the upright parts. Both dogs and the Wolf are played again, with their new cuts.
 
 ### Legs that swing with the animal
 
-`barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 5.8 cm from where it is without armor, and 5 are allowed. The Boar rocks where it stands and its rider's legs swing along: in the
-same plate that foot differs by 10.5 cm from one look to another, and by 2.2 cm between the look just before the armor was hidden and the one without it. So the question compared two moments and not two conditions. Where the feet differ by more than the limit in the **same** armor, and the rider's pelvis went along at
-least as far, the look without armor must now be like at least one of the three looks with it, both feet at once, within the same 5 cm; a swing of more than 15 cm is refused as such. Everywhere else the one look is asked as before. Armor that pushes a leg aside is aside in all three looks. What this no longer
-finds is armor that moves a leg by five to ten centimetres at one moment only, on an animal that rocks that far.
+`barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 0.058 from where it is without armor, and 0.05 is allowed. The Boar rocks where it stands and its rider's legs swing along: in the
+same plate that foot differs by 0.105 from one look to another, and by 0.022 between the look just before the armor was hidden and the one without it. So the question compared two moments and not two conditions. Where the feet differ by more than the limit in the **same** armor, and the rider's pelvis went along at
+least as far, the look without armor must now be like that one of the three looks with it in which the rider's pelvis was nearest to its place without, both feet, within the same limit; a swing of more than 0.15 is refused as such. Everywhere else the one look is asked as before. All these are in the animal's own measure: on this Boar, grown to 1.52, 0.05 are 7.6 cm of the world and
+0.15 are 23. What this can miss on an animal that rocks so far: armor that moves a leg, even all the time, by up to about the limit and what the animal's own swing happens to take back (Codex's fifth review: 0.07 forward at all three looks of this Boar pass). Nothing in the mod moves a leg for armor.
 
 ### What the numbers are asked of
 
@@ -184,7 +187,7 @@ finds is armor that moves a leg by five to ten centimetres at one moment only, o
   under the coat. Lifted by forty centimetres the upper parts lie 31 to 39 off, and pressed to half its width more than half of some part is under the coat. The reader's limits stand between those.
 - Each panel for itself, in the same poses and in every stored animation: see `BardingDrawnChecks.ps1`. A panel is what hangs together, so mail has seven for its ten pieces. How far a panel lies off the
   coat is the middle distance of its points; a hem is what nineteen in twenty of them stay under, so single points can lie farther. Under the coat means by more than three centimetres.
-- Each piece as it was made, by what one sees: from forty to eighty points of its outer side straight outward, whether the coat comes first, from half a millimetre to thirty centimetres off. In every idle pose of all eleven animals at most 0.56 of a piece is
+- Each piece as it was made, by what one sees: from forty to eighty points of its outer side straight outward, whether the coat comes first, from half a millimetre to thirty centimetres off. In every idle pose of all eleven animals at most 0.60 of a piece is
   covered so, and one flank piece moved in by ten centimetres 0.68 or more; the limit is 0.62. A piece that is half covered passes. By five and a half centimetres the mail of the Wolf is not found.
   All this is in the animal's own measure, so a grown one is asked the same.
 - On a ride: at every swing, by the trace's own list of them, in its frame or the next, and otherwise at most three times a second, not in every frame. The armor must be there at every such look.
