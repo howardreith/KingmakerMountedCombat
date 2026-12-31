@@ -117,15 +117,45 @@ The Candidate tier passed on `6fdfbc83f` (11 of 11, no game). Only the plan's re
   was offered or carried out.
 - Save, load and area change right around such a scene: the hook stands back there by its conditions; one case checks the load.
 - If unsettled work (a charge still being cleaned up) holds back the end of the fight past the start of the next one, the pair enters that
-  fight unregistered if its old turn still stood, one or several updates later too: turns are sound, but the animal has its own and the
-  rider's mounted attacks are refused until they dismount, as before. Without an old turn, or once the end is delivered in peace, the pair shares its
+  fight unregistered if its old turn still stood, one or several updates later too: turns are sound, but in the first round the animal has its own and the
+  rider's mounted attacks are refused. From the second round on they share their turn (next section). Without an old turn, or once the end is delivered in peace, the pair shares its
   turn normally. Other pairs are not affected by this one's old turn being ended, but no pair is registered while the game holds a turn. On main the rider's
   turn broke, or the fight stopped for good with an error. The game keeps running charges during a scene and the mod keeps clearing them, so this needs a scene of a few
   frames or a failed cleanup. The new warning shows the case.
 - A pair that stops being valid (the animal shrinks) after the mod's last update and before the new fight is still registered; it dismounts on the
   next update and the animal waits one round. The start of every ordinary fight has the same moment.
-- If the rider or the animal alone leaves a fight that goes on, and returns, the pair still has no shared turn for the rest of that fight.
-  That was so before. Correcting it would mean giving out turns in the middle of a fight, so it is left alone.
+- If the rider or the animal alone leaves a fight that goes on, and returns: see the next section.
+
+## One of the two leaves a fight that goes on, and returns
+
+Status: **corrected on a draft branch (KI01A, 31 December 2026), not released and not run in the game.** The fault is in every release up to 0.3.8.
+
+**What was wrong.** The rider alone, or the animal alone, leaves a turn-based fight that others keep going, and comes back. The game retires the
+shared turn, as it should. Nothing ever brought it back: until the end of that fight the animal had turns of its own, and every attack from the
+saddle was refused ("The action actor must own the current turn.") although the rider's action was unspent. On main `39284f464` 16 of the first 22 `Rejoin` scenarios
+fail for this reason; the six that pass are the controls on foot, a partner who never returns, and a pair that dismounts.
+
+**Rule now.** The pair shares its turn again from the first round that begins while both are in the fight. The mod binds the two at the moment when
+the game asks for the first of them in that round, so neither has acted in it. Binding prepares nobody, ends nobody's turn, changes no cost and no order. The
+shared turn is the rider's next ordinary turn, which the game itself starts, and it waits until the costs of both have run out.
+
+- In the round of the return nothing is shared. What each may still do in it is the game's own decision. The game gives a unit that leaves and returns in one
+  round another turn in that round; it does the same on foot, for rider and animal alike (two controls). The mod neither adds to that nor takes it away.
+- If the old charge, an order or a ride of the pair is still being finished when the round begins, that whole round stays unshared, and the next one is asked.
+- A pair that began a fight unregistered (the held-back end above) also shares its turn from the second round on. Before, it did not until the rider dismounted.
+- A partner who stays away, a dismounted rider, and turns switched off leave everything as it was.
+- Nothing new is saved. After a load the past of an unregistered pair is unknown, so it waits for the next round.
+
+New log line, one per event: `Paired turns resumed in a running fight: ...`.
+
+**Checks.** `tests/MountedInteractions/Rejoin.cs`, 24 scenarios on the same offline table: either one leaving, either one first in initiative, before and after a
+blow, in the enemy's turn, two rounds away, four departures in a row with the entry reported twice, two pairs of which one is
+affected, no return, a dismount, a return in real time, a charge still being cleaned up. For three rounds after the return each scenario counts one native turn, one preparation and one end for
+each, no preparation while costs are owed, and one ordinary blow of the rider for one standard action; attacks of opportunity are not counted as that blow.
+
+**Not shown.** The game itself: no plan step makes one partner leave a fight. More than two pairs in one fight. The extra turn once reported in 0.2.16-alpha.8 was not reproduced; the
+second turn after a return in the same round, named above, is the game's own and looks like it, but nothing links the two. If a pair stops being valid on the last tick
+before a fight, its animal still waits one round, as described above; that is to be judged again once #164 is merged.
 
 ## Review
 

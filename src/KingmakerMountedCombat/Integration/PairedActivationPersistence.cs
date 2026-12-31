@@ -137,7 +137,7 @@ namespace KingmakerMountedCombat.Integration
                 activation = null; armedRider = null; armedMount = null; activationSession = null;
                 preparingConfusionActor = null; preparedRiderTurn = null; resumingContext = null; nativeConditionForfeitContext = null;
                 pendingSplitMount = null; pendingSplitRound = -1; splitReleaseRound = -1;
-                pairedRenewalNotBefore = 0;
+                pairedRenewalNotBefore = 0; apartRound = null;
             }
         }
 

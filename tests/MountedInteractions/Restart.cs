@@ -43,10 +43,17 @@ static class Restart
     private static bool Quiet() => false;
 
     // Every native end by the turn it ended, and every native preparation of the running fight by its round.
-    private static readonly List<TurnController> ends = new List<TurnController>();
-    private static readonly List<string> prepares = new List<string>();
+    internal static readonly List<TurnController> ends = new List<TurnController>();
+    internal static readonly List<string> prepares = new List<string>();
     private static void Ending(TurnController __instance) { ends.Add(__instance); }
-    private static void Preparing(TurnController __instance) { prepares.Add(Fight.RoundNumber + ":" + __instance.Unit.UniqueId); }
+    // Who was prepared, and so given back every cost, before the old costs had run out.
+    internal static readonly List<string> early = new List<string>();
+    private static void Preparing(TurnController __instance)
+    {
+        prepares.Add(Fight.RoundNumber + ":" + __instance.Unit.UniqueId);
+        var owed = __instance.Unit.CombatState.Cooldown;
+        if (Math.Max(owed.StandardAction, Math.Max(owed.MoveAction, owed.SwiftAction)) > 0.01f) early.Add(prepares.Last() + " owes " + owed.StandardAction + "/" + owed.MoveAction + "/" + owed.SwiftAction);
+    }
     private static void Starting() { prepares.Clear(); }
 
     internal static void Install()
@@ -74,7 +81,7 @@ static class Restart
 
     private static bool NextFrame(Action<object> action, object state) { Ground.Answers.Add(() => action(state)); return false; }
 
-    static CombatController Fight => Game.Instance.TurnBasedCombatController;
+    internal static CombatController Fight => Game.Instance.TurnBasedCombatController;
 
     static void Mode(Table table, string change, GameModeType type)
     {
@@ -87,8 +94,8 @@ static class Restart
 
     static void Knows(UnitEntityData one, UnitEntityData other) { one.Memory.Add(other); other.Memory.Add(one); }
 
-    static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();
-    static int Prepared => Lines("Paired activation prepared: ").Count;
+    internal static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();
+    internal static int Prepared => Lines("Paired activation prepared: ").Count;
 
     static void SceneStarts(Table table)
     {
@@ -311,9 +318,9 @@ static class Restart
         if (table.Walker == table.Mount) table.Check(Table.Walked(table.Rider) == 0 && Table.Standard(table.Mount) == 0, "each paid for their own part only");
     }
 
-    static Table Prepare() { var kind = Table.Chest; return Prepare(ref kind); }
+    internal static Table Prepare() { var kind = Table.Chest; return Prepare(ref kind); }
 
-    static Table Prepare(ref string kind)
+    internal static Table Prepare(ref string kind)
     {
         // Before the mod loads: what it hooks is compiled then, with small calls such as the sound's built in.
         Install();
@@ -531,7 +538,7 @@ static class Restart
     static bool Drained => Queue().Contains("\"pending\": false") && Queue().Contains("\"fault\": null");
 
     // A charge of this pair whose native action is still running: the product's own owner and its own cleanup barrier. Returns its end.
-    static Action UnfinishedCharge(Table table, UnitEntityData enemy) => UnfinishedCharge(Bridge("Combat"), table.Rider, table.Mount, enemy);
+    internal static Action UnfinishedCharge(Table table, UnitEntityData enemy) => UnfinishedCharge(Bridge("Combat"), table.Rider, table.Mount, enemy);
     static Action UnfinishedCharge(object combat, UnitEntityData rider, UnitEntityData mount, UnitEntityData enemy)
     {
         var generation = Read(combat, "relationship").GetType().GetProperty("MountedPairGeneration", All).GetValue(Read(combat, "relationship"), null);
@@ -574,13 +581,15 @@ static class Restart
     }
 
     // One full turn each in both rounds, and nobody else. An animal that shares its rider's turn is prepared once in each round as well.
-    static void Everybody(Table table, List<string> turns, string[] all, params string[] sharing)
+    // A pair that began the fight apart shares its turn from the second round on: its animal (resuming) then has no turn of its own any more.
+    static void Everybody(Table table, List<string> turns, string[] all, string[] sharing, params string[] resuming)
     {
+        table.Check(early.Count(one => one.StartsWith("2:")) == 0, "nobody is prepared in the second round before their costs have run out: " + string.Join(", ", early.ToArray()));
         Runner.Trace("PREPARED " + string.Join(", ", prepares.ToArray()));
         foreach (var round in new[] { "1:", "2:" })
         {
             var had = turns.Where(turn => turn.StartsWith(round)).Select(turn => turn.Substring(2)).OrderBy(turn => turn, StringComparer.Ordinal).ToArray();
-            table.Check(had.SequenceEqual(all), "one full turn each in round " + round + " " + string.Join(", ", had));
+            table.Check(had.SequenceEqual(round == "1:" ? all : all.Except(resuming)), "one full turn each in round " + round + " " + string.Join(", ", had));
             var ready = prepares.Where(one => one.StartsWith(round)).Select(one => one.Substring(2)).OrderBy(one => one, StringComparer.Ordinal).ToArray();
             table.Check(ready.SequenceEqual(all.Concat(sharing).OrderBy(one => one, StringComparer.Ordinal)), "each is prepared once in round " + round + " " + string.Join(", ", ready));
         }
@@ -661,9 +670,10 @@ static class Restart
         table.Check(rolls.All.Count == struck, "no blow of the first fight lands after it");
         var turns = Rounds(table, 2);
         table.Check(rolls.All.Count == struck, "nobody strikes unasked");
-        var paired = Prepared > began;
+        var paired = !turns.Any(turn => turn.StartsWith("1:Mount"));
+        table.Check(Prepared == began + (paired ? 2 : 1), "the pair shares its turn in the second round at the latest");
         Runner.Trace((paired ? "PAIRED" : "FALLBACK") + "; warned " + Lines("without paired turns").Count);
-        Everybody(table, turns, paired ? new[] { "Enemy", "Rider" } : new[] { "Enemy", "Mount", "Rider" }, paired ? new[] { "Mount" } : new string[0]);
+        Everybody(table, turns, paired ? new[] { "Enemy", "Rider" } : new[] { "Enemy", "Mount", "Rider" }, paired ? new[] { "Mount" } : new string[0], paired ? new string[0] : new[] { "Mount" });
         table.Check(paired == (kind != "at once" && kind != "one update"), "the fallback is only used while the old turn stands");
         // Out of the fallback by hand, and the next clean fight is shared again.
         table.GetOff(); table.Frames(2);
@@ -736,7 +746,7 @@ static class Restart
         table.Check(Fight.Initialized, "a fight in turns");
         var turns = Rounds(table, 2);
         Everybody(table, turns, kind == "rider stays out" ? new[] { "Enemy", "Mount" } : kind == "log fails in peace" ? new[] { "Enemy", "Rider" } : new[] { "Enemy", "Mount", "Rider" },
-            kind == "log fails in peace" ? new[] { "Mount" } : new string[0]);
+            kind == "log fails in peace" ? new[] { "Mount" } : new string[0], kind == "rider stays out" || kind == "log fails in peace" ? new string[0] : new[] { "Mount" });
     }
 
     // A wait made by the late removal had no effect in either scenario, with one pair or two: the game starts another round while it removes the
@@ -765,6 +775,6 @@ static class Restart
         table.Frames(3);
         ErrorLog.Errors.RemoveAll(line => line.Contains("Mounted charge cleanup remains owned") || line.Contains("Mounted owner boundary did not settle"));
         table.Check(Drained, "nothing is held back any more: " + Queue());
-        Everybody(table, Rounds(table, 2), new[] { "Enemy", "Mount", "Second", "SecondMount" });
+        Everybody(table, Rounds(table, 2), new[] { "Enemy", "Mount", "Second", "SecondMount" }, new string[0], "SecondMount");
     }
 }

@@ -23,6 +23,8 @@ namespace KingmakerMountedCombat.Integration
         // The activation whose fight is over while its removal is still held back: it leaves no wait behind in the next fight.
         private PairedActivation<UnitEntityData, TurnController> endedEncounter;
         private long pairedRenewalNotBefore;
+        // The last round in which this mounted pair, unregistered in a running fight, was not together in it for the whole round. None: not such a pair.
+        private int? apartRound;
         private TurnController resumingContext;
         private static readonly MethodInfo NativeToEnd = ResolveMethod(typeof(TurnController), "ToEnd", 0x06000C45, Type.EmptyTypes);
         internal static void CompleteNativeForfeitPhase(TurnController context) => NativeToEnd.Invoke(context, null);
@@ -739,6 +741,47 @@ namespace KingmakerMountedCombat.Integration
                 ";principal=" + armedRider.UniqueId + ";nativeCombatStart=" + isPartyCombatStateChanged;
         }
 
+        // A pair that lost its shared turn in a fight that goes on (one of the two left it, or it began unregistered) and is together again.
+        // True once both have been in the fight since before this native round began.
+        private bool TogetherSinceLastRound()
+        {
+            var controller = Game.Instance?.TurnBasedCombatController;
+            var rider = relationship.Rider; var mount = relationship.Mount;
+            if (!PairedLifecycleEnabled || activation != null || partnerContext != null || controller?.Initialized != true ||
+                relationship.State != RelationshipState.Mounted || rider == null || mount == null)
+            {
+                apartRound = null;
+                return false;
+            }
+            var round = controller.RoundNumber;
+            // An unknown past counts as apart: one of them may already have acted in this round.
+            if (!rider.IsInCombat || !mount.IsInCombat || apartRound == null || round < apartRound) apartRound = round;
+            return round > apartRound;
+        }
+
+        // Native asks for its next actor, and in this round neither of the two has been asked for: nobody's turn is taken back or given twice.
+        // From here it is an ordinary paired fight. It prepares nobody: native's own next turn of the rider does, once both have recovered.
+        private void ResumePairedEncounter()
+        {
+            if (!TogetherSinceLastRound()) return;
+            if (pendingSplitMount != null || combat.HasActiveCommand || combat.HasChargeOwnership || combat.HasActiveGroundMovement)
+            {
+                // This candidate may now act alone, so the whole round is lost for sharing.
+                apartRound = Game.Instance.TurnBasedCombatController.RoundNumber;
+                return;
+            }
+            armedRider = relationship.Rider; armedMount = relationship.Mount;
+            activationSession = Game.Instance.Player;
+            activation = new PairedActivation<UnitEntityData, TurnController>(armedRider, armedMount);
+            // Both already have costs in this fight, and the shared turn waits for the later of them.
+            pairedRenewalNotBefore = Math.Max(1, Game.Instance.TimeController.GameTime.Ticks);
+            splitReleaseRound = -1; resumingContext = null; apartRound = null;
+            LastInitiativeObservation = "encounter-rejoined;identity=" + activation.EncounterId + ";principal=" + armedRider.UniqueId;
+            TryObserve(logger.Info, () => "Paired turns resumed in a running fight: rider=" + armedRider.UniqueId + ";mount=" + armedMount.UniqueId +
+                ";round=" + Game.Instance.TurnBasedCombatController.RoundNumber + ";riderReadyIn=" + armedRider.GetTimeToNextTurn() +
+                ";mountReadyIn=" + armedMount.GetTimeToNextTurn());
+        }
+
         internal bool SuppressPairedCandidate(CombatController.TBUnitInfo candidate)
         {
             if (PairedLifecycleEnabled && pendingSplitMount != null)
@@ -747,6 +790,7 @@ namespace KingmakerMountedCombat.Integration
                     pendingSplitMount = null;
                 else if (candidate?.Unit == pendingSplitMount) return true;
             }
+            ResumePairedEncounter();
             if (!PairedLifecycleEnabled || activation == null || candidate?.Unit != activation.Partner) return false;
             if (activation.Split && Game.Instance.TurnBasedCombatController.RoundNumber > splitReleaseRound)
             {
@@ -1047,6 +1091,7 @@ namespace KingmakerMountedCombat.Integration
             // combat and never prepares actors or writes native resources.
             if (activation == null && relationship.State == RelationshipState.Mounted)
                 ArmPairedEncounter(relationship.Rider, relationship.Mount);
+            TogetherSinceLastRound();
         }
 
         private void RetirePairedParticipation()
