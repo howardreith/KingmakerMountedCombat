@@ -57,6 +57,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // The recorded pair and the service of its orders, held for the length of a window so that the trace of an attack need not search for them.
         private UnitEntityData recordedRider, recordedMount;
         private MountedCombatController recordedCombat;
+        // The last attack order that a mounted pair took from a plan step, and at whom.
+        private long planHeldOrder;
+        private UnitEntityData planHeldTarget;
 
         // One window of frames (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md, record). idle: nobody is ordered anything. walk: the whole party walks up and
         // down one straight, by the player's own ground order, given again only when everybody has arrived. fight: a mounted pair's held attack goes on.
@@ -71,7 +74,8 @@ namespace KingmakerMountedCombat.Diagnostics
             Vector3 near = default(Vector3), far = default(Vector3);
             if (walk) { SelectionManager.Instance.SelectAll(); yield return PlanFrames(5); }
             var chosen = SelectionManager.Instance.SelectedUnits.ToArray();
-            if (walk) PlanRoute(planOrigin.Value, out near, out far);
+            var goals = new Dictionary<UnitEntityData, Vector3>[2];
+            if (walk) PlanRoute(planOrigin.Value, out near, out far, out goals[0], out goals[1]);
             var rig = game.UI.GetCameraRig();
             // The view stands still over the middle of the route, or over the party.
             rig.ScrollToImmediately(walk ? Vector3.Lerp(near, far, .5f) : planHome.Value);
@@ -80,15 +84,17 @@ namespace KingmakerMountedCombat.Diagnostics
             result["party"] = new JArray(party.Select(unit => (object)PlanName(unit)).ToArray());
             result["selected"] = new JArray(chosen.Select(unit => (object)PlanName(unit)).ToArray());
             result["pair"] = rider == null ? null : new JArray(PlanName(rider), PlanName(mount));
+            result["arena"] = new JArray(StrikeXYZ(planHome.Value), StrikeXYZ(planLaneEnd));
             if (walk) result["route"] = new JArray(StrikeXYZ(near), StrikeXYZ(far), BannerDistance(near, far));
             var view = rig.transform.position; var angle = rig.transform.rotation; var zoom = rig.Camera.fieldOfView;
             var lens = rig.Camera.transform; var eye = lens.position;
-            float drift = 0f, turn = 0f, zoomed = 0f, shaken = 0f;
+            float drift = 0f, turn = 0f, zoomed = 0f, shaken = 0f; var shaking = 0;
             var pair = rider == null ? null : relationship.World.Registry.FindActive(rider); var generation = pair?.Generation ?? 0;
             bool Riding() => pair.State == MountedPairOwnershipState.Active && pair.Boundary.State == RelationshipState.Mounted && pair.Generation == generation && ReferenceEquals(pair.Rider, rider) && ReferenceEquals(pair.Mount, mount);
+            planTrace.Ridden = unit => ReferenceEquals(unit, rider) ? mount : null;
             recordedRider = rider; recordedMount = mount; recordedCombat = rider == null ? null : relationship.World.ForActor(rider).Combat;
-            // The held order of the step before: the same one has to last to the end of the window.
-            var order = fight ? recordedCombat.StockAttackIntentStartCount : 0; var victim = fight ? recordedCombat.CurrentStockIntentTarget : null;
+            // The held order as the step before gave it: the same one has to last to the end of the window.
+            var order = planHeldOrder; var victim = planHeldTarget;
             bool Holding() => recordedCombat.HasStockAttackIntent && recordedCombat.StockAttackIntentStartCount == order && !recordedCombat.StockIntentIsAutomatic && ReferenceEquals(recordedCombat.CurrentStockIntentTarget, victim);
             if (fight && (victim == null || !Holding())) throw new InvalidOperationException("The pair holds no order of the player's");
             int[] held = new int[10], now = new int[10];
@@ -105,7 +111,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!armed && warm.Elapsed.TotalSeconds >= warmup)
                 {
                     armed = true; result["warmup"] = warm.Elapsed.TotalSeconds; view = rig.transform.position; angle = rig.transform.rotation; zoom = rig.Camera.fieldOfView; eye = lens.position;
-                    result["camera"] = new JObject { ["at"] = StrikeXYZ(view), ["turn"] = angle.eulerAngles.y, ["zoom"] = zoom };
+                    result["camera"] = new JObject { ["at"] = StrikeXYZ(view), ["turn"] = angle.eulerAngles.y, ["zoom"] = zoom, ["lens"] = StrikeXYZ(eye) };
                     result["conditions"] = PlanFrameConditions(game, party);
                     PlanFrameSettings(held);
                     recorder.Arm(seconds);
@@ -113,7 +119,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (recorder.Fault != null) throw new InvalidOperationException("The recording failed: " + recorder.Fault);
                 if (!armed || closed) return;
                 drift = Mathf.Max(drift, Vector3.Distance(rig.transform.position, view)); turn = Mathf.Max(turn, Quaternion.Angle(rig.transform.rotation, angle));
-                zoomed = Mathf.Max(zoomed, Mathf.Abs(rig.Camera.fieldOfView - zoom)); shaken = Mathf.Max(shaken, Vector3.Distance(lens.position, eye));
+                zoomed = Mathf.Max(zoomed, Mathf.Abs(rig.Camera.fieldOfView - zoom)); var off = Vector3.Distance(lens.position, eye); shaken = Mathf.Max(shaken, off); if (off > .05f) shaking++;
                 PlanFrameSettings(now);
                 for (var i = 0; i < held.Length; i++) if (held[i] != now[i]) throw new InvalidOperationException("A setting of the picture changed during the recording: number " + i);
                 if (pair != null && !Riding()) throw new InvalidOperationException("The pair came apart during the recording");
@@ -129,25 +135,32 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (legs.Count > 200) throw new InvalidOperationException("The walk has too many legs");
                     ClickGroundHandler.MoveSelectedUnitsToPoint(to, to == far ? far - near : near - far);
                     recorder.Orders++; warm.Start();
-                    var given = elapsedSeconds; var took = new UnitMoveTo[party.Length];
+                    var given = elapsedSeconds; var took = new UnitMoveTo[party.Length]; var others = 0;
                     yield return PlanWait(() =>
                     {
                         Watch();
                         var standing = true;
                         for (var i = 0; i < party.Length; i++)
                         {
-                            if (!party[i].Commands.Empty) { if (took[i] == null) took[i] = party[i].Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(); standing = false; }
+                            if (!party[i].Commands.Empty) {
+                                foreach (var command in party[i].Commands.Raw)
+                                    if (command is UnitMoveTo move && !ReferenceEquals(move, took[i])) { if (took[i] == null) took[i] = move; else others++; }
+                                standing = false;
+                            }
                             else if (party[i].View.AgentASP != null && party[i].View.AgentASP.IsReallyMoving) standing = false;
                         }
                         return standing && elapsedSeconds - given > .5;
                     }, 45, "the party's arrival");
-                    // Everybody was without a command when the order was given, so the move that somebody took since is this order's. Its goal is the place in the formation.
+                    // Everybody was without a command when the order was given, so the first move that somebody took since is this order's. Its goal is the place in the
+                    // formation, as worked out before the walk; aside is how far the goal lies from there. A second move of the same leg is none of the workload.
+                    leg["others"] = others;
                     var movers = Enumerable.Range(0, party.Length).Where(i => took[i] != null).ToArray();
-                    leg["took"] = new JArray(movers.Select(i => (object)PlanName(party[i])).ToArray()); leg["short"] = new JArray(movers.Select(i => (object)BannerDistance(party[i].Position, took[i].Target)).ToArray()); leg["seconds"] = elapsedSeconds - given; leg["gap"] = party.Max(unit => BannerDistance(unit.Position, to));
+                    leg["took"] = new JArray(movers.Select(i => (object)PlanName(party[i])).ToArray()); leg["short"] = new JArray(movers.Select(i => (object)BannerDistance(party[i].Position, took[i].Target)).ToArray()); leg["aside"] = new JArray(movers.Select(i => (object)(goals[to == far ? 1 : 0].TryGetValue(party[i], out var goal) ? BannerDistance(took[i].Target, goal) : -1f)).ToArray()); leg["seconds"] = elapsedSeconds - given; leg["gap"] = party.Max(unit => BannerDistance(unit.Position, to));
                 }
             if ((rider == null) != (PlanMountedRider() == null) || rider != null && !PlanMounted(rider)) throw new InvalidOperationException("The pair changed during the recording");
             result["reselected"] = reselected;
-            result["camera"]["drift"] = drift; result["camera"]["turned"] = turn; result["camera"]["zoomed"] = zoomed; result["camera"]["shaken"] = shaken;
+            result["camera"]["drift"] = drift; result["camera"]["turned"] = turn; result["camera"]["zoomed"] = zoomed; result["camera"]["shaken"] = shaken; result["camera"]["shaking"] = shaking;
+            if (walk) result["places"] = new JArray(goals.Select(all => (object)new JObject(all.Select(item => (object)new JProperty(PlanName(item.Key), StrikeXYZ(item.Value))).ToArray())).ToArray());
             if (fight) result["order"] = new JArray(PlanName(victim), order);
             var moved = new JObject(); result["moved"] = moved;
             for (var i = 0; i < party.Length; i++) moved[PlanName(party[i])] = new JArray(recorder.Distance(i), recorder.LongestStill(i));
@@ -164,7 +177,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // On every path out of the plan (PlanRelease).
         private void PlanRecordEnd()
         {
-            recordedRider = recordedMount = null; recordedCombat = null;
+            recordedRider = recordedMount = null; recordedCombat = null; if (planTrace != null) planTrace.Ridden = MountedPatchController.MountOf;
             if (frameRecorder == null || frameRecorder.Released) return;
             try { frameRecorder.Dispose(); }
             finally { plan["recorder"] = new JObject { ["released"] = frameRecorder.Released, ["complete"] = frameRecorder.Complete, ["fault"] = frameRecorder.Fault }; }
@@ -172,7 +185,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The longest straight on open ground near the place where the party's own character began, wide enough for the party, whose places in the native formation
         // at both ends are free ground joined with the straight. Chosen from the ground alone, so that it is the same in every run; a stranger in its way ends the run before the warm-up.
-        private void PlanRoute(Vector3 from, out Vector3 near, out Vector3 far)
+        private void PlanRoute(Vector3 from, out Vector3 near, out Vector3 far, out Dictionary<UnitEntityData, Vector3> nearGoals, out Dictionary<UnitEntityData, Vector3> farGoals)
         {
             var origins = PlacementOrigins(from, 4f, 8f, 12f, 16f, 22f);
             var selected = SelectionManager.Instance.SelectedUnits; var all = Game.Instance.Player.ControllableCharacters.Where(unit => unit.IsDirectlyControllable).ToList();
@@ -192,7 +205,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (!PlanJoined(from, home)) continue;
                         // On the walking surface: a ground order to a point above or below it ends beside its goal on a slope.
                         near = PlanOnSurface(home); far = PlanOnSurface(end);
-                        if (!PlanFormationFits(far, far - near, all, selected) || !PlanFormationFits(near, near - far, all, selected)) continue;
+                        nearGoals = PlanFormationGoals(near, near - far, all, selected); farGoals = PlanFormationGoals(far, far - near, all, selected);
+                        if (nearGoals == null || farGoals == null) continue;
                         var middleOf = home;
                         var stranger = Game.Instance.State.Units.FirstOrDefault(unit => unit.IsInGame && unit.View != null && PlanName(unit) == null && BannerDistance(unit.Position,
                             middleOf + along * Mathf.Clamp(Vector3.Dot(PlanFlat(unit.Position - middleOf), along), -2f, length + 2f)) < side + unit.View.Corpulence);
@@ -202,16 +216,22 @@ namespace KingmakerMountedCombat.Diagnostics
             throw new InvalidOperationException("No straight of 12 m for the party's walk");
         }
 
-        // Whether the native formation finds its full places at this goal, each on the ground and in a straight line from the middle.
-        private static bool PlanFormationFits(Vector3 goal, Vector3 direction, List<UnitEntityData> all, List<UnitEntityData> selected)
+        // The places of the formation at this goal by its own offsets, as PartyFormationHelper.FillFormationPositions works them out before it looks at walls and at
+        // other creatures; nothing unless each one is free ground in a straight line from the middle. Then native draws nothing together and moves nobody aside.
+        private static Dictionary<UnitEntityData, Vector3> PlanFormationGoals(Vector3 goal, Vector3 direction, List<UnitEntityData> all, List<UnitEntityData> selected)
         {
-            PartyFormationHelper.FillFormationPositions(goal, FormationAnchor.Front, direction, all, selected);
+            direction.y = 0f; var turn = Quaternion.LookRotation(direction); var formation = Game.Instance.Player.Formation;
+            Vector3 Offset(int index) { var flat = formation.GetOffset(index); return new Vector3(flat.x, 0f, flat.y); }
+            var front = Enumerable.Range(0, all.Count).Where(i => selected.Contains(all[i])).Max(i => Offset(i).z);
+            var middle = ObstacleAnalyzer.GetNearestNode(goal - turn * new Vector3(0f, 0f, front)).clampedPosition;
+            var places = new Dictionary<UnitEntityData, Vector3>();
             for (var i = 0; i < all.Count; i++)
             {
-                Vector3 place = PartyFormationHelper.ResultPositions[i], ground;
-                if (selected.Contains(all[i]) && (!PlanGround(place, out ground) || BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(goal, place), place) > .05f)) return false;
+                Vector3 place = middle + turn * Offset(i), ground;
+                if (!PlanGround(place, out ground) || BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(middle, place), place) > .05f) return null;
+                if (selected.Contains(all[i])) places.Add(all[i], place);
             }
-            return true;
+            return places;
         }
 
         // The settings of the picture that could change under a running window. Read in every frame, without making anything.

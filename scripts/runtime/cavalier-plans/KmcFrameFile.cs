@@ -86,11 +86,13 @@ public sealed class KmcFrameFile
         }
         // These run inside the update itself, one after another, so their time is none of its own.
         long[] update = file.Column("update_in"), alone0 = file.Column("update_ex");
-        var inside = new[] { file.Column("host_in"), file.Column("companions_in"), file.Column("cavalier_in"), file.Column("persistence_in") };
+        var inside = new[] { file.Column("host_in"), file.Column("companions_in"), file.Column("cavalier_in"), file.Column("persistence_in"), file.Column("controls_in"), file.Column("saddles_in"), file.Column("pairs_in"), file.Column("observer_in"), file.Column("turn_in") };
+        long[] host = file.Column("host_in"), hostAlone = file.Column("host_ex"), custody = file.Column("custody_in"), trace = file.Column("trace_in");
         for (var r = 0; r < file.Rows; r++)
         {
             long sum = 0; foreach (var part in inside) sum += part[r];
             if (sum > update[r] - alone0[r]) throw new InvalidDataException("The parts of the update are told to have taken longer than it left for them at frame " + frame[r] + ".");
+            if (custody[r] + trace[r] > host[r] - hostAlone[r]) throw new InvalidDataException("The parts of the plan engine are told to have taken longer than it left for them at frame " + frame[r] + ".");
         }
         return file;
     }
