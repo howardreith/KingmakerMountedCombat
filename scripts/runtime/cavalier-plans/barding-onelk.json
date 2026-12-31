@@ -91,6 +91,7 @@
     {"id": "misfit-elk", "do": "barding", "unit": "riderMount", "act": "draw", "by": "misfit"},
     {"id": "misfit-over-elk", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
     {"id": "shape-elk", "do": "barding", "unit": "riderMount", "act": "shape"},
+    { "id": "next-elk", "do": "barding", "unit": "riderMount", "act": "draw" },
     {"id": "village", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
     {"id": "home", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
     {"id": "back-elk", "do": "barding", "unit": "riderMount", "act": "draw"},
