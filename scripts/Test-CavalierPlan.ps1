@@ -97,7 +97,7 @@ foreach ($row in $manifest.plans) {
         { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear','horse-rear-large','horse-fades','horse-fades-tb' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
         { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','mammoth-fades','mammoth-rear-large','bearboar-bear-saveboth','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|chosen|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|mount-refusals|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
+        { $_ -cmatch '^(bearboar|chosen|dwarf|left|pounce|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|mount-refusals|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -139,11 +139,12 @@ $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $s
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
 Check ($engine.Count -eq 29 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
-Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 15 -and
+Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 17 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and
     $steps.Contains('CrowdedMoveEnd.Capture(CavalierPlanTrace.Id(lastCarrier)') -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move)') -and
-    $steps.Contains('["slot"] = CavalierPlanTrace.Id(slot)')) 'every identity including crowded order, carrier and Move slot comes from the trace''s own numbers'
+    $steps.Contains('? null : (int?)CavalierPlanTrace.Id(pair.LastChargeMountCommand)') -and $steps.Contains('carried = new JObject { ["command"] = CavalierPlanTrace.Id(own)') -and
+    $steps.Contains('["slot"] = CavalierPlanTrace.Id(slot)')) 'every identity including crowded order, carrier, the mount''s strike and Move slot comes from the trace''s own numbers'
 $kinds = @([regex]::Matches($trace, '(?:Record|Begin|BuffRow|CommandRow|Add)\("([a-z+-]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cnotin @('start','act','end') } | Select-Object -Unique | Sort-Object)
 Check (($kinds -join ',') -ceq (@($script:KmcPlanEventKinds | Sort-Object) -join ',')) 'the reader knows exactly the event kinds the trace writes'
 
@@ -400,7 +401,7 @@ Refuse $mighty 'native control count' 'one dispatch too many' { param($p) $p.fin
 Defect 'mighty-l11' 'redirected' 'is not its attack''s own on t-trip' 'the damage goes to somebody else'
 Defect 'mighty-l11' 'second-swing' 'not exactly one attack of rider' 'the charge strikes twice'
 foreach ($case in @('follow-lost','lacks an order for riderMount','the mount makes no attack after the charge'), @('follow-twice','made 2 attacks after charge-ten','the mount attacks twice after the charge'), @('follow-uncharged','lacks an order for riderMount','the mount''s strike is no charge attack'),
-    @('follow-unpaid','cost no standard action','the mount''s attack costs it nothing'), @('follow-silent','does not show how its mount''s part ended','the product says nothing of the mount''s part')) { Defect 'mighty-l11' $case[0] $case[1] $case[2] }
+    @('follow-unpaid','cost no standard action','the mount''s attack costs it nothing'), @('follow-unplanned','does not show the mount''s Pounce when its strike began','the mount''s strike says nothing of its plan'), @('follow-silent','does not show how its mount''s part ended','the product says nothing of the mount''s part')) { Defect 'mighty-l11' $case[0] $case[1] $case[2] }
 Defect 'gendarme-l20' 'follow-reaches' 'riderMount attacked in the step charge-spearhit' 'the mount attacks a foe out of its reach'
 Defect 'gendarme-l20' 'follow-other' 'The mount''s part of charge-spearhit ended as' 'the mount''s attack is skipped for another reason'
 # Alpha.2: the mount strikes beside the rider. An attack after the charge is no joint strike, and a joint one is no attack after it.
@@ -412,7 +413,8 @@ function MountAct($Plan) { $o = (Row $Plan 'charge-trip').result.alsoOrder; retu
 function MountBlow($Plan) { return @($Plan.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq 'charge-trip' -and $_.by -ceq 'riderMount' })[0] }
 function ShellAct($Plan) { $o = (Row $Plan 'charge-trip').result.command; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
 Refuse $mighty 'not one single attack' 'a mount that opens a full attack in the charge' { param($p) (MountBlow $p).full = $true }
-Refuse $mighty 'not one single attack' 'a mount whose strike is one of three' { param($p) (MountBlow $p).count = 3 }
+Refuse $mighty 'was planned for 1 blows, but its blows say 3' 'a mount whose strike is one of three' { param($p) (MountBlow $p).count = 3 }
+Refuse $mighty 'not one single attack' 'a mount whose one strike is a full attack' { param($p) (MountBlow $p).full = $true }
 Refuse $mighty 'was free of charge' 'a free strike of the mount' { param($p) (MountAct $p).free = $true }
 Refuse $mighty 'that debt is not its own' 'a debt the mount had before its strike' { param($p) (MountAct $p).paid[0] = 2.0 }
 Refuse $mighty 'not a whole standard action' 'a charge ability that cost nothing' { param($p) (ShellAct $p).paid[0] = 0.0 }

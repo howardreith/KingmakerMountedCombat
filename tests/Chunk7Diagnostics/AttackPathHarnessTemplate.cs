@@ -382,9 +382,11 @@ namespace Kingmaker.EntitySystem.Entities
         public bool DisableAttacksOfOpportunity, ImmuneToAttackOfOpportunity;
         public bool IsUnconscious => !IsConscious;
         public bool Staggered;
+        public readonly FeaturesFacade Features = new FeaturesFacade();
         public bool HasCondition(Kingmaker.UnitLogic.UnitCondition condition) => condition == Kingmaker.UnitLogic.UnitCondition.Staggered && Staggered;
     }
 
+    public sealed class FeaturesFacade { public bool Pounce; }
     public sealed class UnitDescriptor
     {
         public UnitState State = new UnitState();
@@ -870,7 +872,7 @@ namespace Kingmaker.UnitLogic.Commands
         }
         public bool IsSingleAttack;
         public bool IsFullAttack;
-        public bool IsCharge;
+        public bool IsCharge, ForceFullAttack;
         public AttackRuleFacade LastAttackRule;
         public List<AttackHandInfo> AllAttacks = new List<AttackHandInfo>();
         // Native m_AttackIndex: the next attack of the plan; PlannedAttack is AllAttacks[m_AttackIndex] (installed UnitAttack).
@@ -885,6 +887,11 @@ namespace Kingmaker.UnitLogic.Commands
         {
             base.Init(executor);
             // Native UnitAttack.Init: an explicit single attack plans one attack; an ordinary attack plans the executor's routine.
+            PlanAttacks(executor);
+            ApproachRadius = executor.View.Corpulence + Target.View.Corpulence + executor.WeaponRange;
+        }
+        private void PlanAttacks(UnitEntityData executor)
+        {
             AllAttacks = new List<AttackHandInfo>();
             for (var i = 0; i < (IsSingleAttack ? 1 : Math.Max(1, executor.AttackCount)); i++)
             {
@@ -892,10 +899,18 @@ namespace Kingmaker.UnitLogic.Commands
                 AllAttacks.Add(new AttackHandInfo { WeaponRange = full ? executor.FullAttackFirstRange : executor.WeaponRange,
                     Weapon = full ? executor.FullAttackFirstWeapon : executor.FirstWeapon, Hand = executor.PrimaryLimb });
             }
-            ApproachRadius = executor.View.Corpulence + Target.View.Corpulence + executor.WeaponRange;
         }
         // Native UnitAttack.OnStart: the attack (release) begins; counted as the single native attack start.
-        protected override void OnStart() { NativeAttackStarts++; }
+        // Native plans here once more. Only an attack marked as a charge had its mode changed since Init, so only that one is planned again: in full unless its actor
+        // lost his move action or, on a turn, has moved, and ForceFullAttack stands above both. (Installed code: Test-MmrAttackOrdersNativeContract.ps1.)
+        protected override void OnStart()
+        {
+            NativeAttackStarts++;
+            if (!IsCharge) return;
+            var restricted = Executor.MoveRestricted || TurnBased.Controllers.CombatController.IsInTurnBasedCombat() && Executor.CombatState.Cooldown.MoveAction > 0f;
+            IsFullAttack = !IsSingleAttack && (ForceFullAttack || !restricted);
+            var single = IsSingleAttack; IsSingleAttack = !IsFullAttack; PlanAttacks(Executor); IsSingleAttack = single;
+        }
         public override UnitEntityData TargetUnit => Target;
         public override bool MarkManualTarget => true;
         // Native UnitAttack.OnAction: the attack rule is triggered (delivery).
@@ -2055,6 +2070,7 @@ namespace KingmakerMountedCombat.Integration
         /* COMMAND_VALIDATE_SEQUENCE */
         private void SetNativeAttackTarget(UnitEntityData unit) => SetNativeTargetForHarness(unit);
         /* COMMAND_CREATE_VALIDATE_CHILD */
+        /* COMMAND_START_NATIVE_ATTACK */
         private void TryLogInfo(string line) { try { logger.Info(line); } catch (Exception) { } }
         private void TryLogException(string phase, Exception exception) { try { logger.Exception(phase, exception); } catch (Exception) { } }
         private static float HorizontalDistance(Vector3 first, Vector3 second) => GeometryUtils.MechanicsDistance(first, second);
@@ -6815,6 +6831,105 @@ namespace Harness
                 Check(UnitAttack.Acts(world.Horse) == 0 && !controller.HasStockAttackIntent && controller.Log.Any(line => line.Contains("mountStrike=skipped; together=False; reason=a newer order;")),
                     "charge follow-through RT the rider casts instead: " + string.Join(" | ", controller.Log));
             }
+        }
+
+        // A mount's own Pounce in its rider's charge: the production start of the strike (StartNativeAttack), the production joint strike and hand-over, and
+        // the production continuation. The horse has five natural weapons; the facade's planner gives all of them only where the game would.
+        private static void MountPounce()
+        {
+            foreach (var turnBased in new[] { true, false })
+            foreach (var late in new[] { false, true })
+            foreach (var kase in new[] { "Pounce", "Pounce after the ride", "no Pounce", "Pounce on the rider alone", "staggered", "the move action is lost" })
+            {
+                var world = PounceWorld(turnBased); var controller = Controller7(world, turnBased); PounceTurn(turnBased);
+                world.Horse.Descriptor.State.Features.Pounce = kase != "no Pounce" && kase != "Pounce on the rider alone";
+                world.Rider.Descriptor.State.Features.Pounce = kase == "Pounce on the rider alone";
+                world.Horse.Descriptor.State.Staggered = kase == "staggered"; world.Horse.MoveRestricted = kase == "the move action is lost";
+                if (kase == "Pounce after the ride") world.Horse.CombatState.Cooldown.MoveAction = 3f;
+                var spends = UnitAttack.StandardSpends; var start = world.Horse.Position; var wrappers = RecordHorseWrappers(world);
+                EndPounceCharge(world, controller, late, null);
+                DrivePounce(world, controller, 16, 0, null);
+                var horse = wrappers.Count == 1 ? wrappers[0] : null; var blows = kase.StartsWith("Pounce") && kase != "Pounce on the rider alone" ? 5 : 1;
+                var seen = horse != null && horse.StruckTargets.Count == blows && horse.StruckTargets.TrueForAll(t => t == world.Target) && horse.ChargedTargets.Count == blows &&
+                    horse.IsFinished && horse.Result == UnitCommand.ResultType.Success && horse.MountPounceAtStart == (blows == 5 || kase == "the move action is lost") &&
+                    horse.MountPlanBeforeStart.Count == 1 && !horse.IsCharge && !horse.ForceFullAttack;
+                var paid = UnitAttack.StandardSpends - spends;
+                RecoverPounce(world, controller);
+                Check(seen && paid == 2 && wrappers.Count == 1 && world.Horse.Position.Equals(start),
+                    "mount's Pounce " + (turnBased ? "TB " : "RT ") + (late ? "after the rider, " : "beside the rider, ") + kase + ": " + (horse == null ? 0 : horse.StruckTargets.Count) + " of " + blows +
+                    " blows at the charged enemy, Standards spent by the pair " + paid + ", commands " + wrappers.Count);
+            }
+
+            // The charged enemy falls while B stands in the horse's reach. A ready horse carries its unspent attack to B, once and as an ordinary one. A horse that
+            // still owes its Standard carries nothing and owes no more for it. After a blow of the Pounce nothing goes over; an ordinary routine does go over there,
+            // so B was a target it could have had.
+            foreach (var turnBased in new[] { true, false })
+            foreach (var kase in new[] { "falls before the first blow, horse ready", "falls before the first blow, horse cooling", "falls after three blows", "falls after three blows of an ordinary routine" })
+            {
+                var world = PounceWorld(turnBased); var controller = Controller7(world, turnBased); PounceTurn(turnBased);
+                world.Horse.Descriptor.State.Features.Pounce = true;
+                var b = HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 1.5f));
+                foreach (var enemy in new[] { world.Target, b }) if (!world.Horse.Group.Memory.Enemies.Exists(info => info.Unit == enemy)) world.Horse.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = enemy });
+                var wrappers = RecordHorseWrappers(world); var start = world.Horse.Position; var before = kase.StartsWith("falls before"); var ordinary = kase.EndsWith("ordinary routine");
+                if (kase.EndsWith("cooling")) world.Horse.HasStandard = false;
+                var spends = UnitAttack.StandardSpends;
+                if (ordinary) { controller.BeginOrder(world.Target, false); Wrapper(world, controller, MountedCombatActionKind.MountPrimaryNatural).BindTerminal(controller.ProductionTerminal); }
+                else EndPounceCharge(world, controller, before, before ? world.Target : null);
+                DrivePounce(world, controller, 16, before ? 0 : 3, world.Target);
+                var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList(); var charged = wrappers.SelectMany(wrapper => wrapper.ChargedTargets).ToList();
+                var paid = UnitAttack.StandardSpends - spends - (ordinary ? 0 : 1);   // without the rider's own
+                var commands = wrappers.Count; var full = wrappers.Exists(wrapper => wrapper.IsFullAttack); var cooling = kase.EndsWith("cooling");
+                var summary = controller.Log.LastOrDefault(line => line.StartsWith("Mounted charge summary")) ?? "<none>";
+                if (!ordinary) RecoverPounce(world, controller);
+                var onA = struck.Count(t => t == world.Target); var onB = struck.Count(t => t == b);
+                Check(onA == (before ? 0 : 3) && onB == (ordinary ? 2 : before && !cooling ? 1 : 0) && charged.Count == (before || ordinary ? 0 : 3) && !charged.Contains(b) &&
+                    commands == (cooling ? 0 : 1) && (ordinary || wrappers.Count == commands) && paid == (cooling ? 0 : 1) && (!before || !full) && world.Horse.Position.Equals(start) &&
+                    (!cooling || summary.Contains("mountStrike=skipped")),
+                    "mount's Pounce " + (turnBased ? "TB " : "RT ") + "the charged enemy " + kase + ", B in reach: " + onA + " blows at it, " + onB + " at B, with the charge's bonus " + charged.Count +
+                    ", Standards spent by the horse " + paid + ", commands " + commands + "; " + summary);
+            }
+        }
+        private static World PounceWorld(bool turnBased)
+        {
+            var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, turnBased);
+            world.Rider.WeaponRange = 3.0f; world.Rider.AttackCount = 1; world.Horse.AttackCount = 5;
+            world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
+            return world;
+        }
+        private static void PounceTurn(bool turnBased) { if (turnBased) Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn.Status = TurnBased.Controllers.TurnController.TurnStatus.Acting; }
+        // The rider's charge and its delivered blow; the horse strikes beside the rider, or gets its attack from the hand-over afterwards.
+        private static void EndPounceCharge(World world, MountedCombatController controller, bool late, UnitEntityData falls)
+        {
+            var charge = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+            if (!late) { controller.BeginCharge(charge, world.Target); NativeTick(world, world.Rider); NativeTick(world, world.Horse); charge.ActEventDue = true; NativeTick(world, world.Rider); }
+            else Deliver(world, charge, world.Rider);
+            if (!charge.IsFinished) charge.FinishSuccess();
+            world.Rider.HasStandard = false;
+            if (falls != null) Fall(falls);
+            if (late) controller.EndCharge(charge, world.Target, MountedChargeFollowThroughPolicy.OrdinaryUpdate, MountedAttackEndCause.Unrecorded);
+            else controller.EndBegunCharge(MountedChargeFollowThroughPolicy.OrdinaryUpdate);
+        }
+        // Before each further swing native asks for the target of the routine, as the installed sequence hook does.
+        private static void DrivePounce(World world, MountedCombatController controller, int ticks, int fallAfter, UnitEntityData falls)
+        {
+            for (var tick = 0; tick < ticks; tick++)
+            {
+                controller.UpdateWithCharge();
+                var horse = world.Horse.Commands.Standard as MountedPairAttackCommand;
+                if (horse != null && horse.IsStarted && !horse.IsFinished)
+                {
+                    if (fallAfter > 0 && horse.StruckTargets.Count == fallAfter && !falls.Descriptor.State.IsDead) Fall(falls);
+                    if (horse.IsActed && !horse.ValidateNativeSequenceTarget()) { NativeTick(world, world.Horse); if (!horse.IsFinished) horse.Interrupt(); continue; }
+                    horse.ActEventDue = true;
+                }
+                NativeTick(world, world.Horse);
+            }
+            controller.UpdateWithCharge();
+        }
+        private static void RecoverPounce(World world, MountedCombatController controller)
+        {
+            world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Rider] = true; world.Ready[world.Horse] = true;
+            for (var tick = 0; tick < 6; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
         }
 
         private static void Alpha8OrderHandoff()
@@ -21746,6 +21861,7 @@ namespace Harness
             var chargeClock = Kingmaker.Game.Instance.TimeController.GameTime; var chargeTurn = Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn;
             try { ChargeStrikesTogether(); } catch (Exception exception) { Check(false, "charge strikes together threw " + exception); }
             try { ChargeStrikesInterrupted(); } catch (Exception exception) { Check(false, "charge strikes interrupted threw " + exception); }
+            try { MountPounce(); } catch (Exception exception) { Check(false, "mount's Pounce threw " + exception); }
             try { ChargeFollowThrough(); } catch (Exception exception) { Check(false, "charge follow-through threw " + exception); }
             Kingmaker.Game.Instance.TimeController.GameTime = chargeClock; Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn = chargeTurn;
             try { Alpha8OrderHandoff(); } catch (Exception exception) { Check(false, "PR #75 order handoff threw " + exception); }

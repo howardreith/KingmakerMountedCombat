@@ -138,7 +138,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   refused up front, and only that actor is judged ([0.2.11](RELEASE-NOTES-0.2.11.md)).
 - **Since [0.2.24](RELEASE-NOTES-0.2.24.md)** the rider's selected melee attack survives a rejected path preview
   long enough to check for a legal strike or approach. The rider and mount still need the actions required for the order.
-- **Mounted Charge, mount's attack:** since [0.3.3](RELEASE-NOTES-0.3.3.md) the mount's one attack in a charge has the same 5 cm beyond its reach as the rider's. Seen in the game on the Bear in real time;
+- **Mounted Charge, mount's attack:** since [0.3.3](RELEASE-NOTES-0.3.3.md) the mount's attack in a charge has the same 5 cm beyond its reach as the rider's. Seen in the game on the Bear in real time;
   not with a Boar, and not in turns. Its other attacks keep the game's own reach.
 - **A scene that ends a turn-based fight whose enemies attack again at once:** since [0.3.5](RELEASE-NOTES-0.3.5.md) the pair shares its turn in the new fight and the rider can attack from the saddle. Not if a Mounted Charge is still being
   finished at that moment; then the rider must dismount to attack in that fight ([rule and limits](ENCOUNTER-RESTART.md)).
@@ -152,7 +152,10 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   available in this paired activation." Seen with Mounted Combat alone and with Tabletop Expansion, not with Bag of Tricks installed.
 - **Mounted Charge:** always available while the mod is enabled (no switch since [0.2.2](RELEASE-NOTES-0.2.2.md)). The
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
-- **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** the mount makes one natural attack with its own
+- **[Mounted Pounce](CHARGE-INTERACTIONS-SURPRISE.md#mounted-pounce) (unreleased).** A mount with
+  Pounce automatically uses its full attack against the charged target. The rider needs Pounce separately to do the same. Played with the grown Smilodon on turns
+  and in real time, and with the Leopard in real time. [Some special cases](CHARGE-INTERACTIONS-SURPRISE.md#not-seen-in-the-game) are checked offline only.
+- **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** the mount normally makes one natural attack with its own
   Standard action, if it can reach. Up to 0.2.30 it does so after the rider's charge attack and has no charge bonus. Since
   [0.3.0](RELEASE-NOTES-0.3.0.md) (played inside the Cavalier alpha 5, and in guarded runs on two machines) it strikes together with the rider, or after the charge when it
   cannot at that moment; it gets the charge's +2 and the mount takes its -2 to Armor Class. Mounted Charge also works on a
