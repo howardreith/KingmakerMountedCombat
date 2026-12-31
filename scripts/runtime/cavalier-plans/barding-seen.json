@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "name": "barding-seen",
-  "purpose": "What the drawn armor of two animals costs while a player only watches, and opens a page again and again, against the same suits with nothing drawn, in turn in the same run; then ten changes of suit.",
+  "purpose": "What the drawn armor of two animals costs while a player only watches, and opens a page again and again, against the same suits with nothing drawn, in turn in the same run; then one blow, so that the trace of the run is seen to work.",
   "cases": [
-    "three suits are bought, and two are worn through every window",
+    "two suits are bought and worn through every window",
     "every window counted its frames and its memory",
     "standing and a page cost with the armor drawn what they cost without it",
-    "the first armor of a kind is made quickly, once, and nothing piles up over ten changes"
+    "a blow is struck, no look stops the game, and nothing is left over when the suits come off"
   ],
   "actors": {
     "rider": {
@@ -15,7 +15,12 @@
       "mount": "Horse"
     }
   },
-  "targets": {},
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "lane", "do": "arena", "actor": "rider"},
@@ -23,8 +28,6 @@
     {"id": "shelf", "do": "barding", "unit": "riderMount", "act": "shelf"},
     {"id": "buy-one", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "buy-two", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
-    {"id": "stock-chain", "do": "barding", "unit": "riderMount", "act": "stock", "item": "78d27fca6e096596e89cf22056b5d743"},
-    {"id": "buy-three", "do": "barding", "unit": "riderMount", "act": "buy", "item": "78d27fca6e096596e89cf22056b5d743"},
     {"id": "start", "do": "barding", "unit": "riderMount", "act": "draw", "by": "hidden"},
     {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "wear-other", "do": "barding", "unit": "ownerMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
@@ -48,26 +51,13 @@
     {"id": "draw-drawn-3", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
     {"id": "still-drawn-3", "do": "measure", "frames": 400},
     {"id": "page-drawn-3", "do": "measure", "frames": 540, "page": "riderMount"},
-    {"id": "swap-chain-1", "do": "barding", "unit": "riderMount", "act": "wear", "item": "78d27fca6e096596e89cf22056b5d743"},
-    {"id": "see-chain-1", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
-    {"id": "swap-leather-1", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
-    {"id": "see-leather-1", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
-    {"id": "swap-chain-2", "do": "barding", "unit": "riderMount", "act": "wear", "item": "78d27fca6e096596e89cf22056b5d743"},
-    {"id": "see-chain-2", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
-    {"id": "swap-leather-2", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
-    {"id": "see-leather-2", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
-    {"id": "swap-chain-3", "do": "barding", "unit": "riderMount", "act": "wear", "item": "78d27fca6e096596e89cf22056b5d743"},
-    {"id": "see-chain-3", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
-    {"id": "swap-leather-3", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
-    {"id": "see-leather-3", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
-    {"id": "swap-chain-4", "do": "barding", "unit": "riderMount", "act": "wear", "item": "78d27fca6e096596e89cf22056b5d743"},
-    {"id": "see-chain-4", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
-    {"id": "swap-leather-4", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
-    {"id": "see-leather-4", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
-    {"id": "swap-chain-5", "do": "barding", "unit": "riderMount", "act": "wear", "item": "78d27fca6e096596e89cf22056b5d743"},
-    {"id": "see-chain-5", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
-    {"id": "swap-leather-5", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
-    {"id": "see-leather-5", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"},
+    {"id": "up", "do": "mount", "actor": "rider"},
+    {"id": "spawn-foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 7},
+    {"id": "ready-foe", "do": "wait", "for": "ready", "unit": "t-foe"},
+    {"id": "strike", "do": "attack", "actor": "rider", "target": "t-foe"},
+    {"id": "clear-foe", "do": "remove", "unit": "t-foe"},
+    {"id": "calm", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "foot", "do": "dismount", "actor": "rider"},
     {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"},
     {"id": "off-other", "do": "barding", "unit": "ownerMount", "act": "off"},
     {"id": "end", "do": "barding", "unit": "riderMount", "act": "draw", "by": "count"}

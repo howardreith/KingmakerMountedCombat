@@ -36,7 +36,7 @@ function Play([string]$Plan, [string]$Mine, [string]$Other, [int]$Money) {
     }
     return @{ steps = $steps; events = $events; units = @{ rider = @{ id = 'Man' }; owner = @{ id = 'Man' }; riderMount = @{ id = $Mine }; ownerMount = @{ id = $Other } } }
 }
-foreach ($n in 'barding-plain','barding-seen','barding-fought') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
+foreach ($n in 'barding-plain','barding-seen','barding-swaps','barding-fought') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
 
 # ---- one suit's life with nothing drawn
 $life = Play 'barding-plain' 'Bear' 'Horse' 1500
@@ -79,17 +79,27 @@ Try-Seen 'a window that compares nothing' 'draw-drawn-2, armors' { (Row 'draw-dr
 Try-Seen 'a window with the armor still there' 'draw-plain-3' { $r = Row 'draw-plain-3'; $r.drawn = Copy-Deep (Row 'draw-drawn-1').drawn }
 Try-Seen 'the other animal without its armor' 'the other animal, armors' { @((Row 'draw-drawn-3').others)[0].count = 0 }
 Try-Seen 'a game that stops for the first armor' 'an armor took 380' { (Row 'draw-drawn-1').service.lastFit = 380 }
-Try-Seen 'a game that stops for the first rings' 'an armor took 305' { (Row 'see-chain-1').service.lastFit = 305 }
 Try-Seen 'a look that stops the game later on' 'one look at the animals took 345' { (Row 'end').service.longest = 345 }
-Try-Seen 'an armor that comes long after its suit' 'the armor came after' { (Row 'swap-chain-3').drawnAfter = 2.6 }
-Try-Seen 'an armor that never comes while the page is open' 'not within three seconds' { (Row 'swap-leather-2').drawnAfter = $null }
 Try-Seen 'two materials that stay behind' 'materials with no suit on' { (Row 'end').service.materials += 2 }
-Try-Seen 'materials that pile up with the suits on' 'materials with two suits on' { (Row 'see-leather-5').service.materials += 1 }
 Try-Seen 'drawn parts without a mark that stay behind' 'renderers in the whole game at the end' { (Row 'end').service.renderers = 2 }
-Try-Seen 'an armor made anew at every change' 'after the tenth' { (Row 'end').service.builds = 12 }
 Try-Seen 'materials that pile up' 'materials with no suit on' { (Row 'end').service.materials = 30 }
 Try-Seen 'an armor nobody took off' 'at the end' { (Row 'end').service.parts = 1 }
-Try-Seen 'rings that stay after leather is put on' 'the look it has' { (Row 'see-leather-4').drawn.style = 'Light/Rings' }
+Try-Seen 'an armor made anew in every window' 'armors made and kept' { (Row 'end').service.builds = 12 }
+Try-Seen 'a run whose trace holds no blow' 'says nothing' { $run.events = @($run.events | Where-Object { $_.k -cne 'attack' }) }
+$swaps = Play 'barding-swaps' 'Horse' 'Bear' 2000
+function Try-Swaps([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-swaps' $swaps $What $Refusal $Change }
+Try-Swaps 'a sound run' ''
+Try-Swaps 'a game that stops for the first rings' 'an armor took 305' { (Row 'see-chain-1').service.lastFit = 305 }
+Try-Swaps 'an armor that comes long after its suit' 'the armor came after' { (Row 'swap-chain-3').drawnAfter = 2.6 }
+Try-Swaps 'an armor that never comes while the page is open' 'not within three seconds' { (Row 'swap-leather-2').drawnAfter = $null }
+Try-Swaps 'materials that pile up with the suits on' 'materials with two suits on' { (Row 'see-leather-5').service.materials += 1 }
+Try-Swaps 'an armor made anew at every change' 'after the tenth' { (Row 'end').service.builds = 12 }
+Try-Swaps 'rings that stay after leather is put on' 'the look it has' { (Row 'see-leather-4').drawn.style = 'Light/Rings' }
+Try-Swaps 'a game that stops for the first armor' 'an armor took 380' { (Row 'first').service.lastFit = 380 }
+Try-Swaps 'a look that stops the game later on' 'one look at the animals took 345' { (Row 'end').service.longest = 345 }
+Try-Swaps 'the other animal without its armor' 'the other animal, armors' { @((Row 'first').others)[0].count = 0 }
+Try-Swaps 'an armor nobody took off' 'at the end' { (Row 'end').service.parts = 1 }
+Try-Swaps 'a run whose trace holds no blow' 'says nothing' { $run.events = @($run.events | Where-Object { $_.k -cne 'attack' }) }
 $fought = Play 'barding-fought' 'Horse' 'Bear' 2000
 function Try-Fought([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-fought' $fought $What $Refusal $Change }
 Try-Fought 'a sound run' ''
