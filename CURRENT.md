@@ -1,4 +1,8 @@
-# Resized riders · draft #164 · 29 December 2026
+# Release 0.3.9 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.9.md): the entry below (#164) on top of 0.3.8, nothing else. Tag `v0.3.9` identifies the release source once it is published. Not included: companion recovery (#174), Mounted Pounce (#179), barding (#176, #177, #181 to #191).
+
+# Resized riders · #164, released in 0.3.9 · 29 December 2026
 
 Updated from `321c312c` to include main at `17e0634d` (0.3.6), keeping the Mammoth height and final-frame checks from main.
 An enlarged Medium character on a Huge Horse reproduced the player's
