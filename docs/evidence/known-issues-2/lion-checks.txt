@@ -1,0 +1,17 @@
+Order of the Lion beside another mod (KI09A, K05) on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+The scripts of the commit that adds this file, run in a copy with the source and the build of main. On this branch all of them pass; those verdicts are in the log of the gate.
+
+Test-CavalierLion.ps1
+  FAIL K05 under Call of the Wild's own Unbreakable Heart: one die against every fright, the bonus only with the fear descriptor, two dice once it ends
+  FAIL K05 the same by its school and by the buff itself, and only for those
+  FAIL K05 lists that cannot be read: no second die, and the fear bonus stays
+  FAIL K05 beside a shield, another mod's late one, Irresistible Dance and Brilliant Energy, in every combination, the Lion gives what +2 adds and never costs the ally anything (512 cases, 42 wrong) shield 1, late 4 stacking, Melee flat-footed, stripped, brillia
+  FAIL the compiled product's Order of the Lion probe passed
+  FAIL K05 another mod takes this mod's patch off TriggerAttackRule: no kind of attack is redirected, nothing is paid or owed, and it is told once (opportunity on late-lion, armor class 10, swift 6, owes 'Window'; told 0)
+  FAIL K05 another mod takes this mod's patch off OnAction: no kind of attack is redirected, nothing is paid or owed, and it is told once (ordinary on late-lion, armor class 10, swift 6, owes 'Window'ordinary on late-lion, armor class 10, swift 6, owes 'Window';
+  FAIL K05 another mod takes this mod's patch off IsRend: no kind of attack is redirected, nothing is paid or owed, and it is told once (ordinary on late-lion, armor class 10, swift 6, owes 'Window'opportunity on late-lion, armor class 10, swift 6, owes 'Window'
+  FAIL the compiled product's Shield of the Liege redirect probe passed
+  Order of the Lion probe: PASS=118 FAIL=4
+  Shield of the Liege redirect probe: PASS=81 FAIL=3
+  Cavalier Order of the Lion: PASS=50 FAIL=2; offline rules, registration and component behaviour, not native gameplay

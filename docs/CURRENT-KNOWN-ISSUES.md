@@ -103,7 +103,8 @@ Current material comes first; the detail and the reconciliation history follow i
   - **Riding in turns can be refused**, in 0.2.30 too and probably earlier: the mount's movement is not made ready at the start of the turn. Seen with
     Mounted Combat alone and beside Tabletop Expansion on 26 December 2026, not with Bag of Tricks installed. Repaired in 0.3.1
     ([#150](https://github.com/howardreith/KingmakerMountedCombat/pull/150));
-  - another mod that removes one of this mod's own Redirect Attack patches by name is not covered;
+  - another mod that removes one of this mod's own Redirect Attack patches by name was not covered; since the repair of K05 (draft, unreleased) the
+    redirect stops, costs nothing and says so once in the log;
   - not run in the game: a save from an earlier Cavalier alpha, Redirect Attack for an ally on foot in turn-based combat or in the Lion's own turn.
 - **Release 0.2.30 (2026-12-25):** riding the stock Bear and Boar, saddles for them and the Riding Dog, and corrected seats for dwarves and left-handed
   riders ([notes](RELEASE-NOTES-0.2.30.md)). The owner accepted the look in alpha 2. Recorded without a repair:

@@ -38,6 +38,14 @@ namespace KingmakerMountedCombat.Domain
         // Shield bonuses do not stack: what the bonus adds beyond the best other one.
         internal static int LiegeAdds(int bonus, int bestOther) { return bonus > bestOther ? bonus - (bestOther > 0 ? bestOther : 0) : 0; }
 
+        // What the finished calculation is off by. An effect that took the raw shield away and a weapon that passes shields each took the given part: with
+        // both it is due back once, with one of them there is nothing to settle. Else a shield that came after it counts, and only what is above that stays.
+        internal static int LiegeCorrection(int given, int bonus, int bestNow, bool stripped, bool bypassed)
+        {
+            if (stripped || bypassed) return stripped && bypassed ? given : 0;
+            return LiegeAdds(bonus, bestNow) - given;
+        }
+
         internal static int LiegeBonus(bool sourceConscious, bool self, bool ally, bool adjacent) { return sourceConscious && !self && ally && adjacent ? LiegeShieldBonus : 0; }
 
         // An attack he takes on himself: an enemy's, that enemy in his reach, against another creature beside him that is not his enemy.

@@ -52,9 +52,11 @@ that roll a save for a list of actions (see below); everything else is component
 - action types other than the native conditional, saved, apply buff and the two random actions, and whatever a further save decides;
 - anything past 64 nested levels or 1024 actions. Each action is read once, so a graph that contains itself or shares parts ends;
 - on the easiest difficulty, a fright that follows one of several possible outcomes of the same failure, if any of them adds its kind.
-Other mods' own rules for buffs are not followed (Call of the Wild replaces every native suppression
-component with its own, keeps its own lists, saves them, and lets `Buff.Activate` ask only those; the native lists are then empty, so with that
-mod a second die, and the +C it brings, can still be given under Unbreakable Heart, after a load as before it), and conditions are asked before the roll, so a change an earlier action of the same failure
+Other mods' own rules for buffs are not followed, with one exception since 31 December 2026 (K05). Call of the Wild replaces every native
+suppression component with its own, keeps its own lists in `UnitPartBuffSuppressSaved`, saves them, and lets `Buff.Activate` ask only those; the
+native lists are then empty, and until then a second die, and the +C it brings, was given under Unbreakable Heart. That part is now looked for
+by its name among the recipient's unit parts and its three lists are read as the native ones are, with no dependency on the mod; lists that
+cannot be read count as holding the buff down. Conditions are asked before the roll, so a change an earlier action of the same failure
 makes to them is not seen; no native frightening effect in the dump depends on one. A d20 that another mod rolled under the save before the game rolls the save's own would
 pass for the original; none is known.
 
@@ -123,8 +125,11 @@ first one's and gives nothing. Nothing is added for a touch attack, which passes
   Lion near. No dependency on that mod, and `MountedShieldService.CorrectBrilliantEnergy` is Mounted Shield's alone again.
 - The bus calls global handlers, then the target's, then the attacker's. Within the global phase the only other shield that can change is the
   rider's on its mount (Mounted Shield), so the Lion has it settled first (`SettleMount`), whichever handler was called first.
-- Accepted limits: another mod's temporary shield modifier added in the target's phase would come on top; and where such a penalty and Brilliant
-  Energy apply to one attack, the ally's shield is taken twice as it already is today, the Lion's part of a weaker shield with it.
+- What comes later in the same calculation is settled when it is done (K05, 31 December 2026; before, both were accepted limits). Another
+  mod's shield added in the target's phase came on top of the Lion's part: now only what +2 adds beyond it stays, and that mod's modifier keeps
+  its value. Where Call of the Wild's shield penalty and Brilliant Energy meet in one attack, both took the Lion's part: it is given back once,
+  so the ally has the armor class it has with no Lion near. The penalty is known by the exact type name of its component in the attack's bonus
+  sources; a shield taken away by an effect with another name is not guessed at. What the two do to the ally's own shield is left as it is.
 
 **Attack log**: the list gets one entry, the part the Lion added, by name. Its type text is the native "Other": `AddBonusSources` fixes that word
 for every bonus source.
@@ -170,7 +175,9 @@ needs both on one creature. The rule is made before the payment, and a fault giv
 **All three patches or none, also later.** The ordinary attack, the attack of opportunity and the Rend are one group. When a mod that comes after
 the start takes away one hook, `Redirect` asks the patch policy first and leaves every attack alone: the ally keeps it with his +2, and the Lion
 pays and owes nothing. Without that mod it works again. Until 26 December 2026 the other kind of attack was still redirected and paid for; the
-probe's `LateConflict` fails on the build before (`193a12d5`) in both directions and passes on the repair. Not covered: a mod that removes this mod's own patch by name.
+probe's `LateConflict` fails on the build before (`193a12d5`) in both directions and passes on the repair. A mod that removes this mod's own patch
+by name is noticed since 31 December 2026 (K05): just before a payment the policy asks Harmony whether this mod's three hooks still stand. If one is
+gone, no attack is redirected, nothing is paid or owed and one log line names the method; no other mod's patch is touched or put back.
 
 **Offline evidence** (`scripts/cavalier/CavalierLiegeProbe.cs`, on both native methods as rewritten): each kind of attack; every refusal at no
 cost; two Lions; riding; reach; both clocks; both claws of a creature that rends; a fault. The native plan `lion-liege` is also played offline

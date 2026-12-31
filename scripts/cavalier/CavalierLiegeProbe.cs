@@ -22,6 +22,7 @@ using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.Utility;
 using Kingmaker.View;
+using TurnBased.Controllers;
 using Kingmaker.Visual;
 using KingmakerHarmony = Harmony12.HarmonyInstance;
 
@@ -198,6 +199,18 @@ public static partial class CavalierPawProbe
         Check(ReferenceEquals(ray.Target, ally) && ray.IsHit && Swift(lion) == 0f && lines.Count == 0, "C05B-3 not the attack roll of a spell");
         turnBased = true; var turns1 = Strike(foe, ally, blade); var turns2 = Strike(foe, ally, blade); turnBased = false;
         Check(ReferenceEquals(turns1.Target, lion) && ReferenceEquals(turns2.Target, ally) && Debt(lion) == "Owed", "C05B-3 in turn-based combat, off his turn, once: the action is owed from his next turn (" + Debt(lion) + ")");
+        // KI09A4: in his own turn, where the immediate action is that turn's swift action, for an ally on foot.
+        turnBased = true;
+        foreach (var status in new[] { TurnController.TurnStatus.Preparing, TurnController.TurnStatus.Acting })
+        {
+            Rested(lion); turn = Blank<TurnController>(); Set(turn, "Unit", lion); Set(turn, "Status", status);
+            var mine1 = Strike(foe, ally, blade, true, true, 15); bool paid = ReferenceEquals(mine1.Target, lion) && Swift(lion) == 6f && Debt(lion) == "";
+            var mine2 = Strike(foe, ally, blade); Check(paid && ReferenceEquals(mine2.Target, ally) && Swift(lion) == 6f && Debt(lion) == "" && lines.Count == 0, "KI09A4 in his own turn (" + status + ") he redirects once for that turn's swift action, owes nothing, and the next attack stays on the ally at no cost");
+        }
+        // The turn ends; the enemy's begins. The swift action spent is history, and one more attack can be taken on credit.
+        Set(turn, "Unit", foe); var after1 = Strike(foe, ally, blade); var after2 = Strike(foe, ally, blade); bool credit = ReferenceEquals(after1.Target, lion) && ReferenceEquals(after2.Target, ally) && Debt(lion) == "Owed";
+        turn = null; turnBased = false; Rested(lion);
+        Check(credit, "KI09A4 in the enemy's turn after it he takes one more, and owes the swift action of his next turn");
     }
 
     static void TwoLions()
@@ -246,6 +259,15 @@ public static partial class CavalierPawProbe
             told.Clear(); comes(broken.Method); bool other = broken.Method.DeclaringType == typeof(UnitAttack), missing = lost() && told.Count == 1; string first = stays(other), second = stays(!other);
             Check(missing && first == "" && second == "", "C05B-3 a later mod takes the hook of " + broken.Name + ": neither kind of attack is redirected, the ally keeps the attack and the +2, the Lion spends and owes nothing" + (missing ? "" : " (the policy missed it)") + (first == "" ? "" : "; " + first) + (second == "" ? "" : "; " + second));
             theirs.UnpatchAll("somebody.else"); Check(!lost() && redirects(false) && redirects(true), "C05B-3 without that mod both kinds are redirected again, each for one immediate action");
+        }
+        // K05: a mod that takes a patch of this mod off by name. No code of this mod runs at that moment, so the redirect asks before it is paid.
+        string owned = (string)controller.GetField("HarmonyId", F).GetRawConstantValue();
+        foreach (var taken in new[] { new { Method = typeof(UnitAttack).GetMethod("TriggerAttackRule", F), Only = "ordinary" }, new { Method = typeof(UnitAttackOfOpportunity).GetMethod("OnAction", F), Only = "opportunity" }, new { Method = typeof(UnitAttack).GetMethod("IsRend", F), Only = "" } })
+        {
+            told.Clear(); theirs.Unpatch(taken.Method, Harmony12.HarmonyPatchType.All, owned); string first = stays(false), second = stays(true), third = stays(false);
+            Check(!lost() && first == "" && second == "" && third == "" && told.Count == 1 && told[0].Contains(taken.Method.DeclaringType.Name + "." + taken.Method.Name), "K05 another mod takes this mod's patch off " + taken.Method.Name + ": no kind of attack is redirected, nothing is paid or owed, and it is told once (" + first + second + third + "; told " + told.Count + ")");
+            bool rend = taken.Method.Name == "IsRend"; register(taken.Method.DeclaringType, taken.Method.Name, taken.Method.MetadataToken, taken.Method.GetParameters().Select(p => p.ParameterType).ToArray(), rend ? "LiegeRendPostfix" : null, rend ? null : "LiegeAttackTranspiler");
+            Check(redirects(false) && redirects(true), "K05 with the patch back both kinds are redirected again");
         }
     }
 

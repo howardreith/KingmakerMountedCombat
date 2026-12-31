@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "name": "liege-foot",
+  "purpose": "KI09A4 in turn-based combat, on foot: a Lion of level 15 takes an attack of opportunity on the man beside him during his own turn and pays that turn's swift action, takes the next attack on the same man in the enemy's turn and owes for it, and in his next turn, whose swift action the debt has taken, leaves the attack where it is and pays nothing.",
+  "cases": [
+    "KI09A4 in his own turn he takes an attack on the ally beside him, on foot, for the swift action of that turn",
+    "KI09A4 in the enemy's turn he takes the next attack on the same ally and only owes for it",
+    "KI09A4 his next turn starts without its swift action; an attack in it stays on the ally, and nothing is paid or owed",
+    "KI09A4 the turn after that has its swift action, and the fight cost one debt"
+  ],
+  "actors": {"rider": {"level": 15, "order": "Lion", "mount": "Horse"}},
+  "targets": {"guard": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Initiative": 60}}},
+  "steps": [
+  {"id": "turns-on", "do": "mode", "turnBased": true},
+  {"id": "rest", "do": "rest", "actor": "rider"},
+  {"id": "first-rider", "do": "inject", "unit": "rider", "stat": "Initiative", "add": 120},
+  {"id": "arena", "do": "arena", "actor": "rider"},
+  {"id": "bare-owner", "do": "equip", "actor": "owner", "item": "2fff2921851568a4d80ed52f76cccdb6"},
+  {"id": "mount-aside", "do": "place", "unit": "riderMount", "of": "main", "min": 2.0, "max": 4.0},
+  {"id": "near-owner", "do": "place", "unit": "owner", "of": "rider", "min": 1.3, "max": 1.8},
+  {"id": "past-surprise", "do": "wait", "for": "seconds", "count": 10, "unit": "rider"},
+  {"id": "spawn", "do": "spawn", "target": "guard", "as": "t-one", "actor": "rider", "lane": 5},
+  {"id": "near-both", "do": "place", "unit": "t-one", "of": "rider", "min": 1.3, "max": 1.8, "beside": "owner", "least": 2.0, "most": 2.3},
+  {"id": "rider-one", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+  {"id": "redirect-on", "do": "toggle", "actor": "rider", "ability": "Order.Lion.Liege.Toggle", "on": true},
+  {"id": "strike-own", "do": "attack", "actor": "t-one", "target": "owner", "taker": "rider", "opportunity": true, "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [1]}]},
+  {"id": "one-one", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+  {"id": "strike-foot", "do": "attack", "actor": "t-one", "target": "owner", "taker": "rider", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [1]}]},
+  {"id": "rider-two", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+  {"id": "strike-broke", "do": "attack", "actor": "t-one", "target": "owner", "opportunity": true, "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [1]}]},
+  {"id": "rider-three", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+  {"id": "clear", "do": "remove", "unit": "t-one"}
+  ]
+}

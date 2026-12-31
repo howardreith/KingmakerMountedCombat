@@ -731,6 +731,7 @@ Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -cl
 . (Join-Path $PSScriptRoot 'cavalier/Test-MountChargePlan.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-LiegePlan.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-LiegeRidingPlans.ps1')
+. (Join-Path $PSScriptRoot 'cavalier/Test-LiegeFootPlan.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-PlanAttackOwnership.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-CapstonePackets.ps1')
 
