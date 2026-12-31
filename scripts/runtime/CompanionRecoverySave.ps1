@@ -11,11 +11,23 @@ $script:KmcRecoveryProfile = 'recovery'
 $script:KmcRecoveryUnits = @{ horse = '4016c7db400ab721ff125aef9e65e202'; ridingdog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431' }
 function Get-KmcRecoveryUnit([string]$RunId) { return $script:KmcRecoveryUnits[$(if ($RunId -clike '*-ridingdog-*') { 'ridingdog' } else { 'horse' })] }
 
+# The pair as the save and the end of a loading run write it down once more, at that very moment and by another reader: the same two, alive or dead with the same
+# hit points as the look at everybody in it, each other's own, and on foot, with nothing left of a ride.
+function Assert-KmcRecoverySnapshot($State, $Lives, [string]$What) {
+    if ($State -isnot [pscustomobject]) { throw "$What does not show the pair." }
+    foreach ($two in @('rider','rider'), @('mount','riderMount')) { $one = Get-KmcPlanField $State $two[0]; $look = Get-RecoveryLife $Lives $two[1] $What; if ($one -isnot [pscustomobject]) { throw "$What does not show the $($two[0])." }
+        foreach ($field in 'id','blueprint','name','customName','level','hp','conscious','dead','inGame') { if (-not $one.PSObject.Properties[$field] -or -not $look.PSObject.Properties[$field]) { throw "$What does not say the $field of the $($two[0])." }; if ([string]$one.$field -cne [string]$look.$field) { throw "$What has the $($two[0]) with $field $($one.$field), and the look at everybody has $($look.$field)." } } }
+    if ([string](Get-KmcPlanField $State 'petOfRider') -cne [string]$State.mount.id -or [string](Get-KmcPlanField $State 'masterOfMount') -cne [string]$State.rider.id) { throw "$What does not have the two as each other's own." }
+    if ($State.mounted -ne $false -or $State.activePair -ne $false -or $State.inCombat -ne $false -or @('pairId','pairState','pairGeneration','pairRider','pairMount' | Where-Object { $null -ne (Get-KmcPlanField $State $_) }).Count) { throw "$What still has a mounted pair, or a fight." }
+    $left = Get-KmcPlanField $State 'residue'; if ($null -ne $left -and (Get-KmcPlanField $left 'views') -eq $true -and ($left.poses -ne 0 -or $left.carried -ne $false -or $left.points -ne 0 -or $left.owned -ne 0)) { throw "$What still has something of a ride." }
+}
 # The save step: the named animal, on foot, lying finally dead or up again after a rest of the same plan.
 function Assert-KmcRecoverySaved($Request, $Result, $Run) {
     $id = [string]$Request.runId; $life = Get-RecoveryLife $Result.lives 'riderMount' 'The save'
     if ([string]$life.blueprint -cne (Get-KmcRecoveryUnit $id) -or [string]$life.id -cne [string]$Run.units.riderMount.id -or [string]$Result.atSave.mount.blueprint -cne [string]$life.blueprint) { throw 'The saved companion is not the animal this run is named for.' }
     if ($Result.atSave.mounted -ne $false) { throw 'Somebody rode while the recovery save was written.' }
+    foreach ($moment in 'atSave','committed') { Assert-KmcRecoverySnapshot (Get-KmcPlanField $Result $moment) $Result.lives "The save ($moment)" }
+    if ($Result.atSave.frame -gt $life.frame -or $life.frame -gt $Result.committed.frame) { throw 'The looks of the save are out of order.' }
     # The save holds everybody's own mind, not the still one the plan gave them: what the plan took is back in the frame of the write, and taken again after it.
     $minds = Get-KmcPlanField $Result 'minds'; $held = Get-KmcPlanField $Result 'mindsAfter'; if ($minds -isnot [pscustomobject] -or $held -isnot [pscustomobject]) { throw 'The save does not say whose mind it holds.' }
     foreach ($unit in 'rider','riderMount') { $own = Get-KmcPlanField $minds $unit; if ($null -eq $own -or $own.own -ne $true) { throw "The save does not have the own mind of $unit." } }
@@ -116,6 +128,7 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         if ($wasDead) { Assert-RecoveryStayed $run 'riderMount' 0 $camp 'any rest' }
         # What the owner's rank made of the animal, as it was loaded.
         $rank = (Get-KmcPlanRow $run 'loaded').result.rank; Assert-RecoveryRank $run $rank 'rider' ([string]$pick.mountId) 'The load'; Assert-RecoveryGrades (Get-RecoverySeen $run 'loaded' 'rider') (Get-RecoverySeen $run 'loaded' 'riderMount') 'The loaded pair'; Assert-RecoverySettled $rank (Get-RecoverySeen $run 'loaded' 'riderMount') 'The loaded companion'
+        Assert-RecoverySameRank $rank (Get-KmcPlanRow $run 'still').result.rank 'The first seconds in the loaded game'
         # And so it stays: seconds later, on the way, in each rest, dead or alive, in every look of the run at everybody.
         foreach ($row in $run.steps) { foreach ($field in 'life','before','evening','after','later','ready') { $look = Get-KmcPlanField $row.result $field; if ($look -isnot [pscustomobject] -or $null -eq (Get-KmcPlanField $look 'riderMount')) { continue }
             $its = Get-RecoveryLife $look 'riderMount' $row.id; Assert-RecoveryGrades (Get-RecoveryLife $look 'rider' $row.id) $its "The pair in $($row.id) ($field)"; Assert-RecoverySettled $rank $its "The companion in $($row.id) ($field)" } }
@@ -145,6 +158,9 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         if ($dead.hp -ne $deal.left) { throw "The companion lies with $($dead.hp) hit points, the hostile's damage left $($deal.left)." }
         if ((Get-KmcPlanField $r 'mindsReturned') -ne $true) { throw 'The pair did not have its own mind again after the second death.' }
         if ($r.removed -ne $true -or -not (Test-KmcPlanInteger $r.peace)) { throw 'The fight of the second death was not over.' }
+        # Dead for good while the fight still stood: the game's own word, its confirmation and the look after it come before the peace, and that before the step's end.
+        $fell = @((Get-RecoveryLog $run) | Where-Object { [string]$_.step -ceq 'dies' -and [string]$_.k -cin 'life','finally' }); $end = Get-RecoveryLife $r.left 'riderMount' 'The end of the second death'
+        if (@($fell | Where-Object { $_.f -lt $was.frame -or $_.f -gt $dead.frame }).Count -or $dead.frame -gt $end.frame -or $end.frame -gt $r.peace -or $r.peace -gt (Get-KmcPlanRow $run 'dies').done.f) { throw 'The fight of the second death was over before the companion was dead for good.' }
         Assert-RecoveryLying (Get-RecoverySeen $run 'lying' 'riderMount') 'The companion after the fight'; if ((Get-RecoverySeen $run 'lying' 'riderMount').frame -le $r.peace) { throw 'The look after the fight is not of after it.' }
     }
     Step 'the second rest' {
@@ -157,6 +173,10 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         $pairs = @(foreach ($name in 'up','up-again') { $r = (Get-KmcPlanRow $run $name).result; Assert-KmcPlanMountRecord $r.pair ([string]$pick.riderId) ([string]$pick.mountId); if ($r.held -ne $true) { throw "The ride of $name did not last." }; [string]$r.pair.id })
         if ($pairs[0] -ceq $pairs[1]) { throw 'The second ride is the pair that died.' }
         foreach ($name in 'off','off-again') { if ((Get-KmcPlanRow $run $name).result.dismounted -ne $true) { throw "Nobody got off in $name." } }
+    }
+    Step 'the end as the run wrote it down' {
+        $last = Get-KmcPlanField (Get-KmcPlanField $b 'final') 'state'; $row = Get-KmcPlanRow $run 'end'; Assert-KmcRecoverySnapshot $last $row.result.life 'The end of the run'
+        if ($last.frame -lt (Get-RecoverySeen $run 'end' 'riderMount').frame -or $last.inCombat -ne $false) { throw 'The end of the run is not of after its last look, or was in a fight.' }
     }
     Step 'every look of the run agrees with every other' { Assert-RecoveryWhole $run }
     if ($failures.Count) { throw ('Recovery load evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
