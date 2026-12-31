@@ -35,7 +35,7 @@ namespace KingmakerMountedCombat.Domain
             // Bear
             { "a207eff7953731b44acf1a3fa4354c2d", Fit("Spine1_M", V(-0.0825f, -0.4897f, 0.0135f), V(0.0647f, -0.9978f, 0.0117f), V(-0.9956f, -0.0637f, 0.0688f), 0.594f, -0.80f, 0.46f, -0.38f, -0.76f, -0.40f, -0.78f, 0.20f) },
             // Boar
-            { "3eb6ad60c8b9fe34fafa32e1f429ff5b", Fit("MiddleTorso", V(0.0126f, -0.0977f, -0.3677f), V(0.0423f, -0.0479f, -0.9980f), V(0.0391f, 0.9982f, -0.0463f), 0.6f, -0.40f, 0.60f, -0.45f, -0.76f, -0.50f, -0.88f, 0.35f, false) },
+            { "3eb6ad60c8b9fe34fafa32e1f429ff5b", Fit("MiddleTorso", V(0.0126f, -0.0977f, -0.3677f), V(0.0423f, -0.0479f, -0.9980f), V(0.0391f, 0.9982f, -0.0463f), 0.6f, -0.40f, 0.66f, -0.45f, -0.78f, -0.66f, -0.92f, 0.42f, false) },
             // Mammoth
             { "e7aa96d15a45238438ae4cfb476f6bb9", Fit("Spine", V(-0.1563f, -0.7487f, 0f), V(-0.3274f, -0.9449f, 0f), V(-0.9459f, 0.3245f, 0f), 0.95f, -0.54f, 0.66f, -0.40f, -0.86f, -0.35f, -0.90f, 0.45f, true, true) },
             // Dog
@@ -50,7 +50,7 @@ namespace KingmakerMountedCombat.Domain
             // Leopard
             { "54cf380dee486ff42b803174d1b9da1b", Fit("UpperTorso", V(0.0486f, 0.1401f, 0f), V(-0.1034f, 0.9946f, 0f), V(-0.9946f, -0.1034f, 0f), 0.45f, -0.42f, 0.30f, -0.15f, -0.32f, -0.10f, -0.34f, 0.20f) },
             // Monitor Lizard
-            { "57381165c3f4b4740a872e54f62c3a14", Fit("cent_spine1_jnt", V(-0.1664f, 0.2387f, 0.0085f), V(0.1086f, 0.9941f, -0.0056f), V(-0.9928f, 0.1087f, 0.051f), 0.6f, -0.50f, 0.56f, -0.25f, -0.50f, -0.22f, -0.50f, 0.50f, false) }
+            { "57381165c3f4b4740a872e54f62c3a14", Fit("cent_spine1_jnt", V(-0.1664f, 0.2387f, 0.0085f), V(0.1086f, 0.9941f, -0.0056f), V(-0.9928f, 0.1087f, 0.051f), 0.6f, -0.50f, 0.57f, -0.25f, -0.47f, -0.24f, -0.42f, 0.44f, false) }
         };
 
         public static BardingBodyFit Of(string unitBlueprintGuid) => unitBlueprintGuid != null && ByUnit.TryGetValue(unitBlueprintGuid, out var fit) ? fit : null;
