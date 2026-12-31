@@ -36,6 +36,10 @@ namespace KingmakerMountedCombat.Domain
         internal static bool MayMark<TUnit>(IEnumerable<TUnit> markSources, TUnit attacker, TUnit currentTarget, TUnit target) where TUnit : class =>
             !SmiteApplies(markSources, attacker, currentTarget, target);
 
+        // Gaining levels is no rest. How much of the mount's smite a level-up must give back up again: never more than it handed out, so a
+        // use that was there before stays, and one that is spent meanwhile stays spent.
+        internal static int UnearnedSmiteUses(int beforeLevels, int afterLevels) => Math.Max(0, afterLevels - beforeLevels);
+
         // Uses of the call: one at the bond's level, one more every four levels, four at 17th.
         // While mounted Celestial Smite works from where the mount stands. Unmounted, the native approach is untouched.
         internal static bool MountedSmiteNeedsApproach(bool mounted, float sqrDistance, float approachRadius, bool lineBlocked) =>

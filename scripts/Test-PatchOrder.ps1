@@ -53,11 +53,12 @@ public static class PatchOrderReader {
     public static Registration[] Registrations() {
         var t = mod.GetType("KingmakerMountedCombat.Integration.MountedPatchController", true); var found = new List<Registration>();
         var ctors = t.GetConstructors(All); if (ctors.Length != 2 && ctors.Length != 1) throw new InvalidOperationException("unexpected constructors");
-        int exact = One(t, "PatchExact").MetadataToken, cavalier = One(t, "PatchCavalier").MetadataToken, click = One(t, "PatchUnitClick").MetadataToken;
+        int exact = One(t, "PatchExact").MetadataToken, cavalier = One(t, "PatchCavalier").MetadataToken, click = One(t, "PatchUnitClick").MetadataToken; display = One(t, "PatchDisplay").MetadataToken;
         foreach (var c in ctors) if (!c.IsStatic) Collect(c, exact, cavalier, click, found);
         return found.ToArray();
     }
     // Skippable: a jump may pass the call, or the method may return before it.
+    static int display;
     static void Collect(MethodBase m, int exact, int cavalier, int click, List<Registration> found) {
         var next = new Registration(); int beyond = -1; bool left = false;
         foreach (var s in Read(m)) {
@@ -66,7 +67,7 @@ public static class PatchOrderReader {
             else if (s.Code == OpCodes.Ldstr) next.Hooks += mod.ResolveString(s.Operand) + ";";
             else if (s.Code == OpCodes.Call || s.Code == OpCodes.Callvirt) {
                 if (s.Operand == click) { Collect(mod.ResolveMethod(click), exact, cavalier, click, found); next = new Registration(); }
-                else if (s.Operand == exact || s.Operand == cavalier) { if (next.Token == 0) throw new InvalidOperationException("a registration without a game token after " + found.Count); next.Skippable = left || beyond > s.At; found.Add(next); next = new Registration(); }
+                else if (s.Operand == exact || s.Operand == cavalier || s.Operand == display) { if (next.Token == 0) throw new InvalidOperationException("a registration without a game token after " + found.Count); next.Skippable = left || beyond > s.At; found.Add(next); next = new Registration(); }
             }
         }
     }
@@ -110,7 +111,7 @@ function Test-Order([string]$What, [string]$Fault, [object[]]$Order) {
 }
 $order = @([PatchOrderReader]::Registrations())
 $source = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/MountedPatchController.cs'))
-$written = [regex]::Matches($source, '(?m)^ +Patch(?:Exact|Cavalier|UnitClick)\((?!Type type|string group)').Count - 1   # PatchUnitClick's own body is not a second one
+$written = [regex]::Matches($source, '(?m)^ +Patch(?:Exact|Cavalier|Display|UnitClick)\((?!Type type|string group)').Count - 1   # PatchUnitClick's own body is not a second one
 if ($order.Count -eq $written) { $pass++; "PASS all $written registrations are read" } else { $fail++; "FAIL $($order.Count) registrations read, $written written: build the mod first" }
 Test-Order 'every short method is patched before the callers we patch' '' $order
 $without = { param($Token) @($order | Where-Object { $_.Token -ne $Token }) }; $only = { param($Token) @($order | Where-Object { $_.Token -eq $Token }) }

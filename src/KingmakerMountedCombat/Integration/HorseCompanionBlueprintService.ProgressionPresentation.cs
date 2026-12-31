@@ -26,13 +26,8 @@ namespace KingmakerMountedCombat.Integration
             var native = progression.GetClassProgressions(characterClass);
             try
             {
-                var unit = progression.Owner;
-                if (native == null || unit == null || divineMountSelection == null || weaponBondUpgrades.Count == 0) return native;
-                var features = unit.Progression.Features;
-                var path = DivineMountPolicy.ProgressionDisplayPath(divineBondApplied,
-                    DivineMountPolicy.SubstitutesStockBond(unit.IsPlayerFaction), features.HasFact(divineMountSelection),
-                    weaponBondFeature != null && features.HasFact(weaponBondFeature));
-                return ProjectProgressions(native, feature => DivineMountPolicy.ShowsProgressionRow(weaponBondUpgrades.Contains(feature), path));
+                var shows = native == null ? null : ShownRows(progression.Owner);
+                return shows == null ? native : ProjectProgressions(native, shows);
             }
             catch (Exception exception)
             {
@@ -40,6 +35,33 @@ namespace KingmakerMountedCombat.Integration
                 ProgressionProjectionFaultCount++;
                 try { logger.Exception("Divine Bond progression rows", exception); } catch { }
                 return native;
+            }
+        }
+
+        // Which rows of the class table the shown character's bond receives; null when there is nothing to leave out.
+        private Func<BlueprintFeatureBase, bool> ShownRows(UnitDescriptor unit)
+        {
+            if (unit == null || divineMountSelection == null || weaponBondUpgrades.Count == 0) return null;
+            var features = unit.Progression.Features;
+            var path = DivineMountPolicy.ProgressionDisplayPath(divineBondApplied,
+                DivineMountPolicy.SubstitutesStockBond(unit.IsPlayerFaction), features.HasFact(divineMountSelection),
+                weaponBondFeature != null && features.HasFact(weaponBondFeature));
+            return feature => DivineMountPolicy.ShowsProgressionRow(weaponBondUpgrades.Contains(feature), path);
+        }
+
+        // The same for the level entries of one progression, as the tooltip of a class level reads them. Without a shown character native's.
+        internal LevelEntry[] ProjectLevelEntries(ProgressionData progression, UnitDescriptor unit)
+        {
+            try
+            {
+                var shows = ShownRows(unit);
+                return shows == null ? progression.LevelEntries : ProjectProgressions(new[] { progression }, shows)[0].LevelEntries;
+            }
+            catch (Exception exception)
+            {
+                ProgressionProjectionFaultCount++;
+                try { logger.Exception("Divine Bond level tooltip", exception); } catch { }
+                return progression.LevelEntries;
             }
         }
 

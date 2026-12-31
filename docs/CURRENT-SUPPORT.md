@@ -290,7 +290,8 @@ selection ([Sprint 7](KNOWN-ISSUES-SPRINT7-HANDOFF.md)). No screen was viewed an
 - **Targeting-slot glow (U02):** the public slot whose click handed targeting to a hidden delivery ability is drawn
   selected while it targets. Presentation only.
 - **Paladin class panel (U03):** the class panel on the character screen omits the six Weapon Bond upgrades for a
-  Divine Mount character or a bond not yet chosen. Per-level tooltips and the console screen are not changed.
+  Divine Mount character or a bond not yet chosen. The tooltip of a class level and the character screen of the
+  controller interface still list them up to 0.3.9 ([corrected on a draft branch](SPRINT8-PALADIN-MOUNT.md#superseding-note-2026-12-31-remediation-ii-ki02b)).
 - **Mounted badge and tracker hover (U04):** a mounted rider's party portrait carries a saddle badge; hovering a folded
   mount in the world highlights its rider's existing turn-tracker entry. A portrait hover does not reach the tracker,
   by the game's design.
@@ -301,7 +302,8 @@ selection ([Sprint 7](KNOWN-ISSUES-SPRINT7-HANDOFF.md)). No screen was viewed an
   past level 5 keeps the stock bond; the native respec is the route to change.
 - A Divine Mount is an ordinary persistent companion with celestial defences, not a full celestial template. Celestial
   Smite has one current target per mount and lasts one day. Up to 0.3.9 its damage also reached a second attack that the mount
-  makes before a smiting attack is over ([corrected on a draft branch](SPRINT8-PALADIN-MOUNT.md), not released).
+  makes before a smiting attack is over, and without Call of the Wild a spent use came back with each new Hit Die of the mount
+  ([both corrected on a draft branch](SPRINT8-PALADIN-MOUNT.md), not released).
 
 ## Removal and save dependencies
 

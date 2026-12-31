@@ -1117,19 +1117,23 @@
     },
     {
       "id": "divine-mount-smite",
-      "title": "Celestial Smite: which attack gets its attack bonus and damage",
+      "title": "Celestial Smite and the Paladin's mount: which attack gets the bonus, what a level, a rest and the reserve do",
       "paths": [
         "src/KingmakerMountedCombat/Integration/DivineMountComponents.cs",
         "src/KingmakerMountedCombat/Diagnostics/Sprint8PaladinScenario.cs",
         "scripts/runtime/Sprint8PaladinEvidence.ps1",
         "scripts/Test-Sprint8PaladinReaders.ps1",
         "scripts/Test-DivineMountScenarios.ps1",
-        "tests/MountedInteractions/Smite.cs"
+        "tests/MountedInteractions/Smite.cs",
+        "tests/MountedInteractions/BondedMount.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.DivineMount.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.ProgressionPresentation.cs"
       ],
       "focusedTests": [
         "Test-Sprint8PaladinReaders.ps1",
         "Test-DivineMountScenarios.ps1",
-        "Test-CavalierChallenge.ps1"
+        "Test-CavalierChallenge.ps1",
+        "Test-MountedPresentationContracts.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [

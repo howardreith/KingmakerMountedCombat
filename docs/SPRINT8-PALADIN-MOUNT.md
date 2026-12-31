@@ -174,7 +174,7 @@ Offline, on sprint8m: Candidate, Fast 1049 and 149, focused reader 49, harness 2
 - **A benched owner's pet** keeps its previous tier until the owner returns to the party, when the live sync corrects it.
 - **Smite refunds.** A respec brings a new pet with a full use, as it brings a new companion. Removing and re-adding the smite fact on the same pet would restore the use; no native route does that, and the row does not exercise it.
 - **A former target in an unloaded area** keeps its retired mark until the day ends. It gives no bonus, because the mount's current target has moved on.
-- **Base game alone.** Without Call of the Wild, stock `AddPet` levels the pet itself and rests it at each table rise, which would refill the smite. That path is unobserved.
+- **Base game alone.** Without Call of the Wild, stock `AddPet` levels the pet itself and rests it at each table rise, which would refill the smite. That path is unobserved. (Seen and corrected on a draft branch: note of 2026-12-31, KI02B.)
 - **Fixture placement.** A target spawned relative to the mount can fall outside the fixture's allowed range: `n01`'s smite half stopped there, while `t01` did not. It is a diagnostic-row limit, not product behaviour.
 - **Magical beast** is not applied, and no spell-targeting behaviour was tested on the mount.
 
@@ -221,6 +221,34 @@ inner attack on another enemy that got 7 damage too much; the other twelve pass 
 
 **Not shown.** The game itself, its combat log, and the same beside Call of the Wild: no Paladin with a smiting mount and a granted second attack exists as a fixture. An attack cancelled
 before it is rolled runs no rule of ours; that was read, not played.
+
+## Superseding note, 2026-12-31 (Remediation II, KI02B)
+
+Status: **corrected on a draft branch, not released, not run in the game.** It replaces the limit "Base game alone" about the refilled smite, and "Still not changed" in the note below.
+
+**A level is no rest.** Without Call of the Wild the base game levels a companion by itself and lets it rest right afterwards, however long ago its last rest was. A spent Celestial
+Smite came back with every Hit Die. That this route is taken with this mod alone is shown by the three passed runs `cav08-public-base-01` to `-03`: the
+Horse and the Riding Dog had their next Hit Die without a level-up by the player. Now the smite is after such a level what it was before; a true rest gives it back. Everything else
+that the game restores there (other uses, spells) is the game's own rule for every companion and is left alone. With Call of the Wild the player levels the animal, and nothing rests; the row
+`t03-cold` showed a spent use still spent after a cold load.
+
+**Class table.** The character screen of the controller interface and the tooltip of one class level now leave out the six weapon-bond upgrades too, by the same rule as the class panel: a
+Divine Mount character and one without a bond yet are promised none; a Weapon Bond character, a stock character, a character outside the party and a class shown without a character
+keep the game's own rows. Not on the character's own path, and therefore unchanged: the encyclopedia and the class overview before the first level. If the game or another mod differs there, that one display stays as the game draws it.
+
+**Read and found right.** The texts of Divine Bond, Divine Mount, the call, the celestial tiers, spell resistance and Celestial Smite agree with what is granted (levels, numbers, uses).
+
+**Checks.** `tests/MountedInteractions/BondedMount.cs`, 14 scenarios, played with those of the smite by `scripts/Test-DivineMountScenarios.ps1`:
+
+- a real level through the game's own code, with a spent and an unspent use, twice, and without the smite; then a true rest. Two fail on main `c24da019b` ([every verdict there](evidence/known-issues-2/bonded-mount-scenarios.txt));
+- the owner waits in reserve while the animal passes 5 or 11 Hit Dice: nothing changes meanwhile, one tier replaces the other once on return, another Horse gets none, a spent use stays spent;
+- the animal marks another enemy while its first target is in an area that is not loaded: the old mark stays on that target and gives nothing when it is back, and marking it again leaves one mark;
+- in the pair's turn the smite costs the animal its swift action and its use, the rider nothing; out of range it is refused with the reason, nobody walks and nothing is spent; another swift or standard ability of the animal is still not admitted.
+
+`Test-MountedPresentationContracts.ps1` checks both displays on the game's own code.
+
+**Not shown.** The game itself. A Paladin with a smiting mount beside this mod alone: the only runs without other mods make Cavaliers of level 1 and 2, so level 11 without Call of the Wild was played in
+no game. The screens were not looked at.
 
 ## Superseding note, 2026-11-19 (Known issues Sprint 7, U03)
 

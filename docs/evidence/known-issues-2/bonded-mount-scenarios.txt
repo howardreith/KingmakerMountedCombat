@@ -1,0 +1,20 @@
+The BondedMount scenarios on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS BondedMount.FromTheSaddle:a second time
+PASS BondedMount.FromTheSaddle:in range
+PASS BondedMount.FromTheSaddle:out of range
+FAIL BondedMount.LevelsAreNoRest:spent   because: expected Celestial Smite is as it was: 1
+FAIL BondedMount.LevelsAreNoRest:twice   because: expected Celestial Smite is as it was: 1
+PASS BondedMount.LevelsAreNoRest:unspent
+PASS BondedMount.LevelsAreNoRest:without the feature
+PASS BondedMount.OldMarkElsewhere:back
+PASS BondedMount.OldMarkElsewhere:back and marked again
+PASS BondedMount.OtherAbilities:Standard
+PASS BondedMount.OtherAbilities:Swift
+PASS BondedMount.OwnerInReserve:no step
+PASS BondedMount.OwnerInReserve:to 11
+PASS BondedMount.OwnerInReserve:to 5
+
+Mounted interaction behaviour: 12 passed, 2 failed, 8 s.

@@ -611,6 +611,20 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // The base game levels a companion by itself (AddPet to AddClassLevels) and lets it rest afterwards, whatever the time since its last
+        // rest. Only this mod's own Celestial Smite is kept as it was: a spent use stays spent until a true rest. Everything else that native
+        // restores there is native's. Null for a unit without the smite. With Call of the Wild the player levels the animal, and nothing rests.
+        internal int? SmiteUsesBeforeLevels(UnitDescriptor unit) =>
+            divineMountSmiteResource == null || unit?.Resources == null || !unit.Resources.ContainsResource(divineMountSmiteResource)
+                ? (int?)null : unit.Resources.GetResourceAmount(divineMountSmiteResource);
+
+        internal void KeepSmiteUsesAfterLevels(UnitDescriptor unit, int? before)
+        {
+            if (!before.HasValue || divineMountSmiteResource == null || !unit.Resources.ContainsResource(divineMountSmiteResource)) return;
+            var unearned = DivineMountPolicy.UnearnedSmiteUses(before.Value, unit.Resources.GetResourceAmount(divineMountSmiteResource));
+            if (unearned > 0) unit.Resources.Spend(divineMountSmiteResource, unearned);
+        }
+
         // The native level-up's one choke point for class level entries. Nothing else about the level is touched.
         internal IList<BlueprintFeatureBase> FilterLevelEntryFeatures(UnitDescriptor unit, IList<BlueprintFeatureBase> features)
         {

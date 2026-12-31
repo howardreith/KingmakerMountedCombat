@@ -157,6 +157,9 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 // Its own registration after the defense, so that a transpiler of another mod which the Cavalier's change upsets costs only that change.
                 PatchCavalier(null, typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.CavalierRollTranspiler));
+                // The private one: its public caller is a few bytes long and may be copied into AddPet.
+                PatchExact(typeof(Kingmaker.Blueprints.Classes.AddClassLevels), "LevelUp", 0x06009B1C,
+                    new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(int), typeof(bool) }, nameof(PatchMethods.ClassLevelsPrefix), nameof(PatchMethods.ClassLevelsPostfix));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
                     nameof(PatchMethods.DivineBondLevelEntryFeatures));
@@ -299,6 +302,11 @@ namespace KingmakerMountedCombat.Integration
                 // Known issues Sprint 7 (U03): the class panel's rows for the shown character's bond.
                 PatchExact(typeof(Kingmaker.UI.ServiceWindow.CharacterScreen.CharSComponentClassBlock), "GetUIProgressionLayout", 0x06004A32,
                     Type.EmptyTypes, null, null, nameof(PatchMethods.DivineBondClassRowsTranspiler));
+                // KI02B: the same rows on the character screen of the controller interface, and in the tooltip of one class level.
+                PatchDisplay(typeof(Kingmaker.UI._ConsoleUI.CharacterInfo.Sections.Progression.CharInfoProgressionClassVM), ".ctor", 0x06006D4D,
+                    null, nameof(PatchMethods.DivineBondClassRowsTranspiler));
+                PatchDisplay(typeof(Kingmaker.UI.Tooltip.DescriptionTemplatesLevelup), "LevelUpClassFeatures", 0x06003185,
+                    new[] { typeof(Kingmaker.UI.Tooltip.DescriptionBricksBox), typeof(Kingmaker.UI.Tooltip.TooltipData) }, nameof(PatchMethods.DivineBondLevelTooltipTranspiler));
                 // Known issues Sprint 7 (U02): the selected mark of the exact public slot whose delivery is targeting.
                 PatchExact(typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility), "UpdateSlotInternal", 0x06002F68,
                     new[] { typeof(Kingmaker.UI.ActionBar.ActionBarSlot) }, null, nameof(PatchMethods.PublicSlotSelectionPostfix));
@@ -825,6 +833,13 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // Only what is written on a screen: if native or another mod is not as expected there, that screen keeps native's text and nothing else is lost.
+        private void PatchDisplay(Type type, string name, int expectedToken, Type[] parameters, string transpilerName)
+        {
+            try { PatchExact(type, name, expectedToken, parameters, null, null, transpilerName); }
+            catch (Exception error) { PatchBridge.Logger?.Exception("Display kept as the game draws it: " + type.Name + "." + name, error); }
+        }
+
         // Diagnostic only: the owners Harmony already records on the method (the failed patch is not recorded) and, for
         // transpilers, their order inputs, so a structural mismatch names the other mods that changed the method first.
         private string DescribePatches(MethodBase original)
@@ -1098,6 +1113,12 @@ namespace KingmakerMountedCombat.Integration
                 if (PatchBridge.HorseCompanion != null) features = PatchBridge.HorseCompanion.FilterLevelEntryFeatures(unit, features);
             }
 
+            // KI02B: native's own levelling of a companion ends with a rest that no time has passed for.
+            internal static void ClassLevelsPrefix(Kingmaker.UnitLogic.UnitDescriptor unit, ref int? __state) =>
+                __state = PatchBridge.HorseCompanion?.SmiteUsesBeforeLevels(unit);
+            internal static void ClassLevelsPostfix(Kingmaker.UnitLogic.UnitDescriptor unit, int? __state) =>
+                PatchBridge.HorseCompanion?.KeepSmiteUsesAfterLevels(unit, __state);
+
             internal static bool MountedDismissAutoMerge(Kingmaker.Player player, UnitEntityData actor) =>
                 NativeMountedDismissInventorySafety.AutoMerge(PatchBridge.Service, player, actor);
             internal static IEnumerable<CodeInstruction> MountedDismissInventoryTranspiler(
@@ -1271,6 +1292,39 @@ namespace KingmakerMountedCombat.Integration
                 }
                 if (native == null || hook == null || replaced != 1)
                     throw new InvalidOperationException("The class progression layout no longer reads GetClassProgressions exactly once.");
+                return list;
+            }
+
+            // KI02B: the tooltip of one class level reads the class's own table; for a shown character it gets what that character's bond receives.
+            internal static Kingmaker.Blueprints.Classes.LevelEntry[] DivineBondLevelRows(Kingmaker.UnitLogic.ProgressionData progression, Kingmaker.UI.Tooltip.TooltipData data)
+            {
+                var service = PatchBridge.HorseCompanion;
+                return service != null ? service.ProjectLevelEntries(progression, data?.Unit?.Descriptor) : progression.LevelEntries;
+            }
+
+            internal static IEnumerable<CodeInstruction> DivineBondLevelTooltipTranspiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var native = typeof(Kingmaker.UnitLogic.ProgressionData).GetField("LevelEntries");
+                var hook = typeof(PatchMethods).GetMethod(nameof(DivineBondLevelRows), BindingFlags.Static | BindingFlags.NonPublic);
+                var list = new List<CodeInstruction>();
+                var replaced = 0;
+                foreach (var instruction in instructions)
+                {
+                    if (instruction.opcode == OpCodes.Ldfld && Equals(instruction.operand, native))
+                    {
+                        // The progression is on the stack; the second argument of the method is the tooltip's data.
+                        var data = new CodeInstruction(OpCodes.Ldarg_2);
+                        data.labels.AddRange(instruction.labels);
+                        instruction.labels.Clear();
+                        list.Add(data);
+                        instruction.opcode = OpCodes.Call;
+                        instruction.operand = hook;
+                        replaced++;
+                    }
+                    list.Add(instruction);
+                }
+                if (native == null || hook == null || replaced != 1)
+                    throw new InvalidOperationException("The class level tooltip no longer reads the level entries exactly once.");
                 return list;
             }
 

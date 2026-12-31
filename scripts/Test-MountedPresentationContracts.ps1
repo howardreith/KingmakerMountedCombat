@@ -482,6 +482,27 @@ public static class MountedPresentationProbe {
   Check(Calls(serviceType.GetMethod("ProjectClassProgressions",F)).Count(c=>c=="UnitProgressionData.GetClassProgressions")==1,"U03: the projection runs native's read exactly once");
   harmonyPatch.Invoke(harmony,new object[]{block,null,null,Activator.CreateInstance(harmonyMethod,new object[]{transpiler})});
   Check(true,"U03: a real Harmony12 patch of GetUIProgressionLayout with the product transpiler is constructed");
+  // KI02B: the controller interface's character screen makes the same read, and the tooltip of one class level reads the entries themselves.
+  var screen=native.GetType("Kingmaker.UI._ConsoleUI.CharacterInfo.Sections.Progression.CharInfoProgressionClassVM",true).GetConstructors(F).Single(c=>c.MetadataToken==0x06006D4D);
+  Check(screen.GetParameters()[0].ParameterType.Name=="UnitDescriptor"&&Calls(screen).Count(c=>c=="UnitProgressionData.GetClassProgressions")==1,"native CharInfoProgressionClassVM(UnitDescriptor, ClassData) reads GetClassProgressions once");
+  patched=Transpile(transpiler,Harmony12Instructions(screen,instruction),instruction);
+  calls=patched.Select(c=>instruction.GetField("operand").GetValue(c) as MethodBase).Where(m=>m!=null).Select(m=>m.Name).ToList();
+  Check(calls.Count(n=>n=="DivineBondClassRows")==1&&!calls.Contains("GetClassProgressions"),"KI02B: the controller interface's class rows go through the same projection");
+  harmonyPatch.Invoke(harmony,new object[]{screen,null,null,Activator.CreateInstance(harmonyMethod,new object[]{transpiler})});
+  var tooltip=native.GetType("Kingmaker.UI.Tooltip.DescriptionTemplatesLevelup",true).GetMethod("LevelUpClassFeatures",F);
+  var rows=patchMethods.GetMethod("DivineBondLevelTooltipTranspiler",F);
+  Check(tooltip.MetadataToken==0x06003185&&tooltip.GetParameters()[1].ParameterType.Name=="TooltipData"&&rows!=null,"native LevelUpClassFeatures(box, data) is the tooltip of one class level");
+  code=Harmony12Instructions(tooltip,instruction);patched=Transpile(rows,code,instruction);
+  var at=patched.FindIndex(c=>{var m=instruction.GetField("operand").GetValue(c) as MethodBase;return m!=null&&m.Name=="DivineBondLevelRows";});
+  Check(at>0&&instruction.GetField("opcode").GetValue(patched[at-1]).ToString()=="ldarg.2"&&patched.Count==code.Count+1&&
+   !patched.Any(c=>{var f=instruction.GetField("operand").GetValue(c) as FieldInfo;return f!=null&&f.Name=="LevelEntries";}),"KI02B: the tooltip's one read of the level entries is projected for the shown character, nothing else changes");
+  harmonyPatch.Invoke(harmony,new object[]{tooltip,null,null,Activator.CreateInstance(harmonyMethod,new object[]{rows})});
+  Check(true,"KI02B: real Harmony12 patches of both displays are constructed");
+  Func<bool,bool,string[]> level=(mount,weapon)=>{var kept=table();var entries=(Array)Call(service,"ProjectLevelEntries",kept,FactsUnit(service,mount,weapon));var copy=Blank(kept.GetType());Set(copy,"LevelEntries",entries);return Rows(new[]{copy}).ToArray();};
+  Check(!level(true,false).Contains("6:c8db0772"),"KI02B: the tooltip promises a Divine Mount character no weapon-bond upgrade");
+  Check(level(false,true).Contains("6:c8db0772")&&level(false,true).SequenceEqual(Rows(new[]{table()})),"KI02B: a Weapon Bond character's tooltip is native's");
+  Check(!level(false,false).Contains("6:c8db0772"),"KI02B: an undecided bond promises neither path's upgrades");
+  Check(ReferenceEquals(Call(service,"ProjectLevelEntries",original,null),Get(original,"LevelEntries")),"KI02B: with no character shown the class table is native's");
  }
  // The unit's progression data as native returns it to the panel, through the production service when this build has it.
  static object ServiceRows(object service,object paladin,object data,bool mount,bool weapon){
@@ -1277,7 +1298,7 @@ public static class MountedPresentationProbe {
  static void ProbeRegistration(){
   var ctor=controller.GetConstructors(F)[0];var tokens=Int32Operands(ctor);
   foreach(var pair in new[]{Tuple.Create(0x0600704F,"PairedMoveDistancePrefix"),Tuple.Create(0x06002F68,"PublicSlotSelectionPostfix"),
-    Tuple.Create(0x06004A32,"DivineBondClassRowsTranspiler"),Tuple.Create(0x06004F16,"FoldedMountHoverPostfix"),Tuple.Create(0x06004F16,"FoldedMountHoverPrefix"),
+    Tuple.Create(0x06004A32,"DivineBondClassRowsTranspiler"),Tuple.Create(0x06006D4D,"DivineBondClassRowsTranspiler"),Tuple.Create(0x06003185,"DivineBondLevelTooltipTranspiler"),Tuple.Create(0x06004F16,"FoldedMountHoverPostfix"),Tuple.Create(0x06004F16,"FoldedMountHoverPrefix"),
     Tuple.Create(0x06003F02,"MountedBadgePostfix"),Tuple.Create(0x06003EF6,"MountedBadgePostfix")})
    Check(tokens.Contains(pair.Item1)&&patchMethods.GetMethod(pair.Item2,F)!=null,"the product registers "+pair.Item2+" at exact token 0x"+pair.Item1.ToString("X8"));
   // Native UpdateSlotInternal draws through Unity internal calls, so its patched replacement cannot be compiled outside the
