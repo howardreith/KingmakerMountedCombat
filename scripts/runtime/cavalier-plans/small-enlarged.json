@@ -33,7 +33,7 @@
     {"id": "on-plain", "do": "mount", "actor": "rider"},
     {"id": "settle-plain", "do": "wait", "for": "seconds", "count": 4},
     {"id": "seat-plain", "do": "observe", "units": ["rider"], "seat": "small-enlarged-dog-first-quick"},
-    {"id": "ride-plain", "do": "wait", "for": "seconds", "count": 25, "within": 120},
+    {"id": "ride-plain", "do": "wait", "for": "seconds", "count": 110, "within": 240},
     {"id": "plain-dog", "do": "observe", "units": ["rider"], "seat": "small-enlarged-dog-plain-quick"},
     {"id": "off-plain", "do": "dismount", "actor": "rider"},
     {"id": "enlarge-dog", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 30},
