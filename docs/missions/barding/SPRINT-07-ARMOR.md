@@ -178,16 +178,17 @@ under the turned throat. Tried in eight tilts, seven cuts of the Wolf's plate ea
   at the most. The rider's legs, for which the first Boar game was refused, were in order in this one up to the case that failed. The failed games stay failed; each new cut has to pass its own.
 - The games of Horse, Bear, Smilodon, Leopard, Riding Dog and Dog were passed with the upright parts. Both dogs and the Wolf are played again, with their new cuts.
 
-### A rider whom the animal turns
+### A rider who turns with the animal
 
 `barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 0.058 from where it is without armor, seen from the pelvis, and 0.05 is allowed. In the same plate that foot is up to 0.105 elsewhere from one look to another.
-I first took this for swinging legs and compared the most alike moments; that was wrong, and Codex's fifth review showed a foot pushed 0.07 ahead in every look that it let through. The records of two Boar games tell what happens: the Boar rocks where it stands and **turns its rider as a whole** by up to 10 degrees about the spine, so one foot goes
-ahead and the other back, while head and feet stay within 0.035 of their places in the rider's own frame (up along the spine, aside from foot to foot).
+I first took this for swinging legs and compared the most alike moments; that was wrong, and Codex's fifth review showed a foot pushed 0.07 ahead in every look that it let through. The records of two Boar games tell more: the Boar rocks where it stands, and pelvis, head and feet of its rider **turn together** by up to 10 degrees about the spine, one foot ahead and the other back, while head and feet stay within 0.035 of their places in the rider's own frame (up along the spine, aside from foot to foot).
+The hips themselves hardly turn (another record of the first game: hips 0.04 degrees, knees 2.7, feet 3.6); the seat keeps them upright and leads the legs along the moving back.
 
-So, where a foot is more than 0.05 elsewhere at the one look, that frame is asked: in **all three** looks with the armor head and feet are where they are without it, within the same 0.05, and the rider is turned against the look without armor no more than from one look to another in the same armor. Everywhere else the one look is asked as before. Both Boar games hold under
+So, where a foot is more than 0.05 elsewhere at the one look, that frame is asked: in **all three** looks with the armor head and feet are where they are without it, within the same 0.05, and at the one look the four points are turned against the look without armor no more than from one look to another in the same armor. Everywhere else the one look is asked as before. In no look with the armor may a foot be more than 0.15 from its place without. Both Boar games hold under
 this, and Codex's example is refused. All these are in the animal's own measure: on this Boar, grown to 1.52, 0.05 are 7.6 cm of the world.
 
-What this can miss: a single foot moved along the animal, for that looks like half a turn (up to about twice the limit on an animal that turns its rider so far); a rider turned by armor no farther than the animal turns them anyway; and, as before, whatever one look alone does not show on an animal that stands still. Nothing in the mod moves a leg for armor.
+What this can miss: a single foot moved along the animal, for that looks like half a turn (up to about twice the limit on an animal that turns its rider so far); a rider turned by armor no farther than the animal turns them anyway; and, as before, whatever the one look does not show, because the animal's own movement takes it back just then (a foot 0.07 higher in every look of the second Boar game is 0.049 off at that look: Codex's sixth review).
+Asking the own frame everywhere is no way out: the Dog's sound game has 0.057 there at one look. Nothing in the mod moves a leg for armor.
 
 ### What the numbers are asked of
 
