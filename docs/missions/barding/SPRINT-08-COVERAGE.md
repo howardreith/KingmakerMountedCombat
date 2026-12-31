@@ -62,6 +62,16 @@ The fight has two enemies, because the older guard of the test plans allows no m
 The three were one plan until 2026-12-31. It never came to its end inside the 480 seconds a plan may take: twice on DATA (`barding-seen-01`, `-02`) all eighteen windows were measured and the time ran out in the changes of suit, and on OLD LAPTOP (52936583191), where a frame takes twice as long, in the last round. The limit was not raised and no window was made shorter; the
 plan was cut in two, and the first half was played once more with the changes of suit in it (OLD LAPTOP, 52960470719, `337248d3`): the game passed, everything restored, and the reader refused it, because without the fights nobody struck and the run's record of events was empty. It had also taken 457 of the 480 seconds. So the changes of suit became the third plan. Those four games stay failed. What they had measured is no proof, but it shows what to expect: the middle frame took at most 1.0 ms longer with the armor drawn (13.3 and 14.3 ms standing; on the laptop 31.2 and 32.2 in a fight; in the last of them, on the laptop, 27.8 and 28.0 standing, 28.2 and 28.3 on the page), the first armor of a kind 7 to 24 ms, once.
 
+**What it costs** (OLD LAPTOP, all three on `f80b8396`; `kmtest` unknown, recovered from the laptop **pass**, everything restored; the middle one of three windows each):
+
+| | Without the armor drawn | With it | 95 of 100 frames under |
+|---|---|---|---|
+| Standing, two suited Horses (`barding-seen`, 52966145115) | 27.7 ms | 27.7 ms | 30.9 and 30.7 |
+| The inventory page, opened again and again (the same game) | 28.2 ms | 28.3 ms | 45.0 and 44.6 |
+| In a fight with two enemies (`barding-fought`, 52969494965) | 31.1 ms | 31.4 ms | 35.4 and 35.7 |
+
+Memory asked for in a frame differs by less than one in a hundred. No look at the animals took longer than 32 ms. In ten changes of suit (`barding-swaps`, 52972411522) two armors were made, none twice, each came within 0.9 s of its suit, and nothing was left at the end.
+
 [EVIDENCE.json](EVIDENCE.json) now has all 68 criteria: the 44 of Sprints 01 to 06 with the decision on the equipment, and apart from them (`drawn`) the 24 of Sprints 07 and 08 with a
 decision of their own. The drawn armor on HOLD never holds up the equipment. Each of the 24
 rests on the games of its own animals, by a list in the reader (`BardingLedger.ps1`) and not in the ledger, and for READY each on one run that is whole: passed, restored, of today's product, test host and
@@ -141,7 +151,7 @@ Oleg has nothing magic. Five of the nine magic suits were worn in a game; the nu
 | Drawn armor | HOLD | All eleven animals passed in all three classes by numbers, and none is left out. Only the owner can say whether it looks good enough, and nobody has been asked yet: one word per animal in the sheet above; an animal that is refused loses its drawing and keeps its suits. Besides that the cost against a build without any drawing, a crowd, and a save carried over from such a build were not measured |
 | All of it | HOLD | Seventeen draft pull requests wait for the owner's review. Nothing is merged, released, tagged, installed or numbered |
 
-What is still a risk: the owner's full set of mods was never run together; the time a crowded fight costs was measured with two suited animals and two enemies; a save of a build without the drawing was not loaded by one with it
+What is still a risk: the owner's full set of mods was never run together; the time a fight costs was measured with two suited animals and two enemies, not a crowd; a save of a build without the drawing was not loaded by one with it
 (nothing of the drawing is saved, which a test asserts); no journey longer than to the capital and back. Next, if something is refused: one line in the play sheet names the animal and the class, `BardingFits` holds that animal's
 measures alone, and leaving an animal out of it takes its drawing away and nothing else.
 
