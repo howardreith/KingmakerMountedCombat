@@ -20,6 +20,7 @@ class Sampler:IChunk7MatchedPoolWindow{public string Label;public bool IsReady;p
 class AdmissionAdapter{
  object measurement,quietWindow;int pendingMatchedIndex=-1,cycle=1;Chunk7MatchedPoolPins matchedPins;Chunk7MatchedPoolCollector matched;Request request=new Request();F11NativeAllocationProbe allocationProbe;
  Actor firstRider=new Actor(),firstMount=new Actor(),secondRider=new Actor(),secondMount=new Actor();World world=new World();NativeScope nativeScope=new NativeScope();Controls controls=new Controls();string firstOwner="owner";
+ bool TurnBasedDoorSelected=false; // The six-minute allowance of the turn-based door does not apply to a pool.
  int acquires,step=34;double stepStarted;FakeClock clock=new FakeClock();Sampler sampler;
  AdmissionAdapter(){matched=new Chunk7MatchedPoolCollector(RequireMatchedPool,_=>new JObject(),(a,b)=>{},label=>{acquires++;return sampler=new Sampler{Label=label};});}
  Actor[] Actors()=>new[]{firstRider,firstMount,secondRider,secondMount};bool NativeCommandsSettled()=>true;bool PairCommandsSettled(Pair p)=>!p.CommandsPending;bool Mounted(Actor a,Actor b)=>true;void AssertBoth(){}static bool Idle(Actor a)=>a.IsInState&&a.IsInGame&&a.View?.AgentASP!=null&&a.Descriptor.State.IsConscious&&!a.IsInCombat&&a.Commands!=null&&a.Commands.Empty;

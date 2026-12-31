@@ -23,7 +23,7 @@ $result=$assembly.GetType('MatchedPoolCollectorTests').GetMethod('Main').Invoke(
 if($result-ne0){throw 'Actual matched-pool collector regression failed.'}
 $engine=Source 'src/KingmakerMountedCombat/Diagnostics/Chunk7WorldScenarioEngine.cs';$engineText=[IO.File]::ReadAllText($engine)
 $start=$engineText.IndexOf('        private void BeginMatchedPool(');$end=$engineText.IndexOf('        private JObject CaptureMatchedPool(',$start)
-$deadline=[regex]::Match($engineText,'Require\(clock\.Elapsed\.TotalSeconds <= 300[\s\S]*?step \+ "\."\);').Value
+$deadline=[regex]::Match($engineText,'Require\(clock\.Elapsed\.TotalSeconds <= \(TurnBasedDoorSelected \? 540 : 300\)[\s\S]*?step \+ "\."\);').Value
 if($start-lt0-or$end-le$start-or-not$deadline){throw 'Exact native admission extraction failed.'}
 $methods=$engineText.Substring($start,$end-$start)
 $adapter=[IO.File]::ReadAllText((Source 'tests/Chunk7Diagnostics/MatchedPoolAdmissionTemplate.cs')).Replace('__METHODS__',$methods).Replace('__DEADLINE__',$deadline)

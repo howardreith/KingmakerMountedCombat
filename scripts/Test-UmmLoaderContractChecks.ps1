@@ -124,7 +124,7 @@ namespace UnityModManagerNet {
    public /*ONUPDATE*/Action<ModEntry,float> OnUpdate;
    public Func<ModEntry,bool> OnUnload;
    /*ONTOGGLE*/public Func<ModEntry,bool,bool> OnToggle;/*END*/
-   public bool Active { get { return true; } }
+   public bool Active { get { return true; } set { } }
    public class ModLogger {
     public void Log(/*LOGPARAMETER*/string/*END*/ message) {} public void Warning(string message) {} public void Error(string message) {}
     public void LogException(string key, Exception exception) {}
@@ -134,6 +134,7 @@ namespace UnityModManagerNet {
    public static UI Instance { get { return null; } } public bool Opened { get { return false; } } public int tabId;
    /*TOGGLEWINDOW*/public void ToggleWindow(bool open) {}/*END*/
   }
+  public static readonly System.Collections.Generic.List<ModEntry> modEntries = new System.Collections.Generic.List<ModEntry>();
   public static ModEntry FindMod(string id) { return null; }
  }
 }

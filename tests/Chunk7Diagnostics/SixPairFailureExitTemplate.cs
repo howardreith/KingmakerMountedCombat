@@ -23,9 +23,10 @@ namespace KingmakerMountedCombat.Diagnostics
     using KingmakerMountedCombat.Integration;
 
     class RuntimeSubscenarioResult { public string Name, Status; public int AssertionPassCount, AssertionFailCount; public IReadOnlyList<string> Errors; }
+    class NativeEngineLogTail { internal object Capture() => new[] { "native engine tail" }; }
     class RuntimeGameResultV2
     {
-        public object StartupTrace; public string Status, StartedAtUtc, RelationshipState, EvidenceManifestSha256;
+        public object StartupTrace, EngineLogTail; public string Status, StartedAtUtc, RelationshipState, EvidenceManifestSha256;
         public int FrameCount, SaveRequestCount, LoadRequestCount, BaselineLoadRequestCount, WorkingLoadRequestCount, WorkingSaveRequestCount,
             SuppressedWorkingSaveRequestCount, UnauthorizedLoadRequestCount, UnauthorizedSaveRequestCount,
             SubscenarioTotal, SubscenarioPassCount, SubscenarioFailCount, AssertionPassCount, AssertionFailCount;
@@ -81,6 +82,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
     internal sealed partial class RuntimeAutomationHost
     {
+        private readonly NativeEngineLogTail engineLogTail = new NativeEngineLogTail();
         private const string RequestArgument = "-kmcRuntimeRequest";
         private const string TokenArgument = "-kmcRuntimeToken";
         private const string RequestHashArgument = "-kmcRuntimeRequestSha256";

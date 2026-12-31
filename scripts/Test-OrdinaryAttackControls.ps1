@@ -8,11 +8,16 @@ foreach($name in @('ordinary-attack-controls-tb','unmounted-attack-controls-rt')
 if(@(Get-KmcSaveBackedRuntimeScenarios|Where-Object {$_ -ceq 'ordinary-attack-controls-tb'}).Count -ne 1){throw 'Ordinary controls lack guarded fixture registration.'}
 if(@(Get-KmcSaveBackedRuntimeScenarios|Where-Object {$_ -ceq 'unmounted-attack-controls-rt'}).Count -ne 1){throw 'Unmounted controls lack guarded fixture registration.'}
 $passed++
-$kmcGuardPath=Join-Path (Get-KmcLabRoot) 'codex-policy\Manage-KingmakerMountedCombatDeployment.ps1'
-$kmcGuardCommand=Get-Command $kmcGuardPath
-$allowed=@($kmcGuardCommand.Parameters['RuntimeScenario'].Attributes | Where-Object {$_ -is [Management.Automation.ValidateSetAttribute]} | ForEach-Object ValidValues)
-if(@($allowed|Where-Object {$_ -ceq 'ordinary-attack-controls-tb'}).Count -ne 1 -or $allowed -contains 'ordinary-attack-unsafe') {throw 'Exact host scenario registration differs.'}
-if(@($allowed|Where-Object {$_ -ceq 'unmounted-attack-controls-rt'}).Count -ne 1) {throw 'Exact host unmounted scenario registration differs.'}
+# The launcher in this repository is what admits a scenario by its name. The lab's older host helper, which this check used to read, is not on every PC; where it
+# still is, it has to agree.
+$hosts=@(@{path=(Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1');parameter='Scenario'})
+$olderHost=Join-Path (Get-KmcLabRoot) 'codex-policy\Manage-KingmakerMountedCombatDeployment.ps1'
+if(Test-Path -LiteralPath $olderHost -PathType Leaf){$hosts+=@{path=$olderHost;parameter='RuntimeScenario'}}
+foreach($each in $hosts){
+    $allowed=@((Get-Command $each.path).Parameters[$each.parameter].Attributes | Where-Object {$_ -is [Management.Automation.ValidateSetAttribute]} | ForEach-Object ValidValues)
+    foreach($name in @('ordinary-attack-controls-tb','unmounted-attack-controls-rt')){if(@($allowed|Where-Object {$_ -ceq $name}).Count -ne 1){throw "Exact host scenario registration differs: $name in $($each.path)"}}
+    if($allowed -contains 'ordinary-attack-unsafe'){throw "An unknown scenario is admitted by $($each.path)"}
+}
 $passed++
 function New-OrdinaryControlArtifact {
     # Synthetic envelopes test validation integrity; they are not gameplay evidence.

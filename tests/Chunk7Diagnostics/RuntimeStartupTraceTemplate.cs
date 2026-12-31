@@ -10,6 +10,7 @@ using Newtonsoft.Json.Serialization;
 // Main.OnUpdate, CompositionRoot.Update/UpdateCore, trace forwarding methods,
 // host entry prefix and result DTOs/settings are extracted from current sources.
 // Native services, Unity values, the remaining host/scenario and logger are facades.
+namespace Kingmaker.EntitySystem.Persistence { sealed class LoadingProcess { internal static readonly LoadingProcess Instance=new LoadingProcess(); internal bool IsLoadingInProcess=>false; } }
 namespace KingmakerMountedCombat.Diagnostics
 {
     static class Values
@@ -26,18 +27,31 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static string Fault; internal static Exception LogFault; internal static bool MeasurementEndFault; internal static readonly Exception NativeError=new InvalidOperationException("native boundary error");
         internal static void Effect(string name){Calls.Add(name);Ticks+=7;if(Fault==name)throw NativeError;}
     }
-    sealed class Unit { internal Combat Combat=new Combat(); }
+    // Services with their own tests. They leave no row, so the recorded order stays the one under test.
+    sealed class Quiet { internal void Update(){} internal void Update(bool ordinary){} internal void PollOptionalIntegrations(){} internal void Offer(){} internal Quiet Graph=>null; internal object Class=>null; internal void RecoverContinuousDriveCleanup(){} internal GuardedCleanupState State=>GuardedCleanupState.NotNeeded; }
+    enum GuardedCleanupState { NotNeeded }
+    // The host prefix first retries a finished Cavalier run's withdrawal. No scenario here is one of those.
+    sealed class Request { internal string Scenario="startup-trace"; }
+    static class RuntimeRequest { internal const string CavalierDemandingOverlapScenario="a",CavalierBannerAuraScenario="b",PartySave="c",CavalierPlanScenario="d"; internal static bool IsCavalierTactician(string scenario)=>false; }
+    static class CavalierPublic { internal static bool IsCold(string scenario)=>false; }
+    static class CavalierChallengeService { internal static bool PendingLoad=>false; internal static void ResolveLoadedMarks(){} }
+    static class CavalierClassService { internal static bool OfferedInOrdinaryPlay=>false; }
+    static class CavalierOutfitPhoto { internal static bool PhotoBuild=>false; internal static void Update(object type,object log){} }
+    static class CavalierMoverSpeed { internal static void Reconcile(){} }
+    static class MountedServiceTeardownSequence { internal static void RetryWhileDisabled(object steps){} }
+    sealed class Unit { internal Combat Combat=new Combat(); internal Quiet Relationship=new Quiet(); }
     sealed class Combat { internal void UpdateChargeCleanup(){Values.Effect("charge");} }
-    sealed class World { internal void Visit(Action<Unit> action){action(new Unit());}internal void UpdatePairs(){Values.Effect("pairs");} }
+    sealed class World { internal bool AnyContinuousDriveCleanupPending=>false; internal void Visit(Action<Unit> action){action(new Unit());}internal void UpdatePairs(){Values.Effect("pairs");} }
     sealed class Service { private string name;internal Service(string n){name=n;}internal void Update(){Values.Effect(name);} }
-    sealed class Persistence { internal bool ActiveSaveWorkerRunning,SaveSuspended,AreaTransitionPending,CombatRestorationPending;internal void Update(){Values.Effect("persistence");} }
+    sealed class Persistence { internal bool LoadInFlight,ActiveSaveWorkerRunning,SaveSuspended,AreaTransitionPending,CombatRestorationPending;internal void Update(){Values.Effect("persistence");} }
     sealed class Telemetry { internal void Update(float x){Values.Effect("telemetry");} }
     sealed class MountedRuntimeMeasurement { internal static MountedRuntimeMeasurement Current;internal long BeginFrame(){Values.Effect("measure-start");return 0;}internal void EndNativeAllocationWindow(){Values.Effect("measure-native-end");if(Values.MeasurementEndFault)throw new InvalidOperationException("observer close");}internal void EndFrame(long x){Values.Effect("measure-end");}internal long BeginPhase(){return 0;}internal void EndPairUpdate(long x){}internal void EndTurnUpdate(long x){} }
     sealed class RuntimeAutomationHost
     {
         internal readonly RuntimeStartupTrace startupTrace; private bool disposed,completed;
-        internal bool IsSaveBackedFailurePending,IsCompleted; private int frameCount; private double elapsedSeconds;
+        internal bool IsSaveBackedFailurePending,IsCompleted; internal bool IsManualReview=>false; internal bool AdmitsPublicOffer=>false; private int frameCount; private double elapsedSeconds;
         private readonly Stopwatch runtimeClock=Stopwatch.StartNew(); internal RuntimeStartupTraceSnapshot DuringHost;
+        private readonly Request request=new Request(); private static bool IsCavalierPublicationScenario(string scenario)=>false; private static bool IsCavalierIsolatedCreateScenario(string scenario)=>false; private void RetryCavalierWithdrawalAfterCompletion(){Values.Effect("withdrawal");}
         internal RuntimeAutomationHost(){startupTrace=Values.New();}
 __HOST_TRACE__
 __HOST_UPDATE_PREFIX__
@@ -50,6 +64,8 @@ __HOST_UPDATE_PREFIX__
         internal RuntimeAutomationHost runtimeAutomation;
         private Service horseCompanion=new Service("horse"),removal=new Service("removal"),nativeControls=new Service("controls"),unifiedTurn=new Service("unified");
         private Persistence persistence=new Persistence();private World world=new World();private Telemetry movementTelemetry=new Telemetry();
+        private Quiet patches=new Quiet(),cavalierClass=new Quiet(),mountedShield=new Quiet(),removalShortcut=new Quiet(),mountedCombatDefense=new Quiet(),riderFalls=new Quiet(),companionNames=new Quiet(),mountSaddles=new Quiet(),explorationObserver=new Quiet();
+        private Quiet GuardedCleanup=>null; private object teardownSteps=null,logger=null; private void UpdateFailedGuardedRun(float deltaTime){}
         private bool failureCleanupPending;internal bool IsEnabled=true;internal int Failures;internal Exception Failure;
         internal CompositionRoot(bool accepted){if(accepted)runtimeAutomation=new RuntimeAutomationHost();}
         private void ThrowIfDisposed(){Values.Effect("disposed-check");}

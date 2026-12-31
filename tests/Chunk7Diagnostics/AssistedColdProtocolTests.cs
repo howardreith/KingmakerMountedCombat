@@ -143,5 +143,5 @@ internal static class AssistedColdProtocolTests{
 }
 internal static class V{internal static readonly Dictionary<string,string> Files=new Dictionary<string,string>(StringComparer.Ordinal);internal static bool Throw;internal static void RequireDirectory(string p){if(!p.StartsWith(@"C:\KmcBootstrapVirtual\run",StringComparison.Ordinal))throw new IOException("foreign root");}internal static string Hash(string p){string h;if(!Files.TryGetValue(Path.GetFileName(p),out h))throw new IOException("missing virtual file");return h;}}
 internal static class AssistedDirectory{internal static bool Exists(string p)=>!p.EndsWith(".zks",StringComparison.Ordinal);internal static IEnumerable<string> EnumerateFileSystemEntries(string p){if(V.Throw)throw new IOException("enumeration");return V.Files.Keys.Select(x=>Path.Combine(p,x)).ToArray();}}
-internal static class AssistedFile{internal static bool Exists(string p)=>V.Files.ContainsKey(Path.GetFileName(p));internal static void Delete(string p){V.Files.Remove(Path.GetFileName(p));}}
+internal static class AssistedFile{internal static bool Exists(string p)=>V.Files.ContainsKey(Path.GetFileName(p));internal static void Delete(string p){V.Files.Remove(Path.GetFileName(p));}internal static FileAttributes GetAttributes(string p)=>FileAttributes.Directory;}
 }

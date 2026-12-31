@@ -64,6 +64,10 @@ namespace KingmakerMountedCombat.Integration
         private MountedArchiveData RestorableArchive => Selected;
         private object loadedArchive;
         private bool archiveGraphReady, archiveOwnersReady;
+        // Named by the extracted members; pairs that dismount for their size and the retained click have their own tests.
+        private string archiveSizeExpired;
+        internal int RetainedIntentClears;
+        private void ClearPendingLoadedRetainedIntent() { RetainedIntentClears++; }
         private readonly Dictionary<string, UnitEntityData> archiveActors = new Dictionary<string, UnitEntityData>(StringComparer.Ordinal);
         private readonly Dictionary<string, object> archiveOwners = new Dictionary<string, object>(StringComparer.Ordinal);
         __POSTLOAD_FIELD__

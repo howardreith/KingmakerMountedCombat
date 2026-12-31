@@ -134,6 +134,12 @@ Bad-Bootstrap 'historical mod-adjusted eight entries cannot prove base-only regi
   'ece6bde3dfc76ba4791376428e70621a','67a9dc42b15d0954ca4689b13e8dedea',$p.horseFeatureGuid)
  $p.rangerAllFeaturesCount=8;Assert-KmcChunk7NativeBootstrapEvidence $f.request $f.artifact
 }
+Bad-Bootstrap 'the older list without the Riding Dog does not prove the present registration' {
+ $f=New-BootstrapFixture;$p=$f.artifact.observations.preflight;$p.rangerFirst32Guids=@($p.rangerFirst32Guids|Select-Object -First 13);$p.rangerAllFeaturesCount=13
+ Assert-KmcChunk7NativeBootstrapEvidence $f.request $f.artifact
+}
+Bad-Bootstrap 'the mod''s two companions in the wrong order' {$f=New-BootstrapFixture;$p=$f.artifact.observations.preflight;$p.rangerFirst32Guids[12]=$p.rangerFirst32Guids[13];$p.rangerFirst32Guids[13]=$p.horseFeatureGuid;Assert-KmcChunk7NativeBootstrapEvidence $f.request $f.artifact}
+Bad-Bootstrap 'another animal in the Riding Dog''s place' {$f=New-BootstrapFixture;$f.artifact.observations.preflight.rangerFirst32Guids[13]='a'*32;Assert-KmcChunk7NativeBootstrapEvidence $f.request $f.artifact}
 for($index=0;$index-lt12;$index++){
  Bad-Bootstrap ('foreign native prefix entry '+$index) {$f=New-BootstrapFixture;$f.artifact.observations.preflight.rangerFirst32Guids[$index]='a'*32;Assert-KmcChunk7NativeBootstrapEvidence $f.request $f.artifact}
  Bad-Bootstrap ('reordered native prefix entry '+$index) {$f=New-BootstrapFixture;$p=$f.artifact.observations.preflight;$next=($index+1)%12;$swap=$p.rangerFirst32Guids[$index];$p.rangerFirst32Guids[$index]=$p.rangerFirst32Guids[$next];$p.rangerFirst32Guids[$next]=$swap;Assert-KmcChunk7NativeBootstrapEvidence $f.request $f.artifact}

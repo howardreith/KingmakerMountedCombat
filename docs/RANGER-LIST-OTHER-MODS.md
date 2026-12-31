@@ -48,11 +48,11 @@ The base-only test scenarios still demand the native twelve and Mounted Combat's
 - `Test-RangerCompanionAdmission.ps1`: the compiled mod on the game's own blueprint types, for every row of the table: take the list, on, on again, off, on, another mod's later
   edit, rollback, Horse alone; unsound additions; and the reasons that withhold the Cavalier without his mounts. 93 passed. It does not play the offer of the class itself:
   `Test-CavalierPublic.ps1` does, with both mounts registered and without another mod (1428 passed).
-- `chunk7/Test-Chunk7ObservationLifetime.ps1` does not compile, here and on main `20f92e96` alike. Not repaired here.
+- `chunk7/Test-Chunk7ObservationLifetime.ps1` did not compile at the time, here and on main `20f92e96` alike. Repaired on 31 December 2026 (76 checks).
 - The evidence reader of the in-game scenario `horse-companion-blueprint-registration` knew only the time before the Riding Dog and refused today's evidence of main as well. It
   keeps that contract for old evidence and has a second one for evidence that names its captured list: base, additions, both mounts, exact restore.
-- Left as found: the reader of the base-only bootstrap runs (`Chunk7NativeBootstrapEvidence.ps1`) still expects thirteen options, though the game-side check has asked for fourteen
-  since the Riding Dog. It is older than this change and has nothing to do with other mods.
+- The reader of the base-only bootstrap runs (`Chunk7NativeBootstrapEvidence.ps1`) expected thirteen options, though the game-side check has asked for fourteen since the
+  Riding Dog. Since 31 December 2026 it asks for the same fourteen, by identity: the game's twelve, the Horse and the Riding Dog.
 
 ## Review
 

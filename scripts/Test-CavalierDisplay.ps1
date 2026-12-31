@@ -161,6 +161,21 @@ try {
     $key.SetValue($res,[Convert]::FromBase64String('MgA='),[Microsoft.Win32.RegistryValueKind]::Binary)
     Reject {Restore-TestSettings $receiptHash} 'outside the observed'
     $key.SetValue($res,[Convert]::FromBase64String('OAA='),[Microsoft.Win32.RegistryValueKind]::Binary)
+    # A remote desktop session arrived during the run (K07): the game also gave up its native size. Settlement refuses, says why, and leaves every value and the lock.
+    $key.SetValue('Screenmanager Resolution Use Native_h1405027254',0,[Microsoft.Win32.RegistryValueKind]::DWord); $key.Flush()
+    $interrupted=Get-KmcPersistencePlayerPrefs
+    Reject {Restore-TestSettings $receiptHash} 'only the screen settings, as after a remote desktop session'
+    Reject {Restore-TestSettings $receiptHash} 'Changed: *Resolution Use Native*'
+    Check ((Get-KmcPersistencePlayerPrefs) -ceq $interrupted -and [bool](Assert-KmcRuntimeLockOwner $lock)) 'an interrupted settlement writes nothing and keeps its lock'
+    # Beside another changed setting the remote desktop is no explanation.
+    $key.SetValue($res,[byte[]](1,2),[Microsoft.Win32.RegistryValueKind]::Binary); $key.SetValue('ANOTHER_SETTING',1,[Microsoft.Win32.RegistryValueKind]::DWord); $key.Flush()
+    Reject {Restore-TestSettings $receiptHash} 'key set changed'
+    $key.DeleteValue('ANOTHER_SETTING')
+    $foreign=[pscustomobject]@{runId=$run;playerPrefsJson=$original.Replace('"ScreenResolution_h2617989511"','"Another_h1"')}
+    $words=try{[void](Get-KmcStartupPreferenceChanges $foreign $backups $interrupted.Replace('"ScreenResolution_h2617989511"','"Another_h1"') '' $false);''}catch{$_.Exception.Message}
+    Check ($words -like '*Another_h1*' -and $words -notlike '*remote desktop*') 'another changed setting is named and never called a remote desktop'
+    $key.SetValue($res,[Convert]::FromBase64String('OAA='),[Microsoft.Win32.RegistryValueKind]::Binary)
+    $key.SetValue('Screenmanager Resolution Use Native_h1405027254',1,[Microsoft.Win32.RegistryValueKind]::DWord); $key.Flush()
     Restore-TestSettings $receiptHash -Preview
     Check ((Get-KmcPersistencePlayerPrefs) -ceq $changed) 'restoration WhatIf leaves both typed values intact'
     Restore-TestSettings $receiptHash
