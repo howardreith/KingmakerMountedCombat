@@ -160,4 +160,54 @@ Check ($tickIl[0] -eq 0x02 -and $tickIl[1] -eq 0x16 -and [BitConverter]::ToInt32
 $restrictionReaders = 0
 foreach ($method in $attackType.GetMethods([Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly')) { if ($null -ne $method.GetMethodBody()) { $restrictionReaders += @(Fields $method 0x6F 0x06009391).Count } }
 Check ($restrictionReaders -eq 1) 'rider full attack: the attack planner asks the movement restriction once'
+# A mount's Pounce in its rider's charge (MountedPairAttackCommand.StartNativeAttack) stands on these: what the planner lets forbid a full attack, what the
+# game's own charge ignores, and that the switch used instead is the command's own and read by the planner alone.
+$declared = [Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly'
+function Calls([Reflection.MethodBase]$Method, [int]$Token) { @(@(Fields $Method 0x28 $Token) + @(Fields $Method 0x6F $Token) | Sort-Object) }
+function Callers([Type]$Type, [int]$Token) { @($Type.GetMethods($declared) | Where-Object { $null -ne $_.GetMethodBody() -and @(Calls $_ $Token).Count } | ForEach-Object Name | Sort-Object) -join ',' }
+$force = $attackType.GetProperty('ForceFullAttack', $any); $restricted = $attackType.GetMethod('IsFullAttackRestricted', $any); $commandType = GameType 'Kingmaker.UnitLogic.Commands.Base.UnitCommand'
+Check ($force.DeclaringType -eq $attackType -and -not $force.GetGetMethod($true).IsStatic -and (Callers $attackType $force.GetGetMethod($true).MetadataToken) -ceq 'InitAttacks') 'mount Pounce: ForceFullAttack belongs to one attack and only its planner reads it'
+$turnBased = @(GameType 'TurnBased.Controllers.CombatController').GetMethod('IsInTurnBasedCombat', $any).MetadataToken
+$lostMove = @((IlTokens $restricted).Keys | Where-Object { ($_ -shr 24) -eq 6 } | ForEach-Object { try { MemberAt $_ } catch { } } | Where-Object { $_.Name -ceq 'IsMoveActionRestricted' })
+$ignores = $commandType.GetProperty('IsIgnoreCooldown', $any).GetGetMethod($true).MetadataToken
+Check ($lostMove.Count -eq 1 -and @(Calls $restricted $turnBased).Count -eq 1 -and @(Calls $restricted $lostMove[0].MetadataToken).Count -eq 1 -and @(Calls $restricted $ignores).Count -eq 1 -and
+    @(Calls $restricted $turnBased)[0] -lt @(Calls $restricted $lostMove[0].MetadataToken)[0] -and @(Calls $restricted $lostMove[0].MetadataToken)[0] -lt @(Calls $restricted $ignores)[0]) 'mount Pounce: on a turn a lost move action forbids a full attack before an ignored cooldown allows it'
+$ignore = $commandType.GetMethod('IgnoreCooldown', $any).MetadataToken; $mark = $attackType.GetProperty('IsCharge', $any).GetSetMethod($true).MetadataToken
+$chargeRoutines = @((GameType 'Kingmaker.UnitLogic.Abilities.Components.AbilityCustomCharge').GetNestedTypes($any) | ForEach-Object { $_.GetMethods($declared) } | Where-Object { $null -ne $_.GetMethodBody() -and @(Calls $_ $mark).Count })
+Check ($chargeRoutines.Count -eq 2 -and @($chargeRoutines | Where-Object { @(Calls $_ $ignore).Count -ne 1 -or @(Calls $_ $ignore)[0] -gt @(Calls $_ $mark)[0] }).Count -eq 0) 'mount Pounce: the game''s own charge, on a turn and in real time, ignores cooldowns for its attack'
+# The planner's branches themselves, decoded: a lost move action answers yes, then ignored cooldowns answer no, and only after both does the answer of the
+# getter count, which holds the actor's travel and the attack mode chosen with the cursor (EnabledFullAttack). ForceFullAttack alone makes the plan full.
+$codes = @{}; foreach ($field in [Reflection.Emit.OpCodes].GetFields([Reflection.BindingFlags]'Public,Static')) { $o = $field.GetValue($null); $codes[[int]($o.Value -band 0xFFFF)] = $o }
+function Flow([Reflection.MethodBase]$Method, [int]$Until = 0) {
+    $il = $Method.GetMethodBody().GetILAsByteArray(); $rows = New-Object Collections.ArrayList; $index = @{}; $i = 0
+    while ($i -lt $il.Length) {
+        $index[$i] = $rows.Count; $code = [int]$il[$i++]; if ($code -eq 0xFE) { $code = 0xFE00 -bor $il[$i++] }; $o = $codes[$code]; $kind = [string]$o.OperandType; $text = ''; $jump = $null
+        $size = switch ($kind) { 'InlineNone' { 0 } { $_ -in 'ShortInlineBrTarget','ShortInlineI','ShortInlineVar' } { 1 } 'InlineVar' { 2 } { $_ -in 'InlineI8','InlineR' } { 8 } default { 4 } }
+        if ($kind -ceq 'ShortInlineBrTarget') { $jump = $i + 1 + $(if ($il[$i] -gt 127) { $il[$i] - 256 } else { $il[$i] }) } elseif ($kind -ceq 'InlineBrTarget') { $jump = $i + 4 + [BitConverter]::ToInt32($il, $i) }
+        elseif ($kind -ceq 'InlineMethod') { $text = (MemberAt ([BitConverter]::ToInt32($il, $i))).Name }
+        [void]$rows.Add([pscustomobject]@{ op = ($o.Name -creplace '\.s$', ''); text = $text; jump = $jump }); $i += $size
+        if ($Until -and $text -and (MemberAt ([BitConverter]::ToInt32($il, $i - 4))).MetadataToken -eq $Until) { break }
+    }
+    return @($rows | ForEach-Object { if ($null -ne $_.jump) { "$($_.op) $(if ($index.ContainsKey($_.jump)) { $index[$_.jump] } else { 'out' })" } elseif ($_.text) { "$($_.op) $($_.text)" } else { $_.op } })
+}
+$answer = (Flow $restricted) -join '; '
+Check ($answer -ceq ('call IsInTurnBasedCombat; brfalse 17; ldarg.0; call get_Executor; callvirt get_IsInCombat; brfalse 17; ldarg.0; call get_Executor; callvirt IsMoveActionRestricted; brfalse 12; ldc.i4.1; ret; ' +
+    'ldarg.0; call get_IsIgnoreCooldown; brfalse 17; ldc.i4.0; ret; ldarg.1; ret')) 'mount Pounce: an attack that ignores cooldowns, the game''s own charge, is refused for a lost move action and for nothing else on a turn'
+$plan = @(Flow ($attackType.GetMethod('InitAttacks', $any)) $attackType.GetProperty('IsFullAttack', $any).GetSetMethod($true).MetadataToken); $asks = [array]::IndexOf($plan, 'call get_ForceFullAttack'); $refused = [array]::IndexOf($plan, 'call IsFullAttackRestricted')
+function Target([string]$Row) { if ($Row -cnotmatch '^brtrue (\d+)$') { return '' }; return [string]$plan[[int]$Matches[1]] + '; ' + [string]$plan[[int]$Matches[1] + 1] }
+Check ($asks -gt 0 -and $asks -lt $refused -and ($plan[($asks + 1)..($asks + 2)] -join '; ') -ceq 'ldloc.0; or' -and (Target $plan[$asks + 3]) -ceq 'ldc.i4.1; call set_IsFullAttack' -and
+    $plan[$plan.Count - 1] -ceq 'call set_IsFullAttack' -and (Target $plan[$refused + 1]) -clike 'ldc.i4.0; br *') 'mount Pounce: ForceFullAttack makes the plan full before the refusal is asked, and the refusal alone would make it one attack'
+$mode = $combatState.GetProperty('IsFullAttackRestrictedBecauseOfMoveAction').GetGetMethod()
+Check (@(Calls $mode $turnType.GetProperty('EnabledFullAttack', $any).GetGetMethod($true).MetadataToken).Count -eq 1) 'mount Pounce: the attack mode is asked in the getter alone, which that charge skips'
+# In real time only a Move command that is no walking sets the time that forbids a full attack: a ride never does, and what does is left alone.
+$lastMove = $combatState.GetField('m_LastUsageOfMoveActionTime', $any).MetadataToken; $walk = (GameType 'Kingmaker.UnitLogic.Commands.UnitMoveTo').MetadataToken
+$movers = @($combatState.GetMethods($declared) | Where-Object { $null -ne $_.GetMethodBody() -and @(Fields $_ 0x7D $lastMove).Count }); $acted = $combatState.GetMethod('HandleUnitCommandDidAct', $any)
+Check ($movers.Count -eq 2 -and @($movers | ForEach-Object Name) -ccontains 'HandleUnitCommandDidAct' -and @(Fields $acted 0x75 $walk).Count -eq 1 -and @(Fields $acted 0x75 $walk)[0] -lt @(Fields $acted 0x7D $lastMove)[0] -and
+    @(Fields ($combatState.GetProperty('IsFullAttackRestrictedBecauseOfMoveAction').GetGetMethod()) 0x7B $lastMove).Count -eq 1) 'mount Pounce: in real time a move action other than walking forbids a full attack, a ride does not'
+$switchers = New-Object Collections.ArrayList; $forces = @{}
+foreach ($type in @($kmc.GetTypes() | Where-Object { $_.Namespace -ceq 'KingmakerMountedCombat.Integration' })) { foreach ($m in $type.GetMethods($declared)) {
+    if ($null -eq $m.GetMethodBody()) { continue }; $il = $m.GetMethodBody().GetILAsByteArray()
+    for ($i = 0; $i -le $il.Length - 5; $i++) { if (($il[$i] -eq 0x28 -or $il[$i] -eq 0x6F) -and $il[$i + 4] -eq 0x0A) { $token = [BitConverter]::ToInt32($il, $i + 1); if (-not $forces.ContainsKey($token)) { $name = $null; try { $name = $kmc.ManifestModule.ResolveMember($token).Name } catch { }; $forces[$token] = $name -ceq 'set_ForceFullAttack' }; if ($forces[$token]) { [void]$switchers.Add($type.Name + '.' + $m.Name) } } }
+} }
+Check ((@($switchers | Sort-Object -Unique) -join ',') -ceq 'MountedPairAttackCommand.StartNativeAttack' -and $switchers.Count -eq 2) 'mount Pounce: the mod sets the switch for its own strike''s native start and takes it back there'
 Write-Host ('Mounted alpha 2 native contract (orders) PASS=' + $script:passed + ' FAIL=0')

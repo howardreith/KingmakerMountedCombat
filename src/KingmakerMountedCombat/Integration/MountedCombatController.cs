@@ -850,7 +850,7 @@ namespace KingmakerMountedCombat.Integration
                     HandleCommandTerminal,
                     allowApproach,
                     // PR #70 R1-F6 (round 7): a provisional order is the ordinary order it may become (the plan its click proved).
-                    // A charge ends with exactly one attack of the mount, never its full routine.
+                    // Admit the primary weapon first. StartNativeAttack checks Pounce only on the original charge target.
                     !ordinaryIntent && provisional == null || ordinaryIntent && IsChargeFollowThroughOrder);
                 command.NativePartnerMovement = settings.EnablePairedActivation;
                 if (action == MountedCombatActionKind.RiderMelee || action == MountedCombatActionKind.RiderRanged)
@@ -4750,6 +4750,9 @@ namespace KingmakerMountedCombat.Integration
                         targetDown, killer.HasValue))
                     return false;
                 var killerMount = killer.Value;
+                // A delayed charge may carry an unspent attack if the rider killed the target. Once the mount
+                // has struck, its remaining Pounce attacks cannot designate another enemy for the pair.
+                if (killerMount && IsChargeFollowThroughOrder) return false;
                 // PR #75 review round 4: the killing command's remaining planned swings (native continuation), never a fresh routine.
                 var killerContinues = live != null && !ReferenceEquals(live, ending) && MountedOrderHandoffPolicy.KillerContinues(
                     (live.Action == MountedCombatActionKind.MountPrimaryNatural) == killerMount, live.StrikeReleased, live.IsFinished, live.AttackPlanExhausted);

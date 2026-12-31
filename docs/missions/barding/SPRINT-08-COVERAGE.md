@@ -151,6 +151,8 @@ Oleg has nothing magic. Five of the nine magic suits were worn in a game; the nu
 | Drawn armor | HOLD | All eleven animals passed in all three classes by numbers, and none is left out. Only the owner can say whether it looks good enough, and nobody has been asked yet: one word per animal in the sheet above; an animal that is refused loses its drawing and keeps its suits. Besides that the cost against a build without any drawing, a crowd, and a save carried over from such a build were not measured |
 | All of it | HOLD | Seventeen draft pull requests wait for the owner's review. Nothing is merged, released, tagged, installed or numbered |
 
+The games named here were played on builds that rest on 0.3.8. Since then the release 0.3.9 (riders and animals of other sizes) and Mounted Pounce came in from main; a rider much smaller or larger than usual for the animal was not looked at in armor.
+
 What is still a risk: the owner's full set of mods was never run together; the time a fight costs was measured with two suited animals and two enemies, not a crowd; a save of a build without the drawing was not loaded by one with it
 (nothing of the drawing is saved, which a test asserts); no journey longer than to the capital and back. Next, if something is refused: one line in the play sheet names the animal and the class, `BardingFits` holds that animal's
 measures alone, and leaving an animal out of it takes its drawing away and nothing else.
