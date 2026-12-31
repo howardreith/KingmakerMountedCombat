@@ -176,10 +176,10 @@ under the turned throat. Tried in eight tilts, seven cuts of the Wolf's plate ea
 
 ### Legs that swing with the animal
 
-`barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 5.8 cm from where it is without armor, and 5 are allowed. The Boar rocks where it stands and its rider's legs swing along: in the
-same plate that foot differs by 10.5 cm from one look to another, and by 2.2 cm between the look just before the armor was hidden and the one without it. So the question compared two moments and not two conditions. Where the feet differ by more than the limit in the **same** armor, and the rider's pelvis went along at
-least as far, the look without armor must now be like at least one of the three looks with it, both feet at once, within the same 5 cm; a swing of more than 15 cm is refused as such. Everywhere else the one look is asked as before. Armor that pushes a leg aside is aside in all three looks. What this no longer
-finds is armor that moves a leg by five to ten centimetres at one moment only, on an animal that rocks that far.
+`barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 0.058 from where it is without armor, and 0.05 is allowed. The Boar rocks where it stands and its rider's legs swing along: in the
+same plate that foot differs by 0.105 from one look to another, and by 0.022 between the look just before the armor was hidden and the one without it. So the question compared two moments and not two conditions. Where the feet differ by more than the limit in the **same** armor, and the rider's pelvis went along at
+least as far, the look without armor must now be like that one of the three looks with it in which the rider's pelvis was nearest to its place without, both feet, within the same limit; a swing of more than 0.15 is refused as such. Everywhere else the one look is asked as before. All these are in the animal's own measure: on this Boar, grown to 1.52, 0.05 are 7.6 cm of the world and
+0.15 are 23. What this can miss on an animal that rocks so far: armor that moves a leg, even all the time, by up to about the limit and what the animal's own swing happens to take back (Codex's fifth review: 0.07 forward at all three looks of this Boar pass). Nothing in the mod moves a leg for armor.
 
 ### What the numbers are asked of
 

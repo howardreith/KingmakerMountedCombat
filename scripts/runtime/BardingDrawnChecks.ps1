@@ -95,14 +95,14 @@ function Sits($With, $Without, [string]$What, $Also = @()) {
     foreach ($s in $With, $Without) { if ($null -eq $s) { throw "${What}: nobody rides." }; Same 0 $s.lost "$What, bodies nobody could read"; if ($s.skins -lt 1 -or $s.triangles -lt 500 -or $s.points -lt 100) { throw "${What}: no body was measured." } }
     foreach ($f in 'skins','triangles','points') { Same $Without.$f $With.$f "$What, the body the seat is measured on, $f" }
     # An animal that rocks where it stands (the Boar) swings its rider's legs by more than the limit between two looks in the same armor. Then two looks tell nothing of the armor, and the one without it must
-    # be like at least one of those with it, both feet at once: legs that armor pushes aside are aside in all of them. It counts only where the rider's pelvis went
+    # be like that one with it whose pelvis was nearest to where it is without, both feet: the most alike moment, not the most favorable. It counts only where the rider's pelvis went
     # along at least as far as the foot, so the animal rocked. Else the one look is asked as ever.
     $all = @($With) + @($Also | Where-Object { $null -ne $_ }); $swing = 0.0; $rock = 0.0; foreach ($s in $all) { foreach ($t in $all) { $d = Feet-Apart $s $t; if ($d.far -gt $swing) { $swing = $d.far; $foot = $d.foot; $rock = (0..2 | ForEach-Object { [Math]::Abs([double]@($s.bones.Pelvis)[$_] - [double]@($t.bones.Pelvis)[$_]) } | Measure-Object -Maximum).Maximum } } }
     if ($swing -gt 0.15) { throw "${What}: the rider's $foot is $($swing.ToString('F3')) away from where it is at another look in the same armor; no animal swings a leg so far." }
     $rocks = $swing -gt 0.05 -and $rock -ge $swing
-    $near = @($(if ($rocks) { $all } else { @($With) }) | ForEach-Object { Feet-Apart $_ $Without } | Sort-Object far)[0]
+    $like = $(if ($rocks) { @($all | Sort-Object { $p = $_; (0..2 | ForEach-Object { [Math]::Pow([double]@($p.bones.Pelvis)[$_] - [double]@($Without.bones.Pelvis)[$_], 2) } | Measure-Object -Sum).Sum })[0] } else { $With }); $near = Feet-Apart $like $Without
     if ($near.far -gt 0.05) { throw "${What}: the rider's $($near.foot) is $($near.far.ToString('F3')) away from where it is without armor." }
-    if ($rocks) { "    ${What}: the legs swing by $($swing.ToString('F3')) in the same armor; without it they are within $($near.far.ToString('F3')) of one of $($all.Count) looks with it" }
+    if ($rocks) { "    ${What}: the legs swing by $($swing.ToString('F3')) in the same armor; without it they are within $($near.far.ToString('F3')) of the most alike of $($all.Count) looks with it" }
 }
 # Where the rider sits, on the animal's own bone and in one frame: the pelvis from the chest a saddle hangs on, or the hips from the seat's place on a bare back. The animal breathes between the two looks,
 # so up to 13 mm lie between them, once 25 on the Dog; the limit is the seat's own old 0.05, in the animal's own measure.
