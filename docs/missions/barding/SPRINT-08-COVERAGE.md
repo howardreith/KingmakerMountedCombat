@@ -70,7 +70,7 @@ plan was cut in two, and the first half was played once more with the changes of
 | The inventory page, opened again and again (the same game) | 28.2 ms | 28.3 ms | 45.0 and 44.6 |
 | In a fight with two enemies (`barding-fought`, 52969494965) | 31.1 ms | 31.4 ms | 35.4 and 35.7 |
 
-Memory asked for in a frame differs by less than one in a hundred. No look at the animals took longer than 32 ms. In ten changes of suit (`barding-swaps`, 52972411522) two armors were made, none twice, each came within 0.9 s of its suit, and nothing was left at the end.
+Memory asked for in a frame differs by less than one in a hundred. No look at the animals took longer than 32 ms. In ten changes of suit (`barding-swaps`, 52972411522) one armor was already there and one was made, at the first change; neither was made again, each came within 0.9 s of its suit, and nothing was left at the end.
 
 [EVIDENCE.json](EVIDENCE.json) now has all 68 criteria: the 44 of Sprints 01 to 06 with the decision on the equipment, and apart from them (`drawn`) the 24 of Sprints 07 and 08 with a
 decision of their own. The drawn armor on HOLD never holds up the equipment. Each of the 24
@@ -94,7 +94,7 @@ Please note for each animal: accept it, change it (what?), or rather no drawn ar
 
 ## Every animal in every class
 
-*Accepted* means that a game of that animal passed on numbers: on foot, ridden, moving and striking the armor lies on the coat and keeps out of the rider within the limits of the test, and it goes when it should. Charge, death, raising and the seat with and without armor were played in plate alone, the small form in leather alone, and each animal with one size of rider. It is no word on how it looks; that judgment is the owner's, and it is still open for every line.
+*Accepted* means that a game of that animal passed on numbers: on foot, ridden, moving and striking the armor lies on the coat and keeps out of the rider within the limits of the test, and it goes when it should. Charge, death, raising and the seat with and without armor were played in plate alone, the small form in leather alone, and each animal with one size of rider. (One later game went further, on the Bear: `barding-reduced`, below.) It is no word on how it looks; that judgment is the owner's, and it is still open for every line.
 
 | Animal | Light | Medium | Heavy | Game (OLD LAPTOP unless said) | Drawn again after a load |
 |---|---|---|---|---|---|
@@ -151,8 +151,8 @@ Oleg has nothing magic. Five of the nine magic suits were worn in a game; the nu
 | Drawn armor | HOLD | All eleven animals passed in all three classes by numbers, and none is left out. Only the owner can say whether it looks good enough, and nobody has been asked yet: one word per animal in the sheet above; an animal that is refused loses its drawing and keeps its suits. Besides that the cost against a build without any drawing, a crowd, and a save carried over from such a build were not measured |
 | All of it | HOLD | Seventeen draft pull requests wait for the owner's review. Nothing is merged, released, tagged, installed or numbered |
 
-The games named here were played on builds that rest on 0.3.8. Since then the release 0.3.9 (riders and animals whose size changes) and Mounted Pounce came in from main, and the two meet barding in one place: a human made small can ride a Bear, a Leopard or another companion of medium size,
-which then has no saddle. The armor's back was closed there, under the rider. It is open now for whoever sits, with a saddle or without. Plan `barding-reduced` plays that on the Bear: mounted in plate, changed to mail and leather in the saddle, in a blow, through a growth with its saddle and back, and dismounted; it waits for its game.
+The games named above were played on builds that rest on 0.3.8. Since then the release 0.3.9 (riders and animals whose size changes) and Mounted Pounce came in from main, and the two meet barding in one place: a human made small can ride a Bear, a Leopard or another companion of medium size,
+which then has no saddle. The armor's back was closed there, under the rider. It is open now for whoever sits, with a saddle or without. Plan `barding-reduced` plays that on the Bear, on a build with 0.3.9: mounted in plate, changed to mail and leather while riding, in a blow, through a growth with its saddle and back, and dismounted. It passed (OLD LAPTOP, 52989175923, `317f023e`; `kmtest` unknown, recovered from the laptop **pass**, everything restored): all three classes were open under the rider, the plate closed again on foot, and it was the same armor through both changes of size. How the rider sits in the moments of the growth itself was not measured, only before and after.
 Not played: an animal in armor that strikes all its blows in a Mounted Pounce, a rider made larger, and a human made small on any other animal in armor than the Bear. (Halflings, who are small by nature, rode the Riding Dog, the Dog, the Wolf and the Leopard in armor.)
 
 What is still a risk: the owner's full set of mods was never run together; the time a fight costs was measured with two suited animals and two enemies, not a crowd; a save of a build without the drawing was not loaded by one with it
