@@ -716,17 +716,27 @@ function Assert-RecoveryStates($Run, $Looks) {
         if ([string]$row.do -ceq 'retrain') { $pet = [string]@($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$row.id })[0].actor + 'Mount'; $old = @(Get-KmcPlanField $row.result 'mount'); if ($old.Count -and $old[0]) { $sent[$pet] = @($sent[$pet]) + [string]$old[0] } } }
 }
 # What the owner's companion rank makes of the animal, by the game's own table: level and experience, in every look at both. The rank itself follows the owner's
-# class: a Cavalier or Druid has one for each level, a Ranger three fewer. An animal of level 0 is one that was just given and has not been brought up yet.
+# class: a Cavalier or Druid has one for each level, a Ranger three fewer, and a Fighter has those that the plan's own steps gave him since he became one. An
+# animal of level 0 is one that was just given to a Fighter and has not been brought up yet. Every look at an owner with an animal also shows the one feature
+# that gives it, and no other, and the progression of the Cavalier's mount as long as he is one.
+$script:RecoveryGifts = @{ 'e992949eba096644784592dc7f51a5c7' = 'ef4e6551044872b4cb99dff10f707971'; 'f9ef7717531f5914a9b6ecacfad63f46' = 'f9df16ffd0c8cec4d99a0ae6f025a3f8' }
 $script:RecoveryDue = @{ 1 = @(2,2000); 2 = @(3,5000); 3 = @(3,5000); 4 = @(4,9000); 5 = @(5,15000); 6 = @(6,23000); 7 = @(6,23000) }
 function Assert-RecoveryTable($Run, $Looks) {
     $actors = Get-KmcPlanField $Run.plan 'actors'
     foreach ($name in @($Looks.Keys | Where-Object { $_ -cnotlike '*Mount' -and $Looks.ContainsKey("${_}Mount") })) { $pets = @{}; foreach ($one in $Looks["${name}Mount"]) { if ($one.step -and $one.look.PSObject.Properties['experience']) { $pets["$($one.in) $($one.field)"] = $one } }
         foreach ($one in $Looks[$name]) { if (-not $one.step -or -not $one.look.PSObject.Properties['features'] -or $null -eq $one.look.pet) { continue }; $pet = $pets["$($one.in) $($one.field)"]; if ($null -eq $pet) { continue }
-            $class = 'Cavalier'; $level = Get-KmcPlanField (Get-KmcPlanField $actors $name) 'level'
-            for ($k = 0; $k -lt $one.in; $k++) { $s = $Run.steps[$k]; if ([string]$s.do -cnotin 'retrain','levelUp') { continue }; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0]; if ([string]$want.actor -cne $name) { continue }; if ([string]$s.do -ceq 'retrain') { $class = [string]$want.class } else { $level = $want.to } }
+            $class = 'Cavalier'; $level = Get-KmcPlanField (Get-KmcPlanField $actors $name) 'level'; $given = 0; $feature = ''
+            for ($k = 0; $k -lt $one.in; $k++) { $s = $Run.steps[$k]; if ([string]$s.do -cnotin 'retrain','levelUp','inject') { continue }; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0]
+                if ([string]$s.do -ceq 'inject') { $fact = [string](Get-KmcPlanField $want 'fact'); if ([string](Get-KmcPlanField $want 'unit') -ceq $name) { if ($fact -ceq '1670990255e4fe948a863bafd5dbda5d') { $given++ } elseif ($script:RecoveryGifts.ContainsKey($fact)) { $feature = $fact } }; continue }
+                if ([string]$want.actor -cne $name) { continue }; if ([string]$s.do -ceq 'retrain') { $class = [string]$want.class; $given = 0; $feature = $(if ($class -cin 'Ranger','Druid') { (Get-RecoveryTaken $want)[0] } else { '' }) } else { $level = $want.to } }
             if ($null -ne $level -and $one.look.level -ne $level) { throw "$name has level $($one.look.level) in $($one.where), not $level." }
-            $rank = @($one.look.features | Where-Object { [string]$_ -clike '1670990255e4fe948a863bafd5dbda5d:*' } | ForEach-Object { [int]([string]$_).Split(':')[1] }); if ($pet.look.level -eq 0 -and $class -ceq 'Fighter') { continue }
-            if ($rank.Count -ne 1 -or ($class -cne 'Fighter' -and $rank[0] -ne $one.look.level - $(if ($class -ceq 'Ranger') { 3 } else { 0 }))) { throw "$name, a $class of level $($one.look.level), has the companion rank $($rank -join '+') in $($one.where)." }
+            $rank = @($one.look.features | Where-Object { [string]$_ -clike '1670990255e4fe948a863bafd5dbda5d:*' } | ForEach-Object { [int]([string]$_).Split(':')[1] }); $right = $(if ($class -ceq 'Fighter') { $given } elseif ($class -ceq 'Ranger') { $one.look.level - 3 } else { $one.look.level })
+            if ($rank.Count -ne 1 -or $rank[0] -ne $right) { throw "$name, a $class of level $($one.look.level), has the companion rank $($rank -join '+') in $($one.where)." }
+            if ($class -ceq 'Cavalier') { foreach ($kind in $script:KmcPlanMounts.Values) { if ($kind[1] -ceq [string]$pet.look.blueprint) { $feature = [string]$kind[0] } } }
+            $all = @($script:KmcPlanMounts.Values | ForEach-Object { [string]$_[0] }) + @($script:RecoveryTaken.Keys) + @($script:RecoveryGifts.Keys); $has = @($one.look.features | ForEach-Object { ([string]$_).Split(':')[0] })
+            $gives = @($has | Where-Object { $all -ccontains $_ }); if (-not $feature -or $gives.Count -ne 1 -or $gives[0] -cne $feature) { throw "$name, a $class, has the companion features $($gives -join ', ') in $($one.where), not $feature alone." }
+            if (($has -ccontains [string]$script:RecoveryBond.progression) -ne ($class -ceq 'Cavalier')) { throw "$name, a $class, $(if ($class -ceq 'Cavalier') { 'lacks' } else { 'still has' }) the progression of the Cavalier's mount in $($one.where)." }
+            if ($pet.look.level -eq 0 -and $class -ceq 'Fighter') { continue }
             $due = $script:RecoveryDue[$rank[0]]; if ($null -eq $due -or $pet.look.level -ne $due[0] -or $pet.look.experience -ne $due[1]) { throw "The companion of $name has level $($pet.look.level) with $($pet.look.experience) experience in $($pet.where), and the rank $($rank[0]) makes $(@($due) -join ' with ')." } }
         # The history of its levels, where the run has one, ends in the very animal that the looks find.
         $each = @(Get-KmcPlanField (Get-KmcPlanField (Get-KmcPlanField $Run 'actors') $name) 'ranks' | Where-Object { $null -ne $_ }); if (-not $each.Count) { continue }
@@ -749,7 +759,7 @@ function Assert-RecoveryMade($Rank, [string]$Owner, [string]$Pet, [string]$Class
     if (-not $Feature -or (@($Rank.grants) -join ',') -cne $Feature) { throw "$What names another companion feature than ${Feature}: $(@($Rank.grants) -join ', ')." }
     # The Cavalier's rank is his mount's progression's, the first one by the class alone; another class has nothing of that progression left.
     $source = [string]$Rank.source; $givers = @(@($Rank.givers) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.progression }); $bond = [string]$script:RecoveryBond.progression
-    if ($Class -ceq 'Cavalier') { if (($source -cne $bond -and -not ($Level -eq 1 -and -not $source)) -or ($givers -join ',') -cne $bond) { throw "$What has its rank from '$source' (given by $($givers -join ', ')), not from the Cavalier's mount." } }
+    if ($Class -ceq 'Cavalier') { if (($source -cne $bond -and -not ($Level -eq 1 -and -not $source)) -or ($givers -join ',') -cne $bond) { throw "$What has its rank from '$source' (given by $($givers -join ', ')), not from the Cavalier's mount." }; if ((@(@($Rank.givers)[0].levels) -join ',') -cne ((2..20) -join ',')) { throw "$What has its rank from the Cavalier's mount at the levels $(@(@($Rank.givers)[0].levels) -join ', ')." } }
     elseif ($source -ceq $bond -or $givers -ccontains $bond) { throw "$What still has its rank from the Cavalier's mount." }
     $of = $Level - $(if ($Class -ceq 'Ranger') { 3 } else { 0 }); $due = $script:RecoveryDue[$of]; $next = @{ 2 = 5000; 3 = 9000; 4 = 15000; 5 = 23000 }
     $is = "level $($Rank.level), rank $($Rank.rank), due level $($Rank.due), companion level $($Rank.petLevel) with $($Rank.petExperience) experience"
@@ -799,7 +809,10 @@ function Assert-RecoverySettledRanks($Run, $Looks) {
             if ($writes) { Assert-RecoveryMade (Get-KmcPlanField $r 'rankBefore') $owner $pet $class $level "$id, before it" $known[0] }
             $class = [string]$one.want.class; $pet = [string]@($r.mount)[1]; $mount = [string](Get-KmcPlanField $one.want 'mount'); $known = $(if ($class -ceq 'Cavalier') { $script:KmcPlanMounts[$mount] } elseif ($class -cne 'Fighter') { Get-RecoveryTaken $one.want }); $after = Get-KmcPlanField $r 'rankAfter'
             if ($writes) { $each = @(Get-KmcPlanField $r 'commits' | Where-Object { $null -ne $_ }); if ((@($each | ForEach-Object { "$($_.owner) $($_.level)" }) -join ',') -cne (@(1..$level | ForEach-Object { "$owner $_" }) -join ',')) { throw "$id did not commit the levels 1 to $level one after the other." } }
-            if ($class -ceq 'Fighter') { if ($writes -and ($null -eq $after -or $null -ne $after.pet)) { throw "$id left $who a companion, or does not say." }; continue }
+            if ($class -ceq 'Fighter') { if (-not $writes) { continue }; if ($null -eq $after -or $null -ne $after.pet) { throw "$id left $who a companion, or does not say." }
+                # Nothing of a companion is left: no rank, nothing that gives one or an animal, and no level of an animal.
+                $rest = @($after.givers | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.progression }) + @($after.grants | Where-Object { $null -ne $_ }) + @($after.source, $after.petLevel, $after.petExperience, $after.petNext | Where-Object { $null -ne $_ })
+                if ([string]$after.owner -cne $owner -or $after.level -ne $level -or $after.rank -ne 0 -or $rest.Count) { throw "$id left $who, of level $($after.level), the companion rank $($after.rank) and $($rest.Count) more of a companion: $($rest -join ', ')." }; continue }
             if ($writes) { Assert-RecoveryMade $after $owner $pet $class $level "$id, after it" $known[0] }
             if ($class -ceq 'Cavalier') { $each = @(Get-KmcPlanField $r 'ranks' | Where-Object { $null -ne $_ }); if ($writes) { if ($each.Count -ne 1) { throw "$id settled $($each.Count) levels, not one." }; Assert-RecoveryMade $each[0] $owner $pet $class $level "$id, settled" $known[0]; Assert-RecoverySameRank $each[0] $after "The end of $id" } }
             else { $each = @(Get-KmcPlanField $r 'companionLevels' | Where-Object { $null -ne $_ }); if ($each.Count -ne 1) { throw "$id shows the taken companion $($each.Count) times." }; $seen = @($Looks["${who}Mount"] | Where-Object { [string]$_.look.id -ceq $pet -and $_.look.PSObject.Properties['blueprint'] }); if (-not $seen.Count -or @($seen | Where-Object { [string]$_.look.blueprint -cne $known[1] }).Count) { throw "No look shows the companion that $id gave, or one shows another animal." }; Assert-RecoveryGranted $each[0] $owner $pet $class $level "the end of $id" $known[1] $known[0] } } }
