@@ -567,17 +567,22 @@ function Assert-RecoveryRideCost($Run, [string]$Step, [string]$Rider) {
 # standard action (Assert-ChosenPaidAttack reads it swing by swing) and the animal nothing. The animal's part ($Own) follows once the rider's command is over: one
 # command of the pair's own kind, on the target of the click. It owes nothing as it begins, nothing is spent as its first swing falls, and the act of that swing
 # shows the whole price: one standard action, and the move action too if it is a full attack. Later swings of the command cost nothing more. Its reactions are free
-# and are left alone.
-function Assert-RecoveryAttackCost($Run, [string]$Step, [string]$Own, [string]$Rider, [string]$Target) {
-    $pet = $Rider + 'Mount'; $its = @($Run.events | Where-Object { [string]$_.step -cin $Step, $Own -and (([string]$_.k -ceq 'command' -and [string]$_.unit -ceq $pet -and [string]$_.type -cne 'UnitAttackOfOpportunity') -or ([string]$_.k -ceq 'attack' -and [string]$_.by -ceq $pet -and $_.opportunity -ne $true)) } | Sort-Object n)
+# and are left alone. So it stays through the player's Stop ($Stop), which ends the command and costs and returns nothing, and through the end of the turn ($End),
+# which uses up what is left. The four steps follow each other: each begins with what the one before it left. (An animal that had walked a part of its move action
+# in the same turn would lose the rest of it at the Stop; these plans let it stand, so it has to begin with everything.)
+function Assert-RecoveryAttackCost($Run, [string]$Step, [string]$Own, [string]$Stop, [string]$End, [string]$Rider, [string]$Target) {
+    $pet = $Rider + 'Mount'; $steps = $Step, $Own, $Stop, $End; $its = @($Run.events | Where-Object { [string]$_.step -cin $steps -and (([string]$_.k -ceq 'command' -and [string]$_.unit -ceq $pet -and [string]$_.type -cne 'UnitAttackOfOpportunity') -or ([string]$_.k -ceq 'attack' -and [string]$_.by -ceq $pet -and $_.opportunity -ne $true)) } | Sort-Object n)
     if (@($its | Where-Object { [string]$_.step -ceq $Step }).Count) { throw "$Step holds an act of ${Rider}'s animal inside its rider's own attack." }
+    $late = @($its | Where-Object { [string]$_.step -ceq $End }) + @($Run.events | Where-Object { [string]$_.step -cin $Own, $Stop, $End -and (([string]$_.k -ceq 'attack' -and [string]$_.by -ceq $Rider -and $_.opportunity -ne $true) -or ([string]$_.k -ceq 'command' -and [string]$_.unit -ceq $Rider -and [string]$_.type -cne 'UnitAttackOfOpportunity' -and ([string]$_.phase -cne 'end' -or $_.command -ne (Get-KmcPlanRow $Run $Step).result.order))) })
+    if ($late.Count) { throw "$($late[0].step) holds another act of ${Rider}'s pair than the attack of $Step and $Own (row $($late[0].n))." }
     $rows = @($its | Where-Object { [string]$_.k -ceq 'command' }); $swings = @($its | Where-Object { [string]$_.k -ceq 'attack' }); $start = @($rows | Where-Object { [string]$_.phase -ceq 'start' }); $acts = @($rows | Where-Object { [string]$_.phase -ceq 'act' })
     if ($start.Count -ne 1 -or $acts.Count -lt 1 -or $swings.Count -ne $acts.Count) { throw "$Own shows $($start.Count) orders, $($swings.Count) swings and $($acts.Count) acts of ${Rider}'s animal, and not its one attack." }
     $order = $start[0].command; if (@($rows | Where-Object { $_.command -ne $order -or [string]$_.type -cne 'MountedPairAttackCommand' -or $_.free -isnot [bool] -or $_.free -or [string]$_.action -cne 'Standard' -or [string]$_.to -cne $Target }).Count) { throw "$Own holds another act of ${Rider}'s animal than its one attack on $Target." }
     $over = @($Run.events | Where-Object { [string]$_.step -cin $Step, $Own -and [string]$_.k -ceq 'command' -and [string]$_.unit -ceq $Rider -and [string]$_.phase -ceq 'end' -and $_.command -eq (Get-KmcPlanRow $Run $Step).result.order })
     if ($over.Count -ne 1 -or [string]$over[0].result -cne 'Success' -or $over[0].n -gt $start[0].n) { throw "${Rider}'s animal began its attack in $Own before the one of its rider was over." }
+    $ended = @($rows | Where-Object { [string]$_.phase -ceq 'end' }); if ($ended.Count -ne 1 -or [string]$ended[0].result -cnotin 'Interrupt','Success' -or $ended[0].n -lt $acts[-1].n) { throw "The attack of ${Rider}'s animal in $Own was not over once, after its last act, with the Stop in $Stop." }
     $owed = Get-KmcPlanField $start[0] 'owed'; if (-not (Test-KmcPlanNumber $owed) -or [double]$owed -ne 0) { throw "${Rider}'s animal began its attack in $Own with '$owed' of a standard action still to wait for." }
-    $was = @(@((Get-KmcPlanRow $Run $Own).before | Where-Object { [string]$_.unit -ceq $pet })[0].actions); if ($was.Count -lt 3 -or @(@($was)[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count -or [double]$was[0] -ne 0) { throw "$Own does not begin with an unspent standard action of ${Rider}'s animal." }
+    $was = @(@((Get-KmcPlanRow $Run $Own).before | Where-Object { [string]$_.unit -ceq $pet })[0].actions); if ($was.Count -lt 3 -or @(@($was)[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count -or @(@($was)[0..2] | Where-Object { [double]$_ -ne 0 }).Count) { throw "$Own does not begin with every action of ${Rider}'s animal unspent." }
     if ($swings[0].full -isnot [bool]) { throw "$Own does not say whether ${Rider}'s animal made a full attack." }; $price = @(6, $(if ($swings[0].full) { 3 } else { 0 }), 0); $spent = @(0..2 | ForEach-Object { [double]$was[$_] + $price[$_] }); $had = @(0..2 | ForEach-Object { [double]$was[$_] })
     for ($i = 0; $i -lt $acts.Count; $i++) { $swing = $swings[$i]; $act = $acts[$i]
         if ($swing.order -ne $order -or [string]$swing.to -cne $Target -or $swing.charge -or $swing.number -ne $i -or $swing.full -ne $swings[0].full -or $swing.n -lt $start[0].n -or $swing.n -gt $act.n -or ($i -gt 0 -and $swing.n -lt $acts[$i - 1].n)) { throw "$Own swing $i of ${Rider}'s animal is not its attack's own on $Target." }
@@ -588,7 +593,13 @@ function Assert-RecoveryAttackCost($Run, [string]$Step, [string]$Own, [string]$R
     $full = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq $Rider -and -not $_.opportunity -and $_.full -eq $true }).Count -gt 0
     Assert-RecoverySpent $Run $Step $Rider @(6, $(if ($full) { 3 } else { 0 }), 0); Assert-RecoverySpent $Run $Step $pet @(0, 0, 0)
     Assert-RecoverySpent $Run $Own $Rider @(0, 0, 0); Assert-RecoverySpent $Run $Own $pet $price
-    if ((Assert-RecoveryOwnTurn $Run $Step $Rider) -ne (Assert-RecoveryOwnTurn $Run $Own $Rider)) { throw "$Own is not in the turn of $Step." }
+    foreach ($unit in $Rider, $pet) {
+        for ($i = 0; $i -lt 4; $i++) { $row = Get-KmcPlanRow $Run $steps[$i]; $is = @{}; foreach ($side in 'before','after') { $is[$side] = @(@($row.$side | Where-Object { [string]$_.unit -ceq $unit } | ForEach-Object { $_.actions })); if ($is[$side].Count -lt 3 -or @(@($is[$side])[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$($steps[$i]) does not show the actions of $unit." } }
+            if ($i -and @(0..2 | Where-Object { [Math]::Abs([double]$is.before[$_] - [double]$left[$_]) -gt 0.01 }).Count) { throw "$($steps[$i]) began with $unit at $(@($is.before)[0..2] -join '/'), and $($steps[$i - 1]) had left it at $(@($left)[0..2] -join '/')." }
+            if ($i -eq 3 -and @(0..2 | Where-Object { [double]$is.after[$_] -lt [double]$left[$_] - 0.01 }).Count) { throw "The end of the turn in $End gave $unit an action back: $(@($is.after)[0..2] -join '/') after $(@($left)[0..2] -join '/')." }
+            $left = $is.after }
+        Assert-RecoverySpent $Run $Stop $unit @(0, 0, 0) }
+    $turn = Assert-RecoveryOwnTurn $Run $Step $Rider; foreach ($one in @(@($its) + $over | ForEach-Object { [string]$_.step } | Select-Object -Unique)) { if ((Assert-RecoveryOwnTurn $Run $one $Rider) -ne $turn) { throw "$one is not in the turn of $Step." } }
 }
 # Where a Cavalier's rank comes from: the first one from the choice of the animal itself, which the game leaves without a source, and one at each level from the
 # second on from the mount's own progression, which then is its source. The feature that grants the animal is the chosen one's, by the animal.
