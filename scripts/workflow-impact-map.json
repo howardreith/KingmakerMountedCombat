@@ -1015,6 +1015,11 @@
         "scripts/Test-WorldUseReader.ps1",
         "scripts/runtime/cavalier-plans/world-use.json",
         "scripts/runtime/cavalier-plans/world-use.assert.ps1",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanTrap.cs",
+        "scripts/Test-TrapUseReader.ps1",
+        "scripts/Test-TrapScenarios.ps1",
+        "scripts/runtime/cavalier-plans/trap-use.json",
+        "scripts/runtime/cavalier-plans/trap-use.assert.ps1",
         "scripts/Test-ChargeUseReader.ps1",
         "scripts/runtime/cavalier-plans/charge-use.json",
         "scripts/runtime/cavalier-plans/charge-use.assert.ps1"
@@ -1024,10 +1029,10 @@
         "Test-MountedInteractionOrders.ps1",
         "Test-SkillCheckApproachContracts.ps1",
         "Test-ChargeInteractionNativeBindings.ps1",
-        "Test-WorldUseReader.ps1",
+        "Test-WorldUseReader.ps1", "Test-TrapUseReader.ps1", "Test-TrapScenarios.ps1",
         "Test-ChargeUseReader.ps1"
       ],
-      "nativeRoutes": ["plan world-use (a dropped bag used on foot, mounted, during a ride, and called off)", "plan charge-use (a dropped bag clicked during a mounted charge)"],
+      "nativeRoutes": ["plan world-use (a dropped bag used on foot, mounted, during a ride, and called off)", "plan trap-use (a trap disarmed while the selected party walks, on foot and mounted, and called off)", "plan charge-use (a dropped bag clicked during a mounted charge)"],
       "neighbors": ["a door's own ground: doorway refusal and settling (MountedDoorWatch.cs, MountedDoorOccupancySettlement.cs)"],
       "safetyChecks": []
     },

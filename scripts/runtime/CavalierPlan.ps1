@@ -17,7 +17,7 @@ $script:KmcPlanShapes = [ordered]@{
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); shortcut = @('actor'),@(); scene = @('actor'),@()
-    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@()
+    use = @('actor','lane','item'),@('riding','then'); trap = @('actor','lane','with','other'),@('then'); window = @('actor','order'),@()
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
@@ -25,12 +25,12 @@ $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:Km
 # another enemy; or, with nobody else in its reach, it makes none.
 $script:KmcPlanCut = 'cut short'; $script:KmcPlanOther = 'another enemy'; $script:KmcPlanFallen = 'the target fell and the mount reaches no other enemy'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach,$script:KmcPlanCut,$script:KmcPlanOther,$script:KmcPlanFallen)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','shortcut','use','scene','window')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','shortcut','use','trap','scene','window')
 # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
 function Assert-KmcPlanInjected([string]$Id, [string]$Do, $Result) {
     if ((@(Get-KmcPlanNames $Result) -ccontains 'injected') -ne ($Do -cin $script:KmcPlanInjected)) { throw "Step $Id does not record its injected setup." }
 }
-$script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move','use')
+$script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move','use','trap')
 # The animals a new cavalier can choose, by exact name: the granting feature and the pet unit, written here apart from the product.
 $script:KmcPlanMounts = [ordered]@{
     Horse = @('b9cfcda10883b8e6a33f85f7ba829127','4016c7db400ab721ff125aef9e65e202'); RidingDog = @('ddc68d9a8dd9645929f41037a8efdb9d','b7a14f25d3c94e0d8e6f1a2c5d90e431')
@@ -177,8 +177,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if ($ranger -and $do -cin 'levelUp','retrain','equip') { Fail 'the comparison retains both builds and their original equipment.' }
         if ($kept -and $do -cin @('attack','charge') -and -not ($do -ceq 'attack' -and $Plan.name -cin $script:KmcClosingPlans)) { Fail "$where breaks the peace of $kept." }
         if ($saved -and [string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) { Fail "$where follows the save, which is a plan's last step." }
-        foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
-        if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use','window') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
+        foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker','other') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
+        if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use','trap','window') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove','loses','fades') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
         foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats','traced','model','seatless') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
@@ -208,6 +208,12 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 # The level-up window of an owner on foot who is no Cavalier yet; the page of a human's orders and animals.
                 $was = @($Plan.steps | Select-Object -First ([Array]::IndexOf(@($Plan.steps), $step)) | Where-Object { $_.do -ceq 'retrain' -and $_.actor -ceq $step.actor }) | Select-Object -Last 1
                 if ($live.Count -or $ridden[[string]$step.actor] -or [string]$step.order -cnotin @('Sword','Lion','Cockatrice','Shroud','Flame') -or $null -eq $was -or [string]$was.class -cne 'Fighter') { Fail "$where needs a Fighter on foot, no hostile and a known order." }
+            }
+            'trap' {
+                # An armed trap on the lane, out of combat; a friend on foot goes along with the pair, and the friend's animal, alone, goes its own way.
+                if (-not $arena -or $turns -or $live.Count -or $step.lane -lt 9 -or $step.lane -gt 11) { Fail "$where needs an arena, real time and no hostile." }
+                if ($step.actor -cne 'rider' -or $step.with -cne 'second' -or $step.other -cne 'secondMount' -or $ridden['second']) { Fail "$where needs the rider, the second on foot and the second's animal." }
+                $then = Get-KmcPlanField $step 'then'; if ($null -ne $then -and ($then -isnot [string] -or $then -cnotin @('walk','hold','stop'))) { Fail "$where ends in an unknown way." }
             }
             'use' {
                 # A bag on the lane, out of combat; the pair needs the way to it and back.

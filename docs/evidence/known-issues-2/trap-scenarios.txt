@@ -1,0 +1,13 @@
+The Traps scenarios: a walking party and an armed trap (WORLD-02) on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS Traps.CalledOff:Hold
+PASS Traps.CalledOff:Stop
+PASS Traps.CalledOff:walk
+PASS Traps.CalledOff:walk on foot
+PASS Traps.Tried:disarmed
+PASS Traps.Tried:disarmed on foot
+PASS Traps.Tried:failed
+
+Mounted interaction behaviour: 7 passed, 0 failed, 4 s.

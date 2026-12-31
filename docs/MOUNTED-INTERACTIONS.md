@@ -83,6 +83,14 @@ go back to the bag, and the rider used it once, with the enemy still there. The 
 standard action and no move action, the strike shows what is left of it, and the use begins after both strikes have ended in the trace's own
 sequence. The kept trace passes this stricter reader unchanged. Everything else in this document has been played offline only.
 
+`cavalier-plan trap-use` (31 December 2026, for WORLD-02) lays an armed trap of the game's own random-encounter kind with the game's own method
+(`EntityCreationController.SpawnTrap`), the easiest one the game keeps for that, and marks it as found. The pair and a friend on foot walk away from it
+together, the friend's animal goes elsewhere alone. The mouse rests on the trap, the friend without Trickery is sent to it and refused, then it is
+clicked with both selected: on foot as the measure, mounted, and mounted with the attempt called off by a ride, Hold and Stop. The rider's Trickery is
+set so high that a bare failure is possible and setting the trap off is not; the die is the game's. The reader wants the walks of the selected ended by
+that click, the animal's own walk finished, and one roll of the rider's Trickery inside the one order that was carried out.
+**Not run yet.** It is a trap that a test laid, not one in a saved area; the plan says so in its purpose.
+
 ## Review decisions that are not visible in the code
 
 - Declined: "the stick keeps orders in reach". On foot the game drops a waiting standard action for the stick, in reach or not.

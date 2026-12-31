@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "name": "trap-use",
+  "purpose": "WORLD-02: a mounted rider disarms a trap in the game itself while the selected party is on the move. The trap is of the game's own random-encounter kind, laid by the game's own method and already found; the click, the stop, the ride, the Trickery roll and its result are the game's. On foot first, as the measure. Mounted Combat is the only mod.",
+  "cases": [
+    "on foot the order stops the selected and is tried once",
+    "mounted the pair stops, rides there and the rider tries it once",
+    "resting the mouse on it and an order nobody can carry out stop and roll nothing",
+    "a companion who was not selected goes on",
+    "a ride calls the attempt off",
+    "Hold calls the attempt off",
+    "Stop calls the attempt off"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    },
+    "second": {
+      "level": 1,
+      "order": "Lion",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "out-1", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "foot", "do": "trap", "actor": "rider", "lane": 11, "with": "second", "other": "secondMount"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "out-2", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "riding", "do": "trap", "actor": "rider", "lane": 11, "with": "second", "other": "secondMount"},
+    {"id": "out-3", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "walked", "do": "trap", "actor": "rider", "lane": 11, "with": "second", "other": "secondMount", "then": "walk"},
+    {"id": "out-4", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "held", "do": "trap", "actor": "rider", "lane": 11, "with": "second", "other": "secondMount", "then": "hold"},
+    {"id": "out-5", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "stopped", "do": "trap", "actor": "rider", "lane": 11, "with": "second", "other": "secondMount", "then": "stop"},
+    {"id": "off", "do": "dismount", "actor": "rider"}
+  ]
+}
