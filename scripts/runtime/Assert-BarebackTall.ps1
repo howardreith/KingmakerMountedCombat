@@ -3,9 +3,9 @@ param($Run, [string]$Species, [string]$PetUnit, [string]$Profile)
 # which the animal's own weapons strike. On the Elk the armour is worn from the start: its antlers sweep back while it stands. The measures are those of every
 # other rider; the pictures are looked at besides.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
-$weapon = @{ 'Dog' = 'Bite'; 'Elk' = 'Gore|Hoof'; 'Smilodon' = 'Claw'; 'Monitor Lizard' = 'Bite' }[$Species]
-# The Monitor Lizard has no idle that is known to turn its trunk.
-$watchful = $(if ($Species -ceq 'Monitor Lizard') { 0 } else { Get-BarebackWatchfulTurn $Species })
+$weapon = @{ 'Dog' = 'Bite'; 'Elk' = 'Gore|Hoof'; 'Smilodon' = 'Claw'; 'Monitor Lizard' = 'Bite'; 'Wolf' = 'Bite'; 'Leopard' = 'Bite|Claw' }[$Species]
+# No idle of the Monitor Lizard or the Leopard is known to turn the trunk: how far it turned is recorded, and the seat is held to the same depth.
+$watchful = $(if ($Species -cin 'Monitor Lizard','Leopard') { 0 } else { Get-BarebackWatchfulTurn $Species })
 $plate = '559b0b6f194656c428c403a000ceee78'; $always = $Species -ceq 'Elk'
 function Assert-Tall([string]$Step, [int]$Frames, [int]$Moving, [int]$Shots, [bool]$Armoured = $always) {
     $row = Get-BarebackSeat $Run $Step; [void](Test-BarebackRule $row $Step $Species $PetUnit 'Medium'); Assert-BarebackSeated $row $Step $Profile

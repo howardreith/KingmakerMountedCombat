@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "name": "bearboar-smilodon-halforc",
+  "purpose": "The Medium riders not yet seen on the grown stock Smilodon: Half-Orcs of both sexes, a left-handed Half-Orc, a female Elf, and a left-handed Elf and human. One profile, one healthy seat and two straddling legs for each, rendered from both sides.",
+  "cases": [
+    "halforc male preset 0",
+    "halforc female preset 0",
+    "halforc male preset 0 left-handed",
+    "elf female preset 0",
+    "elf male preset 0 left-handed",
+    "human male preset 0 left-handed"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "halforc:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "126712ef923ab204983d6f107629c895"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "f1e949c3d93fc234da255b94629c5b3a"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "on-halforc-male-0", "do": "mount", "actor": "rider"},
+    {"id": "seat-halforc-male-0", "do": "observe", "units": ["rider"], "seat": "smilodon-halforc-male-0-quick"},
+    {"id": "off-halforc-male-0", "do": "dismount", "actor": "rider"},
+    {"id": "body-halforc-female-0", "do": "inject", "unit": "rider", "body": "halforc:Female"},
+    {"id": "on-halforc-female-0", "do": "mount", "actor": "rider"},
+    {"id": "seat-halforc-female-0", "do": "observe", "units": ["rider"], "seat": "smilodon-halforc-female-0-quick"},
+    {"id": "off-halforc-female-0", "do": "dismount", "actor": "rider"},
+    {"id": "body-halforc-male-0-left", "do": "inject", "unit": "rider", "body": "halforc:Male:left"},
+    {"id": "on-halforc-male-0-left", "do": "mount", "actor": "rider"},
+    {"id": "seat-halforc-male-0-left", "do": "observe", "units": ["rider"], "seat": "smilodon-halforc-male-0-left-quick"},
+    {"id": "off-halforc-male-0-left", "do": "dismount", "actor": "rider"},
+    {"id": "body-elf-female-0", "do": "inject", "unit": "rider", "body": "elf:Female"},
+    {"id": "on-elf-female-0", "do": "mount", "actor": "rider"},
+    {"id": "seat-elf-female-0", "do": "observe", "units": ["rider"], "seat": "smilodon-elf-female-0-quick"},
+    {"id": "off-elf-female-0", "do": "dismount", "actor": "rider"},
+    {"id": "body-elf-male-0-left", "do": "inject", "unit": "rider", "body": "elf:Male:left"},
+    {"id": "on-elf-male-0-left", "do": "mount", "actor": "rider"},
+    {"id": "seat-elf-male-0-left", "do": "observe", "units": ["rider"], "seat": "smilodon-elf-male-0-left-quick"},
+    {"id": "off-elf-male-0-left", "do": "dismount", "actor": "rider"},
+    {"id": "body-human-male-0-left", "do": "inject", "unit": "rider", "body": "human:Male:left"},
+    {"id": "on-human-male-0-left", "do": "mount", "actor": "rider"},
+    {"id": "seat-human-male-0-left", "do": "observe", "units": ["rider"], "seat": "smilodon-human-male-0-left-quick"},
+    {"id": "off-human-male-0-left", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "126712ef923ab204983d6f107629c895"}
+  ]
+}

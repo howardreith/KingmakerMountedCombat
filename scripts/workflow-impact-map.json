@@ -1114,6 +1114,35 @@
       "safetyChecks": [
         "a pair is registered only while the party, the rider and the mount are all out of combat; nothing is prepared, refunded or replayed there"
       ]
+    },
+    {
+      "id": "rider-fit",
+      "title": "Which riders fit which animals: seat plans and their readers (KI11B)",
+      "paths": [
+        "scripts/runtime/Assert-BarebackSweep.ps1",
+        "scripts/runtime/Assert-BarebackTall.ps1",
+        "scripts/runtime/cavalier-plans/bearboar-*-halforc*",
+        "scripts/runtime/cavalier-plans/bearboar-*-tall*",
+        "scripts/Test-RiderFitPlans.ps1",
+        "docs/evidence/known-issues-2/rider-fit.md"
+      ],
+      "focusedTests": [
+        "Test-RiderFitPlans.ps1",
+        "Test-LeftHandSeatReader.ps1",
+        "Test-DwarfHorseReload.ps1",
+        "Test-SaddleChecks.ps1"
+      ],
+      "nativeRoutes": [
+        "cavalier-plan bearboar-wolf-tall",
+        "cavalier-plan bearboar-dog-halforc"
+      ],
+      "neighbors": [
+        "the measures of a seat (scripts/runtime/BarebackSeatChecks.ps1)",
+        "the poses themselves (MountedRiderPoseAdapter.cs)"
+      ],
+      "safetyChecks": [
+        "a missing Mammoth saddle and the looks of a seat are the owner's to decide"
+      ]
     }
   ]
 }
