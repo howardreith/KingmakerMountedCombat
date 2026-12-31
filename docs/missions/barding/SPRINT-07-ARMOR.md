@@ -170,19 +170,24 @@ under the turned throat. Tried in eight tilts, seven cuts of the Wolf's plate ea
   outer side (Codex's fifth review found that, and the same look again, on its own). Such corners are for eyes.
 - **Offline nearly the same is asked now as in the game** (after a script of Codex's fourth review; it takes the armor as fitted and not through the game's conversion, so a part can have a few points more or fewer; Codex repeated it with that conversion, with the same outcome): in ten frames of every ordinary clip of all eleven animals, in 170 blends of two clips each, in all three classes, on grown animals. That found four spots, and four cuts changed: the
   mail before the chest of both dogs (0.34 in one idle pose, 0.30 allowed), the Monitor Lizard's leather at the belly while it walks (0.60, 0.55 allowed), and on the Wolf the throat, where the coat covered 0.60 of a plate and now 0.49 (0.62 allowed). With them no part, panel or hem of any animal is over a limit there.
-- **Four times as many frames show what is left,** for the changed cuts and the Boar, each in a few frames of one clip: the mail before the chest of both dogs in one fidget (0.36, 0.30 allowed), the
-  Boar's mail (a hem 20.4 cm off, 20 allowed) and the Wolf's (7.1 cm, 7 allowed). A game can meet such a frame and be refused for it.
-- **One did.** `barding-onmonitorlizard` (OLD LAPTOP, 52900342579, `ef0ca910`; the game passed, everything restored, the reader **refused** it): the leather at the belly was 0.60 covered in one of the seven looks while it moved, and in one while its rider struck (0.55 allowed: nine points of fifteen where eight pass). The finer frames had shown just that
+- **Four times as many frames show what is left,** for the changed cuts and the Boar, each in a few frames of one clip: the mail before the chest of both dogs in one fidget (0.36, 0.30 allowed) and the Wolf's (7.1 cm, 7 allowed). A game can meet such a frame and be refused for it.
+- **Two games did.** `barding-onmonitorlizard` (OLD LAPTOP, 52900342579, `ef0ca910`; the game passed, everything restored, the reader **refused** it): the leather at the belly was 0.60 covered in one of the seven looks while it moved, and in one while its rider struck (0.55 allowed: nine points of fifteen where eight pass). The finer frames had shown just that
   frame, and I had left it because the cuts I had tried helped the leather and lifted the plate. A wider search found one that serves all three classes: the rear edge 4 cm of the animal's own measure farther back and the belly a little lower. At four times as many frames and in all blends nothing is over a limit then: the belly 0.47 covered, the plate's
-  farthest hem 0.198 of 0.20. That last margin is thin. The failed game stays failed; the new cut has to pass its own.
+  farthest hem 0.198 of 0.20. That last margin is thin.
+  `barding-onboar`, its second game (OLD LAPTOP, 52914299122, `d1ba97ab`; the game passed, everything restored, the reader **refused** it): the lower hem of the mail stood 0.202 off the coat while the Boar breathed, 0.20 allowed. That hem had been left as well (0.204 in the finer frames). A belly line a little higher holds in all three classes: 0.177
+  at the most. The rider's legs, for which the first Boar game was refused, were in order in this one up to the case that failed. The failed games stay failed; each new cut has to pass its own.
 - The games of Horse, Bear, Smilodon, Leopard, Riding Dog and Dog were passed with the upright parts. Both dogs and the Wolf are played again, with their new cuts.
 
-### Legs that swing with the animal
+### A rider whom the animal turns
 
-`barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 0.058 from where it is without armor, and 0.05 is allowed. The Boar rocks where it stands and its rider's legs swing along: in the
-same plate that foot differs by 0.105 from one look to another, and by 0.022 between the look just before the armor was hidden and the one without it. So the question compared two moments and not two conditions. Where the feet differ by more than the limit in the **same** armor, and the rider's pelvis went along at
-least as far, the look without armor must now be like that one of the three looks with it in which the rider's pelvis was nearest to its place without, both feet, within the same limit; a swing of more than 0.15 is refused as such. Everywhere else the one look is asked as before. All these are in the animal's own measure: on this Boar, grown to 1.52, 0.05 are 7.6 cm of the world and
-0.15 are 23. What this can miss on an animal that rocks so far: armor that moves a leg, even all the time, by up to about the limit and what the animal's own swing happens to take back (Codex's fifth review: 0.07 forward at all three looks of this Boar pass). Nothing in the mod moves a leg for armor.
+`barding-onboar` (OLD LAPTOP, 52893883807, `2914bf91`; the game passed, everything restored, the reader **refused** it): the armor lies well at every look, but the rider's right foot was 0.058 from where it is without armor, seen from the pelvis, and 0.05 is allowed. In the same plate that foot is up to 0.105 elsewhere from one look to another.
+I first took this for swinging legs and compared the most alike moments; that was wrong, and Codex's fifth review showed a foot pushed 0.07 ahead in every look that it let through. The records of two Boar games tell what happens: the Boar rocks where it stands and **turns its rider as a whole** by up to 10 degrees about the spine, so one foot goes
+ahead and the other back, while head and feet stay within 0.035 of their places in the rider's own frame (up along the spine, aside from foot to foot).
+
+So, where a foot is more than 0.05 elsewhere at the one look, that frame is asked: in **all three** looks with the armor head and feet are where they are without it, within the same 0.05, and the rider is turned against the look without armor no more than from one look to another in the same armor. Everywhere else the one look is asked as before. Both Boar games hold under
+this, and Codex's example is refused. All these are in the animal's own measure: on this Boar, grown to 1.52, 0.05 are 7.6 cm of the world.
+
+What this can miss: a single foot moved along the animal, for that looks like half a turn (up to about twice the limit on an animal that turns its rider so far); a rider turned by armor no farther than the animal turns them anyway; and, as before, whatever one look alone does not show on an animal that stands still. Nothing in the mod moves a leg for armor.
 
 ### What the numbers are asked of
 
