@@ -82,7 +82,7 @@ knee. It is seen in the close-up pictures only. The reins hang from the head and
 ### The third game
 
 Commit `a726b4a0` (`cav08-plan-barding-drawn-01`, DATA): passed, everything restored. Worn, the armor lay up to 4 cm off the coat in the middle of each part and up to 11 at a hem; with the Horse
-hidden alone its former rider stayed in sight, with what can be clicked switched on; the mod switched off took every armor along at once; the equipment page's figure changed with the suit; a first suit cost 5 to 8
+hidden alone its former rider stayed in sight, with what can be clicked switched on; the mod switched off took every armor along at once; the figure on the equipment page followed the drawing of the suit, switched off and on; a first suit cost 5 to 8
 milliseconds of the game's own time. The pictures showed skin coming through the mail at the chest, which the shape was changed for where the animal stands (between its corners and in motion, see below), and the review asked for more: the rider in the saddle of
 an animal that is hidden, each panel for itself, and what lasts through a whole ride. The code has changed for that since, so this game is not of the code as it is now either.
 

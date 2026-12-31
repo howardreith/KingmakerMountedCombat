@@ -44,7 +44,9 @@
     {"id": "mount", "do": "mount", "actor": "rider"},
     {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
     {"id": "ridden-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "seat-heavy", "do": "observe", "units": ["rider"], "seat": "bear-reduced-armored-quick"},
     {"id": "hide-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "by": "hidden"},
+    {"id": "seat-hidden", "do": "observe", "units": ["rider"], "seat": "bear-reduced-bare-quick"},
     {"id": "show-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
     {"id": "wear-medium", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
     {"id": "ridden-medium", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
@@ -67,6 +69,7 @@
     {"id": "reduced-again", "do": "wait", "for": "seconds", "count": 5},
     {"id": "again-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
     {"id": "dismount", "do": "dismount", "actor": "rider"},
+    {"id": "down", "do": "wait", "for": "seconds", "count": 2},
     {"id": "foot-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
     {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"},
     {"id": "draw-off", "do": "barding", "unit": "riderMount", "act": "draw"}

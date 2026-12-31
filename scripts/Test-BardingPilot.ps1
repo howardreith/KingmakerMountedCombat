@@ -29,7 +29,8 @@ function Play([string]$Plan) {
         switch ($s.do) {
             'retrain' { $m.up = $false; $before = "$($m.animal)$($m.nr)"; $m.animal = [string]$s.mount; $m.nr++; $r.mount = @($before, "$($m.animal)$($m.nr)"); $m.grown = -not (Small-First); $m.saddles = $true }
             'mount' { $m.riding = $true } 'dismount' { $m.riding = $false } 'move' { if ($m.watched) { $m.watched += 'moves' } }
-            'inject' { if (Get-KmcPlanField $s 'kill') { $m.dead = $true }; if ($id -clike 'grow-up-*') { $m.up = $true }; if ($id -ceq 'regrow') { $m.up = $m.grown = $true } elseif ($id -ceq 'reduce-again') { $m.up = $m.grown = $false } }
+            'inject' { if (Get-KmcPlanField $s 'kill') { $m.dead = $true }; if ($id -clike 'grow-up-*') { $m.up = $true }; if ($id -cin 'regrow','reduce-again') { $m.up = $m.grown = $id -ceq 'regrow'; $sizes = @(@('Small','Medium'), @('Medium','Large')); if (-not $m.up) { $sizes = $sizes[1], $sizes[0] }
+                $r = @{ injected = $true; fault = $null; sizes = @{ rider = $sizes[1][0]; mount = $sizes[1][1] }; frames = @(foreach ($f in 0..69) { $z = $sizes[[int]($f -ge 20)]; ,@($f, 0.03, $z[0], $z[1], 1.0, 1.0, $true, 'pair', 1) }) } } }
             'wait' { if ($id -clike 'grown-*') { $m.grown = $true } }
             { $_ -cin 'attack','charge' } { if ($m.watched) { $m.watched += 'riderStrikes','mountStrikes','riderBlow','mountBlow'; if ($s.do -ceq 'charge') { $m.watched += 'charge' } }; foreach ($by in 'rider','riderMount') { $n++; $events += @{ step = $id; k = 'attack'; n = $n; id = $n; parent = 0; by = $by; to = [string]$s.target; weapon = 'W:1'; roll = 12 } } }
             'observe' { $r.seat = Model-Seated ($m.animal -cin 'Horse','RidingDog') ($m.animal -ceq 'Mammoth') }
@@ -143,7 +144,12 @@ Try-Reduced 'a back that stays open when the rider is down' 'foot-heavy: the ope
 Try-Reduced 'plate in the reduced rider' 'inside the rider' { (Row 'ridden-heavy').rider.worn.deepest = 0.09 }
 Try-Reduced 'mail in the reduced rider' 'inside the rider' { (Row 'ridden-medium').rider.worn.deep = 90 }
 Try-Reduced 'plate in the rider at a blow' 'the armor goes into the rider' { (Row 'after-heavy').motion.riderBlow.deepest = 0.2 }
-Try-Reduced 'a rider whom the armor lifts' 'away from where it is' { (Row 'show-heavy').seat.bones.L_foot[1] = 1.2 }
+Try-Reduced 'a foot that the armor lifts' 'away from where it is' { (Row 'show-heavy').seat.bones.L_foot[1] = 1.2 }
+Try-Reduced 'a rider whom the armor lifts as a whole' 'the seat on the Bear: the rider sits 0.100 away' { @((Row 'seat-heavy').seat)[0].seat.hips.y += 0.1 }
+Try-Reduced 'armor that closes for a moment when the saddle goes' 'again-heavy, attachments since the fight' { (Row 'again-heavy').service.attachments += 2 }
+Try-Reduced 'a rider who was never small' 'regrow, the sizes before' { foreach ($i in 0..19) { (Row 'regrow').frames[$i][2] = 'Medium' } }
+Try-Reduced 'a rider who falls off as the Bear shrinks' 'another pair or none' { (Row 'reduce-again').frames[40][7] = $null }
+Try-Reduced 'a change nobody watched to its end' 'was not watched to its end' { (Row 'regrow').fault = 'InvalidOperationException: lost' }
 Try-Reduced 'a Bear that was large all the time' 'its size' { (Of 'ridden-heavy').size = 'Large' }
 Try-Reduced 'a Bear with a saddle too large for it' 'a saddle' { (Of 'ridden-medium').saddle.own = $true }
 Try-Reduced 'a grown Bear without its saddle' 'grown-heavy, a saddle' { (Of 'grown-heavy').saddle.own = $false }
