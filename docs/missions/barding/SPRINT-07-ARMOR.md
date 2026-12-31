@@ -104,7 +104,7 @@ The first game of the Horse alone (Sprint 07, `pilot`) and Codex's second review
   the armor's own surface. Offline all three are found in each of 2106 poses of the eleven animals in all three classes, open and closed; by the rule before, 144 times one was missed. The limits are unchanged.
 - **The Mammoth's seat.** Its rider sits at a place of their own that hangs on neither a saddle nor a measured back, and the question of the seat knew only those two. In that game the rider sat within 5 mm of the
   place without armor. The question now takes the pelvis in the animal's own frame there, with the same limit.
-- **The planted faults on the Mammoth.** `barding-onmammoth-02` (DATA, `96ae4970`; game passed, everything restored, **failed** at its reader). At every look at most two of about 6500 points of the worn armor are in the rider and none is deep,
+- **The planted faults on the Mammoth.** `barding-onmammoth-02` (DATA, `96ae4970`; game passed, everything restored, **failed** at its reader). At every standing look at most two of about 6500 points of the worn armor are in the rider and none is deep,
   but the uncut panel that must be found at both legs was once found at 3 and 35 points: this rider crouches at a fixed place and their feet hardly touch the breathing back. `barding-onridingdog-01` (DATA, `1813e19c`; the same
   outcome) found it at 7 and 0: a halfling's legs hang beside a dog and not on it. A flat panel where the calves hang came next; `barding-onridingdog-02` (DATA, `97c7236d`) passed with it, and `barding-ondog-01` (DATA, `97c7236d`; the game passed, the reader refused) found it at 5 points of the right leg where 10 are asked,
   because a rider leans with a moving animal and their legs are then not upright. The planted armor is now a strip that follows each leg from hip to toe, on every animal, and must be found at both legs at every look. And with the animal standing askew the piece that is moved under the coat was a narrow one from the chest; it must now hang well out at the side.
@@ -134,12 +134,24 @@ prove that the measuring works; they do not prove that every small sunken spot i
 measured offline once more, in every ordinary clip and by everything the game's test asks, and besides in spots of ten centimetres around each outer point. Where a game had been played, the offline numbers were the game's or a little worse.
 
 - The Boar would have failed its game: in plate the coat covered 0.78 of the uppermost piece before the chest (0.62 allowed), and in leather a hem stood up to 33 cm off the standing coat (20 allowed). The Monitor Lizard as well: 0.82 of its lowest piece
-  before the chest was inside its throat. Both have a new cut, before either was played, and are now within every limit: standing, at most 0.40 of a piece is covered on the Boar and 0.38 on the Monitor Lizard, and no hem is more than 19 cm off. No limit was changed.
+  before the chest was inside its throat. Both have a new cut, before either was played: standing, at most 0.40 of a piece is covered on the Boar and 0.38 on the Monitor Lizard, and no hem is more than 19 cm off. No limit was changed.
 - Spots that stay under the coat in every pose are left at the corners of the piece before the chest, behind the tail and where a foreleg meets the body, on Bear, Smilodon, Mammoth, Wolf, Boar and Monitor Lizard; none on the Horse, the Elk, the Leopard and the
   two dogs. These are places where a real strap would lie under the fur too. Whether they please is for eyes.
-- Bear, Wolf and Mammoth were sound in the game and come out slightly over one limit offline: a hem of the Bear 23 cm off in its alert pose (20 allowed), the Wolf's plate 8 cm off at the flank (7), and 0.56 of one of the Mammoth's panels at the throat covered (0.50).
+- That measurement took other points of the armor than the game's test does, and came out slightly over one limit on Bear, Wolf and Mammoth too. It is replaced by the one below.
 
 A change of suit is also timed from the moment the game's slot holds the new one until the animal wears its armor, no longer from the next step of the plan.
+
+### What a slope did to the question, and what is asked now
+
+`barding-onwolf` (OLD LAPTOP, 52877266781, `299e7955`; the game passed, everything restored, the reader **refused** it) found plate on the Wolf under the coat with 0.667 of the armor's upper right front, where 0.30 is allowed standing and 0.55 moving. That was six points of nine. The same look comes out offline from
+the Wolf's alert pose, tilted by 32 degrees, point for point: the game tilts the whole animal with the ground, and the test divided the armor into its twelve parts by an upright box around it. On a slope the parts moved over the armor, and that one was a handful of points at the rim
+under the turned throat. Tried in eight tilts, seven cuts of the Wolf's plate each had some such rim over the limit, so the ground decided the answer and not the cut. The failed run stays failed.
+
+- **The parts are the armor's own now:** divided once, by the armor as it was made, before any pose, so that a part is the same piece of armor on every ground and in every movement. The limits are unchanged, each part has to answer as before, and so have each panel and each piece. A
+  rim of a few points is no longer a part by itself; it counts in its part, its panel and its piece.
+- **Offline the same is asked now as in the game,** by the same points (after a script of Codex's fourth review): in ten frames of every ordinary clip of all eleven animals, in 170 blends of two clips each, in all three classes, on grown animals. That found four spots, and four cuts changed: the
+  mail before the chest of both dogs (0.34 in one idle pose, 0.30 allowed), the Monitor Lizard's leather at the belly while it walks (0.60, 0.55 allowed), and on the Wolf the throat, where the coat covered 0.60 of a plate and now 0.49 (0.62 allowed). With them no part, panel or hem of any animal is over a limit there.
+- The games of Horse, Bear, Smilodon, Leopard, Riding Dog and Dog were passed with the upright parts. Both dogs and the Wolf are played again, with their new cuts.
 
 ### What the numbers are asked of
 
