@@ -4,5 +4,7 @@
 [CmdletBinding()]
 param([string]$DllPath, [string[]]$Scenario = @('Restart.', 'Rejoin.'))
 $ErrorActionPreference = 'Stop'
+# Nothing selected is not a passed selection.
+if (-not $Scenario -or @($Scenario | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'No scenario is selected: leave -Scenario out to play both groups.' }
 if (-not $DllPath) { $DllPath = Join-Path $PSScriptRoot '../bin/Release/KingmakerMountedCombat.dll' }
 foreach ($part in $Scenario) { & (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -DllPath $DllPath -Scenario $part }

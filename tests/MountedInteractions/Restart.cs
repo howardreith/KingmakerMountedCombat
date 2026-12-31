@@ -45,16 +45,18 @@ static class Restart
     // Every native end by the turn it ended, and every native preparation of the running fight by its round.
     internal static readonly List<TurnController> ends = new List<TurnController>();
     internal static readonly List<string> prepares = new List<string>();
-    private static void Ending(TurnController __instance) { ends.Add(__instance); }
+    private static void Ending(TurnController __instance) { ends.Add(__instance); Chronicle.Add("ends", __instance.Unit, __instance); }
+    private static void Beginning(UnitEntityData unit) { Chronicle.Add("begins", unit, null); }
     // Who was prepared, and so given back every cost, before the old costs had run out.
     internal static readonly List<string> early = new List<string>();
     private static void Preparing(TurnController __instance)
     {
         prepares.Add(Fight.RoundNumber + ":" + __instance.Unit.UniqueId);
+        Chronicle.Add("prepared", __instance.Unit, __instance);
         var owed = __instance.Unit.CombatState.Cooldown;
         if (Math.Max(owed.StandardAction, Math.Max(owed.MoveAction, owed.SwiftAction)) > 0.01f) early.Add(prepares.Last() + " owes " + owed.StandardAction + "/" + owed.MoveAction + "/" + owed.SwiftAction);
     }
-    private static void Starting() { prepares.Clear(); }
+    private static void Starting() { prepares.Clear(); Chronicle.Record.Clear(); }
 
     internal static void Install()
     {
@@ -63,6 +65,7 @@ static class Restart
         Action<Type, string, string> see = (type, native, stand) => watch.Patch(type.GetMethod(native, own), new HarmonyMethod(typeof(Restart).GetMethod(stand, BindingFlags.Static | BindingFlags.NonPublic)));
         see(typeof(TurnController), "End", nameof(Ending));
         see(typeof(TurnController), "Prepare", nameof(Preparing));
+        see(typeof(CombatController), "StartTurn", nameof(Beginning));
         see(typeof(CombatController), "HandleCombatStart", nameof(Starting));
         var harmony = HarmonyInstance.Create("kmc.tests.scene");
         const BindingFlags any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;

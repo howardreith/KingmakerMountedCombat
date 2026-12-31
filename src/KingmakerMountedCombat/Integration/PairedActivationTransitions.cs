@@ -86,7 +86,7 @@ namespace KingmakerMountedCombat.Integration
         internal void BeforeNativeModeExit(CombatController controller)
         {
             if (!PairedLifecycleEnabled || !controller.Initialized) return;
-            pendingSplitRound = -1;
+            pendingSplitRound = -1; preparedRound = null;
             if (activation == null) return;
             var boundary = activation.Boundary;
             if (boundary != null && !activation.Finalized)
@@ -131,8 +131,11 @@ namespace KingmakerMountedCombat.Integration
             var pair = activation;
             EndPairedBoundary();
             // Removal may choose/dispose without End. Finish before that selector
-            // boundary, then retain only the survivor's participation exclusion.
-            if (actor == pair.Principal && pair.Partner.IsInCombat && !ReferenceEquals(pair, endedEncounter))
+            // boundary, then retain only the survivor's participation exclusion:
+            // in a round whose shared turn has not begun the mount still has its own.
+            var round = Game.Instance?.TurnBasedCombatController?.RoundNumber;
+            if (actor == pair.Principal && pair.Partner.IsInCombat && !ReferenceEquals(pair, endedEncounter) &&
+                (pair.Split || preparedRound == null || preparedRound >= round))
             {
                 pendingSplitMount = pair.Partner;
                 pendingSplitRound = Game.Instance?.TurnBasedCombatController?.RoundNumber ?? -1;

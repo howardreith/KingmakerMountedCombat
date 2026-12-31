@@ -88,7 +88,9 @@ public static class EncounterRestartProbe {
    var state=new object[]{null};((Type)Hooks).GetMethod("NativeCombatEndPrefix",F).Invoke(null,state);Call(Hooks,"NativeCombatEndPostfix",Controller,state[0]);
   }
   internal void Join(){foreach(var p in Pairs){p.Fights(true,true);}Party(true);}
-  internal void FirstFight(){Update();Join();Start(true);foreach(var p in Pairs)Is(p.Activation!=null,"the first fight to be paired");}
+  internal void FirstFight(){Update();Join();Start(true);foreach(var p in Pairs){Is(p.Activation!=null,"the first fight to be paired");
+   // Native has asked the pair for its turn of this round. Builds before the rejoin repair do not remember that.
+   try{Set(p.Turn,"preparedRound",1);}catch(MissingFieldException){}}}
   internal void Leave(Pair p,bool mountFirst){
    foreach(var mount in new[]{mountFirst,!mountFirst}){var unit=mount?p.Mount:p.Rider;Fight(unit,false);Call(Hooks,"PairedActorRemovalPrefix",Controller,unit);}
   }
