@@ -123,7 +123,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (recorder.Fault != null) throw new InvalidOperationException("The recording failed: " + recorder.Fault);
                 if (!armed || closed) return;
                 drift = Mathf.Max(drift, Vector3.Distance(rig.GetPosition(), view)); turn = Mathf.Max(turn, Quaternion.Angle(rig.transform.rotation, angle));
-                zoomed = Mathf.Max(zoomed, Mathf.Abs(rig.Camera.fieldOfView - zoom)); var off = Vector3.Distance(lens.position, eye); shaken = Mathf.Max(shaken, off); if (off > .05f) shaking++;
+                zoomed = Mathf.Max(zoomed, Mathf.Abs(rig.Camera.fieldOfView - zoom)); 
+                // Only what a recorded frame shows: neither the update that asks for the window nor the one that ends it.
+                if (recorder.Recording) { var off = Vector3.Distance(lens.position, eye); shaken = Mathf.Max(shaken, off); if (off > .05f) shaking++; }
                 PlanFrameSettings(now);
                 for (var i = 0; i < held.Length; i++) if (held[i] != now[i]) throw new InvalidOperationException("A setting of the picture changed during the recording: number " + i);
                 if (pair != null && !Riding()) throw new InvalidOperationException("The pair came apart during the recording");
@@ -159,7 +161,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     // The goal is the place in the formation, as worked out before the walk; aside is how far it lies from there. A mount walks to its selected rider's place.
                     leg["others"] = others;
                     var movers = Enumerable.Range(0, party.Length).Where(i => took[i] != null).ToArray();
-                    leg["took"] = new JArray(movers.Select(i => (object)PlanName(party[i])).ToArray()); leg["short"] = new JArray(movers.Select(i => (object)BannerDistance(party[i].Position, took[i].Target)).ToArray()); leg["aside"] = new JArray(movers.Select(i => (object)(goals[to == far ? 1 : 0].TryGetValue(ReferenceEquals(party[i], mount) && chosen.Contains(rider) ? rider : party[i], out var goal) ? BannerDistance(took[i].Target, goal) : -1f)).ToArray()); leg["seconds"] = elapsedSeconds - given; leg["gap"] = party.Max(unit => BannerDistance(unit.Position, to));
+                    leg["took"] = new JArray(movers.Select(i => (object)PlanName(party[i])).ToArray()); leg["commands"] = new JArray(movers.Select(i => (object)CavalierPlanTrace.Id(took[i])).ToArray()); leg["short"] = new JArray(movers.Select(i => (object)BannerDistance(party[i].Position, took[i].Target)).ToArray()); leg["aside"] = new JArray(movers.Select(i => (object)(goals[to == far ? 1 : 0].TryGetValue(ReferenceEquals(party[i], mount) && chosen.Contains(rider) ? rider : party[i], out var goal) ? BannerDistance(took[i].Target, goal) : -1f)).ToArray()); leg["seconds"] = elapsedSeconds - given; leg["gap"] = party.Max(unit => BannerDistance(unit.Position, to));
                 }
             if ((rider == null) != (PlanMountedRider() == null) || rider != null && !PlanMounted(rider)) throw new InvalidOperationException("The pair changed during the recording");
             result["reselected"] = reselected;

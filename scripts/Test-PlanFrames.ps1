@@ -165,12 +165,12 @@ try {
         $party = @('owner','ownerMount','main','rider','riderMount'); $moved = [ordered]@{}; foreach ($u in $party) { $moved[$u] = $(if ($work -ceq 'walk') { @(380.0, 0.3) } else { @(0.0, 120.0) }) }
         $conditions = @{ area = 'x'; screen = @(1280, 720, 60, 'Windowed'); frameCap = -1; vSync = 0; quality = 3; textures = 0; background = $true; fixedDelta = 0.02; machine = 'm'; mods = @('KingmakerMountedCombat 0.3.7'); units = 9; pets = @('rider:riderMount:Medium'); buffs = @('rider:0')
             cavalier = @{ state = 'Registered'; privatelyPublished = $false; ordinaryOffer = $true; offered = $false; rotation = 9; stockOffered = 9; patches = $null; refusal = $null } }
-        $legs = @(if ($work -ceq 'walk') { foreach ($i in 0..24) { @{ f = 6000 + $i * 200; armed = $i -gt 4; took = @($party | Where-Object { -not $mounted -or $_ -cne 'rider' }); short = @(@(0.2) * (5 - [int]$mounted)); aside = @(@(0.1) * (5 - [int]$mounted)); others = 0; seconds = 6.0; gap = 3.0 } } })
+        $legs = @(if ($work -ceq 'walk') { foreach ($i in 0..24) { @{ f = 6000 + $i * 200; armed = $i -gt 4; took = @($party | Where-Object { -not $mounted -or $_ -cne 'rider' }); short = @(@(0.2) * (5 - [int]$mounted)); aside = @(@(0.1) * (5 - [int]$mounted)); commands = @(1..(5 - [int]$mounted) | ForEach-Object { 5000 + $i * 10 + $_ }); others = 0; seconds = 6.0; gap = 3.0 } } })
         $result = @{ workload = $work; party = $party; selected = $party; pair = $(if ($mounted) { @('rider','riderMount') } else { $null }); arena = @(@(0,0,0), @(11,0,0)); order = @('t-long', 1); places = @(@{ owner = @(1,0,0); main = @(2,0,0) }, @{ owner = @(23,0,0); main = @(22,0,0) }); route = @(@(0,0,0), @(24,0,0), 24.0); conditions = $conditions; conditionsAfter = $conditions; warmup = 30.01; reselected = 0; legs = $legs; moved = $moved; pairTicks = 3.0
             camera = @{ at = @(1,2,3); turn = 0.0; zoom = 30.0; drift = 0.0; turned = 0.0; zoomed = 0.0; shaken = 0.0; shaking = 0; lens = @(1,5,3) }; file = @{ name = 'cavalier-frames.csv'; bytes = 0; sha256 = ''; rows = 4000 } }
         $n = 0; $events = @(if ($work -ceq 'fight') { foreach ($i in -5..24) { foreach ($by in 'rider','riderMount') { $n++; @{ n = $n; f = 7080 + $i * 160; k = 'attack'; step = 'window'; by = $by; to = 't-long'; opportunity = $false; order = 1000 + $n; t = 100.0 + $i * 6 } } } }
             if ($work -ceq 'fight') { foreach ($k in 1..60) { @{ n = 100 + $k; f = 7000; k = 'command'; step = 'window'; unit = @('riderMount','rider')[$k % 2]; phase = 'act'; to = 't-long'; type = 'MountedPairAttackCommand'; command = 1000 + $k; t = 100.0 } } }
-            if ($work -ceq 'walk') { foreach ($i in 0..24) { foreach ($by in @($party | Where-Object { -not $mounted -or $_ -cne 'rider' })) { $n++; @{ n = $n; f = 6001 + $i * 200; k = 'command'; step = 'window'; unit = $by; phase = 'start'; type = 'UnitMoveTo'; t = 100.0 + $i * 6 } } } })
+            if ($work -ceq 'walk') { foreach ($i in 0..24) { foreach ($by in @($party | Where-Object { -not $mounted -or $_ -cne 'rider' })) { $n++; @{ n = $n; f = 6001 + $i * 200; k = 'command'; step = 'window'; unit = $by; phase = 'start'; type = 'UnitMoveTo'; command = 5000 + $i * 10 + 1 + ($n - 1) % (5 - [int]$mounted); t = 100.0 + $i * 6 } } } })
         $sound[$Name] = @{ lines = (New-Lines $work $id $mounted); json = (ConvertTo-Json -Depth 12 -Compress -InputObject @{ request = @{ runId = $id.run; scenario = 'cavalier-plan'; transactionToken = $id.token; commit = $id.commit; dllSha256 = $id.dll; dllMvid = $id.mvid; evidenceRoot = $folder; cavalierPlan = @{ sha256 = $id.plan } }
             party = $party; plan = $plan; recorder = @{ released = $true; complete = $true; fault = $null }; events = $events; steps = @(@{ id = 'window'; do = 'record'; t = 98.0; done = @{ t = 252.0 }; result = $result }) }) }
         return $sound[$Name]
@@ -242,6 +242,8 @@ try {
     Test-Frames $foot 'a recorder that failed' 'take back its hooks' { param($run) $run.recorder.fault = 'more than 40000 frames' }
     Test-Frames $foot 'an order that one of them did not take' 'rider did not take the order' { param($run, $r) $r.legs[3].took = @($r.legs[3].took | Where-Object { $_ -cne 'rider' }); $r.legs[3].short = @(0.2, 0.2, 0.2, 0.2) }
     Test-Frames $foot 'somebody stuck on the way' 'stopped 14 m' { param($run, $r) $r.legs[3].gap = 14.0 }
+    Test-Frames $foot 'a move that came and went between two looks' 'walked by another order' { param($run) @($run.events)[7].command = 9999 }
+    Test-Frames 'frames-mounted' 'a rider who walked beside the mount' 'others than the party' { param($run, $r) $l = $r.legs[3]; $l.took = @($l.took) + 'rider'; $l.short = @($l.short) + 0.1; $l.aside = @($l.aside) + 0.1; $l.commands = @($l.commands) + 1 }
     Test-Frames $foot 'a second move in one leg' 'by another order' { param($run, $r) $r.legs[3].others = 1 }
     Test-Frames $foot 'a goal beside the formation' 'another place than the formation' { param($run, $r) $r.legs[3].aside = @(0.1, 0.1, 3.0, 0.1, 0.1) }
     Test-Frames $foot 'a goal of nobody''s place' 'another place than the formation' { param($run, $r) $r.legs[3].aside = @(0.1, 0.1, -1.0, 0.1, 0.1) }
@@ -268,6 +270,7 @@ try {
     Test-Frames 'frames-mounted' 'a pair that is on foot in one frame' 'say otherwise who rides' -Lines { param($t) Cell $t 10 'state' '0' }
     Test-Frames 'frames-idle' 'a party that walked' 'The party moved' -Lines { param($t) Cell (Cell $t 10 'moved_mm' '5000') 10 'moving' '1' } -Change { param($run, $r) $r.moved.main = @(5.0, $r.moved.main[1]) }
     Test-Frames 'frames-fight' 'one strike of another command' 'by another order' { param($run) @($run.events | Where-Object { $_.k -ceq 'attack' })[20].order = 5 }
+    Test-Frames 'frames-fight' 'two strikes of one swing' 'fewer swings' { param($run) $a = @($run.events | Where-Object { $_.k -ceq 'attack' }); $a[22].order = $a[20].order }
     Test-Frames 'frames-fight' 'a strike at somebody else' 'by another order' { param($run) @($run.events | Where-Object { $_.k -ceq 'attack' })[20].to = 'main' }
     Test-Frames 'frames-fight' 'strikes of another command' 'by another order' { param($run) foreach ($e in $run.events) { if ($e.k -ceq 'attack') { $e.order = 5 } } }
     Test-Frames 'frames-fight' 'a held order at somebody else' 'somebody else' { param($run, $r) $r.order[0] = 'main' }
