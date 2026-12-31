@@ -6,6 +6,8 @@
 # A fight that a scene ends and starts again: cav08-plan-restart-tb-* with Mounted Combat alone.
 # No other plan or profile inherits this selection.
 # The recorded windows of the performance comparison (plans frames-*) share it too: Mounted Combat alone.
+# What the launcher leaves behind a recorded run when everything about it has passed, its own final readers included.
+$script:KmcFrameReceipt = 'cavalier-frames-finished.json'
 function Test-KmcFrameRun([string]$Id) { return $Id -cmatch '^cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8])$' }
 function Test-KmcOrdinaryRun([string]$Id) {
     return (Test-KmcFrameRun $Id) -or $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or

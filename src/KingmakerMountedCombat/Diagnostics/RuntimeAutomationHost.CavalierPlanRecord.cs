@@ -7,10 +7,13 @@ using System.Linq;
 using Kingmaker;
 using Kingmaker.Controllers.Clicks.Handlers;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Formations;
 using Kingmaker.GameModes;
 using Kingmaker.UI.Selection;
+using Kingmaker.UnitLogic.Commands;
 using Kingmaker.View;
 using Kingmaker.Visual;
+using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
 using TurnBased.Controllers;
@@ -20,18 +23,20 @@ namespace KingmakerMountedCombat.Diagnostics
 {
     internal sealed partial class RuntimeAutomationHost
     {
-        // What the recorder reads in every frame. Native fields only: a question to Mounted Combat would cost another time on each side of a comparison.
+        // What the recorder reads in every frame: native fields, and the pair's own record, held since before the warm-up, whose fields cost the same on both sides
+        // of a comparison. A search for the pair does not: the compared builds look it up in different ways.
         private sealed class PlanFrameWorld : IFrameWorld
         {
             private readonly Game game;
             private readonly UnitEntityData[] units;
             private readonly UnitEntityData rider, mount;
-            internal PlanFrameWorld(Game game, UnitEntityData[] units, UnitEntityData rider, UnitEntityData mount) { this.game = game; this.units = units; this.rider = rider; this.mount = mount; }
+            private readonly Func<bool> riding;
+            internal PlanFrameWorld(Game game, UnitEntityData[] units, UnitEntityData rider, UnitEntityData mount, Func<bool> riding) { this.game = game; this.units = units; this.rider = rider; this.mount = mount; this.riding = riding; }
             public int Frame => Time.frameCount;
             public float Delta => Time.unscaledDeltaTime;
             public int State => (game.IsPaused ? FrameRecorder.StatePaused : 0) | (game.Player.IsInCombat ? FrameRecorder.StateCombat : 0) |
                 (Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.IsLoadingInProcess ? FrameRecorder.StateLoading : 0) | (Application.isFocused ? 0 : FrameRecorder.StateUnfocused) |
-                (CombatController.IsInTurnBasedCombat() ? FrameRecorder.StateTurns : 0) | (mount != null && Residual <= 1.5f ? FrameRecorder.StateMounted : 0) |
+                (CombatController.IsInTurnBasedCombat() ? FrameRecorder.StateTurns : 0) | (mount != null && riding() ? FrameRecorder.StateMounted : 0) |
                 (Mathf.Abs(Time.timeScale - 1f) > .001f ? FrameRecorder.StateScaled : 0) | (game.CurrentMode == GameModeType.Default ? 0 : FrameRecorder.StateOtherMode);
             public int Units => units.Length;
             public void Where(int unit, out float x, out float z) { var at = units[unit].Position; x = at.x; z = at.z; }
@@ -49,6 +54,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // Where the party's own character stood when the plan began: the walk's route is looked for from there, so that it is the same in every run.
         private Vector3? planOrigin;
         private FrameRecorder frameRecorder;
+        // The recorded pair and the service of its orders, held for the length of a window so that the trace of an attack need not search for them.
+        private UnitEntityData recordedRider, recordedMount;
+        private MountedCombatController recordedCombat;
 
         // One window of frames (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md, record). idle: nobody is ordered anything. walk: the whole party walks up and
         // down one straight, by the player's own ground order, given again only when everybody has arrived. fight: a mounted pair's held attack goes on.
@@ -61,79 +69,86 @@ namespace KingmakerMountedCombat.Diagnostics
             var party = fixturePair.Where(unit => unit.IsInState).ToArray();
             var rider = PlanMountedRider(); var mount = rider == null ? null : PlanMountOf(rider);
             Vector3 near = default(Vector3), far = default(Vector3);
+            if (walk) { SelectionManager.Instance.SelectAll(); yield return PlanFrames(5); }
+            var chosen = SelectionManager.Instance.SelectedUnits.ToArray();
             if (walk) PlanRoute(planOrigin.Value, out near, out far);
             var rig = game.UI.GetCameraRig();
             // The view stands still over the middle of the route, or over the party.
             rig.ScrollToImmediately(walk ? Vector3.Lerp(near, far, .5f) : planHome.Value);
-            if (walk) SelectionManager.Instance.SelectAll();
             yield return PlanFrames(5);
-            var chosen = SelectionManager.Instance.SelectedUnits.ToArray();
             result["workload"] = workload;
             result["party"] = new JArray(party.Select(unit => (object)PlanName(unit)).ToArray());
             result["selected"] = new JArray(chosen.Select(unit => (object)PlanName(unit)).ToArray());
             result["pair"] = rider == null ? null : new JArray(PlanName(rider), PlanName(mount));
             if (walk) result["route"] = new JArray(StrikeXYZ(near), StrikeXYZ(far), BannerDistance(near, far));
-            result["conditions"] = PlanFrameConditions(game, party);
             var view = rig.transform.position; var angle = rig.transform.rotation; var zoom = rig.Camera.fieldOfView;
-            float drift = 0f, turn = 0f, zoomed = 0f;
-            var pair = rider == null ? null : relationship.World.Registry.FindActive(rider); var asked = 0;
-            int[] held = new int[9], now = new int[9]; PlanFrameSettings(held);
+            var lens = rig.Camera.transform; var eye = lens.position;
+            float drift = 0f, turn = 0f, zoomed = 0f, shaken = 0f;
+            var pair = rider == null ? null : relationship.World.Registry.FindActive(rider); var generation = pair?.Generation ?? 0;
+            bool Riding() => pair.State == MountedPairOwnershipState.Active && pair.Boundary.State == RelationshipState.Mounted && pair.Generation == generation && ReferenceEquals(pair.Rider, rider) && ReferenceEquals(pair.Mount, mount);
+            recordedRider = rider; recordedMount = mount; recordedCombat = rider == null ? null : relationship.World.ForActor(rider).Combat;
+            // The held order of the step before: the same one has to last to the end of the window.
+            var order = fight ? recordedCombat.StockAttackIntentStartCount : 0; var victim = fight ? recordedCombat.CurrentStockIntentTarget : null;
+            bool Holding() => recordedCombat.HasStockAttackIntent && recordedCombat.StockAttackIntentStartCount == order && !recordedCombat.StockIntentIsAutomatic && ReferenceEquals(recordedCombat.CurrentStockIntentTarget, victim);
+            if (fight && (victim == null || !Holding())) throw new InvalidOperationException("The pair holds no order of the player's");
+            int[] held = new int[10], now = new int[10];
 
-            var recorder = frameRecorder = new FrameRecorder(new PlanFrameWorld(game, party, rider, mount));
+            var recorder = frameRecorder = new FrameRecorder(new PlanFrameWorld(game, party, rider, mount, rider == null ? null : (Func<bool>)Riding));
             // The warm-up begins when the hooks stand and, in a walk, the first order is given; the clock of the plan is read once in each update.
             var warm = new Stopwatch(); if (!walk) warm.Start();
-            var armed = false; var legs = new JArray(); var reselected = 0;
+            var armed = false; var closed = false; var legs = new JArray(); var reselected = 0;
             result["legs"] = legs;
-            // The one condition of every waiting frame: start the window when the warm-up is over, and look at the view.
+            // The one condition of every waiting frame: start the window when the warm-up is over, and look at the view, the pair and its order until the first
+            // frame after the window. What it is compared with is read as the window opens and again as it closes.
             void Watch()
             {
                 if (!armed && warm.Elapsed.TotalSeconds >= warmup)
                 {
-                    armed = true; result["warmup"] = warm.Elapsed.TotalSeconds; view = rig.transform.position; angle = rig.transform.rotation; zoom = rig.Camera.fieldOfView;
+                    armed = true; result["warmup"] = warm.Elapsed.TotalSeconds; view = rig.transform.position; angle = rig.transform.rotation; zoom = rig.Camera.fieldOfView; eye = lens.position;
                     result["camera"] = new JObject { ["at"] = StrikeXYZ(view), ["turn"] = angle.eulerAngles.y, ["zoom"] = zoom };
+                    result["conditions"] = PlanFrameConditions(game, party);
                     PlanFrameSettings(held);
                     recorder.Arm(seconds);
                 }
                 if (recorder.Fault != null) throw new InvalidOperationException("The recording failed: " + recorder.Fault);
-                if (!armed || recorder.Complete) return;
+                if (!armed || closed) return;
                 drift = Mathf.Max(drift, Vector3.Distance(rig.transform.position, view)); turn = Mathf.Max(turn, Quaternion.Angle(rig.transform.rotation, angle));
-                zoomed = Mathf.Max(zoomed, Mathf.Abs(rig.Camera.fieldOfView - zoom));
+                zoomed = Mathf.Max(zoomed, Mathf.Abs(rig.Camera.fieldOfView - zoom)); shaken = Mathf.Max(shaken, Vector3.Distance(lens.position, eye));
                 PlanFrameSettings(now);
                 for (var i = 0; i < held.Length; i++) if (held[i] != now[i]) throw new InvalidOperationException("A setting of the picture changed during the recording: number " + i);
-                // The relationship itself once a second only: that question costs another time on each side of a comparison. The rider's distance is recorded in every frame.
-                if (pair != null && (int)warm.Elapsed.TotalSeconds != asked)
-                {
-                    asked = (int)warm.Elapsed.TotalSeconds;
-                    if (!ReferenceEquals(relationship.World.Registry.FindActive(rider), pair) || !PlanMounted(rider)) throw new InvalidOperationException("The pair came apart during the recording");
-                }
+                if (pair != null && !Riding()) throw new InvalidOperationException("The pair came apart during the recording");
+                if (fight && !Holding()) throw new InvalidOperationException("The held order ended or was replaced during the recording");
+                if (recorder.Complete) { closed = true; result["conditionsAfter"] = PlanFrameConditions(game, party); }
             }
-            if (!walk) yield return PlanWait(() => { Watch(); return recorder.Complete; }, warmup + seconds + 60, "the recorded window");
+            if (!walk) yield return PlanWait(() => { Watch(); return closed; }, warmup + seconds + 60, "the recorded window");
             else
-                for (var to = far; !recorder.Complete; to = to == far ? near : far)
+                for (var to = far; !closed; to = to == far ? near : far)
                 {
                     if (!SelectionManager.Instance.SelectedUnits.SequenceEqual(chosen)) { reselected++; SelectionManager.Instance.MultiSelect(chosen.Select(unit => unit.View), false); }
                     var leg = new JObject { ["f"] = Time.frameCount, ["armed"] = armed }; legs.Add(leg);
                     if (legs.Count > 200) throw new InvalidOperationException("The walk has too many legs");
                     ClickGroundHandler.MoveSelectedUnitsToPoint(to, to == far ? far - near : near - far);
                     recorder.Orders++; warm.Start();
-                    var given = elapsedSeconds; var took = new bool[party.Length];
+                    var given = elapsedSeconds; var took = new UnitMoveTo[party.Length];
                     yield return PlanWait(() =>
                     {
                         Watch();
                         var standing = true;
                         for (var i = 0; i < party.Length; i++)
                         {
-                            if (!party[i].Commands.Empty) { if (!took[i]) took[i] = party[i].Commands.Raw.Any(command => command is Kingmaker.UnitLogic.Commands.UnitMoveTo); standing = false; }
+                            if (!party[i].Commands.Empty) { if (took[i] == null) took[i] = party[i].Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(); standing = false; }
                             else if (party[i].View.AgentASP != null && party[i].View.AgentASP.IsReallyMoving) standing = false;
                         }
                         return standing && elapsedSeconds - given > .5;
                     }, 45, "the party's arrival");
-                    leg["took"] = took.Count(value => value); leg["seconds"] = elapsedSeconds - given; leg["gap"] = party.Max(unit => BannerDistance(unit.Position, to));
+                    // Everybody was without a command when the order was given, so the move that somebody took since is this order's. Its goal is the place in the formation.
+                    var movers = Enumerable.Range(0, party.Length).Where(i => took[i] != null).ToArray();
+                    leg["took"] = new JArray(movers.Select(i => (object)PlanName(party[i])).ToArray()); leg["short"] = new JArray(movers.Select(i => (object)BannerDistance(party[i].Position, took[i].Target)).ToArray()); leg["seconds"] = elapsedSeconds - given; leg["gap"] = party.Max(unit => BannerDistance(unit.Position, to));
                 }
             if ((rider == null) != (PlanMountedRider() == null) || rider != null && !PlanMounted(rider)) throw new InvalidOperationException("The pair changed during the recording");
             result["reselected"] = reselected;
-            result["camera"]["drift"] = drift; result["camera"]["turned"] = turn; result["camera"]["zoomed"] = zoomed;
-            result["conditionsAfter"] = PlanFrameConditions(game, party);
+            result["camera"]["drift"] = drift; result["camera"]["turned"] = turn; result["camera"]["zoomed"] = zoomed; result["camera"]["shaken"] = shaken;
+            if (fight) result["order"] = new JArray(PlanName(victim), order);
             var moved = new JObject(); result["moved"] = moved;
             for (var i = 0; i < party.Length; i++) moved[PlanName(party[i])] = new JArray(recorder.Distance(i), recorder.LongestStill(i));
             result["pairTicks"] = recorder.PairTicks;
@@ -149,16 +164,18 @@ namespace KingmakerMountedCombat.Diagnostics
         // On every path out of the plan (PlanRelease).
         private void PlanRecordEnd()
         {
+            recordedRider = recordedMount = null; recordedCombat = null;
             if (frameRecorder == null || frameRecorder.Released) return;
             try { frameRecorder.Dispose(); }
             finally { plan["recorder"] = new JObject { ["released"] = frameRecorder.Released, ["complete"] = frameRecorder.Complete, ["fault"] = frameRecorder.Fault }; }
         }
 
-        // The longest straight on level, open ground near the place where the party's own character began, wide enough for a walking party.
+        // The longest straight on open ground near the place where the party's own character began, wide enough for the party, whose places in the native formation
+        // at both ends are free ground joined with the straight. Chosen from the ground alone, so that it is the same in every run; a stranger in its way ends the run before the warm-up.
         private void PlanRoute(Vector3 from, out Vector3 near, out Vector3 far)
         {
             var origins = PlacementOrigins(from, 4f, 8f, 12f, 16f, 22f);
-            var strangers = Game.Instance.State.Units.Where(unit => unit.IsInGame && unit.View != null && PlanName(unit) == null).Select(unit => unit.Position).ToArray();
+            var selected = SelectionManager.Instance.SelectedUnits; var all = Game.Instance.Player.ControllableCharacters.Where(unit => unit.IsDirectlyControllable).ToList();
             // Room for the whole formation first, for two abreast if there is none.
             foreach (var side in new[] { 3.5f, 2f })
             for (var length = 30f; length >= 11f; length -= 3f)
@@ -167,7 +184,6 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         var along = Quaternion.Euler(0f, angle, 0f) * Vector3.forward; var across = Vector3.Cross(Vector3.up, along) * side; Vector3 end;
                         if (!PlanGround(home + along * length, out end) || ObstacleAnalyzer.TraceAlongNavmesh(home, end) != end) continue;
-                        if (strangers.Any(at => { var off = PlanFlat(at - home); return (off - along * Mathf.Clamp(Vector3.Dot(off, along), -2f, length + 2f)).magnitude < side + 1f; })) continue;
                         if (!Enumerable.Range(0, (int)length + 1).All(metre =>
                         {
                             var middle = Vector3.Lerp(home, end, metre / length);
@@ -176,16 +192,33 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (!PlanJoined(from, home)) continue;
                         // On the walking surface: a ground order to a point above or below it ends beside its goal on a slope.
                         near = PlanOnSurface(home); far = PlanOnSurface(end);
+                        if (!PlanFormationFits(far, far - near, all, selected) || !PlanFormationFits(near, near - far, all, selected)) continue;
+                        var middleOf = home;
+                        var stranger = Game.Instance.State.Units.FirstOrDefault(unit => unit.IsInGame && unit.View != null && PlanName(unit) == null && BannerDistance(unit.Position,
+                            middleOf + along * Mathf.Clamp(Vector3.Dot(PlanFlat(unit.Position - middleOf), along), -2f, length + 2f)) < side + unit.View.Corpulence);
+                        if (stranger != null) throw new InvalidOperationException("The party's straight is blocked by " + stranger.Blueprint.name + " at " + stranger.Position);
                         return;
                     }
             throw new InvalidOperationException("No straight of 12 m for the party's walk");
+        }
+
+        // Whether the native formation finds its full places at this goal, each on the ground and in a straight line from the middle.
+        private static bool PlanFormationFits(Vector3 goal, Vector3 direction, List<UnitEntityData> all, List<UnitEntityData> selected)
+        {
+            PartyFormationHelper.FillFormationPositions(goal, FormationAnchor.Front, direction, all, selected);
+            for (var i = 0; i < all.Count; i++)
+            {
+                Vector3 place = PartyFormationHelper.ResultPositions[i], ground;
+                if (selected.Contains(all[i]) && (!PlanGround(place, out ground) || BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(goal, place), place) > .05f)) return false;
+            }
+            return true;
         }
 
         // The settings of the picture that could change under a running window. Read in every frame, without making anything.
         private static void PlanFrameSettings(int[] into)
         {
             into[0] = Screen.width; into[1] = Screen.height; into[2] = (int)Screen.fullScreenMode; into[3] = Application.targetFrameRate; into[4] = QualitySettings.vSyncCount;
-            into[5] = QualitySettings.GetQualityLevel(); into[6] = QualitySettings.masterTextureLimit; into[7] = Application.runInBackground ? 1 : 0; into[8] = (int)(Time.fixedDeltaTime * 1000000f);
+            into[5] = QualitySettings.GetQualityLevel(); into[6] = QualitySettings.masterTextureLimit; into[7] = Application.runInBackground ? 1 : 0; into[8] = (int)(Time.fixedDeltaTime * 1000000f); into[9] = Screen.currentResolution.refreshRate;
         }
 
         // What has to be the same in every run of one comparison. Read, never set.

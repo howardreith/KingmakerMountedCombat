@@ -84,9 +84,32 @@ public sealed class KmcFrameFile
                 if (calls[r] < 0 || calls[r] > ushort.MaxValue || alone[r] < 0 || whole[r] < alone[r] || calls[r] == 0 && whole[r] != 0 || whole[r] > (r == file.Rows - 1 ? file.CloseAt : start[r + 1]) - start[r])
                     throw new InvalidDataException("The time of " + name + " is impossible at frame " + frame[r] + ".");
         }
-        long[] update = file.Column("update_in"), host = file.Column("host_in");
-        for (var r = 0; r < file.Rows; r++) if (host[r] > update[r]) throw new InvalidDataException("The plan engine is told to have taken longer than the update around it at frame " + frame[r] + ".");
+        // These run inside the update itself, one after another, so their time is none of its own.
+        long[] update = file.Column("update_in"), alone0 = file.Column("update_ex");
+        var inside = new[] { file.Column("host_in"), file.Column("companions_in"), file.Column("cavalier_in"), file.Column("persistence_in") };
+        for (var r = 0; r < file.Rows; r++)
+        {
+            long sum = 0; foreach (var part in inside) sum += part[r];
+            if (sum > update[r] - alone0[r]) throw new InvalidDataException("The parts of the update are told to have taken longer than it left for them at frame " + frame[r] + ".");
+        }
         return file;
+    }
+
+    // The first frame whose count of orders is not the number of the told orders given up to it, or nothing.
+    public string OrderFault(long[] given)
+    {
+        var frame = Column("frame"); var orders = Column("orders"); var known = 0;
+        for (var i = 1; i < given.Length; i++) if (given[i] <= given[i - 1]) return "an order at frame " + given[i] + " told after a later one";
+        for (var r = 0; r < Rows; r++) { while (known < given.Length && given[known] <= frame[r]) known++; if (orders[r] != known) return "frame " + frame[r] + " with " + orders[r] + " orders, not " + known; }
+        return null;
+    }
+
+    // The first frame in which more walked than there are, somebody walked no way, or a way was covered by nobody; or nothing.
+    public string MotionFault(int party)
+    {
+        var frame = Column("frame"); var moving = Column("moving"); var moved = Column("moved_mm");
+        for (var r = 0; r < Rows; r++) if (moving[r] < 0 || moving[r] > party || moved[r] < moving[r] || moving[r] == 0 && moved[r] > party) return "frame " + frame[r] + ": " + moving[r] + " walking, " + moved[r] + " mm";
+        return null;
     }
 
     // Start to start: the work of frame N stands in the interval from N to N+1.

@@ -9,12 +9,13 @@ $script:KmcFrameState = @{ paused = 1; combat = 2; loading = 4; unfocused = 8; t
 # The file at this path, only if it is the one of this request and of this step's result. The seconds are the plan's own.
 function Read-KmcFrames([string]$Path, $Request, $Result, [string]$Workload, [double]$Seconds) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'The run has no frame file.' }
-    $told = $Result.file
+    $told = $Result.file; Assert-KmcNotReparsePoint $Path 'frame file'; Assert-KmcNotHardLink $Path 'frame file'
     if ($told.name -cne 'cavalier-frames.csv' -or (Split-Path -Leaf $Path) -cne $told.name -or $told.bytes -ne (Get-Item -LiteralPath $Path).Length -or
         [string]$told.sha256 -cne (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'The frame file is not the one its run wrote.' }
-    Assert-KmcNotReparsePoint $Path 'frame file'; Assert-KmcNotHardLink $Path 'frame file'
     # The game's own list of what it wrote names this file once, with the same bytes.
     $listPath = Join-Path (Split-Path -Parent $Path) 'runtime-artifacts.json'; if (-not (Test-Path -LiteralPath $listPath -PathType Leaf)) { throw 'The run has no list of its artifacts.' }
+    # The same judgement as for every other native run: identity, exact fields, nothing twice, nothing that is not on the list of allowed artifacts, every length and hash.
+    Assert-KmcReadOnlyArtifactManifest $Request (Get-FileHash -LiteralPath $listPath -Algorithm SHA256).Hash.ToLowerInvariant() -GameResult
     $list = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($listPath)); $listed = @($list.artifacts | Where-Object { $_.relativePath -ceq 'cavalier-frames.csv' -or $_.kind -ceq 'cavalier-frames' })
     if ($list.runId -cne $Request.runId -or $listed.Count -ne 1 -or $listed[0].relativePath -cne 'cavalier-frames.csv' -or $listed[0].kind -cne 'cavalier-frames' -or $listed[0].length -ne $told.bytes -or $listed[0].sha256 -cne $told.sha256) { throw 'The list of the run''s artifacts does not name this frame file.' }
     $file = [KmcFrameFile]::Read($Path, $script:KmcFrameColumns, $script:KmcFrameBound)
@@ -25,7 +26,8 @@ function Read-KmcFrames([string]$Path, $Request, $Result, [string]$Workload, [do
     $start = $file.Column('start'); $length = ($file.CloseAt - $start[0]) / $file.Frequency; $before = ($start[$file.Rows - 1] - $start[0]) / $file.Frequency
     if ($length -lt $Seconds) { throw "The window lasted $([Math]::Round($length, 1)) s, not $Seconds s." }
     if ($before -ge $Seconds) { throw 'The window went on after its end.' }
-    foreach ($span in 'update','host','companions','cavalier') { if ($file.Without($span + '_n')) { throw "The time of $span is missing in $($file.Without($span + '_n')) frame(s)." } }
+    # The update calls these in every frame, whatever happens. One that is missing would look like a build that saves its time.
+    foreach ($span in 'update','host','custody','companions','cavalier','persistence','controls','saddles','shield') { if ($file.Without($span + '_n')) { throw "The time of $span is missing in $($file.Without($span + '_n')) frame(s)." } }
     if ($file.Sum('update_n') -ne $file.Rows -or $file.Sum('host_n') -ne $file.Rows) { throw 'An update was counted twice.' }
     return $file
 }
@@ -41,6 +43,11 @@ function Assert-KmcFrameWindow($Run, [string]$Workload, [bool]$Mounted) {
     if ((@($r.pair | Where-Object { $_ }) -join ',') -cne $pair) { throw "The mounted pair is '$(@($r.pair) -join ',')', not '$pair'." }
     if ($r.camera.drift -gt 0.05 -or $r.camera.turned -gt 0.5 -or $r.camera.zoomed -gt 0.1) { throw 'The camera moved during the window.' }
     foreach ($field in Get-KmcFrameFixed $r.conditions) { if ((ConvertTo-Json $r.conditions.$field -Compress -Depth 6) -cne (ConvertTo-Json $r.conditionsAfter.$field -Compress -Depth 6)) { throw "The condition $field changed during the run." } }
+    if ($r.camera.shaken -gt 0.05 -and $Workload -cne 'fight') { throw 'The view shook during the window.' }
+    # The record step allows native commands in its window; only the workload's own may be there.
+    $odd = @(Get-KmcPlanEvents $Run 'window' 'command' | Where-Object { @($Run.party) -ccontains [string]$_.unit } | Where-Object { $e = $_; $type = [string](Get-KmcPlanField $e 'type')
+        if ($Workload -ceq 'walk') { $type -cne 'UnitMoveTo' } elseif ($Workload -ceq 'fight') { [string]$e.unit -cnotin 'rider','riderMount' -and $type -cne 'UnitAttackOfOpportunity' } else { $true } })
+    if ($odd.Count) { throw "$($odd[0].unit) had the order '$(Get-KmcPlanField $odd[0] 'type')', which is no part of this workload." }
     $c = $r.conditions.cavalier
     if ($c.state -cne 'Registered' -or $c.rotation -lt 1 -or $null -ne $c.patches -or $c.privatelyPublished -ne $false) { throw "The Cavalier is $($c.state) with $($c.rotation) companions in rotation, not registered and withdrawn." }
     $file = Read-KmcFrames (Join-Path ([string]$Run.request.evidenceRoot) 'cavalier-frames.csv') $Run.request $r $Workload ([double]$want.seconds)
@@ -50,6 +57,8 @@ function Assert-KmcFrameWindow($Run, [string]$Workload, [bool]$Mounted) {
     if ($file.WithState($s.mounted) -ne $(if ($Mounted) { $file.Rows } else { 0 })) { throw 'The recorded frames say otherwise who rides.' }
     if ($Mounted) { $off = $file.Column('residual_mm') | Measure-Object -Maximum -Minimum; if ($off.Minimum -lt 0 -or $off.Maximum -gt 1500) { throw "The rider was up to $($off.Maximum) mm from their mount." } }
     $fought = $file.WithState($s.combat); if ($Workload -ceq 'fight') { if ($fought -ne $file.Rows) { throw "Only $fought of $($file.Rows) frames were in combat." } } elseif ($fought) { throw "$fought recorded frame(s) were in combat." }
+    $wrong = $file.MotionFault(@($Run.party).Count); if ($wrong) { throw "The recorded movement is impossible at $wrong." }
+    $sum = 0.0; foreach ($name in $Run.party) { $sum += 1000 * [double]@($r.moved.$name)[0] }; if ([Math]::Abs($sum - $file.Sum('moved_mm')) -gt $file.Rows * 0.5 + 1) { throw 'The way of each unit and the recorded way of the party differ.' }
     return $file
 }
 
@@ -58,19 +67,19 @@ function Assert-KmcFrameWalk($Run, $File, [bool]$Mounted) {
     $r = (Get-KmcPlanRow $Run 'window').result; $want = @($Run.plan.steps | Where-Object { $_.id -ceq 'window' })[0]; $party = @($Run.party).Count
     if ([double]@($r.route)[2] -lt 11.5) { throw 'The route is too short.' }
     # The mount walks for its rider. Which of the two is selected is the mod's choice; everybody else has to be, and nobody of another party.
-    $movers = @($Run.party | Where-Object { -not $Mounted -or $_ -cne 'rider' }); $walkers = $movers.Count; $legs = @($r.legs)
+    $movers = @($Run.party | Where-Object { -not $Mounted -or $_ -cne 'rider' }); $legs = @($r.legs)
     $missing = @($Run.party | Where-Object { @($r.selected) -cnotcontains $_ }); if ($Mounted -and $missing.Count -eq 1 -and $missing[0] -cin 'rider','riderMount') { $missing = @() }
     if ($missing.Count -or @($r.selected | Where-Object { @($Run.party) -cnotcontains $_ }).Count) { throw "Selected were $(@($r.selected) -join ', ')." }
-    $starts = @(Get-KmcPlanEvents $Run 'window' 'command' | Where-Object { $_.phase -ceq 'start' -and $_.type -ceq 'UnitMoveTo' })
-    for ($i = 0; $i -lt $legs.Count; $i++) {
-        $leg = $legs[$i]; $until = if ($i + 1 -lt $legs.Count) { $legs[$i + 1].f } else { [int]::MaxValue }
-        foreach ($unit in $movers) { if (@($starts | Where-Object { $_.unit -ceq $unit -and $_.f -ge $leg.f -and $_.f -lt $until }).Count -eq 0) { throw "$unit started no move after the order at frame $($leg.f)." } }
-        if ($null -eq (Get-KmcPlanField $leg 'took') -or $leg.took -lt $walkers) { throw "An order at frame $($leg.f) was taken by $(Get-KmcPlanField $leg 'took') of $walkers." }
+    foreach ($leg in $legs) {
+        # The native move's own start event comes only near its goal, so the taken command itself is the proof, and how far from its place in the formation it left the unit.
+        $took = @(Get-KmcPlanField $leg 'took'); $late = @($movers | Where-Object { $took -cnotcontains $_ }); if ($late.Count) { throw "$($late -join ', ') did not take the order at frame $($leg.f)." }
+        $far = @($leg.short); if ($far.Count -ne $took.Count) { throw "The order at frame $($leg.f) does not tell where everybody stopped." }
+        for ($i = 0; $i -lt $far.Count; $i++) { if ($far[$i] -gt 4) { throw "$($took[$i]) stopped $([Math]::Round($far[$i], 1)) m from the place given at frame $($leg.f)." } }
         if ($leg.gap -gt 9) { throw "At frame $($leg.f) somebody stopped $([Math]::Round($leg.gap, 1)) m from the goal." }
     }
-    $orders = $File.Column('orders'); $given = $orders[$File.Rows - 1] - $orders[0]
+    $frame = $File.Column('frame'); $fault = $File.OrderFault([long[]]@($legs | ForEach-Object { $_.f })); if ($fault) { throw "The recorded orders are not the ones the run tells of: $fault." }
+    $given = @($legs | Where-Object { $_.f -ge $frame[0] -and $_.f -le $frame[$File.Rows - 1] }).Count
     if ($given -lt 3 -or $given -gt $want.seconds / 2) { throw "The window holds $given new orders." }
-    $frame = $File.Column('frame'); if (@($legs | Where-Object { $_.f -gt $frame[0] -and $_.f -le $frame[$File.Rows - 1] }).Count -ne $given) { throw 'The orders of the window are not the ones the run tells of.' }
     foreach ($name in $Run.party) {
         $far, $stood = @($r.moved.$name); if ($far -lt $want.seconds) { throw "$name covered only $([Math]::Round($far)) m." }
         if ($stood -gt 8) { throw "$name stood still for $([Math]::Round($stood, 1)) s." }
@@ -96,8 +105,20 @@ function Assert-KmcFrameVerdict($Request, $Game, $Verdict, [string]$GameSha256) 
     return $started, $ended
 }
 
+# The launcher writes its verdict before its own final readers have judged the run. This receipt comes after them, as the last thing of a run that passed everything.
+function Assert-KmcFrameReceipt($Receipt, $Request, [string]$VerdictSha256, [string]$GameSha256) {
+    if ((@(Get-KmcPlanNames $Receipt) -join ',') -cne 'schemaVersion,runId,transactionToken,resultSha256,gameResultSha256,completedAtUtc' -or $Receipt.schemaVersion -ne 1) { throw 'This is no receipt of a finished run.' }
+    if ($Receipt.runId -cne $Request.runId -or $Receipt.transactionToken -cne $Request.transactionToken -or $Receipt.resultSha256 -cne $VerdictSha256 -or $Receipt.gameResultSha256 -cne $GameSha256) { throw 'The receipt belongs to another run or result.' }
+}
+
+# The game and the loader a run was played with, from the game's own result.
+function Get-KmcFramePlatform($Game) {
+    $all = [ordered]@{}; foreach ($name in 'gameVersion','gameAssemblySha256','gameAssemblyMvid','ummVersion','ummSha256','harmony12Version','harmony12Sha256') { $value = [string](Get-KmcPlanField $Game $name); if ([string]::IsNullOrWhiteSpace($value)) { throw "The game's result does not tell its $name." }; $all[$name] = $value }
+    return [pscustomobject]$all
+}
+
 # Whether these runs can be compared: launched one after another as A B A B ..., the same plan, party, place, view and settings, one build on each side and none twice.
-# Each entry has file (KmcFrameFile), row (its step window), and when its launch started and ended by the launcher's clock: the stopwatch of a frame file begins anew in every game. What a run may differ in without a refusal is told by the caller: units and buffs.
+# Each entry has file (KmcFrameFile), row (its step window), platform (Get-KmcFramePlatform), and when its launch started and ended by the launcher's clock: the stopwatch of a frame file begins anew in every game. What a run may differ in without a refusal is told by the caller: units and buffs.
 function Assert-KmcFramesMatched([object[]]$Entries) {
     if ($Entries.Count -lt 2 -or $Entries.Count % 2) { throw 'A comparison needs the same number of runs on both sides.' }
     $first = $Entries[0]; $seen = @{}; $last = [DateTimeOffset]::MinValue
@@ -108,6 +129,7 @@ function Assert-KmcFramesMatched([object[]]$Entries) {
         foreach ($key in 'plan','workload','frequency') { if ($id[$key] -cne $first.file.Identity[$key]) { throw "$($id.run) has another $key than the first run." } }
         if ($e.started -isnot [DateTimeOffset] -or $e.ended -isnot [DateTimeOffset] -or $e.ended -le $e.started -or $e.started -lt $last) { throw "$($id.run) was not launched after the end of the run before it." }; $last = $e.ended
         $a = $first.row.result; $b = $e.row.result
+        foreach ($name in Get-KmcPlanNames $first.platform) { if ($e.platform.$name -cne $first.platform.$name) { throw "$($id.run) was played with another $name." } }
         foreach ($field in Get-KmcFrameFixed $a.conditions) { if ((ConvertTo-Json $b.conditions.$field -Compress -Depth 6) -cne (ConvertTo-Json $a.conditions.$field -Compress -Depth 6)) { throw "$($id.run) ran under another $field." } }
         foreach ($field in 'party','pair') { if ((@($b.$field) -join ',') -cne (@($a.$field) -join ',')) { throw "$($id.run) had another $field." } }
         if ($e.file.WithState($script:KmcFrameState.unfocused) -ne 0 -ne ($first.file.WithState($script:KmcFrameState.unfocused) -ne 0)) { throw "$($id.run) had the game window in another state." }

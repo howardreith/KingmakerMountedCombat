@@ -74,7 +74,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private UnitCommand PlanOrderOf(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon attack)
         {
-            var pair = relationship.World.ForActor(attack.Initiator)?.Combat;
+            // In a recorded window the one pair is known: searching for it costs another time in each of the compared builds.
+            var pair = recordedCombat == null ? relationship.World.ForActor(attack.Initiator)?.Combat
+                : ReferenceEquals(attack.Initiator, recordedRider) || ReferenceEquals(attack.Initiator, recordedMount) ? recordedCombat : null;
             return new UnitAttack[] { pair?.OwnedChargeCommand, pair?.CurrentPairCommand }.Concat(attack.Initiator.Commands.Raw.OfType<UnitAttack>())
                 .FirstOrDefault(command => command != null && ReferenceEquals(command.LastAttackRule, attack));
         }

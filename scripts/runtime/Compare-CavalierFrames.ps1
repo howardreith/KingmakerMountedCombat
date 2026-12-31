@@ -11,11 +11,13 @@ $entries = @(foreach ($folder in $RunFolders) {
     $folder = (Resolve-Path -LiteralPath $folder).ProviderPath
     $request = Read-KmcJson (Join-Path $folder 'runtime-request.json'); $game = Read-KmcJson (Join-Path $folder 'runtime-game-result.json'); $verdict = Read-KmcJson (Join-Path $folder 'runtime-result.json')
     if (-not (Test-KmcFrameRun ([string]$request.runId))) { throw "$folder holds no recorded run." }
-    $times = @(Assert-KmcFrameVerdict $request $game $verdict (Get-FileHash -LiteralPath (Join-Path $folder 'runtime-game-result.json') -Algorithm SHA256).Hash.ToLowerInvariant())
+    $gameHash = Get-KmcSha256 (Join-Path $folder 'runtime-game-result.json'); $times = @(Assert-KmcFrameVerdict $request $game $verdict $gameHash)
+    $receipt = Join-Path $folder $script:KmcFrameReceipt; if (-not (Test-Path -LiteralPath $receipt -PathType Leaf)) { throw "$folder has no receipt: its launcher did not finish the last checks." }
+    Assert-KmcFrameReceipt (Read-KmcJson $receipt) $request (Get-KmcSha256 (Join-Path $folder 'runtime-result.json')) $gameHash
     $request.evidenceRoot = $folder; [void](Assert-KmcCavalierPlanEvidence $request $game.cavalierIsolatedCold -Game $game -PassThru)
     $plan = ConvertFrom-Json -InputObject ([string]$request.cavalierPlan.text); $steps = @($game.cavalierIsolatedCold.combatFixture.plan.steps); $row = @($steps | Where-Object { $_.id -ceq 'window' })[0]
     $file = Read-KmcFrames (Join-Path $folder 'cavalier-frames.csv') $request $row.result ([string]$row.result.workload) ([double]@($plan.steps | Where-Object { $_.id -ceq 'window' })[0].seconds)
-    [pscustomobject]@{ file = $file; row = $row; started = $times[0]; ended = $times[1] }
+    [pscustomobject]@{ file = $file; row = $row; platform = Get-KmcFramePlatform $game; started = $times[0]; ended = $times[1] }
 })
 Assert-KmcFramesMatched $entries
 $Output = [IO.Path]::GetFullPath($Output); if (Test-Path -LiteralPath $Output) { throw "$Output exists." }
@@ -32,7 +34,7 @@ foreach ($name in Get-KmcPlanNames $runs[0].numbers) {
         $sorted = @($values | Sort-Object); $n = $sorted.Count; $both[$side] = [ordered]@{ median = ($sorted[[int][Math]::Floor(($n - 1) / 2)] + $sorted[[int][Math]::Floor($n / 2)]) / 2; low = $sorted[0]; high = $sorted[-1] } }
     $sides[$name] = $both
 }
-[IO.File]::WriteAllText((Join-Path $Output 'runs.json'), (ConvertTo-Json -Depth 8 -InputObject ([ordered]@{ conditions = $entries[0].row.result.conditions; camera = $entries[0].row.result.camera; route = Get-KmcPlanField $entries[0].row.result 'route'; runs = $runs; sides = $sides })))
+[IO.File]::WriteAllText((Join-Path $Output 'runs.json'), (ConvertTo-Json -Depth 8 -InputObject ([ordered]@{ platform = $entries[0].platform; conditions = $entries[0].row.result.conditions; camera = $entries[0].row.result.camera; route = Get-KmcPlanField $entries[0].row.result 'route'; runs = $runs; sides = $sides })))
 foreach ($name in 'median_ms','p95_ms','p99_ms','max_ms','gt33.3_per_min','gt50_per_min','gt100_per_min','collections','product_us') {
     '{0,-16} {1}' -f $name, (@($runs | ForEach-Object { $v = $_.numbers.$name; $_.label + ' ' + $(if ($null -eq $v) { 'unknown' } else { [Math]::Round($v, 2) }) }) -join '   ') }
 Write-Output "Written to $Output"
