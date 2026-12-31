@@ -1,0 +1,298 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Items;
+using Kingmaker.Blueprints.Items.Armors;
+using Kingmaker.Blueprints.Loot;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Items;
+using Kingmaker.PubSubSystem;
+using Kingmaker.UI.Common;
+using Kingmaker.UI.Group;
+using Kingmaker.UnitLogic.Parts;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // The step "barding" of a native plan: what a player does with a suit, in the game's own trade and inventory windows. Before every click the
+    // game's own pointer test says what lies on top at that place, and only that is clicked: a control that something covers counts as out of
+    // reach. "stock" is the plan's own arrangement and the only way a suit gets to a merchant here: this run's world ends without a save, or with the plan's own.
+    internal sealed partial class RuntimeAutomationHost
+    {
+        // Oleg as he stands in his trading post, and his table.
+        private const string BardingTrader = "5db389e0409ef534d81358555e6ab99d", BardingTable = "f720440559fc00949900bfa1575196ac";
+
+        private IEnumerator PlanBarding(Game game, JObject step, UnitEntityData unit, JObject result)
+        {
+            var act = (string)step["act"]; var refuse = (bool?)step["refuse"] == true;
+            var suit = step["item"] == null ? null : PlanBlueprint<BlueprintItemArmor>(step["item"]);
+            if (!PlanPeace(game)) throw new InvalidOperationException("A suit is handled out of combat");
+            result["injected"] = true;
+            result["act"] = act;
+            result["before"] = BardingLook(game, unit, suit);
+            if (act == "stock")
+            {
+                game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable)).Add(suit, 1);
+                if (game.Player.Money < 2000) game.Player.GainMoney(2000 - game.Player.Money);
+            }
+            else if (act == "buy" || act == "sell") yield return PlanBardingTrade(game, act == "buy", suit, (string)step["id"], result);
+            else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["id"], result);
+            else if (act != "look") throw new InvalidOperationException("Unknown act " + act);
+            yield return PlanFrames(5);
+            result["after"] = BardingLook(game, unit, suit);
+        }
+
+        // The save of a plan ...-savesuit or ...-savesold, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
+        // the party owns, before anything is done; then, with the suit still on the Horse, off it, onto the Bear, off again and sold.
+        private IEnumerator BardingCold(Game game)
+        {
+            var producer = request.CavalierCold.ProducerRunId; var worn = producer.Contains("-savesuit-");
+            if (!worn && !producer.Contains("-savesold-")) yield break;
+            var horse = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).First(unit => unit?.UniqueId == request.CavalierCold.PetId);
+            planUnits["ownerMount"] = horse; planNames[horse] = "ownerMount";
+            var rows = new JObject(); bearBoarCold["barding"] = rows; var leather = KingmakerMountedCombat.Domain.BardingBlueprintIds.Guid("Leather");
+            var acts = new List<string[]> { new[] { "loaded-horse", "ownerMount", "look" }, new[] { "loaded-bear", "riderMount", "look" } };
+            if (worn) acts.AddRange(new[] { new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear" }, new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-sell", "riderMount", "sell" } });
+            foreach (var act in acts)
+            {
+                var row = new JObject(); rows[act[0]] = row;
+                yield return PlanBarding(game, new JObject { ["id"] = act[0], ["act"] = act[2], ["item"] = leather }, planUnits[act[1]], row);
+            }
+        }
+
+        private JObject BardingLook(Game game, UnitEntityData unit, BlueprintItemArmor suit)
+        {
+            var stats = unit.Stats; var slot = unit.Body.Armor; var worn = slot.MaybeArmor;
+            var inventory = game.Player.Inventory.Items.OfType<ItemEntityArmor>().Where(item => BardingOwn(item.Blueprint)).ToArray();
+            var look = new JObject
+            {
+                ["frame"] = Time.frameCount, ["money"] = game.Player.Money, ["mounted"] = PlanMounted(unit), ["pet"] = unit.Descriptor.IsPet,
+                ["ac"] = stats.AC.ModifiedValue, ["touch"] = stats.AC.Touch, ["flatFooted"] = stats.AC.FlatFooted, ["dexterity"] = stats.Dexterity.Bonus,
+                ["armor"] = new JArray(stats.AC.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor).Select(m => (object)m.ModValue).ToArray()),
+                ["speed"] = stats.Speed.ModifiedValue, ["mobility"] = stats.SkillMobility.ModifiedValue, ["athletics"] = stats.SkillAthletics.ModifiedValue, ["stealth"] = stats.SkillStealth.ModifiedValue,
+                ["attack"] = stats.BaseAttackBonus.ModifiedValue + stats.AdditionalAttackBonus.ModifiedValue, ["weapon"] = CavalierPlanTrace.Of(unit.GetFirstWeapon()?.Blueprint),
+                // Every weapon in hand or grown, with the attack bonus the game's own rule gives it: the plain bonus above knows neither strength nor a weapon's own part.
+                ["attacks"] = new JArray(new[] { unit.Body.PrimaryHand.MaybeWeapon, unit.Body.SecondaryHand.MaybeWeapon }.Concat(unit.Body.AdditionalLimbs.Select(limb => limb.MaybeWeapon)).Where(weapon => weapon != null)
+                    .Select(weapon => (object)new JObject { ["weapon"] = CavalierPlanTrace.Of(weapon.Blueprint), ["bonus"] = Kingmaker.RuleSystem.Rulebook.Trigger(new Kingmaker.RuleSystem.Rules.RuleCalculateAttackBonusWithoutTarget(unit, weapon, 0)).Result }).ToArray()),
+                ["worn"] = worn == null ? null : new JObject { ["item"] = CavalierPlanTrace.Of(worn.Blueprint), ["id"] = CavalierPlanTrace.Id(worn), ["wielder"] = ReferenceEquals(worn.Wielder, unit.Descriptor), ["listed"] = ReferenceEquals(worn.Collection, game.Player.Inventory) },
+                ["slot"] = new JObject { ["locked"] = (bool)slot.Lock, ["active"] = slot.Active, ["polymorphed"] = unit.Body.IsPolymorphed, ["canRemove"] = slot.CanRemoveItem() },
+                ["training"] = new JArray(unit.Descriptor.Proficiencies.ArmorProficiencies.Select(group => group.ToString()).Distinct().OrderBy(name => name).Select(name => (object)name).ToArray()),
+                ["wearer"] = BardingWearerRestriction.Refusal(unit),
+                ["suits"] = new JArray(inventory.Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["worn"] = item.HoldingSlot != null, ["count"] = item.Count,
+                    // On whom, and whether that one is still part of the world: a suit held by an animal that is gone is lost to the player.
+                    ["on"] = item.HoldingSlot?.Owner?.Unit?.UniqueId, ["onLives"] = item.HoldingSlot?.Owner?.Unit?.IsInState }).ToArray()),
+                ["stocked"] = new JArray(game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable)).Items.Where(item => BardingOwn(item.Blueprint))
+                    .Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count }).ToArray()),
+                ["guarded"] = new JArray(MountedRemovalPreparation.BardingReferences(game).Select(text => (object)text).ToArray())
+            };
+            var kept = suit == null ? null : inventory.FirstOrDefault(item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null);
+            // Why the game takes or refuses this very item now, each of its own questions apart.
+            if (kept != null) look["asks"] = new JObject { ["slotOpen"] = slot.IsPossibleInsertItems(), ["slotTakesKind"] = slot.IsItemSupported(kept), ["trained"] = unit.Descriptor.Proficiencies.Contains(suit.ProficiencyGroup),
+                ["wearerRule"] = suit.CanBeEquippedBy(unit.Descriptor), ["itemTakes"] = kept.CanBeEquippedBy(unit.Descriptor), ["all"] = slot.CanInsertItem(kept) };
+            return look;
+        }
+
+        private static bool BardingOwn(BlueprintItem item) => item != null && KingmakerMountedCombat.Domain.BardingBlueprintIds.All.Any(identity => identity.Guid == item.AssetGuid);
+
+        // ---- the trade window
+
+        private IEnumerator PlanBardingTrade(Game game, bool buy, BlueprintItemArmor suit, string id, JObject result)
+        {
+            var trader = game.EntityCreator.SpawnUnit(PlanBlueprint<BlueprintUnit>(BardingTrader), PlanOnSurface(planHome.HasValue ? PlanLanePoint(4f) : game.Player.MainCharacter.Value.Position + Vector3.right * 2f), Quaternion.identity, game.State.LoadedAreaState.MainState);
+            var shots = new JArray(); result["shots"] = shots; Component window = null;
+            var overlay = MovementScreenshotCaptureCoordinator.AcquireClosedUmmLease();
+            try
+            {
+                yield return PlanFrames(5);
+                result["trader"] = new JObject { ["name"] = trader.CharacterName, ["blueprint"] = CavalierPlanTrace.Of(trader.Blueprint), ["ownTable"] = ReferenceEquals(trader.VendorInventory, game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable))) };
+                EventBus.RaiseEvent<IVendorUIHandler>(handler => handler.HandleTradeStarted(trader));
+                yield return PlanWait(() => game.Vendor.IsTrading && (window = BardingWindow("Kingmaker.UI.Vendor.VendorUI")) != null, 20, "the trade window");
+                yield return PlanFrames(60);
+                var group = BardingMember(window, buy ? "Store" : "PlayerStash");
+                // The armor tab of the list, as its own button sets it.
+                ((Kingmaker.UI.Vendor.FilterController)BardingMember(group, "Filter")).ChangeFilter(ItemsFilter.FilterType.Armor, true, true);
+                yield return PlanFrames(30);
+                var goods = buy ? game.Vendor.ItemsForBuy : game.Vendor.ItemsForSell;
+                Component widget = null;
+                yield return BardingFind(group, item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null, result, found => widget = found);
+                result["listed"] = widget != null;
+                if (widget == null) { yield return PlanWindowShot(overlay, shots, id, "barding"); throw new InvalidOperationException("The trade window does not show " + suit.name); }
+                var thing = (ItemEntity)BardingMember(widget, "Item");
+                result["thing"] = CavalierPlanTrace.Id(thing); result["name"] = thing.Name;
+                result["price"] = buy ? game.Vendor.GetItemBuyPrice(thing) : game.Vendor.GetItemSellPrice(thing);
+                result["pick"] = BardingClick(widget, 1);
+                yield return PlanWait(() => goods.Items.Any(item => ReferenceEquals(item.Blueprint, suit)), 10, "the suit on the table");
+                yield return PlanFrames(60);
+                result["deal"] = game.Vendor.DealPrice; result["shownDeal"] = BardingWords(BardingMember(window, "Money") as Component); result["shownMoney"] = WindowText(BardingMember(window, "PlayerMoneyNow"));
+                yield return PlanWindowShot(overlay, shots, id, "barding");
+                var button = (Component)BardingMember(window, "DealButton");
+                result["button"] = BardingTop(button);
+                if ((bool?)result["button"]["reached"] != true) throw new InvalidOperationException("The deal button is covered");
+                CavalierPublicSteps.PointerClick(button);
+                yield return PlanWait(() => goods.Items.Count == 0, 10, "the deal");
+                yield return PlanFrames(20);
+                result["shownMoneyAfter"] = WindowText(BardingMember(window, "PlayerMoneyNow"));
+            }
+            finally
+            {
+                overlay.Dispose();
+                if (window != null) ReturnWhenClear("Barding trade window", () => ((Kingmaker.UI.ServiceWindow.UIWindow)window).Show(false));
+                ReturnWhenClear("Barding trader", trader.Destroy);
+            }
+            yield return PlanWait(() => !game.Vendor.IsTrading && !trader.IsInState, 10, "the closed trade");
+            result["left"] = true;
+        }
+
+        // ---- the inventory window
+
+        private IEnumerator PlanBardingInventory(Game game, UnitEntityData unit, BlueprintItemArmor suit, bool wear, bool refuse, string id, JObject result)
+        {
+            var shots = new JArray(); result["shots"] = shots; Component window = null; var tabs = game.UI.ServiceWindow.WindowTabs; var slot = unit.Body.Armor;
+            if (tabs.IsShow) throw new InvalidOperationException("A window of the game is already open");
+            var overlay = MovementScreenshotCaptureCoordinator.AcquireClosedUmmLease();
+            try
+            {
+                EventBus.RaiseEvent<IServiceWindowUIHandler>(handler => handler.HandleOpenInventory());
+                yield return PlanWait(() => tabs.IsShow && GroupController.Instance.FullScreenEnabled && (window = BardingWindow("Kingmaker.UI.ServiceWindow.Inventory")) != null, 20, "the inventory window");
+                yield return PlanFrames(60);
+                // Whether the row of portraits has this unit's, whose click selects it.
+                result["portrait"] = UIUtility.GetGroup(false, true).Contains(unit);
+                GroupController.Instance.SelectUnit(unit);
+                yield return PlanWait(() => ReferenceEquals(GroupController.Instance.GetCurrentCharacter(), unit), 10, "the unit's page");
+                ((Kingmaker.UI.Vendor.FilterController)BardingMember(window, "Filter")).ChangeFilter(ItemsFilter.FilterType.Armor, true, true);
+                yield return PlanFrames(60);
+                var doll = BardingMember(window, "Doll"); var picture = (Component)BardingMember(window, "Placeholder");
+                var place = ((IEnumerable)BardingMember(doll, "SlotList")).Cast<Component>().Single(item => BardingMember(item, "Type").ToString() == "Armor");
+                result["picture"] = new JObject { ["shown"] = picture.gameObject.activeInHierarchy, ["corners"] = BardingCorners(picture), ["armorSlot"] = BardingCorners(place) };
+                result["place"] = BardingTop(place);
+                result["ownPlace"] = ReferenceEquals(BardingMember(place, "Slot"), slot);
+                yield return PlanWindowShot(overlay, shots, id, "barding");
+                var had = slot.MaybeItem;
+                Func<ItemEntity, bool> wanted = item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null;
+                var panel = BardingInventoryPanel.Current; var listed = ReferenceEquals(panel?.Shown, unit); ItemEntity thing;
+                result["route"] = listed ? "panel" : "native";
+                if (listed)
+                {
+                    // The mod's list on the drawing: its rows as they read, the stash row behind it, and one click on the button.
+                    var behind = suit == null ? null : BardingWidget(BardingMember(window, "Stash"), wanted);
+                    result["stash"] = behind == null ? null : BardingTop(behind);
+                    result["rows"] = new JArray(panel.Rows.Select(line => (object)line.Text).ToArray());
+                    var row = panel.Rows.FirstOrDefault(line => wear ? !line.TakeOff && line.Suit != null && wanted(line.Suit) : line.TakeOff);
+                    if (row == null) throw new InvalidOperationException("The list does not show the suit: " + result["rows"]);
+                    thing = row.Suit;
+                    var button = CompanionRenameSheetControl.ButtonOf(row.Button);
+                    result["click"] = BardingTop(button);
+                    // The pointer's own press: a greyed button takes it like any other and has to do nothing.
+                    if ((bool)result["click"]["reached"]) WindowPointer(button, "OnPointerClick", null);
+                }
+                else
+                {
+                    var widget = place;
+                    if (wear) yield return BardingFind(BardingMember(window, "Stash"), wanted, result, found => widget = found);
+                    if (widget == null) throw new InvalidOperationException("The inventory does not show " + suit.name);
+                    thing = (ItemEntity)BardingMember(widget, "Item");
+                    result["click"] = BardingClick(widget, 2);
+                }
+                result["thing"] = CavalierPlanTrace.Id(thing);
+                Func<bool> done = () => wear ? ReferenceEquals(slot.MaybeItem, thing) : slot.MaybeItem == null;
+                var from = elapsedSeconds;
+                while (elapsedSeconds - from < 3 && !done()) yield return PlanFrames(5);
+                result["done"] = done();
+                if (!wear && done()) result["returned"] = had != null && had.HoldingSlot == null && ReferenceEquals(had.Collection, game.Player.Inventory);
+                yield return PlanFrames(30);
+                yield return PlanWindowShot(overlay, shots, id + "-then", "barding");
+                var numbers = BardingMember(BardingMember(window, "Sheet"), "MainDefense");
+                result["sheet"] = new JObject { ["ac"] = WindowText(BardingMember(numbers, "ACValue")), ["touch"] = WindowText(BardingMember(numbers, "TouchACValue")), ["flatFooted"] = WindowText(BardingMember(numbers, "FlatFootedACValue")), ["speed"] = WindowText(BardingMember(numbers, "SpeedValue")) };
+                if (done() == refuse) throw new InvalidOperationException((wear ? "Putting on " : "Taking off ") + (refuse ? "was not refused" : "did not happen: " + result["click"]));
+            }
+            finally
+            {
+                overlay.Dispose();
+                ReturnWhenClear("Barding inventory window", () => { if (tabs.IsShow) tabs.ToggleShow(); });
+            }
+            yield return PlanWait(() => !tabs.IsShow && !GroupController.Instance.FullScreenEnabled && !tabs.gameObject.activeSelf, 10, "the closed inventory");
+        }
+
+        // ---- the game's widgets, whose types this mod does not reference
+
+        private static Component BardingWindow(string type) =>
+            UnityEngine.Object.FindObjectsOfType(typeof(Game).Assembly.GetType(type, true)).Cast<Component>().SingleOrDefault(item => item.gameObject.activeInHierarchy && ((Kingmaker.UI.ServiceWindow.UIWindow)item).IsShow);
+
+        private static object BardingMember(object of, string name)
+        {
+            for (var type = of.GetType(); type != null; type = type.BaseType)
+            {
+                var property = type.GetProperty(name, WindowMembers | System.Reflection.BindingFlags.DeclaredOnly);
+                if (property != null) return property.GetValue(of, null);
+                var field = type.GetField(name, WindowMembers | System.Reflection.BindingFlags.DeclaredOnly);
+                if (field != null) return field.GetValue(of);
+            }
+            throw new MissingMemberException(of.GetType().FullName, name);
+        }
+
+        private static Component BardingWidget(object group, Func<ItemEntity, bool> wanted) =>
+            ((IEnumerable)BardingMember(group, "Slots")).Cast<Component>().FirstOrDefault(slot => slot != null && slot.gameObject.activeInHierarchy && BardingMember(slot, "Item") is ItemEntity item && wanted(item));
+
+        // The lists draw only the rows that fit: the mouse wheel over the list, a notch at a time, until the row stands where the pointer meets it.
+        private IEnumerator BardingFind(object group, Func<ItemEntity, bool> wanted, JObject result, Action<Component> found)
+        {
+            var scroll = BardingMember(group, "Scroll") as Component;
+            for (var notches = 0; ; notches++)
+            {
+                var widget = BardingWidget(group, wanted);
+                result["notches"] = notches;
+                if (widget != null && ((bool)BardingTop(widget)["reached"] || scroll == null) || scroll == null || notches == 60) { found(widget); yield break; }
+                WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, -1f), null));
+                yield return PlanFrames(5);
+            }
+        }
+
+        private static JArray BardingWords(Component of) => WindowWords(of);
+
+        private static JArray BardingCorners(Component of)
+        {
+            var corners = new Vector3[4]; ((RectTransform)of.transform).GetWorldCorners(corners);
+            return new JArray(new[] { corners[0], corners[2] }.Select(corner => BardingScreen(of, corner)).SelectMany(point => new object[] { Math.Round(point.x), Math.Round(point.y) }).ToArray());
+        }
+
+        private static Vector2 BardingScreen(Component of, Vector3 point)
+        {
+            var canvas = of.GetComponentsInParent<Component>(true).Last(item => item != null && item.GetType().Name == "Canvas");
+            var camera = canvas.GetType().GetProperty("worldCamera").GetValue(canvas, null) as Camera;
+            return canvas.GetType().GetProperty("renderMode").GetValue(canvas, null).ToString() == "ScreenSpaceOverlay" || camera == null ? (Vector2)point : (Vector2)camera.WorldToScreenPoint(point);
+        }
+
+        // What the game's pointer would meet at the middle of a widget, topmost first, and whether that is the widget itself.
+        private static JObject BardingTop(Component widget) => BardingTop(widget, out _);
+        private static JObject BardingTop(Component widget, out object pointer)
+        {
+            var corners = new Vector3[4]; ((RectTransform)widget.transform).GetWorldCorners(corners);
+            var at = BardingScreen(widget, (corners[0] + corners[2]) / 2f);
+            var assembly = System.Reflection.Assembly.Load("UnityEngine.UI"); var systems = assembly.GetType("UnityEngine.EventSystems.EventSystem", true);
+            var system = systems.GetProperty("current").GetValue(null, null);
+            if (system == null) throw new InvalidOperationException("No native event system");
+            pointer = Activator.CreateInstance(assembly.GetType("UnityEngine.EventSystems.PointerEventData", true), system);
+            pointer.GetType().GetProperty("position").SetValue(pointer, at, null);
+            var hits = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(assembly.GetType("UnityEngine.EventSystems.RaycastResult", true)));
+            systems.GetMethod("RaycastAll").Invoke(system, new[] { pointer, hits });
+            var met = hits.Cast<object>().Select(hit => (GameObject)hit.GetType().GetProperty("gameObject").GetValue(hit, null)).ToArray();
+            return new JObject { ["at"] = new JArray(Math.Round(at.x), Math.Round(at.y)), ["reached"] = met.Length != 0 && met[0].transform.IsChildOf(widget.transform),
+                ["met"] = new JArray(met.Take(4).Select(item => (object)((item.transform.parent == null ? "" : item.transform.parent.name + "/") + item.name)).ToArray()) };
+        }
+
+        // One or two presses of the left button at the middle of a widget: nothing happens if something else lies on top.
+        private static JObject BardingClick(Component widget, int times)
+        {
+            var row = BardingTop(widget, out var pointer);
+            if ((bool)row["reached"])
+                for (var press = 0; press < times; press++)
+                    foreach (var handler in new[] { "OnPointerDown", "OnPointerUp" }) widget.GetType().GetMethod(handler, WindowMembers).Invoke(widget, new[] { pointer });
+            return row;
+        }
+    }
+}

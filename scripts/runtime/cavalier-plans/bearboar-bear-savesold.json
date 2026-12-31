@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-savesold",
+  "purpose": "The same suit worn by the Horse, then by the Bear, then sold, all before the one save: the loading run finds the gold, the merchant's table and the bare animals as they were saved.",
+  "cases": [
+    "the pair is mounted and measured before the save",
+    "the game wrote one save of the mounted pair",
+    "one suit went from the Horse to the Bear and was sold"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
+    {"id": "grown", "do": "wait", "count": 5, "for": "seconds"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "learn-horse", "do": "inject", "unit": "ownerMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "learn-bear", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "bare", "do": "barding", "unit": "ownerMount", "act": "look"},
+    {"id": "stock", "do": "barding", "unit": "ownerMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy", "do": "barding", "unit": "ownerMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "wear-horse", "do": "barding", "unit": "ownerMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "off-horse", "do": "barding", "unit": "ownerMount", "act": "off"},
+    {"id": "wear-bear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "off-bear", "do": "barding", "unit": "riderMount", "act": "off"},
+    {"id": "sell", "do": "barding", "unit": "riderMount", "act": "sell", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "count": 3, "for": "seconds"},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "bear-saved-rig"},
+    {"id": "horse-at-save", "do": "barding", "unit": "ownerMount", "act": "look"},
+    {"id": "bear-at-save", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "save", "do": "save"}
+  ]
+}

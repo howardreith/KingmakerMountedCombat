@@ -200,10 +200,10 @@ namespace KingmakerMountedCombat.Diagnostics
             method.Invoke(control, new[] { data });
         }
 
-        private IEnumerator PlanWindowShot(MovementCaptureOverlayLease overlay, JArray shots, string name)
+        private IEnumerator PlanWindowShot(MovementCaptureOverlayLease overlay, JArray shots, string name, string kind = "level-window")
         {
             var row = new JObject { ["name"] = name }; shots.Add(row); var done = false;
-            UnityModManagerNet.UnityModManager.UI.Instance.StartCoroutine(PlanWindowCapture(overlay, row, name, () => done = true));
+            UnityModManagerNet.UnityModManager.UI.Instance.StartCoroutine(PlanWindowCapture(overlay, row, kind + "-" + name, () => done = true));
             yield return PlanWait(() => done, 10, "the picture " + name);
             if (row["error"] != null) throw new InvalidOperationException((string)row["error"]);
         }
@@ -218,8 +218,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { texture.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0); texture.Apply(false); bytes = texture.EncodeToPNG(); row["width"] = texture.width; row["height"] = texture.height; }
                 finally { UnityEngine.Object.Destroy(texture); }
                 var folder = Path.Combine(request.EvidenceRoot, "movement-visuals"); Directory.CreateDirectory(folder);
-                var path = Path.Combine(folder, "level-window-" + name + ".png"); File.WriteAllBytes(path, bytes);
-                row["file"] = "movement-visuals/level-window-" + name + ".png"; row["bytes"] = bytes.Length; row["sha256"] = CreateHash(path);
+                var path = Path.Combine(folder, name + ".png"); File.WriteAllBytes(path, bytes);
+                row["file"] = "movement-visuals/" + name + ".png"; row["bytes"] = bytes.Length; row["sha256"] = CreateHash(path);
             }
             catch (Exception exception) { row["error"] = "The picture was not taken: " + exception.GetType().Name + ": " + exception.Message; }
             done();

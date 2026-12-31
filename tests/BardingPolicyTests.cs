@@ -1,0 +1,54 @@
+using System;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using KingmakerMountedCombat.Domain;
+
+namespace KingmakerMountedCombat.Tests
+{
+    internal static class BardingPolicyTests
+    {
+        internal static void Register(TestRunner runner)
+        {
+            runner.Run("every barding identity is the hash of its key and used once", () =>
+            {
+                foreach (var identity in BardingBlueprintIds.All)
+                    using (var md5 = MD5.Create())
+                        TestRunner.True(string.Concat(md5.ComputeHash(Encoding.UTF8.GetBytes(BardingBlueprintIds.Namespace + identity.Key)).Select(b => b.ToString("x2"))) == identity.Guid,
+                            identity.Key + " has another identity.");
+                TestRunner.True(BardingBlueprintIds.All.Select(i => i.Guid).Distinct(StringComparer.Ordinal).Count() == BardingBlueprintIds.All.Length, "An identity is used twice.");
+                TestRunner.True(!BardingBlueprintIds.All.Select(i => i.Guid).Intersect(CavalierBlueprintIds.All.Select(i => i.Guid)).Any(), "A Cavalier identity is used again.");
+            });
+            runner.Run("barding fits the eleven companions and Ekundayo's wolf, whatever their size", () =>
+            {
+                TestRunner.True(BardingWearerPolicy.UnitGuids.Count == 12 && BardingWearerPolicy.UnitGuids.Distinct(StringComparer.Ordinal).Count() == 12, "The roster is not twelve distinct animals.");
+                foreach (var mount in CavalierMounts.All) TestRunner.True(Refusal(mount.UnitGuid) == null, mount.Name + " was refused.");
+                TestRunner.True(Refusal(StockCompanionMounts.EkundayoWolfBlueprintGuid) == null, "Ekundayo's wolf was refused.");
+                TestRunner.True(StockCompanionMounts.DogBlueprintGuid != CavalierMounts.RidingDog.UnitGuid, "The two dogs are one animal.");
+            });
+            runner.Run("barding is refused to everyone else", () =>
+            {
+                var horse = CavalierMounts.Horse.UnitGuid;
+                TestRunner.True(Refusal("4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a") != null, "An unknown unit was admitted.");
+                TestRunner.True(Refusal(null) != null, "A unit without a blueprint was admitted.");
+                TestRunner.True(BardingWearerPolicy.Refusal(null, horse, false) != null, "No unit was admitted.");
+                TestRunner.True(Refusal(horse, s => s.IsPet = false) != null, "A wild or former companion was admitted.");
+                TestRunner.True(Refusal(horse, s => s.IsSummoned = true) != null, "A summon was admitted.");
+                TestRunner.True(Refusal(horse, s => s.MasterOwnsThisPet = false) != null, "A pet that its master no longer owns was admitted.");
+                TestRunner.True(Refusal(horse, s => s.MasterIsPlayerCharacter = false) != null, "Another's companion was admitted.");
+                TestRunner.True(Refusal(horse, s => s.IsPlayerFaction = false) != null, "A hostile companion was admitted.");
+                TestRunner.True(BardingWearerPolicy.Refusal(Owned(), horse, true) != null, "The companion of someone who left was admitted.");
+            });
+        }
+
+        private static CompanionRenameSubject Owned() => new CompanionRenameSubject
+            { UnitId = "pet", MasterId = "master", IsPet = true, MasterOwnsThisPet = true, MasterIsPlayerCharacter = true, IsPlayerFaction = true };
+
+        private static string Refusal(string guid, Action<CompanionRenameSubject> change = null)
+        {
+            var subject = Owned();
+            change?.Invoke(subject);
+            return BardingWearerPolicy.Refusal(subject, guid, false);
+        }
+    }
+}

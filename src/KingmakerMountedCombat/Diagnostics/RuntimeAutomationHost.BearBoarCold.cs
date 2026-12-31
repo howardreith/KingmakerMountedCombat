@@ -218,6 +218,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanFrames(10);
                 again["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };
             }
+            yield return BardingCold(game);
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
             bearBoarCold["controls"] = ChallengeControlCounters();
             bearBoarCold["finished"] = true;

@@ -985,6 +985,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void CharacterSheetNamePostfix(Kingmaker.UI.ServiceWindow.CharacterScreen.CharacterScreenController __instance)
             {
                 CompanionNameService.Current?.Sheet.Refresh(__instance);
+                BardingInventoryPanel.Current?.Refresh(__instance);
             }
 
             // Each prefix hands its own operation (or null) to its own postfix through Harmony's per-invocation __state, so a
