@@ -1,0 +1,73 @@
+The Archery scenarios: ordinary attacks of a mounted archer, on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS Archery.Down:bow, dead
+PASS Archery.Down:bow, prone
+PASS Archery.Down:bow, standing
+PASS Archery.Down:bow, unconscious
+PASS Archery.Down:club, dead
+PASS Archery.Down:club, prone
+PASS Archery.Down:club, standing
+PASS Archery.Down:club, unconscious
+PASS Archery.DownInRealTime:bow, dead
+PASS Archery.DownInRealTime:bow, prone
+PASS Archery.DownInRealTime:bow, standing
+PASS Archery.DownInRealTime:bow, unconscious
+PASS Archery.DownInRealTime:club, dead
+PASS Archery.DownInRealTime:club, prone
+PASS Archery.DownInRealTime:club, standing
+PASS Archery.DownInRealTime:club, unconscious
+PASS Archery.DownOnFoot:bow, dead
+PASS Archery.DownOnFoot:bow, prone
+PASS Archery.DownOnFoot:bow, standing
+PASS Archery.DownOnFoot:bow, unconscious
+PASS Archery.DownOnFoot:club, dead
+PASS Archery.DownOnFoot:club, prone
+PASS Archery.DownOnFoot:club, standing
+PASS Archery.DownOnFoot:club, unconscious
+PASS Archery.Falls:mounted, dead
+PASS Archery.Falls:mounted, dead, real time
+PASS Archery.Falls:mounted, prone
+PASS Archery.Falls:mounted, prone, real time
+FAIL Archery.Falls:mounted, unconscious   because: expected attacks made: 1
+FAIL Archery.Falls:mounted, unconscious, real time   because: expected attacks made: 1
+PASS Archery.Falls:on foot, dead
+PASS Archery.Falls:on foot, prone
+PASS Archery.Falls:on foot, unconscious
+PASS Archery.FallsBeside:bow, another near
+PASS Archery.FallsBeside:bow, another near, on foot
+FAIL Archery.FallsBeside:club, nobody else   because: expected all attacks are made: 1
+PASS Archery.FallsBeside:club, nobody else, on foot
+FAIL Archery.FallsBeside:the animal's bites, nobody else   because: expected all attacks are made: 1
+PASS Archery.Interrupted:mounted
+PASS Archery.Interrupted:mounted, real time
+PASS Archery.Interrupted:on foot
+PASS Archery.Leaves:mounted
+PASS Archery.Leaves:mounted, real time
+PASS Archery.Leaves:on foot
+PASS Archery.Moved:bow, 2 s, real time
+PASS Archery.Moved:bow, 3 s
+PASS Archery.Moved:bow, 3 s, floor
+PASS Archery.Moved:bow, 3.2 s
+PASS Archery.Moved:bow, 3.35 s
+PASS Archery.Moved:bow, 5 s
+PASS Archery.Moved:bow, 5 s, feat
+PASS Archery.Moved:bow, 5 s, feat, floor
+PASS Archery.Moved:bow, 5 s, feat, real time
+PASS Archery.Moved:bow, 5 s, floor
+PASS Archery.Moved:bow, 5 s, real time
+PASS Archery.Moved:club, 5 s
+PASS Archery.Moved:crossbow, 5 s
+PASS Archery.Recovers:bow, enemy far
+PASS Archery.Recovers:bow, enemy near
+PASS Archery.Recovers:club, enemy near
+PASS Archery.Sight:hidden
+PASS Archery.Sight:hidden, on foot
+PASS Archery.Sight:seen again
+PASS Archery.Swaps:mounted
+PASS Archery.Swaps:mounted, real time
+PASS Archery.Swaps:on foot
+PASS Archery.Swaps:on foot, real time
+
+Mounted interaction behaviour: 63 passed, 4 failed, 40 s.

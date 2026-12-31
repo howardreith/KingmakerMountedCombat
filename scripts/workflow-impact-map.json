@@ -1053,6 +1053,36 @@
       ]
     },
     {
+      "id": "ordinary-attack-targets",
+      "title": "An ordinary attack of the pair: its target's life, who acts, and the applied roll",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/MountedCombatTransaction.cs",
+        "src/KingmakerMountedCombat/Domain/MountedStockAttack.cs",
+        "src/KingmakerMountedCombat/Integration/MountedPairAttackCommand.cs",
+        "src/KingmakerMountedCombat/Integration/MountedRangedMovementService.cs",
+        "tests/MountedInteractions/Archery.cs",
+        "scripts/Test-ArcheryScenarios.ps1"
+      ],
+      "focusedTests": [
+        "Test-ArcheryScenarios.ps1",
+        "Test-MmrAttackOrdersFocused.ps1",
+        "Test-MountedRangedMovementBehavior.ps1",
+        "Test-MountedAlpha2AttackPathHarness.ps1",
+        "Test-ProperFlankingCoverCompatibility.ps1"
+      ],
+      "nativeRoutes": [
+        "a mounted archer's full attack on an enemy that the first arrow knocks out, turn-based and real time"
+      ],
+      "neighbors": [
+        "rider-full-attack",
+        "attack-path"
+      ],
+      "safetyChecks": [
+        "a routine goes on only with the attacks it already planned; nothing is paid again",
+        "a dead target ends the routine; a conscious enemy in reach comes first"
+      ]
+    },
+    {
       "id": "rider-full-attack",
       "title": "The mounted melee rider's full attack against the horse's travel (turn-based)",
       "paths": [

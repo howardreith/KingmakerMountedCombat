@@ -440,6 +440,9 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!MountedRoutineContinuationPolicy.MayContinue(false, true, false, true, true), "A routine that delivered nothing does not continue.");
             TestRunner.True(!MountedRoutineContinuationPolicy.MayContinue(true, true, true, true, true), "Charge never continues on another target.");
             TestRunner.True(!MountedRoutineContinuationPolicy.MayContinue(false, false, true, true, true), "Only an attacking transaction continues.");
+            TestRunner.True(MountedRoutineContinuationPolicy.StaysOnFallenTarget(true, true, false), "The rest of a routine stays on a target that fell unconscious.");
+            TestRunner.True(!MountedRoutineContinuationPolicy.StaysOnFallenTarget(true, true, true) && !MountedRoutineContinuationPolicy.StaysOnFallenTarget(true, false, true), "A dead target is left.");
+            TestRunner.True(!MountedRoutineContinuationPolicy.StaysOnFallenTarget(false, true, false), "A routine that may not continue does not stay either.");
             TestRunner.True(MountedRoutineContinuationPolicy.WithinNativeContinuationRange(31f, 0.5f, 0.5f, 30.48f), "The native five-foot margin plus bow range admits the next goblin.");
             TestRunner.True(!MountedRoutineContinuationPolicy.WithinNativeContinuationRange(3.6f, 0.5f, 0.5f, 1.0f), "A melee continuation is limited to reach plus five feet.");
 

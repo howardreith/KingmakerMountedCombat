@@ -1426,7 +1426,13 @@ namespace KingmakerMountedCombat.Integration
         internal bool ValidateNativeSequenceTarget()
         {
             TryContinueRoutineOnNextTarget();
-            var targetValid = Target == attackTarget && attackTarget.IsInState && TargetLifeAdmits(attackTarget) &&
+            // As native UpdateTarget: with nobody else to go on to, the rest of a started routine still goes to a target it has just
+            // knocked out, while that target lives. It is asked again before every strike, so a conscious enemy in reach comes first.
+            var life = attackTarget?.Descriptor?.State;
+            var staysOnFallen = life != null && MountedRoutineContinuationPolicy.StaysOnFallenTarget(
+                MountedRoutineContinuationPolicy.MayContinue(chargeMode || mountPounce, transaction.State == MountedCombatTransactionState.Attacking,
+                    IsActed && LastAttackRule != null, PlannedAttack != null, true), life.IsUnconscious, life.IsDead || life.IsFinallyDead);
+            var targetValid = Target == attackTarget && attackTarget.IsInState && (TargetLifeAdmits(attackTarget) || staysOnFallen) &&
                 actionActor.IsEnemy(attackTarget) && actionActor.CanAttack(attackTarget);
             var admission = targetValid ? EvaluateCurrentNativeAdmission() : MountedPairNativeAdmissionState.Unavailable;
             // Observe the existing native UpdateTarget rejection. Only a rejection

@@ -729,6 +729,12 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         TurnOf(Rider);
     }
 
+    public void FightInRealTime(params UnitEntityData[] fighters)
+    {
+        World.FightInRealTime(fighters);
+        foreach (var unit in fighters) Begins(unit);
+    }
+
     // The others end their turns until it is this one's.
     public void TurnOf(UnitEntityData unit)
     {

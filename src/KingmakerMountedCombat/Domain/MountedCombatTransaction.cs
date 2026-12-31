@@ -248,6 +248,12 @@ namespace KingmakerMountedCombat.Domain
             return !chargeMode && attacking && attackReleased && plannedAttackRemains && targetDown;
         }
 
+        // Native UnitAttack.UpdateTarget's last resort: the target that fell unconscious, not a dead one.
+        public static bool StaysOnFallenTarget(bool mayContinue, bool unconscious, bool dead)
+        {
+            return mayContinue && unconscious && !dead;
+        }
+
         public static bool WithinNativeContinuationRange(float distance, float executorCorpulence, float targetCorpulence, float weaponRange)
         {
             return !float.IsNaN(distance) && distance <= NativeFiveFeetMetres + executorCorpulence + targetCorpulence + weaponRange;
