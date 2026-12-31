@@ -212,6 +212,8 @@ function Assert-RecoveryDeath($Run, [string]$Step, [string]$Unit, [string]$By, [
     $hurt = Get-KmcPlanField $row0.result 'hurt'; $left = Get-KmcPlanField $row0.result 'left'
     # In this order: the damage, the first look after it, the confirmed death and the end of the step; and the game's own word of the death before it is confirmed.
     $wound = Get-RecoveryLife $hurt $Unit "The wound in $Step"; $end = Get-RecoveryLife $left $Unit "The end of $Step"; $fell = @($said[0]) + @(Select-RecoveryRows $log 'finally' $Unit | Where-Object { [string]$_.step -ceq $Step }); $hit = @($Run.events | Where-Object { $By -and [string]$_.k -ceq 'deal' -and [string]$_.step -ceq $Step -and [string]$_.to -ceq $Unit })
+    $blows = @($Run.events | Where-Object { [string]$_.k -ceq 'deal' -and [string]$_.step -ceq $Step -and [string]$_.to -ceq $Unit -and -not (Get-KmcPlanField $_ 'fake') } | Sort-Object n)
+    if ($blows.Count -and @($fell | Where-Object { $_.f -lt $blows[-1].f }).Count) { throw "The game had $Unit dead in $Step before the damage that is said to have killed it." }
     if (@($hit | Where-Object { $_.f -gt $wound.frame }).Count -or $wound.frame -gt $dead.frame -or $dead.frame -gt $end.frame -or @($fell | Where-Object { $_.f -gt $dead.frame -or $_.n -gt $dead.n }).Count) { throw "$Step confirmed the death of $Unit before it happened, or was over before it was confirmed." }
     foreach ($look in @(@($hurt, "The wound in $Step"), @($left, "The end of $Step"))) { $two = Get-RecoveryLife $look[0] $Unit $look[1]; if ($null -eq $two.owner -or [string]$two.owner.pet -cne [string]$two.id) { throw "$($look[1]) does not show $Unit beside its owner." } }
     # Whose rider was thrown: once, by the game's one landing check.
@@ -650,7 +652,9 @@ function Assert-RecoveryWithin($Run) {
     foreach ($row in $Run.steps) { $end = Get-KmcPlanField (Get-KmcPlanField $row 'done') 'f'; if (-not (Test-KmcPlanInteger $end) -or $end -lt $row.f -or $row.f -lt $last) { throw "$($row.id) does not lie after the step before it, or was not over." }; $last = $end; $span[[string]$row.id] = @($row.f, $end)
         foreach ($field in $row.result.PSObject.Properties) { $all = $(if (Test-RecoveryLook $field.Value) { ,@($field.Value) } elseif ($field.Value -is [pscustomobject]) { ,@($field.Value.PSObject.Properties | ForEach-Object { $_.Value }) } else { ,@() })
             # The lists of those without an owner have no frame of their own; they are taken with the look of the same name.
-            foreach ($look in $all) { if (-not (Test-RecoveryLook $look) -or $field.Name -ceq 'others') { continue }; $f = Get-KmcPlanField $look 'frame'; if ($null -eq $f -or $f -lt $row.f -or $f -gt $end) { throw "A look of $($row.id) ($($field.Name)) is of frame $f, and the step lasted from $($row.f) to $end." } } } }
+            foreach ($look in $all) { if (-not (Test-RecoveryLook $look) -or $field.Name -ceq 'others') { continue }; $f = Get-KmcPlanField $look 'frame'; if ($null -eq $f -or $f -lt $row.f -or $f -gt $end) { throw "A look of $($row.id) ($($field.Name)) is of frame $f, and the step lasted from $($row.f) to $end." } } }
+        # The pair as a save writes it down, at its request and when it is written.
+        foreach ($name in 'atSave','committed') { $pair = Get-KmcPlanField $row.result $name; if ($null -eq $pair) { continue }; $f = Get-KmcPlanField $pair 'frame'; if ($null -eq $f -or $f -lt $row.f -or $f -gt $end) { throw "The pair of $($row.id) ($name) is of frame $f, and the step lasted from $($row.f) to $end." } } }
     foreach ($list in @('The record of the lives', (Get-RecoveryLog $Run)), @('The fight', @($Run.events))) { foreach ($one in $list[1]) { $own = $span[[string]$one.step]; if ($null -eq $own) { if ([string]$one.step -cin 'load','finish') { continue }; throw "$($list[0]) has row $($one.n) of the unknown step $($one.step)." }
         if ($one.f -lt $own[0] -or $one.f -gt $own[1]) { throw "$($list[0]) has row $($one.n) ($($one.k)) of $($one.step) in frame $($one.f), and the step lasted from $($own[0]) to $($own[1])." } } }
 }
@@ -703,7 +707,7 @@ function Assert-RecoveryStates($Run, $Looks) {
 }
 # What the owner's companion rank makes of the animal, by the game's own table: level and experience, in every look at both. The rank itself follows the owner's
 # class: a Cavalier or Druid has one for each level, a Ranger three fewer. An animal of level 0 is one that was just given and has not been brought up yet.
-$script:RecoveryDue = @{ 1 = @(2,2000); 2 = @(3,5000); 3 = @(3,5000); 4 = @(4,9000); 5 = @(5,15000); 7 = @(6,23000) }
+$script:RecoveryDue = @{ 1 = @(2,2000); 2 = @(3,5000); 3 = @(3,5000); 4 = @(4,9000); 5 = @(5,15000); 6 = @(6,23000); 7 = @(6,23000) }
 function Assert-RecoveryTable($Run, $Looks) {
     $actors = Get-KmcPlanField $Run.plan 'actors'
     foreach ($name in @($Looks.Keys | Where-Object { $_ -cnotlike '*Mount' -and $Looks.ContainsKey("${_}Mount") })) { $pets = @{}; foreach ($one in $Looks["${name}Mount"]) { if ($one.step -and $one.look.PSObject.Properties['experience']) { $pets["$($one.in) $($one.field)"] = $one } }
@@ -727,6 +731,48 @@ function Assert-RecoveryGained($Run) {
     $table = @(0,2,3,3,4,5,6,6,7,8,9,9,10,11,12,12,13,14,15,15,16); $actors = Get-KmcPlanField $Run 'actors'; if ($null -eq $actors) { return }
     foreach ($actor in $actors.PSObject.Properties) { $each = @(Get-KmcPlanField $actor.Value 'ranks' | Where-Object { $null -ne $_ }); if ($each.Count -lt 2) { continue }
         for ($i = 0; $i -lt $each.Count; $i++) { if ($each[$i].level -ne $i + 1 -or $each[$i].rank -ne $i + 1 -or $each[$i].due -ne $table[$i + 1]) { throw "$($actor.Name) gained level $($i + 1) as level $($each[$i].level) with the rank $($each[$i].rank) and a companion due level $($each[$i].due)." } } }
+}
+# One settled record of an owner's companion rank against the game's table: whose it is, of which animal, and what level, experience and next threshold it has.
+function Assert-RecoveryMade($Rank, [string]$Owner, [string]$Pet, [string]$Class, [int]$Level, [string]$What) {
+    if ($Rank -isnot [pscustomobject]) { throw "$What does not say what rank there was." }
+    if ([string]$Rank.owner -cne $Owner -or [string]$Rank.pet -cne $Pet) { throw "$What is of another pair: $($Rank.owner) with $($Rank.pet)." }
+    $of = $Level - $(if ($Class -ceq 'Ranger') { 3 } else { 0 }); $due = $script:RecoveryDue[$of]; $next = @{ 2 = 5000; 3 = 9000; 4 = 15000; 5 = 23000 }
+    $is = "level $($Rank.level), rank $($Rank.rank), due level $($Rank.due), companion level $($Rank.petLevel) with $($Rank.petExperience) experience"
+    if ($null -eq $due -or $is -cne "level $Level, rank $of, due level $($due[0]), companion level $($due[0]) with $($due[1]) experience") { throw "${What}: $is." }
+    if ($next.ContainsKey([int]$Rank.petLevel) -and $Rank.petNext -ne $next[[int]$Rank.petLevel]) { throw "${What}: the next level of the companion at $($Rank.petNext) experience, not at $($next[[int]$Rank.petLevel])." }
+}
+# The one feature that gives the companion, as the driver writes it beside a pair: the same owner and animal in every name for them, one active source, one
+# animal of the owner's, and the rank, level and growth that belong together. A Cavalier's Horse and Riding Dog come from the known features.
+function Assert-RecoveryGranted($Row, [string]$Owner, [string]$Pet, [string]$Class, [int]$Level, [string]$What) {
+    if ($Row -isnot [pscustomobject]) { throw "$What does not show the one feature that gives the companion." }
+    $of = $Level - $(if ($Class -ceq 'Ranger') { 3 } else { 0 }); $due = $script:RecoveryDue[$of]; $is = "owner level $($Row.ownerLevel), rank $($Row.rank), companion $($Row.id) of level $($Row.level)"
+    if ($null -eq $due -or $is -cne "owner level $Level, rank $of, companion $Pet of level $($due[0])") { throw "The companion's feature in $What has $is." }
+    $own = [string]$script:RecoveryBond[[string]$Row.blueprint]; if ($Class -ceq 'Cavalier' -and $own -and [string]$Row.feature -cne $own) { throw "The companion in $What comes from another feature: $($Row.feature)." }
+    if (-not (Test-KmcPlanInteger $Row.upgradeAt) -or $Row.upgraded -ne ($of -ge $Row.upgradeAt)) { throw "The companion's feature in $What shows the growth $($Row.upgraded) at rank $of, set for $($Row.upgradeAt)." }
+    $o = Get-KmcPlanField $Row 'ownership'; if ($null -eq $o -or [string]$o.owner -cne $Owner -or [string]$o.masterId -cne $Owner -or [string]$o.master -cne $Owner -or [string]$o.petId -cne $Pet -or [string]$o.spawnedId -cne $Pet -or $o.sources -ne 1 -or $o.active -ne $true -or (@($o.ofOwner) -join ',') -cne $Pet) { throw "$What does not have the two as each other's own by one active source." }
+}
+# Every rank and feature that the driver writes down while levels are gained: at the hiring, in a retraining and in a level-up. Runs of before the driver wrote
+# ranks have none at all; one that has any must have them all.
+function Assert-RecoverySettledRanks($Run) {
+    $actors = Get-KmcPlanField $Run 'actors'; $wanted = Get-KmcPlanField $Run.plan 'actors'; if ($null -eq $actors -or $null -eq $wanted) { return }
+    $writes = @($actors.PSObject.Properties | Where-Object { $null -ne (Get-KmcPlanField $_.Value 'ranks') }).Count -gt 0
+    foreach ($who in $wanted.PSObject.Properties.Name) { $class = 'Cavalier'; $level = [int]$wanted.$who.level; $owner = [string]$Run.units.$who.id; $actor = Get-KmcPlanField $actors $who
+        $mine = @($Run.steps | Where-Object { [string]$_.do -cin 'retrain','levelUp' } | ForEach-Object { $s = $_; [pscustomobject]@{ row = $s; want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0] } } | Where-Object { [string]$_.want.actor -ceq $who })
+        $pet = [string]$Run.units."${who}Mount".id; foreach ($one in $mine) { if ([string]$one.row.do -ceq 'retrain') { $pet = [string]@($one.row.result.mount)[0]; break } }
+        if ((Get-KmcPlanField $actor 'saved') -ne $true) { Assert-RecoveryGranted (Get-KmcPlanField $actor 'granted') $owner $pet $class $level "the hiring of $who"
+            $each = @(Get-KmcPlanField $actor 'ranks' | Where-Object { $null -ne $_ }); if ($writes -and $each.Count -ne $level) { throw "$who has the rank of $($each.Count) levels, not of $level." }
+            for ($i = 0; $i -lt $each.Count; $i++) { Assert-RecoveryMade $each[$i] $owner $pet 'Cavalier' ($i + 1) "$who at level $($i + 1)" } }
+        foreach ($one in $mine) { $id = [string]$one.row.id; $r = $one.row.result
+            if ([string]$one.row.do -ceq 'levelUp') { $to = [int]$one.want.to; Assert-RecoveryGranted (Get-KmcPlanField $r 'granted') $owner $pet $class $to "the end of $id"
+                $each = @(Get-KmcPlanField $r 'ranks' | Where-Object { $null -ne $_ }); if ($writes -and $each.Count -ne $to - $level + 1) { throw "$id has the rank of $($each.Count) levels." }
+                for ($i = 0; $i -lt $each.Count; $i++) { Assert-RecoveryMade $each[$i] $owner $pet $class ($level + $i) "$id at level $($level + $i)" }; $level = $to; continue }
+            if ($writes) { Assert-RecoveryMade (Get-KmcPlanField $r 'rankBefore') $owner $pet $class $level "$id, before it" }
+            $class = [string]$one.want.class; $pet = [string]@($r.mount)[1]; $after = Get-KmcPlanField $r 'rankAfter'
+            if ($writes) { $each = @(Get-KmcPlanField $r 'commits' | Where-Object { $null -ne $_ }); if ((@($each | ForEach-Object { "$($_.owner) $($_.level)" }) -join ',') -cne (@(1..$level | ForEach-Object { "$owner $_" }) -join ',')) { throw "$id did not commit the levels 1 to $level one after the other." } }
+            if ($class -ceq 'Fighter') { if ($writes -and ($null -eq $after -or $null -ne $after.pet)) { throw "$id left $who a companion, or does not say." }; continue }
+            if ($writes) { Assert-RecoveryMade $after $owner $pet $class $level "$id, after it" }
+            if ($class -ceq 'Cavalier') { $each = @(Get-KmcPlanField $r 'ranks' | Where-Object { $null -ne $_ }); if ($writes) { if ($each.Count -ne 1) { throw "$id settled $($each.Count) levels, not one." }; Assert-RecoveryMade $each[0] $owner $pet $class $level "$id, settled"; Assert-RecoverySameRank $each[0] $after "The end of $id" } }
+            else { $each = @(Get-KmcPlanField $r 'companionLevels' | Where-Object { $null -ne $_ }); if ($each.Count -ne 1) { throw "$id shows the taken companion $($each.Count) times." }; Assert-RecoveryGranted $each[0] $owner $pet $class $level "the end of $id" } } }
 }
 # Raise Dead or Resurrection asked about: whom the game was asked about lay dead, or stood, in the very moment of the question.
 function Assert-RecoveryAsked($Run, [string]$Step, [string[]]$Alive, [string[]]$Dead) {
@@ -799,7 +845,7 @@ function Assert-RecoveryWhole($Run) {
             $at = $(if ($list -ceq 'roster') { $row.n } else { $row.done + 0.3 }); & $add $one.is $of $at 0 ([string]$one.unit); & $pair $one.is $one.other $of; if ($null -ne $one.other) { & $add $one.other "the other of $of" $at 0 '' } } } }
     $order = 0; foreach ($one in $all) { $one | Add-Member order ($order++) }
     $sorted = @{}; foreach ($its in @($all | Group-Object name)) { $sorted[$its.Name] = @($its.Group | Sort-Object at, order) }
-    Assert-RecoveryWithin $Run; Assert-RecoveryPairs $Run $sorted; Assert-RecoveryStates $Run $sorted; Assert-RecoveryTable $Run $sorted; Assert-RecoveryGained $Run
+    Assert-RecoveryWithin $Run; Assert-RecoveryPairs $Run $sorted; Assert-RecoveryStates $Run $sorted; Assert-RecoveryTable $Run $sorted; Assert-RecoveryGained $Run; Assert-RecoverySettledRanks $Run
     $called = @(if (-not @($Run.steps | Where-Object { [string]$_.do -ceq 'rename' }).Count) { 'name','customName' })
     foreach ($its in @($all | Group-Object id)) { $was = $null; $grade = $null; $same = @{}
         foreach ($one in @($its.Group | Sort-Object at, order)) { $l = $one.look
