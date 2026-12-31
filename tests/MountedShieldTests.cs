@@ -415,12 +415,12 @@ namespace KingmakerMountedCombat.Tests
                 {
                     var before = lists.Arrays.ToDictionary(pair => pair.Key, pair => pair.Value);
                     var entries = lists.Arrays.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
-                    var reads = lists.Reads.ToDictionary(pair => pair.Key, pair => pair.Value);
                     var writes = lists.Writes;
                     for (var call = 1; call <= 3; call++)
                     {
+                        var reads = lists.Reads.ToDictionary(pair => pair.Key, pair => pair.Value);
                         TestRunner.True(!lists.Set.Refresh(true) && lists.Writes == writes, when + ": nothing is withdrawn or written.");
-                        TestRunner.True(lists.Reads.All(pair => pair.Value >= reads[pair.Key] + call), when + ": every list is read in every call.");
+                        TestRunner.True(lists.Reads.All(pair => pair.Value > reads[pair.Key]), when + ": every list is read in every call.");
                     }
                     TestRunner.True(before.All(pair => ReferenceEquals(lists.Arrays[pair.Key], pair.Value) && pair.Value.SequenceEqual(entries[pair.Key])), when + ": every list is the same object with the same entries.");
                 };

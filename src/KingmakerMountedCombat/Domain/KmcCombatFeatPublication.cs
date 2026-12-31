@@ -274,7 +274,11 @@ namespace KingmakerMountedCombat.Domain
         private readonly List<TKey> required;
         // For each of the arrays, in their order: whether it is a required path.
         private readonly bool[] requiredAt;
-        private readonly Dictionary<TKey, T[]> lastSeen = new Dictionary<TKey, T[]>();
+        // For each required path, in their order: which of the arrays it is.
+        private readonly int[] requiredIndex;
+        // The arrays the settled comparison looked at, in their order; kept only so that it can remember exactly these.
+        private readonly T[][] looked;
+        private readonly Dictionary<TKey, T[]> lastSeen;
         private readonly Func<TKey, T[]> read;
         private readonly Action<TKey, T[]> write;
         private readonly bool[] registered = new bool[KmcCombatFeatArrayPublication<T>.OptionalCount];
@@ -311,6 +315,9 @@ namespace KingmakerMountedCombat.Domain
             if (required.Count == 0 || required.Any(key => !arrays.Any(pair => ReferenceEquals(pair.Key, key))))
                 throw new ArgumentException("Every required path must be a published selection.", nameof(requiredSelections));
             requiredAt = arrays.Select(pair => required.Any(key => ReferenceEquals(key, pair.Key))).ToArray();
+            requiredIndex = required.Select(key => arrays.FindIndex(pair => ReferenceEquals(pair.Key, key))).ToArray();
+            looked = new T[arrays.Count][];
+            lastSeen = new Dictionary<TKey, T[]>(arrays.Count);
         }
 
         public bool Has(KmcOptionalCombatFeat feat) => registered[(int)feat];
@@ -500,13 +507,12 @@ namespace KingmakerMountedCombat.Domain
             for (var at = 0; at < arrays.Count; at++)
             {
                 var pair = arrays[at];
-                var held = pair.Value.HeldOnce(read(pair.Key));
+                var held = pair.Value.HeldOnce(looked[at] = read(pair.Key));
                 if (held < 0 || (held & closed) != 0) return false;
                 if (requiredAt[at] && (held & watched) != watched) return false;
             }
-            if (closed != 0 || watched != 0)
-                for (var at = 0; at < arrays.Count; at++)
-                    if (closed != 0 || requiredAt[at]) lastSeen[arrays[at].Key] = read(arrays[at].Key);
+            if (watched != 0) for (var at = 0; at < requiredIndex.Length; at++) lastSeen[required[at]] = looked[requiredIndex[at]];
+            if (closed != 0) for (var at = 0; at < arrays.Count; at++) lastSeen[arrays[at].Key] = looked[at];
             return true;
         }
 

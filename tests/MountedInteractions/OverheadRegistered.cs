@@ -65,11 +65,24 @@ static partial class Overhead
             table.Check(!list.AllFeatures.Any(item => ReferenceEquals(item, shield)), "Shield was removed everywhere");
 
         // A withdrawn feat, and then a suspended one beside it, are settled states as well.
+        var archery = (BlueprintFeature)animals.Get("mountedArcheryFeature");
+        Action<BlueprintFeature> comesBack = feat =>
+        {
+            foreach (var list in lists) table.Check(!list.AllFeatures.Any(item => ReferenceEquals(item, feat)), feat.name + " is in no list");
+            magus.AllFeatures[0] = feat;
+            refresh();
+            table.Check(!magus.AllFeatures.Any(item => ReferenceEquals(item, feat)), feat.name + " put back in place is gone in the next call");
+        };
         var suspend = publication.GetType().GetMethod("Suspend");
         worst = Math.Max(worst, Cost(animal, "companions: settled, Shield withdrawn", refresh));
+        comesBack(shield);
+        table.Check(lists.Any(list => list.AllFeatures.Any(item => ReferenceEquals(item, archery))), "Archery is offered until it is suspended");
         suspend.Invoke(publication, new[] { Enum.ToObject(suspend.GetParameters()[0].ParameterType, 0) });
         refresh();
         worst = Math.Max(worst, Cost(animal, "companions: settled, Shield withdrawn and Archery suspended", refresh));
+        table.Check(!(bool)publication.Get("MountedArcheryWithdrawn"), "Archery is suspended, not withdrawn");
+        comesBack(archery);
+        comesBack(shield);
         table.Check(worst == 0, "settled full feat verification allocated up to " + worst + " bytes per call");
     }
 

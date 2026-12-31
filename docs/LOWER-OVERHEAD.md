@@ -109,7 +109,7 @@ A change of its own, not in 0.3.8 and not in the numbers above. In every update,
 Now `KmcCombatFeatPublicationSet.Refresh(true)` first walks over each list once, without a new list and without a write. If each required list holds each watched feat, no list holds a withdrawn or suspended one, and none holds an entry of the mod twice, that is the answer.
 Anything else goes the old way, which reads the lists again and is unchanged. Every entry of every list is still read in every call, so an edit inside a list is still seen in the same frame.
 
-Offline, the setting of the tables above, five trials of 500 calls after 100 warm-ups; before is main `c24da019` (DLL `30690a92`), after is the first version of this change (DLL `4793d761`). A review led to one correction, which arrays are remembered while a feat is withdrawn or suspended; with it (DLL `493ea58d`) the comparison is 0 bytes again, also with Mounted Shield withdrawn and with Mounted Archery suspended beside it. The bytes of all five trials were equal. The empty call counts 0 bytes and 0.01 µs.
+Offline, the setting of the tables above, five trials of 500 calls after 100 warm-ups; before is main `c24da019` (DLL `30690a92`), after is the first version of this change (DLL `4793d761`). Two reviews led to corrections of which arrays are remembered while a feat is withdrawn or suspended; with them (DLL `63525f2a`) the comparison is 0 bytes again, also with Mounted Shield withdrawn and with Mounted Archery suspended beside it. The bytes of all five trials were equal. The empty call counts 0 bytes and 0.01 µs.
 
 | One call | Before | After |
 | --- | ---: | ---: |
