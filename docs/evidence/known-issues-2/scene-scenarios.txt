@@ -1,0 +1,32 @@
+Scenes and travel encounters with a mounted pair (KI08A) on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS Scenes.FightBeforeTheyMeet:real time
+PASS Scenes.FightBeforeTheyMeet:turns
+PASS Scenes.KeptByAScene:20 s
+PASS Scenes.KeptByAScene:for good
+PASS Scenes.NoWayBack:a wall
+PASS Scenes.NoWayBack:a wall that opens
+PASS Scenes.PairPutElsewhere:mount alone
+PASS Scenes.PairPutElsewhere:mount first
+PASS Scenes.PairPutElsewhere:rider first
+PASS Scenes.RiderPutElsewhere:2 m
+PASS Scenes.RiderPutElsewhere:40 m
+PASS Scenes.RiderPutElsewhere:8 m
+PASS Scenes.RiderPutElsewhere:8 m, later 12 m
+PASS Scenes.RiderPutElsewhere:8 m, then 12 m
+PASS Scenes.RiderPutElsewhereInAFight:real time
+PASS Scenes.RiderPutElsewhereInAFight:turns
+PASS Scenes.SentAwayInAFight:a scene, real time
+PASS Scenes.SentAwayInAFight:a scene, real time on foot
+PASS Scenes.SentAwayInAFight:a scene, turns
+PASS Scenes.SentAwayInAFight:no scene, real time
+PASS Scenes.SentAwayInAFight:no scene, turns
+PASS Scenes.SentAwayInPeace
+
+Mounted interaction behaviour: 22 passed, 0 failed, 9 s.
+
+The scenes were already right: they are kept as a guard. The fault this branch repairs is in the load of an encounter's own arrival autosave. It is judged by
+scripts/Test-PostLoadViewReadinessContracts.ps1 (44 checks: 42 pass on released main, 44 here) and by the component tests TravelEncounterArrivalTests and
+DeferredArrivalSaveLoadTests. Loading such an autosave in the game was not tried.

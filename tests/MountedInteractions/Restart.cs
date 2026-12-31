@@ -85,19 +85,19 @@ static class Restart
         table.World.Set("mode", ((Stack<GameMode>)Game.Instance.Get("m_GameModes")).Peek());
     }
 
-    static void Knows(UnitEntityData one, UnitEntityData other) { one.Memory.Add(other); other.Memory.Add(one); }
+    internal static void Knows(UnitEntityData one, UnitEntityData other) { one.Memory.Add(other); other.Memory.Add(one); }
 
-    static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();
+    internal static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();
     static int Prepared => Lines("Paired activation prepared: ").Count;
 
-    static void SceneStarts(Table table)
+    internal static void SceneStarts(Table table, IController[] during = null)
     {
-        scene = new GameMode(GameModeType.Cutscene, new IController[] { Fight });
+        scene = new GameMode(GameModeType.Cutscene, during ?? new IController[] { Fight });
         Mode(table, "DoStartMode", GameModeType.Cutscene);
     }
 
     // As Game.Tick: the queued end of the scene, then the controllers of the ordinary mode, then the mod's update.
-    static void SceneEnds(Table table)
+    internal static void SceneEnds(Table table)
     {
         Mode(table, "DoStopMode", GameModeType.Cutscene);
         Runner.Trace("scene over: party in combat " + Game.Instance.Player.IsInCombat + ", controller initialized " + Fight.Initialized);

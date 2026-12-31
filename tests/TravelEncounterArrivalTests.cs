@@ -25,6 +25,7 @@ namespace KingmakerMountedCombat.Tests
     {
         private static void RegisterTravelEncounter(TestRunner runner)
         {
+            RegisterLoadedArrival(runner);
             runner.Run("Travel encounter: departure evidence, arrival marking and the before-join gate are exact", TravelPolicyIsExact);
             runner.Run("Travel encounter: without the combat-join restore the caught pair is cancelled by combat, as reported on 0.2.20", TravelPriorFlowLosesThePair);
             runner.Run("Travel encounter: uninterrupted travel, turn-based: one restoration before the join, same owner, no Mount, no pending row, one paired first turn", TravelUninterruptedTurnBased);
@@ -43,6 +44,107 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Travel encounter (review R2 F1, F5, F6): an actor already fighting loses its evidence during a wait, a scene between two updates spends it, a selector open at placement attaches nothing", TravelRoundTwo);
         }
 
+        private static void RegisterLoadedArrival(TestRunner runner)
+        {
+            runner.Run("Travel encounter (KI08A): the arrival autosave, loaded, starts the fight mounted, once, paired, as the arrival itself; a second load of it does the same", TravelLoadedArrivalAutosave);
+            runner.Run("Travel encounter (KI08A): without proof in the save the riders stay on foot in that fight", TravelLoadedWithoutProof);
+            runner.Run("Travel encounter (KI08A): the mark needs every part of the proof, and only a rider's placement is saved in an encounter", TravelLoadedPolicyIsExact);
+        }
+
+        // The save the game writes on arrival, before the party's first step: the pairs are still in custody.
+        private static string ArrivalAutosave(out Pair[] pairs, out Row[] rows, string profile = MountedRiderProfileCatalog.MediumHorseId)
+        {
+            var arrival = CaughtOnTheRoad(2, out pairs, out rows);
+            arrival.ProfileId = profile;
+            arrival.EncounterArea = true;
+            return arrival.Save(SaveCampaign, EncounterArea, SaveTicks);
+        }
+
+        private static Harness LoadArrival(string text, Pair[] saved, out Pair[] again, Action<Harness> before = null, Action<Pair[]> placed = null)
+        {
+            var loaded = new Harness { EncounterArea = true };
+            again = saved.Select(pair => loaded.AddLoaded(pair)).ToArray();
+            for (var i = 0; i < again.Length; i++) { again[i].Rider.X = 3f * i; again[i].Mount.X = 3f * i + 1.5f; }
+            placed?.Invoke(again);
+            before?.Invoke(loaded);
+            loaded.Loading = true;
+            TestRunner.True(loaded.Adopt(text, SaveCampaign, EncounterArea, SaveTicks), "The arrival autosave was not adopted.");
+            return loaded;
+        }
+
+        private static void TravelLoadedArrivalAutosave()
+        {
+            foreach (var turnBased in new[] { true, false })
+            {
+                string text = null; Pair[] saved = null; Row[] rows = null;
+                // The same save twice, then one with a newer mount: what the save proves has nothing to do with the animal.
+                for (var load = 0; load < 3; load++)
+                {
+                    if (load != 1) text = ArrivalAutosave(out saved, out rows, load == 0 ? MountedRiderProfileCatalog.MediumHorseId : MountedRiderProfileCatalog.MediumBearId);
+                    var loaded = LoadArrival(text, saved, out var again);
+                    TestRunner.True(loaded.Retained.Count == 2 && loaded.Retained.All(row => row.FreshTravelArea == EncounterArea), "A loaded arrival was not marked.");
+                    var custody = loaded.Retained.ToArray();
+                    FirstDefaultTick(loaded, 0.05f, turnBased, again);
+                    for (var i = 0; i < 2; i++)
+                    {
+                        TestRunner.True(custody[i].OwnerId == rows[i].OwnerId, "The load changed the owner.");
+                        AssertRestoredBeforeJoin(loaded, again[i], custody[i], "Loaded arrival " + i, 0);
+                        if (turnBased) AssertPairedFirstTurn(again[i], "Loaded arrival " + i);
+                    }
+                    loaded.BeforeCombatJoin(0.1f);
+                    loaded.Play(0.1f, 20);
+                    TestRunner.True(again.All(pair => pair.Mounted && pair.SavedRestores == 1) && loaded.PrefixEvaluations == 1, "A loaded arrival was restored again.");
+                }
+            }
+        }
+
+        private static void TravelLoadedWithoutProof()
+        {
+            var text = ArrivalAutosave(out var saved, out _);
+            Action<string, Harness, Pair[]> onFoot = (why, loaded, again) =>
+            {
+                TestRunner.True(loaded.Retained.All(row => row.FreshTravelArea == null), why + ": the load was marked.");
+                FirstDefaultTick(loaded, 0.05f, true, again);
+                loaded.Play(0.1f, 20);
+                TestRunner.True(again.All(pair => !pair.Mounted && pair.SavedRestores == 0 && pair.Activation == null) && loaded.Retained.Count == 0, why + ": somebody was put on a mount.");
+            };
+            onFoot("No encounter here", LoadArrival(text, saved, out var a, world => world.EncounterArea = false), a);
+            onFoot("A camp was attacked", LoadArrival(text, saved, out var b, world => world.CampEncounter = true), b);
+            onFoot("The fight was already on", LoadArrival(text, saved, out var c, world => { world.Combat = true; foreach (var pair in world.Pairs) pair.Rider.InCombat = pair.Mount.InCombat = true; }), c);
+            onFoot("They stand elsewhere", LoadArrival(text, saved, out var d, null, pairs => { foreach (var pair in pairs) pair.Rider.X += 0.5f; }), d);
+
+            // One of two moved: the other one rides.
+            var mixed = LoadArrival(text, saved, out var two, null, pairs => pairs[1].Mount.X += 0.5f);
+            FirstDefaultTick(mixed, 0.05f, true, two);
+            TestRunner.True(two[0].Mounted && two[0].Activation != null && !two[1].Mounted, "One moved pair decided for the other.");
+
+            // A scene that begins before the first step spends the proof.
+            var scene = LoadArrival(text, saved, out var staged);
+            scene.ModeStart("Cutscene"); scene.ModeStart("Default");
+            onFoot("A scene came first", scene, staged);
+
+            // A rider who was on foot when the party left: saved without the place, loaded on foot.
+            var walkers = CaughtOnTheRoad(1, out var walker, out _);
+            walkers.EncounterArea = true;
+            walkers.Retained.Single().RodeMounted = false;
+            var afoot = walkers.Save(SaveCampaign, EncounterArea, SaveTicks);
+            TestRunner.True(MountedRetainedIntentRecord.Decode(afoot).Pairs.Single().Arrival == null, "A walker's save claims that they rode in.");
+            onFoot("A walker", LoadArrival(afoot, walker, out var e), e);
+        }
+
+        private static void TravelLoadedPolicyIsExact()
+        {
+            foreach (MountedRetainedIntentKind kind in Enum.GetValues(typeof(MountedRetainedIntentKind)))
+                for (var bits = 0; bits < 64; bits++)
+                {
+                    bool stands = (bits & 1) != 0, encounter = (bits & 2) != 0, camp = (bits & 4) != 0, party = (bits & 8) != 0, rider = (bits & 16) != 0, mount = (bits & 32) != 0;
+                    TestRunner.Equal(kind == MountedRetainedIntentKind.WorldMapTravel && bits == 3,
+                        MountedTravelEncounterPolicy.MarksLoadedArrival(kind, stands, encounter, camp, party, rider, mount), "The load was misjudged: " + kind + "/" + bits + ".");
+                }
+            TestRunner.True(MountedTravelEncounterPolicy.SavesArrivalPlacement(true, true) && MountedTravelEncounterPolicy.SavesArrivalPlacement(true, false) &&
+                MountedTravelEncounterPolicy.SavesArrivalPlacement(false, false) && !MountedTravelEncounterPolicy.SavesArrivalPlacement(false, true), "The saved placement was misjudged.");
+        }
+
         private const string WorldMapArea = "9abcdef0123456789abcdef012345678", EncounterArea = "456789abcdef0123456789abcdef0123";
 
         private sealed partial class Harness
@@ -57,6 +159,8 @@ namespace KingmakerMountedCombat.Tests
             internal bool TransferRetired = true;
             // Game.State.LoadedAreaState.Encounter.RestStatus != null (an attack while resting).
             internal bool CampEncounter;
+            // Game.State.LoadedAreaState.Encounter != null (the area belongs to a random encounter; the game saves it).
+            internal bool EncounterArea;
             // A save owns the boundary (HasActiveSaveScope, SaveDraining, SaveSuspended, HasSaveAdmissionFence).
             internal bool SaveOwned;
             // A native scene (Dialog, Cutscene, the cutscene lock) or Rest is active.

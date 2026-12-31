@@ -1021,7 +1021,8 @@ public static class KmcPostLoadViewReadinessProbe
                     }
                 writers.Sort(StringComparer.Ordinal);
                 var names=string.Join(",",writers.ToArray());
-                if(names!=".ctor,MarkFreshTravelArrival,SpendFreshTravelRow") throw new InvalidOperationException("written by "+names);
+                // KI08A: a load marks through its own judged writer and nowhere else (the next check).
+                if(names!=".ctor,MarkFreshTravelArrival,MarkLoadedTravelArrival,SpendFreshTravelRow") throw new InvalidOperationException("written by "+names);
                 foreach(var forbidden in new[]{"CarriedCopy","ToRecords","ToAdoptedPairs","CaptureRetainedIntentRecord","AdoptLoadedRetainedIntent","SuspendPairs"})
                     foreach(var reader in readers)
                         if(reader.IndexOf(forbidden,StringComparison.Ordinal)>=0) throw new InvalidOperationException(reader+" reads the evidence");
@@ -1033,6 +1034,20 @@ public static class KmcPostLoadViewReadinessProbe
                     throw new InvalidOperationException("a carried copy kept the evidence");
                 var fresh=Activator.CreateInstance(pairType,true);
                 return (long)pairType.GetField("FreshTravelTransfer",All).GetValue(fresh)==-1L;
+            });
+        Check("PRODUCT TRAVEL (KI08A) a load marks an arrival only from its adoption, after the placement, encounter and combat reads, by the one policy, before any write; the before-join entry ends that load first",
+            ()=>{
+                var mark=Method(persistence,"MarkLoadedTravelArrival",3); var body=Body(mark);
+                var callers=new List<string>();
+                foreach(var method in persistence.GetMethods(All)) if(method.GetMethodBody()!=null && Find(Body(method),"MountedPersistenceService","MarkLoadedTravelArrival").Count!=0) callers.Add(method.Name);
+                if(string.Join(",",callers.ToArray())!="AdoptLoadedRetainedIntent") throw new InvalidOperationException("called by "+string.Join(",",callers.ToArray()));
+                var policy=One(body,"MountedTravelEncounterPolicy","MarksLoadedArrival");
+                var write=body.FindIndex(ins=>ins.Op==OpCodes.Stfld && ins.Field!=null && ins.Field.Name=="FreshTravelTransfer");
+                var entry=Body(Method(persistence,"RestoreFreshTravelBeforeCombatJoin",0));
+                var end=One(entry,"MountedPersistenceService","RestoreLoadedPresentation");
+                return One(body,"MountedRetainedIntentPolicy","StandsAtArrivalPlacement")<policy && One(body,"AreaPersistentState","get_Encounter")<policy &&
+                    One(body,"Player","get_IsInCombat")<policy && policy<write && end<One(entry,"MountedPersistenceService","RestoreRetainedIntentCore") &&
+                    entry.FindIndex(ins=>ins.Field!=null && ins.Field.Name=="presentationPending")<end;
             });
         Console.WriteLine("POST-LOAD VIEW READINESS CONTRACT PASS="+passes+" FAIL="+failures+"; installed-assembly and compiled-product contracts, not native gameplay evidence");
         return failures==0?0:1;

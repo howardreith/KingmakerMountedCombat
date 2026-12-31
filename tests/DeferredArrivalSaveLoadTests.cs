@@ -42,13 +42,15 @@ namespace KingmakerMountedCombat.Tests
             // False converts a custody row to a save row as the reviewed implementation did: identity fields only.
             internal bool CarryArrival = true;
 
+            internal string ProfileId = MountedRiderProfileCatalog.MediumHorseId;
+
             // CaptureRetainedIntentRecord at the save header barrier, after the arrival was attempted: the production
             // row conversion (rows of the retained custody), pending-row selection, recordable filter and codec.
             internal string Save(string campaign, string area, long ticks)
             {
                 var rows = MountedRetainedIntentCapture.PendingRows(Retained.Select(row => MountedRetainedIntentCapture.Row(
-                    row.Pair.Rider.Id, row.Pair.Mount.Id, MountedRiderProfileCatalog.MediumHorseId, row.OwnerId.ToString("N"), row.Generation,
-                    CarryArrival ? row.Arrival : null, true)), null, true);
+                    row.Pair.Rider.Id, row.Pair.Mount.Id, ProfileId, row.OwnerId.ToString("N"), row.Generation,
+                    CarryArrival && MountedTravelEncounterPolicy.SavesArrivalPlacement(row.RodeMounted && !row.ScenePlacedInFlight, EncounterArea) ? row.Arrival : null, true)), null, true);
                 var mounted = new HashSet<string>(Pairs.Where(pair => pair.Mounted).SelectMany(pair => new[] { pair.Rider.Id, pair.Mount.Id }),
                     StringComparer.Ordinal);
                 return MountedRetainedIntentCapture.SaveText(campaign, area, ticks, Kind, rows, mounted, Slots);
@@ -92,7 +94,11 @@ namespace KingmakerMountedCombat.Tests
                     Retained.Add(new Row { Pair = pair, OwnerId = saved.OwnerId != null ? Guid.ParseExact(saved.OwnerId, "N") : Guid.Empty,
                         Generation = saved.Generation, World = World, Arrival = saved.Arrival,
                         // AdoptLoadedRetainedIntent (travel-encounter repair): a world-map record's rows rode onto the world map.
-                        RodeMounted = record.Kind == MountedRetainedIntentKind.WorldMapTravel });
+                        RodeMounted = record.Kind == MountedRetainedIntentKind.WorldMapTravel,
+                        // MarkLoadedTravelArrival (KI08A).
+                        FreshTravelArea = MountedTravelEncounterPolicy.MarksLoadedArrival(record.Kind, MountedRetainedIntentPolicy.StandsAtArrivalPlacement(saved.Arrival, area,
+                            pair.Rider.Present && pair.Mount.Present, pair.Rider.X, 0f, 0f, pair.Mount.X, 0f, 0f), EncounterArea, CampEncounter, Combat, pair.Rider.InCombat,
+                            pair.Mount.InCombat) ? area : null });
                 }
                 Slots.AddRange(MountedRetainedIntentAdoption.Slots(record, adopted));
                 Kind = record.Kind;

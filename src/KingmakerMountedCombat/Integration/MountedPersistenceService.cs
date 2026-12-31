@@ -933,6 +933,12 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception error) { logger.Exception("Scene placement observation failed", error); }
             TryRestoreRetainedIntent();
             TryRestoreCombat();
+            RestoreLoadedPresentation();
+        }
+
+        // The end of a load: what the save says is attached and bound. Once per load, in ordinary play.
+        private void RestoreLoadedPresentation()
+        {
             if (CombatSemanticRestorationPending) return;
             if (!Enabled || !presentationPending || SaveSuspended || restoreLoad == null ||
                 !restoreLoad.World.CanPresent(Game.Instance?.Player) ||

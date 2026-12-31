@@ -56,7 +56,8 @@ Current material comes first; the detail and the reconciliation history follow i
 - **Release 0.2.21 (2026-12-12):** a pair that rode onto the world map and is caught by a non-camp random encounter (a
   failed avoidance included) is restored just before the game's combat enrolment, after the party wakes, so it starts the
   fight mounted ([notes](RELEASE-NOTES-0.2.21.md), [handoff](TRAVEL-ENCOUNTER-MOUNTED.md)). Released by owner order; no
-  automated in-game check was run (no combat fixture on the build machine). **Unresolved:** loading the encounter's own
+  automated in-game check was run (no combat fixture on the build machine). **Unresolved up to 0.3.10, repaired offline by
+  KI08A (2026-12-31, not released):** loading the encounter's own
   arrival autosave has no travel evidence, so its pairs follow the ordinary remount, which the fight cancels; they start
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
@@ -220,7 +221,7 @@ each ID is in its sprint section below and in its handoff.
 | M04 | An extra or stale green movement marker | Investigation | Reported before 0.2.3 (0.2.3 notes); exact version unknown | Engineering investigation complete; all identified product marker defects repaired | Engineering complete; original incident unresolved | Sprint 3 (#47) and closeout (#49) | Not run | Not viewed | The original incident is not attributable |
 | M05 | Stick input for a mounted rider moves nothing, dismounts the pair and blocks remounting | Product defect (found 2026-11-16) | Sprint 3 base `1dffc3e0` (0.2.11 code) by source; never observed | Implemented and verified offline | Engineering complete | Sprint 3 (#47) | Not run (no gamepad session ever) | — | Native still faults on a command its `Run` did not admit; followers' speed cap reads the selected rider |
 | C04 | Candlemere "wade through" fades but does not cross while mounted | Product defect | Owner report and a log reporting 0.2.11 (not byte-matched); others unknown | Implemented and verified offline | Engineering complete | Sprint 4 (#48) | Not run (owner's log absent) | — | The awake order in the owner's game |
-| C01 | Scripted movement of a seated rider during combat waits for the scene timeout | Unsupported path | 0.2.8–0.2.11 (0.2.8 notes) | Explicitly unsupported, with its blocker | Unresolved (unsupported path documented) | Sprint 4 (#48) | Not run | — | Another design would need its own investigation |
+| C01 | Scripted movement of a seated rider during combat waits for the scene timeout | Unsupported path | 0.2.8–0.2.11 (0.2.8 notes) | Explicitly unsupported, with its blocker | Bounded, played offline (KI08A2): the order ends at the game's own 20 s and the rider is back in the saddle once; the wait itself remains | Sprint 4 (#48) | Not run | — | Another design would need its own investigation |
 | C02 | Rider-only scene placements of 3 m or less can be swallowed | Product defect | 0.2.8–0.2.11 (0.2.8 notes) | Implemented and verified offline | Engineering complete | Sprint 4 (#48) | Not run | — | Another handler inside a cutscene's open scope counts as the cutscene's |
 | C03 | Restoration fallbacks need truthful feedback and clean retirement | Intentional limitation; one product defect (notice latch) | Bounds since 0.2.8; the notice latch at `e5b92474` by source | Intentional limit documented; one separate repair | Documented intentional behaviour; repair engineering complete | Sprint 4 (#48) | Not run | Not viewed (native warning) | — |
 | R01 | Carried travel in a separate initiative slot gives no ranged contribution | Investigation | None established | Closed: not reproducible; no product change | Engineering complete | Sprint 5 (#50) | Not applicable (no gameplay change) | — | — |
@@ -763,9 +764,16 @@ required restoration intent under its present contract:
 - A plain in-combat dismount would lose the restoration intent.
 - Forwarding to the mount and early completion are not permitted.
 
+**What it does in play (KI08A2, 2026-12-31, offline).** The game's own `CommandMoveUnit` was run on a seated rider in a
+fight, inside and outside a scene, in real time and in turns (`tests/MountedInteractions/Scenes.cs`). On foot the rider
+walks there in 2.7 s. In the saddle the order does nothing until the game's own limit of 20 s. Then the game puts the rider
+at the goal, the scene goes on, and the mod seats the rider again, once. The mount, a companion and the enemy are not moved,
+no order is left over and the next order of the player is carried out. So a scene is delayed by at most 20 s for each such
+order; it cannot hang.
+
 Capturing and restoring a live activation is not established as the only possible design. A combination of the
 existing native split with a separate deferred remount intent would need its own investigation and verification.
-C01 remains unsupported, not fixed.
+C01 remains unsupported, not fixed: its effect is bounded, the 20 s wait stays.
 
 ## Sprint 5 — mounted ranged movement (reconciled 2026-11-17)
 
