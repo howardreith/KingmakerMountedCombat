@@ -96,6 +96,7 @@ Try-Bodies 'a saddle opening as wide as the Horse''s on the Bear' 'the opening o
 Try-Bodies 'a small Bear that stays grown when the spell ends' 'once that moment is over' { (Row 'grow-small-bear').after.size = 'Large' }
 Try-Bodies 'a Smilodon that stays grown when the spell ends' 'once that moment is over' { (Row 'grow-smilodon').after.size = 'Huge' }
 Try-Bodies 'plate folded under the dead Bear' 'the armor is folded' { (Of 'dead-bear').armorBox = @(-0.4, 0.5, -0.4, 0.4, 1.6, 0.2) }
+Try-Bodies 'plate in the rider just before they set off' 'watch-heavy-horse' { (Row 'watch-heavy-horse').rider.worn.deepest = 0.09 }
 Try-Bodies 'plate in the rider when it is seen again' 'show-heavy-horse' { (Row 'show-heavy-horse').rider.worn.deepest = 0.09 }
 Try-Bodies 'a dead Bear in another armor' 'the armor it wore standing' { (Of 'dead-bear').mesh = 1 }
 Try-Bodies 'armor that stays when it is switched off' 'hide-heavy-bear, armors' { $k = Row 'hide-heavy-bear'; $k.drawn = Copy-Deep (Row 'show-heavy-bear').drawn }
