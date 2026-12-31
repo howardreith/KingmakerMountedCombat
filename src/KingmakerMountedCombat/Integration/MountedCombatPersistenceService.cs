@@ -149,6 +149,9 @@ namespace KingmakerMountedCombat.Integration
                 .Concat(unifiedTurn.PersistenceActors).Concat(WorldRelationships.SelectMany(r => new[] { r.Rider, r.Mount }))
                 .Where(u => u != null).Distinct().ToArray();
 
+        // The fight as a save would hold it now, for the diagnostics. Reads only.
+        internal SavedCombatData ObserveCombat() => CaptureCombat();
+
         private SavedCombatData CaptureCombat(bool archive = false)
         {
             if (NativeCombatBlocksSave(Game.Instance.Player) || !SaveEffectsReady())

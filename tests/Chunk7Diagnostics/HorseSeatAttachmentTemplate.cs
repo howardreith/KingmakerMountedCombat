@@ -424,6 +424,9 @@ namespace KingmakerMountedCombat.Integration
     internal sealed class UnitEntityView : MonoBehaviour
     {
         public object Animator => this;
+        public Vector3 OriginalScale => Vector3.one;
+        public float SizeScale = 1f;
+        public float GetSizeScale() => SizeScale;
         public Character CharacterAvatar { get; set; }
         public HarnessAnimationManager AnimationManager { get; set; }
     }
@@ -470,6 +473,7 @@ namespace KingmakerMountedCombat.Integration
         public BarebackSeatProfile Bareback;
         /* SETTLED_SEAT */
         /* SHORT_LEG_SEAT */
+        /* OUTGROWN_SADDLE */
         /* RESTING_SEAT */
         /* GROWN_BACK */
         /* ORDINARY_SCALE */
@@ -525,6 +529,7 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_BAREBACK_FIRST_ANCHOR */
         /* ADAPTER_BAREBACK_SEAT */
         /* ADAPTER_SHORT_LEG_CONFIGURE */
+        /* ADAPTER_OUTGROWN_CONFIGURE */
         /* ADAPTER_SHORT_LEGS */
         /* ADAPTER_MIRRORED */
         /* ADAPTER_OWN_SIDE */
@@ -1497,14 +1502,14 @@ internal static class Program
         {
             // Run 52252457084: 24 mountings on one Horse put the rider's point between 0.133 and 0.475 along the back, and what it threatens ahead between 1.74 and 2.08 m.
             Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> smallHorse = () => { var p = Small(); p.BlueprintGuid = Horse().BlueprintGuid; return p; };
-            Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> dog = () => { var p = Small(); p.BlueprintGuid = KingmakerMountedCombat.Integration.SupportedMountedProfiles.RidingDogBlueprintGuid; p.MountRootPositionOffset = new PoseVector3(0f, -0.40f, 0f); return p; };
-            var ok = true; var number = 0;
+            Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> dog = () => { var p = Small(); p.BlueprintGuid = KingmakerMountedCombat.Integration.SupportedMountedProfiles.RidingDogBlueprintGuid; p.MountRootPositionOffset = new PoseVector3(0f, -0.40f, 0f); p.SourceAnchorName = "UpperTorso"; return p; };
+            var ok = ReferenceEquals(dog().OutgrownSaddle, SaddleSeat.RidingDogSaddled) && Horse().OutgrownSaddle == null && smallHorse().OutgrownSaddle == null && Mammoth().OutgrownSaddle == null && Bear().OutgrownSaddle == null; var number = 0;
             foreach (var make in new[] { Horse, smallHorse, dog })
             {
                 var places = new List<Vector3>(); var seats = new List<Vector3>(); var declared = make();
                 foreach (var swing in new[] { Vector3.zero, new Vector3(0.0353f, -0.03f, -0.342f), new Vector3(-0.05f, 0.04f, 0.03f) })
                 {
-                    var mount = NewMount("horse-swing-" + number, "Chest", mountRoot);
+                    var mount = NewMount("horse-swing-" + number, declared.SourceAnchorName, mountRoot);
                     mount.Chest.localPosition = ChestLocal + swing;
                     var rider = NewRider("rider-back-" + number++, MountedRiderPoseProfiles.MediumHumanoidOnHorse, new Vector3(9f, 0f, 4f), IdleHeight);
                     var runtime = NewRuntime();
@@ -1673,6 +1678,88 @@ internal static class Program
             finally { KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = null; }
         });
 
+        Check("a reduced rider stays on the Bear as its saddle comes off and goes back on without a sudden drop", () =>
+        {
+            var back = MountedRiderPoseProfiles.BearBack;
+            const float drawn = 1.2f, reduced = 0.66f, fitted = SaddleSeat.MediumScale * reduced * drawn;
+            var worn = fitted;
+            KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = root => worn;
+            try
+            {
+                var bear = NewMount("bear-size-change", back.AnchorBoneName, mountRoot);
+                bear.Root.localScale = Vector3.one * drawn;
+                var rider = NewStraddlingRider("reduced-human", MountedRiderPoseProfiles.MediumHumanoidOnBear, new Vector3(9f, 0f, 4f), 0.95f);
+                rider.Unit.View.transform.localScale = Vector3.one * reduced;
+                var runtime = NewRuntime();
+                runtime.Seed(rider.Unit, bear.Unit, Bear());
+                runtime.AttachPresentation(PairOf(rider, bear));
+                var start = Frames(runtime, rider.Pelvis, Hold(0.95f, 2));
+                // The facade keeps the anchor bone unrotated, so use its declared up and forward just as above.
+                var bare = bear.Root.position + (ChestLocal + U(back.SeatTopInAnchorBone)) * drawn +
+                    new Vector3(0f, reduced * (BarebackHipDrop + back.SeatPadFraction * BarebackThigh), 0f);
+                var previous = start;
+                var anchor = rider.Unit.View.transform.parent.position;
+                var ok = runtime.PoseAdapter.SaddleSize == fitted;
+                var largest = 0f;
+                foreach (var size in new[] { 0f, fitted })
+                {
+                    worn = size;
+                    for (var frame = 0; frame < 30; frame++)
+                    {
+                        var now = Frames(runtime, rider.Pelvis, Hold(0.95f, 1));
+                        largest = Math.Max(largest, Vector3.Distance(now, previous));
+                        ok &= largest < 0.07f && Near(rider.Unit.View.transform.parent.position, anchor);
+                        previous = now;
+                    }
+                    ok &= runtime.PoseAdapter.SaddleSize == size && runtime.PoseAdapter.IsHealthy;
+                    ok &= Near(previous, size == 0f ? bare : start);
+                    Console.WriteLine("  reduced seat worn=" + size + " seated=" + runtime.PoseAdapter.SaddleSize + " largest=" + largest + " start=" + start + " now=" + previous + " bare=" + bare + " ok=" + ok);
+                }
+                runtime.RestorePresentation(PairOf(rider, bear));
+                Engine.EndOfFrame();
+                return ok && Near(rider.Unit.View.transform.localScale, Vector3.one * reduced);
+            }
+            finally { KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = null; }
+        });
+
+        Check("a Bear loses its saddle as Reduce Person takes effect before the rider's model shrinks", () =>
+        {
+            var back = MountedRiderPoseProfiles.BearBack;
+            var worn = SaddleSeat.MediumScale;
+            KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = root => worn;
+            try
+            {
+                var bear = NewMount("bear-shrinking", back.AnchorBoneName, mountRoot);
+                bear.Root.localScale = Vector3.one * (1f / 0.66f);
+                var rider = NewStraddlingRider("reducing-human", MountedRiderPoseProfiles.MediumHumanoidOnBear, new Vector3(9f, 0f, 4f), 0.95f);
+                var runtime = NewRuntime();
+                runtime.Seed(rider.Unit, bear.Unit, Bear());
+                runtime.AttachPresentation(PairOf(rider, bear));
+                var previous = Frames(runtime, rider.Pelvis, Hold(0.95f, 2));
+                // The pair is already Small on Medium. Both views still have their old scale on the first frame.
+                rider.Unit.View.SizeScale = 0.66f;
+                worn = 0f;
+                var largest = 0f;
+                for (var i = 0; i <= 60; i++)
+                {
+                    var scale = 1f - (1f - rider.Unit.View.SizeScale) * i / 60f;
+                    rider.Unit.View.transform.localScale = Vector3.one * scale;
+                    bear.Root.localScale = Vector3.one * (scale / 0.66f);
+                    var current = Frames(runtime, rider.Pelvis, Hold(0.95f, 1));
+                    largest = Math.Max(largest, Vector3.Distance(current, previous));
+                    previous = current;
+                }
+                var bare = bear.Root.position + ChestLocal + U(back.SeatTopInAnchorBone) +
+                    new Vector3(0f, 0.66f * (BarebackHipDrop + back.SeatPadFraction * BarebackThigh), 0f);
+                Console.WriteLine("  simultaneous reduction largest step=" + largest + " final=" + previous + " bare=" + bare);
+                var ok = largest < 0.07f && Near(previous, bare) && runtime.PoseAdapter.SaddleSize == 0f && runtime.PoseAdapter.IsHealthy;
+                runtime.RestorePresentation(PairOf(rider, bear));
+                Engine.EndOfFrame();
+                return ok && Near(rider.Unit.View.transform.localScale, Vector3.one * 0.66f);
+            }
+            finally { KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = null; }
+        });
+
         Check("bareback Bear: a grown mount keeps the rider's own size, clearance and height, and a Small rig gets its merge repair", () =>
         {
             var back = MountedRiderPoseProfiles.BearBack;
@@ -1725,9 +1812,165 @@ internal static class Program
             return atOnce && kept && returned;
         });
 
+        foreach (var animal in new[] { "Horse", "Riding Dog" })
+        {
+            Check("a resized Halfling on the " + animal + " keeps the same clearance in proportion to the rider", () =>
+            {
+                var declared = MountedRiderProfileCatalog.Small.Single(entry => entry.Body.SkeletonName == "MaleHalfling" && entry.MountDisplayName == animal);
+                var profile = Small();
+                profile.Id = declared.Body.ProfileId; profile.BlueprintGuid = declared.Body.MountBlueprintGuid;
+                profile.SourceAnchorName = declared.MountAnchorName; profile.DisplayName = animal;
+                profile.RiderPoseProfile = declared.Pose; profile.AnimatedSeatCorrection = declared.AnimatedSeatCorrection;
+                profile.MountRootPositionOffset = declared.MountRootOffset;
+                var mount = NewMount("fixed-" + animal, profile.SourceAnchorName, mountRoot);
+                mount.Chest.localPosition = U(profile.RestingSeat.Value);
+                var rider = NewRider("fixed-rider-" + animal, profile.RiderPoseProfile, new Vector3(9f, 0f, 4f), 0.418f);
+                var body = rider.Unit.View.transform;
+                var runtime = NewRuntime();
+                runtime.Seed(rider.Unit, mount.Unit, profile);
+                runtime.AttachPresentation(PairOf(rider, mount));
+                var surface = animal == "Horse" ? 1.82f : 0.89f + SaddleSeat.RidingDogScale * SaddleSeat.RidingDogLiftPerScale;
+                var clearance = (animal == "Horse" ? 1.95f : 1.05f) - surface;
+                var ok = true;
+                foreach (var petScale in new[] { 1f, 1f / 0.66f, 1f / 0.4356f, 1f })
+                foreach (var scale in new[] { 0.66f, 1f / 0.66f, 1f })
+                {
+                    if (petScale == 1f && scale > 1f && animal == "Riding Dog") continue;
+                    mount.Root.localScale = Vector3.one * petScale;
+                    body.localScale = Vector3.one * scale;
+                    var pelvis = Frames(runtime, rider.Pelvis, Hold(0.418f, 3));
+                    var expected = mount.Chest.position + U(declared.AnimatedSeatCorrection) * petScale +
+                        new Vector3(0f, clearance * (scale - petScale), 0f);
+                    ok &= NearSeat(pelvis, expected) && Near(body.lossyScale, Vector3.one * scale) && runtime.PoseAdapter.IsHealthy;
+                }
+                runtime.RestorePresentation(PairOf(rider, mount));
+                Engine.EndOfFrame();
+                return ok;
+            });
+        }
+
+        Check("dismount retry keeps a rider's latest size, even when a spell ends during cleanup", () =>
+        {
+            const float grown = 1f / 0.66f;
+            foreach (var end in new[] { grown, 1f })
+            {
+                var mount = NewMount("retry-grown-horse", "Chest", mountRoot);
+                mount.Root.localScale = Vector3.one * grown;
+                var rider = NewRider("retry-rider", MountedRiderPoseProfiles.MediumHumanoidOnHorse, new Vector3(9f, 0f, 4f), IdleHeight);
+                var body = rider.Unit.View.transform;
+                var parent = body.parent;
+                var slot = body.GetSiblingIndex();
+                var runtime = NewRuntime();
+                runtime.Seed(rider.Unit, mount.Unit, Horse());
+                runtime.AttachPresentation(PairOf(rider, mount));
+                body.localScale = Vector3.one * 1.25f;
+                body.failSiblingWrites = 1;
+                var failed = false;
+                try { runtime.RestorePresentation(PairOf(rider, mount)); }
+                catch (InvalidOperationException) { failed = true; }
+                if (!failed || body.parent != parent || !Near(body.localScale, Vector3.one * 1.25f)) return false;
+                body.localScale = Vector3.one * end;
+                runtime.RestorePresentation(PairOf(rider, mount));
+                Engine.EndOfFrame();
+                if (!Near(body.localScale, Vector3.one * end) || body.parent != parent || body.GetSiblingIndex() != slot ||
+                    Adapters(rider.Unit.View.gameObject) != 0) return false;
+            }
+            return true;
+        });
+
+        foreach (var mammoth in new[] { true, false })
+        {
+            var animal = mammoth ? "Mammoth" : "Boar";
+            Check("a Gargantuan rider on a Colossal " + animal + " can attack in every direction without leaving the seat", () =>
+            {
+                var profile = mammoth ? Mammoth() : new KingmakerMountedCombat.Integration.SupportedMountedProfile
+                {
+                    Id = "medium-humanoid-boar-v1", BlueprintGuid = MountedRiderPoseProfiles.BoarBlueprintGuid, DisplayName = animal,
+                    SourceAnchorName = MountedRiderPoseProfiles.BoarBack.AnchorBoneName, Bareback = MountedRiderPoseProfiles.BoarBack,
+                    RiderPoseProfile = MountedRiderPoseProfiles.MediumHumanoidOnBoar
+                };
+                var back = profile.GrownBack ?? profile.Bareback;
+                var mount = NewMount("colossal-" + animal, profile.SourceAnchorName, mountRoot);
+                mount.Chest.localPosition = U(mammoth ? profile.RestingSeat.Value : back.MechanicsSeat - back.SeatTopInAnchorBone);
+                var rider = NewStraddlingRider("gargantuan-" + animal, profile.RiderPoseProfile, new Vector3(9f, 0f, 4f), IdleHeight);
+                var body = rider.Unit.View.transform;
+                const float step = 1f / 0.66f, giant = step * step * step;
+                var ordinary = mammoth ? profile.OrdinaryMountScale : step;
+                var runtime = NewRuntime();
+                mount.Root.localScale = Vector3.one * (ordinary * giant);
+                body.localScale = Vector3.one * giant;
+                runtime.Seed(rider.Unit, mount.Unit, profile);
+                runtime.AttachPresentation(PairOf(rider, mount));
+                var ok = true;
+                Vector3? seat = null;
+                foreach (var growth in new[] { giant, 1f, step, giant })
+                {
+                    mount.Root.localScale = Vector3.one * (ordinary * growth);
+                    body.localScale = Vector3.one * growth;
+                    var pelvis = Frames(runtime, rider.Pelvis, Hold(IdleHeight, 3));
+                    var relative = (pelvis - mountRoot) * (1f / growth);
+                    if (!seat.HasValue) seat = relative;
+                    ok &= NearSeat(relative, seat.Value) && runtime.PoseAdapter.IsHealthy;
+                    var offset = body.position - mountRoot;
+                    const float reach = 5f, far = reach + MountedCombatSpatialPolicy.RangeTolerance;
+                    for (var i = 0; i < 72; i++)
+                    {
+                        var angle = i * Math.PI / 36;
+                        var dx = Math.Sin(angle) * far - offset.x;
+                        var dz = Math.Cos(angle) * far - offset.z;
+                        ok &= MountedCombatSpatialPolicy.TryCalculateNativeExecutorAdmissionRadius(reach, far, (float)Math.Sqrt(dx * dx + dz * dz), out _);
+                    }
+                }
+                runtime.RestorePresentation(PairOf(rider, mount));
+                Engine.EndOfFrame();
+                return ok;
+            });
+        }
+
         foreach (var horse in new[] { true, false })
         {
             var where = horse ? "Horse" : "Mammoth";
+            Check("a resized rider on the " + where + " keeps a consistent seat before and after mounting and through dismount", () =>
+            {
+                const float grown = 1f / 0.66f;
+                var profile = horse ? Horse() : Mammoth();
+                var mount = NewMount("grown-" + where, profile.SourceAnchorName, mountRoot);
+                mount.Chest.localPosition = U(profile.RestingSeat.Value);
+                var usual = profile.OrdinaryMountScale;
+                var back = U(profile.GrownBack.MechanicsSeat);
+                var rider = NewStraddlingRider("grown-rider-" + where, profile.RiderPoseProfile, new Vector3(9f, 0f, 4f), IdleHeight);
+                var body = rider.Unit.View.transform;
+                var parent = body.parent;
+                var ok = true;
+                Vector3? clearance = null;
+                foreach (var start in new[] { grown, 1f })
+                {
+                    mount.Root.localScale = Vector3.one * (usual * grown);
+                    body.localScale = Vector3.one * start;
+                    var runtime = NewRuntime();
+                    runtime.Seed(rider.Unit, mount.Unit, profile);
+                    runtime.AttachPresentation(PairOf(rider, mount));
+                    var anchor = body.parent;
+                    var place = anchor.localPosition;
+                    ok &= anchor.parent == mount.Root && Near(anchor.lossyScale, Vector3.one) && Near(body.lossyScale, Vector3.one * start);
+                    Frames(runtime, rider.Pelvis, Hold(IdleHeight, settleBudget));
+                    // One seat for the same proportions, whether the spell was on before mounting or cast during the ride.
+                    var end = start == 1f ? grown : 1f;
+                    foreach (var scale in new[] { start, 1.25f, 1f, 0.66f, 1f, grown, end })
+                    {
+                        body.localScale = Vector3.one * scale;
+                        var pelvis = Frames(runtime, rider.Pelvis, Hold(IdleHeight, 2));
+                        var relative = (pelvis - mount.Root.TransformPoint(back)) * (1f / scale);
+                        if (!clearance.HasValue) clearance = relative;
+                        ok &= NearSeat(clearance.Value, relative) && Near(anchor.localPosition, place) &&
+                            Near(body.lossyScale, Vector3.one * scale) && runtime.PoseAdapter.IsHealthy;
+                    }
+                    runtime.RestorePresentation(PairOf(rider, mount));
+                    Engine.EndOfFrame();
+                    ok &= body.parent == parent && Near(body.localScale, Vector3.one * end) && Adapters(rider.Unit.View.gameObject) == 0;
+                }
+                return ok;
+            });
             Check("a left-handed Medium rider on the " + where + " is the exact mirror of the same body right-handed, and that one keeps the measured numbers to the last digit", () =>
             {
                 var profile = horse ? Horse() : Mammoth(); var pose = profile.RiderPoseProfile;
@@ -1797,9 +2040,22 @@ internal static class Program
                     anchors.Add(rider.Unit.View.transform.parent.localPosition);
                     var pelvis = Frames(runtime, rider.Pelvis, Hold(run == "dwarf" ? 0.60f : 0.95f, 60));
                     ok &= runtime.PoseAdapter.IsHealthy && runtime.PoseAdapter.HarnessLegWrites >= 6;
-                    parts.Add(run + ":healthy=" + runtime.PoseAdapter.IsHealthy + ",failure=" + runtime.PoseAdapter.LastFailure + ",legs=" + runtime.PoseAdapter.HarnessLegWrites + ",residual=" + runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual() +
+                    var residual = runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual();
+                    parts.Add(run + ":healthy=" + runtime.PoseAdapter.IsHealthy + ",failure=" + runtime.PoseAdapter.LastFailure + ",legs=" + runtime.PoseAdapter.HarnessLegWrites + ",residual=" + residual +
                         ",pelvis=" + pelvis + ",bone=" + bone.position + ",back=" + (runtime.PoseAdapter.SeatedBack != null));
-                    if (horse) ok &= runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual() < 0.0001;
+                    if (horse)
+                    {
+                        // The horse moves after placement. Reading the gap must not move the rider or put the bone back.
+                        var source = run == "dwarf" ? bone : mount.Chest;
+                        var original = source.position;
+                        var moved = original + new Vector3(0f, 0.08f, 0f);
+                        source.position = moved;
+                        var gap = runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual();
+                        parts.Add(run + ":gap=" + gap);
+                        ok &= residual < 0.0001 && gap.HasValue && Math.Abs(gap.Value - 0.08) < 0.0001 &&
+                            Near(source.position, moved) && Near(rider.Pelvis.position, pelvis);
+                        source.position = original;
+                    }
                     if (run == "dwarf")
                     {
                         var hips = pelvis - new Vector3(0f, BarebackHipDrop, 0f);

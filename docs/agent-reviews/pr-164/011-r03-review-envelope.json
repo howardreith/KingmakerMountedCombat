@@ -1,0 +1,143 @@
+{
+  "B": "17e0634dd345543fd465d9ee8d5795d6b82be938",
+  "H": "31ba5ffe50678ca0ea99af01cdb86837299d1c69",
+  "M": "17e0634dd345543fd465d9ee8d5795d6b82be938",
+  "amendment_revision": null,
+  "amendment_sha256": "none",
+  "checkpoint_id": "before-game",
+  "checkpoint_type": "intermediate",
+  "fatal": false,
+  "guidance_revision": null,
+  "guidance_sha256": "none",
+  "invocation": {
+    "completed": true,
+    "duration_s": 247.1,
+    "errors": [],
+    "exit_code": 0,
+    "failed": false,
+    "observed": {
+      "approval_policy": "never",
+      "cli_version": "0.179.0",
+      "network": "restricted",
+      "observed_effort": "max",
+      "observed_model": "gpt-6.3-astra",
+      "plan_type": "pro",
+      "rollout_found": true,
+      "sandbox": "read-only",
+      "source": "Codex session rollout (CLI-recorded thread settings; not model-authored)",
+      "subagent_suspected": false,
+      "turn_efforts": [
+        "max"
+      ],
+      "turn_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 2477708,
+        "input_tokens": 2630874,
+        "output_tokens": 7157,
+        "reasoning_output_tokens": 1545,
+        "total_tokens": 2638031
+      }
+    },
+    "requested": {
+      "effort": "max",
+      "model": "gpt-6.3-astra",
+      "sandbox": "read-only"
+    },
+    "thread_id": "01a2c253-fa5e-7831-9eea-3150257b48b9",
+    "timed_out": false
+  },
+  "mission": {
+    "id": "kmc-164-resize",
+    "sha256": "628a9ae5a5b2409933d036bd1638f7caebb747e2e55939c224858b7afaccdd60"
+  },
+  "ok": true,
+  "path": "~\\.agent-review\\state\\kmc-codex-resized-riders-20261229081811-a6f9\\rounds\\r03\\envelope-1.json",
+  "pr": 164,
+  "project_sha256": "5abc8ea02e87d09fe5a61f757d61606c90ed8668811cfa3b68dba8dcd213a473",
+  "protocol": "agent-review.v1",
+  "publication": "r03-review",
+  "published": [
+    {
+      "comment_id": 8189883489,
+      "of": 1,
+      "part": 1,
+      "url": "https://github.com/howardreith/KingmakerMountedCombat/pull/164#issuecomment-8189883489"
+    }
+  ],
+  "raw_result_if_rejected": null,
+  "reasons": [],
+  "repository": "howardreith/KingmakerMountedCombat",
+  "request_id": "kmc-codex-resized-riders-20261229081811-a6f9-r03-62a323",
+  "response_sha256": "5e85473bf6739f1b1f27baddd3fbf1998591b3e5cbf3b1c74cdeb041291428b2",
+  "result": {
+    "candidate_commit": "31ba5ffe50678ca0ea99af01cdb86837299d1c69",
+    "checkpoint_id": "before-game",
+    "checkpoint_type": "intermediate",
+    "decision": "checkpoint_passed",
+    "decision_rationale": "All three pending findings are verified fixed. The diagnostic observer now has a protected lifetime, controlled removal retains the decisive movement sample, and the outer validator requires integral rejection counts. The candidate-bound focused gate passed. The experiment can proceed through the guarded native workflow. The actual movement outcome remains for final review.",
+    "evidence_assessment": {
+      "executed_verification": [
+        "The controller receipt identifies candidate 31ba5ffe50678ca0ea99af01cdb86837299d1c69, an unchanged worktree and exit code 0 for Test-Tiers.ps1 -Tier Fast -Focused Test-MountApproachReader.ps1 in 86 seconds.",
+        "The matching gate log records a successful build, 1,827 component checks, 163 source checks, 9 patch-order checks and 120 focused checks. All five stages passed.",
+        "Independently verified the gate log SHA-256 against its receipt, the mission SHA-256, snapshot HEAD and both normalized horse-fades plan hashes against their manifest entries. The repair diff passed git diff --check."
+      ],
+      "inspected": [
+        "The mission, checkpoint contract, repository instructions, validation policy, current handoff, developer report, prior findings ledger and controller gate evidence.",
+        "The complete six-file repair diff from 21217894525b704cebe8dd9e433ec9d9f9887867 to the candidate.",
+        "The traced mount plans, their assertions, the recorder, the plan runner and cleanup paths, command admission and delivery bindings, and rejection-count reconciliation."
+      ],
+      "limitations": [
+        "The foreground developer transcript is withheld. The controller receipt and matching log establish the focused gate. The separately reported standalone run and earlier full plan suite were not independently confirmed from this round's evidence.",
+        "The focused checks use synthetic movement records and detached product probes. The counter tests execute the affected outer-reader statements. The entire Cavalier plan suite was not repeated on this candidate.",
+        "No native test was run on DATA or OLD LAPTOP during this review. The read-only review establishes no game outcome or live restoration result."
+      ],
+      "required_gaps": [],
+      "source_inspection_only": [
+        "Compared the candidate with 4967787ed05d89fdc2098806c8e844399e0c721b and confirmed that subsequent product changes are confined to Diagnostics and the project file. The proposed experiment retains the existing gameplay implementation.",
+        "Traced PlanFlatten custody checks, iterator disposal, EventBus subscription release, Harmony cleanup, boundary sampling and the native command's exact process binding through the affected callers."
+      ]
+    },
+    "findings": [],
+    "prior_finding_assessments": [
+      {
+        "assessment": "fix_verified",
+        "finding_id": "R2-F1",
+        "rationale": "Watch now constructs the recorder inside its own using block before clicking. No recorder exists if PlanFlatten loses custody before starting Watch. The gate exercised custody loss before acquisition and immediately after the click through the compiled PlanFlatten, verified hook cleanup and subsequent reacquisition, and retained delayed-delivery, no-process and timeout coverage. Dispose also releases the EventBus subscription."
+      },
+      {
+        "assessment": "fix_verified",
+        "finding_id": "R2-F2",
+        "rationale": "The controlled trigger now records an unconditional held row immediately before RemoveFact. Get-MountChange requires that row in the declared removal frame while retaining movement, displacement and pending-command checks. The focused gate accepted the thinned 0.1219 m-per-frame walk, rejected the missing boundary and stationary rider, and reached the stale-distance diagnosis at 3.45 m. Natural expiry remains independently validated."
+      },
+      {
+        "assessment": "fix_verified",
+        "finding_id": "R2-F3",
+        "rationale": "Test-RuntimeGameResult now requires Test-KmcManifestJsonInteger before excluding dispatchRejectedCount from the zero checks. Combined with the plan's bounded comparison against its integral permitted total, this requires the exact game count. The gate rejected fractional values near zero and one, accepted legitimate integer totals, and preserved exact zero for an ordinary plan."
+      }
+    ],
+    "request_id": "kmc-codex-resized-riders-20261229081811-a6f9-r03-62a323",
+    "round": 3,
+    "schema_version": "agent-review.review.v1",
+    "summary": {
+      "delivered_behavior": "The instrumented baseline distinguishes a timed expiry during observed movement from adjacency, late or missed expiry, replacement orders, unrelated delivery and controlled removal. All pending pre-game corrections are verified.",
+      "pending_later_phase_work": [
+        "Complete Candidate qualification and guarded native testing with machine availability, identity, WhatIf and restoration checks.",
+        "Measure the real-time and turn-based approaches and controls in Kingmaker 2.1.7b. Diagnose any confirmed failure, review further coherent changes before live use and repeat affected cases on the final relevant build.",
+        "Complete the required riding, visual, reach, transition, action, unmounted, boundary and save checks. Preserve actual verdicts, artifact identities and restoration evidence for final review."
+      ],
+      "remaining_owner_review": [
+        "Judge the riding appearance and human-play experience, then decide the disposition of draft PR #164."
+      ],
+      "scope_reviewed": "Round 3 correction review covering the complete repair diff and its adjacent PlanReady, PlanFlatten, PlanWait, fixture cleanup, ordinary and late Mount routes, command initialization, process binding, delivery, refusal, movement sampling, plan assertions and outer result validation paths.",
+      "unresolved_questions": [
+        "Does natural Enlarge Person expiry change the rider's effective corpulence during approach, and does Kingmaker retain a stopping distance that prevents an otherwise legal Mount order from completing?"
+      ]
+    }
+  },
+  "round": 3,
+  "validated_at": "2026-12-29T15:07:41Z",
+  "workflow_fingerprint": "85362faeb520f5135e8b6f164b88ed8ea42aa095f3262576fb94515527ea44b1"
+}

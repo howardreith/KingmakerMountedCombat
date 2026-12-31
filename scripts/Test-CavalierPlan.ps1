@@ -94,10 +94,10 @@ foreach ($row in $manifest.plans) {
         'lion-liege' { '01','02','03','04' }
         'liege-mounted' { '01','02','03','04' }
         'liege-turns' { '01','02','03','04' }
-        { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear' } { '01','02','03','04' }
+        { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear','horse-rear-large','horse-fades','horse-fades-tb' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
-        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|chosen|dwarf|left|pounce|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
+        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','mammoth-fades','mammoth-rear-large','bearboar-bear-saveboth','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
+        { $_ -cmatch '^(bearboar|chosen|dwarf|left|pounce|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|mount-refusals|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -137,7 +137,7 @@ Check ($null -eq (Reason { & powershell.exe -NoProfile -ExecutionPolicy Bypass -
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 28 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 29 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 17 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and
@@ -157,6 +157,18 @@ function Broken([scriptblock]$Edit, [string]$Name) { $plan = ConvertFrom-Json -I
 function Put($Object, [string]$Name, $Value) { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force }
 Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject $good) })) 'the unedited plan is accepted'
 # What the mount does after a mounted charge is declared for each such charge that is delivered, and for no other.
+# Two sizes in one frame, and a refused click on a named animal.
+foreach ($case in @('bearboar-bear-reduced','reduce','a second change of a stranger',{ param($s) $s.with.unit = 'second' }), @('bearboar-bear-reduced','reduce','a second change of the same unit',{ param($s) $s.with.unit = 'rider' }),
+    @('bearboar-bear-reduced','reduce','a second change that is no fact',{ param($s) $s.with = [pscustomobject]@{ unit = 'riderMount'; hp = 1 } }), @('bearboar-bear-reduced','reduce','two second changes',{ param($s) $s.with | Add-Member fact 'b0793973c61a19744a8630468e8f4174' }),
+    @('bearboar-bear-reduced','reduce','a second change beside an unseating',{ param($s) $s | Add-Member unseats $true }), @('bearboar-bear-reduced','companion','a second change on foot',{ param($s) $s | Add-Member with ([pscustomobject]@{ unit = 'riderMount'; remove = '3fca5d38053677044a7ffd9a872d3a0a' }) }),
+    @('mount-refusals','strange','another''s animal to mount',{ param($s) $s.PSObject.Properties.Remove('refuse') }), @('mount-refusals','strange','a rider for a mount',{ param($s) $s.target = 'second' }),
+    @('mount-refusals','strange','another''s animal called seatless',{ param($s) $s | Add-Member seatless $true }), @('mount-refusals','own','a seatless animal to mount',{ param($s) $s | Add-Member seatless $true }),
+    @('mount-refusals','seatless','seatless said to be false',{ param($s) $s.seatless = $false }), @('mount-refusals','seatless','seatless as a word',{ param($s) $s.seatless = 'yes' }),
+    @('mount-refusals','seatless','a traced order called seatless',{ param($s) $s | Add-Member traced $true }), @('mount-refusals','strange','a traced order to another''s animal',{ param($s) $s.PSObject.Properties.Remove('refuse'); $s | Add-Member traced $true }), @('mount-refusals','own','a traced seatless mount',{ param($s) $s | Add-Member traced $true; $s | Add-Member seatless $true })) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$($case[0]).json"))); $step = @($plan.steps | Where-Object { $_.id -ceq $case[1] })[0]
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) "$($case[0]) is accepted as written"; $null = & $case[3] $step
+    Check ([string](Reason { Assert-KmcCavalierPlanDocument $plan }) -clike "*$($case[1])*") "refused: $($case[2])"
+}
 foreach ($case in @('charge-tb','charge-low','a mounted charge that says nothing of the mount',{ param($s) $s.PSObject.Properties.Remove('follow') }),
     @('charge-tb','charge-low','an unknown reason for no attack of the mount',{ param($s) $s.follow = 'a newer order' }),
     @('gendarme-l20','charge-spearhit','a die for an attack the mount may not make',{ param($s) $s.dice = @($s.dice) + [pscustomobject]@{ unit = 'riderMount'; roll = 'attack'; die = '1d20'; values = @(1) } }),
@@ -845,9 +857,9 @@ $grown = & { function Case { }; . (Join-Path $PSScriptRoot 'runtime/Assert-Bareb
     foreach ($q in @(@('cav08-plan-x-01','Monitor Lizard'), @('cav07-plan-x-04','Monitor Lizard'), @('cav07-plan-x-04','Dog'))) { (Get-BarebackGrown $q[0] $q[1] 'upgraded' @('both','growth')) -join ',' }; '[' + ((Get-BarebackGrown 'cav07-plan-x-04' 'Monitor Lizard' 'small-upgraded' @()) -join ',') + ']' }
 Check (($grown -join '|') -ceq 'upgraded,both,growth|both,growth|upgraded,both,growth|[]') "the sizes that must have grown: $($grown -join '|')"
 # The orders counted at the end of a plan with one mount order that outlived the animal's size: the mod is bound to it only once it acts.
-function Test-LateOrder([bool]$Acted, [int]$Shells, [int]$Bindings, [int]$Rejected) {
+function Test-LateOrder([bool]$Acted, [int]$Shells, [int]$Bindings, [int]$Rejected, [string]$Said = 'This Dog is Medium now. The mount must be at least one size category larger than its rider.') {
     $counted = [pscustomobject]@{ shells = $Shells; bindings = $Bindings; requests = 1; accepted = 0; rejected = $Rejected }
-    $run = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'late'; result = [pscustomobject]@{ orderActed = $Acted; counted = $counted } }); finish = [pscustomobject]@{ controls = $counted } }
+    $run = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'late'; result = [pscustomobject]@{ orderActed = $Acted; counted = $counted; refusal = $(if ($Rejected) { $Said }) } }); finish = [pscustomobject]@{ controls = $counted } }
     $game = [pscustomobject]@{ cavalierIsolatedCold = [pscustomobject]@{ combatFixture = [pscustomobject]@{ plan = $run } }
         registeredRelationshipShellCount = $Shells; relationshipProcessBindingCount = $Bindings; nativeCastRequestCount = 1; dispatchAcceptedCount = 0; dispatchRejectedCount = $Rejected }
     return Reason { Assert-KmcPlanFinalControls $game ([pscustomobject]@{ cavalierPlan = [pscustomobject]@{ text = '{"steps":[{"id":"late","do":"mount","loses":"size"}]}' } }) }
@@ -858,6 +870,7 @@ foreach ($case in @(@('that the game dropped before it began', $false, 0, 0, 0),
 foreach ($case in @(@('bound to the mod without having acted', $false, 1, 1, 0), @('that acted without the mod', $true, 1, 0, 0), @('refused without having acted', $false, 1, 0, 1), @('bound without ever having begun', $true, 0, 1, 0))) {
     Check ((Test-LateOrder $case[1] $case[2] $case[3] $case[4]) -clike 'The late mount order late was counted as*') "the final count refuses a late mount order $($case[0])"
 }
+Check ((Test-LateOrder $true 1 1 1 'Move next to your companion before mounting.') -clike 'The late mount order late was rejected for another reason than the size:*') 'the final count refuses a late mount order that was rejected for the distance'
 
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.

@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "name": "mammoth-rear-large",
+  "purpose": "For an installation that adds growth up: a Large rider (Enlarge Person) on a Huge Mammoth, with an enemy at the last few centimetres of reach at which an attack order is still taken without a step: first straight behind, then, as the Mammoth has turned to it, straight ahead. Once in real time and once in turns.",
+  "cases": [
+    "a Large rider strikes an enemy at the edge of reach behind in real time",
+    "the same enemy in front in real time",
+    "an enemy behind in a turn, without movement spent",
+    "the same enemy in front in the next turn"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "6adc3aab7cde56b40aa189a797254271"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "6a23d16a4476af644af89d91f9f96790"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "huge", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a"},
+    {"id": "enlarge", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 900},
+    {"id": "swollen", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "on", "do": "mount", "actor": "rider"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 5},
+    {"id": "spawn-rt", "do": "spawn", "target": "foe", "as": "t-rt", "actor": "rider", "lane": 11},
+    {"id": "rear-rt", "do": "place", "unit": "t-rt", "of": "rider", "behind": 0.045},
+    {"id": "look-rear-rt", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "hit-rear-rt", "do": "attack", "actor": "rider", "target": "t-rt"},
+    {"id": "look-front-rt", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "hit-front-rt", "do": "attack", "actor": "rider", "target": "t-rt"},
+    {"id": "clear-rt", "do": "remove", "unit": "t-rt"},
+    {"id": "back", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "forth", "do": "move", "actor": "rider", "lane": 5},
+    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "spawn-tb", "do": "spawn", "target": "foe", "as": "t-tb", "actor": "rider", "lane": 11},
+    {"id": "turn-rear", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "rear-tb", "do": "place", "unit": "t-tb", "of": "rider", "behind": 0.045},
+    {"id": "look-rear-tb", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "hit-rear-tb", "do": "attack", "actor": "rider", "target": "t-tb"},
+    {"id": "end-rear", "do": "end", "actor": "rider"},
+    {"id": "turn-front", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "look-front-tb", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "hit-front-tb", "do": "attack", "actor": "rider", "target": "t-tb"},
+    {"id": "end-front", "do": "end", "actor": "rider"},
+    {"id": "clear-tb", "do": "remove", "unit": "t-tb"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "own-size", "do": "inject", "unit": "rider", "remove": "4f139d125bb602f48bfaec3d3e1937cb"},
+    {"id": "small", "do": "inject", "unit": "riderMount", "remove": "3fca5d38053677044a7ffd9a872d3a0a"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "6adc3aab7cde56b40aa189a797254271"}
+  ]
+}

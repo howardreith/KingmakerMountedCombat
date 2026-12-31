@@ -278,11 +278,15 @@ namespace KingmakerMountedCombat.Domain
             var limit = profile.DeepestSample + 2f * legLength + Math.Max(0f, hip.Y - backTop.Y);
             var step = limit / SearchSteps;
             var first = Along(profile, backTop, side, clearance, sole, forward, 0f);
-            if ((first - hip).Magnitude >= wanted) return first;
+            // With a very short leg the ankle cannot descend to the top of the coat. Start one sole higher
+            // if that puts the boot within reach. Keep the old fallback for a wholly unreachable back.
+            var atTop = (first - hip).Magnitude;
+            var above = atTop >= wanted;
+            if (above && (atTop < 0.99f * legLength ||
+                (Along(profile, backTop, side, clearance, sole, forward, -sole) - hip).Magnitude > wanted)) return first;
             // Walk down the coat to the first sample at or beyond the bent length, then close in between the two depths.
-            // The outline is continuous, so the result is on the coat and at the wanted length together.
-            var shallow = 0f;
-            for (var index = 1; index <= SearchSteps; index++)
+            var shallow = above ? -sole : 0f;
+            for (var index = above ? 0 : 1; index <= SearchSteps; index++)
             {
                 var deep = step * index;
                 if ((Along(profile, backTop, side, clearance, sole, forward, deep) - hip).Magnitude < wanted) { shallow = deep; continue; }
@@ -357,6 +361,30 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    // A reduced rider can remain seated when the companion loses or gains its saddle. Keep the full size
+    // of the last saddle while crossing between the two poses. The first frame always takes the actual seat.
+    internal struct SaddleTransition
+    {
+        private bool started;
+        public float Size { get; private set; }
+        public float Share { get; private set; }
+
+        public void Advance(float worn, bool reduced, float seconds)
+        {
+            var goal = worn > 0f ? 1f : 0f;
+            if (!started || (!reduced && (Share == 0f || Share == 1f))) Share = goal;
+            else
+            {
+                const float duration = 0.25f;
+                var step = Math.Max(0f, seconds) / duration;
+                Share = goal > Share ? Math.Min(goal, Share + step) : Math.Max(goal, Share - step);
+            }
+            started = true;
+            if (Share == 0f) Size = 0f;
+            else if (worn > 0f) Size = SaddleSeat.Ease(Size, worn, seconds);
+        }
+    }
+
     // The rider in that saddle. A saddle is made for its rider, so its size and height follow the rider's body and not the animal's: on a
     // large animal it is simply a small saddle on a broad back. The thighs go forward over the flaps, the knees bend and the lower legs
     // hang down beside the saddle, on the coat. All values are in the mount root's frame; rider lengths arrive divided by its scale.
@@ -372,6 +400,58 @@ namespace KingmakerMountedCombat.Domain
         public const float RidingDogScale = 0.50f, RidingDogLiftPerScale = 0.05f;
         public static readonly PoseVector3 RidingDogSeatTop = new PoseVector3(-4.3727f, -10.6146f, 1.0435f),
             RidingDogUp = new PoseVector3(-0.0855f, -0.9963f, 0f), RidingDogForward = new PoseVector3(-0.9963f, 0.0855f, 0f);
+        // The Riding Dog's saddle grows with the Dog, its rider does not: on a Dog drawn half as large again a Halfling's legs, spread as usual, ended inside the flaps
+        // (cav08-plan-small-enlarged-01). This is how high leather or coat stands so far beside the middle, over the length of a boot: measured on the installed model with its
+        // saddle, through its own clips. The profile gives the frame of the back it is told in, and carries the same outline.
+        private static readonly float[] LeatherBeside = { 0f, 0.06f, 0.10f, 0.16f, 0.20f, 0.24f, 0.28f, 0.40f }, LeatherHeight = { 0.09f, 0.07f, 0.03f, 0.01f, -0.03f, -0.08f, -0.15f, -0.33f };
+        public static readonly BarebackSeatProfile RidingDogSaddled = new BarebackSeatProfile(RidingDogAnchor, RidingDogSeatTop, RidingDogUp, RidingDogForward,
+            new PoseVector3(0f, 0.89f, 0.12f), new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
+            new[] { 0.17f, 0.20f, 0.224f, 0.251f, 0.287f, 0.313f, 0.38f, 0.447f, 0.513f, 0.647f }, 0.18f, 0.97f, 0.05f, 0.05f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f), 0.20f, 100f);
+        // From the ankle to the inner side and to the sole of a Small body's boot, its toes along the back, in metres. A boot is as large as the body, whatever the hip joints do.
+        private const float BootInner = 0.03f, BootSole = 0.075f;
+        // For each 1.0 of growth a boot under the leather comes up by so much, and moves out by so much, in the Dog's own measure; and no leg is spread wider than this share of its length.
+        private const float OutgrownRise = 0.75f, OutgrownOut = 0.15f, WidestSpread = 0.80f, TurnFrom = 0.15f, TurnOver = 0.15f;
+        // GrownMountSeat.OrdinaryBand, written down again: many save and protocol tests compile this file without that one, and SaddleFitTests holds the two together.
+        public const float OrdinaryBand = 0.005f;
+        // The game draws a body 1/0.66 times as large for each size category, and its nine sizes lie eight steps apart (UnitEntityView.GetSizeScale). So no two bodies can change
+        // their proportion by more than this, whatever spells they carry; a larger number is a broken scale. The boot is bounded at every proportion up to here.
+        public static readonly float LargestProportion = (float)Math.Pow(1.0 / 0.66, 8);
+        public static bool IsOutgrown(float growth) => growth - 1f - OrdinaryBand > 0f;
+        // How far a boot is turned to lie along the leather: not before it has come up.
+        public static float OutgrownTurn(float growth) => Math.Max(0f, Math.Min(1f, (growth - 1f - OrdinaryBand - TurnFrom) / TurnOver));
+
+        // The foot of a rider whom the Dog has outgrown (growth: how much larger than usual the Dog is drawn for this rider). It stays on the Dog where it rests at the edge of the ordinary
+        // size, and from there it only rises, a little outward, until it stands on the leather measured there. So a boot that is to be seen cannot sink into anything the Dog does under it.
+        // Only when the leg cannot be spread as wide any more does the foot come nearer to the hip, standing on the leather. The knee is never straighter than at the ordinary size: near
+        // straight it would jump. The leg's length is in the Dog's own measure, like all places here.
+        // The leather is measured over the length of an ordinary boot, with the pommel and cantle in it. A rider more than two sizes too small for the Dog sits down between those, lower than
+        // that edge, and lifting the boot onto it would point the legs at the sky. There the foot stays at most level with the hip: the legs lie out over the saddle, and the leather may hide
+        // the boots. Up to those two sizes (one body reduced, the other grown) none of these bounds is reached.
+        public static PoseVector3 OnLeather(PoseVector3 foot, PoseVector3 hip, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side, float legLength, float growth)
+        {
+            if (!foot.IsFinite || !hip.IsFinite || !backTop.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || side != 1f && side != -1f || !(legLength > 0f) || legLength > 100f || !(growth > 0.1f) || growth > LargestProportion)
+                throw new ArgumentException("A boot on the leather needs finite places, a finite back frame, a side, a leg and a proportion.");
+            if (!IsOutgrown(growth)) return foot;
+            var over = growth - 1f - OrdinaryBand; var larger = growth / (1f + OrdinaryBand); var seat = new PoseVector3(0f, RidingDogScale * RidingDogLiftPerScale, 0.01f);
+            var rest = seat + (OnBack(foot, backTop, right, up, forward, side) - seat) * larger; var from = OnBack(hip, backTop, right, up, forward, side);
+            float beside = rest.X - from.X, ahead = rest.Z - from.Z, spread = (float)Math.Sqrt(beside * beside + ahead * ahead), reach = (float)Math.Sqrt(spread * spread + (from.Y - rest.Y) * (from.Y - rest.Y)) / larger;
+            beside += OutgrownOut * over; var wide = (float)Math.Sqrt(beside * beside + ahead * ahead); var keep = wide > 0.0001f ? Math.Min(1f, Math.Max(WidestSpread * legLength, Math.Min((foot - hip).Magnitude, spread / larger)) / wide) : 1f;
+            float x = from.X + beside * keep, z = from.Z + ahead * keep; var stand = LeatherAt(x - BootInner / growth) + BootSole / growth;
+            var y = Math.Max(Math.Min(from.Y, rest.Y + Math.Min(Math.Max(0f, stand - rest.Y), OutgrownRise * over)), from.Y - (float)Math.Sqrt(Math.Max(0f, reach * reach - wide * keep * wide * keep)));
+            return backTop + right * (x * side) + up * y + forward * z;
+        }
+
+        // A place in the frame of the back, its first axis toward the leg's own side.
+        private static PoseVector3 OnBack(PoseVector3 place, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side)
+        {
+            var offset = place - backTop; return new PoseVector3(PoseVector3.Dot(offset, right) * side, PoseVector3.Dot(offset, up), PoseVector3.Dot(offset, forward));
+        }
+
+        private static float LeatherAt(float beside)
+        {
+            beside = Math.Max(0f, beside); var last = LeatherBeside.Length - 1; var at = 1; while (at < last && beside > LeatherBeside[at]) at++;
+            return LeatherHeight[at - 1] + (LeatherHeight[at] - LeatherHeight[at - 1]) * (beside - LeatherBeside[at - 1]) / (LeatherBeside[at] - LeatherBeside[at - 1]);
+        }
         private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f, SoleClearance = 0.05f, ToeAhead = 0.60f, SoleFlat = 31f, WidestToes = 35f;
         // Hip height over the back as a share of what the bent leg reaches down, from the rider's lengths and its saddle alone. Measured in the game: every
         // human, elf, half-elf, half-orc, aasimar and tiefling 0.54 to 0.59; Gnome 0.63, Halfling 0.78 to 0.82, dwarf 0.83 to 0.90. The first group hangs
@@ -397,15 +477,31 @@ namespace KingmakerMountedCombat.Domain
         // swinging out instead would be the split legs again. How high the knees are depends on the rider's own lengths and saddle on a level back, never on the moment:
         // with the hip's present height in it, a rolling back drove the two knees of a Gnome in opposite directions.
         public static void Leg(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward,
-            PoseVector3 hip, float side, float saddleScale, float thighLength, float shinLength, float hipWidth, out PoseVector3 knee, out PoseVector3 foot)
+            PoseVector3 hip, float side, float saddleScale, float thighLength, float shinLength, float hipWidth, out PoseVector3 knee, out PoseVector3 foot) =>
+            Leg(back, backTop, right, up, forward, hip, side, saddleScale, thighLength, shinLength, hipWidth, 1f, saddleScale, out knee, out foot);
+
+        internal static void Leg(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward,
+            PoseVector3 hip, float side, float saddleScale, float thighLength, float shinLength, float hipWidth,
+            float riderGrowth, float fittedSaddleScale, out PoseVector3 knee, out PoseVector3 foot, float saddleShare = 1f)
         {
             if (back == null) throw new ArgumentNullException(nameof(back));
             if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || !(thighLength > 0.0001f) || !(shinLength > 0.0001f) || thighLength > 10f || shinLength > 10f || !(hipWidth >= 0f) || hipWidth > 10f || !(saddleScale > 0f) || saddleScale > 10f)
                 throw new ArgumentException("A saddle leg needs finite joints, a finite back frame and bounded lengths.");
+            if (!(riderGrowth > 0f) || float.IsInfinity(riderGrowth)) throw new ArgumentOutOfRangeException(nameof(riderGrowth));
+            if (!(fittedSaddleScale > 0f) || fittedSaddleScale > 10f) throw new ArgumentOutOfRangeException(nameof(fittedSaddleScale));
             if (side != 1f && side != -1f) throw new ArgumentException("A saddle leg needs a side.");
+            // The given hip follows the transition. Solve each endpoint at its own hip height on this frame's back.
+            var shift = new PoseVector3();
+            if (saddleShare < 1f)
+            {
+                shift = HipCentre(backTop, up, forward, saddleScale, thighLength) - BarebackSeatSolver.HipCentre(back, backTop, thighLength);
+                hip += shift * (1f - saddleShare);
+            }
             var offset = hip - backTop;
             float x = PoseVector3.Dot(offset, right), y = PoseVector3.Dot(offset, up), z = PoseVector3.Dot(offset, forward);
-            var reach = (LiftPerScale * saddleScale + HipPadPerThigh * thighLength) / (thighLength * Sin(ThighDown) + shinLength);
+            // Use the saddle fitted to the original body to classify the legs. The drawn saddle changes size
+            // between fittings and would turn a Gnome into a long-legged rider mid-stride. Use its live height below.
+            var reach = (LiftPerScale * fittedSaddleScale * riderGrowth + HipPadPerThigh * thighLength) / (thighLength * Sin(ThighDown) + shinLength);
             var onTop = Math.Max(0f, Math.Min(1f, (reach - LongLegReach) / (ShortLegReach - LongLegReach)));
             float shinBack = ShinBack + (ShortShinBack - ShinBack) * onTop, down = ThighDown, rise = RiseAhead(back) * onTop;
             float kx = 0f, ky = 0f, kz = 0f, fx = 0f, fy = 0f, fz = 0f;
@@ -436,6 +532,17 @@ namespace KingmakerMountedCombat.Domain
             }
             knee = backTop + right * kx + up * ky + forward * kz;
             foot = backTop + right * fx + up * fy + forward * fz;
+            if (saddleShare < 1f)
+            {
+                var bareHip = hip - shift;
+                var leg = thighLength + shinLength;
+                var target = BarebackSeatSolver.FootTarget(back, backTop, right, up, forward, bareHip, leg, hipWidth);
+                var hint = BarebackSeatSolver.KneeHint(back, backTop, right, up, forward, bareHip, leg);
+                // Let the boot clear the convex flank between the two contact points.
+                var lift = 4f * saddleShare * (1f - saddleShare) * back.BootClearanceFraction * leg;
+                foot = target + (foot - target) * saddleShare + up * lift;
+                knee = hint + (knee - hint) * saddleShare;
+            }
         }
 
         // Where a boot points in the saddle: its own heading, never inward and at most so far outward, its sole along the back. The game's animations are made for
@@ -487,6 +594,9 @@ namespace KingmakerMountedCombat.Domain
         // numbers, and the rider's place for the rules is taken from them. Of 149 recorded mountings of a Medium rider on the Horse 109 lie within 1 cm along
         // the back of each other, at 1.504 and 0.472; the others were made while the back swung, up to 0.34 behind.
         public const float HorseChestHeight = 1.505f, HorseChestForward = 0.468f, RidingDogTorsoHeight = 0.77f, RidingDogTorsoForward = 0.08f;
+        // Surface under the fixed Small seats at the measured forward points in MountedRiderProfileCatalog.
+        public const float SmallHorseSurface = 1.82f;
+        public const float RidingDogSurface = 0.89f + SaddleSeat.RidingDogScale * SaddleSeat.RidingDogLiftPerScale;
         public static readonly PoseVector3 HorseRestingSeat = new PoseVector3(0f, HorseChestHeight, HorseChestForward);
         public static readonly PoseVector3 RidingDogRestingSeat = new PoseVector3(0f, RidingDogTorsoHeight, RidingDogTorsoForward);
 

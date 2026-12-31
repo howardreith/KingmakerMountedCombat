@@ -31,6 +31,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("bareback soles stay outside the coat for short and long legs", BarebackSolesStayOutsideTheCoat);
             runner.Run("a bareback foot stays on the coat's top when the hip is beyond the leg's reach of it", BarebackFootStaysOnTheCoatWhenTheLegIsShorterThanItsClearance);
             runner.Run("bareback legs follow the tilt of the back while the hips stay where they are", BarebackLegsFollowTheBackTilt);
+            runner.Run("a reduced dwarf can rest the boot on the back without straightening the knee", ReducedDwarfKeepsBentKnees);
             runner.Run("a bareback rider keeps its own height for the rules while the mount grows", BarebackAnchorKeepsRiderHeight);
             runner.Run("the bareback rule position stays inside the mounted reach allowance", BarebackRulePositionWithinReachAllowance);
             runner.Run("a grown Horse or Mammoth keeps the rider's place inside the reach allowance on every side", GrownRulesPlaceWithinReachAllowance);
@@ -598,6 +599,25 @@ namespace KingmakerMountedCombat.Tests
             }
         }
 
+        private static void ReducedDwarfKeepsBentKnees()
+        {
+            // A Medium pet can carry a reduced dwarf without a saddle. Use the measured dwarf legs and hip width.
+            foreach (var back in Backs) foreach (var steps in new[] { 1, 2, 3, 4 })
+            {
+                var scale = back == StockCompanionMounts.LeopardBack ? 1f / 0.66f : 1f;
+                var relative = (float)Math.Pow(0.66f, steps) / scale;
+                var thigh = 0.251f * relative;
+                var width = 0.275f * relative;
+                var top = new PoseVector3();
+                var hip = BarebackSeatSolver.HipCentre(back, top, thigh) + new PoseVector3(0.5f * width, 0f, 0f);
+                var target = BarebackSeatSolver.FootTarget(back, top, hip, 1f, 2f * thigh, width);
+                var hint = BarebackSeatSolver.KneeHint(back, hip, 1f, 2f * thigh);
+                var leg = TwoBonePoseSolver.Solve(hip * scale, target * scale, hint * scale, thigh * scale, thigh * scale);
+                TestRunner.True(!leg.TargetClamped && target.X >= back.HalfWidthAt(back.SoleDropFraction * width - target.Y),
+                    "Boot unreachable or inside " + back.AnchorBoneName + " after " + steps + " reductions.");
+            }
+        }
+
         private static void BarebackAnchorKeepsRiderHeight()
         {
             foreach (var back in Backs) foreach (var leg in RiderLegs)
@@ -622,6 +642,19 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(Math.Sqrt(back.MechanicsSeat.X * back.MechanicsSeat.X + back.MechanicsSeat.Z * back.MechanicsSeat.Z) / (0.66 * 0.66) <=
                     MountedCombatSpatialPolicy.MaximumNativeExecutorRadiusAdjustment - MountedCombatSpatialPolicy.RangeTolerance,
                     "A bareback rider's rule position is too far from its mount's own position: " + back.AnchorBoneName);
+            // With more growth, keep the drawn back at its measured point and the combat anchor in attack range.
+            foreach (var back in Backs)
+            for (var steps = 0; steps <= (back == StockCompanionMounts.LeopardBack ? 5 : 4); steps++)
+            {
+                var scale = (float)Math.Pow(1f / 0.66f, steps);
+                var place = BarebackSeatSolver.MechanicsAnchor(back, 0.4f / scale, 0.85f / scale);
+                var bounded = GrownMountSeat.LimitRulesOffset(place, scale);
+                var horizontal = scale * (float)Math.Sqrt(bounded.X * bounded.X + bounded.Z * bounded.Z);
+                const float reach = 3f, edge = reach + MountedCombatSpatialPolicy.RangeTolerance;
+                TestRunner.True(bounded.Y == place.Y && (steps > 2 || bounded.Equals(place)) &&
+                    MountedCombatSpatialPolicy.TryCalculateNativeExecutorAdmissionRadius(reach, edge, edge + horizontal, out _),
+                    "A stock companion left an enemy out of reach on " + back.AnchorBoneName + " after " + steps + " growth steps.");
+            }
         }
 
         // The Horse's anchor (its resting Chest and the root offset) and the Mammoth's, as the pair runtime places them.
@@ -629,11 +662,11 @@ namespace KingmakerMountedCombat.Tests
 
         private static void GrownRulesPlaceWithinReachAllowance()
         {
-            foreach (var horse in new[] { true, false }) foreach (var step in MountScales)
+            foreach (var horse in new[] { true, false }) foreach (var step in new[] { 1f, 1f / 0.66f, 1f / (0.66f * 0.66f), 1f / (0.66f * 0.66f * 0.66f) })
             {
                 var usual = horse ? 1f : MountedRiderPoseProfiles.MammothOrdinaryScale; var grown = GrownMountSeat.Of(usual * step, usual);
                 var place = horse ? GrownMountSeat.RulesPlace(HorseAnchor, MountedRiderPoseProfiles.HorseSaddle.MechanicsSeat, grown)
-                    : GrownMountSeat.Hold(MountedRiderPoseProfiles.MammothRestingSeat, MountedRiderPoseProfiles.MammothBack.MechanicsSeat, grown);
+                    : GrownMountSeat.LimitRulesOffset(GrownMountSeat.Hold(MountedRiderPoseProfiles.MammothRestingSeat, MountedRiderPoseProfiles.MammothBack.MechanicsSeat, grown), usual * step);
                 var x = place.X * usual * step; var z = place.Z * usual * step;
                 if (horse) Near(0.468f, z, 0.0001f, "The Horse carries the rider's place ahead of itself as it grows.");
                 // An enemy on every side, at the last distance at which the pair itself is still in reach: the rider's own attack must be admitted there.

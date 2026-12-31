@@ -785,9 +785,11 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanUse.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BearBoarSave.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BearBoarCold.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.ClosingSave.cs",
         "scripts/runtime/CavalierPlan.ps1",
         "scripts/runtime/Read-CavalierPlanRun.ps1",
         "scripts/runtime/BearBoarCold.ps1",
+        "scripts/runtime/ClosingSaveChecks.ps1",
         "scripts/runtime/cavalier-plans/*",
         "scripts/cavalier/CavalierPlanProbe.cs",
         "scripts/cavalier/CavalierPlanWorld.cs",
@@ -820,7 +822,18 @@
         "scripts/Test-MountedPounceStart.ps1",
         "scripts/Test-LeftHandSeatReader.ps1",
         "scripts/Test-PlanStepUnits.ps1",
-        "scripts/Test-GrowingMountReader.ps1"
+        "scripts/Test-GrowingMountReader.ps1",
+        "scripts/Test-MountApproachReader.ps1",
+        "scripts/Test-ResizedRiderPlans.ps1",
+        "scripts/Test-ClosingSaveReader.ps1",
+        "scripts/Test-ClosingModeLease.ps1",
+        "tests/ClosingSave/ClosingModeLeaseTemplate.cs",
+        "scripts/Test-MountApproachRoute.ps1",
+        "tests/MountApproachRoute/MountApproachRouteTemplate.cs",
+        "src/KingmakerMountedCombat/Integration/NativeMountedControlService.MountApproach.cs",
+        "scripts/runtime/MountApproachChecks.ps1",
+        "src/KingmakerMountedCombat/Diagnostics/MountApproachTrace.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.MountApproach.cs"
       ],
       "focusedTests": [
         "Test-CavalierPlan.ps1",
@@ -833,6 +846,11 @@
         "Test-LeftHandSeatReader.ps1",
         "Test-PlanStepUnits.ps1",
         "Test-GrowingMountReader.ps1",
+        "Test-MountApproachReader.ps1",
+        "Test-ResizedRiderPlans.ps1",
+        "Test-ClosingSaveReader.ps1",
+        "Test-ClosingModeLease.ps1",
+        "Test-MountApproachRoute.ps1",
         "Test-CavalierPlanTraceBinding.ps1",
         "Test-CavalierBondAfter.ps1",
         "Test-CavalierPartnerCover.ps1",
@@ -845,7 +863,7 @@
         "Test-CavalierChallengeFixture.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-plan on the read-only foundation Manual: each run of scripts/runtime/cavalier-plans/manifest.json executes its one reviewed plan (hires through the real level-up path, native mounts, charges, casts and attacks, disposable hostiles, declared dice); only the 20 plans with a save step write one, each its one declared Manual in its own isolated save root"
+        "cavalier-plan on the read-only foundation Manual: each run of scripts/runtime/cavalier-plans/manifest.json executes its one reviewed plan (hires through the real level-up path, native mounts, charges, casts and attacks, disposable hostiles, declared dice); only the 21 plans with a save step write one, each its one declared Manual in its own isolated save root"
       ],
       "neighbors": [
         "the Challenge combat fixture, its admission, the diagnostic target service and the private publication (cavalier-tactician and cavalier-party families)",

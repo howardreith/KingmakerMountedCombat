@@ -154,13 +154,18 @@ Write-Host ('INFO product '+$dll+' MVID '+(One 'product.mvid')+' declares '+$rev
 # The actual v3 resolver (controller review R1-F3): a release 0.2.N or a private alpha 0.2.N-alpha.M is admitted from the
 # revision's first release on; earlier releases and every other shape are refused.
 function Resolve-KmcVersion([string]$Version,[string]$Revision){ Resolve-KmcChunk7ReplaySubscriberContract ([pscustomobject]@{productVersion=$Version}) ([pscustomobject]@{contract='chunk7-repeated-worlds-v3';subscriberContract=$Revision}) }
-$first=[int]$contract.firstRelease
-Check ('the real resolver admits the release 0.2.'+$first+' and the private alpha 0.2.'+($first+1)+'-alpha.1 under '+$revision) {
- foreach($ok in ('0.2.'+$first),('0.2.'+($first+1)+'-alpha.1'),'0.2.16-alpha.1','0.3.0','0.3.1-alpha.1'){ $r=Resolve-KmcVersion $ok $revision; if($r.contract.revision-cne$revision-or$r.serials-ne$true){throw ('Not admitted: '+$ok)} }
+$at=[version]$contract.firstRelease;$before='0.'+$at.Minor+'.'+($at.Build-1);$after='0.'+$at.Minor+'.'+($at.Build+1)
+Check ('the real resolver admits the release '+$contract.firstRelease+' and the private alpha '+$after+'-alpha.1 under '+$revision) {
+ foreach($ok in $contract.firstRelease,($after+'-alpha.1'),'0.3.8','0.3.10-alpha.1'){ $r=Resolve-KmcVersion $ok $revision; if($r.contract.revision-cne$revision-or$r.serials-ne$true){throw ('Not admitted: '+$ok)} }
 }
-foreach($bad in @(('0.2.'+($first-1)),('0.2.'+($first-1)+'-alpha.1'),'0.2.16-beta.1','0.2.16-alpha','1.2.16-alpha.1','0.2.16-alpha.1.2','0.2.x','0.3.x','0.3','0.30.0','0.4.0')){
+foreach($bad in @($before,($before+'-alpha.1'),'0.2.99','0.3.16-beta.1','0.3.16-alpha','1.3.16-alpha.1','0.3.16-alpha.1.2','0.2.x','0.3.x','0.3','0.30.0','0.4.0')){
  Refuses ('the real resolver under '+$revision+' for '+$bad) 'cannot carry' {Resolve-KmcVersion $bad $revision}
 }
+# The revision of the releases before it stays readable, from its own first release on.
+Check 'the real resolver still admits 0.2.11, the private alpha 0.2.16-alpha.1 and 0.3.0 under kmc-global-subscribers-r2' {
+ foreach($ok in '0.2.11','0.2.16-alpha.1','0.3.0','0.3.7'){ $r=Resolve-KmcVersion $ok 'kmc-global-subscribers-r2'; if($r.contract.revision-cne'kmc-global-subscribers-r2'){throw ('Not admitted: '+$ok)} }
+}
+foreach($bad in '0.2.10','0.2.10-alpha.1'){Refuses ('the real resolver under kmc-global-subscribers-r2 for '+$bad) 'cannot carry' {Resolve-KmcVersion $bad 'kmc-global-subscribers-r2'}}
 Check 'the compiled producer declares a revision the reader holds and the real resolver admits the candidate version' {
  if($null-eq$contract.firstRelease){throw 'The producer declares the implicit historical revision.'}
  $version=(Get-Content -Raw (Join-Path $repo 'version.json')|ConvertFrom-Json).productVersion
@@ -215,6 +220,7 @@ Check 'the producer rule accepts the genuine settled inventory beside one and tw
 }
 Check 'the reader boundary accepts the same genuine inventory under the declared revision' {Assert-KmcChunk7RepeatedSubscriptionBoundary $null $exact $false 1 $contract}
 Refuses 'the genuine current inventory under the historical revision' 'reviewed contract kmc-global-subscribers-r1' {Assert-KmcChunk7RepeatedSubscriptionBoundary $null $exact $false 1 (Get-KmcChunk7ReplaySubscriberContract 'kmc-global-subscribers-r1')}
+Refuses 'the genuine current inventory under the revision of release 0.3.7' 'NativeMountedControlService does not list exactly' {Assert-KmcChunk7RepeatedSubscriptionBoundary $null $exact $false 1 (Get-KmcChunk7ReplaySubscriberContract 'kmc-global-subscribers-r2')}
 foreach($case in @(@('missing','a process-owned subscriber that is not subscribed','lists 0 of 2','RidingDogTackService does not list exactly'),
                    @('second','a second live lifecycle instance','lists 30 of 15','MountedLifecycleSubscriber does not list exactly'),
                    @('foreign','a live Divine Mount fact','outside the reviewed revision','a subscriber type outside the reviewed set'))){
