@@ -105,7 +105,8 @@ Current material comes first; the detail and the reconciliation history follow i
     ([#150](https://github.com/howardreith/KingmakerMountedCombat/pull/150));
   - another mod that removes one of this mod's own Redirect Attack patches by name was not covered; since the repair of K05 (draft, unreleased) the
     redirect stops, costs nothing and says so once in the log;
-  - not run in the game: a save from an earlier Cavalier alpha, Redirect Attack for an ally on foot in turn-based combat or in the Lion's own turn.
+  - not run in the game: a save from an earlier Cavalier alpha. Redirect Attack for an ally on foot in turn-based combat, also in the Lion's own turn, has run
+    since: passed on the old laptop on 31 December 2026 ([record](missions/cavalier/SPRINT-05B-LION.md)).
 - **Release 0.2.30 (2026-12-25):** riding the stock Bear and Boar, saddles for them and the Riding Dog, and corrected seats for dwarves and left-handed
   riders ([notes](RELEASE-NOTES-0.2.30.md)). The owner accepted the look in alpha 2. Recorded without a repair:
   - left-handed riders: single runs exceed the depth limits against right-handed ones, and on the Mammoth a left-handed human's shin lies deeper in a sword
