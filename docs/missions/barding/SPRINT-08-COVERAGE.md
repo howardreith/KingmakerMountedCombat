@@ -19,8 +19,8 @@ seat steps take on the way.
 | BD08A4 | the same plans: every class on every animal, taken off, and the Leopard unreadable and after a journey; a load in a fresh process, with the drawing before and after the suit comes off, is in the eight `saveworn` plans: Dog, Wolf, Ekundayo's wolf, Leopard, Boar, Elk, Smilodon and Monitor Lizard, all in leather. Horse, Riding Dog, Bear and Mammoth have no drawing after a load. The Horse's and the Bear's suits were loaded without looking at a drawing; no suit was loaded on a Riding Dog or a Mammoth |
 
 **The Wolf's plate failed a game, and why.** `barding-onwolf` on OLD LAPTOP (52877266781, `299e7955`; the game passed, everything restored, the reader refused it) found 0.667 of one of the twelve parts of the plate under the coat. It was nine points at the rim under the turned throat, cut out as a
-part by the slope the Wolf stood on: see "What a slope did to the question" in [SPRINT-07-ARMOR.md](SPRINT-07-ARMOR.md). The parts are the armor's own now, the limits are unchanged, and the piece before the chest is cut so that less of it lies under the throat. The failed run stays failed; the Wolf counts in plate
-only when its new game has passed.
+part by the slope the Wolf stood on: see "What a slope did to the question" in [SPRINT-07-ARMOR.md](SPRINT-07-ARMOR.md). The parts are the armor's own now, the limits are unchanged, and the piece before the chest is cut so that less of it lies under the throat. The failed run stays failed. With the new cut the Wolf passed
+(OLD LAPTOP, 52903393026, `ef2715df`).
 
 **Limit for Ekundayo's wolf.** The test gives Ekundayo's companion to a hired character of the test campaign. Ekundayo's own story, a rename and a change of owner were not played: there is no such save among
 the test campaigns. Nothing of the mod looks at a name, a quest or an owner's identity to draw an armor.
@@ -80,3 +80,65 @@ About fifteen minutes, after the [sheet of Sprint 06](SPRINT-06-PLAYABLE.md) and
 6. Take the suit off, and put it on another of your animals. *Nothing stays behind, and the other one wears it in its own size.*
 
 Please note for each animal: accept it, change it (what?), or rather no drawn armor at all. An animal without drawn armor keeps its suits and their numbers.
+
+## Every animal in every class
+
+*Accepted* means that a game of that animal passed on numbers: the armor lies on the coat, keeps out of the rider, leaves the seat where it was, and goes when it should. It is no word on how it looks; that judgment is the owner's, and it is still open for every line.
+
+| Animal | Light | Medium | Heavy | Game (OLD LAPTOP unless said) | Drawn again after a load |
+|---|---|---|---|---|---|
+| Horse (the three named suits too) | accepted | accepted | accepted | 52851523280 | not looked at |
+| Bear | accepted | accepted | accepted | `barding-onbear-01` (DATA) | not looked at |
+| Smilodon | accepted | accepted | accepted | 52862279560 | leather |
+| Riding Dog | accepted | accepted | accepted | 52910450687 | not loaded |
+| Dog | accepted | accepted | accepted | 52907636798 | leather |
+| Wolf | accepted | accepted | accepted | 52903393026 | leather |
+| Leopard (also small, before anyone can ride it) | accepted | accepted | accepted | 52884990464 | leather |
+| Boar | accepted | accepted | accepted | 52923190077 | leather |
+| Elk | accepted | accepted | accepted | 52897409391 | leather |
+| Mammoth (never a saddle) | accepted | accepted | accepted | 52890800520 | not loaded |
+| Monitor Lizard | accepted | accepted | accepted | 52930756429 | leather |
+| Ekundayo's wolf | accepted | **no evidence**: the Wolf's own measures, not played on him | **no evidence**: the same | 52867446616 (saved and loaded) | leather |
+
+Failed at the end: none. Left out on purpose: none; every animal that may wear a suit has a drawing for each class. An animal that may not wear one has none, and a model that cannot be read or a skeleton of another build has none either, with the suit working as before.
+
+What is known to be imperfect, for the owner's eye:
+
+- **Wolf:** the leather is close to the color of the fur, and a band of fur shows; in a few frames of one fidget the mail lies a millimetre deeper than the test allows, so a game that looks just then is refused.
+- **Dog and Riding Dog:** in one fidget the mail before the chest goes a little farther under the fur than the test allows. The Riding Dog lifts a hind leg in front of its armor in another.
+- **Boar:** the band before the chest stands apart from the rest of the leather.
+- **Horse:** the reins show through the plate beside the rider's knee.
+- **Bear, Smilodon, Mammoth, Wolf, Boar, Monitor Lizard:** corners of the piece before the chest, behind the tail and at the forelegs lie under the fur in every pose.
+
+The three named suits (Stagrunner, Cartguard, The Last Outrider) are drawn as their own classes with a trim of their own, on the Horse alone; on the other animals each is the shape of its class, which the table covers, and the
+trim is a color. A mixed party is the two dogs side by side in different suits, and the Horse beside the Riding Dog. Magic changes nothing in the drawing, by design.
+
+## Every item
+
+| Item | Bought or found | Worn, numbers, exchange, resale | Drawn |
+|---|---|---|---|
+| Leather, studded leather (+1 to +3) | Oleg; the capital's smith | leather and studded in games | light |
+| Chain shirt | the capital's smith | in a game | light, as rings |
+| Breastplate (+1 to +3) | the capital's smith | in games | medium |
+| Full plate (+1 to +3) | the capital's smith | in games | heavy |
+| Stagrunner, Cartguard, The Last Outrider | one place each | found, worn, saved and loaded in games | light, medium and heavy with a trim |
+
+Five of the nine magic suits were worn in a game; the numbers, prices and names of all nine are asked in tests.
+
+## The five decisions
+
+| Part | Decision | Why, and what would change it |
+|---|---|---|
+| Equipment: suits, wearers, training, numbers, saves | HOLD | Everything written is in and no known fault is open. What is missing is play: an owner's campaign with the owner's own mods. After one evening by the sheet of Sprint 06 this can become READY, or name its fault |
+| Shops | HOLD | Oleg and the capital's own smith sell and buy back in games. A player has not reached the smith by playing. The same evening settles it |
+| The three named suits | HOLD | Each was found, once, in its real place, after a test start. A place entered with this mod needs the mod from then on. The owner decides whether that is acceptable for a release |
+| Drawn armor | HOLD | All eleven animals passed in all three classes by numbers, and none is left out. Only the owner can say whether it looks good enough, and nobody has been asked yet. One word per animal in the sheet above settles it; an animal that is refused loses its drawing and keeps its suits |
+| All of it | HOLD | Seventeen draft pull requests wait for the owner's review. Nothing is merged, released, tagged, installed or numbered |
+
+What is still a risk: the owner's full set of mods was never run together; the time a crowded fight costs was measured with two suited animals and two enemies; a save of a build without the drawing was not loaded by one with it
+(nothing of the drawing is saved, which a test asserts); no journey longer than to the capital and back. Next, if something is refused: one line in the play sheet names the animal and the class, `BardingFits` holds that animal's
+measures alone, and leaving an animal out of it takes its drawing away and nothing else.
+
+### How the native runs were counted
+
+Until 2026-12-30 18:10 the helper that starts a plan on DATA gave each run a native batch of its own, so the workflow guard's limit of two failed attempts and five plans in a batch could not take effect by itself. Two plans, `barding-horse` and `barding-fitting`, were played a third time on DATA after two failures, each time from a corrected commit; both third runs passed. Since then there is one batch per pull request, and the helper refuses a plan with two failed runs on DATA, earlier ones included. Such plans are played on OLD LAPTOP. The first Mammoth game belongs to this sprint and was charged to the time allowance of the seventh, and the second Smilodon game the other way round.

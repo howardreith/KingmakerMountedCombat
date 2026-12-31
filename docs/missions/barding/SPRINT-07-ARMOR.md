@@ -176,7 +176,7 @@ under the turned throat. Tried in eight tilts, seven cuts of the Wolf's plate ea
   farthest hem 0.198 of 0.20. That last margin is thin.
   `barding-onboar`, its second game (OLD LAPTOP, 52914299122, `d1ba97ab`; the game passed, everything restored, the reader **refused** it): the lower hem of the mail stood 0.202 off the coat while the Boar breathed, 0.20 allowed. That hem had been left as well (0.204 in the finer frames). A belly line a little higher holds in all three classes: 0.177
   at the most. The rider's legs, for which the first Boar game was refused, were in order in this one up to the case that failed. The failed games stay failed; each new cut has to pass its own.
-- The games of Horse, Bear, Smilodon, Leopard, Riding Dog and Dog were passed with the upright parts. Both dogs and the Wolf are played again, with their new cuts.
+- The games of Horse, Bear, Smilodon, Leopard, Riding Dog and Dog were passed with the upright parts. Both dogs and the Wolf passed again with the new questions and their new cuts (52907636798, 52910450687, 52903393026), and so did the Boar (52923190077) and the Monitor Lizard (52930756429).
 
 ### A rider who turns with the animal
 
