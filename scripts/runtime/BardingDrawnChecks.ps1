@@ -91,18 +91,32 @@ function Feet-Apart($A, $B) {
     $far = 0.0; $foot = 'L_foot'; foreach ($b1 in 'L_foot','R_foot') { foreach ($i in 0..2) { $d = [Math]::Abs(([double]@($A.bones.$b1)[$i] - [double]@($A.bones.Pelvis)[$i]) - ([double]@($B.bones.$b1)[$i] - [double]@($B.bones.Pelvis)[$i])); if ($d -gt $far) { $far = $d; $foot = $b1 } } }
     return [pscustomobject]@{ far = $far; foot = $foot }
 }
+# The rider's own frame: up along the spine, aside from foot to foot. In it the head and the feet are where the rider holds them, however the animal turns or leans the rider as a whole.
+function Rider-Frame($Bones) {
+    $at = @{}; foreach ($n in 'Head','L_foot','R_foot') { $at[$n] = @(foreach ($i in 0..2) { [double]@($Bones.$n)[$i] - [double]@($Bones.Pelvis)[$i] }) }
+    $dot = { param($a, $b) $a[0]*$b[0] + $a[1]*$b[1] + $a[2]*$b[2] }; $one = { param($a) $l = [Math]::Sqrt((& $dot $a $a)); if ($l -lt 0.05) { throw 'A rider without height or width.' }; @(foreach ($v in $a) { $v / $l }) }
+    $up = @(& $one $at.Head); $r = @(foreach ($i in 0..2) { $at.R_foot[$i] - $at.L_foot[$i] }); $h = & $dot $r $up; $aside = @(& $one @(foreach ($i in 0..2) { $r[$i] - $h * $up[$i] }))
+    $ahead = @(($aside[1]*$up[2] - $aside[2]*$up[1]), ($aside[2]*$up[0] - $aside[0]*$up[2]), ($aside[0]*$up[1] - $aside[1]*$up[0])); $axes = @($aside, $up, $ahead)
+    return @{ axes = $axes; at = @{ Head = @(foreach ($x in $axes) { & $dot $at.Head $x }); L_foot = @(foreach ($x in $axes) { & $dot $at.L_foot $x }); R_foot = @(foreach ($x in $axes) { & $dot $at.R_foot $x }) } }
+}
+# How far the same rider holds head or feet elsewhere in two looks, and by how many degrees they are turned as a whole between them.
+function Posture($A, $B) {
+    $x = Rider-Frame $A.bones; $y = Rider-Frame $B.bones; $off = 0.0; foreach ($n in 'Head','L_foot','R_foot') { foreach ($i in 0..2) { $off = [Math]::Max($off, [Math]::Abs($x.at[$n][$i] - $y.at[$n][$i])) } }
+    $t = 0.0; foreach ($k in 0..2) { foreach ($i in 0..2) { $t += $x.axes[$k][$i] * $y.axes[$k][$i] } }
+    return [pscustomobject]@{ off = $off; turn = [Math]::Acos([Math]::Max(-1.0, [Math]::Min(1.0, ($t - 1) / 2))) * 180 / [Math]::PI }
+}
 function Sits($With, $Without, [string]$What, $Also = @()) {
     foreach ($s in $With, $Without) { if ($null -eq $s) { throw "${What}: nobody rides." }; Same 0 $s.lost "$What, bodies nobody could read"; if ($s.skins -lt 1 -or $s.triangles -lt 500 -or $s.points -lt 100) { throw "${What}: no body was measured." } }
     foreach ($f in 'skins','triangles','points') { Same $Without.$f $With.$f "$What, the body the seat is measured on, $f" }
-    # An animal that rocks where it stands (the Boar) swings its rider's legs by more than the limit between two looks in the same armor. Then two looks tell nothing of the armor, and the one without it must
-    # be like that one with it whose pelvis was nearest to where it is without, both feet: the most alike moment, not the most favorable. It counts only where the rider's pelvis went
-    # along at least as far as the foot, so the animal rocked. Else the one look is asked as ever.
-    $all = @($With) + @($Also | Where-Object { $null -ne $_ }); $swing = 0.0; $rock = 0.0; foreach ($s in $all) { foreach ($t in $all) { $d = Feet-Apart $s $t; if ($d.far -gt $swing) { $swing = $d.far; $foot = $d.foot; $rock = (0..2 | ForEach-Object { [Math]::Abs([double]@($s.bones.Pelvis)[$_] - [double]@($t.bones.Pelvis)[$_]) } | Measure-Object -Maximum).Maximum } } }
-    if ($swing -gt 0.15) { throw "${What}: the rider's $foot is $($swing.ToString('F3')) away from where it is at another look in the same armor; no animal swings a leg so far." }
-    $rocks = $swing -gt 0.05 -and $rock -ge $swing
-    $like = $(if ($rocks) { @($all | Sort-Object { $p = $_; (0..2 | ForEach-Object { [Math]::Pow([double]@($p.bones.Pelvis)[$_] - [double]@($Without.bones.Pelvis)[$_], 2) } | Measure-Object -Sum).Sum })[0] } else { $With }); $near = Feet-Apart $like $Without
-    if ($near.far -gt 0.05) { throw "${What}: the rider's $($near.foot) is $($near.far.ToString('F3')) away from where it is without armor." }
-    if ($rocks) { "    ${What}: the legs swing by $($swing.ToString('F3')) in the same armor; without it they are within $($near.far.ToString('F3')) of the most alike of $($all.Count) looks with it" }
+    $near = Feet-Apart $With $Without; $also = @($Also | Where-Object { $null -ne $_ }); if ($near.far -le 0.05) { return }; $bad = "${What}: the rider's $($near.foot) is $($near.far.ToString('F3')) away from where it is without armor"
+    if ($also.Count -eq 0) { throw "$bad." }
+    # An animal that rocks where it stands (the Boar) turns its rider as a whole, one foot ahead and one back, and then a foot is elsewhere though no leg has moved. So the turn is taken out: in every look with the
+    # armor the rider holds head and feet as without it, in their own frame and within the same limit; and they are turned against the look without it no more than from one look to another in the same armor.
+    $all = @($With) + $also; $own = 0.0; foreach ($s in $all) { foreach ($t in $all) { $own = [Math]::Max($own, (Posture $s $t).turn) } }
+    $found = @($all | ForEach-Object { Posture $_ $Without }); $off = ($found | Measure-Object off -Maximum).Maximum; $turn = ($found | Measure-Object turn -Minimum).Minimum
+    if ($off -gt 0.05) { throw "$bad, and their posture is $($off.ToString('F3')) from the one without it." }
+    if ($turn -gt $own) { throw "$bad, and they are turned by $($turn.ToString('F1')) degrees, in the same armor by $($own.ToString('F1'))." }
+    "    ${What}: the animal turns its rider by up to $($own.ToString('F1')) degrees in the same armor; their posture stays within $($off.ToString('F3')) of the one without it"
 }
 # Where the rider sits, on the animal's own bone and in one frame: the pelvis from the chest a saddle hangs on, or the hips from the seat's place on a bare back. The animal breathes between the two looks,
 # so up to 13 mm lie between them, once 25 on the Dog; the limit is the seat's own old 0.05, in the animal's own measure.
