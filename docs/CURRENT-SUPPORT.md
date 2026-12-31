@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.3.9](RELEASE-NOTES-0.3.9.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.9 has assembly version 0.1.0.0, and a
+For [0.3.10](RELEASE-NOTES-0.3.10.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.10 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -152,7 +152,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   available in this paired activation." Seen with Mounted Combat alone and with Tabletop Expansion, not with Bag of Tricks installed.
 - **Mounted Charge:** always available while the mod is enabled (no switch since [0.2.2](RELEASE-NOTES-0.2.2.md)). The
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
-- **[Mounted Pounce](CHARGE-INTERACTIONS-SURPRISE.md#mounted-pounce) (unreleased).** A mount with
+- **[Mounted Pounce](CHARGE-INTERACTIONS-SURPRISE.md#mounted-pounce) (since [0.3.10](RELEASE-NOTES-0.3.10.md)).** A mount with
   Pounce automatically uses its full attack against the charged target. The rider needs Pounce separately to do the same. Played with the grown Smilodon on turns
   and in real time, and with the Leopard in real time. [Some special cases](CHARGE-INTERACTIONS-SURPRISE.md#not-seen-in-the-game) are checked offline only.
 - **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** the mount normally makes one natural attack with its own
@@ -346,7 +346,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.9 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.10 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |
