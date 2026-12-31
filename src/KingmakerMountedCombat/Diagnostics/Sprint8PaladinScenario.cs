@@ -328,8 +328,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["smiteUses"] = pet.Descriptor.Resources.GetResourceAmount(service.DivineMountSmiteResource) };
         }
     }
-    // Observes the additional damage a smite adds while the inner attack roll is being made.
-    internal sealed class Sprint8SmiteProbe : IGlobalRulebookHandler<RuleAttackRoll>, IDisposable
+    // Observes what an attack gets beside its weapon and its ability score: the damage when its weapon statistics are complete, the attack
+    // bonus when it has rolled. A smite's damage is in those statistics and nowhere else.
+    internal sealed class Sprint8SmiteProbe : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IDisposable
     {
         private readonly UnitEntityData attacker;
         internal int LastAdditionalDamage = int.MinValue, LastAttackBonus = int.MinValue;
@@ -341,8 +342,18 @@ namespace KingmakerMountedCombat.Diagnostics
         public void OnEventDidTrigger(RuleAttackRoll evt)
         {
             if (evt.Initiator != attacker) return;
-            LastAdditionalDamage = attacker.Stats.AdditionalDamage.ModifiedValue;
             LastAttackBonus = evt.AttackBonus;
+        }
+
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { }
+
+        public void OnEventDidTrigger(RuleCalculateWeaponStats evt)
+        {
+            if (evt.Initiator != attacker || evt.AttackWithWeapon == null) return;
+            // Native adds the ability score to the same sum, by these two factors.
+            var score = evt.DamageBonusStat.HasValue ? attacker.Stats.GetStat<Kingmaker.EntitySystem.Stats.ModifiableValueAttributeStat>(evt.DamageBonusStat.Value).Bonus : 0;
+            var ability = (int)(score * (score < 0 ? 1f : evt.DamageBonusStatMultiplier + evt.AdditionalDamageBonusStatMultiplier));
+            LastAdditionalDamage = attacker.Stats.AdditionalDamage.ModifiedValue + evt.BonusDamage - ability;
         }
 
         public void Dispose() => EventBus.Unsubscribe(this);

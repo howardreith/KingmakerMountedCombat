@@ -202,6 +202,25 @@ Live installation at closeout: Mods tree empty, the same as each run's captured 
 10. Reach level 11 with your mount's levels not yet taken: it should show the low protections, then step up at 5 and 11 Hit Dice as you level it. Use Celestial Smite, level the mount: the use should not come back.
 11. With two mounts in the party, smite one enemy with one mount: the other should get no bonus until it uses its own smite.
 
+## Superseding note, 2026-12-31 (Remediation II, KI02A, known issue K06)
+
+Status: **corrected on a draft branch, not released, not run in the game.** The fault is in every release from 0.2.0 to 0.3.9.
+
+**What was wrong.** The Hit Dice of a smiting attack were lent to the mount itself for as long as that attack lasted. A second attack that the mount
+made before the first was over (some feats and effects grant one at the moment of a hit) got them too, on any enemy, marked or not.
+
+**Rule now.** Charisma belongs to one attack's own attack bonus and Hit Dice to one attack's own weapon statistics. Each attack asks by itself whether its
+attacker made the current mark on its target. Nothing is lent to the mount, so nothing is left to take back after a miss or a fault. The amounts are the
+same, and the Hit Dice stay in the weapon's part of the damage, which a critical hit multiplies as before.
+
+**Checks.** `tests/MountedInteractions/Smite.cs`, 15 scenarios with the game's own attack and damage rules on stand-in Unity: before the mark, on the mark, on another enemy, the rider
+on the mark, a second smiting animal; a plain hit, a critical one, one with extra fire damage; an attack inside an attack at the roll, at the damage and at the end, on the
+mark, on another enemy, by the other animal and the other way round; a miss and a failing reaction at each of the three moments. On main `39284f464` three fail, each an
+inner attack on another enemy that got 7 damage too much; the other twelve pass there too.
+
+**Not shown.** The game itself, its combat log, and the same beside Call of the Wild: no Paladin with a smiting mount and a granted second attack exists as a fixture. An attack cancelled
+before it is rolled runs no rule of ours; that was read, not played.
+
 ## Superseding note, 2026-11-19 (Known issues Sprint 7, U03)
 
 The limit "Class table" above is addressed offline for the character screen's class panel. The panel now builds its
