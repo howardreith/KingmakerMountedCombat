@@ -174,13 +174,15 @@ function Assert-RecoveryStayed($Run, [string]$Unit, [int]$Since, [int]$Until, [s
         if ($one.n -le $Since -or $one.n -gt $Until -or ([string](Get-KmcPlanField $one 'unit') -cne $Unit -and [string](Get-KmcPlanField $one 'id') -cne $id)) { continue }
         if ([string]$one.k -cin 'resurrected','try' -or ([string]$one.k -ceq 'life' -and ([string]$one.state -cne 'Dead' -or $Since))) { throw "$Unit was brought back before $Before ($($one.k) in $($one.step), row $($one.n))." }
     }
-    $frame = 0
+    # The dead heal nothing and lose nothing: every look of every recorded run, over a camp that was closed again too, finds the hit points and the damage of the death.
+    $frame = 0; $health = $null
     foreach ($step in $Run.steps) { foreach ($name in 'killed','left','life','before','after','later','lives') {
         $looks = Get-KmcPlanField $step.result $name; if ($name -ceq 'killed') { $looks = [pscustomobject]@{ $Unit = $looks }; if ([string](Get-KmcPlanField $looks.$Unit 'id') -cne $id) { continue } }
         if ($looks -isnot [pscustomobject]) { continue }; $look = Get-KmcPlanField $looks $Unit; if ($look -isnot [pscustomobject] -or -not (Test-KmcPlanInteger (Get-KmcPlanField $look 'n')) -or $look.n -lt $Since -or $look.n -gt $Until) { continue }
         # The look before a rest is judged by the rest itself; those after its first call are no longer of this death.
         $look = Get-RecoveryLife $looks $Unit "$($step.id) ($name)"; Assert-RecoveryLying $look "$Unit in $($step.id)$(if ($name -cne 'life') { " ($name)" })"
         if ([string]$look.id -cne $id) { throw "$($step.id) ($name) shows another animal than the dead $Unit." }; if ($look.frame -lt $frame) { throw "The looks at $Unit before $Before are out of order ($($step.id))." }; $frame = $look.frame
+        $is = "$($look.hp) hit points and $($look.damage) damage"; if ($null -eq $health) { $health = $is } elseif ($health -cne $is) { throw "The dead $Unit went from $health to $is before $Before ($($step.id), $name)." }
     } }
 }
 
@@ -460,7 +462,8 @@ function Assert-RecoveryClosedCamp($Run, [string]$Camp, [string[]]$Dead) {
     if ($ends.Count -ne 1 -or $ends[0].succeeded -ne $false -or $ends[0].n -le $r.from -or $ends[0].n -gt $r.to) { throw "The game did not call $Camp a rest that came to nothing." }
     if ($r.rations.before -ne $r.rations.after -or [double]$r.gameHoursAfter - [double]$r.gameHoursBefore -ge 1) { throw "$Camp cost rations or a night." }
     if ($null -ne (Get-KmcPlanField $r 'autosave') -and $r.autosave.restored -ne $true) { throw "$Camp did not return the autosave setting." }
-    foreach ($unit in $Dead) { $was = Get-RecoveryLife $r.before $unit "The start of $Camp"; Assert-RecoveryLying $was "$unit at the start of $Camp"; foreach ($name in 'after','later') { $is = Get-RecoveryLife $r.$name $unit "$Camp ($name)"; Assert-RecoveryLying $is "$unit in $Camp ($name)"; Assert-RecoverySameAnimal $was $is "$unit in $Camp ($name)" } }
+    foreach ($unit in $Dead) { $was = Get-RecoveryLife $r.before $unit "The start of $Camp"; Assert-RecoveryLying $was "$unit at the start of $Camp"; foreach ($name in 'after','later') { $is = Get-RecoveryLife $r.$name $unit "$Camp ($name)"; Assert-RecoveryLying $is "$unit in $Camp ($name)"; Assert-RecoverySameAnimal $was $is "$unit in $Camp ($name)"
+            if ($is.hp -ne $was.hp -or $is.damage -ne $was.damage) { throw "$Camp healed the dead ${unit}: $($was.hp) hit points and $($was.damage) damage became $($is.hp) and $($is.damage) ($name)." } } }
 }
 # A fight in turns with one pair in it, from its hostile's appearance ($From) to its removal ($To). Each of the two rolled initiative once. The turns of every
 # round come in the order of those rolls. The pair has one turn a round, at its rider's roll: the animal's begins in the same frame, and it has no other.
@@ -469,9 +472,14 @@ function Assert-RecoveryTurnOrder($Run, [string]$From, [string]$To, [string]$Rid
     $mine = @($Run.events | Where-Object { $_.f -ge $first -and $_.f -le $last }); $rolls = @{}
     foreach ($one in @($mine | Where-Object { [string]$_.k -ceq 'init' })) { if ($rolls.ContainsKey([string]$one.by)) { throw "$($one.by) rolled initiative twice in the fight of $From." }; $rolls[[string]$one.by] = [int]$one.result }
     foreach ($unit in $Rider, $mount) { if (-not $rolls.ContainsKey($unit)) { throw "$unit rolled no initiative in the fight of $From." } }
+    # Everybody the last look before the fight found on its feet, and the hostile the plan sets down, rolled; and nobody else did.
+    $seen = @($Run.steps | Where-Object { $_.f -lt $first -and [string]$_.do -ceq 'observe' -and (Get-KmcPlanField $_.result 'life') -is [pscustomobject] }); $foe = @($Run.plan.steps | Where-Object { [string]$_.id -ceq $From -and [string]$_.do -ceq 'spawn' })
+    if (-not $seen.Count -or $foe.Count -ne 1) { throw "$From is no hostile set down after a look at everybody." }
+    $due = @(@($seen[-1].result.life.PSObject.Properties | Where-Object { (Get-KmcPlanField $_.Value 'conscious') -eq $true } | ForEach-Object { $_.Name }) + [string]$foe[0].as | Sort-Object) -join ','; $did = @($rolls.Keys | ForEach-Object { [string]$_ } | Sort-Object) -join ','
+    if ($due -cne $did) { throw "In the fight of $From initiative was rolled by $did, and $due were there to fight." }
     $begins = @($mine | Where-Object { [string]$_.k -ceq 'turn' -and [string](Get-KmcPlanField $_ 'phase') -ceq 'start' } | Sort-Object n); $had = @($begins | Where-Object { [string]$_.unit -ceq $Rider })
     if ($had.Count -lt $Turns) { throw "$Rider had $($had.Count) turns in the fight of $From." }
-    foreach ($one in $had) { if (@($begins | Where-Object { [string]$_.unit -ceq $mount -and $_.f -eq $one.f }).Count -ne 1) { throw "$mount did not begin its turn with $Rider in round $(@($one.turn)[0])." } }
+    foreach ($one in $had) { if (@($begins | Where-Object { [string]$_.unit -ceq $mount -and $_.f -eq $one.f -and (@($_.turn) -join '/') -ceq (@($one.turn) -join '/') }).Count -ne 1) { throw "$mount did not begin its turn with $Rider in round $(@($one.turn)[0])." } }
     if (@($begins | Where-Object { [string]$_.unit -ceq $mount }).Count -ne $had.Count) { throw "$mount had a turn of its own in the fight of $From." }
     foreach ($round in @($begins | Group-Object { [int]@($_.turn)[0] })) {
         $row = @($round.Group | Where-Object { [string]$_.unit -cne $mount }); $names = @($row | ForEach-Object { [string]$_.unit })
@@ -501,6 +509,15 @@ function Assert-RecoverySpent($Run, [string]$Step, [string]$Unit, $Cost) {
     $was = @(@((Get-KmcPlanRow $Run $Step).before | Where-Object { [string]$_.unit -ceq $Unit })[0].actions); $is = @(@((Get-KmcPlanRow $Run $Step).after | Where-Object { [string]$_.unit -ceq $Unit })[0].actions); $names = 'standard','move','swift'
     if ($was.Count -lt 3 -or $is.Count -lt 3 -or @(@($was)[0..2] + @($is)[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Step does not show the actions of $Unit." }
     foreach ($i in 0..2) { $by = [double]$is[$i] - [double]$was[$i]; if ([Math]::Abs($by - [double]@($Cost)[$i]) -gt 0.01) { throw "$Step cost $Unit $([Math]::Round($by, 3)) of its $($names[$i]) action, not $([Math]::Round([double]@($Cost)[$i], 3))." } }
+    # And so it was all the way: each sight of the three in between (at every swing of the step, and in every act of this unit) has what the one before it had, or
+    # more, and never more than is spent at the end. Something charged and given back is seen here and nowhere else.
+    $had = @($was)[0..2]
+    foreach ($one in @($Run.events | Where-Object { [string]$_.step -ceq $Step } | Sort-Object n)) {
+        $sight = @(if ([string]$one.k -ceq 'attack') { $at = @(Get-KmcPlanField (Get-KmcPlanField $one 'standing') $Unit | Where-Object { $null -ne $_ }); if ($at.Count -ge 5) { $at[2..4] } } elseif ([string]$one.k -ceq 'command' -and [string]$one.unit -ceq $Unit) { Get-KmcPlanField $one 'paid' | Where-Object { $null -ne $_ } })
+        if (-not $sight.Count) { continue }; if ($sight.Count -ne 3 -or @($sight | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Step does not show the actions of $Unit at row $($one.n)." }
+        foreach ($i in 0..2) { if ([double]$sight[$i] -lt [double]$had[$i] - 0.01 -or [double]$sight[$i] -gt [double]$is[$i] + 0.01) { throw "$Step had $Unit at $($sight[$i]) of its $($names[$i]) action on the way (row $($one.n)), between $($had[$i]) and $($is[$i])." } }
+        $had = $sight
+    }
 }
 # A ride by one ground order: the animal's own move action, as much as its one move paid and no more than one action holds, and nothing of its rider's.
 function Assert-RecoveryRideCost($Run, [string]$Step, [string]$Rider) {
@@ -519,11 +536,31 @@ function Assert-RecoveryAttackCost($Run, [string]$Step, [string]$Rider, [string]
     $full = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq $Rider -and -not $_.opportunity -and $_.full -eq $true }).Count -gt 0
     Assert-RecoverySpent $Run $Step $Rider @(6, $(if ($full) { 3 } else { 0 }), 0); Assert-RecoverySpent $Run $Step $pet @($(if ($orders.Count) { 6 } else { 0 }), $(if ($orders.Count -and $swings[0].full -eq $true) { 3 } else { 0 }), 0)
 }
+# Where a Cavalier's rank comes from: the first one from the choice of the animal itself, which the game leaves without a source, and one at each level from the
+# second on from the mount's own progression, which then is its source. The feature that grants the animal is the chosen one's, by the animal.
+$script:RecoveryBond = @{ progression = 'a1762daa510ac89e28120399e864437e'; '4016c7db400ab721ff125aef9e65e202' = 'b9cfcda10883b8e6a33f85f7ba829127'; 'b7a14f25d3c94e0d8e6f1a2c5d90e431' = 'ddc68d9a8dd9645929f41037a8efdb9d' }
+function Assert-RecoverySource($Run, $Rank, [string]$Owner, [int]$Level, [string]$What, [bool]$Granted = $true) {
+    $source = [string](Get-KmcPlanField $Rank 'source'); if ($source -cne $script:RecoveryBond.progression -and -not ($Level -eq 1 -and -not $source)) { throw "$What does not say where the rank comes from: '$source' is not the progression of the Cavalier's mount." }
+    $givers = @(Get-KmcPlanField $Rank 'givers'); if ($givers.Count -ne 1 -or [string]$givers[0].progression -cne $script:RecoveryBond.progression -or (@($givers[0].levels) -join ',') -cne ((2..20) -join ',')) { throw "$What does not say where the rank comes from: its givers are not the Cavalier's mount alone, at each level from 2 to 20." }
+    $grants = @(Get-KmcPlanField $Rank 'grants' | Where-Object { $null -ne $_ }); $grant = [string]$script:RecoveryBond[[string]$Run.units."${Owner}Mount".blueprint]
+    if ($grants.Count -gt 1) { throw "$What has more than one companion feature." }; if (($Granted -and $grants.Count -ne 1) -or @($grants | Where-Object { -not $grant -or [string]$_ -cne $grant }).Count) { throw "$What has another companion feature than the chosen animal's: $($grants -join ', ')." }
+}
+# The animal of the rank's own look and of a look at everybody, one and the same in level and experience.
+function Assert-RecoverySettled($Rank, $Life, [string]$What) { if ([string]$Life.id -cne [string]$Rank.pet -or $Life.level -ne $Rank.petLevel -or $Life.experience -ne $Rank.petExperience) { throw "$What is $($Life.id) of level $($Life.level) with $($Life.experience) experience; the rank had made $($Rank.pet) of level $($Rank.petLevel) with $($Rank.petExperience)." } }
+# A run without a rest in which the game retrained somebody. Its retraining calls its own Resurrect once on the owner, awake and unhurt, and so leaves one attempt
+# and one revival of that owner in the step's first frame. Nobody else, and nothing at another time, is brought back.
+function Assert-RecoveryOnlyRetrained($Run, [string]$Step, [string]$Owner) {
+    $log = Get-RecoveryLog $Run; $rows = @($log | Where-Object { [string]$_.k -cin 'try','resurrected' } | Sort-Object n); $id = [string]$Run.units.$Owner.id
+    $other = @($rows | Where-Object { [string]$_.step -cne $Step -or [string](Get-KmcPlanField $_ 'unit') -cne $Owner -or [string](Get-KmcPlanField $_ 'id') -cne $id -or $null -ne (Get-KmcPlanField $_ 'recovery') -or $null -ne (Get-KmcPlanField $_ 'interval') })
+    if ($other.Count) { throw "Somebody was brought back in a run without a rest: $($other[0].k) of $(Get-KmcPlanField $other[0] 'unit') in $($other[0].step)." }
+    $at = (Get-KmcPlanRow $Run $Step).f; if ((@($rows | ForEach-Object { [string]$_.k }) -join ',') -cne 'try,resurrected' -or $rows[1].n -ne $rows[0].n + 1 -or $rows[0].f -ne $rows[1].f -or $rows[0].f -ne $at) { throw "$Step is not the one retraining of ${Owner}: $(@($rows | ForEach-Object { "$($_.k) in frame $($_.f)" }) -join ', ')." }
+    foreach ($row in $rows) { $is = Get-KmcPlanField $row 'is'; if ($is -isnot [pscustomobject] -or [string]$is.id -cne $id -or $is.conscious -ne $true -or $is.dead -ne $false -or $is.finallyDead -ne $false -or $is.damage -ne 0) { throw "$Step brought $Owner back from something: $(if ($is -is [pscustomobject]) { "$($is.life) with $($is.damage) damage" } else { 'no look at it' })." } }
+}
 # The owner's companion rank and the animal's own level, with the threshold after it (the game's table: 5,000 for level 3, 9,000 for level 4).
 function Assert-RecoveryRank($Run, $Rank, [string]$Owner, [string]$Pet, [string]$What) {
     if ($Rank -isnot [pscustomobject]) { throw "$What says nothing of the owner's companion rank." }
     if ([string]$Rank.owner -cne [string]$Run.units.$Owner.id -or [string]$Rank.pet -cne $Pet) { throw "$What is of another pair: $($Rank.owner) with $($Rank.pet)." }
-    if (-not [string]$Rank.source -or $Rank.givers -isnot [array] -or @($Rank.givers | Where-Object { @($_.levels).Count }).Count -lt 1 -or $Rank.grants -isnot [array] -or @($Rank.grants).Count -ne 1) { throw "$What does not say where the rank and the companion come from, or has more than one companion feature." }
+    Assert-RecoverySource $Run $Rank $Owner 3 $What
     $is = "owner level $($Rank.level), rank $($Rank.rank), due level $($Rank.due), companion level $($Rank.petLevel) with $($Rank.petExperience) of $($Rank.petNext) experience"
     if ($is -cne 'owner level 3, rank 3, due level 3, companion level 3 with 5000 of 9000 experience') { throw "${What}: $is." }
 }
@@ -531,20 +568,25 @@ function Assert-RecoveryRank($Run, $Rank, [string]$Owner, [string]$Pet, [string]
 function Assert-RecoveryRetrained($Run, $Result, [string]$Owner, [string]$What) {
     $two = @($Result.mount); if ($two.Count -ne 2 -or -not $two[0] -or -not $two[1] -or [string]$two[0] -ceq [string]$two[1]) { throw "$What granted no new companion." }
     Assert-RecoveryRank $Run $Result.rankBefore $Owner ([string]$two[0]) "$What, before it"; Assert-RecoveryRank $Run $Result.rankAfter $Owner ([string]$two[1]) "$What, after it"
-    $each = @($Result.commits); if ($each.Count -ne 3) { throw "$What committed $($each.Count) levels." }
-    for ($i = 0; $i -lt 3; $i++) { $due = @(2,3,3)[$i]; if ([string]$each[$i].owner -cne [string]$Run.units.$Owner.id -or $each[$i].level -ne $i + 1 -or $each[$i].rank -ne $i + 1 -or $each[$i].due -ne $due -or ($null -ne $each[$i].petLevel -and $each[$i].petLevel -gt 3)) { throw "$What at its level $($i + 1): owner level $($each[$i].level), rank $($each[$i].rank), due level $($each[$i].due), companion level $($each[$i].petLevel)." }
-        # Between two levels the owner has no companion, still the one that is sent away, or the new one. The new one has no more than its due level, and the
-        # experience and the next threshold of a level it can have (the game's table).
+    $new = $false; $each = @($Result.commits); if ($each.Count -ne 3) { throw "$What committed $($each.Count) levels." }
+    for ($i = 0; $i -lt 3; $i++) { $due = @(2,3,3)[$i]; if ([string]$each[$i].owner -cne [string]$Run.units.$Owner.id -or $each[$i].level -ne $i + 1 -or $each[$i].rank -ne $i + 1 -or $each[$i].due -ne $due) { throw "$What at its level $($i + 1): owner level $($each[$i].level), rank $($each[$i].rank), due level $($each[$i].due), companion level $($each[$i].petLevel)." }
+        # Between two levels the owner has no companion, still the one that is sent away, or the new one. No companion has no level; the old one is as it was; the
+        # new one has no more than its due level, the experience of that level or already of the due one, and the next threshold of its level (the game's table).
         if ($null -ne $each[$i].pet -and $two -cnotcontains [string]$each[$i].pet) { throw "$What at its level $($i + 1): a third companion." }
-        if ($null -ne $each[$i].petLevel -and [string]$each[$i].pet -ceq [string]$two[1]) { $next = @(0,2000,5000,9000)[[int]$each[$i].petLevel]; if ($each[$i].petLevel -gt $due -or $each[$i].petExperience -gt @(0,0,2000,5000)[$due] -or $each[$i].petNext -ne $next) { throw "$What at its level $($i + 1): companion level $($each[$i].petLevel) with $($each[$i].petExperience) of $($each[$i].petNext) experience, due level $due." } }
-        if (-not [string]$each[$i].source -or @($each[$i].givers | Where-Object { @($_.levels).Count }).Count -lt 1 -or @($each[$i].grants).Count -gt 1) { throw "$What at its level $($i + 1) does not say where the rank comes from, or has more than one companion feature." } }
+        $pet = [string]$each[$i].pet; $has = "companion level $($each[$i].petLevel) with $($each[$i].petExperience) of $($each[$i].petNext) experience"; $table = @(0,0,2000,5000,9000)
+        if (-not $pet) { if ($null -ne $each[$i].petLevel -or $null -ne $each[$i].petExperience -or $null -ne $each[$i].petNext) { throw "$What at its level $($i + 1): no companion, and $has." } }
+        elseif (@($each[$i].petLevel, $each[$i].petExperience, $each[$i].petNext | Where-Object { -not (Test-KmcPlanInteger $_) }).Count -or $each[$i].petLevel -lt 0) { throw "$What at its level $($i + 1) does not say what companion there was: $has." }
+        elseif ($pet -ceq [string]$two[0]) { if ($new) { throw "$What at its level $($i + 1): the old companion after the new one." }; foreach ($field in 'petLevel','petExperience','petNext') { if ($each[$i].$field -ne $Result.rankBefore.$field) { throw "$What at its level $($i + 1): the old companion changed, $has." } } }
+        else { $new = $true; if ($each[$i].petLevel -gt $due -or $table[[int]$each[$i].petLevel], $table[$due] -notcontains $each[$i].petExperience -or $each[$i].petNext -ne $table[[int]$each[$i].petLevel + 1]) { throw "$What at its level $($i + 1): $has, due level $due." } }
+        Assert-RecoverySource $Run $each[$i] $Owner ($i + 1) "$What at its level $($i + 1)" ($pet -ceq [string]$two[1]) }
     $kinds = @($Result.sheet.archetypes | ForEach-Object { Get-KmcPlanGuid $_ }) -join ','; if ($kinds -cne '25d03c8015ffc2c5485ec5a7251a176b') { throw "$What made no Gendarme." }
 }
 # The rank and what it made of the companion after each level that an owner gained from the first on, each settled: the measure for a retraining's own levels.
 function Assert-RecoveryLevels($Run, [string]$Owner, [string]$Pet) {
     $each = @(Get-KmcPlanField $Run.actors.$Owner 'ranks'); if ($each.Count -ne 3) { throw "$Owner has the rank of $($each.Count) levels, not of three." }
     for ($i = 0; $i -lt 3; $i++) {
-        $one = $each[$i]; if ([string]$one.owner -cne [string]$Run.units.$Owner.id -or [string]$one.pet -cne $Pet -or -not [string]$one.source -or @($one.grants).Count -ne 1) { throw "$Owner at level $($i + 1): another pair, or a rank without its source." }
+        $one = $each[$i]; if ([string]$one.owner -cne [string]$Run.units.$Owner.id -or [string]$one.pet -cne $Pet) { throw "$Owner at level $($i + 1): another pair." }
+        Assert-RecoverySource $Run $one $Owner ($i + 1) "$Owner at level $($i + 1)"
         $is = "level $($one.level), rank $($one.rank), due level $($one.due), companion level $($one.petLevel) with $($one.petExperience) of $($one.petNext) experience"
         $right = @('level 1, rank 1, due level 2, companion level 2 with 2000 of 5000 experience','level 2, rank 2, due level 3, companion level 3 with 5000 of 9000 experience','level 3, rank 3, due level 3, companion level 3 with 5000 of 9000 experience')[$i]
         if ($is -cne $right) { throw "$Owner at $is, where the game's table has $right." }
@@ -560,7 +602,7 @@ function Get-RecoveryOthers($Result, [string]$Look) {
 function Assert-RecoveryFormer($Run, [string]$Camp, [string]$Before, [string]$After, [string[]]$Units) {
     $gone = Get-RecoveryReleased $Run $Camp; $log = Get-RecoveryLog $Run; $r = (Get-KmcPlanRow $Run $Camp).result; $said = @{}
     if ((@($gone.Keys | Sort-Object) -join ',') -cne (@($Units | Sort-Object) -join ',')) { throw "The owners lost $(@($gone.Keys) -join ', ') before $Camp." }
-    $calls = @(Select-RecoveryRows $log 'recover' '' $r.from $r.to); if ($calls.Count -lt 1) { throw "$Camp called no recovery." }
+    $calls = @(Select-RecoveryRows $log 'recover' '' $r.from $r.to); if ($calls.Count -lt 1) { throw "$Camp called no recovery." }; $healed = @{}
     foreach ($unit in $Units) {
         $id = $gone[$unit]; $owner = $unit -creplace 'Mount$', ''; if ($id -cne [string]$Run.units.$unit.id) { throw "$owner lost another animal than $unit." }
         foreach ($look in $Before, $After) { if ($null -ne (Get-RecoverySeen $Run $look $owner).pet) { throw "$owner still has a companion in $look." } }
@@ -580,6 +622,13 @@ function Assert-RecoveryFormer($Run, [string]$Camp, [string]$Before, [string]$Af
         $mine = @($log | Where-Object { $_.n -gt $r.from -and [string](Get-KmcPlanField $_ 'id') -ceq $id })
         $tried = @($mine | Where-Object { [string]$_.k -ceq 'try' }).Count; $back = @($mine | Where-Object { [string]$_.k -ceq 'resurrected' }).Count
         if ($tried -ne [int]$due -or $back -ne [int]$due) { throw "$unit was $(if ($due) { 'due' } else { 'not due' }) in $Camp by the game's own rule, and the game tried $tried and brought back $back." }
+        # What each of the game's recovery calls had of it as it was over: the first moment in which a revival can be seen, and seen nowhere else.
+        $ends = @(foreach ($call in $calls) { $held = @($call.roster | Where-Object { [string]$_.id -ceq $id }); $end = @(Get-KmcPlanField $call 'ended' | Where-Object { [string](Get-KmcPlanField $_ 'id') -ceq $id }); if ($held.Count -gt 1 -or $end.Count -ne $held.Count -or @($end | Where-Object { $_.is -isnot [pscustomobject] -or $null -ne (Get-KmcPlanField $_.is 'fault') -or [string]$_.is.id -cne $id }).Count) { throw "The recovery of $Camp (row $($call.n)) does not show $unit at its end." }; $end })
+        if ($due) {
+            $its = @($mine | Where-Object { [string]$_.k -cin 'try','resurrected' }); if (@($its | Where-Object { [string]$_.step -cne $Camp -or $_.recovery -ne $calls[0].n -or $_.n -le $calls[0].n -or $_.n -gt $calls[0].done }).Count) { throw "The revival of $unit does not belong to the recovery of $Camp." }
+            if (@($ends | Where-Object { $_.is.conscious -ne $true -or $_.is.dead -ne $false -or $_.is.finallyDead -ne $false -or $_.is.hp -lt 1 }).Count) { throw "The recovery of $Camp ended with $unit still down." }
+        }
+        elseif (@($ends | Where-Object { $_.is.conscious -ne $false -or $_.is.finallyDead -ne $true -or $_.is.hp -ne $seen[1].look.hp }).Count) { throw "$unit was not due, and a recovery of $Camp ended with it changed." }
         # What each look finds against the dead animal at the start of the camp, in words that two animals of other size and wounds share.
         $lay = $seen[1].look; $way = @(foreach ($one in $seen[1..5]) { $l = $one.look
             $one.at + ': ' + $(if ($null -eq $l) { 'gone' } else { "$($l.life), finally dead $($l.finallyDead), " + $(if ($l.damage -eq $lay.damage) { 'as wounded' } elseif ($l.damage -eq 0) { 'whole' } elseif ($l.hp -eq 1) { 'one hit point' } elseif ($l.damage -lt $lay.damage) { 'better' } else { 'worse' }) + ", leaving $($l.leaving)" }) })
@@ -589,8 +638,12 @@ function Assert-RecoveryFormer($Run, [string]$Camp, [string]$Before, [string]$Af
             if (@($mine | Where-Object { [string]$_.k -cin 'life','rest','night' }).Count) { throw "$unit was not due, and $Camp still had a $([string]@($mine | Where-Object { [string]$_.k -cin 'life','rest','night' })[0].k) for it." }
         }
         elseif ($null -eq $seen[5].look -or $seen[5].look.conscious -ne $true) { throw "$unit is $(if ($null -eq $seen[5].look) { 'gone' } else { $seen[5].look.life }) in $After." }
+        # How much each look finds healed since that call: the game gives by level, and never more than is missing.
+        else { $healed[$unit] = @{ level = $seen[1].look.level; by = @(foreach ($one in $seen[2..5]) { if ($null -eq $one.look) { $null } else { ,@([string]$one.at, ($one.look.hp - $ends[0].is.hp), ($one.look.damage -eq 0)) } }); start = $ends[0].is.hp } }
         $said[$unit] = "$(if ($asked.Count) { "listed, finally dead $($asked[0].finallyDead), mark $([int]($asked[0].resurrectOnRest -ge 1))" } else { 'not listed' }); rows $(@($mine | Where-Object { [string]$_.step -ceq $Camp -and [string]$_.k -cin 'life','try','resurrected','rest','night','finally' } | ForEach-Object { [string]$_.k + $(if ([string]$_.k -ceq 'life') { ' ' + [string]$_.state }) }) -join ', '); $($way -join '; ')"
     }
+    if ($healed.Count -eq 2) { $a = $healed[$Units[0]]; $b = $healed[$Units[1]]; if ($a.level -ne $b.level -or $a.start -ne $b.start) { throw "The rest did not treat both alike: up with $($a.start) and $($b.start) hit points, of level $($a.level) and $($b.level)." }
+        for ($i = 0; $i -lt 4; $i++) { $x = $a.by[$i]; $y = $b.by[$i]; if ($null -eq $x -or $null -eq $y) { continue }; if ($x[1] -ne $y[1] -and -not ($x[2] -and $x[1] -lt $y[1]) -and -not ($y[2] -and $y[1] -lt $x[1])) { throw "The rest did not treat both alike: $($x[1]) and $($y[1]) hit points healed ($($x[0]))." } } }
     if (@($said.Values | Select-Object -Unique).Count -ne 1) { throw "The rest did not treat both alike: $(@($Units | ForEach-Object { "$_ $($said[$_])" }) -join ' | ')." }
 }
 # A creature that a spell called up: its caster's, no companion, without the mark; killed by the hostile's blow, and nothing in the rest was for it.
@@ -601,13 +654,16 @@ function Assert-RecoverySummoned($Run, [string]$Cast, [string]$Death, [string]$C
     Assert-RecoveryBlow $Run $Death $Unit $By $dead
     $log = Get-RecoveryLog $Run; $from = (Get-KmcPlanRow $Run $Camp).result.from
     $fell = @($log | Where-Object { [string]$_.k -ceq 'life' -and [string](Get-KmcPlanField $_ 'id') -ceq $id -and [string]$_.state -ceq 'Dead' }); if ($fell.Count -ne 1 -or [string]$fell[0].step -cne $Death) { throw "The record of the lives has $($fell.Count) deaths of $Unit." }
-    foreach ($one in @(Select-RecoveryRows $log 'recover' '' $from)) { foreach ($asked in @($one.roster | Where-Object { [string]$_.id -ceq $id })) { if ($asked.resurrectOnRest -ne 0) { throw "$Camp found a mark on $Unit." } } }
+    foreach ($one in @(Select-RecoveryRows $log 'recover' '' $from)) { foreach ($asked in @($one.roster | Where-Object { [string]$_.id -ceq $id })) { if ($asked.resurrectOnRest -ne 0) { throw "$Camp found a mark on $Unit." } }
+        # The recovery wakes without an event: what it left of the creature stands in the call's own end.
+        foreach ($end in @(@($one.roster) + @(Get-KmcPlanField $one 'ended') | Where-Object { [string](Get-KmcPlanField $_ 'id') -ceq $id })) { $is = Get-KmcPlanField $end 'is'; if ($is -isnot [pscustomobject] -or $end.finallyDead -ne $true -or $is.finallyDead -ne $true -or $is.conscious -ne $false -or $is.hp -ne $dead.hp) { throw "$Unit is up after its death: in the recovery of row $($one.n)." } } }
     # Nothing of the rest is for it, also not for one moment before the game takes it away: from its death to the end of the run.
     $gift = @($log | Where-Object { $_.n -gt $fell[0].n -and [string](Get-KmcPlanField $_ 'id') -ceq $id -and [string]$_.k -cin 'try','resurrected','rest','night','life' }); if ($gift.Count) { throw "$($gift[0].step) tried to bring $Unit back ($($gift[0].k), row $($gift[0].n))." }
     $away = $false
     foreach ($name in 'before','evening','after','later') {
         $look = Get-KmcPlanField (Get-KmcPlanRow $Run $Camp).result.$name $Unit; if ($null -eq $look -or [string](Get-KmcPlanField $look 'id') -cne $id) { throw "$Camp does not say what became of $Unit ($name)." }
-        if ((Get-KmcPlanField $look 'missing') -eq $true) { $away = $true; continue }   # The game took it away: a unit it still knew by its identity, and no longer in the world.
+        if ((Get-KmcPlanField $look 'missing') -eq $true) {   # The game took it away: a unit it still knew by its identity, and no longer in the world. What its last state still says is no better.
+            $away = $true; $last = Get-KmcPlanField $look 'last'; if ($last -is [pscustomobject] -and ($last.finallyDead -ne $true -or $last.conscious -ne $false -or $last.hp -ne $dead.hp)) { throw "$Unit is up after its death: $($last.life) with $($last.hp) hit points as it went ($name of $Camp)." }; continue }
         if ($away) { throw "$Unit is back in the world ($name of $Camp)." }
         if ($look.finallyDead -ne $true -or $look.conscious -ne $false -or $look.hp -ne $dead.hp) { throw "$Unit is up after its death: $($look.life) with $($look.hp) hit points ($name of $Camp)." }
     }

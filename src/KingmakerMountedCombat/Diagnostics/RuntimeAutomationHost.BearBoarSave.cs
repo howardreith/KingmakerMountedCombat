@@ -47,8 +47,8 @@ namespace KingmakerMountedCombat.Diagnostics
             WriteCavalierCheckpoint(game, ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph));
             yield return PlanWait(() => PlanSaveEnded(game, graph), 60, "the native save");
             planSaving = false;
-            if (recovery) result["mindsAfter"] = RecoveryMinds(false);
             PlanLive();
+            if (recovery) result["mindsAfter"] = RecoveryMinds(false);
             result["committed"] = BearBoarPair(game, rider, mount);
             // What binds the cold run: the Manual as the game wrote it, and the pair as it stood in the frame of the request.
             result["saved"] = new JObject { ["manual"] = fixtureEvidence["checkpoint"]["manual"].DeepClone(), ["riderId"] = rider.UniqueId, ["mountId"] = mount.UniqueId,

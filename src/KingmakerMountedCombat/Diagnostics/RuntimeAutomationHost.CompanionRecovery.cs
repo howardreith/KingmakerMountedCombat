@@ -316,7 +316,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanCamp(game, "field", begin("camp", "camp"));
                 begin("woke", "observe")["life"] = PlanLives(everybody);
                 yield return RecoveryColdRide(rider, begin("up", "mount"), () => begin("off", "dismount"));
-                yield return RecoveryColdFollow(game, rider, mount, begin("follow", "walk"));
+                yield return RecoveryColdFollow(rider, mount, begin("follow", "walk"));
                 yield return RecoveryColdStrike(game, rider, mount, begin("dies", "strike"));
                 since = game.TimeController.GameTime.TotalSeconds;
                 yield return PlanWait(() => game.TimeController.GameTime.TotalSeconds - since >= 7, 40, "seven seconds after the death");
@@ -345,29 +345,26 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The owner alone is sent nine metres on by the player's own ground order. Nobody orders the companion: what it does then is its own following.
-        private IEnumerator RecoveryColdFollow(Game game, UnitEntityData rider, UnitEntityData mount, JObject result)
+        private IEnumerator RecoveryColdFollow(UnitEntityData rider, UnitEntityData mount, JObject result) => HeldSelection(RecoveryFollowOrders(rider, mount, result), result, "Recovery cold selection");
+
+        private IEnumerator RecoveryFollowOrders(UnitEntityData rider, UnitEntityData mount, JObject result)
         {
             Func<JArray> places = () => new JArray(StrikeXYZ(rider.Position), StrikeXYZ(mount.Position), Math.Round(BannerDistance(rider.Position, mount.Position), 2));
             var goal = PlacementOrigins(rider.Position, 9f).Where(point => ObstacleAnalyzer.GetArea(point) == ObstacleAnalyzer.GetArea(rider.Position) &&
                 BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(rider.Position, point), point) < .3f).Select(point => (Vector3?)point).OrderByDescending(point => BannerDistance(point.Value, mount.Position)).FirstOrDefault();
             if (goal == null) throw new InvalidOperationException("The owner has no clear way of nine metres");
             result["goal"] = StrikeXYZ(goal.Value); result["ai"] = (bool)PartyAi.GetValue(mount); result["before"] = places();
-            var selected = SelectionManager.Instance.SelectedUnits.ToArray();
-            try
-            {
-                SelectionManager.Instance.SelectUnit(rider.View, true, true, false);
-                result["selected"] = new JArray(SelectionManager.Instance.SelectedUnits.Select(unit => (object)PlanName(unit)).ToArray());
-                ClickGroundHandler.MoveSelectedUnitsToPoint(PlanOnSurface(goal.Value), false);
-                var orders = new JArray();
-                result["orders"] = orders;
-                Action watch = () => { foreach (var command in mount.Commands.Raw.Where(command => command != null)) { var kind = command.GetType().Name; if (!orders.Any(one => (string)one == kind)) orders.Add(kind); } };
-                var given = elapsedSeconds;
-                yield return PlanWait(() => { watch(); return elapsedSeconds - given > 1 && rider.Commands.Empty; }, 25, "the owner's walk");
-                var still = elapsedSeconds; var at = mount.Position;
-                yield return PlanWait(() => { watch(); if (BannerDistance(mount.Position, at) > .1f) { at = mount.Position; still = elapsedSeconds; } return elapsedSeconds - still >= 2; }, 25, "the companion beside its owner");
-                result["after"] = places();
-            }
-            finally { SelectionManager.Instance.MultiSelect(selected.Select(unit => unit.View).Where(view => view != null).ToArray()); }
+            SelectionManager.Instance.SelectUnit(rider.View, true, true, false);
+            result["selected"] = new JArray(SelectionManager.Instance.SelectedUnits.Select(unit => (object)PlanName(unit)).ToArray());
+            ClickGroundHandler.MoveSelectedUnitsToPoint(PlanOnSurface(goal.Value), false);
+            var orders = new JArray();
+            result["orders"] = orders;
+            Action watch = () => { foreach (var command in mount.Commands.Raw.Where(command => command != null)) { var kind = command.GetType().Name; if (!orders.Any(one => (string)one == kind)) orders.Add(kind); } };
+            var given = elapsedSeconds;
+            yield return PlanWait(() => { watch(); return elapsedSeconds - given > 1 && rider.Commands.Empty; }, 25, "the owner's walk");
+            var still = elapsedSeconds; var at = mount.Position;
+            yield return PlanWait(() => { watch(); if (BannerDistance(mount.Position, at) > .1f) { at = mount.Position; still = elapsedSeconds; } return elapsedSeconds - still >= 2; }, 25, "the companion beside its owner");
+            result["after"] = places();
         }
 
         // A second death as in a plan's fight: a disposable hostile, the game's own combat, and damage of that hostile through the game's own damage rule, as
@@ -406,7 +403,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanWait(() => PlanPeace(game), 40, "the end of combat");
                 result["peace"] = PlanFrame();
             }
-            finally { foreach (var one in held) if (one.Key.IsInState) one.Key.IsAIEnabled = one.Value; }
+            finally
+            {
+                // A unit with its own mind acts: like the selection, that goes back only while the run may go on.
+                result["mindsReturned"] = false;
+                ReturnWhenClear("Recovery cold minds", () => { foreach (var one in held) if (one.Key.IsInState) one.Key.IsAIEnabled = one.Value; result["mindsReturned"] = true; });
+            }
         }
 
         private IEnumerator RecoveryColdRide(UnitEntityData rider, JObject up, Func<JObject> off)

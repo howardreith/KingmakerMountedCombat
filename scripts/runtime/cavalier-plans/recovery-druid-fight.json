@@ -13,7 +13,7 @@
     "second": {"level": 5, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
   },
   "targets": {
-    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 300, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
   },
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},

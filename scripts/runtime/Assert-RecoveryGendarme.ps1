@@ -31,4 +31,4 @@ Case 'the retrained Gendarme has one living Horse of the same rank, level and ex
     Assert-RecoveryClass (Get-KmcPlanField (Get-KmcPlanRow $Run 'gendarme').result 'sheet') $gendarme 'The rider after the retraining'
     Assert-RecoveryRetrained $Run (Get-KmcPlanRow $Run 'gendarme').result 'rider' 'The retraining'
 }
-Case 'nothing changes with time or in another area' { foreach ($look in 'settled','end') { foreach ($one in 'rider','second') { Assert-RecoveryGrown $Run $look $one } } }
+Case 'nothing changes with time or in another area' { foreach ($look in 'retrained','settled','end') { Assert-RecoverySettled (Get-KmcPlanRow $Run 'gendarme').result.rankAfter (Get-RecoverySeen $Run $look 'riderMount') "The new Horse ($look)" }; foreach ($look in 'settled','end') { foreach ($one in 'rider','second') { Assert-RecoveryGrown $Run $look $one } } }

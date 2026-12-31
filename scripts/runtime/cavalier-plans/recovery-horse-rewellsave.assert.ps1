@@ -5,10 +5,12 @@ param($Run)
 Case 'the run begins with the saved rider and the saved Horse, which is alive' {
     $then = Get-RecoveryBefore $Run 'gendarme'; Assert-RecoveryPolicy $Run 'settings' $true $false
     foreach ($look in 'loaded','later') { Assert-RecoveryAlive $then (Get-RecoverySeen $then $look 'riderMount') 'riderMount' "The Horse of the save ($look)" }
+    Assert-RecoveryOnlyRetrained $Run 'gendarme' 'rider'
     Assert-RecoverySameAnimal (Get-RecoverySeen $then 'loaded' 'riderMount') (Get-RecoverySeen $then 'later' 'riderMount') 'The Horse of the save'
 }
 Case 'the retrained Gendarme has a new Horse of rank 3, level 3 and 5,000 experience' {
     Assert-RecoveryRetrained $Run (Get-KmcPlanRow $Run 'gendarme').result 'rider' 'The retraining'
     Assert-RecoveryAlive $Run (Get-RecoverySeen $Run 'settled' 'riderMount') 'riderMount' 'The new Horse'
+    Assert-RecoverySettled (Get-KmcPlanRow $Run 'gendarme').result.rankAfter (Get-RecoverySeen $Run 'settled' 'riderMount') 'The new Horse, settled'
 }
 Case 'the save holds the new Horse alive' { $life = Get-RecoveryLife (Get-KmcPlanRow $Run 'save').result.lives 'riderMount' 'The save'; Assert-RecoveryAlive $Run $life 'riderMount' 'The saved companion'; Assert-RecoverySameAnimal (Get-RecoverySeen $Run 'settled' 'riderMount') $life 'The saved companion' }

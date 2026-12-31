@@ -7,11 +7,12 @@ Case 'the run begins with the saved rider and the saved Horse, which lies finall
     foreach ($look in 'loaded','later') { $lies = Get-RecoverySeen $then $look 'riderMount'; Assert-RecoveryLying $lies "The Horse of the save ($look)"; Assert-KmcPlanEqual $lies.id $then.units.riderMount.id "the Horse of the save ($look)" }
     # Neither the load nor the time before the retraining brought it back.
     foreach ($row in Select-RecoveryRows (Get-RecoveryLog $Run) 'life' '') { if ([string](Get-KmcPlanField $row 'id') -ceq [string]$then.units.riderMount.id) { throw "The dead Horse of the save became $($row.state) in $($row.step)." } }
-    if (@(foreach ($kind in 'try','resurrected') { Select-RecoveryRows (Get-RecoveryLog $Run) $kind }).Count) { throw 'Somebody was brought back in a run without a rest.' }
+    Assert-RecoveryOnlyRetrained $Run 'gendarme' 'rider'
     Assert-RecoverySameAnimal (Get-RecoverySeen $then 'loaded' 'riderMount') (Get-RecoverySeen $then 'later' 'riderMount') 'The Horse of the save'
 }
 Case 'the retrained Gendarme has a new Horse of rank 3, level 3 and 5,000 experience' {
     Assert-RecoveryRetrained $Run (Get-KmcPlanRow $Run 'gendarme').result 'rider' 'The retraining'
     Assert-RecoveryAlive $Run (Get-RecoverySeen $Run 'settled' 'riderMount') 'riderMount' 'The new Horse'
+    Assert-RecoverySettled (Get-KmcPlanRow $Run 'gendarme').result.rankAfter (Get-RecoverySeen $Run 'settled' 'riderMount') 'The new Horse, settled'
 }
 Case 'the save holds the new Horse alive' { $life = Get-RecoveryLife (Get-KmcPlanRow $Run 'save').result.lives 'riderMount' 'The save'; Assert-RecoveryAlive $Run $life 'riderMount' 'The saved companion'; Assert-RecoverySameAnimal (Get-RecoverySeen $Run 'settled' 'riderMount') $life 'The saved companion' }

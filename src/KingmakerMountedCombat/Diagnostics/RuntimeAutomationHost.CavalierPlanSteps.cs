@@ -783,19 +783,23 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator LionRide(Game game, CavalierClassGraph graph, JObject use)
             => LionSelection(LionOrders(game, graph, use), use);
 
-        private IEnumerator LionSelection(IEnumerator orders, JObject use)
+        private IEnumerator LionSelection(IEnumerator orders, JObject use) => HeldSelection(orders, use, "Lion cold selection");
+
+        // Orders that select for themselves, with the selection they found: it goes back when they end, whatever ended them, but never while a
+        // dialog is open or the run has lost its custody (ReturnWhenClear). A selection that had to wait is a failure, also if it goes back later.
+        private IEnumerator HeldSelection(IEnumerator orders, JObject use, string what)
         {
             planSelection = SelectionManager.Instance.SelectedUnits.ToArray();
             try { yield return orders; }
             finally
             {
                 use["reselected"] = false;
-                ReturnWhenClear("Lion cold selection", () =>
+                ReturnWhenClear(what, () =>
                 {
-                    if (!PlanReselect()) throw new InvalidOperationException("Lion cold selection was not restored");
+                    if (!PlanReselect()) throw new InvalidOperationException(what + " was not restored");
                     use["reselected"] = true;
                 });
-                if (!(bool)use["reselected"]) coldFailures.Add("Lion cold selection stopped before restoration");
+                if (!(bool)use["reselected"]) coldFailures.Add(what + " stopped before restoration");
             }
         }
 
@@ -2192,9 +2196,9 @@ namespace KingmakerMountedCombat.Diagnostics
             result["before"] = PlanSheet(actor, graph);
             var publication = new JObject();
             result["publication"] = publication;
-            var commits = new JArray();
-            result["commits"] = commits;
-            result["rankBefore"] = PlanRank(actor);
+            // For the recovery plans alone: the companion rank and its experience before, after each commit and after the whole of it.
+            var commits = RuntimeRequest.RecoveryRun(request.RunId) ? new JArray() : null;
+            if (commits != null) { result["commits"] = commits; result["rankBefore"] = PlanRank(actor); }
             yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level, commits));
             RequireRestoredPublication(publication);
             var observe = HorseCompanionAddPet.RespecObservation;
@@ -2232,7 +2236,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             result["levels"] = new JArray(build.Levels);   // from here a copy: a later level of this hire is not this step's
             result["sheet"] = PlanSheet(actor, graph);
-            result["rankAfter"] = PlanRank(actor);
+            if (commits != null) result["rankAfter"] = PlanRank(actor);
             result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
             yield return PlanWait(PlanIdle, 20, "an idle party");
             PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
@@ -2276,7 +2280,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     opening = true;
                     ended = !build.CommitBuilderLevel(Require);
                     HorseCompanionAddPet.RespecObservation?.Invoke("committed", null, null);
-                    commits.Add(PlanRank(actor));
+                    commits?.Add(PlanRank(actor));
                     if (!ended) Take();
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;
