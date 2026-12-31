@@ -17,7 +17,7 @@ In real time, a mount that is still waiting for its initiative plays its five bl
 ## What we verified
 
 - **In the game,** with test plans on builds of this change made before 0.3.9 was merged in: the Smilodon on turns and in real time, the Leopard, the Elk with and without Pounce, the Horse under a rider with Pounce, and thirteen special cases with the Smilodon, among them all of the above. Failed runs are listed too, with their causes ([all runs](CHARGE-INTERACTIONS-SURPRISE.md#mounted-pounce)).
-- **Once more on the second PC, on this version's code** (Mounted Combat alone, before the version number changed): the Smilodon on its turn, one bite and four claws, one blow of the rider.
+- **Once more on the second PC, on this version's code** (Mounted Combat alone, before the version number changed): the Smilodon on its turn, one bite and four claws, one blow of the rider; and the special cases again, fourteen this time, all passed.
 - **Only outside the game:** a blow of the Pounce that an effect turns to another creature.
 - See [the checks of this release](evidence/release-0.3.10/INDEX.md).
 
