@@ -23,8 +23,14 @@ $script:first = @()
 $lost = @(); $lives = @{}
 function Id([string]$Unit) { return "id-$Unit" + $(if ($script:first -ccontains $Unit) { '-first' }) }
 $seated = @{}
+# What a unit is: until a retraining an owner's animal is the one that the plan hired. Outside a plan's own record everybody is as in a loaded save.
+function Kind-Of([string]$Unit) {
+    $known = Get-Variable units -ValueOnly -ErrorAction Ignore; $first = Get-Variable hired -ValueOnly -ErrorAction Ignore; $owner = $Unit -creplace 'Mount$', ''
+    if ($script:first -ccontains $Unit -and $first -and $first.ContainsKey($owner)) { return $first[$owner] }; if ($known -is [Collections.IDictionary] -and $known.Contains($Unit)) { return Get-KmcPlanGuid $known[$Unit].blueprint }
+    return $(if ($Unit -clike '*Mount') { '4016c7db400ab721ff125aef9e65e202' } elseif ($Unit -ceq 'main') { 'b5625271e8820de42ae05f1e5d05ec9b' } else { 'baaff53a675a84f4983f1e2113b24552' })
+}
 function Glance([string]$Unit, [string]$State) { $pet = $Unit -clike '*Mount' -and $lost -cnotcontains $Unit; $up = $State -cin 'up','one'
-    return [ordered]@{ id = (Id $Unit); isPet = $pet; master = $(if ($pet) { 'id-' + ($Unit -creplace 'Mount$', '') } else { $null }); pet = $(if ($Unit -cnotlike '*Mount' -and $Unit -cne 'main' -and $Unit -cnotlike 's-*' -and $lost -cnotcontains "${Unit}Mount") { Id "${Unit}Mount" } else { $null })
+    return [ordered]@{ id = (Id $Unit); blueprint = (Kind-Of $Unit); isPet = $pet; master = $(if ($pet) { 'id-' + ($Unit -creplace 'Mount$', '') } else { $null }); pet = $(if ($Unit -cnotlike '*Mount' -and $Unit -cne 'main' -and $Unit -cnotlike 's-*' -and $lost -cnotcontains "${Unit}Mount") { Id "${Unit}Mount" } else { $null })
         life = $(if ($up) { 'Conscious' } else { 'Dead' }); conscious = $up; dead = -not $up; finallyDead = ($State -ceq 'gone'); hp = $(switch ($State) { 'up' { 30 } 'returned' { 3 } 'one' { 1 } default { -200 } }); damage = $(switch ($State) { 'up' { 0 } 'returned' { 27 } 'one' { 29 } default { 230 } }); party = $true; listed = $true
         deathDoor = $false; resurrectOnRest = $(if ($Unit -clike 's-*') { 0 } else { 1 }); forceKill = $false; nonLethal = 0; maxHp = 30; constitution = 14; negativeLevels = 0; conditions = @($(if (-not $up) { 'Unconscious' })); generation = $seated[($Unit -creplace 'Mount$', '')]; inGame = $true; inState = $true; awake = $up; hidden = $false; view = $true; controllable = $up; area = 'c' * 32 } }
 function Pair([string]$Unit, [string]$State) { return @{ unit = $Unit; id = (Id $Unit); is = (Glance $Unit $State); other = $(if ($lost -ccontains $Unit -or $lost -ccontains "${Unit}Mount") { $null } elseif ($Unit -clike '*Mount') { Glance ($Unit -creplace 'Mount$', '') 'up' } elseif ($Unit -cne 'main' -and $Unit -cnotlike 's-*') { Glance "${Unit}Mount" $(if ($lives.ContainsKey("${Unit}Mount")) { $lives["${Unit}Mount"] } else { 'up' }) } else { $null }) } }
@@ -110,7 +116,7 @@ function New-Record([string]$Name) {
     function Life([string]$Unit, [string]$State, [int]$Hp = 30) {
         $up = $State -ceq 'up'; if ($hurt.ContainsKey($Unit)) { $Hp = $hurt[$Unit] }; $pet = $Unit -clike '*Mount'; $master = $(if ($pet) { 'id-' + ($Unit -creplace 'Mount$', '') } else { $null })
         return [ordered]@{ n = $script:log.Count; isPet = $pet; party = $true; listed = $true; awake = $up; nonLethal = 0; constitution = 14; negativeLevels = 0; conditions = @($(if (-not $up) { 'Unconscious' }; if ($doored -ccontains $Unit) { 'DeathDoor' })); generation = $seated[($Unit -creplace 'Mount$', '')]
-            frame = $script:f; seconds = $script:t; id = (Id $Unit); ai = $true; blueprint = (Get-KmcPlanGuid $units[$Unit].blueprint); name = $Unit; customName = $names_[$Unit]; portrait = $null
+            frame = $script:f; seconds = $script:t; id = (Id $Unit); ai = $true; blueprint = (Kind-Of $Unit); name = $Unit; customName = $names_[$Unit]; portrait = $null
             life = $(if ($up) { 'Conscious' } else { 'Dead' }); conscious = $up; dead = -not $up; finallyDead = ($State -ceq 'gone'); deathDoor = ($doored -ccontains $Unit); resurrectOnRest = $(if ($Unit -clike 's-*') { 0 } else { 1 }); forceKill = $false
             hp = $(if ($up) { $Hp } else { -200 }); damage = $(if ($up) { 30 - $Hp } else { 230 }); maxHp = 30; attributeDamage = 0; attributeDrain = 0; controllable = $up; inGame = $true; inState = $true; hidden = $false; view = $true
             at = @(0.0, 0.0, 0.0); level = $levels[$Unit]; experience = $worth[$levels[$Unit]]; master = $master; pet = $(if (-not $pet -and $Unit -cne 'main' -and $Unit -cnotlike 's-*' -and $lost -cnotcontains "${Unit}Mount") { Id "${Unit}Mount" } else { $null }); petsOfMaster = $(if ($pet) { ,@(Id $Unit) } else { $null }); area = 'c' * 32
@@ -282,7 +288,7 @@ $shift = { param($r, $who, $round, $behind, $of) $all = New-Object 'System.Colle
     foreach ($one in $r.events) { if ([object]::ReferenceEquals($one, $its)) { continue }; if (-not $behind -and [object]::ReferenceEquals($one, $at)) { $all.Add($its) }; $all.Add($one); if ($behind -and [object]::ReferenceEquals($one, $at)) { $all.Add($its) } }
     $n = 0; foreach ($one in $all) { $n++; $one.n = $n }; $r.events = $all.ToArray() }
 # A summoned creature that the game takes away as it lay, and one that a recovery call passes over.
-$why = Judge 'recovery-former-summon' $records['recovery-former-summon'] { param($r) $c = (Logged $r.life 'camp' 'recover')[0]; foreach ($list in 'roster','ended') { $x = ConvertFrom-Json (ConvertTo-Json $c.$list[0] -Depth 9); $x.unit = 's-called'; $x.id = 'id-s-called'; $x.resurrectOnRest = 0; $x.finallyDead = $true; $x.other = $null; $x.is.id = 'id-s-called'; $x.is.master = $null; $x.is.pet = $null; $x.is.resurrectOnRest = 0; Set-Gone $x.is; $c.$list = @($c.$list) + $x } }
+$why = Judge 'recovery-former-summon' $records['recovery-former-summon'] { param($r) $c = (Logged $r.life 'camp' 'recover')[0]; foreach ($list in 'roster','ended') { $x = ConvertFrom-Json (ConvertTo-Json $c.$list[0] -Depth 9); $x.unit = 's-called'; $x.id = 'id-s-called'; $x.resurrectOnRest = 0; $x.finallyDead = $true; $x.other = $null; $x.is.id = 'id-s-called'; $x.is.blueprint = 'e' * 32; $x.is.master = $null; $x.is.pet = $null; $x.is.resurrectOnRest = 0; Set-Gone $x.is; $c.$list = @($c.$list) + $x } }
 Check ($why.Count -eq 0) "a summoned creature that every call passes over and that goes as it lay is right$(if ($why.Count) { ' - said: ' + ($why -join ' || ') })"
 # Two former animals of 49 and 23 hit points, up with one each. $Horse and $Dog: the hit points of each in the night's call, as its night begins, and after its rest.
 function Set-Healed($Run, $Horse, $Dog) {
@@ -773,7 +779,7 @@ foreach ($case in @(
 # ---- the loading run: the save's own living beings, then a rest, a ride, a death, a rest and a ride
 function New-Load([string]$Name) {
     $from = ConvertFrom-Json -InputObject $records[$Name]; $script:base = (Row $from 'save').result.lives; $seated = @{}; $script:f = 1000; $script:t = 5000.0; $dead = $Name -clike '*-deadsave'; $script:log = New-Object 'System.Collections.Generic.List[object]'; $script:stepId = 'load'
-    $names = @($script:base.PSObject.Properties.Name); $rows = New-Object 'System.Collections.Generic.List[object]'
+    $names = @($script:base.PSObject.Properties.Name); $units = @{}; foreach ($unit in $names) { $units[$unit] = @{ blueprint = "Saved:$($script:base.$unit.blueprint)" } }; $rows = New-Object 'System.Collections.Generic.List[object]'
     function Look([bool]$Gone, [int]$Hp = 30) { $all = ConvertFrom-Json (ConvertTo-Json $script:base -Depth 9)
         foreach ($unit in $names) { $l = $all.$unit; $l.n = $script:log.Count; $l.frame = $script:f; $l.seconds = $script:t; $away = $Gone -and $unit -ceq 'riderMount'; $h = $(if ($away) { -200 } elseif ($unit -ceq 'riderMount') { $Hp } else { 30 })
             $l.life = $(if ($away) { 'Dead' } else { 'Conscious' }); $l.conscious = -not $away; $l.controllable = -not $away; $l.awake = -not $away; $l.conditions = @($(if ($away) { 'Unconscious' })); $l.dead = $away; $l.finallyDead = $away; $l.hp = $h; $l.damage = 30 - $h }
@@ -921,6 +927,12 @@ $wrong = @(
     @('recovery-wolf-fight','a Fighter who still has the Cavalier''s progression','*a Fighter, still has the progression*',{ param($r) foreach ($l in Looks-Of $r 'id-rider' { $true }) { if ($l.PSObject.Properties['features']) { $l.features = @($l.features) + "$($script:RecoveryBond.progression):1" } } }),
     @('recovery-druid-fight','a Druid with the Cavalier''s Riding Dog beside the own','*second, a Druid, has the companion features*',{ param($r) foreach ($l in Looks-Of $r 'id-second' { $true }) { if ($l.PSObject.Properties['features']) { $l.features = @($l.features) + 'ddc68d9a8dd9645929f41037a8efdb9d:1' } } }),
     @('recovery-mammoth-ridden','a Cavalier''s rank given from level 5 on','*from the Cavalier''s mount at the levels 5*',{ param($r) $r.actors.rider.ranks[6].givers[0].levels = @(5..20) }),
+    @('recovery-wolf-fight','a Fighter''s features nowhere, and a Centipede of rank 1','*second in * does not say everything: features is not there*',{ param($r) & $small $r; foreach ($l in Looks-Of $r 'id-second' { $true }) { $l.PSObject.Properties.Remove('features') } }),
+    @('recovery-wolf-centipede','a Fighter''s features nowhere, and a Centipede of rank 1','*second in * does not say everything: features is not there*',{ param($r) & $small $r; foreach ($l in Looks-Of $r 'id-second' { $true }) { $l.PSObject.Properties.Remove('features') } }),
+    @('recovery-wolf-fight','the other Fighter''s features nowhere','*rider in * does not say everything: features is not there*',{ param($r) foreach ($l in Looks-Of $r 'id-rider' { $true }) { $l.PSObject.Properties.Remove('features') } }),
+    @('recovery-wolf-centipede','an animal without its experience','*riderMount in * does not say everything: experience is not there*',{ param($r) foreach ($l in Looks-Of $r 'id-riderMount' { $true }) { $l.PSObject.Properties.Remove('experience') } }),
+    @('recovery-turns','a row that does not say whose the animal is','*does not say everything: master is not there*',{ param($r) @($r.life.rows | Where-Object { $_.k -ceq 'life' -and $_.unit -ceq 'riderMount' })[0].is.PSObject.Properties.Remove('master') }),
+    @('recovery-olegs','a rider who is not shown after the journey','*rider in after of * is not shown*',{ param($r) $a = @($r.steps | Where-Object { $_.do -ceq 'travel' -and $_.result.PSObject.Properties['after'] })[0].result.after; $a.rider = [pscustomobject]@{ missing = $true } }),
     @('recovery-spells','a question that saw nobody','*ask-resurrection asked about ,*',{ param($r) (Row $r 'ask-resurrection').result.units = @() }),
     @('recovery-dog-ridden','a rider who is in no pair in the look from the saddle','*in no pair in*nothing had ended the pair*',{ param($r) foreach ($l in Looks-Of $r 'id-rider' { param($w) $w -clike 'saddled*' }) { $l.generation = $null } }),
     @('recovery-dog-ridden','a second mount that is the ended pair again','*made no new pair*',{ param($r) (Row $r 'first-up').result.pair.id = (Row $r 'mount').result.pair.id }),

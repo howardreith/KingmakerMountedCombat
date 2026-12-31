@@ -717,7 +717,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["walks"] = walks;
             // Where the lives are watched, also what the game allowed the two of them to walk in the meantime: the measure for what the walk may cost.
             var watch = planLog;
-            var held = new[] { actor, mover }.Distinct().Select(unit => PlanName(unit)).Where(unit => unit != null).ToDictionary(unit => unit, unit => watch?.Walked(unit));
+            var held = watch == null ? null : new[] { actor, mover }.Distinct().Select(unit => PlanName(unit)).Where(unit => unit != null).ToDictionary(unit => unit, unit => watch.Walked(unit));
             var shifts = new JArray();
             result["shifts"] = shifts;
             var previews = new JArray();
