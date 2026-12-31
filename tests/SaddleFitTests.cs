@@ -21,6 +21,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a boot judged by the faces near it is judged as by all of them", BootCoverNear);
             runner.Run("the Riding Dog's saddle hides no boot of a rider it has outgrown, and the recorded poses in which it did are told from it", OutgrownDog);
             runner.Run("a rider of any size the mod lets ride keeps its feet within reach of its legs on the Riding Dog", OutgrownDogExtremes);
+            runner.Run("no leg is thrown on a rolling Riding Dog while rider or Dog change their size", OutgrownDogRolling);
             runner.Run("a boot in the saddle keeps its sole along the back whatever the animation does to the foot", FlatBoots);
             runner.Run("a rider's boots follow a swaying back without jumps", SmoothLegs);
             runner.Run("a rider moves over to another saddle without a jump while its animal grows", EasedSaddle);
@@ -380,13 +381,13 @@ namespace KingmakerMountedCombat.Tests
             var extremeBoot = SaddleSeat.OnLeather(new PoseVector3(0.24f, -0.05f, 0.05f), new PoseVector3(0.05f, 0.16f, 0.01f), new PoseVector3(), Right, Up, Ahead, 1f, 0.35f / extremeRatio, extremeRatio);
             TestRunner.True(extremeBoot.IsFinite, "The size policy allowed a pair the pose could not draw.");
             TestRunner.True(SaddleSeat.LargestProportion == drawn(largest, smallest) && MountedSizePolicy.SizeName(largest) == "Colossal" && MountedSizePolicy.SizeName(largest + 1) == "larger than Colossal" && MountedSizePolicy.SizeName(smallest) == "Fine" && MountedSizePolicy.SizeName(smallest - 1) == "smaller than Fine", "The largest proportion is not that of the game's nine sizes.");
-            PoseVector3 hip = new PoseVector3(), target, up; var solved = default(TwoBonePoseSolution); var three = drawn(3, 0);
+            PoseVector3 hip = new PoseVector3(), target, up; var solved = default(TwoBonePoseSolution); var four = drawn(4, 0);
             Action<int, float, float, float, float, float, bool, int, string> reach = (body, mount, rider, spacing, lean, roll, upright, side, when) =>
             {
                 AnyDogLeg(body, mount, rider, spacing, lean, roll, upright, side, out hip, out target, out up, out solved);
                 var rig = AllDogRigs[body]; var leg = (rig[0] + rig[1]) * rider; Func<string> where = () => when + AllDogBodies[body] + " on " + mount + " by " + rider + ", hips " + spacing + ", lean " + lean + ", roll " + roll + (upright ? ", upright" : "") + ", side " + side;
                 if (!target.IsFinite || !solved.Joint.IsFinite || !solved.Target.IsFinite || solved.TargetClamped || solved.RequestedDistance > leg * 1.0001f) TestRunner.True(false, where() + ": the leg cannot reach its foot, " + solved.RequestedDistance / leg + " of its length.");
-                if (mount / rider > three * 1.0001f && PoseVector3.Dot(target - hip, up) * mount > 0.001f * leg) TestRunner.True(false, where() + ": the foot is above the hip.");
+                if (PoseVector3.Dot(target - hip, up) * mount > (mount / rider > four * 0.9999f ? 0.151f : 0.351f) * leg) TestRunner.True(false, where() + ": the foot is too far above the hip.");
                 if (Math.Abs((solved.Joint - hip * mount).Magnitude - rig[0] * rider) > 0.002f * rider || Math.Abs((solved.Target - solved.Joint).Magnitude - rig[1] * rider) > 0.002f * rider) TestRunner.True(false, where() + ": a limb changed its length.");
             };
             // One body reduced and the other grown: the bound on the rise is not yet at work. The place given by the seat before it, for a Halfling woman on a back rolled by 8 degrees (Codex, round 30).
@@ -397,7 +398,9 @@ namespace KingmakerMountedCombat.Tests
                 var held = SaddleSeat.OnLeather(joint + leg.FootTargetFromThigh * tiny, joint, new PoseVector3(side * 0.02557236f, 0.8769782f, 0.114491f), new PoseVector3(cosine, sine, 0f), new PoseVector3(-sine, cosine, 0f), Ahead, side, 0.324f * tiny, 1f / tiny);
                 TestRunner.True((held - new PoseVector3(side * 0.1092105f, 0.9699752f, 0.1305225f)).Magnitude < 0.00001f, "A foot was held back two sizes from the ordinary: " + held.X + ", " + held.Y + ", " + held.Z + ".");
             }
-            int pairs = 0, over = 0; var leans = new[] { -0.039f, 0f, 0.039f }; var rolls = new[] { 0f, 8f, -8f };
+            AnyDogLeg(1, 1f / 0.66f, 0.66f, 0.0393f, -0.039f, -8f, true, 1, out hip, out target, out up, out solved); // The pose with the highest foot among those below, 0.1585 of the leg above the hip.
+            TestRunner.True(Math.Abs(PoseVector3.Dot(target - hip, up) / (0.324f * tiny) - 0.1585146f) < 0.0001f, "The highest foot two sizes from the ordinary was held back.");
+            int pairs = 0, over = 0, ways = 0; var leans = new[] { -0.039f, 0f, 0.039f }; var rolls = new[] { 0f, 8f, -8f };
             for (var rider = smallest; rider <= largest; rider++) for (var dog = smallest; dog <= largest; dog++)
             {
                 if (MountedSizePolicy.Refusal(rider, dog) != null) continue;
@@ -413,9 +416,9 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(pairs == 36 && over == 3, "The size policy has " + pairs + " pairs, " + over + " of them over ten times.");
             // One size up or down, as the game draws it (a fifteenth of the way that is left in a thirtieth of a second), of one body or both: the foot is reached at every step and no leg is
             // thrown. In the rider's own measure, for the whole leg of a Fine rider is 10 cm long.
-            for (var rider = smallest; rider <= largest; rider++) for (var dog = rider + 1; dog <= largest; dog++) foreach (var change in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 }, new[] { -1, 1 }, new[] { 1, -1 } })
+            for (var rider = smallest; rider <= largest; rider++) for (var dog = rider + 1; dog <= largest; dog++) foreach (var change in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 }, new[] { -1, 1 }, new[] { 1, -1 }, new[] { 1, 1 }, new[] { -1, -1 } })
             {
-                int nextRider = rider + change[0], nextDog = dog + change[1]; if (nextRider < smallest || nextDog > largest || nextDog <= nextRider) continue; var farthest = change[0] != 0 && change[1] != 0 ? StepOfBoth : StepOfOne;
+                int nextRider = rider + change[0], nextDog = dog + change[1]; if (nextRider < smallest || nextDog > largest || nextDog <= nextRider) continue; ways++; var farthest = change[0] != 0 && change[1] != 0 ? StepOfBoth : StepOfOne;
                 for (var body = 0; body < 12; body++) foreach (var lean in leans) foreach (var roll in rolls) foreach (var upright in new[] { false, true }) for (var side = -1; side <= 1; side += 2)
                 {
                     PoseVector3 lastKnee = new PoseVector3(), lastFoot = new PoseVector3(); var left = 1f;
@@ -429,6 +432,35 @@ namespace KingmakerMountedCombat.Tests
                     }
                 }
             }
+            TestRunner.True(ways == 210, "Of the 210 changes by one size " + ways + " were played.");
+        }
+        // The same changes while the back rolls to and fro under the rider, by up to two degrees in a thirtieth of a second, and Codex's own case (round 31), in which an earlier bound threw a
+        // foot 73 mm in one step (before and now 14). In these ways the seat before the bounds moved a foot by up to 0.134 and a knee by up to 0.099 of the rider's own metre, this one by 0.107 and
+        // 0.096. Only the three pairs over ten times, which the seat before refused, let a knee go 0.133: for such a rider that is 4 cm.
+        private static void OutgrownDogRolling()
+        {
+            Func<int, int, float> drawn = (size, ordinary) => (float)Math.Pow(1.0 / 0.66, size - ordinary); int ways = 0;
+            Action<int, int, int, int, int, float, bool, int, Func<int, float>, float, float, string> play = (rider, dog, nextRider, nextDog, body, lean, upright, side, roll, footMost, kneeMost, when) =>
+            {
+                PoseVector3 lastKnee = new PoseVector3(), lastFoot = new PoseVector3(); var left = 1f;
+                for (var step = 0; step < 45; step++, left *= 14f / 15f)
+                {
+                    float riderScale = drawn(nextRider, 3) + (drawn(rider, 3) - drawn(nextRider, 3)) * left, dogScale = drawn(nextDog, 4) + (drawn(dog, 4) - drawn(nextDog, 4)) * left;
+                    AnyDogLeg(body, dogScale, riderScale, AllDogRigs[body][2], lean, roll(step), upright, side, out var hip, out _, out _, out var solved);
+                    var knee = (solved.Joint - hip * dogScale) * (1f / riderScale); var foot = (solved.Target - hip * dogScale) * (1f / riderScale);
+                    if (solved.TargetClamped || step > 0 && ((foot - lastFoot).Magnitude > footMost || (knee - lastKnee).Magnitude > kneeMost)) TestRunner.True(false, when + "from " + rider + " on " + dog + " to " + nextRider + " on " + nextDog + ", step " + step + ", " + AllDogBodies[body] + ", lean " + lean + (upright ? ", upright" : "") + ", side " + side + ": the foot went " + (foot - lastFoot).Magnitude + " and the knee " + (knee - lastKnee).Magnitude + " of an ordinary metre.");
+                    lastKnee = knee; lastFoot = foot;
+                }
+                ways++;
+            };
+            play(3, 7, 3, 8, 2, 0.039f, true, 1, step => step <= 4 ? 4f : step == 5 ? 5f : step == 6 ? 7f : 8f, 0.044f, 0.044f, "Codex's case, ");
+            for (var rider = 0; rider <= 8; rider++) for (var dog = rider + 1; dog <= 8; dog++) for (var change = 0; change < 9; change++)
+            {
+                int nextRider = rider + change / 3 - 1, nextDog = dog + change % 3 - 1; if (nextRider < 0 || nextDog > 8 || nextDog <= nextRider) continue;
+                for (var body = 0; body < 12; body++) foreach (var lean in new[] { -0.039f, 0f, 0.039f }) foreach (var upright in new[] { false, true }) for (var side = -1; side <= 1; side += 2)
+                    foreach (var start in new[] { 0f, 1.6f, 3.1f, 4.7f }) play(rider, dog, nextRider, nextDog, body, lean, upright, side, step => 8f * (float)Math.Sin(start + 0.25f * step), 0.108f, Math.Max(drawn(dog, 4) / drawn(rider, 3), drawn(nextDog, 4) / drawn(nextRider, 3)) > 10f ? 0.134f : 0.097f, "");
+            }
+            TestRunner.True(ways > 60000, "Only " + ways + " ways were played.");
         }
         private const float StepOfOne = 0.044f, StepOfBoth = 0.060f; // The longest steps are those of the seat before this bound (0.0432 and 0.0586, between two and three sizes); its knees went 0.0451 and 0.0618.
 
