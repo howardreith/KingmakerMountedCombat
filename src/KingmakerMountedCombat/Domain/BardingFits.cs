@@ -50,7 +50,7 @@ namespace KingmakerMountedCombat.Domain
             // Leopard
             { "54cf380dee486ff42b803174d1b9da1b", Fit("UpperTorso", V(0.0486f, 0.1401f, 0f), V(-0.1034f, 0.9946f, 0f), V(-0.9946f, -0.1034f, 0f), 0.45f, -0.42f, 0.30f, -0.15f, -0.32f, -0.10f, -0.34f, 0.20f) },
             // Monitor Lizard
-            { "57381165c3f4b4740a872e54f62c3a14", Fit("cent_spine1_jnt", V(-0.1664f, 0.2387f, 0.0085f), V(0.1086f, 0.9941f, -0.0056f), V(-0.9928f, 0.1087f, 0.051f), 0.6f, -0.50f, 0.57f, -0.25f, -0.48f, -0.24f, -0.42f, 0.44f, false) }
+            { "57381165c3f4b4740a872e54f62c3a14", Fit("cent_spine1_jnt", V(-0.1664f, 0.2387f, 0.0085f), V(0.1086f, 0.9941f, -0.0056f), V(-0.9928f, 0.1087f, 0.051f), 0.6f, -0.54f, 0.57f, -0.24f, -0.49f, -0.24f, -0.42f, 0.44f, false) }
         };
 
         public static BardingBodyFit Of(string unitBlueprintGuid) => unitBlueprintGuid != null && ByUnit.TryGetValue(unitBlueprintGuid, out var fit) ? fit : null;
