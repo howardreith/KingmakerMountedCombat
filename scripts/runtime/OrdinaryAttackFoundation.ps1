@@ -37,6 +37,7 @@ function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly
     return $true
 }
 function Test-KmcAttackFoundation([string]$Id, [string]$Producer, [string]$Sha) {
+    $from = Get-KmcRecoveryInput $Id; if ($from) { return $Producer -ceq $from -and $Sha -cmatch '^[0-9a-f]{64}$' }
     if (Test-KmcOrdinaryRun $Id) {
         return $Producer -ceq 'cav08-minimal-horse-02' -and $Sha -ceq '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'
     }
@@ -48,13 +49,17 @@ function Test-KmcAttackFoundation([string]$Id, [string]$Producer, [string]$Sha) 
 # further load of the same Manual). The product keeps the same two patterns (RuntimeProtocol.cs: BearBoarWriter, BearBoarProducer).
 # A dwarf on the Horse takes the same route under its own names (0.2.30 follow-up): plan dwarf-horse-save, runs cav08-dwarfhorse-cold-*, its own
 # Manual. A run's name alone says which Manual is its own.
-$script:KmcBearBoarSavePlanPattern = '^(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*|dwarf-horse-save|recovery-((horse|ridingdog)-(dead|well)|horse-new)save)$'
+$script:KmcBearBoarSavePlanPattern = '^(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*|dwarf-horse-save|recovery-((horse|ridingdog)-(dead|well)|horse-(new|redead|rewell))save)$'
 function Test-KmcDwarfHorseSave([string]$RunId) { return $RunId -cmatch '^cav08-(plan-dwarf-horse-save-0[1-4]|dwarfhorse-cold-0[1-4][b-d]?)$' }
 # Companion recovery takes the route a third time (its own Manual, runs cav08-recovery-cold-*); that Manual may have been written by an earlier build.
-function Test-KmcRecoverySave([string]$RunId) { return $RunId -cmatch '^cav08-(plan-recovery-((horse|ridingdog)-(dead|well)|horse-new)save-0[1-4]|recovery-cold-((horse|ridingdog)-(dead|well)|horse-new)save-0[1-4][b-d]?)$' }
-function Get-KmcPlanSaveName([string]$RunId) { if (Test-KmcRecoverySave $RunId) { return 'KMC_RECOVERY' }; if (Test-KmcDwarfHorseSave $RunId) { return 'KMC_DWARFHORSE' }; return 'KMC_BEARBOAR' }
-function Get-KmcPlanSaveLeaf([string]$RunId) { return 'Manual_2_' + (Get-KmcPlanSaveName $RunId) + '.zks' }
-function Test-KmcBearBoarWriter([string]$RunId) { return $RunId -cmatch '^(cav0[78]-plan-bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*|cav08-plan-dwarf-horse-save|cav08-plan-recovery-((horse|ridingdog)-(dead|well)|horse-new)save)-0[1-4]$' }
+function Test-KmcRecoverySave([string]$RunId) { return $RunId -cmatch '^cav08-(plan-recovery-((horse|ridingdog)-(dead|well)|horse-(new|redead|rewell))save-0[1-4]|recovery-cold-((horse|ridingdog)-(dead|well)|horse-(new|redead|rewell))save-0[1-4][b-d]?)$' }
+# Two of its plans begin from such a save instead of the foundation: that of the plan run with the same number. They write a third Manual beside it.
+function Get-KmcRecoveryInput([string]$RunId) { if ($RunId -cmatch '^cav08-plan-recovery-horse-re((dead|well)save-0[1-4])$') { return 'cav08-plan-recovery-horse-' + $Matches[1] }; return $null }
+function Test-KmcRecoveryAgain([string]$RunId) { return (Test-KmcRecoverySave $RunId) -and $RunId -cmatch '-horse-re(dead|well)save-' }
+function Get-KmcPlanInputLeaf([string]$RunId) { $from = Get-KmcRecoveryInput $RunId; if ($from) { return Get-KmcPlanSaveLeaf $from }; return 'Manual_1_KMC_CAV.zks' }
+function Get-KmcPlanSaveName([string]$RunId) { if (Test-KmcRecoveryAgain $RunId) { return 'KMC_RECOVERY_NEW' }; if (Test-KmcRecoverySave $RunId) { return 'KMC_RECOVERY' }; if (Test-KmcDwarfHorseSave $RunId) { return 'KMC_DWARFHORSE' }; return 'KMC_BEARBOAR' }
+function Get-KmcPlanSaveLeaf([string]$RunId) { return $(if (Test-KmcRecoveryAgain $RunId) { 'Manual_3_' } else { 'Manual_2_' }) + (Get-KmcPlanSaveName $RunId) + '.zks' }
+function Test-KmcBearBoarWriter([string]$RunId) { return $RunId -cmatch '^(cav0[78]-plan-bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*|cav08-plan-dwarf-horse-save|cav08-plan-recovery-((horse|ridingdog)-(dead|well)|horse-(new|redead|rewell))save)-0[1-4]$' }
 function Get-KmcBearBoarProducer([string]$RunId) {
     if ($RunId -cmatch '^(cav0[78])-bearboar-cold-((bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*-0[1-4])[b-d]?$') { return $Matches[1] + '-plan-bearboar-' + $Matches[2] }
     if ((Test-KmcRecoverySave $RunId) -and $RunId -cmatch '^cav08-recovery-cold-(.+-0[1-4])[b-d]?$') { return 'cav08-plan-recovery-' + $Matches[1] }

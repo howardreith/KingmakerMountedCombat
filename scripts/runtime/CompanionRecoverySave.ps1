@@ -1,7 +1,8 @@
 # Companion recovery over a restart (loaded by BearBoarCold.ps1, whose guarded write, custody and load it uses).
 #  recovery-<animal>-deadsave: the companion lies finally dead in the save. recovery-<animal>-wellsave: a rest brought it back first.
 #  recovery-horse-newsave: the living Horse of a Cavalier whom the game has just retrained to a Gendarme.
-#  cav08-recovery-cold-<animal>-<dead|well|new>save-0N[b-d]: a fresh process loads that Manual, takes the party to the field and rests, rides, walks the
+#  recovery-horse-<redead|rewell>save: the same retraining, of the rider whom the deadsave or wellsave of the same number holds.
+#  cav08-recovery-cold-<animal>-<dead|well|new|redead|rewell>save-0N[b-d]: a fresh process loads that Manual, takes the party to the field and rests, rides, walks the
 #  owner alone, has a hostile kill the companion in a fight there, rests and rides again (RuntimeAutomationHost.CompanionRecovery.cs, RecoveryColdSteps).
 # The save may be older than the build that loads it: a player's save with a dead Horse was written before the repair. Every other route here still
 # needs one build on both sides.
@@ -30,7 +31,7 @@ function Assert-KmcRecoverySaved($Request, $Result, $Run) {
         $log = Get-RecoveryLog $Run; $fell = @($log | Where-Object { [string]$_.k -ceq 'life' -and [string](Get-KmcPlanField $_ 'unit') -ceq 'riderMount' -and [string]$_.state -ceq 'Dead' }); if ($fell.Count -ne 1) { throw "The saved companion died $($fell.Count) times." }
         Assert-RecoveryStayed $Run 'riderMount' $fell[0].n ([int]::MaxValue) 'the save'
     }
-    elseif ($id -clike '*-newsave-*') {
+    elseif ($id -cmatch '-(new|redead|rewell)save-') {
         Assert-RecoveryAlive $Run $life 'riderMount' 'The saved companion'; $made = @($Run.steps | Where-Object { [string]$_.do -ceq 'retrain' })
         if ($made.Count -ne 1 -or [string]@($made[0].result.mount)[1] -cne [string]$life.id) { throw 'The saved companion is not the one a retraining of the plan granted.' }
     }
@@ -39,6 +40,21 @@ function Assert-KmcRecoverySaved($Request, $Result, $Run) {
         $camps = @($Run.steps | Where-Object { [string]$_.do -ceq 'camp' } | ForEach-Object { [string]$_.id }); $log = Get-RecoveryLog $Run
         if (@(Select-RecoveryRows $log 'resurrected' 'riderMount' | Where-Object { $camps -ccontains [string]$_.step -and (Get-KmcPlanField $_ 'recovery') }).Count -ne 1) { throw 'No rest of the plan brought the saved companion back.' }
     }
+}
+# A plan that begins from another's save: its first look, before anything was done, is of that save's rider and that save's companion, alive or finally dead
+# as it was written, with the rank, the level and the experience they had.
+function Assert-KmcRecoveryInputPair($Request, $Run, $From) {
+    if ([string]$Request.cavalierCold.producerRunId -cne (Get-KmcRecoveryInput ([string]$Request.runId))) { throw 'The plan did not begin from the save it is named for.' }
+    $save = @($From.steps | Where-Object { [string]$_.do -ceq 'save' }); if ($save.Count -ne 1) { throw 'The earlier run wrote no one save.' }
+    $was = $save[0].result; $then = Get-RecoveryBefore $(if (Get-KmcPlanField $Run 'plan') { $Run } else { [pscustomobject]@{ plan = (ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)); steps = $Run.steps; units = $Run.units; life = $Run.life } }) 'gendarme'
+    if ([string]$then.units.rider.id -cne [string]$was.saved.riderId -or [string]$then.units.riderMount.id -cne [string]$was.saved.mountId) { throw 'The plan began with another pair than the save holds.' }
+    foreach ($unit in 'rider','riderMount') {
+        $one = Get-RecoveryLife $was.lives $unit 'The earlier save'; $look = Get-RecoverySeen $then 'loaded' $unit
+        Assert-RecoverySameAnimal $one $look "$unit over the load"
+        foreach ($field in 'id','life','finallyDead','resurrectOnRest','level','experience','hp','damage') { if ([string](Get-KmcPlanField $one $field) -cne [string](Get-KmcPlanField $look $field)) { throw "$unit was saved with $field $(Get-KmcPlanField $one $field) and loaded with $(Get-KmcPlanField $look $field)." } }
+    }
+    $old = @(Get-KmcPlanField $From.actors.rider 'ranks'); $new = @(Get-KmcPlanField $Run.actors.rider 'ranks'); if ($old.Count -lt 1 -or $null -eq $old[-1] -or $new.Count -ne 1 -or $null -eq $new[0]) { throw 'The rank before the save or after its load is not recorded.' }
+    foreach ($field in 'owner','level','experience','rank','source','due','pet','petLevel','petExperience','petNext') { if ([string]$old[-1].$field -cne [string]$new[0].$field) { throw "The load changed the rank's ${field}: $($old[-1].$field) became $($new[0].$field)." } }
 }
 # The writer as it stands on disk, whichever build it was: the whole reader of a plan run, its identities, foundation, dice, orders, ending and own cases
 # included. Only one thing may be older than this checkout: the list of all plans, which grows. The plan itself is the one reviewed now.

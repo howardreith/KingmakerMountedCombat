@@ -158,7 +158,7 @@ function Assert-KmcBearBoarSameSource($Admitted, $Current) {
 # Get-KmcCavalierColdSource hands a Bear and Boar cold run here: its one producer, that producer's single completed launch in the
 # current ledger (written only after its final reader passed), and the verified Manual.
 function Get-KmcBearBoarColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [string]$ConsumerRunId) {
-    $declared = Get-KmcBearBoarProducer $ConsumerRunId
+    $declared = Get-KmcBearBoarProducer $ConsumerRunId; if (-not $declared) { $declared = Get-KmcRecoveryInput $ConsumerRunId }
     if (-not $declared -or $ProducerRunId -cne $declared) { throw 'The Bear and Boar checkpoint does not belong to this cold attempt.' }
     $verified = Get-KmcBearBoarVerifiedManual $LabRoot $ProducerRunId $ExpectedSha256
     if (Test-KmcRecoverySave $ProducerRunId) { $BudgetRecord = Get-KmcRecoveryLedger $LabRoot $ProducerRunId }

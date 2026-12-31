@@ -39,6 +39,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("an isolated campaign writes only the one engine-minted campaign and never loads", IsolatedCampaignWrites);
             runner.Run("a spent Challenge checkpoint loads once and admits one fresh reserved Manual only after native authorization", CavalierSpentCheckpoint);
             runner.Run("a dwarf on the Horse is saved and loaded under its own names alone", DwarfHorseRoute);
+            runner.Run("a retraining over a recovery save loads that save alone and writes a third Manual once", RecoveryAgainRoute);
             runner.Run("an isolated cold reload loads only its one pinned copy of a real campaign, once, and writes nothing", IsolatedCampaignCold);
         }
 
@@ -160,6 +161,42 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Delete, output, run.Root) != null &&
                     guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, output, run.Root) != null && Hash(inputPath) == input.Sha256 &&
                     guard.AdmittedNativeLoadRequests == 1 && guard.AdmittedNativeWriteRequests == 1, "Checkpoint changed its source, output, or count.");
+            }
+        }
+
+        // The two recovery plans that begin from another plan's save: the save of their own number and no foundation, and one new Manual with the game's next number.
+        private static void RecoveryAgainRoute()
+        {
+            const string first = "cav08-plan-recovery-horse-deadsave-02", again = "cav08-plan-recovery-horse-redeadsave-02", cold = "cav08-recovery-cold-horse-redeadsave-02b";
+            TestRunner.True(RuntimeRequest.RecoveryInput(again) == first && RuntimeRequest.RecoveryInput("cav08-plan-recovery-horse-rewellsave-04") == "cav08-plan-recovery-horse-wellsave-04" &&
+                new[] { null, "", first, cold, "cav08-plan-recovery-ridingdog-redeadsave-02", "cav08-plan-recovery-horse-redeadsave-05", "cav08-plan-recovery-horse-renewsave-02", "cav07-plan-recovery-horse-redeadsave-02" }.All(run => RuntimeRequest.RecoveryInput(run) == null),
+                "Another run begins from a recovery save.");
+            TestRunner.True(RuntimeRequest.BearBoarWriter(again) && RuntimeRequest.RecoveryAgain(again) && RuntimeRequest.RecoveryAgain(cold) && !RuntimeRequest.RecoveryAgain(first) && !RuntimeRequest.RecoveryAgain(again + "b") && RuntimeRequest.BearBoarProducer(cold) == again &&
+                CavalierColdSource.PlanInputLeaf(again) == "Manual_2_KMC_RECOVERY.zks" && CavalierColdSource.PlanInputLeaf(first) == CavalierColdSource.ManualLeaf && CavalierColdSource.PlanInputLeaf(null) == CavalierColdSource.ManualLeaf &&
+                CavalierColdSource.PlanSaveLeaf(again) == "Manual_3_KMC_RECOVERY_NEW.zks" && CavalierColdSource.PlanSaveLeaf(cold) == "Manual_3_KMC_RECOVERY_NEW.zks" && CavalierColdSource.PlanSaveLeaf(first) == "Manual_2_KMC_RECOVERY.zks" &&
+                CavalierColdSource.PlanSaveNumber(again) == 3 && CavalierColdSource.PlanSaveNumber(first) == 2 && CavalierColdSource.PlanSaveNumber(null) == 2, "A recovery save has another name or number.");
+            Func<string, string, string, string, bool> begins = (run, producer, leaf, name) => RuntimeRequest.Foundation(run, new CavalierColdSource { ProducerRunId = producer, Manual = new RuntimeSaveDescriptor { FileName = leaf, InternalName = name, Sha256 = new string('a', 64) } });
+            TestRunner.True(begins(again, first, "Manual_2_KMC_RECOVERY.zks", "KMC_RECOVERY") && !begins(again, "cav08-plan-recovery-horse-deadsave-03", "Manual_2_KMC_RECOVERY.zks", "KMC_RECOVERY") && !begins(again, first, "Manual_1_KMC_CAV.zks", "KMC_CAV") &&
+                !begins(again, "cav08-minimal-horse-02", "Manual_1_KMC_CAV.zks", "KMC_CAV") && !begins(first, first, "Manual_2_KMC_RECOVERY.zks", "KMC_RECOVERY") && !RuntimeRequest.Foundation(again, null), "A plan over a save begins from something else.");
+            using (var run = new IsolatedRun(again))
+            {
+                var input = new RuntimeSaveDescriptor { GameName = "Native Hero", GameId = Guid.NewGuid().ToString(), Area = Area, FileName = "Manual_2_KMC_RECOVERY.zks", InternalName = "KMC_RECOVERY" };
+                var inputPath = Path.Combine(run.Root, input.FileName); File.WriteAllText(inputPath, "a dead Horse"); input.Sha256 = Hash(inputPath);
+                MustThrow(() => PersistenceSaveAuthorization.ForBearBoarCheckpoint(run.RunRoot, first, input));
+                MustThrow(() => PersistenceSaveAuthorization.ForBearBoarCheckpoint(run.RunRoot, again, new RuntimeSaveDescriptor { GameName = input.GameName, GameId = input.GameId, Area = Area, FileName = CavalierColdSource.ManualLeaf, InternalName = CavalierColdSource.ManualName, Sha256 = input.Sha256 }));
+                var guard = PersistenceSaveAuthorization.ForBearBoarCheckpoint(run.RunRoot, again, input);
+                Func<string, string, RuntimeSaveTarget> at = (name, leaf) => new RuntimeSaveTarget { GameId = input.GameId, GameName = input.GameName, Area = Area, SaveType = "Manual", InternalName = name, FileName = leaf, FullPath = Path.Combine(run.Root, leaf) };
+                var load = at(input.InternalName, input.FileName); var output = at("KMC_RECOVERY_NEW", "Manual_3_KMC_RECOVERY_NEW.zks");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) != null && guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, output, run.Root) != null &&
+                    guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) == null && guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) != null, "The save came before its load, or the load came twice.");
+                MustThrow(() => guard.ReserveCavalierSpentManual(input, 2));
+                guard.ReserveCavalierSpentManual(input, 3);
+                foreach (var wrong in new[] { load, at("KMC_RECOVERY", "Manual_3_KMC_RECOVERY.zks"), at("KMC_RECOVERY_NEW", "Manual_2_KMC_RECOVERY_NEW.zks"), at("KMC_AUTOMATION_BASELINE", "Manual_3_KMC_AUTOMATION_BASELINE.zks") })
+                    TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, wrong, run.Root) != null, "The retraining may write " + wrong.FileName + ".");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) == null && guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) != null, "The retraining does not write exactly once.");
+                using (var write = guard.BeginWrite(output, run.Root)) { File.WriteAllText(output.FullPath, "a new Horse"); write.Complete(); }
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Delete, output, run.Root) != null && Hash(inputPath) == input.Sha256 && guard.MatchesCompletedCharge(input.GameId, input.Sha256, Hash(output.FullPath)) && guard.AdmittedNativeWriteRequests == 1,
+                    "The retraining changed more than its one save.");
             }
         }
 

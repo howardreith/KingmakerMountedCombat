@@ -145,9 +145,12 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             $level[$name] = 4; $known.Add($name); $known.Add($name + 'Mount')
             continue
         }
-        Names $actor @('level','order','mount') @('archetype','race','choices','tries') "actor $name"
+        Names $actor @('level','order','mount') @('archetype','race','choices','tries','saved') "actor $name"
         if (-not (Test-KmcPlanInteger $actor.level) -or $actor.level -lt 1 -or $actor.level -gt 20) { Fail "actor $name level." }
         Build $actor "actor $name"
+        # Only a plan that begins from another's save has a rider of that save, and it has no other rider.
+        $again = [string]$Plan.name -cmatch '^recovery-horse-re(dead|well)save$'; $held = Get-KmcPlanField $actor 'saved'
+        if (($null -ne $held) -ne $again -or ($again -and ($held -isnot [bool] -or -not $held -or $riders.Count -ne 1 -or $actor.level -ne 3 -or $actor.mount -cne 'Horse' -or $actor.order -cne 'Sword' -or @(Get-KmcPlanNames $actor).Count -ne 4))) { Fail "actor $name$(if ($again) { ' is not the rider of the save it begins from' } else { ' is no rider of an earlier save' })." }
         $level[$name] = [int]$actor.level; $known.Add($name); $known.Add($name + 'Mount')
     }
     foreach ($name in @(Get-KmcPlanNames $Plan.targets)) {
@@ -1515,7 +1518,10 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
                 continue
             }
             Assert-KmcPlanEqual $sheet.level $want.level "$name level"; Assert-KmcPlanEqual $sheet.cavalier $want.level "$name class level"
-            if (@($p.actors.$name.levels).Count -lt $want.level -or (@($sheet.orders) -join ',') -cne [string]$want.order -or @($sheet.archetypes).Count -ne [int]($null -ne (Get-KmcPlanField $want 'archetype'))) {
+            # One whom the loaded save already held was not hired and gained no level here (CompanionRecoverySave.ps1 holds him against that save).
+            $kept = (Get-KmcPlanField $want 'saved') -eq $true
+            if (($null -ne (Get-KmcPlanField $p.actors.$name 'saved')) -ne $kept -or ($kept -and ($p.actors.$name.saved -ne $true -or $p.actors.$name.levels -isnot [array] -or $p.actors.$name.levels.Count -ne 0))) { throw "$name is $(if ($kept) { 'not the one' } else { 'one whom' }) the loaded save held." }
+            if ((-not $kept -and @($p.actors.$name.levels).Count -lt $want.level) -or (@($sheet.orders) -join ',') -cne [string]$want.order -or @($sheet.archetypes).Count -ne [int]($null -ne (Get-KmcPlanField $want 'archetype'))) {
                 throw "$name is not the declared build." }
         }
         if ($p.publication -isnot [pscustomobject] -or $p.publication.withdrawnExact -isnot [bool] -or !$p.publication.withdrawnExact -or

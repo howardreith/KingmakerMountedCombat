@@ -36,6 +36,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // (ForBearBoarCheckpoint, RuntimeAutomationHost.BearBoarSave.cs).
         internal bool BearBoarCheckpoint { get; private set; }
         private string planSaveRun;
+        // The one Manual the checkpoint's run was given: the foundation, or for two recovery plans the save of another (RuntimeRequest.RecoveryInput).
+        private string InputLeaf => CavalierColdSource.PlanInputLeaf(planSaveRun);
         internal string CheckpointName => RemovalCheckpoint ? CavalierPublic.CleanupName : BearBoarCheckpoint ? CavalierColdSource.PlanSaveName(planSaveRun) : ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : OwnCheckpoint ? CavalierColdSource.OwnName : CavalierColdSource.SpentName;
         internal string CheckpointLeaf => RemovalCheckpoint ? CavalierPublic.CleanupLeaf : BearBoarCheckpoint ? CavalierColdSource.PlanSaveLeaf(planSaveRun) : ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : OwnCheckpoint ? CavalierColdSource.OwnLeaf : CavalierColdSource.SpentLeaf;
 
@@ -52,9 +54,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // attempt, the Cavalier foundation for a cav07 attempt.
         internal static PersistenceSaveAuthorization ForBearBoarCheckpoint(string runRoot, string runId, RuntimeSaveDescriptor input)
         {
-            if (!RuntimeRequest.BearBoarWriter(runId) || input?.FileName != CavalierColdSource.ManualLeaf ||
-                input.InternalName != CavalierColdSource.ManualName ||
-                input.Sha256 != (runId.StartsWith("cav08-", StringComparison.Ordinal) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a"
+            if (!RuntimeRequest.BearBoarWriter(runId) || input?.FileName != CavalierColdSource.PlanInputLeaf(runId) ||
+                input.InternalName != CavalierColdSource.PlanInputName(runId) ||
+                RuntimeRequest.RecoveryInput(runId) == null && input.Sha256 != (runId.StartsWith("cav08-", StringComparison.Ordinal) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a"
                     : "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba"))
                 throw new ArgumentException("Bear and Boar foundation");
             var scope = CreateColdAuthority(runRoot, runId, input.FileName, input.InternalName, input.Area, input.Sha256,
@@ -87,11 +89,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!ChargeCheckpoint && !PartyCheckpoint && !OwnCheckpoint && !BearBoarCheckpoint || !IsCavalierSpentProducer || !spentReserved || !spentWriteStarted ||
                     admittedNativeLoadRequests != 1 || admittedNativeWriteRequests != 1 || entries.Count != 2 ||
                     campaign != gameId || string.IsNullOrEmpty(outputHash)) return false;
-                var source = entries[CavalierColdSource.ManualLeaf];
+                var source = entries[InputLeaf];
                 var output = entries[CheckpointLeaf];
                 if (source.Writable || source.Hash != inputHash || output.Hash != outputHash || output.Writing ||
                     output.Name != CheckpointName || output.Type != "Manual") return false;
-                VerifyFile(CavalierColdSource.ManualLeaf, source);
+                VerifyFile(InputLeaf, source);
                 VerifyFile(CheckpointLeaf, output);
                 return true;
             }
@@ -168,8 +170,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 return IsCavalierSpentProducer && !isolatedColdOnly && !isolatedCampaignOnly && !declaresBootstrap &&
                     maximumNativeLoadRequests == 1 && maximumNativeWriteRequests == 1 && admittedNativeLoadRequests == admittedLoads &&
                     admittedNativeWriteRequests == 0 && !spentReserved && entries.Count == 1 && gameId == campaign &&
-                    fileName == CavalierColdSource.ManualLeaf && entries.TryGetValue(fileName, out var input) &&
-                    input.Name == CavalierColdSource.ManualName && input.Type == "Manual" && !input.Writable && !input.Writing && input.Hash == sha256;
+                    fileName == InputLeaf && entries.TryGetValue(fileName, out var input) &&
+                    input.Name == CavalierColdSource.PlanInputName(planSaveRun) && input.Type == "Manual" && !input.Writable && !input.Writing && input.Hash == sha256;
             }
         }
 
@@ -177,8 +179,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             lock (sync)
             {
-                if (nativeNumber != 2 || manual == null || !MatchesCavalierSpentInput(manual.FileName, manual.Sha256, manual.GameId, 1))
-                    throw new InvalidOperationException("The Challenge checkpoint requires the single loaded input and native Manual slot two.");
+                if (nativeNumber != CavalierColdSource.PlanSaveNumber(planSaveRun) || manual == null || !MatchesCavalierSpentInput(manual.FileName, manual.Sha256, manual.GameId, 1))
+                    throw new InvalidOperationException("The Challenge checkpoint requires the single loaded input and the next native Manual slot.");
                 var input = entries[manual.FileName];
                 if (input.Area != manual.Area || manual.GameName != gameName || manual.InternalName != input.Name)
                     throw new InvalidOperationException("The Challenge checkpoint source descriptor changed.");

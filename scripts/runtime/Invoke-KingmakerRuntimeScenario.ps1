@@ -1103,7 +1103,7 @@ try{
         [void][IO.Directory]::CreateDirectory((Join-Path $coldRoot 'Areas'))
         Assert-KmcNotReparsePoint $coldRoot 'owned isolated cold root'
         $inputLeaf=if ($Scenario -ceq 'cavalier-strike-cold') { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($Scenario -ceq 'cavalier-party-cold') { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($Scenario -ceq 'cavalier-own-cold') { $script:KmcOwnLeaf } elseif ($Scenario -ceq 'cavalier-challenge-reload') { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
-        if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId }
+        if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId } elseif ($Scenario -ceq 'cavalier-plan') { $inputLeaf = Get-KmcPlanInputLeaf $actualRunId }
         if ($currentColdSource.request.manual.fileName -cne $inputLeaf) { throw 'Wrong verified Manual for locked staging.' }
         $coldCopy=Join-Path (Join-Path $coldRoot 'Saved Games') $inputLeaf
         Copy-Item -LiteralPath $currentColdSource.path -Destination $coldCopy
@@ -1984,7 +1984,7 @@ finally{
                 [ordered]@{name=$_.Name;directory=[bool]$_.PSIsContainer;length=$(if($_.PSIsContainer){0}else{[long]$_.Length});sha256=$(if($_.PSIsContainer){$null}else{Get-KmcSha256 $_.FullName})} })
             $expectedLeaves = @{}
             $inputLeaf=if ($Scenario -ceq 'cavalier-strike-cold') { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($Scenario -ceq 'cavalier-party-cold') { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($Scenario -ceq 'cavalier-own-cold') { $script:KmcOwnLeaf } elseif ($Scenario -ceq 'cavalier-challenge-reload') { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
-            if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId }
+            if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId } elseif ($Scenario -ceq 'cavalier-plan') { $inputLeaf = Get-KmcPlanInputLeaf $actualRunId }
             $expectedLeaves[$inputLeaf] = $ExpectedPersistenceSourceSha256
             # Bear and Boar: a plan that ended in save leaves its one declared Manual beside its input.
             if ($Scenario -ceq 'cavalier-plan' -and (Test-KmcBearBoarWriter $actualRunId)) {

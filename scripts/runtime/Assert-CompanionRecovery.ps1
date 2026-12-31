@@ -540,6 +540,16 @@ function Assert-RecoveryRetrained($Run, $Result, [string]$Owner, [string]$What) 
         if (-not [string]$each[$i].source -or @($each[$i].givers | Where-Object { @($_.levels).Count }).Count -lt 1 -or @($each[$i].grants).Count -gt 1) { throw "$What at its level $($i + 1) does not say where the rank comes from, or has more than one companion feature." } }
     $kinds = @($Result.sheet.archetypes | ForEach-Object { Get-KmcPlanGuid $_ }) -join ','; if ($kinds -cne '25d03c8015ffc2c5485ec5a7251a176b') { throw "$What made no Gendarme." }
 }
+# The rank and what it made of the companion after each level that an owner gained from the first on, each settled: the measure for a retraining's own levels.
+function Assert-RecoveryLevels($Run, [string]$Owner, [string]$Pet) {
+    $each = @(Get-KmcPlanField $Run.actors.$Owner 'ranks'); if ($each.Count -ne 3) { throw "$Owner has the rank of $($each.Count) levels, not of three." }
+    for ($i = 0; $i -lt 3; $i++) {
+        $one = $each[$i]; if ([string]$one.owner -cne [string]$Run.units.$Owner.id -or [string]$one.pet -cne $Pet -or -not [string]$one.source -or @($one.grants).Count -ne 1) { throw "$Owner at level $($i + 1): another pair, or a rank without its source." }
+        $is = "level $($one.level), rank $($one.rank), due level $($one.due), companion level $($one.petLevel) with $($one.petExperience) of $($one.petNext) experience"
+        $right = @('level 1, rank 1, due level 2, companion level 2 with 2000 of 5000 experience','level 2, rank 2, due level 3, companion level 3 with 5000 of 9000 experience','level 3, rank 3, due level 3, companion level 3 with 5000 of 9000 experience')[$i]
+        if ($is -cne $right) { throw "$Owner at $is, where the game's table has $right." }
+    }
+}
 # Whom a camp found without an owner, at one of its looks: a list, also of one alone or of nobody.
 function Get-RecoveryOthers($Result, [string]$Look) {
     $all = Get-KmcPlanField $Result 'others'; $one = $(if ($all -is [pscustomobject]) { $all.PSObject.Properties[$Look] }); if ($null -eq $one -or $one.Value -isnot [array]) { return $null }

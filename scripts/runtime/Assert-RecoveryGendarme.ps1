@@ -24,9 +24,11 @@ if ($Died) { Case 'the Horse dies for good' {
 Case 'both begin with rank 3 and a level 3 Horse of 5,000 experience' {
     $then = Get-RecoveryBefore $Run 'gendarme'; foreach ($one in 'rider','second') { Assert-RecoveryGrown $then 'alive' $one }
     Assert-RecoveryClass (Get-KmcPlanField (Get-KmcPlanRow $Run 'gendarme').result 'before') '' 'The rider before the retraining'; Assert-RecoveryClass (Get-KmcPlanField $Run.actors.second 'sheet') $gendarme 'The Gendarme from the first level'
+    foreach ($one in 'rider','second') { Assert-RecoveryLevels $then $one ([string]$then.units."${one}Mount".id) }
 }
 Case 'the retrained Gendarme has one living Horse of the same rank, level and experience' {
     [void](Get-RecoveryBefore $Run 'gendarme'); foreach ($one in 'rider','second') { Assert-RecoveryGrown $Run 'retrained' $one }
     Assert-RecoveryClass (Get-KmcPlanField (Get-KmcPlanRow $Run 'gendarme').result 'sheet') $gendarme 'The rider after the retraining'
+    Assert-RecoveryRetrained $Run (Get-KmcPlanRow $Run 'gendarme').result 'rider' 'The retraining'
 }
 Case 'nothing changes with time or in another area' { foreach ($look in 'settled','end') { foreach ($one in 'rider','second') { Assert-RecoveryGrown $Run $look $one } } }

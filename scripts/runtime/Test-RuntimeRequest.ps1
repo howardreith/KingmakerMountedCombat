@@ -457,6 +457,7 @@ if ($schemaVersion -eq 1) {
         if ($ownCold -and !(Test-KmcOwnPair $request.runId $cold.producerRunId)) { throw 'Wrong own producer.' }
     $inputLeaf = if ($chargeCold) { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($partyCold) { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($ownCold) { $script:KmcOwnLeaf } elseif ($spentReload) { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
         $inputName = if ($chargeCold) { 'KMC_CAV_CHARGE' } elseif ($partyCold) { 'KMC_CAV_PARTY' } elseif ($ownCold) { 'KMC_CAV_OWN' } elseif ($spentReload) { 'KMC_CAV_SPENT' } else { 'KMC_CAV' }
+        if ($request.scenario -ceq 'cavalier-plan' -and (Get-KmcRecoveryInput $request.runId)) { $from = Get-KmcRecoveryInput $request.runId; $inputLeaf = Get-KmcPlanSaveLeaf $from; $inputName = Get-KmcPlanSaveName $from }
         # Bear and Boar cold run: its own leaf, its one producer and its selection (scripts/runtime/BearBoarCold.ps1).
         if ($request.scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $request.runId; $inputName = Get-KmcPlanSaveName $request.runId; Assert-KmcBearBoarColdRequest $request }
         $keys=@('producerRunId','manual','mainId','ownerId','petId')

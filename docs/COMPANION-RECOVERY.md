@@ -60,7 +60,7 @@ For the repaired build there are more, each with a camp in the wild after deaths
 
 Raise Dead and Resurrection take only a member of the party, dead or at Death's Door (`AbilityTargetIsDeadCompanion`), and the game counts no animal companion among them. So a rest is the only way back for any companion that is finally dead, a stock one included, and Mounted Combat leaves that as it is.
 
-Two more ask a separate question, a Horse that showed 15,000 experience after a retraining: `recovery-gendarme` and `recovery-gendarme-dead` retrain a level 3 Cavalier to Gendarme with the game's own retraining, once with a living Horse and once with a finally dead one, beside a Gendarme of the first level. They compare the owner's companion rank and the Horse's level and experience. They have no rest and no reload.
+Two more ask a separate question, a Horse that showed 15,000 experience after a retraining: `recovery-gendarme` and `recovery-gendarme-dead` retrain a level 3 Cavalier to Gendarme with the game's own retraining, once with a living Horse and once with a finally dead one, beside a Gendarme of the first level. They compare the owner's companion rank and the Horse's level and experience, after every level of both owners. They have no rest and no reload. `recovery-horse-redeadsave` and `recovery-horse-rewellsave` ask the same of a save, as described below.
 
 Each save plan has a loading run, `cav08-recovery-cold-<animal>-<dead|well>save-0N`. In a fresh process it loads the save, checks that the load revived nobody, camps, rides, lets the companion die again, camps and rides once more. It may load a save that an earlier build wrote, because that is what a player's save is. No other loading run may.
 
@@ -85,12 +85,15 @@ These plans add what the first ones leave open. In each a disposable hostile kil
 | `recovery-conditions-fight` | Horse and stock Dog, nobody on them, with the same curse, fatigue and carried disease | whom Raise Dead and Resurrection would take; what the living lose and keep |
 | `recovery-rider-fight` | stock Dog, nobody on it | the rider knocked out beside a healthy Horse |
 | `recovery-horse-newsave` | nobody | a save right after the retraining to a Gendarme, for the companion rank over a restart |
+| `recovery-horse-redeadsave`, `recovery-horse-rewellsave` | nobody in them | they begin from the save that the `deadsave` or `wellsave` plan of the same number wrote, retrain its rider to a Gendarme, and write a third save; a further process loads that one |
 
 The four `deadsave` and `wellsave` plans now have such a fight too; earlier runs of them had wounds. The engine writes a save after one only if the hostile, its group, its faction and its memory are gone and every unit of the world stands in a faction of the game's own library.
 
 A loading run now also sends the owner alone nine metres on and records that the companion comes after it by itself, and its second death is damage of a hostile in a fight.
 
 What counts as a hostile's kill: the last damage to the animal in that step comes from an attack the hostile was ordered to make and that hit; it took the animal from alive to below the game's threshold (its constitution below zero); the game called it dead in the same frame; both were in combat; and the roll met the animal under exactly the rider the plan names, or under nobody.
+
+A plan over a save takes the pair as the save holds it: nobody is hired and nobody gains a level first. The save must be the one of the same number, checked on disk again before the launch and in the verdict. The first look at rider and Horse, alive or finally dead, and the companion rank must be what the earlier run recorded at its save. The run may load that one save once and write one new one beside it. Only the plan run opens the temporary publication of the Cavalier class that its retraining needs; the loading run after it has none.
 
 The driver keeps every unit's own mind still during a plan, and the game writes that switch into its saves. A save plan therefore gives each unit its own value back for the write. The saves written before this change hold the animals with their mind off, so no following was judged on them.
 
@@ -109,6 +112,7 @@ The driver keeps every unit's own mind still during a plan, and the game writes 
 | Refused Mount, closed camp, the next fight | `recovery-next-fight` | |
 | Ailments, Raise Dead and Resurrection, knocked-out rider | `recovery-conditions-fight`, `recovery-rider-fight` | `recovery-conditions`, `recovery-spells`, `recovery-rider` |
 | Former companion, summoned creature | `recovery-former-summon` | |
+| The companion rank and experience of a retrained Cavalier | from a save: `recovery-horse-redeadsave`, `recovery-horse-rewellsave` and their loading runs | in one process: `recovery-gendarme`, `recovery-gendarme-dead`, `recovery-horse-newsave` |
 
 ### Before the repair
 

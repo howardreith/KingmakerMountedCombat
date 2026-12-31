@@ -782,7 +782,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     (acquiredManualReservations != 1 || admittedNativeLoadRequests != 1))
                     return "Acquired Manual write requires its exact reservation and admitted cold load.";
                 if (IsCavalierSpentProducer && (operation == RuntimeSaveOperation.Delete ||
-                    operation == RuntimeSaveOperation.Load && target?.FileName != CavalierColdSource.ManualLeaf ||
+                    operation == RuntimeSaveOperation.Load && target?.FileName != InputLeaf ||
                     operation == RuntimeSaveOperation.Write && (!spentReserved || admittedNativeLoadRequests != 1 ||
                         target?.FileName != CheckpointLeaf || entries[CheckpointLeaf].Hash != null)))
                     return "The Challenge checkpoint permits one distinct Manual after its source load and reservation.";

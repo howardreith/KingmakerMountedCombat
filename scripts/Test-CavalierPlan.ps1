@@ -117,18 +117,20 @@ foreach ($row in $manifest.plans) {
 # a rider by it may claim the machine's own mods. What stays judges the live sizes alone, or seats Small riders on the animal as it is.
 Check ((@($manifest.runs.Keys | Where-Object { $_ -cmatch '^cav07-plan-(bearboar-(dog|monitorlizard).*)-0\d$' } | ForEach-Object { $_ -creplace '^cav07-plan-|-0\d$', '' } | Sort-Object -Unique) -join ',') -ceq 'bearboar-dog-sizes,bearboar-monitorlizard-rigs,bearboar-monitorlizard-sizes') 'only the plans that hold with Call of the Wild''s sizes claim it for the Dog and the Monitor Lizard'
 # The launcher and the product bind every declared run to the same one foundation.
-$protocol = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeRequest', $true); $picks = $protocol.GetMethod('Foundation', [Reflection.BindingFlags]'Static,NonPublic'); $apart = @(); $minimal = 0
+$protocol = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeRequest', $true); $picks = $protocol.GetMethod('Foundation', [Reflection.BindingFlags]'Static,NonPublic'); $apart = @(); $minimal = 0; $overs = 0
 foreach ($id in @($manifest.runs.Keys)) {
-    $bound = 0
-    foreach ($pair in @('cav08-minimal-horse-02','4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'), @('cav02-foundation-horse-01','eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba')) {
+    $bound = 0; $pairs = @(@('cav08-minimal-horse-02','4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'), @('cav02-foundation-horse-01','eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'))
+    # A plan over a save has the save of its own number instead of either.
+    $over = Get-KmcRecoveryInput $id; if ($over) { $pairs += ,@($over, ('a' * 64)); $overs++ }
+    foreach ($pair in $pairs) {
         $source = [Activator]::CreateInstance($kmc.GetType('KingmakerMountedCombat.Diagnostics.CavalierColdSource', $true)); $source.ProducerRunId = $pair[0]
-        $source.Manual = [Activator]::CreateInstance($kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeSaveDescriptor', $true)); $source.Manual.Sha256 = $pair[1]
+        $source.Manual = [Activator]::CreateInstance($kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeSaveDescriptor', $true)); $source.Manual.Sha256 = $pair[1]; if ($pair[0] -ceq $over) { $source.Manual.FileName = Get-KmcPlanSaveLeaf $over; $source.Manual.InternalName = Get-KmcPlanSaveName $over }
         $launch = [bool](Test-KmcPlanFoundation $id $pair[0] $pair[1]); if ($launch -ne [bool]$picks.Invoke($null, @([string]$id, $source))) { $apart += $id }
         $bound += [int]$launch; if ($launch -and $pair[0] -ceq 'cav08-minimal-horse-02') { $minimal++ }
     }
     if ($bound -ne 1) { $apart += $id }
 }
-Check ($apart.Count -eq 0 -and $minimal -gt 136) ("the launcher and the product bind each of the $($manifest.runs.Count) declared runs to the same foundation, $minimal of them to the minimal one" + $(if ($apart.Count) { ': not ' + (@($apart | Select-Object -Unique -First 4) -join ', ') }))
+Check ($apart.Count -eq 0 -and $minimal -gt 136 -and $overs -eq 8) ("the launcher and the product bind each of the $($manifest.runs.Count) declared runs to the same foundation, $minimal of them to the minimal one and $overs to an earlier save" + $(if ($apart.Count) { ': not ' + (@($apart | Select-Object -Unique -First 4) -join ', ') }))
 Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-01' }) -and (Get-KmcCavalierPlannedScenario 'cav04-plan-unlisted-l1-01') -ceq '') 'an unlisted run has no plan and no scenario'
 
 # In its own process: beside the product loaded here, it cannot compile the one file it tests.

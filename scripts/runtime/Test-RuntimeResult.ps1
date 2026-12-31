@@ -286,7 +286,14 @@ if ($schemaVersion -eq 1) {
             Assert-KmcBearBoarColdPictures $coldGame.cavalierIsolatedCold ([string]$request.evidenceRoot)
             Assert-KmcBearBoarCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
         }
-        $before = if ($spentReload -or $chargeReload -or $partyReload -or $ownReload -or $bearBoarReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
+        # A plan that begins from another plan's save: that run is verified on disk again as it was before the launch, and the pair it begins with is that save's.
+        $againFrom = $(if ($request.scenario -ceq 'cavalier-plan') { Get-KmcRecoveryInput ([string]$request.runId) })
+        if ($againFrom) {
+            [void](Get-KmcBearBoarVerifiedManual (Get-KmcLabRoot) $againFrom ([string]$request.cavalierCold.manual.sha256))
+            $cp = $producerGame.cavalierIsolatedCold.combatFixture.checkpoint
+            Assert-KmcRecoveryInputPair $request $coldGame.cavalierIsolatedCold.combatFixture.plan $producerGame.cavalierIsolatedCold.combatFixture.plan
+        }
+        $before = if ($againFrom -or $spentReload -or $chargeReload -or $partyReload -or $ownReload -or $bearBoarReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
         if ($null -eq $before -or $null -eq $after -or (ConvertTo-Json -InputObject @($before.Value) -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject @($after.Value) -Depth 6 -Compress)) {
             throw 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'
         }
@@ -297,7 +304,7 @@ if ($schemaVersion -eq 1) {
         $spentProducer = $ownSave -or $request.scenario -cin @('cavalier-challenge-spent','cavalier-strike-save','cavalier-party-save')
         $expectedInput = if ($chargeReload) { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($ownReload) { $script:KmcOwnLeaf } elseif ($partyReload) { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($spentReload) { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
         # Bear and Boar: the cold run's input is its own leaf, and a plan that ended in save holds its one output beside the foundation.
-        if ($bearBoarReload) { $expectedInput = Get-KmcPlanSaveLeaf $request.runId }
+        if ($bearBoarReload) { $expectedInput = Get-KmcPlanSaveLeaf $request.runId } elseif ($againFrom) { $expectedInput = Get-KmcPlanInputLeaf $request.runId }
         $bearBoarSave = $request.scenario -ceq 'cavalier-plan' -and (Test-KmcBearBoarWriter $request.runId)
         if ($bearBoarSave) { $spentProducer = $true }
         $inputLeaf = @($coldLeaves | Where-Object name -ceq $expectedInput)

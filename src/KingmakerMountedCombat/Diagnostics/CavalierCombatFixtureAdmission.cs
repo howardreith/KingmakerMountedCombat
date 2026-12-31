@@ -208,6 +208,23 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Plan hire admission");
             tacticianHires[unit] = ceiling;
         }
+        // The one Cavalier an earlier plan hired, as its save holds him: his companion may lie finally dead. Only for the two plans that begin from such a save.
+        internal UnitEntityData AdmitSavedHire(int level, int ceiling, string mount)
+        {
+            AssertLive();
+            var chosen = CavalierMounts.ByKey(mount) ?? throw new InvalidOperationException("Unknown plan mount " + mount);
+            var main = Game.Instance.Player.MainCharacter.Value;
+            var found = Game.Instance.Player.PartyCharacters.Select(u => u.Value).Where(u => u != null && !ReferenceEquals(u, Rider) && !ReferenceEquals(u, main) && u.Descriptor.Progression.GetClassLevel(graph.Class) > 0).ToArray();
+            var unit = found.Length == 1 ? found[0] : null;
+            var pet = unit?.Descriptor.Pet;
+            var grants = unit?.Descriptor.Progression.Features.Enumerable.Where(fact => fact.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null).Select(fact => fact.Blueprint.AssetGuid).ToArray();
+            if (!Plan || RuntimeRequest.RecoveryInput(RunId) == null || tacticianHires.Count != 0 || pet == null || ceiling < level || ceiling > 20 || !unit.IsInGame || unit.Destroyed || pet.Destroyed ||
+                unit.Descriptor.Progression.CharacterLevel != level || unit.Descriptor.Progression.GetClassLevel(graph.Class) != level ||
+                grants.Length != 1 || grants[0] != CavalierBlueprintIds.Guid(chosen.IdentityKey) || pet.Blueprint.AssetGuid != chosen.UnitGuid || !ReferenceEquals(pet.Descriptor.Master.Value, unit))
+                throw new InvalidOperationException("Saved plan hire admission");
+            tacticianHires[unit] = ceiling;
+            return unit;
+        }
         // A plan's hire retrained natively into a class of the game that chose a stock companion (Druid, Ranger): the same unit, that class alone,
         // and the companion its own chosen feature made.
         internal void AdmitPlanOwner(UnitEntityData unit, Kingmaker.Blueprints.Classes.BlueprintCharacterClass own, int ceiling)

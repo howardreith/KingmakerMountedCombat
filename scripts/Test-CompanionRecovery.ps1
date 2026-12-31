@@ -47,7 +47,9 @@ function Put($Record, $Steps, [int]$After, [hashtable]$Row) {
     foreach ($one in $Record.rows) { foreach ($field in 'n','done','recovery','interval') { if ($one.PSObject.Properties[$field]) { $one.$field = & $move $one.$field } } }
     foreach ($step in $Steps) { if ($step.result.PSObject.Properties['to'] -and $step.do -ceq 'camp') { if ($step.result.from -ge $After) { $step.result.from++ }; $step.result.to = & $move $step.result.to }
         foreach ($looks in @($step.result.PSObject.Properties | Where-Object { $_.Value -is [pscustomobject] } | ForEach-Object { $_.Value })) { foreach ($look in @($looks) + @($looks.PSObject.Properties | ForEach-Object { $_.Value })) { if ($look -is [pscustomobject] -and $look.PSObject.Properties['n']) { if ($step.do -ceq 'camp' -and $look.n -eq $After) { $look.n++ } else { $look.n = & $move $look.n } } } } }
-    $near = @(@($Record.rows)[0]) + @($Record.rows | Where-Object { $_.n -le $After }); $near = $near[-1]; $new = [ordered]@{ n = $After + 1; f = $near.f; s = $near.s; step = $near.step }; foreach ($key in $Row.Keys) { $new[$key] = $Row[$key] }
+    # Into a record where nothing happened yet it goes with the frame of its step.
+    $first = $(if (@($Record.rows).Count) { @($Record.rows)[0] } else { $at = @($Steps | Where-Object { $_.id -ceq $Row['step'] })[0]; [pscustomobject]@{ f = $at.f; s = 1.0; step = $at.id } })
+    $near = @($first) + @($Record.rows | Where-Object { $_.n -le $After }); $near = $near[-1]; $new = [ordered]@{ n = $After + 1; f = $near.f; s = $near.s; step = $near.step }; foreach ($key in $Row.Keys) { $new[$key] = $Row[$key] }
     $Record.rows = @(@($Record.rows) + [pscustomobject]$new | Sort-Object { [int]$_.n })
 }
 function Mute($Record, [string]$Step, [string[]]$Kinds, [string]$Unit) { foreach ($one in $Record.rows) { if ($one.step -ceq $Step -and $Kinds -ccontains $one.k -and (-not $Unit -or $one.unit -ceq $Unit)) { $one.k = 'night' } } }
@@ -109,6 +111,12 @@ function New-Record([string]$Name) {
     $fresh = $null
     # The companion rank as the driver reads it, of a level 3 owner unless another level of a retraining is named.
     function Ranked([string]$Owner, [string]$Pet, [int]$Level = 3) { return [ordered]@{ frame = $script:f; owner = "id-$Owner"; level = $Level; experience = 5000; rank = $Level; source = 'a' * 32; givers = @([ordered]@{ progression = 'a' * 32; levels = @(1..20) }); grants = @('b' * 32); due = @(0,2,3,3)[$Level]; pet = $Pet; petLevel = @(0,2,3,3)[$Level]; petExperience = @(0,2000,5000,5000)[$Level]; petNext = @(0,5000,9000,9000)[$Level] } }
+    # Each level an owner gained from the first on; one whom the loaded save already held gained none here, and may have come with a dead companion.
+    foreach ($actor in @($actors.Keys)) {
+        $kept = (Get-KmcPlanField $plan.actors.$actor 'saved') -eq $true; if ($kept) { $actors[$actor].saved = $true; $actors[$actor].levels = @() }
+        $actors[$actor].ranks = @(foreach ($level in $(if ($kept) { 3 } else { 1..3 })) { Ranked $actor (Id "${actor}Mount") $level })
+    }
+    if ($Name -clike '*-redeadsave') { $lives['riderMount'] = 'gone' }; if (Get-KmcRecoveryInput "cav08-plan-$Name-01") { $names_['riderMount'] = 'Bramble' }
     # One unit's row in a step inside a fight: where it is, and what it has spent of its standard, move and swift action.
     function Spent([string]$Unit, [double]$At, $Actions) { return [ordered]@{ unit = $Unit; at = @($At, 0.0, 0.0); combat = $true; life = 'Conscious'; actions = @($Actions) } }
     foreach ($step in $plan.steps) {
@@ -127,7 +135,7 @@ function New-Record([string]$Name) {
                 $pet = [ordered]@{ id = 'id-riderMount'; name = 'Pet'; customName = $names_['riderMount']; blueprint = $units['riderMount'].blueprint; size = $big; originalSize = $big; level = 3; hp = 30; conscious = -not $away; dead = $away; inGame = $true }
                 $state = [ordered]@{ rider = $man; mount = $pet; mounted = $false; activePair = $false; pairId = $null; pairRider = $null; pairMount = $null; profile = 'some-seat-v1'; petOfRider = 'id-riderMount'; masterOfMount = 'id-rider'; inCombat = $false; paused = $false; mode = 'Default'; gameSeconds = $script:t }
                 $result.atSave = $state; $result.committed = $state
-                $result.saved = [ordered]@{ riderId = 'id-rider'; mountId = 'id-riderMount'; profile = 'recovery'; pairId = $null; riderSize = 'Medium'; mountSize = $big; mounted = $false; gameSeconds = $script:t; manual = [ordered]@{ fileName = 'Manual_2_KMC_RECOVERY.zks'; internalName = 'KMC_RECOVERY'; gameId = 'game'; gameName = 'x'; area = 'c' * 32; sha256 = 'd' * 64; length = 1000 } }
+                $result.saved = [ordered]@{ riderId = 'id-rider'; mountId = 'id-riderMount'; profile = 'recovery'; pairId = $null; riderSize = 'Medium'; mountSize = $big; mounted = $false; gameSeconds = $script:t; manual = [ordered]@{ fileName = (Get-KmcPlanSaveLeaf "cav08-plan-$Name-01"); internalName = (Get-KmcPlanSaveName "cav08-plan-$Name-01"); gameId = 'game'; gameName = 'x'; area = 'c' * 32; sha256 = 'd' * 64; length = 1000 } }
             }
             'mount' {
                 if (Get-KmcPlanField $step 'refuse') { $idle = [ordered]@{ rider = @(0.0, 0.0, 0.0); mount = @(0.0, 0.0, 0.0) }; $result.clicked = $false; $result.ordered = $false; $result.mounted = $false; $result.had = $idle; $result.has = $idle; $result.reason = 'Rider and Horse must both be alive and conscious.'; $result.counted = [ordered]@{ shells = 0; bindings = 0; requests = 0; accepted = 0; rejected = 0; refused = 1 }; break }
@@ -137,7 +145,7 @@ function New-Record([string]$Name) {
             'spawn' { if ($turnBased) { $script:round = 1; $script:at = -1; $script:ring = @($names) + [string]$step.as; $roll = 30; foreach ($unit in $script:ring) { $roll--; Event 'init' @{ by = $unit; result = $roll } } } }
             'cast' { $called = [string]$step.as; $names = @($names) + $called; $lives[$called] = 'up'; $ails[$called] = @(); $levels[$called] = 1; $units[$called] = [ordered]@{ id = "id-$called"; blueprint = 'creature' }; $result.summoned = Life $called 'up'; $result.summoner = "id-$($step.actor)" }
             'retrain' { $result.rankBefore = Ranked ([string]$step.actor) (Id ([string]$step.actor + 'Mount'))
-                 $new = [string]$step.actor + 'Mount'; $lives[$new] = 'up'; $result.before = [ordered]@{ archetypes = @() }; $was = Id $new; $script:first = @($script:first | Where-Object { $_ -cne $new }); $result.mount = @($was, (Id $new)); $result.commits = @(foreach ($level in 1..3) { Ranked ([string]$step.actor) (Id $new) $level }); $result.rankAfter = Ranked ([string]$step.actor) (Id $new); $fresh = $new   # not yet on the game's list of the awake
+                 $new = [string]$step.actor + 'Mount'; $lives[$new] = 'up'; $result.before = [ordered]@{ archetypes = @() }; $was = Id $new; $script:first = @($script:first | Where-Object { $_ -cne $new }); $names_.Remove($new); $result.publication = [ordered]@{ withdrawnExact = $true; autoLevelRestored = $true }; Event 'speed' @{ unit = [string]$step.actor; v = 30 }; $result.mount = @($was, (Id $new)); $result.commits = @(foreach ($level in 1..3) { Ranked ([string]$step.actor) (Id $new) $level }); $result.rankAfter = Ranked ([string]$step.actor) (Id $new); $fresh = $new   # not yet on the game's list of the awake
                 $result.sheet = [ordered]@{ archetypes = @($(if (Get-KmcPlanField $step 'archetype') { 'GendarmeArchetype:25d03c8015ffc2c5485ec5a7251a176b' })) } }
             'move' { if ($turnBased -and $script:round -and $script:at -ge 0) {
                     # One ground order inside the pair's turn: the animal's own move action, and nothing of its rider's.
@@ -214,7 +222,7 @@ function Judge([string]$Name, [string]$Record, [scriptblock]$Edit) {
 }
 function Row($Run, [string]$Id) { return @($Run.steps | Where-Object { $_.id -ceq $Id })[0] }
 $records = @{}
-foreach ($name in 'recovery-mammoth-ridden','recovery-bear-ridden','recovery-elk-ridden','recovery-leopard-ridden','recovery-dog-ridden','recovery-olegs-fight','recovery-druid-fight','recovery-door-fight','recovery-next-fight','recovery-former-summon','recovery-wolf-fight','recovery-conditions-fight','recovery-rider-fight','recovery-horse-newsave','recovery-horse','recovery-ridingdog','recovery-olegs','recovery-rise','recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave','recovery-mammoth-wolf','recovery-bear-boar','recovery-elk-smilodon','recovery-leopard-monitorlizard','recovery-druid-ranger','recovery-wolf-centipede','recovery-conditions','recovery-gendarme','recovery-gendarme-dead','recovery-turns','recovery-spells','recovery-door','recovery-rider') {
+foreach ($name in 'recovery-mammoth-ridden','recovery-bear-ridden','recovery-elk-ridden','recovery-leopard-ridden','recovery-dog-ridden','recovery-olegs-fight','recovery-druid-fight','recovery-door-fight','recovery-next-fight','recovery-former-summon','recovery-wolf-fight','recovery-conditions-fight','recovery-rider-fight','recovery-horse-newsave','recovery-horse-redeadsave','recovery-horse-rewellsave','recovery-horse','recovery-ridingdog','recovery-olegs','recovery-rise','recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave','recovery-mammoth-wolf','recovery-bear-boar','recovery-elk-smilodon','recovery-leopard-monitorlizard','recovery-druid-ranger','recovery-wolf-centipede','recovery-conditions','recovery-gendarme','recovery-gendarme-dead','recovery-turns','recovery-spells','recovery-door','recovery-rider') {
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (Read-Plan $name) })) "${name}: the plan is accepted$(' ' + (Reason { Assert-KmcCavalierPlanDocument (Read-Plan $name) }))"
     $records[$name] = New-Record $name; $why = Judge $name $records[$name] $null
     Check ($why.Count -eq 0 -and ($script:ran -join '|') -ceq (@((Read-Plan $name).cases) -join '|')) "${name}: a right record passes every declared case$(if ($why.Count) { ' - said: ' + ($why -join ' || ') })"
@@ -502,6 +510,16 @@ foreach ($case in @(
     @('recovery-horse-newsave','a retraining that gave a rank of five','*The retraining, after it: owner level 3, rank 5*',{ param($r) (Row $r 'gendarme').result.rankAfter.rank = 5 }),
     @('recovery-horse-newsave','a new Horse of 15,000 experience','*with 15000 of 9000*',{ param($r) (Row $r 'gendarme').result.rankAfter.petExperience = 15000 }),
     @('recovery-horse-newsave','a rank that ran ahead during the retraining','*at its level 2: owner level 2, rank 4*',{ param($r) (Row $r 'gendarme').result.commits[1].rank = 4 }),
+    @('recovery-horse-redeadsave','a dead Horse of the save that woke before the retraining','*became Conscious in later*',{ param($r) Put $r.life $r.steps 0 @{ k = 'life'; step = 'later'; unit = 'riderMount'; id = 'id-riderMount-first'; state = 'Conscious'; was = 'Dead' } }),
+    @('recovery-horse-redeadsave','a dead Horse of the save that is seen alive','*(later) does not lie finally dead*',{ param($r) $l = (Row $r 'later').result.life.riderMount; $l.life = 'Conscious'; $l.dead = $false; $l.finallyDead = $false; $l.conscious = $true }),
+    @('recovery-horse-redeadsave','an attempt to revive without a rest','*brought back in a run without a rest*',{ param($r) Put $r.life $r.steps 0 @{ k = 'try'; step = 'still'; unit = 'ownerMount'; id = 'id-ownerMount' } }),
+    @('recovery-horse-redeadsave','the dead Horse kept over the retraining','*kept the companion the rider had*',{ param($r) $m = (Row $r 'gendarme').result; $m.mount[0] = $m.mount[1] }),
+    @('recovery-horse-rewellsave','a saved Horse that lies dead','*The Horse of the save (loaded) is Dead*',{ param($r) Set-Gone (Row $r 'loaded').result.life.riderMount }),
+    @('recovery-horse-rewellsave','a new Horse of 15,000 experience over the saved one','*with 15000 of 9000*',{ param($r) (Row $r 'gendarme').result.rankAfter.petExperience = 15000 }),
+    @('recovery-gendarme','a Gendarme of the first level whose Horse has 15,000 experience','*second at level 3, rank 3, due level 3, companion level 3 with 15000 of 9000*',{ param($r) $r.actors.second.ranks[2].petExperience = 15000 }),
+    @('recovery-gendarme','a Gendarme of the first level without the levels before','*second has the rank of 1 levels*',{ param($r) $r.actors.second.ranks = @($r.actors.second.ranks[2]) }),
+    @('recovery-gendarme-dead','a rider whose rank ran ahead before the retraining','*rider at level 2, rank 3*',{ param($r) $r.actors.rider.ranks[1].rank = 3 }),
+    @('recovery-gendarme-dead','a retraining that gave a rank of five','*rank 5*',{ param($r) (Row $r 'gendarme').result.rankAfter.rank = 5 }),
     @('recovery-horse-newsave','a second companion feature','*more than one companion feature*',{ param($r) (Row $r 'gendarme').result.rankAfter.grants = @('a','b') }),
     @('recovery-ridingdog','a fall in the place of the safe landing','*landing of rider in blow*',{ param($r) @($r.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'blow' })[0].passed = $false }))) {
     $why = Judge $case[0] $records[$case[0]] $case[3]; $hit = @($why | Where-Object { $_ -clike $case[2] })
@@ -519,6 +537,7 @@ foreach ($case in @(
     @('a halfling on a grown Mammoth','*seats a halfling on a Mammoth*',{ param($p) $p.actors.second.mount = 'Mammoth'; $p.actors.second.level = 7 }), @('a halfling on a Leopard before its growth','*seats a halfling on a Leopard of level 3*',{ param($p) $p.actors.second.mount = 'Leopard' }),
     @('a closed camp that lets the dead be ridden','*dead companion or its rider*',{ param($p) @($p.steps | Where-Object { $_.do -ceq 'camp' })[0] | Add-Member cancel $true }), @('a cancelled camp that does not say yes or no','*cancel is not true or false*',{ param($p) @($p.steps | Where-Object { $_.do -ceq 'camp' })[0] | Add-Member cancel 'yes' }),
     @('a refused ride of a living Horse','*is refused to a rider on foot, and for nothing else*',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'horse-up' })[0] | Add-Member refuse $true }), @('a creature called up under a companion''s name','*calls up no new creature*',{ param($p) $s = @($p.steps | Where-Object { $_.id -ceq 'quiet' })[0]; $s.do = 'cast'; foreach ($k in 'for','count') { $s.PSObject.Properties.Remove($k) }; $s | Add-Member actor 'owner'; $s | Add-Member ability ('a' * 32); $s | Add-Member as 'riderMount' }),
+    @('a rider of an earlier save where the run begins from the foundation','*is no rider of an earlier save*',{ param($p) $p.actors.rider | Add-Member saved $true }),
     @('a killing blow of a friend','*declares no death*',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'blow-second' })[0].actor = 'owner' }))) {
     $plan = Read-Plan 'recovery-horse'; $null = & $case[2] $plan; $why = Reason { Assert-KmcCavalierPlanDocument $plan }
     Check ($null -ne $why -and $why -clike $case[1]) "no such plan: $($case[0])$(if ($why -cnotlike $case[1]) { ' - said: ' + $why })"
@@ -532,6 +551,11 @@ foreach ($case in @(
     Check ($null -ne $why -and $why -clike $case[1]) "no such save plan: $($case[0])$(if ($why -cnotlike $case[1]) { ' - said: ' + $why })"
 }
 
+foreach ($case in @(@('a rider who is hired','*is not the rider of the save it begins from*',{ param($p) $p.actors.rider.PSObject.Properties.Remove('saved') }), @('a saved rider who is not saved','*is not the rider of the save it begins from*',{ param($p) $p.actors.rider.saved = $false }),
+    @('a second rider','*is not the rider of the save it begins from*',{ param($p) $p.actors | Add-Member second ([pscustomobject]@{ level = 3; order = 'Sword'; mount = 'Dog'; race = 'halfling'; saved = $true }) }), @('a rider of another level','*is not the rider of the save it begins from*',{ param($p) $p.actors.rider.level = 4 }))) {
+    $plan = Read-Plan 'recovery-horse-redeadsave'; $null = & $case[2] $plan; $why = Reason { Assert-KmcCavalierPlanDocument $plan }
+    Check ($null -ne $why -and $why -clike $case[1]) "no plan over a save: $($case[0])$(if ($why -cnotlike $case[1]) { ' - said: ' + $why })"
+}
 # ---- over a restart: the names
 foreach ($animal in 'horse','ridingdog') { foreach ($state in 'dead','well') { foreach ($n in 1..4) {
     $writer = "cav08-plan-recovery-$animal-${state}save-0$n"; $right = (Test-KmcBearBoarWriter $writer) -and (Get-KmcPlanSaveLeaf $writer) -ceq 'Manual_2_KMC_RECOVERY.zks'
@@ -541,7 +565,16 @@ Check (@('cav07-plan-recovery-horse-deadsave-01','cav08-plan-recovery-horse-dead
     @('cav08-recovery-cold-horse-deadsave-05','cav08-recovery-cold-horse-deadsave-01e','cav08-recovery-cold-horse-deadsave-01r','cav08-recovery-cold-horse-wellsave-01r','cav08-recovery-cold-ridingdog-deadsave-01r','cav08-recovery-cold-ridingdog-newsave-01','cav08-recovery-cold-horse-01','cav08-recovery-cold-bear-deadsave-01','cav07-recovery-cold-horse-deadsave-01' | Where-Object { Get-KmcBearBoarProducer $_ }).Count -eq 0) 'no other name takes the route'
 Check ((Get-KmcPlanSaveLeaf 'cav08-plan-dwarf-horse-save-01') -ceq 'Manual_2_KMC_DWARFHORSE.zks' -and (Get-KmcPlanSaveLeaf 'cav08-bearboar-cold-bear-save-04b') -ceq 'Manual_2_KMC_BEARBOAR.zks') 'the other two saves keep their Manuals'
 $protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/RuntimeProtocol.cs'))
-Check (@('^cav08-(plan-recovery-((horse|ridingdog)-(dead|well)|horse-new)save-0[1-4]|recovery-cold-((horse|ridingdog)-(dead|well)|horse-new)save-0[1-4][b-d]?)$','RecoveryName = "KMC_RECOVERY"','RecoveryLeaf = "Manual_2_KMC_RECOVERY.zks"','RecoveryProfile = "recovery"' | Where-Object { -not $protocol.Contains($_) }).Count -eq 0) 'the game side keeps the same names'
+Check (@('^cav08-(plan-recovery-((horse|ridingdog)-(dead|well)|horse-(new|redead|rewell))save-0[1-4]|recovery-cold-((horse|ridingdog)-(dead|well)|horse-(new|redead|rewell))save-0[1-4][b-d]?)$','^cav08-plan-recovery-horse-re((dead|well)save-0[1-4])$','AgainName = "KMC_RECOVERY_NEW"','AgainLeaf = "Manual_3_KMC_RECOVERY_NEW.zks"','RecoveryName = "KMC_RECOVERY"','RecoveryLeaf = "Manual_2_KMC_RECOVERY.zks"','RecoveryProfile = "recovery"' | Where-Object { -not $protocol.Contains($_) }).Count -eq 0) 'the game side keeps the same names'
+
+# The two plans that begin from another's save, and the runs that load what they write.
+$right = $true; foreach ($state in 'dead','well') { foreach ($n in 1..4) {
+    $from = "cav08-plan-recovery-horse-${state}save-0$n"; $again = "cav08-plan-recovery-horse-re${state}save-0$n"
+    $right = $right -and (Test-KmcBearBoarWriter $again) -and (Get-KmcRecoveryInput $again) -ceq $from -and -not (Get-KmcRecoveryInput $from) -and (Get-KmcPlanInputLeaf $again) -ceq 'Manual_2_KMC_RECOVERY.zks' -and (Get-KmcPlanInputLeaf $from) -ceq 'Manual_1_KMC_CAV.zks' -and (Get-KmcPlanSaveLeaf $again) -ceq 'Manual_3_KMC_RECOVERY_NEW.zks'
+    foreach ($letter in @('','b','c','d')) { $load = "cav08-recovery-cold-horse-re${state}save-0$n$letter"; $right = $right -and (Get-KmcBearBoarProducer $load) -ceq $again -and (Get-KmcPlanSaveLeaf $load) -ceq 'Manual_3_KMC_RECOVERY_NEW.zks' -and -not (Get-KmcRecoveryInput $load) }
+    $right = $right -and (Test-KmcPlanFoundation $again $from ('a' * 64)) -and -not (Test-KmcPlanFoundation $again 'cav08-minimal-horse-02' '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a') -and -not (Test-KmcPlanFoundation $again ($from -creplace '-0\d$', '-05') ('a' * 64)) -and -not (Test-KmcPlanFoundation $from $from ('a' * 64)) } }
+Check $right 'a plan over a save begins from the save of its own number, writes a third Manual, and has its own loads'
+Check (@('cav08-plan-recovery-ridingdog-redeadsave-01','cav08-plan-recovery-horse-renewsave-01','cav08-plan-recovery-horse-redeadsave-05','cav08-recovery-cold-ridingdog-rewellsave-01','cav08-recovery-cold-horse-redeadsave-05' | Where-Object { (Test-KmcBearBoarWriter $_) -or (Get-KmcRecoveryInput $_) -or (Get-KmcBearBoarProducer $_) }).Count -eq 0) 'and no other name does'
 
 # ---- the save step
 function New-SaveRequest([string]$Name) { return ConvertFrom-Json (ConvertTo-Json -Depth 9 ([ordered]@{ runId = "cav08-plan-$Name-01"; cavalierCold = [ordered]@{ manual = [ordered]@{ gameId = 'game'; area = 'c' * 32; sha256 = 'e' * 64 } } })) }
@@ -551,7 +584,7 @@ function Saved([string]$Name, [scriptblock]$Edit) {
     $manual = (Row $run 'save').result.saved.manual; $fixture = [pscustomobject]@{ checkpoint = [pscustomobject]@{ manual = $manual; callbacks = 1; loads = 1; writes = 1; inputSha256 = 'e' * 64; inCombat = $false } }
     return Reason { Assert-KmcBearBoarSaveStep (New-SaveRequest $Name) $fixture $run }
 }
-foreach ($name in 'recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave','recovery-horse-newsave') { $why = Saved $name $null; Check ($null -eq $why) "${name}: the save step$(if ($why) { " - said: $why" })" }
+foreach ($name in 'recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave','recovery-horse-newsave','recovery-horse-redeadsave','recovery-horse-rewellsave') { $why = Saved $name $null; Check ($null -eq $why) "${name}: the save step$(if ($why) { " - said: $why" })" }
 foreach ($case in @(
     @('recovery-horse-deadsave','a dead save of a living companion','*saved companion does not lie finally dead*',{ param($r) $l = (Row $r 'save').result.lives.riderMount; $l.life = 'Conscious'; $l.dead = $false; $l.finallyDead = $false; $l.conscious = $true }),
     @('recovery-horse-deadsave','a save that holds the Horse as still as the plan did','*written with a mind of riderMount that is not its own*',{ param($r) $s = (Row $r 'save').result; $s.minds.riderMount.now = $false; $s.lives.riderMount.ai = $false }),
@@ -609,7 +642,7 @@ function Loaded([string]$Name, [scriptblock]$Edit) {
     $fixture = [pscustomobject]@{ plan = [pscustomobject]@{ steps = (ConvertFrom-Json -InputObject $records[$Name]).steps } }
     return (@((Reason { Assert-KmcBearBoarColdRequest $request }), (Reason { Assert-KmcBearBoarColdEvidence $request $cold }), (Reason { Assert-KmcBearBoarCold $request $cold $fixture })) | Where-Object { $_ }) -join ' || '
 }
-foreach ($name in 'recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave','recovery-horse-newsave') { $loads[$name] = New-Load $name; $why = Loaded $name $null; Check (-not $why) "${name}: a right loading run$(if ($why) { " - said: $why" })" }
+foreach ($name in 'recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave','recovery-horse-newsave','recovery-horse-redeadsave','recovery-horse-rewellsave') { $loads[$name] = New-Load $name; $why = Loaded $name $null; Check (-not $why) "${name}: a right loading run$(if ($why) { " - said: $why" })" }
 $stays = { param($b) Set-Unmarked $b.life (Row $b 'camp') 'riderMount' }
 foreach ($case in @(
     @('recovery-horse-deadsave','the defect itself: the Horse of the save stays dead after the rest','*the first rest: *riderMount back 0 times*still lies dead*',$stays),
@@ -717,13 +750,15 @@ function Add-Fight($Rec, $Plan) {
 $guids = @{}
 function Get-Guid([string]$Name) { if (-not $guids[$Name]) { $guids[$Name] = ('{0:x8}-3333-4333-8333-333333333333' -f ($guids.Count + 1)) }; return $guids[$Name] }
 function New-Whole([string]$Name, [string]$RunId) {
-    $rec = ConvertFrom-Json -InputObject ([regex]::Replace($records[$Name], '"id-([A-Za-z-]+)"', { param($m) '"' + (Get-Guid $m.Groups[1].Value) + '"' })); $plan = Read-Plan $Name; $pick = Get-KmcCavalierPlanSelection $RunId
+    # The Horse that a plan over a save begins with is the one of that save, and the one it ends with is new.
+    $from = Get-KmcRecoveryInput $RunId; $text = $records[$Name]; if ($from) { $text = $text.Replace('"id-riderMount"', '"id-riderMount-new"').Replace('"id-riderMount-first"', '"id-riderMount"') }
+    $rec = ConvertFrom-Json -InputObject ([regex]::Replace($text, '"id-([A-Za-z-]+)"', { param($m) '"' + (Get-Guid $m.Groups[1].Value) + '"' })); $plan = Read-Plan $Name; $pick = Get-KmcCavalierPlanSelection $RunId
     $forced = Add-Fight $rec $plan
     # Each ride is one order up and one down; a pair that a death ends has none down.
     $orders = 2 * @($plan.steps | Where-Object { $_.do -ceq 'mount' }).Count - @($plan.steps | Where-Object { Get-KmcPlanField $_ 'unseats' }).Count
-    $foundation = $(if (Test-KmcPlanFoundation $RunId 'cav08-minimal-horse-02' '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a') { @('cav08-minimal-horse-02','4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a') } else { @('cav02-foundation-horse-01','eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba') })
-    $actors = [ordered]@{}; foreach ($who in @($plan.actors.PSObject.Properties.Name)) { $want = $plan.actors.$who; $actors[$who] = [ordered]@{ levels = @(1..$want.level); sheet = [ordered]@{ level = $want.level; cavalier = $want.level; orders = @($want.order); archetypes = @() } } }
-    $control = [ordered]@{ id = $rec.units.main.id; hasPet = $false; cavalierLevel = 0 }; $source = [ordered]@{ fileName = 'Manual_1_KMC_CAV.zks'; internalName = 'KMC_CAV'; gameId = 'game'; gameName = 'x'; area = 'c' * 32; length = 10; sha256 = $foundation[1] }
+    $foundation = $(if ($from) { @($from,('d' * 64)) } elseif (Test-KmcPlanFoundation $RunId 'cav08-minimal-horse-02' '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a') { @('cav08-minimal-horse-02','4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a') } else { @('cav02-foundation-horse-01','eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba') })
+    $actors = [ordered]@{}; foreach ($who in @($plan.actors.PSObject.Properties.Name)) { $want = $plan.actors.$who; $actors[$who] = [ordered]@{ levels = @($(if (-not $from) { 1..$want.level })); sheet = [ordered]@{ level = $want.level; cavalier = $want.level; orders = @($want.order); archetypes = @() }; ranks = @($rec.actors.$who.ranks) }; if ($from) { $actors[$who].saved = $true } }
+    $control = [ordered]@{ id = $rec.units.main.id; hasPet = $false; cavalierLevel = 0 }; $source = [ordered]@{ fileName = (Get-KmcPlanInputLeaf $RunId); internalName = $(if ($from) { Get-KmcPlanSaveName $from } else { 'KMC_CAV' }); gameId = 'game'; gameName = 'x'; area = 'c' * 32; length = 10; sha256 = $foundation[1] }
     $input1 = [ordered]@{ producerRunId = $foundation[0]; manual = $source; mainId = $rec.units.main.id; ownerId = $rec.units.owner.id; petId = $rec.units.ownerMount.id }
     $played = [ordered]@{ identity = [ordered]@{ name = $pick['name']; sha256 = $pick['sha256']; manifestSha256 = $pick['manifestSha256']; version = 1; steps = @($plan.steps).Count }; steps = $rec.steps; events = @($rec.events); forced = $forced; errors = @(); units = $rec.units; actors = $actors; life = $rec.life
         publication = [ordered]@{ withdrawnExact = $true; autoLevelRestored = $true }; diceReleased = $true; recovery = [ordered]@{ policy = [ordered]@{ restored = $true }; released = $true }
@@ -772,6 +807,28 @@ foreach ($case in @(
 }
 $x = Former { param($p) (Row $p 'lose').result.released = $p.units.secondMount.id }; Check ($x.refused -clike '*let go another animal than the one of rider*') "no control owner is named when another animal was let go$(if (!$x.refused) { " - named: $($x.owners)" })"
 $x = Former { param($p) (Row $p 'lose-second').result.PSObject.Properties.Remove('released') }; Check (-not $x.refused -and $x.owners -ceq ((Get-Guid 'owner'), (Get-Guid 'second') -join ',')) "an owner whose animal the record does not say was let go must still hold his controls$(if ($x.refused) { " - said: $($x.refused)" })"
+
+# A plan that begins from another's save: whole, and against the record of that save.
+function Again([string]$State, [scriptblock]$Edit) {
+    $from = New-Whole "recovery-horse-${State}save" "cav08-plan-recovery-horse-${State}save-01"; $x = New-Whole "recovery-horse-re${State}save" "cav08-plan-recovery-horse-re${State}save-01"
+    $run = $x.game.cavalierIsolatedCold.combatFixture.plan; if ($Edit) { $null = & $Edit $run $from.game.cavalierIsolatedCold.combatFixture.plan $x.request }
+    return [pscustomobject]@{ whole = [string](Reason { Assert-KmcCavalierPlanEvidence $x.request $x.game.cavalierIsolatedCold -Game $x.game }); pair = [string](Reason { Assert-KmcRecoveryInputPair $x.request $run $from.game.cavalierIsolatedCold.combatFixture.plan }) }
+}
+foreach ($state in 'dead','well') { $x = Again $state $null; Check (-not $x.whole) "the whole retraining over the ${state}save is accepted$(if ($x.whole) { " - said: $($x.whole)" })"; Check (-not $x.pair) "and it begins with that save's pair$(if ($x.pair) { " - said: $($x.pair)" })" }
+foreach ($case in @(
+    @('dead','another Horse than the saved one','*another pair than the save holds*',{ param($p) (Row $p 'gendarme').result.mount[0] = Get-Guid 'stranger' }),
+    @('dead','a dead Horse that the load brought back','*riderMount was saved with life Dead and loaded with Conscious*',{ param($p) $l = (Row $p 'loaded').result.life.riderMount; $l.life = 'Conscious'; $l.dead = $false; $l.finallyDead = $false; $l.conscious = $true }),
+    @('well','a Horse that the load left with other hit points','*riderMount was saved with hp *',{ param($p) (Row $p 'loaded').result.life.riderMount.hp = 7 }),
+    @('well','experience that the load changed','*riderMount over the load changed its experience*',{ param($p) (Row $p 'loaded').result.life.riderMount.experience = 15000 }),
+    @('dead','a rank that the load changed','*The load changed the rank''s rank: 3 became 5*',{ param($p) $p.actors.rider.ranks[0].rank = 5 }),
+    @('dead','the save of another run','*did not begin from the save it is named for*',{ param($p, $f, $q) $q.cavalierCold.producerRunId = 'cav08-plan-recovery-horse-deadsave-02' }),
+    @('dead','a save without a rank','*rank before the save or after its load is not recorded*',{ param($p, $f) $f.actors.rider.PSObject.Properties.Remove('ranks') }))) {
+    $x = Again $case[0] $case[3]; Check ($x.pair -clike $case[2]) "refused over a save: $($case[1])$(if ($x.pair -cnotlike $case[2]) { " - said: $($x.pair)" })"
+}
+foreach ($case in @(@('a rider who gained levels here','*is not the one the loaded save held*',{ param($p) $p.actors.rider.levels = @(1,2,3) }), @('a rider who was hired here','*is not the one the loaded save held*',{ param($p) $p.actors.rider.PSObject.Properties.Remove('saved') }))) {
+    $x = Again 'dead' $case[2]; Check ($x.whole -clike $case[1]) "the whole run over a save is refused: $($case[0])$(if ($x.whole -cnotlike $case[1]) { " - said: $($x.whole)" })"
+}
+$x = New-Whole 'recovery-horse' 'cav08-plan-recovery-horse-01'; $x.game.cavalierIsolatedCold.combatFixture.plan.actors.rider | Add-Member saved $true; $why = Reason { Assert-KmcCavalierPlanEvidence $x.request $x.game.cavalierIsolatedCold }; Check ($why -clike '*is one whom the loaded save held*') "and so is a run over the foundation whose rider was there before$(if ($why -cnotlike '*is one whom the loaded save held*') { " - said: $why" })"
 
 # ---- the writer of a recovery save, admitted on its own evidence by every check of a plan run, whichever build it was
 Check ((Test-KmcPlanCampWalk 'UnitApproachCamp' 'camp') -and (Test-KmcPlanCampWalk 'UnitMoveTo' 'camp') -and -not (Test-KmcPlanCampWalk 'UnitApproachCamp' 'wait') -and -not (Test-KmcPlanCampWalk 'UnitMoveTo' 'wait') -and -not (Test-KmcPlanCampWalk 'UnitAttack' 'camp')) 'the party walks to a camp in the step of that camp, and does nothing else there unordered'

@@ -117,7 +117,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // On every path out of a plan: the AI of whoever stayed dead, the death settings and the autosave setting, each whatever became of the others.
         private void PlanRecoveryBack()
         {
-            if (planPolicy == null && planAutosave == null && planLog == null) return;   // no death is declared without the settings
+            if (planPolicy == null && planAutosave == null && planLog == null && planFallen == null) return;   // no death is declared without the settings
             planFallen = planFallen ?? new Dictionary<UnitEntityData, bool>();
             var receipt = new JObject();
             Exception first = null;
@@ -245,7 +245,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // The plan holds everybody's own mind still, and the game writes that switch into its saves. For the write each unit has its own value back,
         // whatever it was before the plan took it; after the write the plan holds it again.
         private JObject RecoveryMinds(bool own) =>
-            RecoveryMindsOf(fixturePairAi.States.Select(state => new KeyValuePair<UnitEntityData, bool>(state.Unit, state.RawAiBefore)).Concat(planFallen ?? new Dictionary<UnitEntityData, bool>()), own, PlanName);
+            RecoveryMindsOf(fixturePairAi.States.Select(state => new KeyValuePair<UnitEntityData, bool>(state.Unit, state.RawAiBefore)).Concat((planFallen ?? new Dictionary<UnitEntityData, bool>()).Where(pair => pair.Key.IsInState)), own, PlanName);
 
         private static JObject RecoveryMindsOf(IEnumerable<KeyValuePair<UnitEntityData, bool>> minds, bool own, Func<UnitEntityData, string> name)
         {
@@ -272,7 +272,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var state = mount.Descriptor.State;
             if (PlanMounted(rider)) return "the rider is mounted";
             if (request.RunId.Contains("-deadsave-")) return state.IsDead && state.IsFinallyDead ? null : "the companion does not lie finally dead";
-            var after = request.RunId.Contains("-newsave-") ? "retrain" : "camp";
+            var after = request.RunId.Contains("-newsave-") || RuntimeRequest.RecoveryAgain(request.RunId) ? "retrain" : "camp";
             return state.IsConscious && !state.IsFinallyDead && ((JArray)plan["steps"]).Any(row => (string)row["do"] == after) ? null : "the companion is not up after a " + (after == "camp" ? "rest" : "retraining");
         }
 
