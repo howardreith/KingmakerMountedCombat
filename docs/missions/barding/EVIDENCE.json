@@ -22,6 +22,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "2db41726fee36e65917fb2e79ac347f0c34fe2e6395b736f42dcab50fa4922ae",
    "dll": "5ae14df73df1fa81f68e165a695f083cb5bc31ddbe1bc4dc97f1bcb7805c6fa3"
   },
@@ -33,6 +34,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "c68b70d53b3e8af5dfcf1cc181ffcd4cbff3defb4efc3b7459001388541646cf",
    "dll": "5ae14df73df1fa81f68e165a695f083cb5bc31ddbe1bc4dc97f1bcb7805c6fa3",
    "evidence": "06d9a40e95616a638947c091e5e31e3332338ebf6199a1e82e03bb23ea8f6c42"
@@ -45,6 +47,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "3a7b7e63c2ad37db4de1b0ff046e7f58adfd33f510d07386997c0b9e379b0a7e",
    "dll": "5ae14df73df1fa81f68e165a695f083cb5bc31ddbe1bc4dc97f1bcb7805c6fa3",
    "evidence": "67e9ff857697f09f9f723d63383cfe4d61c4a4e0e54442bc23f126f255deceee"
@@ -68,6 +71,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "f0486003d754cb0cf2cba7f2ba223e55ece52388c77dd7ba52734edb2a43c18d",
    "dll": "eaaffca90e238fcf1f12c595bba2ed13f2550de4df02b2a6b61f8190ebcb31e2"
   },
@@ -79,8 +83,10 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "4450fac6f359ee1ff513aeb024e7cb07bee486ed2ec6462169fcf4842445d3b5",
-   "dll": "22cbc9cdc843bfed0f1c706b5c86fd52242faf271a67fb8e8c1184fe9f5d3202"
+   "dll": "22cbc9cdc843bfed0f1c706b5c86fd52242faf271a67fb8e8c1184fe9f5d3202",
+   "evidence": "07953518d4adcc8eb5c0f05af0d7acef9db318cac71d64921649baffa7ff77fa"
   },
   {
    "name": "barding-fall (52664466460)",
@@ -88,8 +94,9 @@
    "commit": "5f9f037ea6fbf745a01c6329aa750fa9757fb895",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "failed: a fault of the plan",
    "evidence": "0ff6fa3c9e74c6a6f1c509a97dbdc080c032e261795232c51d9ac54fb2039491",
    "dll": "b558ffc9563682213a991185bffa692754ab6d58c8e1dd2c7f9120a0ccb14f7f"
@@ -100,7 +107,7 @@
    "commit": "a64dadf3e3e96407f0099b21694b2fd4c51d3a6a",
    "machine": "DATA",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
    "settled": "failed: the test program held the killed animal's orders. Repaired in the test program",
    "evidence": "84c48df2c8d993a50fa8a8c91a4a8ee7c3e987e3d9ea0418cdae79120ef73539",
@@ -112,8 +119,9 @@
    "commit": "e8c13a1b84621ba9dab6fedfda41078f34e52d59",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "failed: a fault of the test program",
    "evidence": "d0762b7eb6a7f45ee1450f47a972166f02654b6bdc21cafc3c7a38936b388036",
    "dll": "22cbc9cdc843bfed0f1c706b5c86fd52242faf271a67fb8e8c1184fe9f5d3202"
@@ -126,8 +134,10 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "0eb6c94242dd353244d413f9a9be50308da6bf69d56c5a46c9471a13267f8929",
-   "dll": "587dbec8004814b537fcc2c188763fb1404e31c082d5aff693a25705f9479c47"
+   "dll": "587dbec8004814b537fcc2c188763fb1404e31c082d5aff693a25705f9479c47",
+   "evidence": "c56b73c0a2a9ac781e5e37dea946cd001a191d46fd0c5d6d24b93da340bc97f2"
   },
   {
    "name": "barding-fall (52692403859)",
@@ -135,8 +145,9 @@
    "commit": "e4207c0476f554483f4a1203470edb68bd46e688",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "kmtest: unknown. Recovered: test-failed. The reader of 40ceac39 accepts the same record",
    "evidence": "614fee8c06465af6009f7f20cdd2d8aa8e8e3bedcef2184670e29e578cc763cc",
    "dll": "587dbec8004814b537fcc2c188763fb1404e31c082d5aff693a25705f9479c47"
@@ -149,6 +160,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "843a15d3a3c9cf121b706485b33c222106ae37dd68837ac349a8b74a45d8a284",
    "dll": "24d39477df251f0ee42d2687e9c7187213fa09ab4661465d345fab439adbeda8"
   },
@@ -158,8 +170,9 @@
    "commit": "944b1a435e2f30966e4cb29303c621ab9c8d30c9",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: infrastructure-failed",
    "settled": "kmtest: unknown. Recovered: infrastructure-failed. The game passed; the runner's last check did not know a feature that Call of the Wild gives a loaded companion",
    "evidence": "447e3006c4e3f8c9d7998d47272778f51038d3ae19f8e8845a408179372e9350",
    "dll": "24d39477df251f0ee42d2687e9c7187213fa09ab4661465d345fab439adbeda8"
@@ -172,6 +185,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "baebbc3836bee11a14779a5372451bd0b913e6b41f654ee70c63de2abf7f546b",
    "dll": "24d39477df251f0ee42d2687e9c7187213fa09ab4661465d345fab439adbeda8"
   },
@@ -207,6 +221,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "91bd893aec7913cd53350bc496db6022b95ebdbca29360f5b52504093c0137f2",
    "dll": "a573b851c444f62856468450e819fd4478af7b6fbd40523d316d21b01456c195"
   },
@@ -242,6 +257,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "b973455666bf34f7b1365712b533af9a98163ba3aa91f0a8ddaca2e073b642e9",
    "dll": "a573b851c444f62856468450e819fd4478af7b6fbd40523d316d21b01456c195"
   },
@@ -251,8 +267,9 @@
    "commit": "8d949902f3e87f4db48ec3f65c4fb5775a1b7798",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "kmtest: unknown. Recovered: test-failed. The test waited in vain for the rider to be ready; the plan is corrected",
    "evidence": "d2f1077027fd3cd5c98e008f619028b6146f158342f5dbf71f9b960626604678",
    "dll": "486d7ffa4b900de02a5784b7c6b8c1a557d10282e5d6ec11d122e6c796334b14"
@@ -289,6 +306,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "bb7736ce1e87e49f37bf43a5c1890b34f94f2015a6d43459bf83336fb2b8dfe6",
    "dll": "a573b851c444f62856468450e819fd4478af7b6fbd40523d316d21b01456c195"
   },
@@ -300,6 +318,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "ad2e90b81cb71556309dd2c2a41772beb0f5c4014b3215a4655a59eeb6a3d191",
    "dll": "b5efb8c427f85253724702f8aa0efd7e583b62cf17e06da03168ec45fa41c82a"
   },
@@ -309,8 +328,9 @@
    "commit": "80b77c181e86683267ea97d5d0dfc477614e0f04",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "kmtest: unknown. Recovered: test-failed. The feat was refused in the middle of a Druid's retraining. That was a fault of the change; it is repaired and passes in the run above",
    "evidence": "b5eb6c76366cca15365c5c4e37b1d4b4bd8e3e612b66df6cbfe349766839f936",
    "dll": "497eb7a38c30e5a0506c7800c628a84b26a358daf963d145a8302aeee2f1704c"
@@ -318,10 +338,10 @@
   {
    "name": "barding-training-01",
    "plan": "barding-training",
-   "commit": "a64dadf3e3e96407f0099b21694b2fd4c51d3a6a",
+   "commit": "1016398b44b129e4b06080f9d603dc71f3fda7d2",
    "machine": "DATA",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
    "settled": "failed: a fault of the test program",
    "evidence": "8dff13eed03f2cb7d8017688c100e4b90b8977614982aedb78d4b184cccc6a7b",
@@ -335,6 +355,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "7cb40f1453d3318113910c8e6a38c8404c5008cb31458471d8e0aaeb3d0acd34",
    "dll": "cf9739d27b9199931b5f4ae65c83ea237f4480e15a67975c6a09ca850665d83c"
   },
@@ -369,8 +390,10 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "277d65c06ebacebf504d31b619b3de9ae24078a1ef1ffb88084a9aea394d1039",
-   "dll": "03e95728ec356d0aa0a3d4492f04c0f741bf585aa34422fdd785dc1cb5de43f8"
+   "dll": "03e95728ec356d0aa0a3d4492f04c0f741bf585aa34422fdd785dc1cb5de43f8",
+   "evidence": "cf8a2083d554206acb1ecaed8e87338f92763ce0e4084a61ded123e0282cfc28"
   },
   {
    "name": "barding-shop-01",
@@ -378,7 +401,7 @@
    "commit": "054e8af5d3f9295509862b8943f6380dec593dad",
    "machine": "DATA",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
    "settled": "failed: the trade window did not show the chain shirt the plan asked for",
    "evidence": "be486fe9d0cf09ba0b07583a6e998e2166f23c24d885b2706d30dc4f85e917f6",
@@ -390,8 +413,9 @@
    "commit": "f4dbe8def3223c03fe5f1dfe84fcbc66c99536d5",
    "machine": "OLD LAPTOP",
    "result": "not judged",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: infrastructure-failed",
    "settled": "infrastructure-failed: the runner's own last checks failed",
    "evidence": "1ed474fbcd73a2b2554184db8dbc1a65e063d27c98f872cf6fe15deb135dfc1e",
    "dll": "d16a14c8af008b1fd00d1d8c83d36c371ea41c0f421eb1e02f318b0242a90e9f"
@@ -404,6 +428,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "e5d18a7116fe7ca9a1e4dd314c9fb4e06065cb10e3b11dbeda4105d5b87022bb",
    "dll": "882adad9dfe21cf3bd64dbdb125d1cb2578c00369ee1c6314d481c374dac323e"
   },
@@ -424,8 +449,9 @@
    "commit": "054e8af5d3f9295509862b8943f6380dec593dad",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "test-failed: another suit than the chosen one arrived",
    "evidence": "02f03147f427a5395ed2cb9a85240006ba4542c43460b1d7b2e9f5d6af5ed450",
    "dll": "f6f217c92eb68c69608947c85043f4ca0b54fdbd89e0ea8dc415d1107f7407a4"
@@ -438,6 +464,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "3896a59f76486c98fe5a510b499cd4ff18b09ef29e1597de2f4d53da156c776b",
    "dll": "8d272714869a8e955259940fdcfe6a85319189a3a105c85aa83540f40834b924",
    "evidence": "a43ff9b71ef1031c04063d35f0addc3cf49908ed14668e13d829a95d868ebb73"
@@ -448,8 +475,9 @@
    "commit": "477e6afa669be1f911fc30158c3e64df22f7ba47",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "kmtest: unknown. Recovered: test-failed. The game went through; the test's reader looked for the wrong mark of a person one can talk to. The corrected reader accepts the same evidence. Both verdicts are kept, and it was not run again",
    "evidence": "a52d867865f8de43837b39bdd4ce71c68c6d569a7134763db1e405198dbbcb07",
    "dll": "44c1defb53975df786f06c6e0a19c46a34e495786dfebca6eb0d1241e4d9e5a0"
@@ -486,6 +514,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "561bb83dcfa029d8189ad24812413377d60fa72739181a64a3182b6cc73bd2c5",
    "dll": "c6d6fe09075a556f5600525acb5facdee149fc3b06911e3656eb7b9ec6b993e1"
   },
@@ -519,8 +548,9 @@
    "commit": "21f64abd1fc42ee874b21801974a547c2f1638d3",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "test-failed: the member could get no nearer than two metres to the Fort's chest",
    "evidence": "1dd7d195c25a7304b54184e9b99ae3603336090f7e25375050e1760b428db0a3",
    "dll": "02a610c95aafa4397eb3fcc0d2bb9130f7a9107691fd6da80583f2eabfd78b0e"
@@ -531,8 +561,9 @@
    "commit": "c715d555a806312c3dc2794e28e358cf53cd4dcd",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "kmtest: unknown. Recovered from the laptop: test-failed at the same chest. The cause, found in the game's own scene: a pile of boxes stands before it, which somebody has to clear away first (one Athletics check, about 18; a failure clears them too and costs four hours). The test now does that",
    "evidence": "12f765284d8a442b200c77b83a846be776a23324b945b4c358f9683093577846",
    "dll": "8dbf8cc4f6060faf78bbab96c16fe2e8f52bb56c4679ee0903fd9b5c2e37cd5c"
@@ -543,8 +574,9 @@
    "commit": "3feb658205319d7e8c57aee885f31579cd558e2b",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "kmtest: unknown. Recovered from the laptop: test-failed, one check: the game's own little scene that takes the boxes away also moves the party, and cut off the walk to the chest that had just begun. The test now waits for its end. All else passed",
    "evidence": "5f47cac73eb6d2318dae551b4a48331000398ae96874e0009fe91b1cc57b6eeb",
    "dll": "c990d0107096376060fa2f555a840cbeaea4a8bfc2c68f5c0e386b40775ec993"
@@ -557,6 +589,7 @@
    "result": "pass",
    "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "deb4e45681510ba2ff8b460d976009cb22cbe9a6dcaca740c4fef8f2d321ce0f",
    "dll": "2e008f8de00bd4f2334d40ec3868421d02e000ea050c29bb68d82ca193e84855"
   },
@@ -590,8 +623,9 @@
    "commit": "5b70f2f176e4f237b0b535a375629a17bfc71e84",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "kmtest: unknown. Recovered from the laptop: failed. The two casters of the test carried weapons and struck instead of casting",
    "evidence": "5eb888e0278b618e808b557ffeb6119ef927e59f725736e5a2d603aa76ddf829",
    "dll": "29da831b9dbca011b100ea74e815ae392d465716c083cd9a1ceaf76159b48d7d"
@@ -602,8 +636,9 @@
    "commit": "72bf47fddaee7ed3066b23b43d8fd3184678541d",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "kmtest: unknown. Recovered from the laptop: failed. A die was set one step too late. The suit's resistance worked: 17 cold damage became 7",
    "evidence": "3fcf203c7cc27d19519c27a25e5b47f534ece56740e54c50b0108818999e7fd7",
    "dll": "29da831b9dbca011b100ea74e815ae392d465716c083cd9a1ceaf76159b48d7d"
@@ -614,11 +649,24 @@
    "commit": "4fbe5a02dc14e8a001efa6dce236d54c1266ef6f",
    "machine": "OLD LAPTOP",
    "result": "fail",
-   "restored": false,
+   "restored": true,
    "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
    "settled": "kmtest: unknown. Recovered from the laptop: the game passed, the reader of the test refused it on one point. It did not know that a watcher in this game rolls once and keeps that die until it notices somebody. With the reader corrected, the same evidence is accepted, also by the stricter rule of 72a837b6; the game was not repeated",
    "evidence": "645defa436b67048dc3f60a2b26627fd741686e548d3c5a685bc573c85b17296",
    "dll": "d3f73b01d4cd5bd2f33836a6dd7f6295d39ad4758bb7e197e170e7a980cd9a16"
+  },
+  {
+   "name": "barding-treasures (52872452841)",
+   "plan": "barding-treasures",
+   "commit": "0cfc15c901a8f20a5003abe4ec79e05b2cbf0c29",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": false,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "d3d28a693feb5d229081697f4ff04aee559aa681686a9d801ee6791659862078",
+   "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
   },
   {
    "name": "barding-life-01",
@@ -697,8 +745,10 @@
    "result": "pass",
    "restored": true,
    "stale": false,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "639689a10c4bca35cceeae334cbfe5d287ca9354972dff808be249b87977e9a0",
-   "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
+   "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3",
+   "evidence": "7b82869a4cb6bedafdfcb83b3689497f865434373f65307e02319aef43076a0d"
   },
   {
    "name": "bearboar-bear-saveplay (52834536142)",
@@ -708,6 +758,7 @@
    "result": "pass",
    "restored": true,
    "stale": false,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "5aebd96c2a3db10d8b5e61235d10e198addc006e044d31847a71e476d5b40329",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3",
    "evidence": "f4535fc134bc28501116b4b0fa524ffa1b2a7b59809b156e6f9862d138ea2182"
@@ -720,6 +771,7 @@
    "result": "pass",
    "restored": true,
    "stale": false,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "c387b78583807e03067c250b58d895191a2d315c02645cbb3a96d0abe5f8d14c",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
   }
@@ -1110,7 +1162,9 @@
    "id": "BD05A1",
    "native": true,
    "state": "partly",
-   "runs": [],
+   "runs": [
+    "barding-treasures (52872452841)"
+   ],
    "tests": [
     "Test-BardingTreasures.ps1"
    ],
@@ -1120,7 +1174,9 @@
    "id": "BD05A2",
    "native": true,
    "state": "partly",
-   "runs": [],
+   "runs": [
+    "barding-treasures (52872452841)"
+   ],
    "tests": [
     "Test-BardingTreasures.ps1"
    ],
@@ -1130,7 +1186,9 @@
    "id": "BD05A3",
    "native": true,
    "state": "partly",
-   "runs": [],
+   "runs": [
+    "barding-treasures (52872452841)"
+   ],
    "tests": [
     "Test-BardingTreasures.ps1"
    ],
@@ -1139,12 +1197,15 @@
   {
    "id": "BD05A4",
    "native": true,
-   "state": "partly",
-   "runs": [],
+   "state": "carried",
+   "runs": [
+    "barding-treasures (52872452841)"
+   ],
    "tests": [
     "Test-BardingTreasures.ps1"
    ],
-   "gap": "No game of barding-treasures has passed outright: the last one went through, and its evidence was accepted by the corrected reader only. It is being played again on the build of Sprint 06. The balance is a judgement; please check it"
+   "gap": "",
+   "note": "The balance is a judgement; please check it"
   },
   {
    "id": "BD05B1",
