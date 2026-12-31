@@ -123,7 +123,7 @@ function Get-WaitSource([hashtable]$Text) {
         Replace('__DEFER_METHOD__', (Get-ActualMember $Text.defer 'private IEnumerator<object> DeferNativeSave(')).
         Replace('__OBSERVE_METHOD__', (Get-ActualMember $Text.defer 'private void ObserveSaveWait(')).
         Replace('__END_METHOD__', (Get-ActualMember $Text.defer 'private void ReportSaveWaitEnd(')).
-        Replace('__OUTCOME_PROPERTY__', (Get-ActualMember $Text.defer 'internal SaveWaitOutcome? LastSaveWaitOutcome')).
+        Replace('__OUTCOME_PROPERTY__', ((Get-ActualMember $Text.defer 'internal SaveWaitOutcome? LastSaveWaitOutcome') + "`r`n" + (Get-MemberOr $Text.defer 'internal string LastSaveWaitBlocker' ''))).
         Replace('__NATIVE_METHODS__', $nativeMethods).
         Replace('__PATCH_METHODS__', (Join-Members $Text.patch @('internal static bool SaveCommandStartPrefix(', 'internal static void DeferredSaveLoadingPostfix(')))
     if ($adapter -match '__[A-Z_]+__') { throw 'An unspliced production placeholder remains in the deferred-save harness.' }
@@ -169,7 +169,7 @@ function Get-StrandedSource([hashtable]$Text) {
         Replace('__RETIRE_METHOD__', (Get-MemberOr $plain.defer $retire '')).
         Replace('__COMBAT_MEMBERS__', (Get-CombatMembers $plain.defer) + [Environment]::NewLine + (Get-MemberOr $plain.defer 'internal bool YieldToOpeningAttack(UnitCommand command)' '')).
         Replace('__DEFER_METHODS__', (Get-MemberOr $plain.defer 'private static IEnumerator<object> AdmitNativeSave(' '') + [Environment]::NewLine + (Join-Members $plain.defer @('private IEnumerator<object> DeferNativeSave(', 'private void ObserveSaveWait(', 'private void ReportSaveWaitEnd(',
-            'internal SaveWaitOutcome? LastSaveWaitOutcome', 'private void RequireChargeSaveBarrier(SaveScope scope)')))
+            'internal SaveWaitOutcome? LastSaveWaitOutcome', 'private void RequireChargeSaveBarrier(SaveScope scope)')) + [Environment]::NewLine + (Get-MemberOr $plain.defer 'internal string LastSaveWaitBlocker' ''))
     if ($source -match '__[A-Z_]+__') { throw 'An unspliced placeholder remains in the stranded-command harness.' }
     $source
 }

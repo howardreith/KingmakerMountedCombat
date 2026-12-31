@@ -14,7 +14,7 @@ function ExtractExpression([string]$Text,[string]$Signature){$start=$Text.IndexO
 $runtimePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/KingmakerMountedPairRuntime.cs';$runtime=[IO.File]::ReadAllText($runtimePath)
 $leasePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Domain/ScopedTransformAttachmentLease.cs'
 # The actual coordinator and what it is made of, and the actual scale rule of the position anchor.
-$domain=@('MountedRelationshipCoordinator','IMountedPairRuntime','MountedPair','MountedPairCandidate','CleanupTrigger','TransitionResult','RelationshipState','MountedRelationshipAdmission','MountedRealTimeTravel','MountedAreaControlRule','PoseVector3','AnimatedSaddlePosition')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_+'.cs')}
+$domain=@('MountedRelationshipCoordinator','IMountedPairRuntime','MountedPair','MountedPairCandidate','CleanupTrigger','TransitionResult','RelationshipState','MountedRelationshipAdmission','MountedRealTimeTravel','MountedAreaControlRule','PoseVector3','AnimatedSaddlePosition','MountedCombatSpatialPolicy')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_+'.cs')}
 $members=[ordered]@{
  'CONSTRUCTOR'=(Extract $runtime 'public KingmakerMountedPairRuntime(IModLogger logger, DiagnosticSettings settings)')
  'HAS_RESIDUE'=(ExtractExpression $runtime 'public bool HasPresentationAttachmentResidue =>')

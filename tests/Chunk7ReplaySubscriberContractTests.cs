@@ -38,10 +38,10 @@ namespace KingmakerMountedCombat.Tests
 
         internal static void Register(TestRunner runner)
         {
-            runner.Run("replay subscriber contract: the reviewed revision is r2 with four process-owned subscribers and 21 entries", () =>
+            runner.Run("replay subscriber contract: the reviewed revision is r3 with four process-owned subscribers and 22 entries", () =>
             {
-                TestRunner.True(Chunk7ReplaySubscriberContract.Revision == "kmc-global-subscribers-r2", "Revision name changed without review.");
-                TestRunner.True(Chunk7ReplaySubscriberContract.ProcessOwned.Count == 4 && Chunk7ReplaySubscriberContract.ProcessOwnedEntries == 21,
+                TestRunner.True(Chunk7ReplaySubscriberContract.Revision == "kmc-global-subscribers-r3", "Revision name changed without review.");
+                TestRunner.True(Chunk7ReplaySubscriberContract.ProcessOwned.Count == 4 && Chunk7ReplaySubscriberContract.ProcessOwnedEntries == 22,
                     "Reviewed process-owned membership changed without a new revision.");
                 var lifecycle = Chunk7ReplaySubscriberContract.ProcessOwned.Single(owner => owner.Key == Lifecycle).Value;
                 TestRunner.True(lifecycle.Length == 15 && lifecycle.Distinct(StringComparer.Ordinal).Count() == 15 &&
@@ -61,6 +61,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("replay subscriber contract: missing, duplicate and foreign handlers are each refused", () =>
             {
                 Refused("missing lifecycle interface", 1, rows => rows.RemoveAt(IndexOf(rows, Lifecycle, "ITeleportHandler")), "missing [Kingmaker.PubSubSystem.ITeleportHandler]");
+                Refused("the controls of r2, deaf to buffs", 1, rows => rows.RemoveAt(IndexOf(rows, Controls, "IUnitBuffHandler")), "missing [Kingmaker.PubSubSystem.IUnitBuffHandler]");
                 Refused("the historical 13-interface lifecycle", 1, rows => { rows.RemoveAt(IndexOf(rows, Lifecycle, "ITeleportHandler")); rows.RemoveAt(IndexOf(rows, Lifecycle, "IUnitFallProneHandler")); }, "lists 13 of 15");
                 Refused("duplicate lifecycle interface", 1, rows => rows.Add(rows[IndexOf(rows, Lifecycle, "ISceneHandler")]), "lists 16 of 15");
                 Refused("foreign interface on a reviewed subscriber", 1, rows => rows.Add(new Chunk7ReplaySubscriberRow("Kingmaker.PubSubSystem.IAttackHandler", Lifecycle, 1)), "unexpected [Kingmaker.PubSubSystem.IAttackHandler]");

@@ -13,8 +13,8 @@ yet still follows, fights and advances.
 **Rank** here always means companion rank. Each Cavalier level gives one, as a Druid level does; levels of another class that advance the same
 companion add to it, up to 20.
 
-**The rider must have his own natural size, Small or Medium.** In this version a rider whom a spell has made larger or smaller cannot mount, whatever
-the animal's size, until the spell ends. Riders of changed size have their own open change (#164).
+**The rider's natural size is Small or Medium, and the sizes both have now decide.** A rider whom a spell has made larger or smaller mounts whatever is at
+least one size larger at that moment, on the seat of the natural body (since [0.3.9](RELEASE-NOTES-0.3.9.md); 0.3.8 and earlier refuse every rider of changed size).
 
 Two different things can stand in the way, and the tables keep them apart:
 

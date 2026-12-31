@@ -108,7 +108,10 @@ namespace KingmakerMountedCombat.Integration
             var state = unit.CombatState;
             // Native JoinCombat binds group ownership and the command-event
             // subscription. It performs no turn preparation or round callbacks.
-            if (saved.InCombat && !unit.Descriptor.State.IsFinallyDead) state.JoinCombat();
+            // It marks the actor as fighting before it asks for the group, and a group that is
+            // entered only then counts the actor as well: twice, so that it stays in combat after
+            // its last fighter has died and a loaded fight in turns goes on. The group comes first.
+            if (saved.InCombat && !unit.Descriptor.State.IsFinallyDead) { unit.UpdateGroup(); state.JoinCombat(); }
             RestoreDebt(unit, saved.Native);
             state.Prepared = saved.Prepared;
             state.HitThisRound = saved.HitThisRound;

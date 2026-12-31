@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-reduced",
+  "purpose": "A human on a grown Bear is reduced in the very frame in which the Bear loses its growth: still one size apart, the pair rides on without the saddle, watched in every drawn frame. The Bear then grows and the rider returns, in that order and again in one frame. Both are small once more for the dismount, and equal sizes on foot are refused.",
+  "cases": [
+    "a human on the grown Bear",
+    "both one size smaller, still one pair",
+    "smoothly out of the saddle, in every drawn frame",
+    "both back at their first sizes",
+    "smoothly into the saddle, in every drawn frame",
+    "off the Bear while both are smaller",
+    "equal sizes on foot are refused"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "bear-reduced-rest-rig"},
+    {"id": "reduce", "do": "inject", "unit": "rider", "fact": "b0793973c61a19744a8630468e8f4174", "with": {"unit": "riderMount", "remove": "3fca5d38053677044a7ffd9a872d3a0a"}},
+    {"id": "shrunk", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "less", "do": "observe", "units": ["rider"], "seat": "bear-reduced-less-rig"},
+    {"id": "walk", "do": "move", "actor": "rider", "lane": 9},
+    {"id": "walked", "do": "observe", "units": ["rider"], "seat": "bear-reduced-walked-quick"},
+    {"id": "back", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "regrow", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "with": {"unit": "rider", "remove": "b0793973c61a19744a8630468e8f4174"}},
+    {"id": "regrown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "more", "do": "observe", "units": ["rider"], "seat": "bear-reduced-more-quick"},
+    {"id": "reduce-again", "do": "inject", "unit": "rider", "fact": "b0793973c61a19744a8630468e8f4174"},
+    {"id": "shrink-again", "do": "inject", "unit": "riderMount", "remove": "3fca5d38053677044a7ffd9a872d3a0a"},
+    {"id": "shrunk-again", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "last", "do": "observe", "units": ["rider"], "seat": "bear-reduced-last-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "landed", "do": "observe", "units": ["rider"], "seat": "bear-reduced-landed-quick"},
+    {"id": "human", "do": "inject", "unit": "rider", "remove": "b0793973c61a19744a8630468e8f4174"},
+    {"id": "normal", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "equal", "do": "observe", "units": ["rider"], "seat": "bear-reduced-equal-quick"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f6f1cdcc404f10c4493dc1e51208fd6f"}
+  ]
+}

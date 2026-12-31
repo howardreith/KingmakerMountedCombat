@@ -36,6 +36,7 @@ In the game, the plans are:
 | `horse-grows`, `mammoth-grows` | mounted at the ordinary size, grown and shrunk during the ride; mounted once more while Huge |
 | `horse-held`, `mammoth-held` | mounted while Huge, still mounted as the growth ends, grown and shrunk once more, then on foot |
 | `horse-rear` | an enemy straight behind a Huge Horse, 4.5 cm beyond the reach, attacked in real time and in the rider's turn; and once 10 cm inside it |
+| `horse-rear-large`, `mammoth-rear-large` | a rider made Large by Enlarge Person on the Huge animal: the same enemy 4.5 cm beyond the reach, struck straight behind and then, as the animal has turned to it, straight ahead; in real time and in turns |
 
 On OLD LAPTOP the old code failed `horse-rear` (52342411189: the strike refused in real time and in the turn, the Horse stepped 28 and 18 cm) and `horse-held` (52342444995: 0.66 of the own size after the growth, a knee
 5 cm in the coat). With the repair both pass (52345458490, 52345637020): the strikes land from 2.718 m, 4.5 cm beyond the reach of 2.673 m, with the Horse unmoved and no movement spent; the rider is drawn 1.00 times at
