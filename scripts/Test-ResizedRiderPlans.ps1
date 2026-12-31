@@ -81,6 +81,21 @@ function New-Enlarged([string[]]$Without = @()) {
     foreach ($step in $steps) { if ($step.result.ContainsKey('sinceLast')) { $n = $looks[$step.id]; $step.result.sinceLast = $(if ($null -eq $n) { $null } else { $w = New-Watch 0; $w.frames = $n; $w.meshFrames = $n; $w.bootCover.frames = $n; $w.headFrames = $n; $w }) } }
     return @{ units = @{ rider = @{ id = 'owner' }; second = @{ id = 'two' } }; events = @(); finish = @{ mounted = 0 }; steps = $steps }
 }
+# The Dog looks round twice while it stands, once from beginning to end; each look: step, frame, clip, time, covered and all points of the left and the right boot.
+function New-BootWatch([string]$On, [bool]$Alert, [int]$Moving) {
+    $looks = New-Object 'System.Collections.Generic.List[object]'; $frame = 100; for ($i = 0; $i -lt 12; $i++) { $frame += 6; $looks.Add(@($On, $frame, '_idle00', [Math]::Round(0.2 * $i, 3), 3, 81, 0, 82)) }
+    if ($Alert) { foreach ($t in 1.9,2.0) { $frame++; $looks.Add(@($On, $frame, '_alert', $t, 0, 81, 0, 82)) }; for ($i = 0; $i -lt 20; $i++) { $frame++; $looks.Add(@($On, $frame, '_alert', [Math]::Round(0.02 + 0.08 * $i, 3), 9, 81, 0, 82)) } }
+    $w = New-Watch $Moving; $w.frames = $looks.Count; $w.meshFrames = $looks.Count; $w.headFrames = $looks.Count; $w.bootCover.frames = $looks.Count; $w.bootCover.byFrame = $looks.ToArray(); $w.bootCover.byFrameLost = 0; return $w
+}
+function New-DogAlert {
+    $steps = @((New-Step 'foot-own' (New-HalflingSeat 'dog' 'Small' $false $true)))
+    foreach ($key in 'own','both') { $own = $key -ceq 'own'; $size = $(if ($own) { 'Small' } else { 'Medium' })
+        $steps += @{ id = "on-$key"; result = @{ pair = @{ id = 'pair-dog'; generation = 3; rider = 'owner'; mount = 'pet-dog' } } }
+        foreach ($at in 'seat','stood','rode') { $step = New-Step "$at-$key" (New-HalflingSeat 'dog' $size $true $own); $step.result.sinceLast = $(if ($at -ceq 'seat') { $null } else { New-BootWatch "$at-$key" ($at -ceq 'stood') $(if ($at -ceq 'rode') { 9 } else { 0 }) }); $steps += $step }
+        $steps += @{ id = "off-$key"; result = @{ dismounted = $true } } }
+    $steps += (New-Step 'foot-both' (New-HalflingSeat 'dog' 'Medium' $false))
+    return @{ units = @{ rider = @{ id = 'owner' } }; events = @(); finish = @{ mounted = 0 }; steps = $steps }
+}
 function New-Saved {
     $saved = @{ mounted = $true; profile = 'medium-humanoid-bear-v1'; riderSize = 'Large'; mountSize = 'Huge'; mountId = 'pet'; pairId = 'pair' }
     return @{ units = @{ rider = @{ id = 'owner' } }; events = @(); finish = @{ mounted = 1 }; steps = @((New-Step 'rest' (New-BearSeat 'Large' 'Huge' $true)), @{ id = 'save'; result = @{ saved = $saved } }) }
@@ -173,7 +188,7 @@ function New-Refusals {
 # The cases as the plan declares them, compared as the reader of a game compares them.
 function Get-Declared([string]$Plan) { return @((ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $plans "$Plan.json")))).cases) }
 function Try-Plan([string]$Plan, [string]$What, [string]$Why, [scriptblock]$Change, [string[]]$Without = @()) {
-    $made = switch ($Plan) { 'bearboar-bear-reduced' { New-Reduced } 'small-enlarged' { New-Enlarged $Without } 'horse-rear-large' { New-Edge (0.9 / 0.66) } 'mammoth-rear-large' { New-Edge (0.7 / 0.66 / 0.66) } 'bearboar-bear-savepairs' { New-PairSave } 'mount-refusals' { New-Refusals } default { New-Saved } }
+    $made = switch ($Plan) { 'bearboar-bear-reduced' { New-Reduced } 'small-enlarged' { New-Enlarged $Without } 'dog-alert' { New-DogAlert } 'horse-rear-large' { New-Edge (0.9 / 0.66) } 'mammoth-rear-large' { New-Edge (0.7 / 0.66 / 0.66) } 'bearboar-bear-savepairs' { New-PairSave } 'mount-refusals' { New-Refusals } default { New-Saved } }
     $run = ConvertFrom-Json (ConvertTo-Json $made -Depth 15); $of = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }; $row = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0] }; $said = $null
     $blow = { param($Step) @($run.events | Where-Object { $_.step -ceq $Step -and $_.k -ceq 'attack' })[0] }
     # The enemy $By metres nearer at the blow and after it, with the game's own distance; from the click on when $Click. Its place before the step and by the plan stays.
@@ -320,6 +335,35 @@ foreach ($c in @(
         }
     }
 }
+$twist = { param($Watch) , @($Watch.bootCover.byFrame | Where-Object { [string]$_[2] -ceq '_alert' -and [double]$_[3] -ge 0.7 -and [double]$_[3] -lt 0.78 })[0] }
+foreach ($c in @(
+    @('a sound record', '', { }),
+    @('the left boot at the worst frame of run 52913095104', 'left boot at rest, own, was covered to 0.337', { $w = (& $of 'stood-own').sinceLast; $look = & $twist $w; $look[4] = 34; $look[5] = 101 }),
+    @('the same for one frame of the grown pair', 'left boot at rest, both, was covered', { $w = (& $of 'stood-both').sinceLast; (& $twist $w)[4] = 21 }),
+    @('the right boot for one frame', 'right boot at rest, own, was covered', { $w = (& $of 'stood-own').sinceLast; (& $twist $w)[6] = 21 }),
+    @('a covered boot under way', 'left boot under way, both, was covered', { (& $of 'rode-both').sinceLast.bootCover.byFrame[3][4] = 40 }),
+    @('a peak that no look shows', 'was covered to 0.3', { (& $of 'stood-own').sinceLast.bootCover.left = 0.3 }),
+    @('a quarter exactly', '', { $w = (& $of 'stood-own').sinceLast; $look = & $twist $w; $look[4] = 20; $look[5] = 80 }),
+    @('a Dog that never looks round', 'was not seen looking round on the alert at rest, own', { foreach ($look in (& $of 'stood-own').sinceLast.bootCover.byFrame) { $look[2] = '_idle00' } }),
+    @('an alert seen from its middle on', 'was not seen looking round', { foreach ($look in (& $of 'stood-both').sinceLast.bootCover.byFrame) { if ([string]$look[2] -ceq '_alert' -and [double]$look[3] -lt 0.5) { $look[2] = '_idle02' } } }),
+    @('an alert that broke off', 'was not seen looking round', { foreach ($look in (& $of 'stood-both').sinceLast.bootCover.byFrame) { if ([string]$look[2] -ceq '_alert' -and [double]$look[3] -gt 0.6 -and [double]$look[3] -lt 1.8) { $look[2] = '_idle02' } } }),
+    @('an alert with too few looks in the twist', 'was not seen looking round', { foreach ($look in (& $of 'stood-own').sinceLast.bootCover.byFrame) { if ([string]$look[2] -ceq '_alert' -and [double]$look[3] -gt 0.4 -and [double]$look[3] -lt 0.8) { $look[3] = 0.95 } } }),
+    @('a look that was not written down', 'were written down', { $w = (& $of 'stood-own').sinceLast; $w.bootCover.byFrame = @($w.bootCover.byFrame | Select-Object -Skip 1) }),
+    @('a look counted as lost', 'were written down', { (& $of 'stood-own').sinceLast.bootCover.byFrameLost = 1 }),
+    @('a record without the looks', 'were written down', { (& $of 'stood-own').sinceLast.bootCover.PSObject.Properties.Remove('byFrameLost') }),
+    @('a look at half a boot', 'too few points', { (& $of 'stood-own').sinceLast.bootCover.byFrame[2][5] = 39 }),
+    @('a look without the saddle', 'faces of a saddle', { (& $of 'stood-own').sinceLast.bootCover.leather = 0 }),
+    @('nobody asked for the boots', 'whether the boots were covered', { (& $of 'stood-own').sinceLast.bootCover = $null }),
+    @('a fault while it was measured', 'was measured on', { (& $of 'rode-own').sinceLast.meshFault = 'x' }),
+    @('both legs on one side', 'on one side', { (& $of 'stood-both').sinceLast.framesLegsOnOneSide = 1 }),
+    @('a Dog that never moved', 'was seen moving in 2 looks', { (& $of 'rode-own').sinceLast.moving = 2 }),
+    @('a pair replaced under way', 'replaced the pair', { (& $of 'stood-both').seat[0].pair.generation = 4 }),
+    @('another Dog', 'attached another pair', { (& $of 'on-both').pair.mount = 'pet-other' }),
+    @('a Dog that did not grow', 'times its own size', { foreach ($at in 'seat','stood','rode') { $c = (& $of "$at-both").seat[0].companion; foreach ($axis in 'x','y','z') { $c.viewScale.$axis = 0.9 } } }),
+    @('a still look with a covered boot', 'has its left boot covered', { (& $of 'seat-both').seat[0].seat.riderMesh.bootCover.left.covered = 21 }),
+    @('no dismount', 'did not dismount', { (& $of 'off-both').dismounted = $false }),
+    @('still mounted at the end', 'still mounted', { $run.finish.mounted = 1 }))) { Try-Plan 'dog-alert' $c[0] $c[1] $c[2] }
+Test-That 'every frame of the alert counts, in its own plan alone' ($code::EveryFrameOfAClip('dog-alert', '_alert') -and -not $code::EveryFrameOfAClip('dog-alert', '_idle00') -and -not $code::EveryFrameOfAClip('dog-alert', $null) -and -not $code::EveryFrameOfAClip('small-enlarged', '_alert') -and $code::WatchesBoots('dog-alert') -and -not $code::WatchesBoots('small-saddles'))
 Test-That 'the live saddle is asked in this plan alone' ($code::LegsFrom('small-enlarged', $false, $true, $false) -ceq 'saddle of the Riding Dog' -and $code::LegsFrom('small-enlarged', $false, $false, $true) -ceq 'saddle of the Horse' -and
     $code::LegsFrom('small-saddles', $false, $true, $false) -ceq 'standing place' -and $code::LegsFrom('small-saddles', $false, $false, $true) -ceq 'standing place' -and $code::LegsFrom('small-enlarged', $true, $false, $false) -ceq 'measured back' -and $code::LegsFrom('bearboar-dog-late', $true, $false, $false) -ceq 'measured back')
 Test-That 'every frame of a change of size counts, in this plan alone' ($code::EveryFrameOfAChange('small-enlarged', 0.02, 0) -and $code::EveryFrameOfAChange('small-enlarged', 0, 0.5) -and -not $code::EveryFrameOfAChange('small-enlarged', 0.01, 0.01) -and -not $code::EveryFrameOfAChange('small-saddles', 0.5, 0.5) -and -not $code::EveryFrameOfAChange($null, 0.5, 0.5))
@@ -483,7 +527,7 @@ foreach ($c in @(
     @('the same ride counted twice', 'not a new ride', { (& $of 'own-again').pair.id = 'ride-2' }),
     @('a blow while refused', 'rule event', { $run.events = @([pscustomobject]@{ k = 'attack'; step = 'smaller' }) }))) { Try-Plan 'mount-refusals' $c[0] $c[1] $c[2] }
 # The order of the cases, compared as the reader of a game compares it: swapped or missing ones fail, for every plan here.
-foreach ($plan in 'bearboar-bear-reduced','small-enlarged','bearboar-bear-saveboth','bearboar-bear-savepairs','mount-refusals','horse-rear-large','mammoth-rear-large') {
+foreach ($plan in 'bearboar-bear-reduced','small-enlarged','dog-alert','bearboar-bear-saveboth','bearboar-bear-savepairs','mount-refusals','horse-rear-large','mammoth-rear-large') {
     Try-Plan $plan 'its cases in the declared order' '' { }
     $ran = $ranCases.ToArray(); $most = $ran.Count - 1; $wrong = [ordered]@{ 'nothing run' = @(); 'the last case missing' = @($ran | Select-Object -SkipLast 1); 'a case run twice' = @($ran) + @($ran[$most]) }
     if ($most -gt 0) { $wrong['the first two swapped'] = @($ran[1], $ran[0]) + @($ran | Select-Object -Skip 2) }

@@ -20,6 +20,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("resized riders keep their own leg proportions and boots clear of the companion", ResizedLegs);
             runner.Run("a boot judged by the faces near it is judged as by all of them", BootCoverNear);
             runner.Run("the Riding Dog's saddle hides no boot of a rider it has outgrown, and the recorded poses in which it did are told from it", OutgrownDog);
+            runner.Run("a rider's boots stay out of the Riding Dog's coat while it looks about on the alert, and the released seat is told from it", AlertRidingDog);
             runner.Run("a rider of any size the mod lets ride keeps its feet within reach of its legs on the Riding Dog", OutgrownDogExtremes);
             runner.Run("no leg is thrown on a rolling Riding Dog while rider or Dog change their size", OutgrownDogRolling);
             runner.Run("a boot in the saddle keeps its sole along the back whatever the animation does to the foot", FlatBoots);
@@ -212,7 +213,8 @@ namespace KingmakerMountedCombat.Tests
             var turn = roll * (float)Math.PI / 180f; var right = new PoseVector3((float)Math.Cos(turn), (float)Math.Sin(turn), 0f); var up = new PoseVector3(-(float)Math.Sin(turn), (float)Math.Cos(turn), 0f);
             var hip = up * (0.025f + (body < 2 ? 0.135f : 0.155f) * part) + new PoseVector3(lean * part + side * 0.5f * spacing * part, side * 0.5f * lean * part, 0.01f);
             var growth = GrownMountSeat.Proportion(mount, rider, 1f); var share = SaddleSeat.OutgrownTurn(growth);
-            var target = SaddleSeat.OnLeather(hip + leg.FootTargetFromThigh * part, hip, new PoseVector3(), right, up, new PoseVector3(0f, 0f, 1f), side, (rig[0] + rig[1]) * part, growth);
+            var seat = up * (0.025f + (body < 2 ? 0.135f : 0.155f) * part) + new PoseVector3(0f, 0f, 0.01f);
+            var target = SaddleSeat.OnLeather(SaddleSeat.FootFromSeat(leg.FootTargetFromThigh * part, hip, seat, 0f), hip, new PoseVector3(), right, up, new PoseVector3(0f, 0f, 1f), side, (rig[0] + rig[1]) * part, growth, hip + leg.FootTargetFromThigh * part);
             var solved = TwoBonePoseSolver.Solve(hip, target, hip + leg.KneeHintFromThigh * part, rig[0] * part, rig[1] * part);
             knee = (solved.Joint - hip) * mount; foot = (solved.Target - hip) * mount;
             return look ? Covered(new PoseVector3(PoseVector3.Dot(solved.Target, right), PoseVector3.Dot(solved.Target, up), solved.Target.Z), side,
@@ -250,6 +252,68 @@ namespace KingmakerMountedCombat.Tests
                 }
             }
             TestRunner.True(covered > 500 && open > 500, "The surfaces tried hide " + covered + " points and leave " + open + " open.");
+        }
+
+        // Seven moments of the installed Dog's _alert clip, the one in which it looks about and twists its back up to 26 degrees: the time, the side looked at, the frame of the back (right, up,
+        // forward), its top and the torso bone in the root's frame, and how wide the coat is on that side, by height below the top (-0.28 to 0.04) and by place ahead (-0.05 to 0.35).
+        // Runs 52925027333 and 52930716826 found the covered boot in this clip alone, 0.2 to 0.8 seconds in.
+        private static readonly float[][] AlertDog =
+        {
+            new[] { 0.45f, -1f, 0.9097f, 0.11885f, 0.39789f, -0.10611f, 0.99289f, -0.05399f, -0.40148f, 0.0069f, 0.91584f, -0.1704f, 0.7894f, 0.0011f, -0.1355f, 0.6817f, -0.0204f, 0.168f, 0.176f, 0.205f, 0.239f, 0.246f, 0.256f, 0.261f, 0.261f, 0.246f, 0.182f, 0.187f, 0.207f, 0.223f, 0.239f, 0.247f, 0.252f, 0.255f, 0.241f, 0.175f, 0.185f, 0.19f, 0.205f, 0.227f, 0.24f, 0.239f, 0.235f, 0.229f, 0.16f, 0.174f, 0.176f, 0.193f, 0.21f, 0.225f, 0.226f, 0.223f, 0.214f, 0.141f, 0.149f, 0.165f, 0.178f, 0.198f, 0.208f, 0.213f, 0.213f, 0.206f, 0.122f, 0.132f, 0.14f, 0.158f, 0.177f, 0.189f, 0.197f, 0.201f, 0.195f, 0.099f, 0.107f, 0.107f, 0.134f, 0.147f, 0.173f, 0.165f, 0.177f, 0.184f, 0.046f, 0.048f, 0.078f, 0.099f, 0.109f, 0.122f, 0.137f, 0.155f, 0.156f, 0f, 0f, 0f, 0f, 0.026f, 0.057f, 0.097f, 0.109f, 0.11f },
+            new[] { 0.6f, -1f, 0.9067f, 0.09825f, 0.41017f, -0.1419f, 0.98686f, 0.0773f, -0.39718f, -0.12829f, 0.90873f, -0.1953f, 0.7222f, 0.1112f, -0.1566f, 0.6196f, 0.0756f, 0.171f, 0.267f, 0.285f, 0.293f, 0.3f, 0.301f, 0.302f, 0.295f, 0.268f, 0.178f, 0.184f, 0.276f, 0.285f, 0.298f, 0.299f, 0.3f, 0.3f, 0.274f, 0.169f, 0.183f, 0.195f, 0.25f, 0.273f, 0.283f, 0.293f, 0.293f, 0.27f, 0.157f, 0.173f, 0.182f, 0.223f, 0.262f, 0.273f, 0.273f, 0.263f, 0.252f, 0.141f, 0.148f, 0.16f, 0.179f, 0.22f, 0.242f, 0.249f, 0.246f, 0.221f, 0.122f, 0.126f, 0.136f, 0.156f, 0.173f, 0.186f, 0.203f, 0.208f, 0.209f, 0.094f, 0.1f, 0.107f, 0.132f, 0.145f, 0.164f, 0.164f, 0.182f, 0.187f, 0.046f, 0.048f, 0.077f, 0.097f, 0.108f, 0.121f, 0.14f, 0.156f, 0.158f, 0f, 0f, 0f, 0f, 0.012f, 0.05f, 0.096f, 0.111f, 0.112f },
+            new[] { 0.675f, -1f, 0.91532f, -0.04618f, 0.40008f, -0.01879f, 0.98743f, 0.15696f, -0.4023f, -0.15119f, 0.90294f, -0.1839f, 0.6984f, 0.1452f, -0.1584f, 0.595f, 0.101f, 0.159f, 0.28f, 0.288f, 0.296f, 0.3f, 0.301f, 0.302f, 0.297f, 0.256f, 0.168f, 0.254f, 0.29f, 0.297f, 0.303f, 0.303f, 0.305f, 0.304f, 0.27f, 0.163f, 0.17f, 0.266f, 0.291f, 0.297f, 0.307f, 0.305f, 0.303f, 0.278f, 0.153f, 0.161f, 0.186f, 0.233f, 0.271f, 0.296f, 0.294f, 0.284f, 0.252f, 0.139f, 0.147f, 0.159f, 0.18f, 0.254f, 0.269f, 0.285f, 0.252f, 0.226f, 0.121f, 0.126f, 0.135f, 0.155f, 0.172f, 0.185f, 0.206f, 0.224f, 0.216f, 0.096f, 0.102f, 0.107f, 0.132f, 0.144f, 0.163f, 0.163f, 0.182f, 0.188f, 0.05f, 0.05f, 0.077f, 0.097f, 0.107f, 0.12f, 0.14f, 0.152f, 0.155f, 0f, 0f, 0f, 0f, 0.012f, 0.05f, 0.096f, 0.112f, 0.107f },
+            new[] { 0.75f, -1f, 0.91725f, -0.16197f, 0.36388f, 0.08263f, 0.97109f, 0.22398f, -0.38964f, -0.17538f, 0.90412f, -0.169f, 0.6819f, 0.1701f, -0.155f, 0.5799f, 0.1182f, 0.157f, 0.275f, 0.284f, 0.296f, 0.297f, 0.298f, 0.301f, 0.288f, 0.241f, 0.161f, 0.26f, 0.295f, 0.295f, 0.302f, 0.302f, 0.305f, 0.304f, 0.261f, 0.156f, 0.162f, 0.268f, 0.292f, 0.302f, 0.309f, 0.308f, 0.307f, 0.274f, 0.149f, 0.157f, 0.186f, 0.266f, 0.286f, 0.299f, 0.304f, 0.287f, 0.237f, 0.137f, 0.145f, 0.157f, 0.212f, 0.254f, 0.29f, 0.281f, 0.267f, 0.224f, 0.109f, 0.125f, 0.134f, 0.153f, 0.17f, 0.193f, 0.235f, 0.228f, 0.214f, 0.087f, 0.102f, 0.107f, 0.125f, 0.142f, 0.161f, 0.167f, 0.183f, 0.191f, 0.032f, 0.051f, 0.077f, 0.095f, 0.105f, 0.119f, 0.139f, 0.154f, 0.158f, 0f, 0f, 0f, 0f, 0.011f, 0.05f, 0.096f, 0.11f, 0.11f },
+            new[] { 0.825f, -1f, 0.93212f, -0.13378f, 0.33653f, 0.04573f, 0.96531f, 0.25707f, -0.35925f, -0.22423f, 0.9059f, -0.163f, 0.6829f, 0.1879f, -0.1459f, 0.5835f, 0.132f, 0.158f, 0.284f, 0.29f, 0.296f, 0.299f, 0.3f, 0.294f, 0.283f, 0.247f, 0.162f, 0.276f, 0.296f, 0.301f, 0.305f, 0.306f, 0.307f, 0.296f, 0.247f, 0.157f, 0.267f, 0.282f, 0.294f, 0.303f, 0.309f, 0.309f, 0.292f, 0.261f, 0.149f, 0.157f, 0.182f, 0.285f, 0.292f, 0.305f, 0.305f, 0.309f, 0.24f, 0.137f, 0.145f, 0.155f, 0.207f, 0.267f, 0.286f, 0.278f, 0.267f, 0.233f, 0.108f, 0.125f, 0.132f, 0.151f, 0.172f, 0.19f, 0.256f, 0.226f, 0.214f, 0.095f, 0.101f, 0.106f, 0.122f, 0.139f, 0.158f, 0.175f, 0.185f, 0.194f, 0.03f, 0.05f, 0.076f, 0.093f, 0.103f, 0.117f, 0.145f, 0.155f, 0.162f, 0f, 0f, 0f, 0f, 0.01f, 0.059f, 0.095f, 0.114f, 0.119f },
+            new[] { 2.1f, 1f, 0.91317f, -0.1493f, -0.37924f, 0.29572f, 0.88303f, 0.36444f, 0.28047f, -0.44494f, 0.85051f, 0.0297f, 0.7705f, 0.0888f, -0.0028f, 0.6876f, 0.0156f, 0.316f, 0.224f, 0.251f, 0.294f, 0.309f, 0.318f, 0.322f, 0.303f, 0.253f, 0.212f, 0.215f, 0.225f, 0.266f, 0.298f, 0.31f, 0.314f, 0.299f, 0.25f, 0.21f, 0.205f, 0.206f, 0.245f, 0.273f, 0.287f, 0.282f, 0.279f, 0.227f, 0.19f, 0.191f, 0.193f, 0.224f, 0.254f, 0.268f, 0.254f, 0.244f, 0.22f, 0.171f, 0.17f, 0.179f, 0.184f, 0.216f, 0.233f, 0.218f, 0.216f, 0.216f, 0.144f, 0.146f, 0.161f, 0.163f, 0.185f, 0.191f, 0.209f, 0.213f, 0.214f, 0.113f, 0.123f, 0.138f, 0.142f, 0.15f, 0.163f, 0.185f, 0.199f, 0.2f, 0.06f, 0.065f, 0.085f, 0.096f, 0.114f, 0.133f, 0.156f, 0.183f, 0.185f, 0f, 0f, 0f, 0f, 0.032f, 0.07f, 0.11f, 0.126f, 0.153f },
+            new[] { 2.25f, 1f, 0.88327f, -0.04726f, -0.46647f, 0.25483f, 0.88352f, 0.39301f, 0.39356f, -0.46601f, 0.79243f, 0.0363f, 0.776f, 0.0381f, 0.0041f, 0.6949f, -0.0371f, 0.302f, 0.271f, 0.254f, 0.272f, 0.305f, 0.314f, 0.316f, 0.31f, 0.275f, 0.28f, 0.21f, 0.223f, 0.247f, 0.298f, 0.315f, 0.315f, 0.314f, 0.281f, 0.205f, 0.2f, 0.209f, 0.241f, 0.279f, 0.303f, 0.299f, 0.302f, 0.26f, 0.181f, 0.192f, 0.191f, 0.209f, 0.259f, 0.29f, 0.278f, 0.269f, 0.206f, 0.163f, 0.172f, 0.181f, 0.187f, 0.223f, 0.25f, 0.254f, 0.217f, 0.207f, 0.14f, 0.148f, 0.157f, 0.167f, 0.188f, 0.189f, 0.218f, 0.219f, 0.208f, 0.116f, 0.125f, 0.127f, 0.146f, 0.154f, 0.166f, 0.181f, 0.192f, 0.198f, 0.04f, 0.067f, 0.086f, 0.099f, 0.112f, 0.134f, 0.158f, 0.178f, 0.179f, 0f, 0f, 0f, 0f, 0.019f, 0.072f, 0.113f, 0.115f, 0.153f },
+        };
+        private static float AlertCoat(float[] frame, float y, float z)
+        {
+            float row = (y + 0.28f) / 0.04f, at = (z + 0.05f) / 0.05f; if (row < 0f || row > 8f || at < 0f || at > 8f) return 0f;
+            int r = Math.Min(7, (int)row), c = Math.Min(7, (int)at); float dy = row - r, dz = at - c; Func<int, int, float> of = (i, j) => frame[17 + i * 9 + j];
+            return (of(r, c) * (1f - dz) + of(r, c + 1) * dz) * (1f - dy) + (of(r + 1, c) * (1f - dz) + of(r + 1, c + 1) * dz) * dy;
+        }
+
+        // How much of the boot lies two centimetres in that coat. released: the foot as it hung from its hip joint, along the Dog's root.
+        private static float AlertBoot(float[] frame, int body, float spacing, float lean, float size, bool released, out float straight)
+        {
+            Func<int, PoseVector3> read = at => new PoseVector3(frame[at], frame[at + 1], frame[at + 2]); var side = frame[1]; PoseVector3 right = read(2), up = read(5), forward = read(8), top = read(11);
+            var rig = Rigs[FirstSmall + body]; var leg = side < 0f ? DogPoses[body].LeftLeg : DogPoses[body].RightLeg;
+            // The pelvis as SeatOnBone places it: at the torso bone, as high over it as the body sits.
+            var seat = read(14) + new PoseVector3(0f, (body < 2 ? 1.05f : 1.07f) - 0.77f, 0.04f); var hip = seat + new PoseVector3(lean + side * 0.5f * spacing, side * 0.5f * lean, 0.007f);
+            var turn = released ? 0f : SaddleSeat.TurnOfBack(forward); var foot = released ? hip + leg.FootTargetFromThigh : SaddleSeat.FootFromSeat(leg.FootTargetFromThigh, hip, seat, turn);
+            var solved = TwoBonePoseSolver.Solve(hip, foot, hip + SaddleSeat.Turned(leg.KneeHintFromThigh, turn), rig[0], rig[1]); straight = (solved.Target - hip).Magnitude / leg.FootTargetFromThigh.Magnitude;
+            int covered = 0, all = 0;
+            for (var along = -0.02f; along <= 0.1401f; along += 0.02f) for (var across = -0.025f; across <= 0.0251f; across += 0.025f) for (var down = 0.02f; down <= 0.0601f; down += 0.02f)
+            {
+                var at = solved.Target + SaddleSeat.Turned(new PoseVector3(across, -Math.Max(down, along * 0.6f), along), turn) - top; var beside = PoseVector3.Dot(at, right) * side;
+                all++; if (beside > 0f && (AlertCoat(frame, PoseVector3.Dot(at, up), PoseVector3.Dot(at, forward)) - beside) * size > 0.02f) covered++;
+            }
+            return covered / (float)all;
+        }
+
+        private static void AlertRidingDog()
+        {
+            float straight, worst = 0f, worstReleased = 0f; int told = 0, looks = 0; const float grown = 1f / 0.66f;
+            foreach (var frame in AlertDog) for (var body = 0; body < 4; body++) foreach (var spacing in new[] { Rigs[FirstSmall + body][2], 0.0552f, 0.0393f }) foreach (var lean in new[] { -0.039f, 0f, 0.039f }) foreach (var size in new[] { 1f, grown })
+            {
+                var now = AlertBoot(frame, body, spacing, lean, size, false, out straight); looks++; worst = Math.Max(worst, now);
+                TestRunner.True(now <= 0.25f && straight <= 1.0001f, DogBodies[body] + " at " + frame[0] + ", hips " + spacing + ", lean " + lean + ", size " + size + ": " + now + " of the boot is covered, the leg is stretched " + straight + ".");
+                var before = AlertBoot(frame, body, spacing, lean, size, true, out straight); if (before > 0.25f) told++; worstReleased = Math.Max(worstReleased, before);
+            }
+            TestRunner.True(looks == 504 && told > 100 && worstReleased > 0.9f, "The released seat was told in " + told + " of " + looks + " looks, " + worstReleased + " at worst: these moments no longer show the fault.");
+            // The turn itself: with the back, to either side, bounded, and none on a back that stands on end.
+            TestRunner.True(Math.Abs(SaddleSeat.TurnOfBack(new PoseVector3(0.5f, 0f, 0.8660254f)) - 30f) < 0.001f && Math.Abs(SaddleSeat.TurnOfBack(new PoseVector3(-0.5f, 0f, 0.8660254f)) + 30f) < 0.001f && SaddleSeat.TurnOfBack(Ahead) == 0f &&
+                SaddleSeat.TurnOfBack(new PoseVector3(1f, 0f, 0f)) == 40f && SaddleSeat.TurnOfBack(new PoseVector3(0.1f, 0.99f, 0f)) == 0f, "The legs do not turn with the back.");
+            var turned = SaddleSeat.Turned(Ahead, 90f); TestRunner.True((turned - Right).Magnitude < 0.00001f, "A turn to the right does not go to the right.");
+            // Hips that sway or close move no foot, unless the leg would have to be straighter than usual; the two sides are mirror images.
+            var usual = new PoseVector3(0.24f, -0.235f, 0.046f); var here = new PoseVector3(0f, 1f, 0f); var foot = SaddleSeat.FootFromSeat(usual, here + Right * 0.058f, here, 10f);
+            var closed = SaddleSeat.FootFromSeat(usual, here + Right * 0.045f, here, 10f); TestRunner.True(Math.Abs(closed.X - foot.X) < 0.00001f && Math.Abs(closed.Z - foot.Z) < 0.00001f && closed.Y >= foot.Y, "A foot followed its hip joint.");
+            var other = SaddleSeat.FootFromSeat(new PoseVector3(-usual.X, usual.Y, usual.Z), here - Right * 0.058f, here, -10f); TestRunner.True(Math.Abs(other.X + foot.X) < 0.00001f && Math.Abs(other.Y - foot.Y) < 0.00001f && Math.Abs(other.Z - foot.Z) < 0.00001f, "The two feet are not mirror images.");
+            foreach (var bad in new Action[] { () => SaddleSeat.TurnOfBack(new PoseVector3(float.NaN, 0f, 1f)), () => SaddleSeat.FootFromSeat(usual, here, here, 41f), () => SaddleSeat.FootFromSeat(new PoseVector3(), here, here, 0f) })
+            {
+                var refused = false; try { bad(); } catch (ArgumentException) { refused = true; } TestRunner.True(refused, "A foot without a place was accepted.");
+            }
         }
 
         private static void OutgrownDog()
@@ -360,14 +424,15 @@ namespace KingmakerMountedCombat.Tests
 
         // One leg in the Dog's own measure. Rolled: hips and back roll together, as in DogLeg. Upright, as the adapter places them (SeatOnBone, ObserveBack): the hips stay upright over the
         // spine bone while the top of the back, 0.184 above that bone, swings to the side under them. Pitched: the back dips forward by so many degrees.
-        private static void AnyDogLeg(int body, float mount, float rider, float spacing, float lean, float roll, bool upright, int side, out PoseVector3 hip, out PoseVector3 target, out PoseVector3 up, out TwoBonePoseSolution solved, float pitch = 0f)
+        private static void AnyDogLeg(int body, float mount, float rider, float spacing, float lean, float roll, bool upright, int side, out PoseVector3 hip, out PoseVector3 target, out PoseVector3 up, out TwoBonePoseSolution solved, float pitch = 0f, bool fromHip = false)
         {
             var part = rider / mount; var rig = AllDogRigs[body]; var leg = side < 0 ? AllDogPoses[body].LeftLeg : AllDogPoses[body].RightLeg; var high = AllDogBodies[body][0] == 'h' ? 0.135f : 0.155f;
             float turn = roll * (float)Math.PI / 180f, dip = pitch * (float)Math.PI / 180f, sine = (float)Math.Sin(turn), cosine = (float)Math.Cos(turn), low = (float)Math.Sin(dip), flat = (float)Math.Cos(dip);
             var right = new PoseVector3(cosine, sine, 0f); up = new PoseVector3(-sine * flat, cosine * flat, low); var forward = new PoseVector3(sine * low, -cosine * low, flat);
             var sway = new PoseVector3(lean * part + side * 0.5f * spacing * part, side * 0.5f * lean * part, upright ? 0.0055f : 0.01f); var top = upright ? (up - Up) * 0.184f : new PoseVector3();
             hip = sway + (upright ? Up * (0.036f + high * part) : up * (0.025f + high * part));
-            target = SaddleSeat.OnLeather(hip + leg.FootTargetFromThigh * part, hip, top, right, up, forward, side, (rig[0] + rig[1]) * part, GrownMountSeat.Proportion(mount, rider, 1f));
+            var seat = upright ? Up * (0.036f + high * part) + new PoseVector3(0f, 0f, 0.0055f) : up * (0.025f + high * part) + new PoseVector3(0f, 0f, 0.01f); // As the adapter: the pelvis, which neither sways nor closes.
+            target = SaddleSeat.OnLeather(fromHip ? hip + leg.FootTargetFromThigh * part : SaddleSeat.FootFromSeat(leg.FootTargetFromThigh * part, hip, seat, 0f), hip, top, right, up, forward, side, (rig[0] + rig[1]) * part, GrownMountSeat.Proportion(mount, rider, 1f), hip + leg.FootTargetFromThigh * part);
             // In the adapter the solver works in world metres.
             solved = TwoBonePoseSolver.Solve(hip * mount, target * mount, (hip + leg.KneeHintFromThigh * part) * mount, rig[0] * rider, rig[1] * rider);
         }
@@ -397,10 +462,10 @@ namespace KingmakerMountedCombat.Tests
                 float tilt = -side * 8f * (float)Math.PI / 180f, sine = (float)Math.Sin(tilt), cosine = (float)Math.Cos(tilt); var leg = side < 0 ? AllDogPoses[1].LeftLeg : AllDogPoses[1].RightLeg;
                 var joint = new PoseVector3(-side * 0.00496584f, 0.9653118f, 0.12f);
                 var held = SaddleSeat.OnLeather(joint + leg.FootTargetFromThigh * tiny, joint, new PoseVector3(side * 0.02557236f, 0.8769782f, 0.114491f), new PoseVector3(cosine, sine, 0f), new PoseVector3(-sine, cosine, 0f), Ahead, side, 0.324f * tiny, 1f / tiny);
-                TestRunner.True((held - new PoseVector3(side * 0.1092105f, 0.9699752f, 0.1305225f)).Magnitude < 0.00001f, "A foot was held back two sizes from the ordinary: " + held.X + ", " + held.Y + ", " + held.Z + ".");
+                TestRunner.True((held - new PoseVector3(side * 0.1090076f, 0.9700761f, 0.1326099f)).Magnitude < 0.00001f, "A foot was held back two sizes from the ordinary: " + held.X + ", " + held.Y + ", " + held.Z + ".");
             }
-            AnyDogLeg(1, 1f / 0.66f, 0.66f, 0.0393f, -0.039f, -8f, true, 1, out hip, out target, out up, out solved); // The pose with the highest foot among those below, 0.1585 of the leg above the hip.
-            TestRunner.True(Math.Abs(PoseVector3.Dot(target - hip, up) / (0.324f * tiny) - 0.1585146f) < 0.0001f, "The highest foot two sizes from the ordinary was held back.");
+            AnyDogLeg(1, 1f / 0.66f, 0.66f, 0.0393f, -0.039f, -8f, true, 1, out hip, out target, out up, out solved, 0f, true); // The pose with the highest foot among those below while the feet still hung from the hip joints, 0.1590 of the leg above the hip: OnLeather alone is judged.
+            TestRunner.True(Math.Abs(PoseVector3.Dot(target - hip, up) / (0.324f * tiny) - 0.1590416f) < 0.0001f, "The highest foot two sizes from the ordinary was held back.");
             int pairs = 0, over = 0, ways = 0; var leans = new[] { -0.039f, 0f, 0.039f }; var rolls = new[] { 0f, 8f, -8f };
             for (var rider = smallest; rider <= largest; rider++) for (var dog = smallest; dog <= largest; dog++)
             {

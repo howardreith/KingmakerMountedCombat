@@ -25,20 +25,26 @@ namespace KingmakerMountedCombat.Diagnostics
 
         internal bool Samples(bool measuredBack) { return Armed && (Fixed || measuredBack); }
 
+        // The plans that ask in every look whether coat or leather covers a boot.
+        internal static bool WatchesBoots(string plan) { return plan == "small-enlarged" || plan == "dog-alert"; }
+
+        // The Riding Dog looks about in its clip _alert and twists its back up to 26 degrees; half a second of that hid a boot (run 52913095104), and every sixth frame saw it twice.
+        internal static bool EveryFrameOfAClip(string plan, string clip) { return plan == "dog-alert" && clip == "_alert"; }
+
         internal const string Measured = "measured back", Standing = "standing place", Dog = "saddle of the Riding Dog", Horse = "saddle of the Horse";
 
-        // A measured back has always been asked itself. The older fixed seats are judged from the animal's standing place in every plan but this one,
+        // A measured back has always been asked itself. The older fixed seats are judged from the animal's standing place in every plan but these two,
         // whose Dog carries its saddle 8 cm aside in its idle animation (run 52587019042): there the live saddle is asked, the Horse's as well.
         internal static string LegsFrom(string plan, bool measuredBack, bool ridingDog, bool horse)
         {
             if (measuredBack) return Measured;
-            if (plan != "small-enlarged") return Standing;
+            if (!WatchesBoots(plan)) return Standing;
             if (ridingDog == horse) throw new InvalidOperationException("No live saddle is known for this seat");
             return ridingDog ? Dog : Horse;
         }
 
         // The game nears a new size ever more slowly: a hundredth is left after some seventy frames, and nothing to be seen is left of it.
-        internal static bool EveryFrameOfAChange(string plan, float riderLeft, float mountLeft) { return plan == "small-enlarged" && (riderLeft > 0.01f || mountLeft > 0.01f); }
+        internal static bool EveryFrameOfAChange(string plan, float riderLeft, float mountLeft) { return WatchesBoots(plan) && (riderLeft > 0.01f || mountLeft > 0.01f); }
 
         // How far a point lies to the right of a back: its middle, its own up and forward, all in one frame (the engine's, left-handed).
         internal static float Beside(float[] point, float[] middle, float[] up, float[] forward)
