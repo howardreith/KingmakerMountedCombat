@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "name": "recovery-rider",
-  "purpose": "A rider who is out cold, not dead, beside a healthy Horse. The level 3 Cavalier has a few hit points less than none, the stock Dog of a halfling lies dead for good. A full camp in the wild heals the rider and brings back the Dog. The Horse, which needs no revival, gets none: it is the same healthy animal and carries its rider again.",
+  "purpose": "A rider who is knocked out beside a healthy Horse. Out of a fight the game puts everyone who is out cold, but not finally dead, on their feet in the same moment, with one hit point for each level (UnitReturnToConsciousController), so no rest ever begins with a rider out cold. The rider is hurt, the stock Dog of a halfling lies dead for good. A full camp in the wild heals the rider and brings back the Dog. The Horse, which needs no revival, gets none: it is the same healthy animal and carries its rider again.",
   "cases": [
-    "the rider is out cold beside a healthy Horse and the stock Dog is dead for good",
+    "the rider is knocked out and up again at once beside a healthy Horse, and the stock Dog is dead for good",
     "the camp is one full rest that brings back the Dog alone",
     "the stock Dog comes back as it was",
-    "the rider is up again and the Horse is untouched",
+    "the rider is healed and the Horse is untouched",
     "the Horse is ridden and left again"
   ],
   "actors": {

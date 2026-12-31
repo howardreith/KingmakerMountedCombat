@@ -55,7 +55,7 @@ For the repaired build there are more, each with a camp in the wild after deaths
 | `recovery-conditions` | Horse and stock Dog with the same curse, fatigue and carried disease; the living Horse and the main character cursed and tired. The game's rest frees every animal companion of a curse, a person only with the difficulty option for it |
 | `recovery-turns` | Horse and Riding Dog, killed by a hostile in its own turns of a fight in turns; ridden afterwards, then both riders reach level 4 and both companions take the growth of that rank |
 | `recovery-door` | Horse and stock Dog with the setting for Death's Door: up after the fight, dead for good by a second lethal wound, then the camp |
-| `recovery-rider` | a rider out cold beside a healthy Horse, with a finally dead stock Dog: the camp heals the one, revives the other and leaves the Horse alone |
+| `recovery-rider` | a rider knocked out beside a healthy Horse, with a finally dead stock Dog. Out of a fight the game puts the rider up at once, so no rest begins with a rider out cold; the camp heals the rider, revives the Dog and leaves the Horse alone |
 | `recovery-spells` | Horse and stock Dog, finally dead: the game is asked whom Raise Dead and Resurrection would take, then the camp |
 
 Raise Dead and Resurrection take only a member of the party, dead or at Death's Door (`AbilityTargetIsDeadCompanion`), and the game counts no animal companion among them. So a rest is the only way back for any companion that is finally dead, a stock one included, and Mounted Combat leaves that as it is.
@@ -106,10 +106,18 @@ The same plans, foundation save and dice, with the repaired product. "Back" mean
 | `recovery-door` (52746806034) | camp | up from Death's Door after the fight, dead for good by a second wound, then back; Horse and stock Dog alike |
 | `recovery-spells` (52754760609) | camp | the game refuses Raise Dead and Resurrection for the Horse and for the stock Dog; then both are back |
 | `recovery-rise` (52831189637) | camp | with the setting that companions rise after combat, Horse and stock Dog fall in a fight and are up after it with 3 hit points. The camp heals both and revives neither; the Horse is ridden |
+| `recovery-rider` (52853548585) | camp | the rider is knocked out at -8 hit points and on their feet in the same frame with 3, by the game's own rule outside a fight. The camp heals the rider and revives the stock Dog; the healthy Horse is not revived and is ridden |
 | `recovery-conditions` (52772443054, 52822180361) | camp | Horse and stock Dog are back with the same conditions as each other; the second run passed at once |
 | `recovery-mammoth-wolf` (52781255909), `recovery-bear-boar` (52789755808), `recovery-elk-smilodon` (52797954694), `recovery-leopard-monitorlizard` (52804288201) | camp | each of the eight at level 7 is back and ridden; the Horse of the foundation save is back too |
 
-Two of these runs, and the first run about experience below, first failed on a fault of the test, not of the game. The reader took the rest that belongs to gaining a level (`recovery-turns`) for a second camp. The expectation of `recovery-conditions` was that a living companion keeps its curse; the game frees every companion of it at a rest. In `recovery-gendarme-dead` the first look came in the frame that created the new Horse, before the game had listed it as awake. The records were judged again unchanged, and both verdicts are kept.
+Three of these runs, and the first run about experience below, first failed on a fault of the test, not of the game:
+
+- `recovery-turns`: the reader took the rest that belongs to gaining a level for a second camp.
+- `recovery-conditions`: the expectation was that a living companion keeps its curse. The game frees every companion of it at a rest. A second run passed at once.
+- `recovery-rider` (also the earlier run 52816103450): the expectation was that a rider can lie out cold when a rest begins. Outside a fight the game never leaves anybody out cold.
+- `recovery-gendarme-dead`: the first look came in the frame that created the new Horse, before the game had listed it as awake.
+
+These records were judged again unchanged, and both verdicts are kept. Two more runs prove less than they were meant to and are played again with a corrected plan. In `recovery-wolf-centipede` (52859345707) the Wolf and the Centipede did come back, but the plan had given them no level, and the game revives with one hit point or the level, whichever is less. `recovery-druid-ranger` (52848593753) stopped before any death, because the plan asked a Druid's list for the Horse, which only a Ranger's list offers.
 
 The rows of each run, its hashes and its restoration are in [evidence/companion-recovery/candidate.json](evidence/companion-recovery/candidate.json).
 
@@ -117,7 +125,7 @@ The rows of each run, its hashes and its restoration are in [evidence/companion-
 
 A player reported a Horse with 15,000 experience after a retraining to Gendarme. That is the threshold of level 5; a level 3 Cavalier's Horse has level 3 and 5,000.
 
-`recovery-gendarme-dead` (52810331471) retrained a level 3 Cavalier with a finally dead Horse by the game's own retraining. The game destroyed the dead Horse and granted a new one. The rider kept companion rank 3, and the new Horse had level 3 and 5,000 experience at once, seven seconds later and in another area, exactly like the Horse of a Gendarme of the first level beside it. So the game's own retraining does not explain the number, and a living Horse after it is a new animal, not a recovery. No reload was played after a retraining, and no retraining by another mod.
+`recovery-gendarme-dead` (52810331471) retrained a level 3 Cavalier with a finally dead Horse by the game's own retraining. The game destroyed the dead Horse and granted a new one. The rider kept companion rank 3, and the new Horse had level 3 and 5,000 experience at once, seven seconds later and in another area, exactly like the Horse of a Gendarme of the first level beside it. `recovery-gendarme` (52864348225) did the same with a living Horse, with the same numbers. So the game's own retraining does not explain the number, and a living Horse after it is a new animal, not a recovery. No reload was played after a retraining, and no retraining by another mod.
 
 ### Not played
 

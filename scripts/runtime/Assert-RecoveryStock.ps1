@@ -18,6 +18,7 @@ foreach ($one in @($First,'rider','first'), @($Other,'second','other')) {
     $seated = $one[0] -cne 'Centipede'
     Case "the $($animal[0]) comes back as it was$(if ($seated) { ' and is ridden' })" {
         $pet = $rider + 'Mount'; Assert-KmcPlanEqual (Get-RecoverySeen $Run 'alive' $pet).blueprint $animal[1] "the $($animal[0])"
+        if ((Get-RecoverySeen $Run 'alive' $pet).level -lt 1) { throw "The $($animal[0]) has no level: no companion of a player is like that, and the game revives it with no hit point." }
         $size = $(if ($animal[2]) { $animal[2] } else { Get-RecoverySize $Run 'alive' $pet }); foreach ($look in 'alive','woke','end') { Assert-KmcPlanEqual (Get-RecoverySize $Run $look $pet) $size "the size of the $($animal[0]) ($look)" }
         Assert-RecoveryBack $Run 'camp' $pet; Assert-RecoveryAsBefore $Run 'alive' 'woke' $pet; if ($seated) { Assert-RecoveryRidden $Run "$steps-up" "$steps-ride" "$steps-off" $rider } elseif (@($Run.plan.steps | Where-Object { [string]$_.do -ceq 'mount' -and [string]$_.actor -ceq $rider }).Count) { throw "$rider was told to ride the $($animal[0])." }; Assert-RecoveryAlive $Run (Get-RecoverySeen $Run 'end' $pet) $pet "$pet at the end"
     }
