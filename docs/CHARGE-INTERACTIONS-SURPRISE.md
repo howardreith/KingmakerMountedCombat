@@ -2,7 +2,7 @@
 
 ## Mounted Pounce
 
-**30 December 2026, development branch, unreleased. Played in both combat modes; some special cases are not.** The earlier [companion tests](COMPANION-MOUNTS.md)
+**Since [0.3.10](RELEASE-NOTES-0.3.10.md). Played in both combat modes; some special cases are not.** The earlier [companion tests](COMPANION-MOUNTS.md)
 recorded a grown Smilodon biting and clawing four times on its own charge (52008288081) but only biting once
 while ridden (51957461180). Both ways of starting the mount's attack required a single strike.
 
