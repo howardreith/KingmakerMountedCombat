@@ -1142,6 +1142,32 @@
       "safetyChecks": [
         "a pair is restored before a fight only on proof of its own arrival; without it the riders stay on foot, and nothing is prepared, granted or teleported to seat them"
       ]
+    },
+    {
+      "id": "lost-seat",
+      "title": "Where a rider stands after a ride: getting off, another body, a dead mount",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/LostSeatPolicy.cs",
+        "src/KingmakerMountedCombat/Integration/LostSeatService.cs",
+        "src/KingmakerMountedCombat/Domain/SetDownHeightPolicy.cs",
+        "src/KingmakerMountedCombat/Integration/SetDownPlace.cs",
+        "tests/MountedInteractions/Bodies.cs",
+        "scripts/Test-BodyScenarios.ps1"
+      ],
+      "focusedTests": [
+        "Test-BodyScenarios.ps1",
+        "Test-RoofDismountReader.ps1",
+        "Test-PairedDeathProtocol.ps1",
+        "Test-NativeDismountEscape.ps1"
+      ],
+      "nativeRoutes": ["save plan bearboar-bear-saveroof (a rider set down under a forced roof)"],
+      "neighbors": [
+        "the cleanup that sets a rider down at once (KingmakerMountedPairRuntime.RestoreMovementAuthority)",
+        "the fall of a rider (MountedRiderFallService.cs)"
+      ],
+      "safetyChecks": [
+        "a rider is moved once, onto the ground beside the mount, and only from where the ride left them; no action, turn or remount comes with it"
+      ]
     }
   ]
 }

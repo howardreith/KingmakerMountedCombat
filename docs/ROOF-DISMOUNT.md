@@ -20,6 +20,22 @@
 
 The game's own summons and new companions use the same helper and are left as they are.
 
+## Another body during a ride
+
+KI08B, 31 December 2026. A ride also ends when the rider or the mount gets another model: a wild shape, a rebuilt character. Up to 0.3.10 the rider was then left at the
+height of the seat, 1.3 m over the ground in two test games, until the next ride.
+
+- **Cause.** The end comes in the middle of the game's own exchange of the model. There the cleanup moved nobody, and nobody made up for it later.
+- **Now** (`LostSeatPolicy`, `LostSeatService`). The cleanup is as before. In the next frame of ordinary play the rider is set down once, by the same helper as after getting off. If the
+  mount itself is gone, the rider stands where it stood.
+- **Who has the say.** A load, a scene, a fall and an unfinished cleanup are waited for. A rider whom somebody has moved meanwhile (more than 50 cm from the saddle, seen from above), who rides again, or who
+  has left the game or the area is left alone. No action is paid or given back, nobody remounts, and the mount is not moved.
+- **Under a roof, beyond a gap and between two floors** the rules above hold unchanged.
+- **Not seen in a game yet.** A save made by an older version with a rider in the air is not repaired by loading it: the rider comes down with the next ride.
+
+A rider thrown by a fallen or dead mount is set down at once, as before. If they lie on the ground, the game itself saves that and lets them stand up in its own time; this mod saves nothing of a
+fall and repeats none (`Bodies.MountDies`, `MountedRiderFallTests`). A full save and load of a lying rider in a game has not been run.
+
 ## Runs
 
 | Run | Where | Result |

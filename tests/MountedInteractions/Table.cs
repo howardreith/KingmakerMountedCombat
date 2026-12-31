@@ -152,6 +152,9 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         mounted = false;
     }
 
+    // Something else than an order or a death ends the ride; the rider is on foot from then on.
+    public void LosesSeat() => mounted = false;
+
     // Up on the Mammoth. The fitted saddles have no true height on a stand-in skeleton: there, a carried rider has no walk of their own.
     public bool Riding => Level(Rider.Position - Mount.Position).magnitude < 0.8f &&
         (animal == "Mammoth" ? Rider.Position.y > Mount.Position.y + 1 : !Rider.View.AgentASP.enabled);

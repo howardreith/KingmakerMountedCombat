@@ -1,0 +1,20 @@
+Where a rider stands after a ride (KI08B) on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+FAIL Bodies.AnotherBody:both   because: expected the rider stands on the ground: (1.0, 1.6, -0.2), the model at 1.597021
+FAIL Bodies.AnotherBody:mount   because: expected beside the mount: 0.22728
+FAIL Bodies.AnotherBody:mount, on the way   because: expected beside the mount: 0.2272801
+FAIL Bodies.AnotherBody:rider   because: expected the rider stands on the ground: (1.0, 1.6, -0.2), the model at 1.597021
+FAIL Bodies.AnotherBody:rider, on the way   because: expected the rider stands on the ground: (1.0, 1.6, 4.6), the model at 1.597021
+FAIL Bodies.AnotherBody:rider, twice   because: expected the rider stands on the ground: (1.0, 1.6, -0.2), the model at 1.597021
+PASS Bodies.GettingOff
+PASS Bodies.InATurn:mount
+FAIL Bodies.InATurn:rider   because: expected the rider stands on the ground beside the mount: (1.0, 1.6, -0.2)
+PASS Bodies.MountDies:lands hard
+PASS Bodies.MountDies:lands hard, immune to being knocked down
+PASS Bodies.MountDies:lands hard, saved
+PASS Bodies.MountDies:lands on their feet
+PASS Bodies.MountTakenAway
+
+Mounted interaction behaviour: 7 passed, 7 failed, 7 s.

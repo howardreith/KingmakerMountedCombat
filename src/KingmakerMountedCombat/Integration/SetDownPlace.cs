@@ -25,6 +25,14 @@ namespace KingmakerMountedCombat.Integration
 
         internal static Choice Last { get; private set; }
 
+        // As after getting off: beside the mount, facing as it does.
+        internal static void PutBeside(UnitEntityData mount, UnitEntityData rider)
+        {
+            var radius = Math.Max(rider.Corpulence, mount.Corpulence) + 0.25f;
+            rider.Translocate(global::AstarPath.active != null ? Beside(mount, rider, 2, radius)
+                : mount.Position + Quaternion.Euler(0f, mount.Orientation, 0f) * Vector3.right * radius, mount.Orientation);
+        }
+
         internal static Vector3 Beside(UnitEntityData other, UnitEntityData unit, int places, float radius)
         {
             FreePlaceSelector.PlaceSpawnPlaces(places, radius, other.Position);

@@ -45,6 +45,7 @@ namespace KingmakerMountedCombat
         // Known issues Sprint 7 (U04): the mounted badge and the folded mount's tracker hover; presentation only.
         private readonly MountedPairPresentation pairPresentation;
         private readonly MountedRiderFallService riderFalls;
+        private readonly LostSeatService lostSeats;
         private readonly MountedExplorationObserver explorationObserver;
         private readonly CompanionNameService companionNames;
         private readonly RidingDogTackService ridingDogTack;
@@ -92,6 +93,8 @@ namespace KingmakerMountedCombat
                 world.AdmissionFenced = () => persistence.HasSaveAdmissionFence;
                 explorationObserver = new MountedExplorationObserver(world, logger);
                 riderFalls = new MountedRiderFallService(() => persistence.CombatRestorationPending || persistence.SaveSuspended || persistence.AreaTransitionPending, logger);
+                lostSeats = new LostSeatService(world, () => persistence.CombatRestorationPending || persistence.SaveSuspended || persistence.AreaTransitionPending ||
+                    persistence.LoadInFlight || Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance?.IsLoadingInProcess == true, logger);
                 lifecycle = new MountedLifecycleSubscriber(relationship, lifecycleLedger, combat, unifiedTurn, persistence, riderFalls);
                 removal = new MountedRemovalPreparation(relationship, persistence, combat, horseCompanion, lifecycle.HandleModDisable, logger);
                 removalShortcut = new RemovalPreparationShortcut(removal, new NativeTextDialog(), logger);
@@ -514,6 +517,7 @@ namespace KingmakerMountedCombat
             nativeControls.Update();
             mountedCombatDefense.Update();
             riderFalls.Update();
+            lostSeats.Update();
             companionNames.Update();
             mountSaddles.Update();
             runtimeAutomation?.ObserveStartupPreHostEnd();
@@ -608,6 +612,7 @@ namespace KingmakerMountedCombat
             mountedShield.Dispose();
             pairPresentation.Dispose();
             riderFalls.Dispose();
+            lostSeats.Dispose();
             mountSaddles.Dispose();
             ridingDogTack.Dispose();
             companionNames.Dispose();

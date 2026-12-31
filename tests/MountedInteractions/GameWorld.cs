@@ -521,11 +521,42 @@ sealed class GameWorld
     private UnitEntityData Unit(string name, float x, float z, BlueprintUnit blueprint, string[] animalBones)
     {
         var unit = new UnitEntityData(name, true, blueprint);
+        var view = Body(unit, name, animalBones);
+        var body = view.gameObject;
+        Engine.Field(typeof(EntityDataBase), "View").SetValue(unit, view);
+        // The mark on the ground that shows where the unit is going.
+        var marker = UnityStandIn.AddAsleep<ClickPointerPrefab>(new GameObject("marker of " + name));
+        marker.Decals = new Kingmaker.Visual.Decals.GUIDecal[0];
+        markers.UnitMarks.Add(unit, marker);
+        scene.AddEntityData(unit);
+        Game.State.Units.Add(unit);
+        Game.State.AwakeUnits.Add(unit);
+        unit.Position = body.transform.position = new Vector3(x, 0, z);
+        return unit;
+    }
+
+    // As the game's Polymorph.TryReplaceView: another model in the place of the old one, which is thrown away.
+    public void ChangeBody(UnitEntityData unit)
+    {
+        var old = unit.View;
+        var view = Body(unit, unit.UniqueId, new[] { "Spine" });
+        view.transform.SetParent(old.transform.parent, false);
+        view.transform.position = old.transform.position;
+        view.transform.rotation = old.transform.rotation;
+        view.DisableSizeScaling = true;
+        unit.Body.Set("IsPolymorphed", true); unit.Body.Set("m_PolymoprphHandsEquipmentSet", unit.Body.CurrentHandsEquipmentSet);
+        unit.AttachToViewOnLoad(view);
+        unit.Commands.InterruptAll(command => !(command is Kingmaker.UnitLogic.Commands.UnitMoveTo));
+        UnityEngine.Object.Destroy(old.gameObject);
+    }
+
+    // A model of a unit. The unit shows it only when it is told to.
+    private static UnitEntityView Body(UnitEntityData unit, string name, string[] animalBones)
+    {
         var body = new GameObject(name);
         var view = body.AddComponent<UnitEntityView>();
         view.UniqueId = name;
         view.Set("IsVisible", true);
-        Engine.Field(typeof(EntityDataBase), "View").SetValue(unit, view);
         Engine.Field(typeof(EntityViewBase), "m_Data").SetValue(view, unit);
         view.Set("AgentASP", body.GetComponent<UnitMovementAgent>()).Set("Animator", UnityStandIn.AddAsleep<Animator>(body));
         view.AgentASP.Init(body);
@@ -536,15 +567,7 @@ sealed class GameWorld
             Legs(Bone(body.transform, "Pelvis", 0, 1, 0));
         }
         view.Set("m_Highlighter", UnityStandIn.AddAsleep<Kingmaker.Visual.UnitMultiHighlight>(body));
-        // The mark on the ground that shows where the unit is going.
-        var marker = UnityStandIn.AddAsleep<ClickPointerPrefab>(new GameObject("marker of " + name));
-        marker.Decals = new Kingmaker.Visual.Decals.GUIDecal[0];
-        markers.UnitMarks.Add(unit, marker);
-        scene.AddEntityData(unit);
-        Game.State.Units.Add(unit);
-        Game.State.AwakeUnits.Add(unit);
-        unit.Position = body.transform.position = new Vector3(x, 0, z);
-        return unit;
+        return view;
     }
 
     // A turn-based fight in which everybody acts in the order given.

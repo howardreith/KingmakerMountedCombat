@@ -749,6 +749,8 @@
     <Compile Include="Domain\TriangleGap.cs" />
     <Compile Include="Domain\SetDownHeightPolicy.cs" />
     <Compile Include="Integration\SetDownPlace.cs" />
+    <Compile Include="Domain\LostSeatPolicy.cs" />
+    <Compile Include="Integration\LostSeatService.cs" />
     <Compile Include="Domain\RelationshipState.cs" />
     <Compile Include="Domain\ScopedPoseBaselineLease.cs" />
     <Compile Include="Domain\ScopedDiagnosticAiLease.cs" />

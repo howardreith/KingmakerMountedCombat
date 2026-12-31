@@ -92,7 +92,9 @@
     <Compile Include="SaddleFitTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\BootCover.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\SetDownHeightPolicy.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\LostSeatPolicy.cs" />
     <Compile Include="SetDownHeightTests.cs" />
+    <Compile Include="LostSeatTests.cs" />
     <Compile Include="MountedPresentationReadinessTests.cs" />
     <Compile Include="MountedCombatDomainTests.cs" />
     <Compile Include="ActorAllocationLifetimeTests.cs" />
