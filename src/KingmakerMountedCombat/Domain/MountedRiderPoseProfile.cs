@@ -410,7 +410,7 @@ namespace KingmakerMountedCombat.Domain
         // From the ankle to the inner side and to the sole of a Small body's boot, its toes along the back, in metres. A boot is as large as the body, whatever the hip joints do.
         private const float BootInner = 0.03f, BootSole = 0.075f;
         // For each 1.0 of growth a boot under the leather comes up by so much, and moves out by so much, in the Dog's own measure; and no leg is spread wider than this share of its length.
-        private const float OutgrownRise = 0.75f, OutgrownOut = 0.15f, WidestSpread = 0.80f, StretchedLeg = 0.999f, HighestRise = 0.35f, LevelRise = 0.15f, TurnFrom = 0.15f, TurnOver = 0.15f;
+        private const float OutgrownRise = 0.75f, OutgrownOut = 0.15f, WidestSpread = 0.80f, StretchedLeg = 0.999f, TurnFrom = 0.15f, TurnOver = 0.15f;
         // GrownMountSeat.OrdinaryBand, written down again: many save and protocol tests compile this file without that one, and SaddleFitTests holds the two together.
         public const float OrdinaryBand = 0.005f;
         // The game draws a body 1/0.66 times as large for each size category, and its nine sizes lie eight steps apart (UnitEntityView.GetSizeScale). So no two bodies can change
@@ -426,9 +426,8 @@ namespace KingmakerMountedCombat.Domain
         // Only when the leg cannot be spread as wide any more does the foot come nearer to the hip, standing on the leather. The knee is never straighter than at the ordinary size: near
         // straight it would jump. The leg's length is in the Dog's own measure, like all places here.
         // The leather is measured over the length of an ordinary boot, with the pommel and cantle in it. A rider far too small for the Dog sits down between those, lower than that edge, and
-        // lifting the boot onto it would point the legs at the sky. So the foot may rise only so far above the hip, in shares of the leg: 0.35 up to two sizes too small (one body reduced, the
-        // other grown; no foot there needs more than 0.2), then evenly less to 0.15 at four sizes, slowly enough that no foot is thrown. From there the legs lie nearly level out over the
-        // saddle, and the leather may hide the boots. At every size the foot stays within the leg's own reach.
+        // lifting the boot onto it would point the legs at the sky. So from two sizes too small on (one body reduced, the other grown: until there nothing changes) the foot passes over, evenly
+        // until four sizes, to a pose that leaves the leather alone: as far from the hip as ever, level with it, out to its own side. The leather may hide such a boot.
         public static PoseVector3 OnLeather(PoseVector3 foot, PoseVector3 hip, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side, float legLength, float growth)
         {
             if (!foot.IsFinite || !hip.IsFinite || !backTop.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || side != 1f && side != -1f || !(legLength > 0f) || legLength > 100f || !(growth > 0.1f) || growth > LargestProportion)
@@ -439,10 +438,15 @@ namespace KingmakerMountedCombat.Domain
             float beside = rest.X - from.X, ahead = rest.Z - from.Z, spread = (float)Math.Sqrt(beside * beside + ahead * ahead), reach = (float)Math.Sqrt(spread * spread + (from.Y - rest.Y) * (from.Y - rest.Y)) / larger;
             beside += OutgrownOut * over; var wide = (float)Math.Sqrt(beside * beside + ahead * ahead); var keep = wide > 0.0001f ? Math.Min(1f, Math.Max(WidestSpread * legLength, spread / larger) / wide) : 1f;
             float x = from.X + beside * keep, z = from.Z + ahead * keep; var stand = LeatherAt(x - BootInner / growth) + BootSole / growth;
-            var highest = LevelRise + (HighestRise - LevelRise) * Math.Max(0f, Math.Min(1f, (FourSizes - growth) / (FourSizes - TwoSizes)));
-            var y = Math.Max(Math.Min(from.Y + legLength * highest, rest.Y + Math.Min(Math.Max(0f, stand - rest.Y), OutgrownRise * over)), from.Y - (float)Math.Sqrt(Math.Max(0f, reach * reach - wide * keep * wide * keep)));
+            var y = Math.Max(rest.Y + Math.Min(Math.Max(0f, stand - rest.Y), OutgrownRise * over), from.Y - (float)Math.Sqrt(Math.Max(0f, reach * reach - wide * keep * wide * keep)));
             // Too far for the leg: nearer along the same line, as the solver would draw it. Shortening the height alone would throw the foot as the leg comes to lie level.
-            var place = new PoseVector3(x, y, z); var far = (place - from).Magnitude; if (far > StretchedLeg * legLength) place = from + (place - from) * (StretchedLeg * legLength / far);
+            var place = new PoseVector3(x, y, z); float most = StretchedLeg * legLength, far = (place - from).Magnitude; if (far > most) place = from + (place - from) * (most / far);
+            var passed = Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand)));
+            if (passed > 0f)
+            {
+                var usual = OnBack(foot, backTop, right, up, forward, side) - from; var level = new PoseVector3(usual.X, 0f, usual.Z);
+                if (level.Magnitude > 0.0001f * legLength) place += (from + level * (Math.Min(most, usual.Magnitude) / level.Magnitude) - place) * passed;
+            }
             return backTop + right * (place.X * side) + up * place.Y + forward * place.Z;
         }
 
