@@ -712,7 +712,8 @@
    "stale": true,
    "settled": "failed for a reason outside the mod: the PC was switched to remote desktop during the game, which changed the game's saved screen settings, and the test's guard refused them. The settings were put back with the repository's own recovery scripts, and mods, saves and settings were read again as before the run. The game itself went through, and the reader accepts it",
    "evidence": "1a8a8f7f7d2a4cd841a1ccbdb89c65eb0df1235058428c5b9493ef5ee68bdaf4",
-   "dll": "f9b67c5b2557a6b5802e21fde19d8f959a569a4edd8e2623b7a9c50824c43cc8"
+   "dll": "f9b67c5b2557a6b5802e21fde19d8f959a569a4edd8e2623b7a9c50824c43cc8",
+   "recovery": "d3fa550cec70c8dc9c7cb80b99c28525eeae8cd4f1826dd8a03323b2a5f5ea1f"
   },
   {
    "name": "barding-cost-01",
@@ -774,6 +775,656 @@
    "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "c387b78583807e03067c250b58d895191a2d315c02645cbb3a96d0abe5f8d14c",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
+  },
+  {
+   "name": "barding-pilot-01",
+   "plan": "barding-pilot",
+   "commit": "ab9960f338a9227708a726d05fbb4803d505c0e9",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. A fault of the test: a rider who changes animals has no weapon in hand. The Horse's part and the Bear in leather had passed by then; each animal has a game of its own now",
+   "evidence": "867f0f62fea128f8ae7f7e3e2a76b5cdd4c922bce22acbbf67a38a21ad9a52f1",
+   "dll": "5953d15de0eeff2f8ee489e60d65532f66f14ad430d790c539f68c284be2a32e"
+  },
+  {
+   "name": "barding-onhorse-01",
+   "plan": "barding-onhorse",
+   "commit": "1f369e46ecc93a776d8bd73571d6d7c9fa81259e",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. Two questions of the test were wrong: it measured the rider from the ground while the Horse swayed under them, and it compared a fallen Horse's stretched legs with the width of its armor. The rider is now measured on the Horse's own chest and the fallen armor by how it lies on the coat; read again with that, the same records pass. It is played again",
+   "evidence": "3ff2c29f737f436b712e21ae3b0d3ec2a5c54c1a721232e22108bff92aa040d5",
+   "dll": "e217531576491607fcd7f358423700df5df546f45cc2d02965d08c98e5f846e3"
+  },
+  {
+   "name": "barding-onbear-01",
+   "plan": "barding-onbear",
+   "commit": "20c080f0cd005765e9a84d3b5b31464f844a225f",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "217c117c99f1156fa864124a1c5f92bde8c2312c219df135f5a612e2c5d15f76",
+   "dll": "a09abf728d5d1304f7031e43f6d5ef7116327d3e7c4bfd67147fcbe34381e98c"
+  },
+  {
+   "name": "barding-onsmilodon-01",
+   "plan": "barding-onsmilodon",
+   "commit": "20c080f0cd005765e9a84d3b5b31464f844a225f",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored, and rightly: in leather the rear edge of the armor reached the hind legs, which pressed through it (0.32 of that part under the coat, 0.30 allowed). The Smilodon's armor now ends further forward; the limit is unchanged and the plan is played again",
+   "evidence": "1cfa36a6ce848d654ebe5834840f19f26b080ae853d6714c824d4f34f55c035f",
+   "dll": "a09abf728d5d1304f7031e43f6d5ef7116327d3e7c4bfd67147fcbe34381e98c"
+  },
+  {
+   "name": "barding-onsmilodon-02",
+   "plan": "barding-onsmilodon",
+   "commit": "95988848021305475245bafbe105549f0b7ecc34",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed at its reader, everything restored. The reader asked for a number that the corrected test host no longer writes. With that repaired, the same records pass, the new edge of the armor too",
+   "evidence": "34bbb3a6224b9ff3338ea40afdb1fa96cdbde42d34128065696fb134c6a63e9a",
+   "dll": "0390bd7f6beaed1d25bb22ed9c8c2d7dab7c3e73a9aed6be3c58092ca858598c"
+  },
+  {
+   "name": "barding-onhorse (52851523280)",
+   "plan": "barding-onhorse",
+   "commit": "11aac662ebf13a491110de93a28381ed166e0e89",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "41a250a25bddb9cadd0f77eeac0640b3e5e6fee79eee98d4a39a08d39cd91463",
+   "dll": "94608a62be0b80ba96204b38025c1a32c90b91c68db5fa1ea317e11fb54534c5"
+  },
+  {
+   "name": "barding-onsmilodon (52862279560)",
+   "plan": "barding-onsmilodon",
+   "commit": "c161678e002e24cee1915b890ac12f02dd8a2492",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "bd93c104ada9e1b09e10529b49bb614ec524e7467dcbbf364723cf70b1ea0133",
+   "dll": "1fb0331d95cee5bf61f3915c5e7932ca91216c82b0e2171927e7f32dff4db722"
+  },
+  {
+   "name": "barding-drawn (52686490319)",
+   "plan": "barding-drawn",
+   "commit": "a15eb966a5b10d8c30fd4fa936f4a8c485fcce0b",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "settled": "kmtest: unknown. Recovered from the laptop: failed. The paint was too bright, copies of materials piled up, and the first suit stopped the game for up to 0.4 seconds; all three are corrected",
+   "evidence": "a03f28a295588f15c678860b4f9ecf60a460aeeb7ee740aacf9af021fbc5303a",
+   "dll": "4b2c93bd97ce04598bddf31664facc9e29f14b5a82422dd4e3f55b6b3aaa45eb"
+  },
+  {
+   "name": "barding-drawn (52712753876)",
+   "plan": "barding-drawn",
+   "commit": "687739b5779646e0503dacea0f54d4d540f6b4b1",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "settled": "kmtest: unknown. Recovered from the laptop: failed. One check of the test itself could not find an armor made too wide on purpose; it asks differently now. All else passed",
+   "evidence": "13b57aa2c384524e7edab29362fdf01cbf4cad16ab0bd3aec93461762930e563",
+   "dll": "c40750265af0435d95549bf55f8b09a643bc406aceb7df421fa41be6d1acaa38"
+  },
+  {
+   "name": "barding-drawn-01",
+   "plan": "barding-drawn",
+   "commit": "a726b4a026e2d70a82328e2f40b4440c347ca735",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "afa26d43e6606dcf240adc08ba6d48bb825de6df05efb0d5f1666479f1b28b8d",
+   "dll": "3c34f07f150b8846d35c4814109d931a03c4bdb0d2e177fe92ddb780d154e04f"
+  },
+  {
+   "name": "barding-drawn-02",
+   "plan": "barding-drawn",
+   "commit": "462ab56c3fa56483ac0604c4ff17e5987321214a",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "a2fc75e0f5a4bb7d460335d4b4e1b26dec91f844b423e81e534d933f41cd72cd",
+   "dll": "30f312add997333737cc428e9ddef50de0ca8761069eb27e585673037695b8dd"
+  },
+  {
+   "name": "barding-drawn-03",
+   "plan": "barding-drawn",
+   "commit": "d2957dd5dd3ab702775fc2f632c2c66f4a982185",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "bd1df0c5062b8f596c80321aa71b7af065d6b919f49232bb9e0d9e215293b971",
+   "dll": "e2197e1c7025fedb0dcd2f506c474693b4022e6634fb872f19bdfaf57b02eb6b"
+  },
+  {
+   "name": "barding-drawn (52825974239)",
+   "plan": "barding-drawn",
+   "commit": "820d54007be116f71e64c80d2d053fa4c1f5878a",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "13d011f26475293c81d0c3557f390c6e40994b98bb62acf05355f1a21cee898b",
+   "dll": "fafc95448a907f84e93c7ef52eef8d84782ef10c3b7377f5614beacfd675d25c"
+  },
+  {
+   "name": "barding-drawn-04",
+   "plan": "barding-drawn",
+   "commit": "e2dd31c9421e6bca65f2e423dd1c11abbdf8230a",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. A fault of the test: the game passed and so did every single check, but the plan's own list of checks lacked the new one. The first game with the two repairs named below",
+   "evidence": "bd8cee6865f6db48217d78a806a095369ffd806f21cc42449472a99b5f59d322",
+   "dll": "b0b8cd8c55918f185087e664aec815375c36ba100c170a9b7062fcba8ff201b1"
+  },
+  {
+   "name": "barding-drawn (52857005746)",
+   "plan": "barding-drawn",
+   "commit": "12f4429412820d13262a23735dabe855d0fd6d39",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "d113cff9c82dbfeccefb6da1345e90fe192154fc11584638f7ef668a063be177",
+   "dll": "a2bc396b8791bd4d8382d263a33bc4804d983631e5be1eaf6c02d7060ddd000e"
+  },
+  {
+   "name": "barding-onridingdog-01",
+   "plan": "barding-onridingdog",
+   "commit": "1813e19c552ad1dcf0e65aafd0c1094ac7a92403",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed at its reader, everything restored. The armor lies well and keeps out of the rider; a planted fault, an uncut panel, did not reach the halfling's legs, which hang beside the dog. The planted panel is now moved outward too, and the plan is played again",
+   "evidence": "77a564066798d206bca0c97d8abe176758731e93cf50354131722f649eafbcce",
+   "dll": "5bdca541cc3d19c34ad333c9f04bcc6d6708b32fdcb1696b03f9299c4eaa6dcc"
+  },
+  {
+   "name": "barding-onridingdog-02",
+   "plan": "barding-onridingdog",
+   "commit": "97c7236d0193c989272bf89cff0edf79c9011784",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "dfee64c24452784f545bb388f9542cc98a02056985ab7d8da749d572bdd71998",
+   "dll": "7b5a5f305951feab592410dc80a8728bea34e6ac02afcf1fe1016388e2dc1ccb"
+  },
+  {
+   "name": "barding-ondog-01",
+   "plan": "barding-ondog",
+   "commit": "97c7236d0193c989272bf89cff0edf79c9011784",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed at its reader, everything restored. No point of the armor is inside the rider; the planted panel again missed a leg, because a rider leans with a moving animal. It is now a strip that follows each leg, and the plan is played again",
+   "evidence": "6a2c31b9159a0d9921b3d0ce1c352d7507ca2d976cfc102edebe8fc52a8f9fe6",
+   "dll": "7b5a5f305951feab592410dc80a8728bea34e6ac02afcf1fe1016388e2dc1ccb"
+  },
+  {
+   "name": "barding-ondog-02",
+   "plan": "barding-ondog",
+   "commit": "ecb69b1a19f67cf633d257f04ea20d341d19eb6e",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "6f3bea6b63c611738a9f3a8882c03f2a230ee7d58e048d5c3e96e3fa4f87a9fa",
+   "dll": "ddab137e37d298d4b93a7eddeaf8d548c46c1d9ecfcc84415eb04a4240d2c7f4"
+  },
+  {
+   "name": "barding-onwolf-01",
+   "plan": "barding-onwolf",
+   "commit": "ecb69b1a19f67cf633d257f04ea20d341d19eb6e",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed at its reader, everything restored: at the wolf's bite the rear hem of the mail hung 34 cm off, where 28 is allowed, and on the raised wolf the neck's fur hid 0.41 of the piece before the chest, where 0.30 is allowed. The Wolf's cut is corrected, the limits are unchanged, and the plan is played again",
+   "evidence": "97a845c8996667d1d11d55a2fa69542ff925112ac2cd4b09f6ed70b58ea42e6d",
+   "dll": "ddab137e37d298d4b93a7eddeaf8d548c46c1d9ecfcc84415eb04a4240d2c7f4"
+  },
+  {
+   "name": "barding-onwolf-02",
+   "plan": "barding-onwolf",
+   "commit": "04b4f4669fad57b2c1b7a1599999a346f4e34ca0",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed at its reader, everything restored. The Wolf's armor is sound at every look and both faults are gone; a planted fault moved a chest plate along the turned wolf instead of a side panel into it. The rule for planted faults is one for all animals now, checked offline in 2106 poses, and the plan goes to the laptop",
+   "evidence": "f674c3cd626da78daee67958bf8211b4f99ec7eb7bf0eff568b9bbc71de1c8f0",
+   "dll": "4590686327f83827fc704625e4a6e4238df35a1cf30f3b2837344f1a39733f9b"
+  },
+  {
+   "name": "barding-onwolf (52877266781)",
+   "plan": "barding-onwolf",
+   "commit": "299e7955984564fac79c5d7d2346bbd61aea8bd6",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "settled": "kmtest: unknown. Recovered from the laptop: test-failed at the reader, everything restored: with the animal tilted on a slope, the test took nine points at a rim of the plate for a whole part. The parts are now the armor's own, the limits unchanged, and the Wolf has a new cut",
+   "evidence": "10a92a55d3aef6db759dcf36d40289e84079f6769c22286b8c6fb49f1c3005c2",
+   "dll": "ddc7f2531ec0f612080d46eb0f0cd372ba4b981ecdda28b921fc343c0ed068e5"
+  },
+  {
+   "name": "barding-onleopard (52884990464)",
+   "plan": "barding-onleopard",
+   "commit": "1df116680193c27a73de477c811637d60fb69d37",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "d4a6f91ba544721e593b837169873ccf64288c09d985585f9db1bd517e245c04",
+   "dll": "92294717059d81a14ac5fd69dd3d73d2e55dae2930294b95e2b6c30387ef8f86"
+  },
+  {
+   "name": "bearboar-leopard-saveworn (52888019707)",
+   "plan": "bearboar-leopard-saveworn",
+   "commit": "2656424da9705986a885f5d0769f638f8de9a369",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "b28c8ba77ccb437576cb60790c628bc78bd05431463b27ce97bdf633c5b32189",
+   "dll": "92294717059d81a14ac5fd69dd3d73d2e55dae2930294b95e2b6c30387ef8f86"
+  },
+  {
+   "name": "barding-onwolf (52903393026)",
+   "plan": "barding-onwolf",
+   "commit": "ef2715dfe5af42f0d383047e936efb539dc831db",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "128d96a53b30df4eb3d5d920f95ad2d03e06fb1ff9b4d15e2e3fb8d3bae2640b",
+   "dll": "97fa33bcb25c3c670057a8612b6be2e0d9f0c8b5f3ed89f3331969c4b7d6b53a"
+  },
+  {
+   "name": "barding-ondog (52907636798)",
+   "plan": "barding-ondog",
+   "commit": "c39dfe8e84ef71fc694b758ebe742b1c440a8377",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "b786598a102b3cd67a84dc361263e3ba3665cac5839d760aefd1d3ba4799e464",
+   "dll": "216728abe3fa9e9f730964c4eda63c2006ad95be59e2f2b82dde39501b5cb174"
+  },
+  {
+   "name": "barding-onridingdog (52910450687)",
+   "plan": "barding-onridingdog",
+   "commit": "c39dfe8e84ef71fc694b758ebe742b1c440a8377",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "5cacecd48ad98d0146ff2e28083858ea95a87916cc68b4edd5a511b33e12cf6c",
+   "dll": "216728abe3fa9e9f730964c4eda63c2006ad95be59e2f2b82dde39501b5cb174"
+  },
+  {
+   "name": "bearboar-dog-saveworn (52946143973)",
+   "plan": "bearboar-dog-saveworn",
+   "commit": "337248d3b0118a0b24b40856ecf15d6d6c873027",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "cfba845c42347d9f9f44a9285988d38476e626fea427b0465096b863289a04e5",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "bearboar-wolf-saveworn (52949018342)",
+   "plan": "bearboar-wolf-saveworn",
+   "commit": "337248d3b0118a0b24b40856ecf15d6d6c873027",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "9f23bb97e3bf0e9ec53bc8b05e95aa8e4521446b91665458c8113d2489c7759a",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "bearboar-ekunwolf-saveworn, with the new cut (52977254475)",
+   "plan": "bearboar-ekunwolf-saveworn",
+   "commit": "f80b83963488602adf9b44c3b3ddf5cf2deb9d00",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "a47932a0adf79490ee04ad3a5133b8ea537f3e87717afee05fa52486e5e9d707",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "barding-seen-01",
+   "plan": "barding-seen",
+   "commit": "0327593d88f67bf04774404101748485baba8bb0",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored: two steps before its end the plan met the 480 seconds a plan may take. Measuring how each of ten changed suits lies on the coat took the time, and this test does not ask for that; it now only counts them",
+   "evidence": "6e1e7e4e4460c4729483f74b1eec02876039d0136973b476e7d81310729b17ec",
+   "dll": "9e0b9895d5791be80c69dd11d764b392bd8f70139b8ff9f0742895b2dca45fbf"
+  },
+  {
+   "name": "barding-seen-02",
+   "plan": "barding-seen",
+   "commit": "abc5d5a46914891beb6be8ca211f296beb3e4cda",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored: the time limit again. The PC's screen ran at 30 Hz, and between the measured windows the game waited for it; a measuring plan no longer does",
+   "evidence": "589ed95fda826595e406b47526d83d01227d6299bc57f3509a2e70ae2ac348ab",
+   "dll": "5bdca541cc3d19c34ad333c9f04bcc6d6708b32fdcb1696b03f9299c4eaa6dcc"
+  },
+  {
+   "name": "barding-plain-01",
+   "plan": "barding-plain",
+   "commit": "3ee0efae776ed9b59aa841abe9e2f51c43278154",
+   "machine": "DATA",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "evidence": "cf22e0b5319576892cc43b3a3b5149573b4822e3fbce5fb8ec071c29df00a9be",
+   "dll": "662dd4edecd61f96df7a2f904b076ab3e61fd6212a487bc4ca35e03af0814191"
+  },
+  {
+   "name": "bearboar-ekunwolf-saveworn (52867446616)",
+   "plan": "bearboar-ekunwolf-saveworn",
+   "commit": "96dd580148f39fd88894249a469a31ed0e45eb0d",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "88365bd698aa1e8dc83337599c8e1ba1feee4793184e5dc03f1763020f03cc9c",
+   "dll": "f1e53f648f33cacccaff0fade3a571472058dc95073851c3f915abeded08b0ee"
+  },
+  {
+   "name": "barding-seen (52936583191)",
+   "plan": "barding-seen",
+   "commit": "51aa4a3c3daede933340353089555add7f133d52",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "settled": "kmtest: unknown. Recovered from the laptop: test-failed, everything restored: the time limit a third time; a frame takes twice as long there. The plan is now two, one for standing, the page and ten changes of suit, one for the fight, with the same windows and limits",
+   "evidence": "e24a77cb824e6e1e283f4067d658d02adc506bf11767c3c30b479e40b40eaff2",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "barding-seen (52960470719)",
+   "plan": "barding-seen",
+   "commit": "337248d3b0118a0b24b40856ecf15d6d6c873027",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "settled": "kmtest: unknown. Recovered from the laptop: test-failed at the reader, everything restored: every step was done and every measure within its limit, but nobody struck in this half, and a run whose record holds no event is not believed. It strikes a blow now, and the changes of suit are a third plan",
+   "evidence": "d6b5fdf07aa12964bd71571933f196e3f2645d987d6026e9e878e4623519ee67",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "bearboar-smilodon-saveworn (52954774001)",
+   "plan": "bearboar-smilodon-saveworn",
+   "commit": "337248d3b0118a0b24b40856ecf15d6d6c873027",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "4f7cc99734e6ac585f4d1adfe484c5a9297ae83c9536829e0d8bc693849644c2",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "bearboar-bear-saveplay (52957587266)",
+   "plan": "bearboar-bear-saveplay",
+   "commit": "337248d3b0118a0b24b40856ecf15d6d6c873027",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "aae9e59fcbc175e89b55437029683c25685d540c0d73a524f06df5bf5305f74b",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792",
+   "evidence": "e12a6432de99d0cbe2a7b70a2ada9dc57180cca6e29bb34a5f492dc58e624b97"
+  },
+  {
+   "name": "barding-seen (52966145115)",
+   "plan": "barding-seen",
+   "commit": "f80b83963488602adf9b44c3b3ddf5cf2deb9d00",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "2c508ef7432b7de59246aa1c94488465eea213f8c6318e2bfa6fe4593ebe4e22",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "barding-fought (52969494965)",
+   "plan": "barding-fought",
+   "commit": "f80b83963488602adf9b44c3b3ddf5cf2deb9d00",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "99b4682beaf8051eb15cfd00545a23ff9fa61313004da62c6edfe341d80561be",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "barding-swaps (52972411522)",
+   "plan": "barding-swaps",
+   "commit": "f80b83963488602adf9b44c3b3ddf5cf2deb9d00",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "80bc605a72662e51da50bb39d9b53fc81b17fef85807602188dc96770cf46478",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "barding-reduced (52989175923)",
+   "plan": "barding-reduced",
+   "commit": "317f023eb55cf2c53c826547a542a2863394ca2e",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": false,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "b62a912bcfffd0cad274fe57058b01a3e99c68b7641873cfb23b94a2aafc2939",
+   "dll": "b49a2e41c92fec5a312310e615643debe7e53bfa2a31708b25834c43ee04bad6"
+  },
+  {
+   "name": "barding-onboar (52893883807)",
+   "plan": "barding-onboar",
+   "commit": "2914bf91902e639b901639ea9c86a1aad3fcf5f8",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "settled": "kmtest: unknown. Recovered from the laptop: test-failed at the reader, everything restored: the armor is sound at every look, but the rider's foot was 0.058 from where it is without armor, 0.05 allowed. The Boar turns its rider's body, head and feet where it stands, and the same foot goes 0.105 in the same armor. The rider's posture is now compared in their own frame, in all three looks with the armor, within the same limit",
+   "evidence": "62f4fde7eb002c1a067e933efc96da942f0a4f28ff48118c014bfcaba0e20732",
+   "dll": "97fa33bcb25c3c670057a8612b6be2e0d9f0c8b5f3ed89f3331969c4b7d6b53a"
+  },
+  {
+   "name": "barding-onelk (52897409391)",
+   "plan": "barding-onelk",
+   "commit": "ba4b408c7efb7fd5f0dd00e4a04e21a3b9337a88",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "0ed81012fab007c8c4f3e06a3e3bb9e065bde3489e84329ba7b731e24ba6efc9",
+   "dll": "97fa33bcb25c3c670057a8612b6be2e0d9f0c8b5f3ed89f3331969c4b7d6b53a"
+  },
+  {
+   "name": "barding-onboar (52914299122)",
+   "plan": "barding-onboar",
+   "commit": "d1ba97aba634a6cf87427b105d86356b7696482f",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "settled": "kmtest: unknown. Recovered from the laptop: test-failed at the reader, everything restored: the lower hem of the mail stood 0.202 off the coat, 0.20 allowed. The Boar has a new cut, and the limit is unchanged",
+   "evidence": "d3adf7519ad97a11c6a9fe4ac789a94f4b6ccddd0219067ce5875f346019c677",
+   "dll": "216728abe3fa9e9f730964c4eda63c2006ad95be59e2f2b82dde39501b5cb174"
+  },
+  {
+   "name": "barding-onboar (52923190077)",
+   "plan": "barding-onboar",
+   "commit": "18568ad1dd485ec73ef8c519eda8ed97ff04a1e6",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "9c8c3fc491ee50d5632d350c8d2e71004b0dc81e4af844ce6cfa3d47c0613654",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "bearboar-boar-saveworn (52943011928)",
+   "plan": "bearboar-boar-saveworn",
+   "commit": "337248d3b0118a0b24b40856ecf15d6d6c873027",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "38a776bb5b2fe74d62f631ffe4f0a889cbd01df564488963e150371d63e13cde",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "bearboar-elk-saveworn (52951871098)",
+   "plan": "bearboar-elk-saveworn",
+   "commit": "337248d3b0118a0b24b40856ecf15d6d6c873027",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "8d631a032727cc6568c5f33997c0151cdac983ce8b8a95432c32bb40f50f5a14",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "barding-onmammoth-01",
+   "plan": "barding-onmammoth",
+   "commit": "cbd02ba7797a73e4464a2941ffa2c1022e1b80d1",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed, everything restored. The armor lies well; two questions of the test were wrong: a planted fault that was none on a closed plate, and a seat the test did not know, as the Mammoth's rider hangs on no bone. Both are put right, with the same limits, and the plan is played again",
+   "evidence": "220a461a643c6cb90fd54c451fda9cd278c8442526636b031abc27015ebe41ea",
+   "dll": "a09abf728d5d1304f7031e43f6d5ef7116327d3e7c4bfd67147fcbe34381e98c"
+  },
+  {
+   "name": "barding-onmammoth-02",
+   "plan": "barding-onmammoth",
+   "commit": "96ae497006de00379cc3ef64a2b03281f18cc389",
+   "machine": "DATA",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "settled": "failed at its reader, everything restored. Two planted faults missed, and one true one: at a blow in plate the rider's left leg went 9.3 cm into the front rim, where 8 is allowed. The Mammoth's opening is wider now, the limits are unchanged, and the plan is played again",
+   "evidence": "1e7002bfc7fa86d2113200185fb4471715c22b9543e2c6bc48a8ed9478ebf7f7",
+   "dll": "5bdca541cc3d19c34ad333c9f04bcc6d6708b32fdcb1696b03f9299c4eaa6dcc"
+  },
+  {
+   "name": "barding-onmammoth (52890800520)",
+   "plan": "barding-onmammoth",
+   "commit": "c8d9ea01b2e2cbe81333f3583b786d1fcdafb647",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "d1d20eda13255e793b583207e2a73649183ff029a8e6aa91bcb8c133d623d3b8",
+   "dll": "92294717059d81a14ac5fd69dd3d73d2e55dae2930294b95e2b6c30387ef8f86"
+  },
+  {
+   "name": "barding-onmonitorlizard (52900342579)",
+   "plan": "barding-onmonitorlizard",
+   "commit": "ef0ca910835d7a72c6cb3dfff3ae6600cee385c8",
+   "machine": "OLD LAPTOP",
+   "result": "fail",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "settled": "kmtest: unknown. Recovered from the laptop: test-failed at the reader, everything restored: walking in leather, 0.60 of the belly was covered by the coat, 0.55 allowed. The animal has a new cut, and the limit is unchanged",
+   "evidence": "b0259971c09353de9b08db460bed76eca7e387d144d2a5065cbe526e24cf6743",
+   "dll": "97fa33bcb25c3c670057a8612b6be2e0d9f0c8b5f3ed89f3331969c4b7d6b53a"
+  },
+  {
+   "name": "barding-onmonitorlizard (52930756429)",
+   "plan": "barding-onmonitorlizard",
+   "commit": "54a480d3c074e0e3d5725b14eb307d87d91ea1a2",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "evidence": "98bca2cf5e0e5cd85e6ebe9c4f81b19c574f4d8b4e7ec48fb08ac81e89764584",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
+  },
+  {
+   "name": "bearboar-monitorlizard-saveworn (52940085199)",
+   "plan": "bearboar-monitorlizard-saveworn",
+   "commit": "51aa4a3c3daede933340353089555add7f133d52",
+   "machine": "OLD LAPTOP",
+   "result": "pass",
+   "restored": true,
+   "stale": true,
+   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
+   "load": "4489493852049ad50dac0cc3dd56bdd01f1598a3856b2cc6692d49429c71ee44",
+   "dll": "c568a1ca9fbe92c2bdf275906e5852b8bc0c6d35496a5409d1c0e2ca11522792"
   }
  ],
  "criteria": [
@@ -1311,199 +1962,318 @@
  ],
  "drawn": {
   "decision": "HOLD",
-  "reason": "The runs of the combined build are not made yet.",
+  "reason": "Ready for the owner's review, not for a release. By numbers all eleven animals and Ekundayo's wolf passed; nobody has judged yet how the armor looks. Not measured: the cost against a build without any drawing, a crowd, a save carried over from such a build. Not played: an armored animal's whole Mounted Pounce, a rider made larger, a human made small on another armored animal than the Bear.",
   "criteria": [
    {
     "id": "BD07A1",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-drawn-01",
+     "barding-drawn-02",
+     "barding-drawn-03",
+     "barding-drawn (52825974239)",
+     "barding-drawn (52857005746)"
+    ],
+    "tests": [
+     "Test-BardingRenderer.ps1"
+    ],
+    "gap": "A load in a new process is shown for eight other animals (PR 17), not for the Horse"
    },
    {
     "id": "BD07A2",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "carried",
+    "runs": [
+     "barding-drawn-01",
+     "barding-drawn-02",
+     "barding-drawn-03",
+     "barding-drawn (52825974239)",
+     "barding-drawn (52857005746)"
+    ],
+    "tests": [
+     "Test-BardingRenderer.ps1"
+    ],
+    "gap": "",
+    "note": ""
    },
    {
     "id": "BD07A3",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "carried",
+    "runs": [
+     "barding-drawn-01",
+     "barding-drawn-02",
+     "barding-drawn-03",
+     "barding-drawn (52825974239)",
+     "barding-drawn (52857005746)"
+    ],
+    "tests": [
+     "Test-BardingRenderer.ps1"
+    ],
+    "gap": "",
+    "note": "The skeleton that does not fit is declared so by the test; no animal in the game has one"
    },
    {
     "id": "BD07A4",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-drawn-01",
+     "barding-drawn-02",
+     "barding-drawn-03",
+     "barding-drawn (52825974239)",
+     "barding-drawn (52857005746)"
+    ],
+    "tests": [
+     "Test-BardingRenderer.ps1"
+    ],
+    "gap": "The cost is measured in PR 17. Compared with the drawing switched off, not with a build that has no drawing"
    },
    {
     "id": "BD07B1",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-onbear-01",
+     "barding-onhorse (52851523280)",
+     "barding-onsmilodon (52862279560)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "Whether one tells them apart at a glance from the play camera is for your eyes"
    },
    {
     "id": "BD07B2",
     "native": true,
-    "state": "not run",
+    "state": "partly",
     "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "One size of rider; the seat with and without armor in plate alone. The Smilodon's pounce, a run by itself and a prone animal were not sought out"
    },
    {
     "id": "BD07B3",
     "native": true,
-    "state": "not run",
+    "state": "partly",
     "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "Fog, the ring of a selected animal, shadows, fading and low texture settings were not looked at"
    },
    {
     "id": "BD07B4",
     "native": true,
-    "state": "not run",
+    "state": "partly",
     "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "Two enemies and two suited animals, not a crowd. How it looks is yours to accept, and that is still open"
    },
    {
     "id": "BD08A1",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "carried",
+    "runs": [
+     "barding-onridingdog-02",
+     "barding-ondog-02",
+     "barding-ondog (52907636798)",
+     "barding-onridingdog (52910450687)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "",
+    "note": ""
    },
    {
     "id": "BD08A2",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-onwolf (52903393026)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "In leather alone. Ekundayo's companion was given to a hired character. The story itself, a rename and a change of owner were not played: no test save has them"
    },
    {
     "id": "BD08A3",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-onleopard (52884990464)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "Its claws were not measured by themselves, and a pounce was not sought out"
    },
    {
     "id": "BD08A4",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "bearboar-leopard-saveworn (52888019707)",
+     "bearboar-dog-saveworn (52946143973)",
+     "bearboar-wolf-saveworn (52949018342)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "Charge, death and raising are in plate only, the loads in leather only. The Riding Dog's armor was not looked at after a load"
    },
    {
     "id": "BD08B1",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-onboar (52923190077)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "Leather and mail were not charged in. Nobody was knocked down. The tusks and the lowered head were not measured by themselves; they are for your eyes"
    },
    {
     "id": "BD08B2",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-onelk (52897409391)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "The highest and lowest position of the head were not sought out"
    },
    {
     "id": "BD08B3",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-onelk (52897409391)",
+     "barding-onboar (52923190077)",
+     "bearboar-boar-saveworn (52943011928)",
+     "bearboar-elk-saveworn (52951871098)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "One size of rider. Small and loaded in leather alone"
    },
    {
     "id": "BD08B4",
     "native": true,
-    "state": "not run",
+    "state": "carried",
     "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "",
+    "note": "That a neighbour keeps its armor meanwhile is shown on the Horse (barding-drawn, PR 12)"
    },
    {
     "id": "BD08C1",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-onmammoth (52890800520)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "Charge, death and raising in plate alone. At a blow the armor touched the rider's leg 6 cm deep, 8 are allowed. Slopes and turns were not sought out, and trunk and tusks not measured by themselves"
    },
    {
     "id": "BD08C2",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-onmonitorlizard (52930756429)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "How close the armor comes to the ground and the tail in a turn were not measured"
    },
    {
     "id": "BD08C3",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "carried",
+    "runs": [
+     "barding-onmonitorlizard (52930756429)",
+     "bearboar-monitorlizard-saveworn (52940085199)"
+    ],
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "",
+    "note": ""
    },
    {
     "id": "BD08C4",
     "native": true,
-    "state": "not run",
+    "state": "partly",
     "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "tests": [
+     "Test-BardingPilot.ps1"
+    ],
+    "gap": "The time of a refused armor was not measured by itself; it is tried once for each figure"
    },
    {
     "id": "BD08D1",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-reduced (52989175923)"
+    ],
+    "tests": [
+     "Test-BardingCloseout.ps1"
+    ],
+    "gap": "A technical acceptance only. Ekundayo's wolf was drawn in leather"
    },
    {
     "id": "BD08D2",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-plain-01",
+     "bearboar-bear-saveplay (52957587266)"
+    ],
+    "tests": [
+     "Test-BardingCloseout.ps1"
+    ],
+    "gap": "A save made by the build before the drawing was not loaded by this one"
    },
    {
     "id": "BD08D3",
     "native": true,
-    "state": "not run",
-    "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "state": "partly",
+    "runs": [
+     "barding-seen (52966145115)",
+     "barding-fought (52969494965)",
+     "barding-swaps (52972411522)"
+    ],
+    "tests": [
+     "Test-BardingCloseout.ps1"
+    ],
+    "gap": "Two enemies, not a crowd, and no route; against the drawing switched off, not against a build without it. Twice on the laptop, in other games, a look stopped the game for 0.18 s"
    },
    {
     "id": "BD08D4",
     "native": true,
-    "state": "not run",
+    "state": "partly",
     "runs": [],
-    "tests": [],
-    "gap": "Not yet entered."
+    "tests": [
+     "Test-BardingCloseout.ps1"
+    ],
+    "gap": "HOLD on all five. The ledger names what is open for each criterion"
    }
   ]
  }
