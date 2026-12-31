@@ -58,7 +58,7 @@ if (Planned 'draw-stagrunner') {
 Case 'ridden, the armor stays out of the rider, who sits as without it' {
     foreach ($a in $who) {
         foreach ($k in $looks.Keys) { Whose "ridden-$k-$a" $looks[$k] $a; Four "ridden-$k-$a"; Opened "ridden-$k-$a" $a $true; Apart (Bard "ridden-$k-$a") "ridden-$k-$a" }
-        Bare "hide-heavy-$a" $a $suits.heavy; Whose "show-heavy-$a" $looks.heavy $a; Sits (Bard "show-heavy-$a").seat (Bard "hide-heavy-$a").seat "the seat on the $a"
+        Bare "hide-heavy-$a" $a $suits.heavy; Whose "show-heavy-$a" $looks.heavy $a; Sits (Bard "show-heavy-$a").seat (Bard "hide-heavy-$a").seat "the seat on the $a" @((Bard "ridden-heavy-$a").seat, (Bard "watch-heavy-$a").seat)
         Same-Seat (Bard "seat-heavy-$a") (Bard "seat-hidden-$a") "the seat on the $a"
     }
 }
