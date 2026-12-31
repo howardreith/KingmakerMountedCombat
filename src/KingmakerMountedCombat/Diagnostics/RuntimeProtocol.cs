@@ -102,7 +102,7 @@ namespace KingmakerMountedCombat.Diagnostics
             run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" || run == "cav08-plan-marks-l12-07" || run == "cav08-plan-marks-l12-08" || run == "cav08-plan-marks-l12-09" || run == "cav08-plan-marks-l12-10" || run == "cav08-plan-marks-l12-11" || run == "cav08-plan-charge-tb-05" ||
             run == "cav08-plan-lion-share-05" || run == "cav08-plan-lion-share-06" || run == "cav08-plan-lion-share-07" ||
             run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]\\z", RegexOptions.CultureInvariant) ||
-            run != null && Regex.IsMatch(run, "^cav08-plan-(marks-l12-1[2-4]|charge-tb-(0[6-9]|1[01])|shroud-l15-0[5-9]|(step-tb|flame-l5)-0[5-8]|(orders-gendarme|cockatrice-l8|paw-l15|flame-pair|sword-l20|flame-kills|charge-joint)-0[56])\\z", RegexOptions.CultureInvariant);
+            run != null && Regex.IsMatch(run, "^cav08-plan-(marks-l12-1[2-4]|charge-tb-(0[6-9]|1[01])|shroud-l15-0[5-9]|(step-tb|flame-l5)-0[5-8]|(orders-gendarme|cockatrice-l8|paw-l15|flame-pair|sword-l20|flame-kills|charge-joint)-0[56]|frames-(foot|mounted|fight)-0[5-8])\\z", RegexOptions.CultureInvariant);
         internal const string PartyCold = "cavalier-party-cold";
         internal static bool PartyWriter(string run) => run == "cav03-party-save-01" || run == "cav03-party-save-02";
         // Turn-based cold runs (a second pairing, the real-time pair unchanged): cold-03 reads save-01 and cold-04 reads save-02.
@@ -198,10 +198,12 @@ namespace KingmakerMountedCombat.Diagnostics
             scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave || scenario == CavalierPlanScenario;
         internal static bool OrdinaryRun(string run) => run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
             run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02";
+        // The recorded windows of the performance comparison: Mounted Combat alone, on the same minimal profile. Numbers beyond 04 exist for the three compared workloads only.
+        internal static bool FrameRun(string run) => run != null && Regex.IsMatch(run, "^cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8])\\z", RegexOptions.CultureInvariant);
         internal static bool AttackFoundation(string run, CavalierColdSource source)
         {
             // The Bear and Boar plans' and the dwarf seat plans' base-game attempts share the minimal profile (scripts/runtime/OrdinaryAttackFoundation.ps1).
-            if (OrdinaryRun(run) ||
+            if (OrdinaryRun(run) || FrameRun(run) ||
                 System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|restart-tb)-0[1-4]$"))
                 return source?.ProducerRunId == "cav08-minimal-horse-02" &&
                     source.Manual?.Sha256 == "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";

@@ -176,6 +176,7 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanBind("owner", fixtureAdmission.Rider);
             PlanBind("ownerMount", fixtureAdmission.Horse);
             PlanBind("main", game.Player.MainCharacter.Value);
+            planOrigin = game.Player.MainCharacter.Value.Position;
             yield return PlanWait(() => planUnits.Values.All(unit => unit.Commands.Empty), 20, "an idle party");
             PlanLease(planUnits.Values.ToArray());
 
@@ -546,8 +547,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { if (planTextures != null) PlanTexturesBack(); }
                 finally
                 {
-                    planTrace.Dispose();
-                    plan["diceReleased"] = planTrace.DiceReleased;
+                    try { PlanRecordEnd(); }
+                    finally
+                    {
+                        planTrace.Dispose();
+                        plan["diceReleased"] = planTrace.DiceReleased;
+                    }
                 }
             }
         }

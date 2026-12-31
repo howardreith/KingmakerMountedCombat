@@ -5,8 +5,10 @@
 # And the Druid and the Ranger who take the Smilodon from the game's own lists: with Call of the Wild the Ranger's list has none, so only the Druid's plan has cav07 attempts too.
 # A fight that a scene ends and starts again: cav08-plan-restart-tb-* with Mounted Combat alone.
 # No other plan or profile inherits this selection.
+# The recorded windows of the performance comparison (plans frames-*) share it too: Mounted Combat alone.
+function Test-KmcFrameRun([string]$Id) { return $Id -cmatch '^cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8])$' }
 function Test-KmcOrdinaryRun([string]$Id) {
-    return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
+    return (Test-KmcFrameRun $Id) -or $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
         $Id -cmatch '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|restart-tb)-0[1-4]$'
 }
 # The one other installed mod that a run keeps beside Mounted Combat, or nothing. It is staged from the run's own verified copy of the live Mods folder, as

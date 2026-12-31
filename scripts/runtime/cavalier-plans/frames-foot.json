@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "name": "frames-foot",
+  "purpose": "Frame times of a party that walks on foot: two riders beside their animals and the party's own character go up and down one straight by the player's own ground order. For the matched comparison of two builds. Mounted Combat is the only mod.",
+  "cases": [
+    "the recorded window is whole and belongs to this run",
+    "the whole party walked on foot during the window"
+  ],
+  "actors": {"rider": {"level": 3, "order": "Sword", "mount": "Horse"}},
+  "targets": {},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "window", "do": "record", "workload": "walk", "warmup": 30, "seconds": 120}
+  ]
+}

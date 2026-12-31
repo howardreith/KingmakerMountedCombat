@@ -41,6 +41,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | `bench` | in `bond-after` only, move the plan's own dismounted hire to the remote roster and back | native |
 | `observe` | a state snapshot; with `actor` and `ability` also which of the units that ability could take at that moment (`targets`: available, native `CanTarget`), without an order | read |
 | `save` | one guarded Manual of the plan's own leaf, with the record it was written from and the record after it; only in a plan whose manifest row declares the leaf | fixture |
+| `record` | one window of frame times in real time, `workload` `idle`, `walk` or `fight`, after 30 s of the same workload; see Recorded windows | native, measured |
 
 The first step of every plan is a `mode`: real time or turn-based is never left to the installation's preference. Each `mode` returns the one before it exactly, and the finish returns the last.
 
@@ -53,6 +54,14 @@ A step that fails leaves `stopped` on its row: frame, pause, game mode, turn, la
 `attack` takes `also` (a second unit on foot gets the same order in the same frame), `taker` (the plan's cavalier who takes this one attack on himself: the attack, its roll and its damage are his, while the attacker's command keeps its target) and `hold` (a mounted pair's order goes on through the next steps until a `stop`). A `wait` for an event takes `since`: the event is counted from the start of that earlier step, because it may already have happened. An ability of the caster's own runs at once, as the action bar runs it; a declared refusal of an ability that is unavailable gives no order at all.
 
 An order that the game refuses fails the run, unless the step says `"refuse": true`; then the refusal is the recorded result, and an order that acts fails.
+
+## Recorded windows
+
+`record` measures one window of frames for the comparison of two builds; `cav08-plan-frames-*` are its only plans. `idle` leaves the party alone, `walk` sends the whole selected party up and down one straight by the player's own ground order, given again only when everybody has arrived, and `fight` lets a mounted pair's held attack go on. The route is looked for from the place where the party's own character stood when the plan began. The step teleports nobody.
+
+The recorder (`Diagnostics/FrameRecorder.cs`) consists of temporary Harmony hooks on 22 methods of Mounted Combat, added by the step and taken back by it, so an ordinary game has no check for it at all. A frame starts at the entry of `CompositionRoot.Update`; row N holds what happens until the next entry, and the entry that ends the window is the closing row. Each row has the frame number, the clock, the game's own frame time, the collection counter, the heap, the state, how many units moved and how far, the rider's distance from the mount, the orders given and, per method, calls, time with and time without the measured methods inside it. All of it goes to buffers made before the window and once, after it, to `cavalier-frames.csv`.
+
+`cavalier-plans/Frames.ps1` judges whether a recording is whole, belongs to its run and holds its workload; it says nothing about speed. `Measure-KmcFrames` gives the numbers of one run, `Export-KmcFrames` the three columns `frame,frame_ms,gc_changed`. A collection counter that does not move while the heap shrinks stays `unknown`. `host` is the plan engine with custody and trace; the mod's own work is `update` without `host`. The hooks cost time themselves: compare only runs with the same recorder, and subtract nothing.
 
 ## Forced dice
 
