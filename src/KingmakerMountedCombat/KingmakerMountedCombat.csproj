@@ -844,6 +844,7 @@
     <Compile Include="Integration\MountedPatchController.cs" />
     <Compile Include="Integration\MountedRangedProvocationBridge.cs" />
     <Compile Include="Integration\MountedRangedProvocationSeam.cs" />
+    <Compile Include="Integration\MountedCastingProvocationSeam.cs" />
     <Compile Include="Integration\ProperFlankingCoverCompatibility.cs" />
     <Compile Include="Integration\ProperFlankingReach.cs" />
     <Compile Include="Integration\MountedReactionTrace.cs" />

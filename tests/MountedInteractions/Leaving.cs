@@ -10,7 +10,7 @@ using UnityEngine;
 // Attacks of opportunity for leaving reach, in the game's own engagement tick: who left, who turned, who pays.
 static class Leaving
 {
-    private sealed class Reactions : IGlobalSubscriber, IAttackOfOpportunityHandler
+    internal sealed class Reactions : IGlobalSubscriber, IAttackOfOpportunityHandler
     {
         public readonly List<string> All = new List<string>();
         public void HandleAttackOfOpportunity(UnitEntityData attacker, UnitEntityData target) { All.Add(attacker.UniqueId + ">" + target.UniqueId); Runner.Trace("REACTION " + All.Last()); }
@@ -27,12 +27,12 @@ static class Leaving
             Due.Clear();
         }
     }
-    private static Table table;
-    private static UnitEntityData enemy;
-    private static Reactions reactions;
+    internal static Table table;
+    internal static UnitEntityData enemy;
+    internal static Reactions reactions;
     private static bool Unseen() => false;
 
-    private static void Begin(bool mounted, bool turns, bool spear, Action before = null)
+    internal static void Begin(bool mounted, bool turns, bool spear, Action before = null)
     {
         Restart.Install();
         Harmony12.HarmonyInstance.Create("kmc.tests.leaving").Patch(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment).GetMethod("HideOffWeapon"),
@@ -73,7 +73,7 @@ static class Leaving
             table.Until(() => fighters.All(unit => unit.CombatState.CanActInCombat), 12, "everybody may act");
         }
     }
-    private static Kingmaker.Items.ItemEntityWeapon Like(Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon club, string name, Action<Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType> but)
+    internal static Kingmaker.Items.ItemEntityWeapon Like(Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon club, string name, Action<Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType> but)
     {
         var type = Copy(club.Type, table.World.Blueprint<Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType>(name + " type")); but(type);
         return new Kingmaker.Items.ItemEntityWeapon((Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon)Copy(club, table.World.Blueprint<Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon>(name)).Set("m_Type", type));
@@ -85,7 +85,7 @@ static class Leaving
         return to;
     }
 
-    private static UnitEntityData Another(string name, UnitEntityData like, Vector3 at)
+    internal static UnitEntityData Another(string name, UnitEntityData like, Vector3 at)
     {
         var made = table.World.Enemy(name, at.x, at.z);
         made.View.Set("HandsEquipment", System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment)));
@@ -150,8 +150,8 @@ static class Leaving
         table.Check(table.Rider.CombatState.AttackOfOpportunityCount == many - 1, "one reaction paid: " + table.Rider.CombatState.AttackOfOpportunityCount + " left");
     }
 
-    private static float Reach(UnitEntityData by, UnitEntityData on) => by.View.Corpulence + on.View.Corpulence + by.GetThreatHand().Weapon.AttackRange.Meters;
-    private static void Stand(UnitEntityData unit, Vector3 at) => table.Moves(unit, at.x, at.z);
+    internal static float Reach(UnitEntityData by, UnitEntityData on) => by.View.Corpulence + on.View.Corpulence + by.GetThreatHand().Weapon.AttackRange.Meters;
+    internal static void Stand(UnitEntityData unit, Vector3 at) => table.Moves(unit, at.x, at.z);
     private static void Faces(float degrees) { table.Mount.Orientation = degrees; table.Mount.View.transform.rotation = Quaternion.Euler(0, degrees, 0); }
 
     // The foe this far inside the rider's reach, with the animal facing it, everybody engaged and nobody's reaction spent.

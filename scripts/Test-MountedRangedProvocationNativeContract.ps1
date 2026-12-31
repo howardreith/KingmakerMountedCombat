@@ -14,6 +14,7 @@ param([string]$Configuration = 'Release')
 #      unpatched.
 #   5. Where Call of the Wild is installed (the owner's game runs it): its own engagement patches applied to the real methods, and the
 #      product's rewrites and observers applied beside them.
+#   6. The same for the one check a spell makes of its caster (UnitUseAbility.OnTick 06002734, MountedCastingProvocationSeam).
 # Not covered: any game run. Behavior (who is asked, native's answers, cadence, lifecycle) is in Test-MountedAlpha2AttackPathHarness.ps1.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -716,4 +717,45 @@ if (-not (Test-Path -LiteralPath $cotwDll -PathType Leaf)) {
     }
     Check (@($foreign | Where-Object { (Owners $_.Target) -ne 0 }).Count -eq 0) 'every Call of the Wild patch applied for this check was removed again'
 }
+# ---- 6. a spell's check: the one place where a caster is asked whether somebody threatens it (docs/MOUNTED-RANGED-AOO-PROVOCATION.md, "Spells") ----
+$command = GameType 'Kingmaker.UnitLogic.Commands.UnitUseAbility'; $castTick = $command.GetMethod('OnTick', $any)
+$castSeam = KmcType 'KingmakerMountedCombat.Integration.MountedCastingProvocationSeam'
+$castTranspiler = $patches.GetMethod('CastProvocationTranspiler', $any); $engagedHelper = $patches.GetMethod('NativeCasterEngaged', $any); $castHelper = $patches.GetMethod('NativeCastProvocation', $any)
+function CastStatus { [string]$castSeam.GetProperty('Status', $any).GetValue($null, $null) }
+Check ($castTick.MetadataToken -eq 0x06002734 -and [int]$castSeam.GetField('CastTickToken', $any).GetRawConstantValue() -eq 0x06002734 -and
+    (Count (IlText $castTick) ';ldarg.0;call get_Executor;callvirt get_CombatState;callvirt get_IsEngaged;brfalse.s;ldarg.0;call TryCastingDefensively;brtrue.s;call get_Instance;callvirt get_CombatEngagementController;ldarg.0;call get_Executor;callvirt ProvokeAttackOfOpportunity;ldarg.0;') -eq 1 -and
+    (Count (IlText $castTick) 'get_IsEngaged;') -eq 1 -and (Count (IlText $castTick) ';callvirt ProvokeAttackOfOpportunity;') -eq 1) '06002734 is UnitUseAbility.OnTick: engaged, not cast defensively, then one ProvokeAttackOfOpportunity(Executor)'
+Check ((Signature $engagedHelper) -ceq 'Boolean (UnitCombatState state)' -and (IlText $engagedHelper).StartsWith(';ldarg.0;callvirt get_IsEngaged;brtrue') -and
+    (Signature $castHelper) -ceq 'Void (UnitCombatEngagementController controller,UnitEntityData unit,UnitUseAbility command)' -and
+    (IlText $castHelper).StartsWith(';ldarg.0;ldarg.1;callvirt ProvokeAttackOfOpportunity;') -and (Count (IlText $castHelper) 'ProvokeAttackOfOpportunity;') -eq 1) 'both helpers of the cast make native''s own call first, and a yes of native''s is final'
+$isEngagedGet = $state.GetProperty('IsEngaged').GetGetMethod(); $executorGet = (GameType 'Kingmaker.UnitLogic.Commands.Base.UnitCommand').GetProperty('Executor').GetGetMethod()
+$defensively = $command.GetMethod('TryCastingDefensively', $any); $gameType = GameType 'Kingmaker.Game'
+$gameGet = $gameType.GetProperty('Instance').GetGetMethod(); $controllerGet = $gameType.GetProperty('CombatEngagementController').GetGetMethod()
+function New-Cast {
+    $toEndA = $labelSource.DefineLabel(); $toEndB = $labelSource.DefineLabel()
+    $code = @((New-Ci $ops::Ldarg_0 $null), (New-Ci $ops::Call $executorGet), (New-Ci $ops::Callvirt $combatStateGet), (New-Ci $ops::Callvirt $isEngagedGet), (New-Ci $ops::Brfalse_S $toEndA),
+        (New-Ci $ops::Ldarg_0 $null), (New-Ci $ops::Call $defensively), (New-Ci $ops::Brtrue_S $toEndB), (New-Ci $ops::Call $gameGet), (New-Ci $ops::Callvirt $controllerGet),
+        (New-Ci $ops::Ldarg_0 $null), (New-Ci $ops::Call $executorGet), (New-Ci $ops::Callvirt $provoke), (New-Ci $ops::Ldarg_0 $null), (New-Ci $ops::Ret $null))
+    [void]$code[13].labels.Add($toEndA); [void]$code[13].labels.Add($toEndB)
+    , $code
+}
+$castBound = Invoke-Rewrite $castTranspiler (New-Cast)
+Check ((CastStatus) -ceq 'bound' -and (Shape $castBound) -ceq 'ldarg.0;call get_Executor;callvirt get_CombatState;call NativeCasterEngaged;brfalse.s;ldarg.0;call TryCastingDefensively;brtrue.s;call get_Instance;callvirt get_CombatEngagementController;ldarg.0;call get_Executor;ldarg.0;call NativeCastProvocation;ldarg.0@;ret') 'the cast''s two sites are rewritten together and nothing else is'
+$noRoll = New-Cast; $noRoll[7] = New-Ci $ops::Pop $null
+$otherCheck = New-Cast; $otherCheck[6] = New-Ci $ops::Call $executorGet
+$castStray = New-Cast; [void]$castStray[8].labels.Add($labelSource.DefineLabel())
+$otherExit = New-Cast; [void]$otherExit[13].labels.Clear(); [void]$otherExit[14].labels.Add($otherExit[4].operand); [void]$otherExit[14].labels.Add($otherExit[7].operand)
+$twoEngaged = New-Cast; $twoEngaged = @($twoEngaged[0..3]) + @((New-Ci $ops::Pop $null)) + @($twoEngaged[0..14])
+$noRequest = New-Cast; $noRequest[12] = New-Ci $ops::Pop $null
+$castCases = [ordered]@{ 'the defensive roll ignored' = $noRoll; 'another question in place of the defensive roll' = $otherCheck; 'a branch target inside the check' = $castStray
+    'the branches landing elsewhere' = $otherExit; 'two IsEngaged reads' = $twoEngaged; 'no provocation' = $noRequest }
+foreach ($entry in $castCases.GetEnumerator()) {
+    $before = ShapeFull $entry.Value; $after = Invoke-Rewrite $castTranspiler $entry.Value
+    Check ((ShapeFull $after) -ceq $before -and (CastStatus).StartsWith('unbound: ') -and -not [bool]$castSeam.GetProperty('Bound', $any).GetValue($null, $null)) ('cast tick with ' + $entry.Key + ': left exactly as found and reported (' + (CastStatus) + ')')
+}
+$realCast = Invoke-RealTranspile $castTick $castTranspiler 'kmc.contract.casting-provocation'; $realCastStatus = CastStatus
+# Every instruction as the installed one, but for the two calls and the one load before the second.
+function Names($Items) { @($Items | ForEach-Object { (Norm $_.opcode) + $(if ($_.operand -is [Reflection.MemberInfo]) { ' ' + $_.operand.Name } else { '' }) + '@' + $_.labels.Count }) -join ';' }
+$expectedCast = (Names $realCast.Original).Replace('callvirt get_IsEngaged@0', 'call NativeCasterEngaged@0').Replace('callvirt ProvokeAttackOfOpportunity@0', 'ldarg.0@0;call NativeCastProvocation@0')
+Check ($null -eq $realCast.Error -and $realCastStatus -ceq 'bound' -and (Names $realCast.Current) -ceq $expectedCast -and $expectedCast.Contains('call NativeCastProvocation@0') -and $realCast.OwnersAfter -eq 0) 'the installed Harmony12 rewrites the real UnitUseAbility.OnTick 06002734 at both sites, and the method is as it was after unpatching'
 Write-Host ('Mounted ranged provocation native contract PASS=' + $script:passed + ' FAIL=0')

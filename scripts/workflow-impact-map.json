@@ -959,6 +959,35 @@
       ]
     },
     {
+      "id": "mounted-provocation",
+      "title": "Attacks of opportunity a rider's shot or spell provokes, and defensive casting, when an enemy reaches only the animal",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/MountedRangedProvocationPolicy.cs",
+        "src/KingmakerMountedCombat/Integration/MountedRangedProvocation*.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCastingProvocationSeam.cs",
+        "tests/MountedInteractions/Casting.cs",
+        "scripts/Test-CastingScenarios.ps1",
+        "scripts/Test-MountedRangedProvocationNativeContract.ps1"
+      ],
+      "focusedTests": [
+        "Test-CastingScenarios.ps1",
+        "Test-MountedRangedProvocationNativeContract.ps1",
+        "Test-MountedAlpha2AttackPathHarness.ps1"
+      ],
+      "nativeRoutes": [
+        "none yet: no game plan casts beside an enemy that reaches only the animal"
+      ],
+      "neighbors": [
+        "native UnitUseAbility.OnTick, UnitCombatEngagementController and RuleCheckCastingDefensively",
+        "Call of the Wild's prefix on TryCastingDefensively"
+      ],
+      "safetyChecks": [
+        "no engagement list is written",
+        "both sites of the cast are bound or neither",
+        "a ray's own roll gets no second chance for an enemy at the animal only"
+      ]
+    },
+    {
       "id": "leaving-reach",
       "title": "Attacks of opportunity for leaving reach when a seated rider is one of the two",
       "paths": [

@@ -1,0 +1,38 @@
+The Casting scenarios: a spell cast beside enemies on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS Casting.Exceptions:a potion's kind of ability
+PASS Casting.Exceptions:a ray alone
+PASS Casting.Exceptions:a refresh breaks off
+FAIL Casting.Exceptions:a refresh broke off before   because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+PASS Casting.Exceptions:a shot alone
+FAIL Casting.Exceptions:a shot in the same moment   because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+PASS Casting.Exceptions:a swift spell
+PASS Casting.Exceptions:on foot, a potion's kind of ability
+PASS Casting.Exceptions:on foot, a ray alone
+PASS Casting.Exceptions:on foot, a shot alone
+PASS Casting.Exceptions:on foot, a shot in the same moment
+PASS Casting.Exceptions:on foot, a swift spell
+PASS Casting.Exceptions:on foot, the enemy does not see the rider
+PASS Casting.Exceptions:on foot, the enemy leaves before the check
+PASS Casting.Exceptions:on foot, two enemies
+PASS Casting.Exceptions:on foot, two enemies, the first has no reaction left
+PASS Casting.Exceptions:the enemy does not see the animal
+PASS Casting.Exceptions:the enemy does not see the rider
+PASS Casting.Exceptions:the enemy leaves before the check
+FAIL Casting.Exceptions:two enemies   because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+FAIL Casting.Exceptions:two enemies, the first has no reaction left   because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+PASS Casting.InReach:both, real time
+PASS Casting.InReach:both, turns
+PASS Casting.InReach:nobody, real time
+PASS Casting.InReach:nobody, turns
+PASS Casting.InReach:on foot out of reach, real time
+PASS Casting.InReach:on foot, real time
+PASS Casting.InReach:on foot, turns
+FAIL Casting.InReach:only the animal, real time   because: expected defends: defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+FAIL Casting.InReach:only the animal, turns   because: expected defends: defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+PASS Casting.InReach:only the saddle, real time
+PASS Casting.InReach:only the saddle, turns
+
+Mounted interaction behaviour: 26 passed, 6 failed, 24 s.

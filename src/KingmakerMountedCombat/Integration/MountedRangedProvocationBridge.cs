@@ -496,30 +496,76 @@ namespace KingmakerMountedCombat.Integration
         {
             try
             {
-                if (controller == null || unit == null || rule == null || rule.RuleAttackWithWeapon == null)
+                if (rule == null || rule.RuleAttackWithWeapon == null)
                 {
                     return;
                 }
-                var pair = pairOf(unit);
-                if (!Applies(pair, unit))
-                {
-                    return;
-                }
-                var state = StateOf(controller);
-                state.HeardFrame = frameNumber();
-                Record recorded;
-                if (state.Depth > 0 && state.Records.TryGetValue(unit, out recorded) && recorded.Is(pair))
-                {
-                    // A roll inside a running tick by a rider this tick still has a record for: native's queue holds the rider
-                    // once, for both rolls (the record ends where native clears it), and a walk in progress for it goes on.
-                    return;
-                }
-                state.Records[unit] = new Record(pair, rule.Weapon?.Blueprint?.name, state.Tick, state.Depth > 0);
+                Queued(controller, unit, rule.Weapon?.Blueprint?.name);
             }
             catch (Exception error)
             {
                 Report("a native ranged roll was not observed", error);
             }
+        }
+
+        // Called by the cast site right after native's own ProvokeAttackOfOpportunity(unit), so only for a cast native itself found to provoke.
+        internal void ObserveNativeCastProvocation(UnitCombatEngagementController controller, UnitEntityData unit, string spell)
+        {
+            try
+            {
+                Queued(controller, unit, spell);
+            }
+            catch (Exception error)
+            {
+                Report("a native cast was not observed", error);
+            }
+        }
+
+        // Whether somebody holds this mounted rider at the pair's body only, which native's IsEngaged cannot say. The holders are those of
+        // the last engagement tick, which must have returned: after one that threw, native's own answer stands.
+        internal bool EngagedAtBodyOnly(UnitCombatEngagementController controller, UnitEntityData unit)
+        {
+            try
+            {
+                State state;
+                Body body;
+                if (controller == null || unit == null || unit.CombatState == null || !states.TryGetValue(controller, out state) ||
+                    state.Depth != 0 || !state.Bodies.TryGetValue(unit, out body))
+                {
+                    return false;
+                }
+                var since = frameNumber() - state.TickFrame;
+                var pair = pairOf(unit);
+                return since >= 0 && since <= 1 && Applies(pair, unit) && body.Is(pair) && Added(body, unit, pair.Mount, unit.CombatState.EngagedBy).Count != 0;
+            }
+            catch (Exception error)
+            {
+                Report("whether a caster is held at the mount's body was not read", error);
+                return false;
+            }
+        }
+
+        private void Queued(UnitCombatEngagementController controller, UnitEntityData unit, string cause)
+        {
+            if (controller == null || unit == null)
+            {
+                return;
+            }
+            var pair = pairOf(unit);
+            if (!Applies(pair, unit))
+            {
+                return;
+            }
+            var state = StateOf(controller);
+            state.HeardFrame = frameNumber();
+            Record recorded;
+            if (state.Depth > 0 && state.Records.TryGetValue(unit, out recorded) && recorded.Is(pair))
+            {
+                // A roll inside a running tick by a rider this tick still has a record for: native's queue holds the rider
+                // once, for both rolls (the record ends where native clears it), and a walk in progress for it goes on.
+                return;
+            }
+            state.Records[unit] = new Record(pair, cause, state.Tick, state.Depth > 0);
         }
 
         // Called by the tick site in place of the one EngagedBy read. native is that read's own result and is returned unchanged (the

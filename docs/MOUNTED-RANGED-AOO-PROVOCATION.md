@@ -192,7 +192,7 @@ lab object with in-code defaults), so the switch is the build's own.
 
 ### Scope limits, recorded
 
-- A mounted rider's **spell** rolls (rays, ranged touch) and the cast itself keep native's unpatched answer: with the enemy in the
+- *(Up to 0.3.9; the cast itself is repaired since, see [Spells](#spells-casting-beside-an-enemy-that-reaches-only-the-animal).)* A mounted rider's **spell** rolls (rays, ranged touch) and the cast itself keep native's unpatched answer: with the enemy in the
   band, neither the defensive-casting check (`UnitUseAbility` reads the rider's own `IsEngaged`) nor the roll's provocation
   happens. The mission excludes spell casting; bridging the roll alone would give an attack of opportunity without the
   concentration check that precedes it natively.
@@ -356,6 +356,43 @@ lab object with in-code defaults), so the switch is the build's own.
   scanned that grows with the length of a fight.
 - Native's queue is a set drained once per tick, so several arrows resolved in one tick are one provocation, on foot and mounted
   alike.
+
+## Spells: casting beside an enemy that reaches only the animal
+
+Remediation II, KI05B, 31 December 2026, unreleased. **Checked offline in the game's own rules only; no game was started.**
+
+**The gap.** About a second into a standard-action spell the game asks once whether anybody threatens the caster (`UnitUseAbility.OnTick` 06002734, `CombatState.IsEngaged`). If so it rolls for defensive casting, and a failed roll provokes
+everybody who threatens the caster. An enemy that reaches the animal but not the saddle is not counted, so the rider cast without a roll and without risk. On foot the same enemy at the same gap counts.
+
+**The repair.** That one question is also answered yes when the bow repair above knows of an enemy that holds the rider at the animal's body. If the roll then fails, the game's own request is recorded like a shot's, so that the same
+enemies are asked. The roll, its difficulty, the exemptions, each reaction and its cost, and the concentration roll after a wound stay the game's. No engagement list is written. Both call sites are bound together or neither
+(`MountedCastingProvocationSeam`); unbound, one warning is logged and casting is as before.
+
+The [scenarios](evidence/known-issues-2/casting-scenarios.txt) use the game's own cast command and rules. Released main fails six, all with an enemy at the animal only.
+
+| Case | Mounted, now | On foot |
+| --- | --- | --- |
+| Enemy reaches the saddle, the animal, or both; real time and turns | one roll; when it fails one attack on the rider, one reaction paid, one concentration roll; when that fails the spell is lost | the same |
+| Enemy reaches neither | nothing | nothing |
+| Supernatural ability, swift spell, enemy gone before the check | nothing | nothing |
+| Two enemies | each strikes once; if the first cannot react, the second still does | the same |
+| An arrow in the same moment as the failed roll | one attack for both | the same |
+| An arrow alone | one attack | the same |
+| **A ray's own roll** | an enemy at the animal only: **none**. The cast has already been asked about | **one more attack** |
+| **Enemy sees the rider but not the animal, and reaches only the animal** | **nothing** | one roll, as anyone it sees |
+| Enemy sees the animal but not the rider | nothing | nothing |
+
+**Two differences remain.**
+
+- *Rays.* The game lets a ray provoke twice, by the cast and by the roll. For an enemy at the animal only, the second chance was left out on purpose. Adding it would match the game on foot exactly; it is an owner decision.
+- *An animal the enemy cannot see.* The game itself decides who reaches the animal, and it does not count an enemy that cannot see it. To cover this the mod would need its own test of reach. An earlier version had one, and it
+  overruled other mods. This stays unsupported, for bows as well.
+
+**An interrupted refresh.** With a fault thrown inside the game's engagement refresh during the cast, nobody vouches for who is at the body: the game's own answer stands and the cast goes on. Once the refresh works again, so does the check.
+The five sequences of round 24 above, in which another mod's callback clears a unit in the middle of this mod's reading, stay hypothetical: no installed mod does that, and none was reproduced here.
+
+**Not covered.** Potions, scrolls and wands (the game's exemptions, untouched and not played here), spell animations (the table's cast lasts three seconds), Call of the Wild's change of the defensive roll (the roll is called as before),
+and any game run.
 
 ## Reproduction and mutation evidence
 

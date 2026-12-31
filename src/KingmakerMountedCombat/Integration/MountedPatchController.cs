@@ -457,6 +457,12 @@ namespace KingmakerMountedCombat.Integration
                 if (!MountedRangedProvocationSeam.Bound)
                     logger.Warning("Mounted ranged provocation is not bound; mounted ranged attacks keep the game's unpatched provocation: roll handler " +
                         MountedRangedProvocationSeam.RollSiteStatus + "; engagement tick " + MountedRangedProvocationSeam.TickSitesStatus + ".");
+                // The same for a spell: native asks a caster's own EngagedBy whether to roll for defensive casting. Its one read and the
+                // one ProvokeAttackOfOpportunity call behind it are bound together (MountedCastingProvocationSeam) or not at all.
+                PatchExact(typeof(UnitUseAbility), "OnTick", MountedCastingProvocationSeam.CastTickToken, Type.EmptyTypes, null, null,
+                    nameof(PatchMethods.CastProvocationTranspiler));
+                if (!MountedCastingProvocationSeam.Bound)
+                    logger.Warning("Mounted casting provocation is not bound; a mounted caster keeps the game's unpatched check: " + MountedCastingProvocationSeam.Status + ".");
                 PatchExact(typeof(UnitCombatCooldownsController), "TickOnUnit", 0x0600934A, new[] { typeof(UnitEntityData) }, nameof(PatchMethods.CombatCooldownPrefix), nameof(PatchMethods.CombatCooldownPostfix));
                 PatchExact(typeof(UnitCombatPrepareController), "Tick", 0x0600936F, Type.EmptyTypes, nameof(PatchMethods.CombatPreparePrefix));
                 PatchExact(typeof(Kingmaker.Controllers.Projectiles.Projectile), "OnHit", 0x06009270,
@@ -3285,6 +3291,22 @@ namespace KingmakerMountedCombat.Integration
                 MountedRangedProvocationSeam.BindTickSites(instructions,
                     typeof(PatchMethods).GetMethod(nameof(NativeProvocationCandidates), BindingFlags.Static | BindingFlags.NonPublic),
                     typeof(PatchMethods).GetMethod(nameof(NativeProvocationQueueCleared), BindingFlags.Static | BindingFlags.NonPublic));
+
+            // The transpiled cast tick calls this where it read the caster's IsEngaged: native's own read first.
+            internal static bool NativeCasterEngaged(UnitCombatState state) =>
+                state.IsEngaged || PatchBridge.RangedProvocation?.EngagedAtBodyOnly(Kingmaker.Game.Instance?.CombatEngagementController, state.Unit) == true;
+
+            // And this where it called ProvokeAttackOfOpportunity: native's own call first, then the observation that it was for a cast.
+            internal static void NativeCastProvocation(UnitCombatEngagementController controller, UnitEntityData unit, UnitUseAbility command)
+            {
+                controller.ProvokeAttackOfOpportunity(unit);
+                PatchBridge.RangedProvocation?.ObserveNativeCastProvocation(controller, unit, command?.Spell?.Blueprint?.name);
+            }
+
+            internal static IEnumerable<CodeInstruction> CastProvocationTranspiler(IEnumerable<CodeInstruction> instructions) =>
+                MountedCastingProvocationSeam.Bind(instructions,
+                    typeof(PatchMethods).GetMethod(nameof(NativeCasterEngaged), BindingFlags.Static | BindingFlags.NonPublic),
+                    typeof(PatchMethods).GetMethod(nameof(NativeCastProvocation), BindingFlags.Static | BindingFlags.NonPublic));
 
             internal static void ProjectileHitPostfix(Kingmaker.Controllers.Projectiles.Projectile __instance)
             {
