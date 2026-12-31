@@ -189,6 +189,11 @@ repaired code (one DLL, `5d795070`, built from `aac78839` and again from `01397a
 from the saddle) and `cav08-plan-liege-turns-02` (the debt in turn-based combat) passed, with the installation restored and verified.
 `cav08-plan-liege-turns-01` stays a FAIL: the native surprise round gave him a turn the plan did not expect; its five redirect cases passed. Both plans
 are also played offline (`scripts/cavalier/Test-LiegeRidingPlans.ps1`). The late mod conflict is proved by the probe only.
+`cav08-plan-liege-foot-02` (31 December 2026, old laptop, build `c7e27bb8` from `1e7af96b`; the laptop's own mods, Call of the Wild among them): Redirect
+Attack for an ally on foot in turn-based combat. In the Lion's own turn it cost that turn's swift action; in the enemy's turn it was owed and taken from his next
+turn; without a swift action nothing was redirected or paid. The run's page on GitHub says "unknown", because the upload of the result was refused; the
+result read from the laptop itself is a pass, the installation was restored and verified, and the plan's reader run again on that result passes all 16 general
+checks and all four cases.
 
 **Only the game can show**: a real full attack, bow shot and charge that change target in the middle, the animations, a real cover bridge.
 
