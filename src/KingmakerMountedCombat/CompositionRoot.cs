@@ -50,6 +50,7 @@ namespace KingmakerMountedCombat
         private readonly CompanionNameService companionNames;
         private readonly RidingDogTackService ridingDogTack;
         private readonly MountSaddleService mountSaddles;
+        private readonly BardingAppearanceService bardingAppearance;
         private readonly RemovalPreparationShortcut removalShortcut;
         private bool disposed;
         // An update failure whose destructive cleanup was deferred because an
@@ -69,6 +70,7 @@ namespace KingmakerMountedCombat
                 companionNames = new CompanionNameService(key => blueprintText.Text(key), logger);
                 ridingDogTack = new RidingDogTackService(logger);
                 mountSaddles = new MountSaddleService(logger);
+                bardingAppearance = new BardingAppearanceService(logger);
                 world = new MountedWorldService(logger, settings);
                 relationship = world.Primary.Relationship;
                 combat = world.Primary.Combat;
@@ -167,6 +169,7 @@ namespace KingmakerMountedCombat
                 try { mountedShield?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { pairPresentation?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { riderFalls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                try { bardingAppearance?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { mountSaddles?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { ridingDogTack?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { companionNames?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
@@ -244,6 +247,7 @@ namespace KingmakerMountedCombat
             persistence.Enabled = true;
             nativeControls.SetEnabled(true);
             barding.Watch(true);
+            bardingAppearance.Show(true);
             var overlayEnabled = settings.EnableDiagnosticOverlay ||
                 (runtimeAutomation != null && runtimeAutomation.RequiresLegacyDiagnosticOverlay);
             playerAction.SetOverlayEnabled(overlayEnabled);
@@ -263,6 +267,8 @@ namespace KingmakerMountedCombat
             nativeControls.SetEnabled(false);
             playerAction.SetOverlayEnabled(false);
             barding.Watch(false);
+            // UMM calls no update of a mod that is switched off, so the drawn armor comes off here.
+            bardingAppearance.Show(false);
             explorationObserver.Reset();
             Integration.MountedNativeRunScope.Reset();
             Integration.NativeCommandTerminalBranches.Reset();
@@ -525,6 +531,8 @@ namespace KingmakerMountedCombat
             riderFalls.Update();
             companionNames.Update();
             mountSaddles.Update();
+            // After the saddles: whether an animal is large enough for one decides where its armor is left open.
+            bardingAppearance.Update();
             // Here and not above: the retries of outstanding cleanup come before anything asks whether the mod is switched on.
             barding.Watch(IsEnabled);
             runtimeAutomation?.ObserveStartupPreHostEnd();
@@ -619,6 +627,7 @@ namespace KingmakerMountedCombat
             mountedShield.Dispose();
             pairPresentation.Dispose();
             riderFalls.Dispose();
+            bardingAppearance.Dispose();
             mountSaddles.Dispose();
             ridingDogTack.Dispose();
             companionNames.Dispose();

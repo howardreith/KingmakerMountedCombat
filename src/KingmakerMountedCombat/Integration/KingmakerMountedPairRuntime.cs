@@ -645,6 +645,7 @@ namespace KingmakerMountedCombat.Integration
             try { riderAttachmentLease.Acquire(riderView.transform, positionAnchor); }
             catch { ObserveAttachmentBoundary("acquire-failed"); throw; }
             ObserveAttachmentBoundary("acquire-after");
+            MountViewParts.Joined(mountView, riderView);
             riderOverride.Configure(
                 mount,
                 positionAnchor,
@@ -776,6 +777,8 @@ namespace KingmakerMountedCombat.Integration
                     try { riderAttachmentLease.Restore(); }
                     catch { if (observeRestore) ObserveAttachmentBoundary("restore-failed"); throw; }
                     if (observeRestore) ObserveAttachmentBoundary("restore-after");
+                    // Appearance only: it neither holds up nor fails the parting.
+                    if (observeRestore) try { MountViewParts.Parted(mountView, rider?.View ?? riderView); } catch (Exception exception) { logger.Warning("The mount's view could not make its lists anew: " + exception.Message); }
                     if (observeRestore && riderAttachmentLease.LastRestoreUsedCapturedOrdinal)
                     {
                         logger.Warning("Rider view returned to its parent by its captured sibling ordinal because its slot reservation was lost.");

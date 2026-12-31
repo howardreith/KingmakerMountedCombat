@@ -1098,6 +1098,12 @@
         "src/KingmakerMountedCombat/Domain/BardingWearerPolicy.cs",
         "src/KingmakerMountedCombat/Domain/BardingBlueprintIds.cs",
         "src/KingmakerMountedCombat/Domain/BardingSuits.cs",
+        "src/KingmakerMountedCombat/Domain/BardingShape.cs",
+        "src/KingmakerMountedCombat/Domain/BardingFits.cs",
+        "src/KingmakerMountedCombat/Domain/BardingPaint.cs",
+        "src/KingmakerMountedCombat/Integration/BardingAppearanceService.cs",
+        "src/KingmakerMountedCombat/Integration/MountViewParts.cs",
+        "tests/BardingShapeTests.cs",
         "src/KingmakerMountedCombat/Integration/BardingBlueprints.cs",
         "src/KingmakerMountedCombat/Integration/BardingWatch.cs",
         "src/KingmakerMountedCombat/Integration/BardingService.cs",
@@ -1190,6 +1196,11 @@
         "scripts/runtime/cavalier-plans/bearboar-leopard-saveworn.json",
         "scripts/runtime/cavalier-plans/bearboar-monitorlizard-saveworn.assert.ps1",
         "scripts/runtime/cavalier-plans/bearboar-monitorlizard-saveworn.json",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BardingDrawn.cs",
+        "scripts/Test-BardingRenderer.ps1",
+        "scripts/runtime/BardingDrawnChecks.ps1",
+        "scripts/runtime/cavalier-plans/barding-drawn.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-drawn.json",
         "scripts/runtime/cavalier-plans/barding-wards.json",
         "scripts/runtime/cavalier-plans/barding-wards.assert.ps1"
       ],
@@ -1204,7 +1215,8 @@
         "Test-BardingSupply.ps1",
         "Test-BardingTreasures.ps1",
         "Test-BardingSites.ps1",
-        "Test-BardingPlayable.ps1"
+        "Test-BardingPlayable.ps1",
+        "Test-BardingRenderer.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [

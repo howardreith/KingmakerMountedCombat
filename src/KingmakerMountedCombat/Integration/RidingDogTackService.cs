@@ -105,7 +105,7 @@ namespace KingmakerMountedCombat.Integration
             var group = view.GetComponentsInChildren<LODGroup>(true).FirstOrDefault(item => OwnedBy(item, view));
             var lods = group == null ? null : group.GetLODs();
             if (lods != null && lods.Length > 0) candidates = lods[0].renderers.OfType<SkinnedMeshRenderer>().Where(item => OwnedBy(item, view));
-            return candidates.Where(item => item != null && item.GetComponent<RidingDogTackBinding>() == null && item.GetComponent<MountSaddleBinding>() == null && item.sharedMesh != null &&
+            return candidates.Where(item => item != null && item.GetComponent<RidingDogTackBinding>() == null && item.GetComponent<MountSaddleBinding>() == null && !BardingAppearanceService.IsBarding(item) && item.sharedMesh != null &&
                     (unreadableToo || item.sharedMesh.isReadable) && item.bones != null && item.bones.Length > 0)
                 .OrderByDescending(item => item.sharedMesh.isReadable).ThenByDescending(item => item.sharedMesh.vertexCount).FirstOrDefault();
         }

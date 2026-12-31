@@ -116,6 +116,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (planSaving) return;
             // Armed only once a plan has been given a bareback companion; the offline plan worlds never reach it.
             if (planSeatArmed) PlanSeatTick();
+            if (planBardingWatch != null) BardingWatchFrame();
             foreach (var unit in fixturePair ?? new UnitEntityData[0])
                 // The native end of turn-based combat turns every controllable character's AI on again (CombatController.HandleCombatEnd).
                 if ((bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
@@ -188,6 +189,9 @@ namespace KingmakerMountedCombat.Diagnostics
             plan["errors"] = planTrace.Errors;
             var rows = new JArray();
             plan["steps"] = rows;
+            // Between its windows a plan that measures does not wait for the screen either: at 30 Hz a page that is given its frames takes three times as long as at 90. The limit of the game itself stays.
+            var sync = QualitySettings.vSyncCount; var measures = steps.Any(step => (string)step["do"] == "measure");
+            if (measures) { plan["sync"] = sync; QualitySettings.vSyncCount = 0; }
             try
             {
                 foreach (JObject step in steps)
@@ -223,7 +227,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 planTrace.Step = "finish";
                 yield return PlanFinish(game);
             }
-            finally { PlanRelease(); }
+            finally { try { PlanRelease(); } finally { if (measures) QualitySettings.vSyncCount = sync; } }
         }
 
         private JArray PlanStates(IEnumerable<UnitEntityData> units) => new JArray(units.Where(unit => unit.IsInState).Select(unit => (object)planTrace.State(unit)).ToArray());

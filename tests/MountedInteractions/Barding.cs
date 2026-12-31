@@ -1064,7 +1064,10 @@ static class Barding
         Same(how == "another name" ? 0 : 1, stable.Guarded.Length, "whatever has the name is in the way of removing the mod");
         if (how == "the library was replaced") { byId.Remove(Leather); Check(((string)Orders.Call("PutOnRefusal", pet, suit, false) ?? "").Contains("not available"), "not while its original is not there"); return; }
         if (!ours) return;
-        Check(PutOn(pet, suit), "it goes on"); Same(bare[0] + 3 + 4, Numbers(pet)[0], "armor class"); Check(TakeOff(pet) && Numbers(pet).SequenceEqual(bare), "and off without a trace"); Same(1, stable.Suits, "and is in the bags");
+        Check(PutOn(pet, suit), "it goes on"); Same(bare[0] + 3 + 4, Numbers(pet)[0], "armor class");
+        object drawn = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingAppearanceService").Call("LookOf", pet), look = Orders.Assembly.GetType("KingmakerMountedCombat.Domain.BardingLook").Call("Of", Studded);
+        Check(drawn != null && ReferenceEquals(drawn, look), "and is drawn as what it was made from");
+        Check(TakeOff(pet) && Numbers(pet).SequenceEqual(bare), "and off without a trace"); Same(1, stable.Suits, "and is in the bags");
     }
 
     [Scenario("The seventeen suits are the game's own armor items with their own numbers, and a failed registration leaves nothing", "sound", "a missing donor", "another enhancement", "a taken identity")]

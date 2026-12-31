@@ -96,7 +96,7 @@
    "result": "fail",
    "restored": true,
    "stale": true,
-   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "verdict": "kmtest: unknown, GitHub kept no copy. Not recovered by kmtest; the laptop's own summary, copied by hand: test-failed",
    "settled": "failed: a fault of the plan",
    "evidence": "0ff6fa3c9e74c6a6f1c509a97dbdc080c032e261795232c51d9ac54fb2039491",
    "dll": "b558ffc9563682213a991185bffa692754ab6d58c8e1dd2c7f9120a0ccb14f7f"
@@ -550,7 +550,7 @@
    "result": "fail",
    "restored": true,
    "stale": true,
-   "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: test-failed",
+   "verdict": "kmtest: unknown, GitHub kept no copy. Not recovered by kmtest; the laptop's own summary, copied by hand: test-failed",
    "settled": "test-failed: the member could get no nearer than two metres to the Fort's chest",
    "evidence": "1dd7d195c25a7304b54184e9b99ae3603336090f7e25375050e1760b428db0a3",
    "dll": "02a610c95aafa4397eb3fcc0d2bb9130f7a9107691fd6da80583f2eabfd78b0e"
@@ -663,7 +663,7 @@
    "machine": "OLD LAPTOP",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "d3d28a693feb5d229081697f4ff04aee559aa681686a9d801ee6791659862078",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
@@ -709,7 +709,7 @@
    "machine": "DATA",
    "result": "fail",
    "restored": false,
-   "stale": false,
+   "stale": true,
    "settled": "failed for a reason outside the mod: the PC was switched to remote desktop during the game, which changed the game's saved screen settings, and the test's guard refused them. The settings were put back with the repository's own recovery scripts, and mods, saves and settings were read again as before the run. The game itself went through, and the reader accepts it",
    "evidence": "1a8a8f7f7d2a4cd841a1ccbdb89c65eb0df1235058428c5b9493ef5ee68bdaf4",
    "dll": "f9b67c5b2557a6b5802e21fde19d8f959a569a4edd8e2623b7a9c50824c43cc8"
@@ -721,7 +721,7 @@
    "machine": "DATA",
    "result": "fail",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "settled": "failed, everything restored. The plan was longer than the 480 seconds a plan may take, and was split in two",
    "evidence": "91b352ee02824fa648db1adee8b033c6992b0111e4ca6f65f2ce82b44dc24550",
    "dll": "e71a9087e12d759aef9a1d1c9fc04d0a3f79f079a06eb200db2a0c7336357792"
@@ -733,7 +733,7 @@
    "machine": "DATA",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "evidence": "6f90b2369e2cea4aee1f5861f04b5d2edad5e2a4b3d27c1be3576c48f2398511",
    "dll": "945fe6040fe5db80b97eda6aa6140dfef4d44da2aa7404a6c726acd2287d0a68"
   },
@@ -744,7 +744,7 @@
    "machine": "OLD LAPTOP",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "639689a10c4bca35cceeae334cbfe5d287ca9354972dff808be249b87977e9a0",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3",
@@ -757,7 +757,7 @@
    "machine": "OLD LAPTOP",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "load": "5aebd96c2a3db10d8b5e61235d10e198addc006e044d31847a71e476d5b40329",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3",
@@ -770,7 +770,7 @@
    "machine": "OLD LAPTOP",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "c387b78583807e03067c250b58d895191a2d315c02645cbb3a96d0abe5f8d14c",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"

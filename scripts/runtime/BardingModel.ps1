@@ -6,7 +6,7 @@ $KmcTables[84] = Digest @(10..93 | ForEach-Object { "goods-${_}x1" })
 $kindOf = @{ Horse = '4016c7db400ab721ff125aef9e65e202'; RidingDog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'; Bear = 'a207eff7953731b44acf1a3fa4354c2d'; Boar = '3eb6ad60c8b9fe34fafa32e1f429ff5b'; Mammoth = 'e7aa96d15a45238438ae4cfb476f6bb9'; Dog = '918939943bf32ba4a95470ea696c2ba5'; Wolf = 'eab864d9ca3415644a792792fd81bf87'
     Elk = '8e43d402ca1a2ad44ac9d2c9fe99f32c'; Smilodon = '8a6986e17799d7d4b90f0c158b31c5b9'; Leopard = '54cf380dee486ff42b803174d1b9da1b'; MonitorLizard = '57381165c3f4b4740a872e54f62c3a14' }
 $plans = Join-Path $PSScriptRoot 'cavalier-plans'; $script:passed = 0
-function Case([string]$Name, [scriptblock]$Body) { & $Body }
+$KmcTold = New-Object System.Collections.Generic.List[string]; function Case([string]$Name, [scriptblock]$Body) { $KmcTold.Add($Name); & $Body }
 function Pass([string]$What) { $script:passed++; Write-Output "PASS $What" }
 function Copy-Deep($Value) { return ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 20 -Compress -InputObject $Value) }
 
@@ -47,6 +47,7 @@ function Look([string]$Unit, [string]$Suit = '') {
     return Copy-Deep $look
 }
 function Shots([string]$Id, [int]$Count) { return @(1..$Count | ForEach-Object { @{ name = "$Id$_"; file = "movement-visuals/barding-$Id$_.png"; sha256 = 'a' * 64 } }) }
+function Views([string]$Id) { return @('side','front','rear','play' | ForEach-Object { @{ name = "bareback-barding-$Id-$_"; file = "movement-visuals/sprint5-bareback-barding-$Id-$_.png"; sha256 = ([string][char](97 + [Array]::IndexOf(@('side','front','rear','play'), $_))) * 64; error = $null } }) }
 # The list as the mod makes it: what the animal wears first, then each spare suit.
 function Rows([string]$Unit, [bool]$Laid = $false, [bool]$Locked = $false) {
     $own = { param($guid) $(if ($guid -ceq $O) { 'Leather Armor' } else { $KmcSuits[$guid][0] }) }; $list = @($w.suits | Where-Object { -not $_.on -or $_.on -ceq $Unit } | Sort-Object { $_.on -cne $Unit })
@@ -108,7 +109,22 @@ function As-Handed([string]$Plan, $Run) {
     foreach ($p in $Run.PSObject.Properties) { if (-not $handed.Contains($p.Name) -or $p.Name -cin 'id','plan') { throw "A made-up run brings its own $($p.Name)." }; $handed[$p.Name] = $p.Value }
     return [pscustomobject]$handed
 }
-function Test-Plan([string]$Plan, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed $Plan (Copy-Deep $Sound); & $Change; Try-Reader "${Plan}: $What" $Refusal { & "$plans/$Plan.assert.ps1" $run } }
+function Test-Plan([string]$Plan, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed $Plan (Copy-Deep $Sound); & $Change; $KmcTold.Clear(); Try-Reader "${Plan}: $What" $Refusal { & "$plans/$Plan.assert.ps1" $run }
+    # A game is refused if its reader asks other cases than the plan names, or in another order; so is a made-up run that is accepted.
+    if (-not $Refusal -and ($KmcTold -join '|') -cne (@($run.plan.cases) -join '|')) { throw "FAIL ${Plan}: its reader asks $($KmcTold.Count) cases that are not the $(@($run.plan.cases).Count) the plan names: $(@(Compare-Object @($run.plan.cases) $KmcTold | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join '; ')" } }
 # A wrong number that the sheet shows as well, so that only the rule itself can find it.
 function Truly($R, [string]$Number, [int]$Value) { $R.after.$Number = $Value; $R.sheet.$Number = "$Value" }
 function Row([string]$Id) { return @($run.steps | Where-Object { $_.id -ceq $Id })[0].result }
+# What the test host measures of drawn armor in a sound run (RuntimeAutomationHost.BardingDrawn.cs): how it lies on the coat, how it stands to its rider, and what was seen of a ride.
+function Model-Parts([double]$Middle, [double]$Far, [double]$Under) { foreach ($a in 'front','middle','rear') { foreach ($b in 'lower','upper') { foreach ($c in 'left','right') { @{ part = "$a-$b-$c"; points = 40; middle = $Middle; far = $Far; under = $Under } } } } }
+function Model-Lies { return @{ worn = @(Model-Parts 0.02 0.07 0.02); lifted = @(Model-Parts 0.36 0.4 0.0); pressed = @(Model-Parts 0.0 0.01 0.8)
+    panels = @(0..5 | ForEach-Object { @{ panel = $_; points = 40; middle = 0.03; far = 0.08; under = 0.05 } }); sunk = @{ points = 40; middle = 0.0; far = 0.0; under = 0.95 }; loose = @{ points = 40; middle = 0.33; far = 0.36; under = 0.0 }; covered = @(0..9 | ForEach-Object { 0.1 }); concealed = 0.95 } }
+function Model-Rider { return @{ bodies = 1; unread = 0; points = 2077; worn = @{ inside = 6; deep = 1; deepest = 0.021; at = @(0, 0, 0); where = @{ LCalf = 1 } }; uncut = @{ inside = 300; deep = 180; deepest = 0.11; at = @(0, 0, 0); where = @{ LCalf = 60; LThigh = 40; RCalf = 50; RThigh = 30 } } } }
+function Model-Motion([string[]]$Kinds) { $m = @{}; foreach ($k in $Kinds) { $m[$k] = @{ looks = 4; asked = 520; unread = 0; deep = 3; deepest = 0.031; middle = 0.05; under = 0.1; far = 0.14; panel = 0.07; where = @{ RCalf = 3 }; lasts = Model-Lasts } }; return $m }
+function Model-Lasts { return @{ panels = 6; pieces = 10; buried = 0.05; away = 0.04; covered = 0.1; leg = 1; legDeep = 0.024 } }
+function Model-Always([int]$From = 0, [int]$To = 0, [int[]]$Blows = @()) { return (Model-Lasts) + @{ looks = 9; missed = 0; from = $From; to = $To; blows = @($Blows) } }
+# A seat step's own record: on a saddled animal (the pelvis from the chest), on a bare back (the hips from the seat's place), and at a place of its own that hangs on no bone (the Mammoth's).
+function Model-Seated([bool]$Saddle = $true, [bool]$Own = $false) { $s = @{ unit = 'rider'; mounted = $true; poseHealthy = $true; presentation = 'relationship=Mounted;seatGeometry={unavailable};seatCalibration=bareback;'; seat = @{ pelvis = @{ x = 0.0; y = 1.73; z = 0.1 }; hips = @{ x = 0.0; y = 1.7; z = 0.1 } } }
+    if ($Own) { $s.presentation = 'relationship=Mounted;seatGeometry={unavailable};seatCalibration=none(no animated saddle);attachmentLease=True;' }
+    elseif ($Saddle) { $s.presentation = 'relationship=Mounted;seatGeometry={pelvisMountLocal=(0.0198, 2.2040, 0.2810);chestMountLocal=(-0.0002, 1.4936, 0.4754);chestWorld=(1.0, 2.0, 3.0)};' } else { $s.seat.declaredSeatTop = @{ x = 0.0; y = 1.6; z = 0.12 } }; return ,@($s) }
+function Model-Seat { return @{ skins = 1; lost = 0; triangles = 8000; points = 700; bones = @{ Pelvis = @(0, 1.7, 0); Head = @(0, 2.4, 0); L_foot = @(-0.4, 1.1, 0.1); R_foot = @(0.4, 1.1, 0.1) } } }

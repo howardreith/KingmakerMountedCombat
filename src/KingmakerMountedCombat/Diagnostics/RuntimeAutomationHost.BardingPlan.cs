@@ -28,7 +28,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private const string BardingTrader = "5db389e0409ef534d81358555e6ab99d", BardingTable = "f720440559fc00949900bfa1575196ac";
         // The plans from before the merchants had suits: each brings its own goods and reads the table bare, or opens the offer itself. Every other run, and every game of a player, has what the mod offers.
         private static readonly string[] BardingWithoutOffer = { "-barding-horse-", "-barding-fitting-", "-barding-beside-", "-barding-retrain-", "-barding-custody-", "-barding-fall-", "-barding-training-", "-barding-combat-", "-barding-turns-",
-            "-barding-wards-", "-barding-capital-", "-barding-treasures-", "-barding-sites-", "-savesuit-", "-savedead-", "-savesold-", "-savetrain-", "-savegifts-" };
+            "-barding-wards-", "-barding-capital-", "-barding-treasures-", "-barding-sites-", "-barding-drawn-", "-savesuit-", "-savedead-", "-savesold-", "-savetrain-", "-savegifts-" };
         internal static bool BardingOffered(string runId) => !BardingWithoutOffer.Any(runId.Contains);
 
         // The merchant's table the plan trades at: Oleg's, or in the capital the smith's.
@@ -62,6 +62,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["thing"] = CavalierPlanTrace.Id(item);
             }
             else if (act == "away" || act == "shape" || act == "grow" || act == "raise" || act == "cancel" || act == "woken" || act == "sleep") yield return PlanBardingLife(game, unit, suit, act, result);
+            else if (act == "draw") yield return PlanBardingDrawn(game, unit, (string)step["by"], (bool?)step["marked"] == true, (string)step["id"], result);
             else if (act == "pages") yield return PlanBardingPages(game, unit, suit, (string)step["id"], result);
             else if (act == "stash" || act == "fetch")
             {
@@ -241,6 +242,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     yield return PlanFrames(60);
                     during["on"] = BardingLook(game, unit, suit);
+                    var asked = Time.unscaledTime; while (!BardingDrawnRightly(unit) && Time.unscaledTime - asked < 3f) yield return null;
+                    during["drawn"] = BardingDrawn(unit);
                     // The same order a player could give now, by the rule every order goes through.
                     during["refusal"] = BardingEquipment.TakeOffRefusal(unit, unit.Body.Armor.MaybeArmor);
                 }
@@ -501,8 +504,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["thing"] = CavalierPlanTrace.Id(thing);
                 Func<bool> done = () => wear ? ReferenceEquals(slot.MaybeItem, thing) : slot.MaybeItem == null;
                 var from = elapsedSeconds;
-                while (elapsedSeconds - from < 3 && !done()) yield return PlanFrames(5);
+                while (elapsedSeconds - from < 3 && !done()) yield return null;
                 result["done"] = done();
+                // From the moment the game's slot holds the other suit until the animal wears its armor, or none.
+                if (done()) { var changed = Time.unscaledTime; while (!BardingDrawnRightly(unit) && Time.unscaledTime - changed < 3f) yield return null; result["drawnAfter"] = BardingDrawnRightly(unit) ? new JValue(Math.Round(Time.unscaledTime - changed, 3)) : JValue.CreateNull(); }
                 if (!wear && done()) result["returned"] = had != null && had.HoldingSlot == null && ReferenceEquals(had.Collection, game.Player.Inventory);
                 yield return PlanFrames(30);
                 yield return PlanWindowShot(overlay, shots, id + "-then", "barding");
