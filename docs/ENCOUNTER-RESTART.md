@@ -117,14 +117,33 @@ The Candidate tier passed on `6fdfbc83f` (11 of 11, no game). Only the plan's re
   was offered or carried out.
 - Save, load and area change right around such a scene: the hook stands back there by its conditions; one case checks the load.
 - If unsettled work (a charge still being cleaned up) holds back the end of the fight past the start of the next one, the pair enters that
-  fight unregistered if its old turn still stood, one or several updates later too: turns are sound, but in the first round the animal has its own and the
-  rider's mounted attacks are refused. From the second round on they share their turn (next section). Without an old turn, or once the end is delivered in peace, the pair shares its
+  fight unregistered if its old turn still stood, one or several updates later too. Since KI01B (draft, not released) it shares its turn from the first round all the same:
+  the mod binds the two when the game asks for the first of them, before anybody has acted and once the costs of the old fight have run out. If turns were switched off and on in
+  between, the pair shares its turn from the second round on. Without an old turn, or once the end is delivered in peace, the pair shares its
   turn normally. Other pairs are not affected by this one's old turn being ended, but no pair is registered while the game holds a turn. On main the rider's
   turn broke, or the fight stopped for good with an error. The game keeps running charges during a scene and the mod keeps clearing them, so this needs a scene of a few
   frames or a failed cleanup. The new warning shows the case.
 - A pair that stops being valid (the animal shrinks) after the mod's last update and before the new fight is still registered; it dismounts on the
   next update and the animal waits one round. The start of every ordinary fight has the same moment.
 - If the rider or the animal alone leaves a fight that goes on, and returns: see the next section.
+
+## The next fight begins while an old charge is still being finished
+
+Status: **corrected on a draft branch (KI01B, 31 December 2026), not released and not run in the game.**
+
+**What was wrong.** The end of the first fight stays held back while the mod finishes a charge. If the next fight begins meanwhile, over the old turn, the pair was not registered: in the
+first round the rider and the animal had separate turns and every attack from the saddle was refused.
+
+**Rule now.** The late end settles the old turn once for each of the two, as before. The new fight has only just begun and has asked nobody, so the pair is bound when the game asks for its first
+actor, and the first turn waits until the costs of the old fight have run out. Nobody is prepared for that and no cost is given back. If turns were switched off and on in between, the fight is not new, and
+the pair shares its turn from the second round on.
+
+**Checks.** *Restart.HeldThenStrikes*, 5 scenarios: both fights without a pause (either one leaving first), one update between them, the old end reported twice, and an attack ordered while the old
+charge is still being finished. The old turn ends once for the rider and once for the animal, the old charge strikes nobody and nobody strikes before it is settled; then the rider strikes from the saddle in three rounds, pays once each time, the
+fight ends and the pair rides away without a dismount. All five fail on the branch before this change. *Restart.Held* compares the same beginnings with an ordinary end, lets the rider get off and on by hand and starts one more fight; *Restart.HeldPairs*
+keeps a second pair beside it.
+
+**Not shown.** The busy charge is set by the test, no charge was ridden. The palace fight against Irovetti was not attempted: it needs a save of that scene, and no disposable one exists. It stays unverified.
 
 ## One of the two leaves a fight that goes on, and returns
 
@@ -146,7 +165,8 @@ shared turn is the rider's next ordinary turn, which the game itself starts, and
   partner returns, that choice stands.
 - An animal whose rider leaves before their shared turn has begun keeps its own turn of that round. Before, it lost it.
 - If the old charge, an order or a ride of the pair is still being finished when the round begins, that whole round stays unshared, and the next one is asked.
-- A pair that began a fight unregistered (the held-back end above) also shares its turn from the second round on. Before, it did not until the rider dismounted.
+- A pair that began a fight unregistered (the held-back end above) also shares its turn: from the first round on if that fight has only just begun, otherwise from the second.
+  Before, it did not until the rider dismounted.
 - A partner who stays away, a dismounted rider, and turns switched off leave everything as it was.
 - Nothing new is saved. After a load the past of an unregistered pair is unknown, so it waits for the next round.
 

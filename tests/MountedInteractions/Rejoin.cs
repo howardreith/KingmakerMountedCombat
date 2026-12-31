@@ -134,9 +134,9 @@ static class Rejoin
     static List<string> In(int round, IEnumerable<string> turns) => turns.Where(turn => turn.StartsWith(round + ":")).Select(turn => turn.Substring(turn.IndexOf(':') + 1)).ToList();
 
     // From this round on everything is as in any fight of a pair: one shared turn, each prepared and ended once with nothing owed, one blow paid once.
-    static void WholeRounds(Table table, UnitEntityData enemy, Restart.Rolls rolls, int from, int count)
+    internal static void WholeRounds(Table table, UnitEntityData enemy, Restart.Rolls rolls, int from, int count)
     {
-        var before = Restart.Prepared;
+        var before = Restart.Prepared; var refused = Restart.Lines("refused").Count;
         table.Check(Fight.RoundNumber == from, "round " + from + " begins");
         Rounds(table, from + count, turn => { if (turn.Unit == table.Rider) Strike(table, enemy, rolls, turn); });
         Runner.Trace(Chronicle.Tell(Chronicle.Record));
@@ -148,7 +148,7 @@ static class Rejoin
             table.Check(Chronicle.In(round, "strikes").EndsWith("Rider") && Chronicle.In(round, "strikes") == Chronicle.In(round, "pays"), "round " + round + ": whoever strikes pays once: " + Chronicle.In(round, "strikes") + "/" + Chronicle.In(round, "pays"));
         }
         table.Check(Restart.Prepared == before + count, "one shared turn a round");
-        table.Check(Restart.Lines("refused").Count == 0, "no order was refused");
+        table.Check(Restart.Lines("refused").Count == refused, "no order was refused");
         table.Check(table.Riding, "the rider stays in the saddle");
     }
 
