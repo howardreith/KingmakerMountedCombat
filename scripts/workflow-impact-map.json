@@ -1114,6 +1114,30 @@
       "safetyChecks": [
         "a pair is registered only while the party, the rider and the mount are all out of combat; nothing is prepared, refunded or replayed there"
       ]
+    },
+    {
+      "id": "mounted-charge-play",
+      "title": "A Mounted Charge from order to expiry, and whom a pair reaches and threatens",
+      "paths": [
+        "src/KingmakerMountedCombat/Integration/MountedCombatController.Charge*.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCharge*.cs",
+        "src/KingmakerMountedCombat/Integration/MountedPairSingleAttack.cs",
+        "tests/MountedInteractions/Charges.cs"
+      ],
+      "focusedTests": [
+        "Test-ChargeScenarios.ps1",
+        "Test-ChargeOwnershipContracts.ps1",
+        "Test-ChargeBuffContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "cavalier-plan bearboar-*-charge: both strikes of a charge at the edge of reach"
+      ],
+      "neighbors": [
+        "the class features that ask whom the rider threatens (CavalierChallengeComponents, CavalierCockatrice, CavalierShroud)"
+      ],
+      "safetyChecks": [
+        "the threat of each unit stays the game's own answer; nothing here widens a reach"
+      ]
     }
   ]
 }

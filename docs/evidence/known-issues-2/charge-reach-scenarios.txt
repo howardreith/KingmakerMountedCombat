@@ -1,0 +1,42 @@
+The Charges scenarios on reach and threat on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS Charges.BothStrikes:club, last 5 cm, real time
+PASS Charges.BothStrikes:club, last 5 cm, turns
+PASS Charges.BothStrikes:club, well inside, real time
+PASS Charges.BothStrikes:club, well inside, turns
+PASS Charges.BothStrikes:spear, well inside, real time
+PASS Charges.BothStrikes:spear, well inside, turns
+PASS Charges.Edge:club, beyond, real time
+PASS Charges.Edge:club, beyond, turns
+PASS Charges.Edge:club, inside, real time
+PASS Charges.Edge:club, inside, turns
+PASS Charges.Edge:club, last 5 cm, real time
+PASS Charges.Edge:club, last 5 cm, turns
+PASS Charges.Edge:spear, beyond, real time
+PASS Charges.Edge:spear, beyond, turns
+PASS Charges.Edge:spear, inside, real time
+PASS Charges.Edge:spear, inside, turns
+PASS Charges.Edge:spear, last 5 cm, real time
+PASS Charges.Edge:spear, last 5 cm, turns
+PASS Charges.Provoked:Horse, real time
+PASS Charges.Provoked:Horse, turns
+PASS Charges.Provoked:Smilodon at its last 5 cm, real time
+PASS Charges.Provoked:Smilodon at its last 5 cm, turns
+PASS Charges.Provoked:Smilodon, real time
+PASS Charges.Provoked:Smilodon, turns
+PASS Charges.StrikeAndThreat:Horse, attack, real time
+PASS Charges.StrikeAndThreat:Horse, attack, turns
+PASS Charges.StrikeAndThreat:Horse, charge, real time
+PASS Charges.StrikeAndThreat:Horse, charge, turns
+PASS Charges.StrikeAndThreat:on foot, attack, real time
+PASS Charges.StrikeAndThreat:on foot, attack, turns
+PASS Charges.StrikeAndThreat:Smilodon, attack, real time
+PASS Charges.StrikeAndThreat:Smilodon, attack, turns
+PASS Charges.StrikeAndThreat:Smilodon, charge, real time
+PASS Charges.StrikeAndThreat:Smilodon, charge, turns
+PASS Charges.StrikeAndThreat:Wolf, attack, turns
+PASS Charges.StrikeAndThreat:Wolf, charge, real time
+
+Mounted interaction behaviour: 36 passed, 0 failed, 15 s.

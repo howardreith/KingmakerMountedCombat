@@ -1,0 +1,40 @@
+Whom a seated rider threatens at the moment of their own strike, from game runs already on record
+=================================================================================================
+Read on 31 December 2026 from the strike records of the automation runs kept on DATA; no game was started for it.
+Every record holds the places of rider, animal and target and the answer of the game's own UnitEngagementExtension.IsEngage at that strike.
+Input: 161 runs, 839 strikes of mounted riders; SHA-256 of the sorted list "run hash": 6ccc96ee6b1ac7c878ced3f4118319d63f8f1c5c576044c51cc4e3de984685c4.
+Counted below: ordered longsword strikes whose bodies were recorded, without the runs under size spells and one run that changed the animal under its name: 645.
+
+Rule tested: rider to target < rider's body + target's body + 0.61 m. It gives the recorded answer in 636 of 645.
+The other 9, all in the "slay" steps of the "paw" plans, were threatened although up to 13 cm too far for it. The records do not say why.
+Farthest strike beyond animal's body + target's body + 0.61 m: 0.050 m (allowed: 0.05).
+
+animal      body   seat ahead | charges: threatens / not  | attacks: threatens / not 
+All versions (0.2.22 to 0.3.8):
+Bear        1.06  0.15.. 0.15 |          0 / 11           |          5 / 8           
+Boar        1.06 -0.46..-0.45 |          0 / 0            |          0 / 2           
+Dog         1.06 -0.08..-0.08 |          0 / 2            |          0 / 6           
+Elk         1.06 -0.15..-0.15 |          0 / 7            |          0 / 0           
+Horse       0.90  0.15.. 0.50 |        153 / 47           |        282 / 12          
+Leopard     1.06  0.15.. 0.15 |          0 / 1            |          0 / 0           
+Mammoth     1.06 -0.23..-0.23 |          0 / 2            |          0 / 9           
+RidingDog   0.70  0.07.. 0.08 |          0 / 6            |          9 / 21          
+Smilodon    1.06 -0.23..-0.23 |          0 / 45           |          0 / 9           
+Wolf        1.06 -0.38..-0.38 |          0 / 2            |          0 / 6           
+all                           |        153 / 123          |        296 / 73          
+
+Since 0.3.4, when the Horse and the Riding Dog got their one place for the rules:
+Bear        1.06  0.15.. 0.15 |          0 / 3            |          5 / 5           
+Dog         1.06 -0.08..-0.08 |          0 / 2            |          0 / 6           
+Elk         1.06 -0.15..-0.15 |          0 / 7            |          0 / 0           
+Horse       0.90  0.47.. 0.47 |         10 / 0            |         57 / 0           
+Leopard     1.06  0.15.. 0.15 |          0 / 1            |          0 / 0           
+Mammoth     1.06 -0.23..-0.23 |          0 / 2            |          0 / 6           
+RidingDog   0.70  0.08.. 0.08 |          0 / 2            |          0 / 6           
+Smilodon    1.06 -0.23..-0.23 |          0 / 45           |          0 / 9           
+Wolf        1.06 -0.38..-0.38 |          0 / 2            |          0 / 6           
+all                           |         10 / 64           |         62 / 38          
+
+Seat ahead: how much nearer the rider is to the target than the animal. The target is usually straight ahead; a target at the side or behind makes it smaller.
+Body: as recorded. Of Bear, Boar, Dog, Elk, Leopard, Mammoth, Smilodon and Wolf the record was made before the game drew them at 1.5152 of their size; that factor is applied,
+and agrees with the 2.37 m at which these animals' own threat ends in the same records and with the 2.42 m that the Bear, Elk, Leopard and Smilodon charge runs state.
