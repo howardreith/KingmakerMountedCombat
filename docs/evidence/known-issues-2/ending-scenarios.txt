@@ -1,0 +1,47 @@
+KI07B, tests/MountedInteractions/Endings.cs on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+
+PASS Endings.ChargeInstead:Chest, real time
+PASS Endings.ChargeInstead:Chest, turns
+PASS Endings.ChargeInstead:Door, real time
+PASS Endings.ChargeInstead:Door, turns
+PASS Endings.ComesApart:Chest, gets off
+PASS Endings.ComesApart:Chest, is dead for good
+PASS Endings.ComesApart:Chest, is knocked out
+PASS Endings.ComesApart:Chest, turns, gets off
+PASS Endings.ComesApart:Chest, turns, is dead for good
+PASS Endings.ComesApart:Chest, turns, is knocked out
+PASS Endings.ComesApart:Door, gets off
+PASS Endings.ComesApart:Door, is knocked out
+PASS Endings.ComesApart:Person, gets off
+PASS Endings.ComesApart:Person, is knocked out
+PASS Endings.ComesApart:SkillCheck, gets off
+PASS Endings.ComesApart:Trap, gets off
+PASS Endings.ComesApart:Trap, is knocked out
+PASS Endings.Delay:a fault
+PASS Endings.Delay:a fault on foot
+PASS Endings.Delay:a fault, by itself
+PASS Endings.Delay:no fault
+PASS Endings.Delay:no fault, by itself
+PASS Endings.OthersAfterAFault:Corpse
+PASS Endings.OthersAfterAFault:Corpse on foot
+PASS Endings.OthersAfterAFault:Person
+PASS Endings.OwnCheck:both selected
+PASS Endings.OwnCheck:selected alone
+PASS Endings.OwnCheck:selected alone on foot
+PASS Endings.UseDuringACharge:a walk, real time
+PASS Endings.UseDuringACharge:Hold, real time
+PASS Endings.UseDuringACharge:Hold, turns
+PASS Endings.UseDuringACharge:nothing more, real time
+PASS Endings.UseDuringACharge:nothing more, turns
+PASS Endings.UseDuringACharge:Stop, real time
+PASS Endings.UseDuringACharge:Stop, turns
+PASS Endings.WayOpensInTheTurn:Chest
+PASS Endings.WayOpensInTheTurn:Chest, found shut
+PASS Endings.WayOpensInTheTurn:Door
+PASS Endings.WayOpensInTheTurn:Door on foot
+PASS Endings.WayOpensInTheTurn:Door, found shut
+PASS Endings.WayOpensInTheTurn:SkillCheck
+
+Mounted interaction behaviour: 41 passed, 0 failed, 20 s.

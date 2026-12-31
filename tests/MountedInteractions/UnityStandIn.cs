@@ -329,6 +329,10 @@ public static class UnityStandIn
         return true;
     }
 
+    // The game asks this before it stops a coroutine. None ever runs here.
+    [Native("UnityEngine.MonoBehaviour::IsObjectMonoBehaviour")] public static bool IsObjectMonoBehaviour(UnityEngine.Object o) => o is MonoBehaviour;
+    [Native("UnityEngine.MonoBehaviour::StartCoroutineManaged2")] public static Coroutine StartCoroutine(MonoBehaviour b, System.Collections.IEnumerator routine) => null;
+
     [Native("UnityEngine.Behaviour::get_enabled")] public static bool IsEnabled(Behaviour b) => Of(b).Enabled;
     [Native("UnityEngine.Behaviour::get_isActiveAndEnabled")] public static bool IsActiveAndEnabled(Behaviour b) => Of(b).Enabled && (object)Of(b).Owner != null && IsActiveInHierarchy(Of(b).Owner);
 

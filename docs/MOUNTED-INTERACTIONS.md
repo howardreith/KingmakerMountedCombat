@@ -97,7 +97,8 @@ that click, the animal's own walk finished, and one roll of the rider's Trickery
 - Left alone: while the driven unit cannot follow the stick at once, the game's own stick code throws on every frame, on foot as well.
 - Declined: an ability in reach ends for a walk. From the saddle it is used while the mount walks, as in 0.3.x.
 - Left alone: after a use that throws, the game keeps the order in its slot for nine seconds, on foot as well. The mount is free at once,
-  but the pair's automatic attacks wait for the rider's order.
+  but the pair's automatic attacks wait for the rider's order. Measured on the test table, without turns: the rider's own next blow
+  comes after 10.2 s mounted and 9.3 s on foot; after a use without a fault 7.0 s and 6.0 s. An attack the player orders comes at once.
 
 ## Known limits
 
@@ -107,6 +108,9 @@ that click, the animal's own walk finished, and one roll of the rider's Trickery
   passes the Stop to the rider itself, and it ends everything, as on foot.
 - An object clicked during a mounted charge waits, like a walk, until the charge and the mount's strike are over; then the mount goes
   back and the rider uses it once. The plan `charge-use` plays this in the game. The charge itself does not run offline.
-- Not played: a charge ordered while a use is waiting; the party selector for a skill check; a navmesh cut that settles
-  late; a door recovery inside a turn; the native dismount ability and a death by the life controller in the middle of an order.
+- In a turn a charge is refused once the mount has walked towards a thing, and the use goes on. Without turns the charge takes the place
+  of the use. A thing clicked during a paid charge waits for its end; a Stop, Hold or walk forgets the thing and leaves the charge alone.
+- Not played: a navmesh cut that settles late. A way that is shut and opens again inside a turn, the check of a skill with a better friend
+  beside the rider, a charge around a use, the native dismount ability and death by the life controller are played on the offline test
+  table (`tests/MountedInteractions/Endings.cs`), not in a game.
 - The native door and exploration probes need the KMC Working fixture, which neither test machine has.
