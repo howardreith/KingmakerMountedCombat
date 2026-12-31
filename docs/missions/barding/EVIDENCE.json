@@ -661,7 +661,7 @@
    "machine": "DATA",
    "result": "fail",
    "restored": false,
-   "stale": false,
+   "stale": true,
    "settled": "failed for a reason outside the mod: the PC was switched to remote desktop during the game, which changed the game's saved screen settings, and the test's guard refused them. The settings were put back with the repository's own recovery scripts, and mods, saves and settings were read again as before the run. The game itself went through, and the reader accepts it",
    "evidence": "1a8a8f7f7d2a4cd841a1ccbdb89c65eb0df1235058428c5b9493ef5ee68bdaf4",
    "dll": "f9b67c5b2557a6b5802e21fde19d8f959a569a4edd8e2623b7a9c50824c43cc8"
@@ -673,7 +673,7 @@
    "machine": "DATA",
    "result": "fail",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "settled": "failed, everything restored. The plan was longer than the 480 seconds a plan may take, and was split in two",
    "evidence": "91b352ee02824fa648db1adee8b033c6992b0111e4ca6f65f2ce82b44dc24550",
    "dll": "e71a9087e12d759aef9a1d1c9fc04d0a3f79f079a06eb200db2a0c7336357792"
@@ -685,7 +685,7 @@
    "machine": "DATA",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "evidence": "6f90b2369e2cea4aee1f5861f04b5d2edad5e2a4b3d27c1be3576c48f2398511",
    "dll": "945fe6040fe5db80b97eda6aa6140dfef4d44da2aa7404a6c726acd2287d0a68"
   },
@@ -696,7 +696,7 @@
    "machine": "OLD LAPTOP",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "load": "639689a10c4bca35cceeae334cbfe5d287ca9354972dff808be249b87977e9a0",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
   },
@@ -707,7 +707,7 @@
    "machine": "OLD LAPTOP",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "load": "5aebd96c2a3db10d8b5e61235d10e198addc006e044d31847a71e476d5b40329",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3",
    "evidence": "f4535fc134bc28501116b4b0fa524ffa1b2a7b59809b156e6f9862d138ea2182"
@@ -719,7 +719,7 @@
    "machine": "OLD LAPTOP",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "evidence": "c387b78583807e03067c250b58d895191a2d315c02645cbb3a96d0abe5f8d14c",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
   }
