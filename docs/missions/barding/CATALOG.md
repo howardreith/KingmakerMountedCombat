@@ -61,4 +61,4 @@ art. If one cannot be read, that suit keeps the picture of its kind.
 |---|---|---|
 | Oleg, at the first visit and later | `f720440559fc00949900bfa1575196ac` | two Leather, two Studded Leather |
 
-The rest is with Verdel, the smith of the capital ([SPRINT-04-COMMERCE.md](SPRINT-04-COMMERCE.md)). Until the whole is ready the rows stay shut (`BardingOffer.Open`): an ordinary game has no suit for sale.
+The rest is with Verdel, the smith of the capital ([SPRINT-04-COMMERCE.md](SPRINT-04-COMMERCE.md)). The rows are open in every ordinary game (`BardingOffer.Open`); only the older test plans shut them.

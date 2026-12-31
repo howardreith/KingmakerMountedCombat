@@ -52,7 +52,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" },
-            { "barding", "unit act item refuse answer marked by" }, { "travel", "preset enter" }, { "square", "irlene at chapter trade item" }, { "site", "act find unit take" }
+            { "barding", "unit act item refuse answer marked by" }, { "travel", "preset enter" }, { "square", "irlene at chapter trade item" }, { "site", "act find unit take" }, { "measure", "frames page" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -116,6 +116,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     // What the game makes of the rider's own point: how far it threatens and what it sees.
                     if (step["rules"] != null) return PlanRules(PlanUnit(step["units"][0]), PlanUnit(step["rules"]), result);
                     return PlanFrames(0);
+                case "measure": return PlanMeasure(game, (int)step["frames"], step["page"] == null ? null : PlanUnit(step["page"]), result);
                 case "save": return PlanSave(game, graph, result);
                 case "use": return PlanUse(game, actor, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), (float?)step["riding"], (string)step["then"], result);
                 case "scene": return PlanScene(game, actor, result);

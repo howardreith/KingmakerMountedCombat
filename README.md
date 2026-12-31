@@ -5,7 +5,7 @@ companion: a Horse or Riding Dog added by the mod, or the game's own Mammoth, Be
 Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard. Rider and mount keep their own actions,
 health and defenses. It also adds the Cavalier, a mounted class with six orders. No other mod is required.
 
-Release notes: [0.3.7](docs/RELEASE-NOTES-0.3.7.md) (current), [0.3.6](docs/RELEASE-NOTES-0.3.6.md), [0.3.5](docs/RELEASE-NOTES-0.3.5.md), [0.3.4](docs/RELEASE-NOTES-0.3.4.md), [0.3.3](docs/RELEASE-NOTES-0.3.3.md), [0.3.2](docs/RELEASE-NOTES-0.3.2.md), [0.3.1](docs/RELEASE-NOTES-0.3.1.md), [0.3.0](docs/RELEASE-NOTES-0.3.0.md), [0.2.30](docs/RELEASE-NOTES-0.2.30.md), [0.2.29](docs/RELEASE-NOTES-0.2.29.md), [0.2.28](docs/RELEASE-NOTES-0.2.28.md), [0.2.27](docs/RELEASE-NOTES-0.2.27.md), [0.2.26](docs/RELEASE-NOTES-0.2.26.md), [0.2.25](docs/RELEASE-NOTES-0.2.25.md), [0.2.24](docs/RELEASE-NOTES-0.2.24.md), [0.2.23](docs/RELEASE-NOTES-0.2.23.md), [0.2.22](docs/RELEASE-NOTES-0.2.22.md), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
+Release notes: [0.3.8](docs/RELEASE-NOTES-0.3.8.md) (current), [0.3.7](docs/RELEASE-NOTES-0.3.7.md), [0.3.6](docs/RELEASE-NOTES-0.3.6.md), [0.3.5](docs/RELEASE-NOTES-0.3.5.md), [0.3.4](docs/RELEASE-NOTES-0.3.4.md), [0.3.3](docs/RELEASE-NOTES-0.3.3.md), [0.3.2](docs/RELEASE-NOTES-0.3.2.md), [0.3.1](docs/RELEASE-NOTES-0.3.1.md), [0.3.0](docs/RELEASE-NOTES-0.3.0.md), [0.2.30](docs/RELEASE-NOTES-0.2.30.md), [0.2.29](docs/RELEASE-NOTES-0.2.29.md), [0.2.28](docs/RELEASE-NOTES-0.2.28.md), [0.2.27](docs/RELEASE-NOTES-0.2.27.md), [0.2.26](docs/RELEASE-NOTES-0.2.26.md), [0.2.25](docs/RELEASE-NOTES-0.2.25.md), [0.2.24](docs/RELEASE-NOTES-0.2.24.md), [0.2.23](docs/RELEASE-NOTES-0.2.23.md), [0.2.22](docs/RELEASE-NOTES-0.2.22.md), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
 prereleases [0.2.16-alpha.9](docs/RELEASE-NOTES-0.2.16-alpha.9.md), [0.2.16-alpha.8](docs/RELEASE-NOTES-0.2.16-alpha.8.md),
 [0.2.16-alpha.7](docs/RELEASE-NOTES-0.2.16-alpha.7.md) and [0.2.16-alpha.2](docs/RELEASE-NOTES-0.2.16-alpha.2.md),
 [0.2.14](docs/RELEASE-NOTES-0.2.14.md),
@@ -20,6 +20,7 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
 
 ## Current status
 
+- **[0.3.8](docs/RELEASE-NOTES-0.3.8.md)** rebuilds its lists for the action bar, the pairs and Mounted Shield only when something has changed. Play stays the same; whether the game stutters less was not measured.
 - **[0.3.7](docs/RELEASE-NOTES-0.3.7.md)** lets a new Cavalier choose among eleven animal companions instead of always getting the Horse or the Riding Dog.
 - **[0.3.6](docs/RELEASE-NOTES-0.3.6.md)** puts doors, chests, traps, skill checks and everything else you use from the saddle under one set of rules: a new order, Stop or Hold calls off the old one, as on foot.
 - **[0.3.5](docs/RELEASE-NOTES-0.3.5.md)** lets the rider attack from the saddle when a scene ends a turn-based fight and the next one begins at once, as in the fight against Irovetti.
@@ -79,7 +80,8 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
   extra-green-marker report is not attributed; a scripted scene that moves a seated rider during combat waits for the
   scene's own timeout (unsupported). Five developer test harnesses are stale and one needs missing evidence (T04–T09);
   they do not affect play.
-- **Not supported:** barding, enemy mounted AI, borrowed, summoned, flying or exotic mounts, Run, Mythic
+- **Barding** (in development, in no release yet): see [Barding](#barding). It is not drawn on the animal.
+- **Not supported:** enemy mounted AI, borrowed, summoned, flying or exotic mounts, Run, Mythic
   Mounted Archery, and six-pair combat (two pairs are tested in combat, six in exploration and saving).
 
 ## Install
@@ -107,6 +109,26 @@ The folder, mod ID and DLL are still named `KingmakerMountedCombat`; only the di
   companion's name is its own and is saved with your game. An empty name is refused; to go back to the original name,
   type it in.
 
+### Barding
+
+*In development; no release has it yet.* Barding is armor for your animal companion.
+
+**Before you try this draft on a campaign, keep a copy of its save from before, and the mod package you had.** From the first save or autosave
+on the campaign may need this version, even if you never buy a suit; see [Before removing the mod](#before-removing-the-mod). The draft still
+calls itself 0.3.8, but the 0.3.8 that was published does not know barding.
+
+- **Buying it:** Oleg sells Leather and Studded Leather. Verdel, the smith in your capital, sells every kind, and stronger ones as the
+  story goes on. Three named suits lie in places you can explore.
+- **Putting it on:** open the inventory and choose the animal. Where the game covers its equipment, the mod shows a list named
+  **Barding**; beside Call of the Wild a **Barding** button opens it. The list says what each suit changes and asks before it exchanges one for another.
+- **Who may wear it:** the companions you can ride and Ekundayo's wolf, whatever their size and whether or not they are ridden. No human wears it, and no summoned or borrowed animal.
+- **Training:** any of these animals can wear plain Leather Barding. Every other suit needs training of its weight: a cavalier's mount has light barding from the
+  start; otherwise the owner takes the feat **Barding Training**, one step each time: light, medium, heavy. Armor training an animal has from
+  elsewhere counts as well. Beside Call of the Wild an untrained animal may wear any suit and attacks worse in it, as that mod has it.
+- **When the animal is lost or replaced,** its suit is back in your bags. A dead companion keeps its suit on.
+- **When a companion of the story leaves you,** its animal goes along **in its suit**: take a named suit off Ekundayo's wolf first if you want to keep it here.
+- **It is not drawn** on the animal yet. Its armor, speed and penalties count all the same.
+
 ## Settings
 
 The mod has no options page. Its UMM entry offers UMM's own controls (enable, disable, version) and one maintenance
@@ -129,8 +151,16 @@ any character has:
   Mount);
 - a Celestial Smite mark still active on any creature.
 
-The same holds for a suit of this mod's barding anywhere in the campaign: in your bags, on an animal, in a stash or on a
-merchant's table.
+The same holds, with barding (not released yet), for:
+
+- the Barding Training feat;
+- a suit of barding in your bags, on an animal or in the capital's chest;
+- the place of a named suit, for as long as the game keeps the container there and what it once held, also after you took the suit.
+
+A campaign can also come to hold barding without your buying anything: Oleg's goods get it once his table is opened, and Verdel's once your
+capital has him. Such goods, and a suit you sold to one of the two, do not stop the preparation below: they are left out of the clean save.
+The other saves of that campaign still hold them. So a save from before you had barding is the only sure way back, and only a clean save that the
+mod itself has checked (`KMC_CLEANUP`, "Prepared") shows that a campaign can go without the mod.
 
 Never edit a save to strip mod data. Removing the mod from such a campaign is not supported: the mod has no tool that
 removes its content from a campaign and no migration that does. Loading such a save without the mod has not been

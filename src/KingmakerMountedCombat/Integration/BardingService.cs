@@ -131,7 +131,7 @@ namespace KingmakerMountedCombat.Integration
             }
             reported = null;
             if (BardingOffer.Open) { merchants.Publish(Graph, active, on); sites.Publish(Graph, active, on); }
-            logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants, " + sites.Rows + " finds." : "Not offered in ordinary play."));
+            logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants, " + sites.Rows + " finds." : "Not offered in this test."));
             return true;
         }
     }

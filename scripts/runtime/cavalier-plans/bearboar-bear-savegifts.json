@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-savegifts",
+  "purpose": "The three named suits around a save: The Last Outrider on the Horse, Cartguard on the ridden Bear and Stagrunner in the bags. The loading run looks at each gift, takes Cartguard off the Bear, puts Stagrunner on it and Cartguard on the Horse, and takes both off.",
+  "cases": [
+    "the pair is mounted and measured before the save",
+    "the game wrote one save of the mounted pair",
+    "each of the two animals wears a named suit with its gift",
+    "both wear them at the save"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
+    {"id": "grown", "do": "wait", "count": 5, "for": "seconds"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "learn-horse-light", "do": "inject", "unit": "ownerMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "learn-horse-medium", "do": "inject", "unit": "ownerMount", "fact": "46f4fb320f35704488ba3d513397789d"},
+    {"id": "learn-horse-heavy", "do": "inject", "unit": "ownerMount", "fact": "1b0f68188dcc435429fb87a022239681"},
+    {"id": "learn-bear-light", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "learn-bear-medium", "do": "inject", "unit": "riderMount", "fact": "46f4fb320f35704488ba3d513397789d"},
+    {"id": "bare-horse", "do": "barding", "unit": "ownerMount", "act": "look"},
+    {"id": "bare", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "stock-stag", "do": "barding", "unit": "riderMount", "act": "stock", "item": "9f02805c56462ebf2ee3a783439e6c66"},
+    {"id": "buy-stag", "do": "barding", "unit": "riderMount", "act": "buy", "item": "9f02805c56462ebf2ee3a783439e6c66"},
+    {"id": "stock-cart", "do": "barding", "unit": "riderMount", "act": "stock", "item": "9b5900e0cc020332de6430ac46ee0509"},
+    {"id": "buy-cart", "do": "barding", "unit": "riderMount", "act": "buy", "item": "9b5900e0cc020332de6430ac46ee0509"},
+    {"id": "stock-outrider", "do": "barding", "unit": "riderMount", "act": "stock", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
+    {"id": "buy-outrider", "do": "barding", "unit": "riderMount", "act": "buy", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
+    {"id": "wear-horse", "do": "barding", "unit": "ownerMount", "act": "wear", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
+    {"id": "wear-bear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "9b5900e0cc020332de6430ac46ee0509"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "count": 3, "for": "seconds"},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "bear-saved-rig"},
+    {"id": "horse-at-save", "do": "barding", "unit": "ownerMount", "act": "look"},
+    {"id": "bear-at-save", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "save", "do": "save"}
+  ]
+}

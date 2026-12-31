@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "name": "barding-life",
+  "purpose": "One suit's life with a player, by an ordinary cavalier and his grown Bear and with nothing taught or given by the test: bought of Oleg, compared, exchanged for a better one after the question, ridden into a real fight, taken to the capital and home, worn by another animal, sold and bought back.",
+  "cases": [
+    "two suits are bought of Oleg at their price",
+    "the comparison foretells both changes, and the better suit goes on after the question",
+    "the Bear is ridden into a fight, and a real blow meets the suit",
+    "the journey changes nothing",
+    "another animal wears the same suit, and it is sold and bought back"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "take", "do": "retrain", "actor": "rider", "class": "Cavalier", "order": "Sword", "mount": "Bear"},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 7},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "bare", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "purse", "do": "barding", "unit": "riderMount", "act": "purse"},
+    {"id": "shelf", "do": "barding", "unit": "riderMount", "act": "shelf"},
+    {"id": "buy-leather", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-studded", "do": "barding", "unit": "riderMount", "act": "buy", "item": "1a933910cf6030989a79e3e27a467754"},
+    {"id": "wear-leather", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "wear-studded", "do": "barding", "unit": "riderMount", "act": "wear", "item": "1a933910cf6030989a79e3e27a467754"},
+    {"id": "up", "do": "mount", "actor": "rider"},
+    {"id": "spawn-foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 7},
+    {"id": "ready-foe", "do": "wait", "for": "ready", "unit": "t-foe"},
+    {"id": "strike", "do": "attack", "actor": "rider", "target": "t-foe"},
+    {"id": "struck", "do": "attack", "actor": "t-foe", "target": "riderMount", "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "clear-foe", "do": "remove", "unit": "t-foe"},
+    {"id": "calm", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "foot", "do": "dismount", "actor": "rider"},
+    {"id": "fought", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "village", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
+    {"id": "home", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
+    {"id": "travelled", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "off-bear", "do": "barding", "unit": "riderMount", "act": "off"},
+    {"id": "wear-horse", "do": "barding", "unit": "ownerMount", "act": "wear", "item": "1a933910cf6030989a79e3e27a467754"},
+    {"id": "off-horse", "do": "barding", "unit": "ownerMount", "act": "off"},
+    {"id": "lane-home", "do": "arena", "actor": "rider"},
+    {"id": "sell", "do": "barding", "unit": "riderMount", "act": "sell", "item": "1a933910cf6030989a79e3e27a467754"},
+    {"id": "rebuy", "do": "barding", "unit": "riderMount", "act": "buy", "item": "1a933910cf6030989a79e3e27a467754"},
+    {"id": "shelf-end", "do": "barding", "unit": "riderMount", "act": "shelf"}
+  ]
+}

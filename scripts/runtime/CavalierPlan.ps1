@@ -17,12 +17,12 @@ $script:KmcPlanShapes = [ordered]@{
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
-    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at','chapter','trade','item'); site = @('act'),@('find','unit','take')
+    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at','chapter','trade','item'); site = @('act'),@('find','unit','take'); measure = @('frames'),@('page')
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','use','scene','window','barding','travel','square','site')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','use','scene','window','barding','travel','square','site','measure')
 # Where a plan may travel: the game's own test starts of areas of the campaign, and the one way back into the fixture's own area.
 $script:KmcPlanFinds = [ordered]@{ Stagrunner = '697421c1ee892f64d86a2245c6e5dfc0'; Cartguard = '2387e06a40633bc4aaf68f587c1f20a8'; LastOutrider = '8d5e788766a3ddb4db380f6377d396af' }
 $script:KmcPlanTravels = @('ac7254d362e6fbb40a636075015b8550','ad9de06862bcf3d4ba62b04fe9aea472') + @($script:KmcPlanFinds.Values); $script:KmcPlanHome = 'd27d1d11f23ba9b46b6cdf00584ad08c'
@@ -290,6 +290,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
             'rename' { if ($step.name -isnot [string] -or $step.name.Trim() -cne $step.name -or $step.name.Length -lt 1 -or $step.name.Length -gt 24) { Fail "$where gives no plain name." } }
             'textures' { if (-not (Test-KmcPlanInteger $step.limit) -or $step.limit -lt 0 -or $step.limit -gt 2) { Fail "$where knows no such quality." } }
+            'measure' {
+                if (-not (Test-KmcPlanInteger $step.frames) -or $step.frames -lt 200 -or $step.frames -gt 3000 -or $turns -ne $false) { Fail "$where watches 200 to 3000 frames in real time." }
+                $page = Get-KmcPlanField $step 'page'; if ($null -ne $page -and ($known -cnotcontains [string]$page -or $live.Count -or $held -or @($ridden.Values | Where-Object { $_ }).Count)) { Fail "$where opens the page of no unit of a party on foot in peace." }
+            }
             'spawn' {
                 if (@(Get-KmcPlanNames $Plan.targets) -cnotcontains [string]$step.target) { Fail "$where names an undeclared target." }
                 if ([string]$step.as -cnotmatch $script:KmcPlanNamePattern -or $known -ccontains [string]$step.as) { Fail "$where reuses the name $($step.as)." }

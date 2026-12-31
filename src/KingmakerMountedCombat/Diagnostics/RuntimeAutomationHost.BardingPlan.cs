@@ -26,6 +26,11 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         // Oleg as he stands in his trading post, and his table.
         private const string BardingTrader = "5db389e0409ef534d81358555e6ab99d", BardingTable = "f720440559fc00949900bfa1575196ac";
+        // The plans from before the merchants had suits: each brings its own goods and reads the table bare, or opens the offer itself. Every other run, and every game of a player, has what the mod offers.
+        private static readonly string[] BardingWithoutOffer = { "-barding-horse-", "-barding-fitting-", "-barding-beside-", "-barding-retrain-", "-barding-custody-", "-barding-fall-", "-barding-training-", "-barding-combat-", "-barding-turns-",
+            "-barding-wards-", "-barding-capital-", "-barding-treasures-", "-barding-sites-", "-savesuit-", "-savedead-", "-savesold-", "-savetrain-", "-savegifts-" };
+        internal static bool BardingOffered(string runId) => !BardingWithoutOffer.Any(runId.Contains);
+
         // The merchant's table the plan trades at: Oleg's, or in the capital the smith's.
         private string planTable = BardingTable;
 
@@ -132,19 +137,36 @@ namespace KingmakerMountedCombat.Diagnostics
             result["felled"] = BardingLook(game, target, null);
         }
 
-        // The save of a plan ...-savesuit, ...-savetrain, ...-savedead, ...-savesold or ...-saveshop, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
+        // The save of a plan ...-savesuit, ...-savetrain, ...-savedead, ...-savesold, ...-saveshop, ...-saveplay, ...-saveworn or ...-savegifts, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
         // the party owns, before anything is done; then, with the suit still on the Horse, off it, onto the Bear, off again and sold.
+        private static readonly string[] BardingSaves = { "-savesuit-", "-savedead-", "-saveshop-", "-savetrain-", "-saveplay-", "-saveworn-", "-savegifts-", "-savesold-" };
+
+        // What both animals wear and the party owns as soon as the load has settled, before a wait, a dismount or a mounting could put anything right.
+        private void BardingFirst(Game game, UnitEntityData mount)
+        {
+            if (!BardingSaves.Any(request.CavalierCold.ProducerRunId.Contains)) return;
+            bearBoarCold["bardingFirst"] = new JObject { ["horse"] = BardingLook(game, BardingOther(game), null), ["bear"] = BardingLook(game, mount, null) };
+        }
+
+        private UnitEntityData BardingOther(Game game) => game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).First(unit => unit?.UniqueId == request.CavalierCold.PetId);
+
         private IEnumerator BardingCold(Game game)
         {
-            var producer = request.CavalierCold.ProducerRunId; var worn = producer.Contains("-savesuit-"); var dead = producer.Contains("-savedead-"); var shop = producer.Contains("-saveshop-"); var taught = producer.Contains("-savetrain-");
-            if (!worn && !dead && !shop && !taught && !producer.Contains("-savesold-")) yield break;
-            var horse = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).First(unit => unit?.UniqueId == request.CavalierCold.PetId);
+            var producer = request.CavalierCold.ProducerRunId; var worn = producer.Contains("-savesuit-"); var dead = producer.Contains("-savedead-"); var shop = producer.Contains("-saveshop-"); var taught = producer.Contains("-savetrain-"); var play = producer.Contains("-saveplay-"); var any = producer.Contains("-saveworn-"); var named = producer.Contains("-savegifts-");
+            if (!BardingSaves.Any(producer.Contains)) yield break;
+            var horse = BardingOther(game);
             planUnits["ownerMount"] = horse; planNames[horse] = "ownerMount";
             var rows = new JObject(); bearBoarCold["barding"] = rows; var leather = KingmakerMountedCombat.Domain.BardingBlueprintIds.Guid(taught ? "Breastplate" : "Leather");
             var acts = new List<string[]> { new[] { "loaded-horse", "ownerMount", "look" }, new[] { "loaded-bear", "riderMount", "look" } };
             if (worn) acts.AddRange(new[] { new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear" }, new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-sell", "riderMount", "sell" } });
             // What the merchant has after the load, the last suit of a kind bought, and what he has then.
             if (shop) acts.AddRange(new[] { new[] { "loaded-shelf", "ownerMount", "shelf" }, new[] { "cold-buy", "ownerMount", "buy", "StuddedLeather" }, new[] { "cold-shelf", "ownerMount", "shelf" } });
+            if (any) acts.Add(new[] { "cold-off-bear", "riderMount", "off" });
+            // The rest of one suit's life: off the Bear, on the Horse, sold and bought back.
+            if (play) acts.AddRange(new[] { new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-wear-horse", "ownerMount", "wear", "StuddedLeather" }, new[] { "cold-off-horse", "ownerMount", "off" },
+                new[] { "cold-sell", "ownerMount", "sell", "StuddedLeather" }, new[] { "cold-buy", "ownerMount", "buy", "StuddedLeather" }, new[] { "cold-shelf", "ownerMount", "shelf" } });
+            // The named suits: one to the other animal, one from the bags, and both off.
+            if (named) acts.AddRange(new[] { new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear", "Stagrunner" }, new[] { "cold-wear-horse", "ownerMount", "wear", "Cartguard" }, new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-bare-bear", "riderMount", "off" } });
             // Dead when it was saved: the rest leaves this mod's Horse dead (it has no AddResurrectOnRest), the revival of the game's spells brings it back; the second suit lies in the capital's chest.
             if (dead) acts.AddRange(new[] { new[] { "cold-sleep", "ownerMount", "sleep" }, new[] { "cold-raise", "ownerMount", "raise" }, new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-fetch", "ownerMount", "fetch" } });
             // The training of the feat, and the medium suit it allows.

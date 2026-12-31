@@ -340,8 +340,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Loaded KMC assembly does not match the requested SHA-256 and MVID.");
             }
 
-            // The shop plans of barding and the loads of their saves see the merchants as a player will.
-            if (request.RunId.Contains("-barding-shop") || request.RunId.Contains("-barding-supply") || request.RunId.Contains("-saveshop-")) Integration.BardingOffer.Open = true;
+            if (!BardingOffered(request.RunId)) Integration.BardingOffer.Open = false;
             logger.Info("Runtime automation request accepted: " + request.RunId + " / " + request.Scenario);
             return new RuntimeAutomationHost(logger, request, loadedModId, relationshipStateProvider, movementExperimentProvider,
                 saveAuthorization, relationship, lifecycle, playerAction, combat, horseCompanion, nativeControls, persistence,

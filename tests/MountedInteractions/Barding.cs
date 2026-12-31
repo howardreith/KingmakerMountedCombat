@@ -33,6 +33,8 @@ static class Barding
 
         public Stable()
         {
+            // Closed until a test opens it: an ordinary game offers the suits by itself.
+            Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingOffer").GetProperty("Open", Static).SetValue(null, false);
             NativeTypes = new[] { Native("c850ba40ed3a61b489b438a5ffa71de9", "9f76e9a3353e914479c5ddb4b4a82fb4"), Native("d326c3c61a84c6f40977c84fab41503d", "9809987cc12d94545a64ff20e6fdb216"),
                 Native("afd9065539b3ac5499eddca923654c4b", "559b0b6f194656c428c403a000ceee78"), Native("aae2cb63162d6334b9a9150398124d46", "afbe88d27a0eb544583e00fa78ffb2c7"),
                 Native("7467b0ab8641d8f43af7fc46f2108a1a", "c65f6fc979d5556489b20e478189cbdd") };

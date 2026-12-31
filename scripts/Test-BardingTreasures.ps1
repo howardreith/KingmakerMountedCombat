@@ -136,6 +136,37 @@ Try-It 'a named suit that an exchange puts on another animal' 'worn suits' { $on
 Try-It 'an exchange that destroys the rider''s own armor' 'the books: other armor and the chest' { foreach ($look in (Row 'wear-plate').after, (Row 'off').before, (Row 'off').after) { $look.armors = @() } }
 Try-It 'a rider who had the gift for a moment' 'the gifts of the rider' { $r = Row 'rider-beside-stag'; $r.before.gifts = (Row 'ridden').after.gifts }
 
+# ---- the three suits around a save, two of them worn
+New-World; $w.training.Horse = @('None','Light','Medium','Heavy'); $w.training.Bear = @('None','Light','Medium'); $s = @((Act 'bare-horse' 'Horse' 'look'), (Act 'bare' 'Bear' 'look'))
+foreach ($r in @('stag', $stag), @('cart', $cart), @('outrider', $out)) { $s += Act "stock-$($r[0])" 'Bear' 'stock' $r[1]; $s += Act "buy-$($r[0])" 'Bear' 'buy' $r[1] }
+$s += @((Act 'wear-horse' 'Horse' 'wear' $out), (Act 'wear-bear' 'Bear' 'wear' $cart), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look')); $both = @{ steps = $s; units = @{ riderMount = @{ id = 'Bear' }; ownerMount = @{ id = 'Horse' } } }
+$cold = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'a' 'Horse' 'look').result; 'loaded-bear' = (Act 'b' 'Bear' 'look').result; 'cold-off-bear' = (Act 'c' 'Bear' 'off').result; 'cold-wear-bear' = (Act 'd' 'Bear' 'wear' $stag).result
+    'cold-wear-horse' = (Act 'e' 'Horse' 'wear' $cart).result; 'cold-off-horse' = (Act 'f' 'Horse' 'off').result; 'cold-bare-bear' = (Act 'g' 'Bear' 'off').result } }
+# The seat and the save themselves are judged by the script every such plan has; here only the suits.
+$whole = [IO.File]::ReadAllText("$plans/bearboar-bear-savegifts.assert.ps1"); $line = @($whole -split "`r?`n" | Where-Object { $_ -clike '*Assert-BarebackSave.ps1*' }); if ($line.Count -ne 1) { throw 'The save is not judged.' }
+$body = [scriptblock]::Create($whole.Replace($line[0], '').Replace('(Join-Path $PSScriptRoot ''../BardingChecks.ps1'')', "'$((Join-Path $PSScriptRoot 'runtime/BardingChecks.ps1') -replace "'", "''")'"))
+function Try-Save([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed 'bearboar-bear-savegifts' (Copy-Deep $both); & $Change; Try-Reader "bearboar-bear-savegifts: $What" $Refusal { & $body $run } }
+Try-Save 'a sound run' ''
+Try-Save 'a Horse in The Last Outrider without its gift' 'wear-horse, the gift' { (Row 'wear-horse').after.gifts = @() }
+Try-Save 'a Bear with a gift twice at the save' 'bear-at-save, the gift' { (Row 'bear-at-save').after.gifts = @('KingsHeartFeature', 'KingsHeartFeature') }
+Try-Save 'a suit in the bags without its gift' 'the magic of Stagrunner' { @((Row 'bear-at-save').before.suits | Where-Object { [string]$_.item -clike "*$stag" })[0].marks = @(Enchanted $s1) }
+$cold.first = @{ horse = $cold.rows.'loaded-horse'.after; bear = $cold.rows.'loaded-bear'.after }
+function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $cold; & $Change; Try-Reader "loading savegifts: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-savegifts-04' } } $(Copy-Deep @{ barding = $c.rows; bardingFirst = $c.first }) $c.steps } }
+Try-Load 'a run that is silent about its first moment' 'as soon as it had settled' { $c.first = $null }
+Try-Load 'a question that names other numbers' 'the armor class in the question' { $r = $c.rows.'cold-wear-horse'; $r.asked = @($r.asked | ForEach-Object { $_ -replace 'Armor Class \d+ to \d+, speed \d+ to \d+', 'Armor Class 99 to 111, speed 100 to 20' }) }
+Try-Load 'a question that says nothing of the gift it takes' 'The question was' { $r = $c.rows.'cold-wear-horse'; $r.asked = @($r.asked | ForEach-Object { $_ -replace '(?i), loses cold resistance 10', '' }) }
+Try-Load 'a second Stagrunner in the chest once it is on' 'other armor and the chest' { $on = $false; foreach ($n in @($c.rows.PSObject.Properties.Name)) { foreach ($k in 'before','after') { if ($n -ceq 'cold-wear-bear' -and $k -ceq 'after') { $on = $true }; if ($on) { $c.rows.$n.$k.stash = @(Copy-Deep @{ item = "Suit:$stag"; id = 98; count = 1; marks = @() }) } } } }
+Try-Load 'a sound run' ''
+Try-Load 'a gift lost over the load' 'loaded-horse, the gift' { foreach ($k in 'before','after') { $c.rows.'loaded-horse'.$k.gifts = @() } }
+Try-Load 'a gift that is there twice after the load' 'loaded-bear, the gift' { foreach ($k in 'before','after') { $c.rows.'loaded-bear'.$k.gifts = @('KingsHeartFeature', 'KingsHeartFeature') } }
+Try-Load 'a gift that stays when its suit comes off' 'cold-off-bear, the gift' { $c.rows.'cold-off-bear'.after.gifts = @('KingsHeartFeature') }
+Try-Load 'a gift that does not go to the other animal' 'cold-wear-horse, the gift' { $c.rows.'cold-wear-horse'.after.gifts = @() }
+Try-Load 'stealth that does not come with Stagrunner' 'the Bear in Stagrunner, stealth' { $c.rows.'cold-wear-bear'.after.stealth -= 5 }
+Try-Load 'a second suit made by the load' 'the loaded' { foreach ($k in 'before','after') { $c.rows.'loaded-horse'.$k.suits += @{ item = "Suit:$stag"; id = 990; worn = $false; count = 1; marks = @(Enchanted $stag); on = $null; onLives = $null } } }
+Try-Load 'a suit exchanged between two steps' 'the three suits' { $x = $c.rows.'cold-bare-bear'; foreach ($k in 'before','after') { foreach ($p in $x.$k.suits) { if ([string]$p.item -clike "*$out") { $p.id = 991 } } } }
+Try-Load 'armor class that stays on the Horse' 'the Horse without a suit' { $r = $c.rows.'cold-off-horse'; Truly $r 'ac' ([int]$r.after.ac + 1) }
+Try-Load 'a step that was left out' 'The loading run did' { $c.rows.PSObject.Properties.Remove('cold-bare-bear') }
+
 # ---- a creature that looks for the hidden Horse keeps its die until it notices
 function Look-At([int]$N, [int]$D20, [bool]$Passed, [string]$By = 'guard', [string]$Source = 'RuleCachedPerceptionCheck', [string]$Stat = 'SkillPerception') { return [pscustomobject]@{ stat = $Stat; n = $N; k = 'skill'; id = 100 + $N; by = $By; d20 = $D20; passed = $Passed; source = $Source } }
 function Die-Of([int]$N, [int]$Value, [string]$By = 'guard', [int]$At = 0, [int]$Rolls = 1) { return [pscustomobject]@{ n = $(if ($At) { $At } else { $N - 1 }); k = 'die'; rule = 100 + $N; roll = 'skill'; by = $By; rolls = $Rolls; die = 20; value = $Value } }
