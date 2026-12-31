@@ -162,7 +162,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (worn) acts.AddRange(new[] { new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear" }, new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-sell", "riderMount", "sell" } });
             // What the merchant has after the load, the last suit of a kind bought, and what he has then.
             if (shop) acts.AddRange(new[] { new[] { "loaded-shelf", "ownerMount", "shelf" }, new[] { "cold-buy", "ownerMount", "buy", "StuddedLeather" }, new[] { "cold-shelf", "ownerMount", "shelf" } });
-            if (any) acts.Add(new[] { "cold-off-bear", "riderMount", "off" });
+            // The armor is drawn anew after a load: what is drawn in the suit and after it.
+            if (any) acts.AddRange(new[] { new[] { "loaded-drawn", "riderMount", "draw" }, new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-drawn", "riderMount", "draw" } });
             // The rest of one suit's life: off the Bear, on the Horse, sold and bought back.
             if (play) acts.AddRange(new[] { new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-wear-horse", "ownerMount", "wear", "StuddedLeather" }, new[] { "cold-off-horse", "ownerMount", "off" },
                 new[] { "cold-sell", "ownerMount", "sell", "StuddedLeather" }, new[] { "cold-buy", "ownerMount", "buy", "StuddedLeather" }, new[] { "cold-shelf", "ownerMount", "shelf" } });

@@ -1197,8 +1197,16 @@
         "scripts/runtime/cavalier-plans/bearboar-monitorlizard-saveworn.assert.ps1",
         "scripts/runtime/cavalier-plans/bearboar-monitorlizard-saveworn.json",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BardingDrawn.cs",
+        "scripts/Test-BardingPilot.ps1",
         "scripts/Test-BardingRenderer.ps1",
+        "scripts/runtime/Assert-BardingBodies.ps1",
         "scripts/runtime/BardingDrawnChecks.ps1",
+        "scripts/runtime/cavalier-plans/barding-onbear.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-onbear.json",
+        "scripts/runtime/cavalier-plans/barding-onhorse.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-onhorse.json",
+        "scripts/runtime/cavalier-plans/barding-onsmilodon.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-onsmilodon.json",
         "scripts/runtime/cavalier-plans/barding-drawn.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-drawn.json",
         "scripts/runtime/cavalier-plans/barding-wards.json",
@@ -1216,7 +1224,8 @@
         "Test-BardingTreasures.ps1",
         "Test-BardingSites.ps1",
         "Test-BardingPlayable.ps1",
-        "Test-BardingRenderer.ps1"
+        "Test-BardingRenderer.ps1",
+        "Test-BardingPilot.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [

@@ -249,6 +249,9 @@
     { "name": "barding-life", "sha256": "636ded30c81dd49c86246ff1921c548cdf8650a5ee28fbc98c735e34e98f896d", "runs": ["cav08-plan-barding-life-01", "cav08-plan-barding-life-02", "cav08-plan-barding-life-03", "cav08-plan-barding-life-04"] },
     { "name": "barding-cost", "sha256": "566530a2a468ed844a9f7a4b8d050d757a0c170b08a41cc688b7aa750dd35001", "runs": ["cav08-plan-barding-cost-01", "cav08-plan-barding-cost-02", "cav08-plan-barding-cost-03", "cav08-plan-barding-cost-04"] },
     { "name": "barding-trips", "sha256": "83a85f3ee005246aaa635ec700a19e38b2c682b132d34ef2ce7e49f4a212488b", "runs": ["cav08-plan-barding-trips-01", "cav08-plan-barding-trips-02", "cav08-plan-barding-trips-03", "cav08-plan-barding-trips-04"] },
-    { "name": "bearboar-bear-savegifts", "sha256": "fcbf6cd19e98db681529a21f97d3c0d695fbe16edeeaf29777c8a23b3bc7d490", "runs": ["cav08-plan-bearboar-bear-savegifts-01", "cav08-plan-bearboar-bear-savegifts-02", "cav08-plan-bearboar-bear-savegifts-03", "cav08-plan-bearboar-bear-savegifts-04"] }
+    { "name": "bearboar-bear-savegifts", "sha256": "fcbf6cd19e98db681529a21f97d3c0d695fbe16edeeaf29777c8a23b3bc7d490", "runs": ["cav08-plan-bearboar-bear-savegifts-01", "cav08-plan-bearboar-bear-savegifts-02", "cav08-plan-bearboar-bear-savegifts-03", "cav08-plan-bearboar-bear-savegifts-04"] },
+    { "name": "barding-onhorse", "sha256": "abd4238a62c2ad47a83b54dfdc846e9f821bf5c0f435db0845c339471283d810", "runs": ["cav08-plan-barding-onhorse-01", "cav08-plan-barding-onhorse-02", "cav08-plan-barding-onhorse-03", "cav08-plan-barding-onhorse-04"] },
+    { "name": "barding-onbear", "sha256": "db09c29d23a64e8f8f398c8631948352762fd031b4c30345e8c560e4846f0104", "runs": ["cav08-plan-barding-onbear-01", "cav08-plan-barding-onbear-02", "cav08-plan-barding-onbear-03", "cav08-plan-barding-onbear-04"] },
+    { "name": "barding-onsmilodon", "sha256": "dff155e7db122f7b1920be3c62848cbc4ee14b514461a4ad4c9fd76239499752", "runs": ["cav08-plan-barding-onsmilodon-01", "cav08-plan-barding-onsmilodon-02", "cav08-plan-barding-onsmilodon-03", "cav08-plan-barding-onsmilodon-04"] }
   ]
 }

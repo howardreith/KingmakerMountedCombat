@@ -307,7 +307,7 @@ function Accounted($Run) {
             if ($act -cne 'stock') { Same $(if ($act -ceq 'buy') { $KmcSuits[$kind][1] } else { [Math]::Floor($KmcSuits[$kind][1] / 4) }) $r.price "$id, the books: the price" } else { Same (Suits $r.before) (Suits $r.after) "$id, the books: the suits"; $due = $KmcSuits[$kind][1]; Same ([Math]::Max($(if ($due -gt 2000) { $due + 2000 } else { 2000 }), [long]$r.before.money)) $r.after.money "$id, the books: the plan's gold" }
             Entered $r $kind $act $id; continue
         }
-        if ($act -cnotin 'look','shelf','purse','wear','off','hide','show') { throw "$id, the books: nobody can account for $act." }
+        if ($act -cnotin 'look','draw','shelf','purse','wear','off','hide','show') { throw "$id, the books: nobody can account for $act." }
         Same (Goods $r.before) (Goods $r.after) "$id, the books: the table"; if ($act -ceq 'purse') { Same ([Math]::Max(2000, [long]$r.before.money)) $r.after.money "$id, the books: the purse" } else { Same $r.before.money $r.after.money "$id, the books: the gold" }
         $changed = $(if ($act -cin 'wear','off') { @((Worn $r.before 'id'), (Worn $r.after 'id')) } else { @() })
         $all = { param($look) @($look.suits | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.id):$($_.item)x$($_.count)$(if ($changed -cnotcontains [string]$_.id) { ":$($_.worn):$($_.on)" })" } | Sort-Object) -join ',' }; Same (& $all $r.before) (& $all $r.after) "$id, the books: the suits"
@@ -366,7 +366,7 @@ function Kept($Was, $Is, [string]$What) {
 # The books of a loading run, from the save to its last step. Each step is at the animal it names, and gold, suits, chest, merchant, ordinary armor and their wearers change by that one
 # step and nothing else. What a suit is called may change with the process, so across the load itself it is compared by kind and wearer (Kept).
 $KmcColdSteps = [ordered]@{
-    'savesuit' = 'cold-off-horse off ownerMount','cold-wear-bear wear riderMount','cold-off-bear off riderMount',"cold-sell sell riderMount $KmcLeatherSuit"; 'savesold' = @(); 'saveworn' = @('cold-off-bear off riderMount'); 'savetrain' = 'cold-off-bear off riderMount','cold-wear-bear wear riderMount'
+    'savesuit' = 'cold-off-horse off ownerMount','cold-wear-bear wear riderMount','cold-off-bear off riderMount',"cold-sell sell riderMount $KmcLeatherSuit"; 'savesold' = @(); 'saveworn' = 'loaded-drawn draw riderMount','cold-off-bear off riderMount','cold-drawn draw riderMount'; 'savetrain' = 'cold-off-bear off riderMount','cold-wear-bear wear riderMount'
     'saveshop' = 'loaded-shelf shelf ownerMount','cold-buy buy ownerMount 1a933910cf6030989a79e3e27a467754','cold-shelf shelf ownerMount'
     'saveplay' = 'cold-off-bear off riderMount','cold-wear-horse wear ownerMount','cold-off-horse off ownerMount','cold-sell sell ownerMount 1a933910cf6030989a79e3e27a467754','cold-buy buy ownerMount 1a933910cf6030989a79e3e27a467754','cold-shelf shelf ownerMount'
     'savegifts' = 'cold-off-bear off riderMount','cold-wear-bear wear riderMount','cold-wear-horse wear ownerMount','cold-off-horse off ownerMount','cold-bare-bear off riderMount' }
@@ -413,7 +413,12 @@ function Cold-Story([string]$Producer, $Rows, $Steps) {
     if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Stand $Rows.'loaded-horse'.after.stocked "${KmcLeatherSuit}x1" 'the table after the load'; Strictly; return }
     if ($Producer -clike '*-saveworn-*') {
         # The animal of the plan, whichever it is, in its suit after the load, and without it.
-        if ($names -cne 'loaded-horse,loaded-bear,cold-off-bear') { throw "The loading run did $names." }
+        if ($names -cne 'loaded-horse,loaded-bear,loaded-drawn,cold-off-bear,cold-drawn') { throw "The loading run did $names." }
+        . (Join-Path $PSScriptRoot 'BardingDrawnChecks.ps1')
+        One $Rows.'loaded-drawn'.drawn 'Light/Leather' 'after the load'; Lies $Rows.'loaded-drawn' 'after the load'; None $Rows.'cold-drawn'.drawn 'after the load, the suit off'
+        foreach ($k in 'loaded-drawn','cold-drawn') { Same $bear.unit $Rows.$k.drawn.unit "$k, the animal"; Same $(if ($k -ceq 'loaded-drawn') { $KmcLeatherSuit } else { '' }) $Rows.$k.drawn.wears "$k, the suit" }; $kindsOf = @{ bear = 'a207eff7953731b44acf1a3fa4354c2d'; boar = '3eb6ad60c8b9fe34fafa32e1f429ff5b'; dog = '918939943bf32ba4a95470ea696c2ba5'; wolf = 'eab864d9ca3415644a792792fd81bf87'; ekunwolf = 'ef4e6551044872b4cb99dff10f707971'; elk = '8e43d402ca1a2ad44ac9d2c9fe99f32c'; smilodon = '8a6986e17799d7d4b90f0c158b31c5b9'; leopard = '54cf380dee486ff42b803174d1b9da1b'; monitorlizard = '57381165c3f4b4740a872e54f62c3a14' }
+        $which = $(if ($Producer -cmatch '-bearboar-([a-z]+)-saveworn-') { $kindsOf[$Matches[1]] }); if (-not $which) { throw "No animal is known for $Producer." }; foreach ($k in 'loaded-drawn','cold-drawn') { Same $which $Rows.$k.drawn.kind "$k, the kind of animal" }
+        foreach ($k in 'loaded-drawn','cold-drawn') { foreach ($f in 'parts','renderers') { Same $(if ($k -ceq 'loaded-drawn') { 1 } else { 0 }) $Rows.$k.service.$f "$k, armors in the whole game" }; Same 0 $Rows.$k.service.refusals "$k, armors refused" }
         $id = Worn $Rows.'loaded-bear'.after 'id'; $o = $Rows.'cold-off-bear'; Same (Worn $bear 'item') (Worn $Rows.'loaded-bear'.after 'item') 'the suit after the load'
         foreach ($step in $names -split ',') { foreach ($look in (Looks $Rows.$step $step)) { Seated $look $step; Stand $look.suits "${KmcLeatherSuit}x1" "$step, the bags"; Same $id (@($look.suits | ForEach-Object { $_.id }) -join ',') "$step, the one suit"; Same $horse.money $look.money "$step, the gold" } }
         Moved $o 'the suit taken off' '' $id ''; Same (Numbers (& $said 'bare').after) (Numbers $o.after) 'the animal without the suit'; Strictly; return

@@ -86,13 +86,42 @@ function Lasting($A, [string]$What, [double]$Covered) {
 }
 # The seat with armor and without: the same body is measured, and the rider's feet hang where they hung under the hips. Where the rider sits on the animal is asked by Same-Seat: from the ground up
 # a standing Horse sways by sixteen centimetres with its rider, armor or not.
-function Sits($With, $Without, [string]$What) {
+# How far the feet of one look are from those of another, each from its own pelvis: the farther foot, on its worst axis.
+function Feet-Apart($A, $B) {
+    $far = 0.0; $foot = 'L_foot'; foreach ($b1 in 'L_foot','R_foot') { foreach ($i in 0..2) { $d = [Math]::Abs(([double]@($A.bones.$b1)[$i] - [double]@($A.bones.Pelvis)[$i]) - ([double]@($B.bones.$b1)[$i] - [double]@($B.bones.Pelvis)[$i])); if ($d -gt $far) { $far = $d; $foot = $b1 } } }
+    return [pscustomobject]@{ far = $far; foot = $foot }
+}
+# The rider's own frame: up along the spine, aside from foot to foot. In it the head and the feet are where the rider holds them, however the animal turns or leans the rider as a whole.
+function Rider-Frame($Bones) {
+    $at = @{}; foreach ($n in 'Head','L_foot','R_foot') { $at[$n] = @(foreach ($i in 0..2) { [double]@($Bones.$n)[$i] - [double]@($Bones.Pelvis)[$i] }) }
+    $dot = { param($a, $b) $a[0]*$b[0] + $a[1]*$b[1] + $a[2]*$b[2] }; $one = { param($a) $l = [Math]::Sqrt((& $dot $a $a)); if ($l -lt 0.05) { throw 'A rider without height or width.' }; @(foreach ($v in $a) { $v / $l }) }
+    $up = @(& $one $at.Head); $r = @(foreach ($i in 0..2) { $at.R_foot[$i] - $at.L_foot[$i] }); $h = & $dot $r $up; $aside = @(& $one @(foreach ($i in 0..2) { $r[$i] - $h * $up[$i] }))
+    $ahead = @(($aside[1]*$up[2] - $aside[2]*$up[1]), ($aside[2]*$up[0] - $aside[0]*$up[2]), ($aside[0]*$up[1] - $aside[1]*$up[0])); $axes = @($aside, $up, $ahead)
+    return @{ axes = $axes; at = @{ Head = @(foreach ($x in $axes) { & $dot $at.Head $x }); L_foot = @(foreach ($x in $axes) { & $dot $at.L_foot $x }); R_foot = @(foreach ($x in $axes) { & $dot $at.R_foot $x }) } }
+}
+# How far the same rider holds head or feet elsewhere in two looks, and by how many degrees they are turned as a whole between them.
+function Posture($A, $B) {
+    $x = Rider-Frame $A.bones; $y = Rider-Frame $B.bones; $off = 0.0; foreach ($n in 'Head','L_foot','R_foot') { foreach ($i in 0..2) { $off = [Math]::Max($off, [Math]::Abs($x.at[$n][$i] - $y.at[$n][$i])) } }
+    $t = 0.0; foreach ($k in 0..2) { foreach ($i in 0..2) { $t += $x.axes[$k][$i] * $y.axes[$k][$i] } }
+    return [pscustomobject]@{ off = $off; turn = [Math]::Acos([Math]::Max(-1.0, [Math]::Min(1.0, ($t - 1) / 2))) * 180 / [Math]::PI }
+}
+function Sits($With, $Without, [string]$What, $Also = @()) {
     foreach ($s in $With, $Without) { if ($null -eq $s) { throw "${What}: nobody rides." }; Same 0 $s.lost "$What, bodies nobody could read"; if ($s.skins -lt 1 -or $s.triangles -lt 500 -or $s.points -lt 100) { throw "${What}: no body was measured." } }
     foreach ($f in 'skins','triangles','points') { Same $Without.$f $With.$f "$What, the body the seat is measured on, $f" }
-    foreach ($b in 'L_foot','R_foot') { foreach ($i in 0..2) { $far = [Math]::Abs(([double]@($With.bones.$b)[$i] - [double]@($With.bones.Pelvis)[$i]) - ([double]@($Without.bones.$b)[$i] - [double]@($Without.bones.Pelvis)[$i])); if ($far -gt 0.05) { throw "${What}: the rider's $b is $($far.ToString('F3')) away from where it is without armor." } } }
+    $near = Feet-Apart $With $Without; $also = @($Also); if (@($also | Where-Object { $null -eq $_ }).Count) { throw "${What}: a look with the armor has no rider." }
+    foreach ($s in @($With) + $also) { $d = Feet-Apart $s $Without; if ($d.far -gt 0.15) { throw "${What}: in a look with the armor the rider's $($d.foot) is $($d.far.ToString('F3')) away from where it is without armor; no animal moves a leg so far." } }
+    if ($near.far -le 0.05) { return }; $bad = "${What}: the rider's $($near.foot) is $($near.far.ToString('F3')) away from where it is without armor"
+    if ($also.Count -eq 0) { throw "$bad." }
+    # On an animal that rocks where it stands (the Boar) pelvis, head and feet of the rider turn together, one foot ahead and one back, and then a foot is elsewhere without any armor. So the turn is taken out: in every look with the
+    # armor the rider holds head and feet as without it, in their own frame and within the same limit; and at the one look they are turned against the look without it no more than from one look to another in the same armor.
+    $all = @($With) + $also; $own = 0.0; foreach ($s in $all) { foreach ($t in $all) { $own = [Math]::Max($own, (Posture $s $t).turn) } }
+    $found = @($all | ForEach-Object { Posture $_ $Without }); $off = ($found | Measure-Object off -Maximum).Maximum; $turn = $found[0].turn
+    if ($off -gt 0.05) { throw "$bad, and their posture is $($off.ToString('F3')) from the one without it." }
+    if ($turn -gt $own) { throw "$bad, and they are turned by $($turn.ToString('F1')) degrees, in the same armor by $($own.ToString('F1'))." }
+    "    ${What}: the animal turns its rider by up to $($own.ToString('F1')) degrees in the same armor; their posture stays within $($off.ToString('F3')) of the one without it"
 }
-# Where the rider sits, on the animal's own bone and in one frame: the pelvis from the chest a saddle hangs on, or the hips from the seat's place on a bare back. In twelve games of the Horse this is the same
-# to a millimetre, with armor and without; the limit is the seat's own old five centimetres.
+# Where the rider sits, on the animal's own bone and in one frame: the pelvis from the chest a saddle hangs on, or the hips from the seat's place on a bare back. The animal breathes between the two looks,
+# so up to 13 mm lie between them, once 25 on the Dog; the limit is the seat's own old 0.05, in the animal's own measure.
 function Seat-Place($R, [string]$What) {
     $s = @($R.seat); if ($s.Count -ne 1 -or $s[0].mounted -ne $true -or $s[0].poseHealthy -ne $true) { throw "$What holds no sound seat." }
     $top = Get-KmcPlanField $s[0].seat 'declaredSeatTop'; if ($null -ne $top) { return @(foreach ($i in 'x','y','z') { [double]$s[0].seat.hips.$i - [double]$top.$i }) }
