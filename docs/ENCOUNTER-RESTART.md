@@ -128,19 +128,23 @@ The Candidate tier passed on `6fdfbc83f` (11 of 11, no game). Only the plan's re
 
 ## One of the two leaves a fight that goes on, and returns
 
-Status: **corrected on a draft branch (KI01A, 31 December 2026), not released and not run in the game.** The fault is in every release up to 0.3.8.
+Status: **corrected on a draft branch (KI01A, 31 December 2026), not released and not run in the game.** The fault is in every release up to 0.3.9.
 
 **What was wrong.** The rider alone, or the animal alone, leaves a turn-based fight that others keep going, and comes back. The game retires the
 shared turn, as it should. Nothing ever brought it back: until the end of that fight the animal had turns of its own, and every attack from the
-saddle was refused ("The action actor must own the current turn.") although the rider's action was unspent. On main `39284f464` 16 of the first 22 `Rejoin` scenarios
-fail for this reason; the six that pass are the controls on foot, a partner who never returns, and a pair that dismounts.
+saddle was refused ("The action actor must own the current turn.") although the rider's action was unspent. On main `c24da019b` 28 of the 48 `Rejoin` scenarios
+fail for this reason; [every verdict there](evidence/known-issues-2/rejoin-scenarios.txt).
 
-**Rule now.** The pair shares its turn again from the first round that begins while both are in the fight. The mod binds the two at the moment when
-the game asks for the first of them in that round, so neither has acted in it. Binding prepares nobody, ends nobody's turn, changes no cost and no order. The
+**Rule now.** The pair shares its turn again as soon as neither has acted in the round and both are still to be asked. If one of the two has already been
+prepared in the round of the return, that is the next round; if neither has (somebody else acts first, the partner leaves and returns meanwhile), it is this very round. The mod
+binds the two at the moment when the game asks for its next actor. Binding prepares nobody, ends nobody's turn, changes no cost and no order. The
 shared turn is the rider's next ordinary turn, which the game itself starts, and it waits until the costs of both have run out.
 
-- In the round of the return nothing is shared. What each may still do in it is the game's own decision. The game gives a unit that leaves and returns in one
-  round another turn in that round; it does the same on foot, for rider and animal alike (two controls). The mod neither adds to that nor takes it away.
+- In the round of the return, once one of the two has acted, nothing is shared. What each may still do in it is the game's own decision. The game gives a unit that leaves and returns in one
+  round another turn in that round; it does the same on foot, for rider and animal alike (two controls). The one who stayed gets none. The mod neither adds to that nor takes it away.
+- The same round is used only while the game cannot move either of them any more (its initiative is rolled) and neither slot has passed. If the game has already chosen its next actor when the
+  partner returns, that choice stands.
+- An animal whose rider leaves before their shared turn has begun keeps its own turn of that round. Before, it lost it.
 - If the old charge, an order or a ride of the pair is still being finished when the round begins, that whole round stays unshared, and the next one is asked.
 - A pair that began a fight unregistered (the held-back end above) also shares its turn from the second round on. Before, it did not until the rider dismounted.
 - A partner who stays away, a dismounted rider, and turns switched off leave everything as it was.
@@ -148,14 +152,28 @@ shared turn is the rider's next ordinary turn, which the game itself starts, and
 
 New log line, one per event: `Paired turns resumed in a running fight: ...`.
 
-**Checks.** `tests/MountedInteractions/Rejoin.cs`, 24 scenarios on the same offline table: either one leaving, either one first in initiative, before and after a
-blow, in the enemy's turn, two rounds away, four departures in a row with the entry reported twice, two pairs of which one is
-affected, no return, a dismount, a return in real time, a charge still being cleaned up. For three rounds after the return each scenario counts one native turn, one preparation and one end for
-each, no preparation while costs are owed, and one ordinary blow of the rider for one standard action; attacks of opportunity are not counted as that blow.
+**Checks.** `tests/MountedInteractions/Rejoin.cs`, 48 scenarios on the same offline table. Most write down every turn the game begins, every preparation, every end, who leaves and
+returns, and the ordinary blows and payments of the pair, from the first moment of the fight, in the game's order, and print that record.
 
-**Not shown.** The game itself: no plan step makes one partner leave a fight. More than two pairs in one fight. The extra turn once reported in 0.2.16-alpha.8 was not reproduced; the
-second turn after a return in the same round, named above, is the game's own and looks like it, but nothing links the two. If a pair stops being valid on the last tick
-before a fight, its animal still waits one round, as described above; that is to be judged again once #164 is merged.
+- *ComesBack* (10), *BeforeTheirTurn* (6 and a control that never left), *OrderPassesToTheMount* (2 and a control), *SecondPairUntouched* (2), *NeverComesBack* (4) and *OnFoot* (2) judge the whole record: nobody
+  is prepared twice in one turn or with costs still owed, ends one turn twice, has two turns, blows or payments in a round, or is prepared while the last turn is still open. Only the one who left
+  and came back in that same round may have a second turn in it, and it is named for each scenario.
+- *AgainAndAgain* (3), *BusyAtTheRound* (2) and *TurnsSwitched* (2) judge only the shared turns and two whole rounds after the last return; *NoPairAnyMore* (2) counts turns.
+- In each whole round after the return the pair has one turn, the rider's ordered blow falls once and costs one standard action, watched until the pair has been idle for 60 frames. Attacks of
+  opportunity are not counted as that blow.
+- *TheChecksNotice* (8) hands the same judgement wrong records: a second end, a second turn of the one who stayed, costs given back early, a second payment, a second blow, and so on. Each is noticed.
+- *TurnsSwitched* makes sure that the partner is still away when turns are off.
+- `scripts/Test-EncounterRestartScenarios.ps1` plays both groups as a selected check of a gate and refuses an empty selection.
+
+**The extra turn reported in 0.2.16-alpha.8** came from rounds in which one order went from the rider to the mount. *OrderPassesToTheMount* plays exactly that, with and without a return: both strike and pay
+once, the shared turn ends once for each, and the next turn is the enemy's. The report was not reproduced and stays unconfirmed. The
+second turn after a return in the same round, named above, is the game's own and looks like it, but nothing links the two.
+
+**Size lost on the last tick before a fight** (reassessed on 31 December 2026 against #164, merged as `77c483cf0`, on this branch with main `c24da019b`): the wait remains. #164 decides by the current sizes and dismounts the rider in the mod's next update, but
+the fight registers its pair before that update. In three scenarios (*SizeLostOnTheLastTick*) the rider is off at once and acts, the animal has no turn in the first round, and from the second round on each has their own. The same
+happens on that main without this repair. It is not repaired here.
+
+**Not shown.** The game itself: no plan step makes one partner leave a fight. More than two pairs in one fight; six pairs were only ever tried out of combat, which says nothing about this.
 
 ## Review
 

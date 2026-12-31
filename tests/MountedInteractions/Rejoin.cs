@@ -348,6 +348,24 @@ static class Rejoin
         Chronicle.Check(table, "1:" + who.UniqueId);
     }
 
+    // Not repaired here, only recorded: the known wait of one round after the size gap closes on the last tick before a fight.
+    [Scenario("The size gap closes on the last tick before the fight: the rider gets off at once, the animal waits one round at most, then each has their own turn", "the rider acts first", "the mount acts first", "the enemy acts first")]
+    static void SizeLostOnTheLastTick(string kind)
+    {
+        var table = Restart.Prepare();
+        var enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        Restart.Rolls rolls; Restart.Meet(table, enemy, out rolls);
+        table.Mount.Descriptor.State.Size = table.Rider.Descriptor.State.Size;
+        if (kind == "the enemy acts first") table.World.Fight(enemy, table.Rider, table.Mount);
+        else if (kind == "the mount acts first") table.World.Fight(table.Mount, table.Rider, enemy); else table.World.Fight(table.Rider, table.Mount, enemy);
+        table.Frames(5);
+        table.Check(!table.Riding, "the rider is off");
+        Rounds(table, 4);
+        for (var round = 2; round < 4; round++) table.Check(Chronicle.In(round, "prepared") == "Enemy Mount Rider", "round " + round + ": each has their own turn: " + Chronicle.In(round, "prepared"));
+        table.Check(Chronicle.In(1, "prepared").Contains("Rider") && Chronicle.In(1, "prepared").Contains("Enemy"), "round 1: " + Chronicle.In(1, "prepared"));
+        Chronicle.Check(table);
+    }
+
     [Scenario("An old charge is still being cleaned up when the next round begins: nobody is bound in the middle of that round, the pair shares the one after it", "rider", "mount")]
     static void BusyAtTheRound(string kind)
     {
