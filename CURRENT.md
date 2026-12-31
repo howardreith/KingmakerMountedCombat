@@ -1,3 +1,7 @@
+# Release 0.3.10 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.10.md): [mounted Pounce](docs/CHARGE-INTERACTIONS-SURPRISE.md#mounted-pounce) (#179) on top of 0.3.9, nothing else. Published on 31 December 2026: tag `v0.3.10`, [checks and package identity](docs/evidence/release-0.3.10/INDEX.md). Not installed for the owner. Not included: companion recovery (#174), barding (#176, #177, #181 to #191).
+
 # Release 0.3.9 · December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.9.md): the entry below (#164) on top of 0.3.8, nothing else. Published on 31 December 2026: tag `v0.3.9`, [checks and package identity](docs/evidence/release-0.3.9/INDEX.md). Not installed for the owner. Not included: companion recovery (#174), Mounted Pounce (#179), barding (#176, #177, #181 to #191).
