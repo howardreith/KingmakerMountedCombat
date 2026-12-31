@@ -125,7 +125,19 @@ front rim, and a blow leans further than that. The Mammoth's opening is 0.95 now
 `barding-onwolf-01` (DATA, `ecb69b1a`; the game passed, the reader refused) found two true faults. At the wolf's own bite the rear hem of the mail hung up to 34 cm off the coat, where 28 is allowed; and on the raised wolf the neck's fur lay over the
 piece before the chest, 0.41 of it, where 0.30 is allowed. The rear edge is 4 cm shorter now, and the piece before the chest begins 12 cm lower, below that fur. The limits are unchanged. Measured on the model at the grown wolf's size, over its two
 bites, its idle, alert, rising, walking and running clips, at most 0.23 of a panel lies hidden while it stands or rises and 0.48 while it moves (0.33 and 0.52 before), and no hem is more than 17 cm off (27 before). Until then this measurement had shown the Wolf
-and the Monitor Lizard in their standing pose alone, because the tool looked for their clips' bones under the wrong root; the Monitor Lizard, measured again, keeps its cut: 0.27 standing, 0.45 moving, 22 cm.
+and the Monitor Lizard in their standing pose alone, because the tool looked for their clips' bones under the wrong root; the Monitor Lizard, measured again, seemed sound by the parts of its armor (0.27 standing, 0.45 moving, 22 cm); by its single pieces it was not, see below.
+
+### What a closer look at all eleven found
+
+Codex's third review showed a blind spot: a side of a plate sunk 15 cm into the Mammoth is found when that side is asked alone, but not by the questions put to the whole worn armor (0.41 of the panel where 0.50 is allowed). The planted faults
+prove that the measuring works; they do not prove that every small sunken spot is refused. That the questions refuse a real armor was seen four times: on the Smilodon, twice on the Wolf and at the Mammoth's rider. So all eleven animals were
+measured offline once more, in every ordinary clip and by everything the game's test asks, and besides in spots of ten centimetres around each outer point. Where a game had been played, the offline numbers were the game's or a little worse.
+
+- The Boar would have failed its game: in plate the coat covered 0.78 of the uppermost piece before the chest (0.62 allowed), and in leather a hem stood up to 33 cm off the standing coat (20 allowed). The Monitor Lizard as well: 0.82 of its lowest piece
+  before the chest was inside its throat. Both have a new cut, before either was played, and are now within every limit: standing, at most 0.40 of a piece is covered on the Boar and 0.38 on the Monitor Lizard, and no hem is more than 19 cm off. No limit was changed.
+- Spots that stay under the coat in every pose are left at the corners of the piece before the chest, behind the tail and where a foreleg meets the body, on Bear, Smilodon, Mammoth, Wolf, Boar and Monitor Lizard; none on the Horse, the Elk, the Leopard and the
+  two dogs. These are places where a real strap would lie under the fur too. Whether they please is for eyes.
+- Bear, Wolf and Mammoth were sound in the game and come out slightly over one limit offline: a hem of the Bear 23 cm off in its alert pose (20 allowed), the Wolf's plate 8 cm off at the flank (7), and 0.56 of one of the Mammoth's panels at the throat covered (0.50).
 
 A change of suit is also timed from the moment the game's slot holds the new one until the animal wears its armor, no longer from the next step of the plan.
 

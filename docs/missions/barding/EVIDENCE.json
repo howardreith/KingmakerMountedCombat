@@ -663,7 +663,7 @@
    "machine": "OLD LAPTOP",
    "result": "pass",
    "restored": true,
-   "stale": false,
+   "stale": true,
    "verdict": "kmtest: unknown, GitHub kept no copy. Recovered from the laptop: pass",
    "evidence": "d3d28a693feb5d229081697f4ff04aee559aa681686a9d801ee6791659862078",
    "dll": "22db0c76fd8ef3751b341e0317ea07b007c27dacc4de8ebbff27d58b7bd0a2a3"
