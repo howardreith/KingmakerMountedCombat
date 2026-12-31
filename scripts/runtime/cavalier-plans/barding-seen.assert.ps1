@@ -17,9 +17,8 @@ Case 'three suits are bought, and two are worn through every window' {
 Case 'every window counted its frames and its memory' { Whole-Windows $read }
 Case 'standing and a page cost with the armor drawn what they cost without it' { Same-Cost $read 'plain' 'drawn' 'the armor drawn' 'still','page' }
 Case 'the first armor of a kind is made quickly, once, and nothing piles up over ten changes' {
-    # A tenth of a second is where one begins to see that a game stops.
     $first = (Bard 'draw-drawn-1').service; if ($first.lastFit -le 0) { throw 'No armor was made.' }
-    foreach ($id in 'draw-drawn-1','see-chain-1','see-leather-1','end') { $s = (Bard $id).service; foreach ($f in 'lastFit','longest') { if ($s.$f -gt 100) { throw "${id}: $(if ($f -ceq 'lastFit') { 'an armor took' } else { 'one look at the animals took' }) $($s.$f) ms." } } }
+    Never-Stops 'draw-drawn-1','see-chain-1','see-leather-1','end'
     foreach ($n in 1..5) { One (Bard "see-chain-$n").drawn 'Light/Rings' "see-chain-$n"; One (Bard "see-leather-$n").drawn 'Light/Leather' "see-leather-$n"
         # From the moment the game's slot holds the other suit until the animal wears its armor, with the page still open: within a second, as the service looks twice in one.
         foreach ($id in "swap-chain-$n","swap-leather-$n") { $after = Get-KmcPlanField (Bard $id) 'drawnAfter'; if ($null -eq $after -or $after -gt 1) { throw "${id}: the armor came $(if ($null -eq $after) { 'not within three seconds' } else { "after $after s" })." } } }

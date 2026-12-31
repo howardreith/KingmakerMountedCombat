@@ -3,7 +3,8 @@
 The renderer and the shapes are those of [Sprint 07](SPRINT-07-ARMOR.md). `BardingFits` gives each kind of animal its own measures, by the animal's own blueprint and never by its name, its fur or
 its number of bones. A kind without a fit is drawn as it was, and its suit works.
 
-Each animal is one game, `barding-on<animal>`: bare, in leather, in a breastplate and in full plate; alone, ridden, riding, striking and charging; too small for its rider first, where it starts small, and in the same leather through a growth for a moment and its lasting one; the dogs, the Wolf and the Leopard under a halfling, because a human never rides a Riding Dog or a Leopard;
+Each animal is one game, `barding-on<animal>`: bare, in leather, in a breastplate and in full plate; alone, ridden, riding, striking and charging; too small for its rider first, where it starts small, and in the same leather through a growth for a moment and its lasting one; the dogs, the Wolf and the Leopard under a halfling, because a human rides neither a Riding Dog nor a Leopard of its ordinary grown size;
+in plate alone also the charge, the seat with the drawing hidden, death (dealt by the test after the rider has got off; nobody was knocked down) and raising; one size of rider for each animal;
 grown for a moment once more in plate (the game alone counts one change of size at a time, so only the Riding Dog and the Horse grow then), dead and raised. The Leopard, the Elk and the Monitor Lizard are also drawn with a model that counts as unreadable, then refused as if their skeleton were another one, given a new figure by another shape, and drawn again after a journey to the capital and back. `scripts/runtime/Assert-BardingBodies.ps1`
 reads each of them, and `scripts/Test-BardingPilot.ps1` tries it on sound and broken runs made up from each plan's own steps. How the armor looks is for eyes, on the four pictures (`-side`, `-front`,
 `-rear`, `-play`) of the steps that ask for them: bare, small, on foot and ridden in each class, and dead. The looks after a fight and after a raising have numbers and no picture; the fights have the pictures the
@@ -49,7 +50,7 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 |---|---|
 | BD08D1 | the table of animals and classes below, from the eleven plans of drawn armor and the save plan of Ekundayo's wolf |
 | BD08D2 | `bearboar-bear-saveplay` and its loading run on the combined build, on the closing build; plan `barding-plain`: the same life of a suit as `barding-life` with the drawing switched off, on the Bear and on the Horse, and two charges on the Bear that must be alike to the rules, one with nothing drawn and one with the armor drawn: orders and after how long the two are free again, weapons, attack rolls with their bonus and its sources, damage from the dice to the wound, buffs; both attacks of a charge have the plan's own attack dice. A save made by the build before the drawing and loaded by this one was not played: the save plans load with the build that saved |
-| BD08D3 | plan `barding-seen`: two suited animals standing and on the page, three times each with the armor drawn and not, in turn in one game; then ten changes of suit. Plan `barding-fought`: the same two in a fight, three times each |
+| BD08D3 | plan `barding-seen`: two suited animals standing and on the page, three times each with the armor drawn and not, in turn in one game; then ten changes of suit. Plan `barding-fought`: the same two in a fight, three times each; before the first enemy comes and after the last is gone both are asked in the saddle whether they wear their armor, and none may have come off in between |
 | BD08D4 | the decisions below |
 
 `barding-seen` and `barding-fought` refuse a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, all frames of a window together taking a tenth and half a millisecond more
@@ -75,7 +76,7 @@ About fifteen minutes, after the [sheet of Sprint 06](SPRINT-06-PLAYABLE.md) and
    same animal.* Does it look like armor to you?
 2. Mount, walk, run, charge, and look again. *Saddle and rider are where they were without the suit.* Look at the shoulders and the hind legs while it runs: does skin come through, and does it bother you?
 3. On a Horse in plate, look beside the rider's knee from close by. *The reins show through the front piece in two small places.* This is known.
-4. Open the inventory. *The figure wears what the animal wears.*
+4. If another of your mods opens the equipment page for animals, look at the figure there. *It wears what the animal wears.* The game alone shows no such page for an animal.
 5. Put on one of the three named suits, if you have one. *Its trim is its own.*
 6. Take the suit off, and put it on another of your animals. *Nothing stays behind, and the other one wears it in its own size.*
 
@@ -83,11 +84,11 @@ Please note for each animal: accept it, change it (what?), or rather no drawn ar
 
 ## Every animal in every class
 
-*Accepted* means that a game of that animal passed on numbers: the armor lies on the coat, keeps out of the rider, leaves the seat where it was, and goes when it should. It is no word on how it looks; that judgment is the owner's, and it is still open for every line.
+*Accepted* means that a game of that animal passed on numbers: on foot, ridden, moving and striking the armor lies on the coat and keeps out of the rider within the limits of the test, and it goes when it should. Charge, death, raising and the seat with and without armor were played in plate alone, the small form in leather alone, and each animal with one size of rider. It is no word on how it looks; that judgment is the owner's, and it is still open for every line.
 
 | Animal | Light | Medium | Heavy | Game (OLD LAPTOP unless said) | Drawn again after a load |
 |---|---|---|---|---|---|
-| Horse (the three named suits too) | accepted | accepted | accepted | 52851523280 | not looked at |
+| Horse (the three named suits too, on foot) | accepted | accepted | accepted | 52851523280 | not looked at |
 | Bear | accepted | accepted | accepted | `barding-onbear-01` (DATA) | not looked at |
 | Smilodon | accepted | accepted | accepted | 52862279560 | leather |
 | Riding Dog | accepted | accepted | accepted | 52910450687 | not loaded |
@@ -98,7 +99,7 @@ Please note for each animal: accept it, change it (what?), or rather no drawn ar
 | Elk | accepted | accepted | accepted | 52897409391 | leather |
 | Mammoth (never a saddle) | accepted | accepted | accepted | 52890800520 | not loaded |
 | Monitor Lizard | accepted | accepted | accepted | 52930756429 | leather |
-| Ekundayo's wolf | accepted | **no evidence**: the Wolf's own measures, not played on him | **no evidence**: the same | 52867446616 (saved and loaded) | leather |
+| Ekundayo's wolf | **an earlier cut:** known by his own blueprint, drawn, saved, loaded and taken off; he has the Wolf's measures, which changed since and passed on the Wolf | **no evidence** on him | **no evidence** on him | 52867446616, saved and loaded | leather |
 
 Failed at the end: none. Left out on purpose: none; every animal that may wear a suit has a drawing for each class. An animal that may not wear one has none, and a model that cannot be read or a skeleton of another build has none either, with the suit working as before.
 
@@ -108,6 +109,8 @@ What is known to be imperfect, for the owner's eye:
 - **Dog and Riding Dog:** in one fidget the mail before the chest goes a little farther under the fur than the test allows. The Riding Dog lifts a hind leg in front of its armor in another.
 - **Boar:** the band before the chest stands apart from the rest of the leather.
 - **Horse:** the reins show through the plate beside the rider's knee.
+- **Mammoth, Monitor Lizard:** the armor touches the rider's leg for a moment, up to 6.2 cm deep at a blow on the Mammoth and 5.3 cm on the moving Monitor Lizard; 8 are allowed. "Keeps out of the rider" means within that.
+- **The first suit of a kind:** it shows after about half a second, on the laptop once after 1.2, because it is made beside the game. Making it took the game's own time 6 ms in the middle of 81 armors on DATA (at most 13) and 15 ms of 75 on OLD LAPTOP. Twice there a look took about 0.18 s, on the Dog (52907636798) and on the Horse (52857005746): a short stop one can see. Neither came back in the other games of the same animals, and its cause is not known.
 - **Bear, Smilodon, Mammoth, Wolf, Boar, Monitor Lizard:** corners of the piece before the chest, behind the tail and at the forelegs lie under the fur in every pose.
 
 The three named suits (Stagrunner, Cartguard, The Last Outrider) are drawn as their own classes with a trim of their own, on the Horse alone; on the other animals each is the shape of its class, which the table covers, and the
@@ -115,24 +118,27 @@ trim is a color. A mixed party is the two dogs side by side in different suits, 
 
 ## Every item
 
-| Item | Bought or found | Worn, numbers, exchange, resale | Drawn |
-|---|---|---|---|
-| Leather, studded leather (+1 to +3) | Oleg; the capital's smith | leather and studded in games | light |
-| Chain shirt | the capital's smith | in a game | light, as rings |
-| Breastplate (+1 to +3) | the capital's smith | in games | medium |
-| Full plate (+1 to +3) | the capital's smith | in games | heavy |
-| Stagrunner, Cartguard, The Last Outrider | one place each | found, worn, saved and loaded in games | light, medium and heavy with a trim |
+| Item | Who sells it, from when | Bought from that seller in a game | Worn in a game | Sold back in a game | Drawn |
+|---|---|---|---|---|---|
+| Leather | Oleg and the capital's smith, from the start | from both | yes | yes, to both | light |
+| Studded leather | the same | from Oleg | yes | yes, and bought back | light |
+| Chain shirt | the smith, from the start | seen on his shelf | yes, from a test shop | no | light, as rings |
+| Breastplate, full plate | the smith, from the start | yes | yes | no | medium, heavy |
+| The three suits +1 | the smith, from the start | seen on his shelf | studded leather and breastplate | no | as their class |
+| The three suits +2 | the smith, once the third chapter's quest has begun | breastplate | breastplate | no | as their class |
+| The three suits +3 | the smith, once the fourth chapter's quest has begun | studded leather | studded leather and full plate | no | as their class |
+| Stagrunner, Cartguard, The Last Outrider | nobody; one place each | found once, in its place | yes | no | as their class, with a trim |
 
-Five of the nine magic suits were worn in a game; the numbers, prices and names of all nine are asked in tests.
+Oleg has nothing magic. Five of the nine magic suits were worn in a game; the numbers, prices and names of all nine are asked in tests. Selling goes by the game's own trade for every suit.
 
 ## The five decisions
 
 | Part | Decision | Why, and what would change it |
 |---|---|---|
-| Equipment: suits, wearers, training, numbers, saves | HOLD | Everything written is in and no known fault is open. What is missing is play: an owner's campaign with the owner's own mods. After one evening by the sheet of Sprint 06 this can become READY, or name its fault |
+| Equipment: suits, wearers, training, numbers, saves | HOLD | Everything written is in and no fault that would stop it is known. Two things are missing. Play: an owner's campaign with the owner's own mods, one evening by the sheet of Sprint 06. And evidence that no evening gives: [EVIDENCE.json](EVIDENCE.json) names what is open for each criterion, first a campaign's save opened with the mod taken out, one made before the mod, a capital that is upgraded, and a crowded fight. The owner decides whether those are to be made up or accepted as risks |
 | Shops | HOLD | Oleg and the capital's own smith sell and buy back in games. A player has not reached the smith by playing. The same evening settles it |
 | The three named suits | HOLD | Each was found, once, in its real place, after a test start. A place entered with this mod needs the mod from then on. The owner decides whether that is acceptable for a release |
-| Drawn armor | HOLD | All eleven animals passed in all three classes by numbers, and none is left out. Only the owner can say whether it looks good enough, and nobody has been asked yet. One word per animal in the sheet above settles it; an animal that is refused loses its drawing and keeps its suits |
+| Drawn armor | HOLD | All eleven animals passed in all three classes by numbers, and none is left out. Only the owner can say whether it looks good enough, and nobody has been asked yet: one word per animal in the sheet above; an animal that is refused loses its drawing and keeps its suits. Besides that the cost against a build without any drawing, a crowd, and a save carried over from such a build were not measured |
 | All of it | HOLD | Seventeen draft pull requests wait for the owner's review. Nothing is merged, released, tagged, installed or numbered |
 
 What is still a risk: the owner's full set of mods was never run together; the time a crowded fight costs was measured with two suited animals and two enemies; a save of a build without the drawing was not loaded by one with it

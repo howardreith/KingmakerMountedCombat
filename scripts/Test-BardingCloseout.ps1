@@ -7,15 +7,16 @@ $studded = '1a933910cf6030989a79e3e27a467754'; $chain = '78d27fca6e096596e89cf22
 $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; $k | Add-Member defense (Copy-Deep @{ blow = $k.ac; touch = $k.touch; brilliant = $k.ac - (@($k.armor) | Measure-Object -Sum).Sum }); return $k }
 function Drawing([string]$Unit) {
     $worn = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $due = $(if ($worn -and -not $m.hidden) { $looks[$worn] } else { $null })
-    $d = @{ unit = $Unit; kind = $kindOf[$Unit]; wears = $worn; strays = 0; theirs = 0; due = $due; count = [int]($null -ne $due); coat = @{ name = 'coat'; points = 3000; armor = $false } }; if (-not $due) { return $d }
-    $m.made["$Unit $due"] = 1; $m.pictures[$due] = 1; $m.puts++
-    return $d + @{ style = $due; open = 0.6; points = 2100; mesh = 1; material = $m.puts; picture = "KMC_Barding_$($due.Split('/')[1])"; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true; armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
+    $d = @{ unit = $Unit; kind = $kindOf[$Unit]; wears = $worn; strays = 0; theirs = 0; due = $due; count = [int]($null -ne $due); coat = @{ name = 'coat'; points = 3000; armor = $false } }; if (-not $due) { $m.on.Remove($Unit); return $d }
+    # One armor hangs on the animal until its look changes.
+    $m.made["$Unit $due"] = 1; $m.pictures[$due] = 1; if (-not $m.on.ContainsKey($Unit) -or $m.on[$Unit].due -cne $due) { $m.puts++; $m.on[$Unit] = @{ due = $due; material = $m.puts } }
+    return $d + @{ style = $due; open = 0.6; points = 2100; mesh = 1; material = $m.on[$Unit].material; picture = "KMC_Barding_$($due.Split('/')[1])"; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true; armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
 }
 # The run as the plan orders it, step by step.
 function Play([string]$Plan, [string]$Mine, [string]$Other, [int]$Money) {
     New-World; $w.friends = ''; foreach ($g in $L, $L, $studded, $studded) { $w.next++; $w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } }
     $w.money = $Money; $w.units.Bear = @(16, 11, 15, 40, 4, 3, 1, 1); foreach ($u in 'Bear','Horse') { $w.training[$u] = @('None','Light') }
-    $script:m = @{ hidden = $false; made = @{}; pictures = @{}; puts = 0 }; $steps = @(); $events = @(); $camp = 'c49315fe499f0e5468af6f19242499a2'
+    $script:m = @{ hidden = $false; made = @{}; pictures = @{}; puts = 0; on = @{} }; $steps = @(); $events = @(); $camp = 'c49315fe499f0e5468af6f19242499a2'
     foreach ($step in (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$Plan.json"))).steps) {
         $id = [string]$step.id; $act = Get-KmcPlanField $step 'act'; $on = $(if ((Get-KmcPlanField $step 'unit') -ceq 'ownerMount') { $Other } else { $Mine }); $r = @{}
         switch ($step.do) {
@@ -97,5 +98,13 @@ Try-Fought 'a fight that was over before it was measured' 'Fewer than two blows'
 Try-Fought 'frames that stop the fight now and then' 'frames over 100 ms' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 50, 150, 350) { $x.result.ms[$i] = 110 } } } }
 Try-Fought 'a few long frames in every fight' 'fight: all frames together' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 1..13) { $x.result.ms[$i * 30] = 90 } } } }
 Try-Fought 'a fight that compares nothing' 'draw-drawn-2, armors' { (Row 'draw-drawn-2').drawn.count = 0 }
+Try-Fought 'armor that is gone in the saddle' 'ridden-drawn-2, armors' { (Row 'ridden-drawn-2').drawn.count = 0 }
+Try-Fought 'armor that is lost in the fight' 'fought-drawn-3, armors' { (Row 'fought-drawn-3').drawn.count = 0 }
+Try-Fought 'the other animal without its armor in the fight' 'fought-drawn-1, the other animal, armors' { @((Row 'fought-drawn-1').others)[0].count = 0 }
+Try-Fought 'armor that goes and comes back in the fight' 'attachments before and after it' { (Row 'fought-drawn-2').service.attachments += 1 }
+Try-Fought 'armor drawn in the fight that is to go without' 'fought-plain-2' { $r = Row 'fought-plain-2'; $r.drawn = Copy-Deep (Row 'fought-drawn-1').drawn }
+Try-Fought 'a look that stops the game in a fight' 'one look at the animals took 345' { (Row 'fought-drawn-2').service.longest = 345 }
+Try-Fought 'a look that stops the game on the way down' 'one look at the animals took 345' { (Row 'end').service.longest = 345 }
+Try-Fought 'an armor made anew and thrown away in the fight' 'armors made and kept' { foreach ($x in $run.steps) { if ($x.id -cin 'ridden-drawn-3','fought-drawn-3','end') { $x.result.service.builds += 1 } } }
 Try-Fought 'an armor nobody took off' 'at the end' { (Row 'end').service.parts = 1 }
 Write-Output "Barding, the end: $($script:passed) checks passed."

@@ -263,6 +263,6 @@
     { "name": "barding-onmonitorlizard", "sha256": "5cf16c874fddfad5d0b342493df5ba82b196b1f93655ebbada7608470b2ab547", "runs": ["cav08-plan-barding-onmonitorlizard-01", "cav08-plan-barding-onmonitorlizard-02", "cav08-plan-barding-onmonitorlizard-03", "cav08-plan-barding-onmonitorlizard-04"] },
     { "name": "barding-plain", "sha256": "ce0d12f8a18192d2ea4e57792893182bd282a037ab4ed3e7e833a4b310e422c3", "runs": ["cav08-plan-barding-plain-01", "cav08-plan-barding-plain-02", "cav08-plan-barding-plain-03", "cav08-plan-barding-plain-04"] },
     { "name": "barding-seen", "sha256": "c8ed31f702e8befe1430f89d66b2c30d0092d53ef55238c52257ba2d1881f875", "runs": ["cav08-plan-barding-seen-01", "cav08-plan-barding-seen-02", "cav08-plan-barding-seen-03", "cav08-plan-barding-seen-04"] },
-    { "name": "barding-fought", "sha256": "f2390f139d8ccbd8e0b7bbdb5d8450aacd9c5233969de0b10ff607afd862cd5c", "runs": ["cav08-plan-barding-fought-01", "cav08-plan-barding-fought-02", "cav08-plan-barding-fought-03", "cav08-plan-barding-fought-04"] }
+    { "name": "barding-fought", "sha256": "8bff4aed975b52e4e4b8511225e6ab73386f443cf8543156ceaae2b3b2054f31", "runs": ["cav08-plan-barding-fought-01", "cav08-plan-barding-fought-02", "cav08-plan-barding-fought-03", "cav08-plan-barding-fought-04"] }
   ]
 }

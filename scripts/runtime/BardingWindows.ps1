@@ -21,6 +21,8 @@ function Whole-Windows($Read) {
     }
 }
 function Struck($Read, [string[]]$Fights) { foreach ($k in $Fights) { $r = $Read[$k].r; if (@($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $k -and $_.f -gt $r.from -and $_.f -le $r.to }).Count -lt 2) { throw "Fewer than two blows in the measured frames of $k." } } }
+# A tenth of a second is where one begins to see that a game stops: no armor made and no look at the animals may take that long. The longest look counts from the start of the game, whatever went on.
+function Never-Stops([string[]]$Ids) { foreach ($id in $Ids) { $s = (Bard $id).service; foreach ($f in 'lastFit','longest') { if ($s.$f -gt 100) { throw "${id}: $(if ($f -ceq 'lastFit') { 'an armor took' } else { 'one look at the animals took' }) $($s.$f) ms." } } } }
 # Three windows of each kind one way and three the other, in turn. The numbers are printed for the report; only a difference that a player could notice fails.
 function Same-Cost($Read, [string]$Without, [string]$With, [string]$What, [string[]]$Kinds = @('still','page','fight')) {
     foreach ($kind in $Kinds) {
