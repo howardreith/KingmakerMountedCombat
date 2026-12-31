@@ -1,0 +1,144 @@
+{
+  "B": "39284f464fa522cbe220cf98a2e679eddf8932e4",
+  "H": "02760bd233c46ba81240b95f325407fbda55807c",
+  "M": "b7e7052696f45aa133722322dc9a94d5fe618f5d",
+  "amendment_revision": null,
+  "amendment_sha256": "none",
+  "checkpoint_id": "before-native",
+  "checkpoint_type": "intermediate",
+  "fatal": false,
+  "guidance_revision": null,
+  "guidance_sha256": "none",
+  "invocation": {
+    "completed": true,
+    "duration_s": 246.0,
+    "errors": [],
+    "exit_code": 0,
+    "failed": false,
+    "observed": {
+      "approval_policy": "never",
+      "cli_version": "0.179.0",
+      "network": "restricted",
+      "observed_effort": "max",
+      "observed_model": "gpt-6.3-astra",
+      "plan_type": "pro",
+      "rollout_found": true,
+      "sandbox": "read-only",
+      "source": "Codex session rollout (CLI-recorded thread settings; not model-authored)",
+      "subagent_suspected": false,
+      "turn_efforts": [
+        "max"
+      ],
+      "turn_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage": {
+        "cache_write_input_tokens": 0,
+        "cached_input_tokens": 2655361,
+        "input_tokens": 2812468,
+        "output_tokens": 8705,
+        "reasoning_output_tokens": 1881,
+        "total_tokens": 2821173
+      }
+    },
+    "requested": {
+      "effort": "max",
+      "model": "gpt-6.3-astra",
+      "sandbox": "read-only"
+    },
+    "thread_id": "01a2c853-1f09-7e43-ad34-66e2cee486a2",
+    "timed_out": false
+  },
+  "mission": {
+    "id": "kmc-mounted-pounce",
+    "sha256": "164c3aa5950d80a77d9f6158b172a44802435a9a0e1a9708a32bcc6c03eb8221"
+  },
+  "ok": true,
+  "path": "~\\.agent-review\\state\\kmc-codex-mounted-charge-pounce-20261230101048-6c18\\rounds\\r04\\envelope-1.json",
+  "pr": 179,
+  "project_sha256": "5abc8ea02e87d09fe5a61f757d61606c90ed8668811cfa3b68dba8dcd213a473",
+  "protocol": "agent-review.v1",
+  "publication": "r04-review",
+  "published": [
+    {
+      "comment_id": 8231574627,
+      "of": 1,
+      "part": 1,
+      "url": "https://github.com/howardreith/KingmakerMountedCombat/pull/179#issuecomment-8231574627"
+    }
+  ],
+  "raw_result_if_rejected": null,
+  "reasons": [],
+  "repository": "howardreith/KingmakerMountedCombat",
+  "request_id": "kmc-codex-mounted-charge-pounce-20261230101048-6c18-r04-79b788",
+  "response_sha256": "72d524f5f78548a02742bc0ad650a6f1454fd71ab409e1efd89f3946a8cd75d5",
+  "result": {
+    "candidate_commit": "02760bd233c46ba81240b95f325407fbda55807c",
+    "checkpoint_id": "before-native",
+    "checkpoint_type": "intermediate",
+    "decision": "checkpoint_passed",
+    "decision_rationale": "Both pending findings are resolved. The recovery reader now distinguishes intervening orders from same-frame cleanup, and the separate Cavalier suite has independently inspectable execution evidence tied to this candidate and its DLL. The experiment supports the required immediate and delayed comparisons. The candidate passes the pre-launch checkpoint. Native gameplay and restoration results remain pending.",
+    "evidence_assessment": {
+      "executed_verification": [
+        "Verified the controller's DATA focused-gate receipt and log SHA-256 for commit 02760bd233c46ba81240b95f325407fbda55807c. Candidate passed 9/9 stages in 359.5 seconds with an unchanged worktree.",
+        "Confirmed all 12 focused scripts exited successfully, including 141 mounted Pounce reader checks and 78 stand-in planner checks. The recorded build passed 1,825 component checks and 853 Kingmaker assembly checks.",
+        "Inspected the separate DATA Cavalier suite record and six complete execution logs. Verified their SHA-256 hashes and independently reconciled all 1,343 keyed checks across six parts, each executed exactly once, with 6,070 distinct normalized checks and zero failures. The recorded duration was 1,058 seconds.",
+        "Confirmed the separate suite's before-and-after DLL SHA-256 matches the focused gate's d4816f064385ac16a9093ba13e49e9b8e8ddd47f6b46be4101b8f0d0c91003d4. Inspected successful plan admission, foundation selection, compiled engine probe and mounted-charge control outputs.",
+        "Independently verified all 218 manifest plan hashes using the reader's LF normalization and checked the recovery intervals against the three declared plan sequences. The repair diff also passed git diff --check."
+      ],
+      "inspected": [
+        "Mission, repository instructions, validation policy, current handoffs, developer report, prior-finding ledger and controller evidence.",
+        "Round 3 to round 4 repair diff, feature scope and relevant merge-base changes in the charge implementation, diagnostics, fixtures and readers.",
+        "The external tiers-plan-r4.txt selection, wave-r4/RECORD.txt, checks.txt, plan0.txt through plan5.txt, PlanShard.ps1 and PlanUnion.ps1.",
+        "Recovery reader and synthetic cases, actual plan step production, observation state capture, event attribution, manifest admission and assertion dispatch."
+      ],
+      "limitations": [
+        "This was a read-only review. I confirmed recorded DATA execution and performed independent read-only evidence checks without rebuilding, launching Kingmaker or running installation workflows.",
+        "The recovery fixtures synthesize records from the relevant charge through subsequent plan steps. Actual engine timing, native attack rebuilding and delivery remain unobserved.",
+        "The planning output displays the default development budget. The executed controller gate records the assigned mounted-pounce-20261230 budget and 38.23 minutes remaining at gate completion. Current live allowance must be checked at admission."
+      ],
+      "required_gaps": [],
+      "source_inspection_only": [
+        "Exact Standard-slot ownership, command-local native planning, live eligibility, charge bonus isolation, joint and delayed ownership, target-loss continuation and deferred bull-rush settlement were examined in source alongside the recorded offline contract checks.",
+        "The three recovery observations and their same-frame successors were traced through the runtime iterator, state writer, generic evidence validator and plan-specific assertions.",
+        "Guarded transaction and restoration suitability were assessed through the existing safety paths and recorded offline harness results. No live restoration occurred."
+      ]
+    },
+    "findings": [],
+    "prior_finding_assessments": [
+      {
+        "assessment": "fix_verified",
+        "finding_id": "R1-F7",
+        "rationale": "Assert-PounceQuiet now selects only steps strictly between the validated charge and observation positions. The Smilodon clear, delayed Elk back-3 and Stop lend successors fall outside that interval even when they share the observation's timestamp. The event window still extends through the observation, and readiness, current reach, living combatants and fixture cancellation checks remain intact. The recorded 141-check reader run covers the complete recovery sequences and rejects intervening orders, misplaced or missing observations, early recovery, unavailable foes, cancellation, repeat attacks and additional payment."
+      },
+      {
+        "assessment": "fix_verified",
+        "finding_id": "R1-F10",
+        "rationale": "The separate selection and execution records are now accessible. I verified the selection and record hashes, all six shard hashes, the candidate SHA and the matching unchanged gate DLL. Independent reconciliation found all 1,343 keyed checks executed exactly once with zero failures. The logs include the affected plan admissions, the foundation comparison for 1,403 declared runs, the compiled engine probe with 180 passing checks and mounted-charge positive and negative controls."
+      }
+    ],
+    "request_id": "kmc-codex-mounted-charge-pounce-20261230101048-6c18-r04-79b788",
+    "round": 4,
+    "schema_version": "agent-review.review.v1",
+    "summary": {
+      "delivered_behavior": "The draft provides command-local mounted Pounce planning and structured evidence for individual attacks, payment, eligibility, target identity and recovery. The corrected reader accepts the declared same-frame cleanup sequences while preserving its rejection of genuine interventions and repeat spending. Both outstanding pre-launch obligations are verified.",
+      "pending_later_phase_work": [
+        "Begin with the guarded chosen-pounce case after current executor, budget, artifact identity and WhatIf checks. Retain the complete attack trace, action ledger and restoration disposition.",
+        "Measure the real-time Smilodon, Leopard, Elk and rider-only controls, both initiative arrangements and the unmounted comparison.",
+        "Obtain direct delayed-delivery, changing-eligibility, target-loss, interruption, reaction, ordinary-attack and Mighty Charge evidence. Establish whether the planned timing actually occurs.",
+        "Preserve failed and recovered verdicts, bind evidence to the tested build and readers, verify exact restoration after each attempt, and complete the final independent review."
+      ],
+      "remaining_owner_review": [
+        "Human gameplay acceptance and the eventual merge decision remain with Howie."
+      ],
+      "scope_reviewed": "Round 4 correction against 75ec985759aeae1370db8663fb6080932fbef343, with the earlier whole-draft review and relevant merge-base changes checked for context. Adjacent paths included native planning and slot ownership, joint strike and delayed handoff, target-loss handling, charge modifiers, bull-rush settlement, runtime step iteration, observation and event boundaries, generic charge ownership and payment validation, Bareback and Cavalier plan assertions, focused selection, fixture admission and guarded restoration.",
+      "unresolved_questions": [
+        "Will the native delayed Elk fixture establish genuine unavailability at joint impact and the intended feature changes during the wait?",
+        "Will native execution deliver the expected full routines and interruption timing while preserving exactly-once spending and bonus isolation?"
+      ]
+    }
+  },
+  "round": 4,
+  "validated_at": "2026-12-30T19:04:26Z",
+  "workflow_fingerprint": "85362faeb520f5135e8b6f164b88ed8ea42aa095f3262576fb94515527ea44b1"
+}
