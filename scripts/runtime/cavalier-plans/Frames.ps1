@@ -169,6 +169,7 @@ function Measure-KmcFrames($File) {
     $row.gt50 = $long; $row.gt50_with_gc = $(if ($gc -ceq 'unknown') { $null } else { $both })
     $heap = $File.Column('heap'); $grown = 0.0; for ($i = 0; $i -lt $File.Rows; $i++) { $next = if ($i -eq $File.Rows - 1) { $File.CloseHeap } else { $heap[$i + 1] }; if ($next -gt $heap[$i]) { $grown += $next - $heap[$i] } }
     $row.heap_growth_mb_per_min = $grown / 1MB / $minutes   # what the heap grew between frames, all of the game included: a floor of what was allocated
+    $row.heap_growth_kb_per_frame = $grown / 1KB / $File.Rows
     $row.own_us = $File.Sum('own') * 1e6 / $File.Frequency / $File.Rows
     # The mod's update without the plan engine that drives the run.
     $row.product_us = ($File.Sum('update_in') - $File.Sum('host_in')) * 1e6 / $File.Frequency / $File.Rows
