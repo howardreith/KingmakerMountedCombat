@@ -104,7 +104,7 @@ While a mount that is charging still waits for its initiative, the game plays it
 
 ## A charge from its order to its end
 
-Remediation II, KI04B, 31 December 2026, unreleased. **One repair. Checked offline only; no game was started.**
+Remediation II, KI04B, 31 December 2026, unreleased. **One repair, checked offline and in one game.** Everything else here is offline only.
 
 **Repaired: the Elk's Powerful Charge.** In the whole game only the grown Elk companion has this feature: two more dice and one and a half times its Strength more, at the first blow of its charge. The game looks for the Charge
 effect on the striker, and in a Mounted Charge only the rider holds it, so a ridden Elk got nothing. Two recorded games show its gore in the charge with the ordinary 2d6. The mount's part in a charge now counts the
@@ -129,7 +129,9 @@ The [scenarios](evidence/known-issues-2/charge-reach-scenarios.txt) run whole ch
 after the load has it for the same time as its rider. One whose rider had dismounted before the save loses it: keeping it would need a new entry in every such save, for a few seconds. That is left as it is.
 
 **Not shown.** The table has no animations and no drawn path. A second reaction of the animal that still waits when the charge ends costs it the attack; only the older attack-path harness covers that, and also the push of Mighty
-Charge that does not wait for an animal that cannot join. A companion who cancels the opener is covered only by the simulated battle start of `Test-OpeningChargeCallbacks.ps1`. The Elk's repair has not been seen in a game.
+Charge that does not wait for an animal that cannot join. A companion who cancels the opener is covered only by the simulated battle start of `Test-OpeningChargeCallbacks.ps1`. The Elk's
+repair was seen in one game, in real time, for a grown Elk (`bearboar-elk-charge` at `722de995`, run 52999635309, OLD LAPTOP, PASS): its gore did 6d6+15, once, with an ordinary hit, where the ordinary gore is 2d6. That is the game's own
+sum: 1d8 and two more dice are 3d8, one size larger 6d6, and 5 for Strength counts one and a half times twice. The rider's sword was unchanged. GitHub holds no copy of this result; it was recovered from the laptop.
 
 ## Earlier charge changes
 
