@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Kingmaker.Designers.Mechanics.Buffs;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
@@ -14,7 +15,7 @@ namespace KingmakerMountedCombat.Integration
 {
     // The mount's own part in a Mounted Charge (MountedChargeMountRules). Both numbers are read while the game calculates and are named by the
     // rider's charge effect, so the combat log shows them as it shows the rider's. Nothing is put on the mount: there is nothing to undo, to
-    // save or to clean, and what reads the game's own charge effect on a unit (its Powerful Charge) stays as it was.
+    // save or to clean. The game's Powerful Charge asks for that effect on the striker itself, so the mount's own is counted here.
     //
     // - The strike is known by its command (MountedPairAttackCommand.OnAction). Its attack rule becomes a charge attack here, when the rule is under
     //   way and before any roll of it, so the charge's readers in the rolls see it. What decides about an attack before its rule begins, as whether a
@@ -22,7 +23,7 @@ namespace KingmakerMountedCombat.Integration
     // - The penalty lasts as long as the rider's effect. It is applied where the game reads Armor Class for an attack and, because that
     //   penalty also counts there, in the combat maneuver defense. The character sheet's Armor Class, a plain statistic, does not show it.
     internal sealed class MountedChargeMountService : IGlobalRulebookHandler<RuleAttackWithWeapon>, IGlobalRulebookHandler<RuleCalculateAttackBonus>,
-        IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleCalculateBaseCMD>, IDisposable
+        IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleCalculateBaseCMD>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IDisposable
     {
         private sealed class Origin { internal UnitEntityData Mount; }
 
@@ -125,6 +126,31 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception exception) { Report("the mount's charge attack bonus", exception); }
         }
 
+        // PowerfulCharge.OnEventAboutToTrigger, for the mount that has the feature itself (the grown Elk): the same dice and the same share of
+        // Strength at the first blow of its charge. A mount that holds the game's own effect already has them.
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt)
+        {
+            var command = MountedPairAttackCommand.DeliveringMountCharge;
+            if (command == null || !Enabled || disposed) return;
+            try
+            {
+                var attack = evt.AttackWithWeapon;
+                if (attack == null || !ReferenceEquals(attack, command.LastAttackRule) || !ReferenceEquals(evt.Initiator, command.Executor) ||
+                    !ReferenceEquals(attack.Target, command.MountChargeTarget) ||
+                    !MountedChargeMountRules.UsesPowerfulCharge(attack.IsCharge, attack.IsFirstAttack, attack.IsAttackOfOpportunity, Own(evt.Initiator) != null)) return;
+                foreach (var own in PowerfulCharges(evt.Initiator))
+                {
+                    var before = evt.WeaponDamageDiceOverride;
+                    evt.WeaponDamageDiceOverride = new DiceFormula((before ?? evt.Weapon.Damage).Rolls + own.AdditionalDiceRolls, evt.Weapon.Damage.Dice);
+                    evt.AdditionalDamageBonusStatMultiplier += MountedChargeMountRules.PowerfulStrength;
+                }
+            }
+            catch (Exception exception) { Report("the mount's Powerful Charge", exception); }
+        }
+
+        private static IEnumerable<PowerfulCharge> PowerfulCharges(UnitEntityData unit) =>
+            unit.Descriptor.Progression.Features.RawFacts.Concat(unit.Buffs.RawFacts).Where(fact => fact.Active).SelectMany(fact => fact.Components).OfType<PowerfulCharge>();
+
         public void OnEventAboutToTrigger(RuleCalculateAC evt)
         {
             if (!Enabled || disposed) return;
@@ -142,6 +168,7 @@ namespace KingmakerMountedCombat.Integration
         public void OnEventDidTrigger(RuleAttackWithWeapon evt) { }
         public void OnEventDidTrigger(RuleCalculateAttackBonus evt) { }
         public void OnEventDidTrigger(RuleCalculateAC evt) { }
+        public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
         public void OnEventDidTrigger(RuleCalculateBaseCMD evt) { }
 
         // The rulebook would swallow it: each distinct fault once, and the roll stays the game's own.

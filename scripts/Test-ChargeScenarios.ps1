@@ -1,4 +1,4 @@
-# Mounted Charge and ordered attacks in the game's own rules, offline (tests/MountedInteractions/Charges.cs), as a selected check of a gate.
+# Mounted Charge from its order to its end, and ordered attacks, in the game's own rules, offline (tests/MountedInteractions/Charges.cs), as a selected check of a gate.
 [CmdletBinding()]
 param([string]$DllPath)
 $ErrorActionPreference = 'Stop'

@@ -1122,6 +1122,7 @@
         "src/KingmakerMountedCombat/Integration/MountedCombatController.Charge*.cs",
         "src/KingmakerMountedCombat/Integration/MountedCharge*.cs",
         "src/KingmakerMountedCombat/Integration/MountedPairSingleAttack.cs",
+        "src/KingmakerMountedCombat/Domain/MountedCharge*.cs",
         "tests/MountedInteractions/Charges.cs"
       ],
       "focusedTests": [

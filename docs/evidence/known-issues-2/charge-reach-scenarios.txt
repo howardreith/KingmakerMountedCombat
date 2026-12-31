@@ -1,4 +1,4 @@
-The Charges scenarios on reach and threat on released main, offline on the development machine, no game started, 31 December 2026.
+The Charges scenarios: reach, threat, worth, term, openers and orders of a Mounted Charge on released main, offline on the development machine, no game started, 31 December 2026.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
 Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
 
@@ -20,6 +20,45 @@ PASS Charges.Edge:spear, inside, real time
 PASS Charges.Edge:spear, inside, turns
 PASS Charges.Edge:spear, last 5 cm, real time
 PASS Charges.Edge:spear, last 5 cm, turns
+PASS Charges.HeldOrder:a walk, real time
+PASS Charges.HeldOrder:its enemy dies, real time
+PASS Charges.HeldOrder:one order, real time
+PASS Charges.HeldOrder:one order, turns
+PASS Charges.HeldOrder:Stop, real time
+PASS Charges.HeldOrder:Stop, turns
+PASS Charges.HeldOrder:the last of three, real time
+PASS Charges.HeldOrder:the last of three, turns
+PASS Charges.LateStrike:never ready, Stop
+PASS Charges.LateStrike:ready after 2 s
+PASS Charges.LateStrike:ready after 6.2 s
+PASS Charges.LateStrike:ready after 6.9 s
+PASS Charges.LateStrike:the animal reacts
+PASS Charges.LateStrike:the animal reacts twice
+PASS Charges.LateStrike:the enemy dies first, nobody else near
+PASS Charges.LateStrike:the rider reacts
+PASS Charges.LateStrike:the rider reacts twice
+PASS Charges.Loaded:dismounted
+PASS Charges.Loaded:ridden
+PASS Charges.Numbers:Horse, real time
+PASS Charges.Numbers:Horse, turns
+PASS Charges.Numbers:Smilodon, real time
+PASS Charges.Numbers:Smilodon, turns
+PASS Charges.Opening:a companion attacks first, real time
+PASS Charges.Opening:a companion attacks first, turns
+PASS Charges.Opening:alone, real time
+PASS Charges.Opening:alone, turns
+PASS Charges.Opening:another selected too, real time
+PASS Charges.Opening:another selected too, turns
+PASS Charges.Opening:hidden, real time
+PASS Charges.Opening:hidden, turns
+PASS Charges.Opening:invisible, real time
+PASS Charges.Opening:invisible, turns
+PASS Charges.OwnPowerfulCharge:Elk without it, turns
+FAIL Charges.OwnPowerfulCharge:Elk, grown to Large, turns   because: expected the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +5 against 10, 1 dice +4 (ChargeBuff 2,  -1); o
+FAIL Charges.OwnPowerfulCharge:Elk, real time   because: expected the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +6 against 10, 1 dice +4 (ChargeBuff 2,  0); ow
+FAIL Charges.OwnPowerfulCharge:Elk, turns   because: expected the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +6 against 10, 1 dice +4 (ChargeBuff 2,  0); ow
+PASS Charges.OwnPowerfulCharge:only the rider has it, real time
+PASS Charges.OwnPowerfulCharge:only the rider has it, turns
 PASS Charges.Provoked:Horse, real time
 PASS Charges.Provoked:Horse, turns
 PASS Charges.Provoked:Smilodon at its last 5 cm, real time
@@ -38,5 +77,12 @@ PASS Charges.StrikeAndThreat:Smilodon, charge, real time
 PASS Charges.StrikeAndThreat:Smilodon, charge, turns
 PASS Charges.StrikeAndThreat:Wolf, attack, turns
 PASS Charges.StrikeAndThreat:Wolf, charge, real time
+PASS Charges.Term:dismounted, real time
+PASS Charges.Term:mod switched off, real time
+PASS Charges.Term:ridden, real time
+PASS Charges.Term:ridden, turns
+PASS Charges.Term:taken away twice, real time
+PASS Charges.Term:taken away, real time
+PASS Charges.Term:taken away, turns
 
-Mounted interaction behaviour: 36 passed, 0 failed, 15 s.
+Mounted interaction behaviour: 79 passed, 3 failed, 35 s.

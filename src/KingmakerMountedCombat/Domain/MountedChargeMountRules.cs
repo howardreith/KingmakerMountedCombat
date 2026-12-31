@@ -7,6 +7,8 @@ namespace KingmakerMountedCombat.Domain
     {
         internal const int AttackBonus = 2;
         internal const int ArmorPenalty = 2;
+        // The game's Powerful Charge adds one and a half times Strength to whatever share the blow has.
+        internal const float PowerfulStrength = 1.5f;
 
         // The mount owns its Pounce. The rider's never helps it, and a staggered mount has one attack.
         internal static bool CanPounce(bool byMount, bool chargedEnemy, bool hasPounce, bool staggered) =>
@@ -23,6 +25,10 @@ namespace KingmakerMountedCombat.Domain
         // Inside the roll of that strike. A mount that holds the game's own charge effect already has both numbers from it.
         internal static int Attack(bool chargeStrike, bool opportunity, bool ownEffect, bool alreadyGiven) =>
             chargeStrike && !opportunity && !ownEffect && !alreadyGiven ? AttackBonus : 0;
+
+        // The game's own conditions for the feature, which the mount has itself: its charge's first blow, and not already from an effect on it.
+        internal static bool UsesPowerfulCharge(bool chargeStrike, bool firstBlow, bool opportunity, bool ownEffect) =>
+            chargeStrike && firstBlow && !opportunity && !ownEffect;
 
         internal static int Armor(bool charged, bool riderEffectLasts, bool ownEffect) =>
             charged && riderEffectLasts && !ownEffect ? -ArmorPenalty : 0;

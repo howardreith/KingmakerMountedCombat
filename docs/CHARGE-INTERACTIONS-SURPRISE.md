@@ -102,6 +102,35 @@ A blow redirected to another unit is offline only and in no plan. `bearboar-smil
 
 While a mount that is charging still waits for its initiative, the game plays its five blows faster (about 0.6 s apart, not 1.25 s). Their number and price are the same.
 
+## A charge from its order to its end
+
+Remediation II, KI04B, 31 December 2026, unreleased. **One repair. Checked offline only; no game was started.**
+
+**Repaired: the Elk's Powerful Charge.** In the whole game only the grown Elk companion has this feature: two more dice and one and a half times its Strength more, at the first blow of its charge. The game looks for the Charge
+effect on the striker, and in a Mounted Charge only the rider holds it, so a ridden Elk got nothing. Two recorded games show its gore in the charge with the ordinary 2d6. The mount's part in a charge now counts the
+feature for the mount that has it (`MountedChargeMountService`), under the game's own conditions. Nothing is put on the mount. A rider's feature does not help the mount, nor the mount's the rider.
+
+The [scenarios](evidence/known-issues-2/charge-reach-scenarios.txt) run whole charges in the game's own rules. On released main only the Elk's fail. They also show, without a change:
+
+| Question | Answer |
+| --- | --- |
+| +2 to hit, -2 Armor Class | Rider and animal each once, and both gone when the effect ends. The combat log's list names the effect for both. The rider's sheet shows the -2, the animal's does not |
+| How long the -2 lasts | One round. In turns it ends when the rider's next turn begins. It ends for both at once: ridden, dismounted, or taken away early, also twice |
+| Mod switched off | The rider's -2 is the game's and stays to its end. The animal's ends at once |
+| Animal still recovering at the rider's strike | It begins its one attack when it is ready, up to 6.5 s later, and pays once. After that the attack is lost and costs nothing |
+| Reactions meanwhile | One or two of the rider's or the animal's happen once each and cost the animal nothing |
+| Orders during the ride | The last one waits and is given once after the charge. A dead enemy's order does nothing. Stop drops the order, not the charge. In turns both have acted by then, so an attack is refused and not kept for a later turn |
+| Opening a fight | Both strike once. In turns the enemy is told three times (the request, then each strike), in real time twice |
+| Hidden or invisible rider | In turns seen from the request on. In real time a hidden one is seen when the ride begins, an invisible one at the strike |
+| Another unit selected | Refused in turns with the reason, allowed in real time |
+| A companion attacks first | The charge is still delivered, once |
+
+**Saves.** The effect is saved with its end. In game run `cav02-strike-cold-05` that end was the same before the save and after the load, and the effect ran out. That run is older than the animal's -2. Offline, an animal that is ridden again
+after the load has it for the same time as its rider. One whose rider had dismounted before the save loses it: keeping it would need a new entry in every such save, for a few seconds. That is left as it is.
+
+**Not shown.** The table has no animations and no drawn path. A second reaction of the animal that still waits when the charge ends costs it the attack; only the older attack-path harness covers that, and also the push of Mighty
+Charge that does not wait for an animal that cannot join. A companion who cancels the opener is covered only by the simulated battle start of `Test-OpeningChargeCallbacks.ps1`. The Elk's repair has not been seen in a game.
+
 ## Earlier charge changes
 
 Later change, 25 December 2026: the mount strikes together with the rider. When the rider's charge strike starts, the mount gets
@@ -158,7 +187,7 @@ pair order. If there is none it is skipped, the order ends and the log gives the
 - The rider keeps the Cavalier's Charge, Mighty Charge, Supreme Charge, lance damage and the rider's own Pounce.
 - Nothing is put on the mount or saved with it (`Integration/MountedChargeMountService.cs`). After loading a save made in that
   round the mounted pair is recognized again and the mount keeps the -2; if the pair had dismounted before the save, it does not.
-- The game's Powerful Charge reads the Charge effect on the attacker itself, so it still does nothing for a mount.
+- The game's Powerful Charge reads the Charge effect on the attacker itself, so up to 0.3.9 it did nothing for a mount. Now the mount's own counts ([below](#a-charge-from-its-order-to-its-end)).
 
 ## 2. Some interactions were never carried
 

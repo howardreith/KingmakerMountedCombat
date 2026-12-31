@@ -40,6 +40,14 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.Equal(0, MountedChargeMountRules.Attack(true, false, true, false), "a mount that holds the game's own charge effect");
                 TestRunner.Equal(0, MountedChargeMountRules.Attack(true, false, false, true), "a second time in one roll");
             });
+            runner.Run("the mount's own Powerful Charge counts at the first blow of its charge", () =>
+            {
+                TestRunner.Equal(true, MountedChargeMountRules.UsesPowerfulCharge(true, true, false, false), "the first blow");
+                TestRunner.Equal(false, MountedChargeMountRules.UsesPowerfulCharge(true, false, false, false), "a later blow of Pounce");
+                TestRunner.Equal(false, MountedChargeMountRules.UsesPowerfulCharge(false, true, false, false), "an ordinary attack");
+                TestRunner.Equal(false, MountedChargeMountRules.UsesPowerfulCharge(true, true, true, false), "an attack of opportunity");
+                TestRunner.Equal(false, MountedChargeMountRules.UsesPowerfulCharge(true, true, false, true), "a mount that has it from the game's own effect");
+            });
             runner.Run("the mount's -2 to Armor Class lasts with its rider's charge effect and never doubles", () =>
             {
                 TestRunner.Equal(-2, MountedChargeMountRules.Armor(true, true, false), "while the charge lasts");
