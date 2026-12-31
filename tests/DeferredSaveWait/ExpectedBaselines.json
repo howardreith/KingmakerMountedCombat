@@ -79,7 +79,11 @@
       "the party's opening blow starts at once and retires every exploration save made before it",
       "orders that open no battle stay held and cost the save nothing",
       "a save made during combat keeps its hold on that battle's attacks",
-      "a failed travel autosave reports once, claims nothing and leaves the area unload queued"
+      "a failed travel autosave reports once, claims nothing and leaves the area unload queued",
+      "two autosaves that wait for a living attacker are refused by name when a scene puts up a loading screen, and neither reaches the writer",
+      "a dead attacker holds neither of two autosaves when a scene puts up a loading screen",
+      "saves the game drops on the way to the main menu each end by name, the queued one too, and free everything",
+      "a travel save holds the area it was made in, whether it is written before the exit, after the arrival, or refused"
     ]
   },
   "baselines": {
@@ -132,7 +136,9 @@
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True",
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
         "stranded: a fence lost between admission and the header refuses only that save",
-        "stranded: the party's opening blow starts at once and retires every exploration save made before it"
+        "stranded: the party's opening blow starts at once and retires every exploration save made before it",
+        "stranded: a dead attacker holds neither of two autosaves when a scene puts up a loading screen",
+        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything"
       ]
     },
     "a32664d2fd9028d4de4733ae348c8d2178887ccc": {
@@ -173,7 +179,8 @@
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True",
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
         "stranded: a fence lost between admission and the header refuses only that save",
-        "stranded: the party's opening blow starts at once and retires every exploration save made before it"
+        "stranded: the party's opening blow starts at once and retires every exploration save made before it",
+        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything"
       ]
     },
     "af4108c6d7116d011b439f2575fdfc4426721784": {
@@ -210,7 +217,8 @@
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True",
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
         "stranded: a fence lost between admission and the header refuses only that save",
-        "stranded: the party's opening blow starts at once and retires every exploration save made before it"
+        "stranded: the party's opening blow starts at once and retires every exploration save made before it",
+        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything"
       ]
     }
   }

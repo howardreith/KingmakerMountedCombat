@@ -445,6 +445,7 @@ namespace KingmakerMountedCombat.Integration
                     // Every disposal reaches here once, after a fault has been recorded
                     // on the operation. A wait that reached serialization was already
                     // reported as ReadyToSerialize, so this reports only the other ends.
+                    if (observation == null) ReportNeverStarted(request, label);
                     ReportSaveWaitEnd(observation, operation, refused, refusedReason, clock());
                     // ready() precedes the inner scope's begin. Cancellation/timeout there
                     // still releases this exact operation's fence. A started worker retains it
@@ -453,6 +454,13 @@ namespace KingmakerMountedCombat.Integration
                 }, () => SaveWaitWorldPolicy.TimeoutMessage(SaveWaitWorldPolicy.MaximumWaitSeconds, observation?.WaitingFor),
                 () => ReportSaveWaitEnd(observation, operation, refused, refusedReason, clock()), overtaken);
             return operation;
+        }
+
+        // KI03A3: the game dropped its whole queue (the way back to the main menu) before this request had its turn.
+        private void ReportNeverStarted(long request, string label)
+        {
+            try { logger.Info("Mounted save request ended before its turn: request=" + request + "; name=" + label + "; the game dropped it while it was queued; nothing was written."); }
+            catch { /* An unloggable end changes nothing. */ }
         }
 
         // Called after native serialization actually started (ReadyToSerialize) and

@@ -120,7 +120,7 @@ function Get-WaitSource([hashtable]$Text) {
     $adapter = [IO.File]::ReadAllText($templateSource).
         Replace('__READINESS_TYPE__', (Get-ActualMember $Text.defer 'internal struct SaveReadiness')).
         Replace('__COMBAT_MEMBERS__', (Get-CombatMembers $Text.defer)).
-        Replace('__DEFER_METHOD__', (Get-ActualMember $Text.defer 'private IEnumerator<object> DeferNativeSave(')).
+        Replace('__DEFER_METHOD__', (Get-ActualMember $Text.defer 'private IEnumerator<object> DeferNativeSave(') + [Environment]::NewLine + (Get-MemberOr $Text.defer 'private void ReportNeverStarted(' '')).
         Replace('__OBSERVE_METHOD__', (Get-ActualMember $Text.defer 'private void ObserveSaveWait(')).
         Replace('__END_METHOD__', (Get-ActualMember $Text.defer 'private void ReportSaveWaitEnd(')).
         Replace('__OUTCOME_PROPERTY__', ((Get-ActualMember $Text.defer 'internal SaveWaitOutcome? LastSaveWaitOutcome') + "`r`n" + (Get-MemberOr $Text.defer 'internal string LastSaveWaitBlocker' ''))).
@@ -155,7 +155,7 @@ function Get-StrandedSource([hashtable]$Text) {
         Replace('__PATCH_METHODS__', (Join-Members $plain.patch @('internal static bool SaveCommandStartPrefix(', 'internal static void DeferredSaveLoadingPostfix(',
             'internal static void SavePostfix(SaveInfo saveInfo, ref IEnumerator<object> __result, bool __state)', 'internal static void NativeSaveHeaderPrefix('))).
         Replace('__NATIVE_METHODS__', ((Join-Members $plain.native @('internal static bool Waiting(LoadingProcess owner)', 'internal static void StartScreen(',
-            'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)', 'private static bool RetireFailedSave(')) + [Environment]::NewLine +
+            'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)', 'private static bool RetireFailedSave(', 'internal static void AbandonOwned(')) + [Environment]::NewLine +
             (Get-MemberOr $plain.native 'internal static bool HoldsCommands(LoadingProcess owner)' ''))).
         Replace('__SERVICE_METHODS__', ((Join-Members $plain.service @('internal IEnumerator<object> WrapSaveRoutine(', 'private static IEnumerator<object> TrackNativeSave(',
             'private static void CaptureWorker(', 'private static bool ResolveWorker(', 'private void ReleaseSaveScope(SaveScope scope)', 'internal void BeforeNativeHeader(')) + [Environment]::NewLine +
@@ -168,7 +168,7 @@ function Get-StrandedSource([hashtable]$Text) {
             (Get-MemberOr $plain.defer 'internal SaveReadiness EvaluateSnapshotReadiness()' ''))).
         Replace('__RETIRE_METHOD__', (Get-MemberOr $plain.defer $retire '')).
         Replace('__COMBAT_MEMBERS__', (Get-CombatMembers $plain.defer) + [Environment]::NewLine + (Get-MemberOr $plain.defer 'internal bool YieldToOpeningAttack(UnitCommand command)' '')).
-        Replace('__DEFER_METHODS__', (Get-MemberOr $plain.defer 'private static IEnumerator<object> AdmitNativeSave(' '') + [Environment]::NewLine + (Join-Members $plain.defer @('private IEnumerator<object> DeferNativeSave(', 'private void ObserveSaveWait(', 'private void ReportSaveWaitEnd(',
+        Replace('__DEFER_METHODS__', (Get-MemberOr $plain.defer 'private void ReportNeverStarted(' '') + [Environment]::NewLine + (Get-MemberOr $plain.defer 'private static IEnumerator<object> AdmitNativeSave(' '') + [Environment]::NewLine + (Join-Members $plain.defer @('private IEnumerator<object> DeferNativeSave(', 'private void ObserveSaveWait(', 'private void ReportSaveWaitEnd(',
             'internal SaveWaitOutcome? LastSaveWaitOutcome', 'private void RequireChargeSaveBarrier(SaveScope scope)')) + [Environment]::NewLine + (Get-MemberOr $plain.defer 'internal string LastSaveWaitBlocker' ''))
     if ($source -match '__[A-Z_]+__') { throw 'An unspliced placeholder remains in the stranded-command harness.' }
     $source
@@ -351,6 +351,10 @@ $strandedMutations = @(
        cases = @('a battle that begins after a save is admitted refuses it up to the snapshot, already over=False', 'a battle that begins after a save is admitted refuses it up to the snapshot, already over=True') }
     @{ id = 'S21-battle-cancels-a-started-writer'; file = 'service'; old = 'if (scope.Json == null) scope.RequireOwnBattle?.Invoke();'; new = 'scope.RequireOwnBattle?.Invoke();'
        cases = @('a battle that begins once the snapshot is captured cancels nothing') }
+    @{ id = 'S36-dropped-save-not-reported'; file = 'defer'; old = 'if (observation == null) ReportNeverStarted(request, label);'; new = ';'
+       cases = @('saves the game drops on the way to the main menu each end by name, the queued one too, and free everything') }
+    @{ id = 'S37-loading-screen-ignored'; file = 'defer'; old = 'var manualScreen = LoadingProcess.Instance.IsManualLoadingScreenActive;'; new = 'var manualScreen = false;'
+       cases = @('two autosaves that wait for a living attacker are refused by name when a scene puts up a loading screen, and neither reaches the writer') }
     @{ id = 'S22-list-not-restored-before-the-header'; file = 'service'; old = 'catch (CompletedSaveFailureException) { scope.RecoverRefusedHeader?.Invoke(); throw; }'; new = 'catch (CompletedSaveFailureException) { throw; }'
        cases = @('a battle that begins after a save is admitted refuses it up to the snapshot, already over=False') }
 )

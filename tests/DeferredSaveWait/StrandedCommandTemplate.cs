@@ -155,7 +155,7 @@ namespace KingmakerMountedCombat.Integration
         internal SaveManager SaveManager = new SaveManager();
         internal GameModeType CurrentMode = GameModeType.Default;
         internal bool IsPaused;
-        internal string MainMenu;
+        internal string MainMenu, Place = "the old area";
         // One frame: the world runs unless the loading queue owns the game, and then the queue advances.
         internal void Frame()
         {
@@ -182,7 +182,7 @@ namespace KingmakerMountedCombat.Integration
     {
         internal static string Root;
         internal readonly List<SaveInfo> Saves = new List<SaveInfo>();
-        internal readonly List<string> Warnings = new List<string>();
+        internal readonly List<string> Warnings = new List<string>(), Places = new List<string>();
         internal bool WorkerFails;
         internal int Sequence, Snapshots; internal bool? PairsSuspended;
         internal SaveInfo Existing(SaveInfo.SaveType type)
@@ -209,7 +209,7 @@ namespace KingmakerMountedCombat.Integration
             try { prepared.Saver.SaveJson("header", "{}"); }
             catch (Exception) { throw; }
             // What this archive leaves out: every command that native code could still resume.
-            Snapshots++; PairsSuspended = PatchBridge.Persistence.WorldRelationships.All(p => p.SaveSerializationSuspended);
+            Places.Add(Game.Instance.Place); Snapshots++; PairsSuspended = PatchBridge.Persistence.WorldRelationships.All(p => p.SaveSerializationSuspended);
             var omitted = Game.Instance.State.Units.SelectMany(u => u.Commands.Raw.Concat(u.Commands.Queue)).Count(c => c != null && !c.IsFinished && !(c is UnitMoveContiniously));
             NativeSaveWorkerBoundary.Task = System.Threading.Tasks.Task.FromResult(0);
             if (WorkerFails)
@@ -266,6 +266,8 @@ namespace KingmakerMountedCombat.Integration
             if (CurrentProcess != null || Queue.Count > 0) { Queue.Enqueue(queued); return; }
             Start(queued);
         }
+        // Back to the main menu: native drops the whole queue; the production prefix ends the saves in it first.
+        internal void StopAll() { NativeDeferredSave.AbandonOwned(this, error => PatchBridge.Persistence.Failures.Add("abandoned: " + error.Message)); CurrentProcess = null; Queue.Clear(); IsManualLoadingScreenActive = false; }
         private void Start(QueuedProcess queued) { NativeDeferredSave.StartScreen(this, new ILoadingScreen(), queued); CurrentProcess = queued; }
         internal void Update()
         {
@@ -342,6 +344,7 @@ __PATCH_METHODS__
     static class NativeDeferredSave
     {
         private static readonly FieldInfo Current = typeof(LoadingProcess).GetField("CurrentProcess", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo Queue = typeof(LoadingProcess).GetField("Queue", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo Callback = typeof(QueuedProcess).GetField("Callback", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly MethodInfo ShowScreen = typeof(NativeDeferredSave).GetMethod("Screen", BindingFlags.Static | BindingFlags.NonPublic);
         private static void Screen(ILoadingScreen screen) { }
@@ -860,6 +863,56 @@ __SCOPE_TYPE__
                 Frames(10);
                 True(!request.Succeeded && save.Failures.Count == 1 && NativeMountedArchiveCommit.CommitCount == 0 && request.Archive == "previous archive" && travelled && save.Idle &&
                     Game.Instance.MainMenu == null, "failures=" + save.Failures.Count + "; travelled=" + travelled + "; menu=" + Game.Instance.MainMenu);
+            });
+            // KI03A2: a scene puts up its own loading screen, or fades out, while two saves wait.
+            foreach (var died in new[] { false, true })
+                Check(died ? "a dead attacker holds neither of two autosaves when a scene puts up a loading screen" :
+                    "two autosaves that wait for a living attacker are refused by name when a scene puts up a loading screen, and neither reaches the writer", () =>
+                {
+                    var manager = Game.Instance.SaveManager; var amiri = Unit("Amiri"); var attack = MidSwing(amiri);
+                    if (died) amiri.Kill(final: true);
+                    Requested first = save.Request(SaveInfo.SaveType.Auto), second = save.Request(SaveInfo.SaveType.Auto);
+                    LoadingProcess.Instance.IsManualLoadingScreenActive = true; Frames(12);
+                    if (died) { True(first.Succeeded && second.Succeeded && manager.Snapshots == 2 && save.Failures.Count == 0 && attack.IsFinished, "written=" + manager.Snapshots + "; " + string.Join(" | ", save.Failures)); return; }
+                    True(!first.Succeeded && !second.Succeeded && manager.Sequence == 0 && manager.Snapshots == 0 && first.Archive == "previous archive" && second.Archive == "previous archive" && manager.Saves.Count == 2,
+                        "a request reached the writer: " + manager.Sequence);
+                    True(save.Failures.Count == 2 && save.Failures.All(f => f.Contains("loading screen") && f.Contains("Command")) && save.logger.Lines.Count(l => l.Contains("outcome=LoadingScreen")) == 2 &&
+                        save.logger.Lines.Any(l => l.Contains("ended: request=1;")) && save.logger.Lines.Any(l => l.Contains("ended: request=2;")), "outcomes: " + string.Join(" | ", save.Failures.Concat(save.logger.Lines)));
+                    True(save.Idle && Admitted() && Game.Instance.MainMenu == null && !LoadingProcess.Instance.LockedNotification, "something stayed held");
+                    // The way back: the scene ends, the attack lands every hit it owed, and the next save and the next fight are ordinary.
+                    LoadingProcess.Instance.IsManualLoadingScreenActive = false; Frames(10);
+                    True(attack.Delivered == 3 && attack.IsFinished, "the attack lost a hit: " + attack.Delivered);
+                    var retry = save.Request(SaveInfo.SaveType.Quick); Frames(10);
+                    True(retry.Succeeded && manager.Snapshots == 1 && retry.Archive == "omitted=0" && manager.Saves.Count == 3, "the retry was not written once");
+                    Game.Instance.Player.IsInCombat = true; save.ObservePartyCombat(true);
+                    True(Admitted(), "the next fight could not start an order");
+                    var fight = save.Request(SaveInfo.SaveType.Quick); Frames(10);
+                    True(fight.Succeeded && manager.Snapshots == 2, "a save in the next fight was lost");
+                });
+            Check("saves the game drops on the way to the main menu each end by name, the queued one too, and free everything", () =>
+            {
+                var manager = Game.Instance.SaveManager; MidSwing(Unit("Amiri"));
+                Requested first = save.Request(SaveInfo.SaveType.Quick), second = save.Request(SaveInfo.SaveType.Manual);
+                Frames(2); LoadingProcess.Instance.StopAll();
+                True(!first.Succeeded && !second.Succeeded && manager.Sequence == 0 && first.Archive == "previous archive" && second.Archive == "previous archive", "a dropped save was written");
+                True(save.logger.Lines.Count(l => l.Contains("ended: request=1;") && l.Contains("outcome=Cancelled")) == 1 && save.logger.Lines.Count(l => l.Contains("before its turn: request=2;")) == 1 &&
+                    !save.logger.Lines.Any(l => l.Contains("before its turn: request=1;")), "ends: " + string.Join(" | ", save.logger.Lines));
+                True(save.Idle && Admitted() && save.Failures.Count == 0, "something stayed held");
+                Game.Instance.State.Units.Clear(); save.Snapshot();
+                True(!save.logger.Lines.Any(l => l.Contains("before its turn: request=3;")), "a written save was reported as dropped");
+            });
+            Check("a travel save holds the area it was made in, whether it is written before the exit, after the arrival, or refused", () =>
+            {
+                Action<string> travel = to => LoadingProcess.Instance.StartLoadingProcess(Enumerable.Empty<object>().GetEnumerator(), () => Game.Instance.Place = to);
+                var manager = Game.Instance.SaveManager; var attack = MidSwing(Unit("Amiri"));
+                var departure = save.Request(SaveInfo.SaveType.Auto); travel("the new area"); var late = save.Request(SaveInfo.SaveType.Quick);
+                Frames(2); True(!departure.Succeeded && Game.Instance.Place == "the old area", "the area was left before its save was written");
+                Frames(20); True(departure.Succeeded && late.Succeeded && attack.Delivered == 3 && string.Join(",", manager.Places) == "the old area,the new area", "places: " + string.Join(",", manager.Places));
+                // The departure save is refused: the party still travels, and nothing of the area left behind is written afterwards.
+                MidSwing(Unit("Valerie")); var refused = save.Request(SaveInfo.SaveType.Auto); travel("the third area"); var arrival = save.Request(SaveInfo.SaveType.Auto);
+                Game.Instance.CurrentMode = GameModeType.Dialog; Frames(1); Game.Instance.CurrentMode = GameModeType.Default; Frames(20);
+                True(!refused.Succeeded && refused.Archive == "previous archive" && save.Failures.Count == 1 && Game.Instance.Place == "the third area" && arrival.Succeeded &&
+                    manager.Places.Count == 3 && manager.Places[2] == "the third area", "places: " + string.Join(",", manager.Places) + "; " + string.Join(" | ", save.Failures));
             });
             Console.WriteLine("STRANDED COMMAND ACTUAL METHODS PASS=" + pass + " FAIL=" + fail + "; induced stall over a modelled engine; no native gameplay claim");
             return fail == 0 ? 0 : 1;

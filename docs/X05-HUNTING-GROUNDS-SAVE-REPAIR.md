@@ -5,6 +5,38 @@ tests and scripts at that base equal `v0.2.24` (`5cd93d2c`). Earlier record: [th
 Owner log `output_log(20261222-153219).txt`, sha256 `bfaf35ed3fe6f8f042934f6a8108df1ccb2c2fa6b9b9921a44d276a47c46fadd`,
 as quoted in the mission. The log itself and the matching save were not available here.
 
+## Superseding note, 2026-12-31 (Remediation II, KI03A)
+
+It replaces "Nothing was run in the game" below, and the inference in section 2, where this says so.
+
+**The repair has worked in the game.** One session of the owner on 0.2.27, read from its log ([every request](evidence/known-issues-2/owner-saves-0.2.27.txt)):
+
+- **The dead attacker.** Outside combat, a quicksave met a Goblin Dogcutter's attack: started, acted, not finished, and the goblin `life=Dead; finallyDead=True; actionTick=False`. That is the state which was only
+  inferred for the wyvern, and it needed no scripted scene. The attack was ended, nothing stayed stranded, the same request was completed, and the party's next fight went on normally.
+- **The control.** Two more saves met the attack of a guard who was alive. They waited 0.21 and 1.59 seconds until it was over, and were completed.
+- **All of them.** 50 requests began and 50 were completed: 37 autosaves, 11 quicksaves, 2 manual saves, through many scene doors. Seven autosaves were written after an area transfer had begun and before the old area was
+  unloaded; at least eight came right after an arrival.
+
+**Two requests overtaken by loading.** The plan names requests 27 and 28 of a player log, waiting for Amiri. That log is not on this machine: no log here holds a refused wait with those numbers. The case was built instead,
+through the whole save route over the modelled engine, with files on the disk:
+
+| Case | Released main | This branch |
+|---|---|---|
+| Two autosaves wait for a living attacker, and a scene puts up its own loading screen (or fades out) | Both refused by name; neither reaches the writer; both old archives and the list stay; every hit still lands; the retry is written once and the next fight starts at once | the same |
+| The same with a dead attacker | Both written | the same |
+| The game drops its whole queue (the way back to the main menu) while one save waits and one is queued | Both unwritten, everything free, but **the queued one ended without a word in the log** | Each ends by name |
+| A travel save before the exit, after the arrival, or refused | Each holds the area it was made in; a refused one leaves the travel going | the same |
+
+So the refusals were right. Only the silent end is corrected: one line in the log, no change to any save. The model shows the order of these steps, not that the game's own area unload ran.
+
+**S01 (Ratnook Hill).** Still without an established cause, and not repeated: the only log from there is of 0.2.4. Every request recorded by a later build on this machine was completed (33 on 0.2.5, 1 on 0.2.19, 54 in two sessions on
+0.2.27), except those of 0.2.14, which are X05. The older incident of 0.2.3 is a different one, repaired in 0.2.4.
+
+**Still not shown:** Hunting Grounds itself, watched or skipped; the door at Ratnook Hill; loading an archive that was written after such a repair; a battle that overtakes a save in the game. The saves named in the
+reports (`Quick_433` of 22 December and one before the Ratnook door) are not available here, and the owner's saves were not opened.
+
+**Proposal for the owner:** close X05, and S01 as not repeated, or reopen either with a log.
+
 ## 1. Verdicts
 
 **X05 stays open. Both defects are corrected in code and proven offline. Nothing was run in the game.**

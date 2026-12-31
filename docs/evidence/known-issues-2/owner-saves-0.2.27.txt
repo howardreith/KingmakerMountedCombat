@@ -1,0 +1,74 @@
+Save requests of one played session of the owner, KMC 0.2.27, read on 31 December 2026 (KI03A).
+Source: output_log(3).txt, 12,094,621 bytes, SHA-256 32fedd42...857e3c, kept local (the same log as docs/FIRST-WORLD-MECHANICS-RELOAD.md). Other mods were loaded.
+
+Result: 50 requests began and 50 completed. None was refused, abandoned or timed out.
+Seven autosaves were completed between the start of an area transfer and the unload of the old area; at least eight were made right after an arrival.
+
+1. The dead attacker, outside combat (lines counted as grep does). The request, the commands ended, the same request completed:
+
+  39232 Mounted save request observed: type=Quick; name=Quicksave5; nativeOutcome=queued; onlyOneSave=False; oneSaveSlot=n/a; autosaveEnabled=True; queuedBehind=; nativeAllowed=True; kmcCombatGate=open; inCombat=False; turnBased=False; mode=Default; saveScope=False; saveFence=False; saveDraining=False; restoreFailure=False; loading=False.
+  39233 Mounted save wait: a finally dead unit's commands ended=1 of 1; stillStranded=0; nothing is written yet; type=Kingmaker.UnitLogic.Commands.UnitAttack; owner=Goblin Dogcutter(ffb39b84-ccdb-4635-86e0-ce977161c161); executor=Goblin Dogcutter(ffb39b84-ccdb-4635-86e0-ce977161c161); ownership=raw; slot=Standard; target=Akasa(fcf7e456-3d79-4bf1-af67-f94c7721aba0); started=True; running=True; acted=True; finished=False; result=Success; sinceStart=1.20s; reaction=False; committedTouch=False; life=Dead; finallyDead=True; inGame=True; actionTick=False; awake=True; body=free.
+  39234 Mounted save began: count=36; requested=Quicksave5; type=Quick; slotExisted=True.
+  39241 Mounted save completed: count=36; requested=Quicksave5; type=Quick; archive=Quick_436.zks; commitsDuringOperation=1.
+
+   The next fight: the pair's first order is accepted at line 39272, its first full attack ends at 39290.
+
+2. The control: attackers that live. Both saves waited until the attack was over and then completed:
+
+  41487 Mounted save wait ended: request=41; name=Quick:Quicksave5 2; outcome=ReadyToSerialize; waited=0.21s; queuedFor=0.00s; lastBlocker=Command; waitingFor=Guard's UnitAttack ...
+  41774 Mounted save wait ended: request=42; name=Quick:Quicksave3; outcome=ReadyToSerialize; waited=1.59s; queuedFor=0.00s; lastBlocker=Command; waitingFor=Guard's UnitAttack ...
+
+3. Every request:
+
+ 1  began line 15376  completed line 15380  Auto   Auto_1127
+ 2  began line 15430  completed line 15436  Auto   Auto_1127
+ 3  began line 15491  completed line 15497  Auto   Auto_1127
+ 4  began line 15500  completed line 15506  Auto   Auto_1127
+ 5  began line 15583  completed line 15587  Auto   Auto_1127
+ 6  began line 15629  completed line 15635  Auto   Auto_1127
+ 7  began line 15691  completed line 15697  Auto   Auto_1127
+ 8  began line 15767  completed line 15774  Quick  Quick_2
+ 9  began line 15853  completed line 15860  Quick  Quick_432
+10  began line 16497  completed line 16507  Auto   Auto_1127
+11  began line 16632  completed line 16639  Quick  Quick_433
+12  began line 16646  completed line 16650  Auto   Auto_1127
+13  began line 17246  completed line 17253  Auto   Auto_1127
+14  began line 18875  completed line 18881  Auto   Auto_1127
+15  began line 18915  completed line 18921  Auto   Auto_1127
+16  began line 19000  completed line 19004  Auto   Auto_1127
+17  began line 19046  completed line 19052  Auto   Auto_1127
+18  began line 19150  completed line 19156  Auto   Auto_1127
+19  began line 19171  completed line 19175  Auto   Auto_1127
+20  began line 19767  completed line 19778  Auto   Auto_1127
+21  began line 21833  completed line 21839  Auto   Auto_1127
+22  began line 21876  completed line 21882  Auto   Auto_1127
+23  began line 21978  completed line 21982  Auto   Auto_1127
+24  began line 22574  completed line 22585  Auto   Auto_1127
+25  began line 22845  completed line 22849  Auto   Auto_1127
+26  began line 22855  completed line 22859  Quick  Quick_434
+27  began line 24466  completed line 24472  Auto   Auto_1127
+28  began line 24511  completed line 24517  Auto   Auto_1127
+29  began line 24657  completed line 24664  Auto   Auto_1127
+30  began line 24735  completed line 24741  Auto   Auto_1127
+31  began line 25323  completed line 25334  Auto   Auto_1127
+32  began line 27532  completed line 27538  Auto   Auto_1127
+33  began line 27580  completed line 27586  Manual Manual_367
+34  began line 27588  completed line 27594  Auto   Auto_1127
+35  began line 37348  completed line 37355  Quick  Quick_435
+36  began line 39234  completed line 39241  Quick  Quick_436
+37  began line 40740  completed line 40747  Quick  Quick_437
+38  began line 40813  completed line 40817  Auto   Auto_1127
+39  began line 40899  completed line 40905  Auto   Auto_1127
+40  began line 40908  completed line 40914  Auto   Auto_1127
+41  began line 41488  completed line 41495  Quick  Quick_438
+42  began line 41775  completed line 41782  Quick  Quick_3
+43  began line 42706  completed line 42710  Auto   Auto_1127
+44  began line 42815  completed line 42821  Auto   Auto_1127
+45  began line 42824  completed line 42830  Auto   Auto_1127
+46  began line 78475  completed line 78493  Auto   Auto_1127
+47  began line 78511  completed line 78518  Quick  Quick_4
+48  began line 78523  completed line 78530  Manual Manual_368
+49  began line 78535  completed line 78542  Auto   Auto_1127
+50  began line 82530  completed line 82537  Quick  Quick_5
+
+What this log cannot show: whether an archive loads. No archive written after line 39233 is loaded in it.
