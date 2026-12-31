@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
+using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -262,11 +263,11 @@ namespace KingmakerMountedCombat.Diagnostics
         // The drawn armor on the drawn coat of one moment.
         private sealed class BardingLie
         {
-            internal readonly Vector3[] Armor; internal readonly BardingCoat Coat; internal readonly float Scale; private readonly int[][] panels, pieces; private readonly Vector3[] ways;
+            internal readonly Vector3[] Armor; internal readonly string[] Parts; internal readonly BardingCoat Coat; internal readonly float Scale; private readonly int[][] panels, pieces; private readonly Vector3[] ways;
             internal BardingLie(UnitEntityData unit)
             {
                 var root = unit.View.transform; Scale = root.lossyScale.x; var skin = BardingBaked(RidingDogTackService.BodyRenderer(unit.View, true), root, out var coat); Coat = new BardingCoat(skin, coat);
-                Armor = BardingBaked(BardingAppearanceService.On(unit.View).Renderer, root, out var triangles);
+                var drawn = BardingAppearanceService.On(unit.View).Renderer; Armor = BardingBaked(drawn, root, out var triangles); Parts = BardingOwnParts(drawn, unit.Blueprint.AssetGuid);
                 // A panel is what hangs together: corners at one place, and the corners of one triangle.
                 var of = new int[Armor.Length]; var known = new Dictionary<Vector3, int>(); Func<int, int> first = i => { while (of[i] != i) { of[i] = of[of[i]]; i = of[i]; } return i; };
                 for (var i = 0; i < of.Length; i++) { of[i] = i; if (known.TryGetValue(Armor[i], out var same)) of[i] = first(same); else known[Armor[i]] = i; }
@@ -311,19 +312,29 @@ namespace KingmakerMountedCombat.Diagnostics
             if (BardingAppearanceService.On(unit.View) == null) return null; var lie = new BardingLie(unit); var armor = lie.Armor; var scale = lie.Scale; var middle = (armor.Aggregate(Vector3.Min) + armor.Aggregate(Vector3.Max)) * 0.5f; var flank = lie.Flank();
             return new JObject
             {
-                ["worn"] = BardingParts(armor, lie.Coat, scale, 500, point => point), ["lifted"] = BardingParts(armor, lie.Coat, scale, 300, point => point + Vector3.up * (0.4f / scale)), ["pressed"] = BardingParts(armor, lie.Coat, scale, 300, point => new Vector3(middle.x + (point.x - middle.x) * 0.5f, point.y, point.z)),
+                ["worn"] = BardingParts(lie, 500, point => point), ["lifted"] = BardingParts(lie, 300, point => point + Vector3.up * (0.4f / scale)), ["pressed"] = BardingParts(lie, 300, point => new Vector3(middle.x + (point.x - middle.x) * 0.5f, point.y, point.z)),
                 ["panels"] = new JArray(Enumerable.Range(0, lie.Panels).Select(i => (object)lie.Panel(i, 40)).ToArray()), ["sunk"] = lie.Panel(flank, 40, -0.15f / scale), ["loose"] = lie.Panel(flank, 40, 0.3f / scale),
                 // How much of each piece the coat covers, and of one side piece alone, moved in by ten centimetres of the animal's own measure.
                 ["covered"] = new JArray(Enumerable.Range(0, lie.Pieces).Select(i => (object)lie.Covered(i, 40)).ToArray()), ["concealed"] = lie.Covered(flank, 40, 0.1f)
             };
         }
 
-        private static JArray BardingParts(Vector3[] armor, BardingCoat coat, float scale, int asked, Func<Vector3, Vector3> moved)
+        // Which of the twelve parts each point of the armor belongs to, by the armor as it was made, before any pose. On a slope the game tilts the whole animal; divided by an upright box around the posed
+        // armor, the parts then moved over it and one of them could be nine points at its rim, so that the ground decided what was asked.
+        private static string[] BardingOwnParts(SkinnedMeshRenderer drawn, string unit)
         {
-            var least = armor.Aggregate(Vector3.Min); var most = armor.Aggregate(Vector3.Max); var middle = (least + most) * 0.5f; var step = Math.Max(1, armor.Length / asked);
-            return new JArray(Enumerable.Range(0, armor.Length / step).Select(i => armor[i * step]).GroupBy(point => new[] { "rear", "middle", "front" }[Math.Min(2, (int)(3f * (point.z - least.z) / Math.Max(1e-6f, most.z - least.z)))] + (point.y > middle.y ? "-upper" : "-lower") + (point.x > middle.x ? "-right" : "-left"))
+            var fit = BardingFits.Of(unit); var mesh = drawn.sharedMesh; var bone = Array.FindIndex(drawn.bones, item => item != null && item.name == fit.Anchor); var back = mesh.bindposes[bone].inverse;
+            Vector3 up = back.MultiplyVector(new Vector3(fit.Up.X, fit.Up.Y, fit.Up.Z)).normalized, along = back.MultiplyVector(new Vector3(fit.Forward.X, fit.Forward.Y, fit.Forward.Z)).normalized, side = Vector3.Cross(up, along);
+            var own = mesh.vertices.Select(point => new Vector3(Vector3.Dot(point, side), Vector3.Dot(point, up), Vector3.Dot(point, along))).ToArray(); var least = own.Aggregate(Vector3.Min); var most = own.Aggregate(Vector3.Max); var middle = (least + most) * 0.5f;
+            return own.Select(point => new[] { "rear", "middle", "front" }[Math.Min(2, (int)(3f * (point.z - least.z) / Math.Max(1e-6f, most.z - least.z)))] + (point.y > middle.y ? "-upper" : "-lower") + (point.x > middle.x ? "-right" : "-left")).ToArray();
+        }
+
+        private static JArray BardingParts(BardingLie lie, int asked, Func<Vector3, Vector3> moved)
+        {
+            var step = Math.Max(1, lie.Armor.Length / asked);
+            return new JArray(Enumerable.Range(0, lie.Armor.Length / step).Select(i => i * step).GroupBy(i => lie.Parts[i])
                 .OrderBy(part => part.Key, StringComparer.Ordinal).Select(part =>
-                { var row = BardingRow(part.Select(moved), coat, scale); row["part"] = part.Key; return (object)row; }).ToArray());
+                { var row = BardingRow(part.Select(i => moved(lie.Armor[i])), lie.Coat, lie.Scale); row["part"] = part.Key; return (object)row; }).ToArray());
         }
 
         private static JObject BardingRow(IEnumerable<Vector3> points, BardingCoat coat, float scale)
@@ -436,7 +447,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (watch.Unit.Descriptor.State.IsCharging || watch.Rider.Descriptor.State.IsCharging) kinds.Add("charge"); if (strikes(watch.Unit)) kinds.Add("mountStrikes"); if (strikes(watch.Rider)) kinds.Add("riderStrikes");
             if (watch.Unit.View.AgentASP != null && watch.Unit.View.AgentASP.IsReallyMoving) kinds.Add("moves"); if (kinds.Count == 0) kinds.Add("stands");
             var lie = new BardingLie(watch.Unit); var armor = lie.Armor.Where((point, i) => i % 4 == 0).ToArray(); var grids = BardingRiderSkins(watch.Unit, watch.Rider, out var unread); var legs = BardingLegs(watch.Unit, watch.Rider);
-            var rider = BardingInside(armor, grids, legs, lie.Scale); var lies = BardingParts(lie.Armor, lie.Coat, lie.Scale, 300, point => point); var panels = Enumerable.Range(0, lie.Panels).Select(i => lie.Panel(i, 12)).ToArray(); watch.Looks++; foreach (var swing in swings) watch.Blows.Add(swing);
+            var rider = BardingInside(armor, grids, legs, lie.Scale); var lies = BardingParts(lie, 300, point => point); var panels = Enumerable.Range(0, lie.Panels).Select(i => lie.Panel(i, 12)).ToArray(); watch.Looks++; foreach (var swing in swings) watch.Blows.Add(swing);
             var lasts = new List<BardingLasting> { watch.Always }; foreach (var kind in kinds) { if (!watch.By.TryGetValue(kind, out var own)) watch.By[kind] = own = new BardingLasting(); lasts.Add(own); }
             Action<Func<BardingLasting, Dictionary<int, double>>, int, double> note = (of, which, now) => { foreach (var last in lasts) BardingLasting.Least(of(last), which, now); };
             foreach (var panel in panels) { note(last => last.Buried, (int)panel["panel"], (double)panel["under"]); note(last => last.Away, (int)panel["panel"], (double)panel["middle"]); }
