@@ -93,6 +93,17 @@ static class Runner
 
     private const string Passed = "SCENARIO PASSED";
 
+    // Another scenario in a process of its own, for one that compares two whole runs: what it printed, if it passed.
+    public static string Child(string name)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Table.ModPath), "child", string.Concat(name.Where(char.IsLetterOrDigit)))).FullName;
+        var copy = Path.Combine(folder, Path.GetFileName(Table.ModPath));
+        File.Copy(Table.ModPath, copy, true);
+        var result = RunChild(Environment.GetCommandLineArgs()[1], copy, folder, name);
+        if (!result.Passed) throw new CheckFailed(name + " did not pass:\n" + result.Output);
+        return result.Output;
+    }
+
     private struct Result
     {
         public bool Passed;

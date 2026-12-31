@@ -547,6 +547,37 @@ sealed class GameWorld
         return unit;
     }
 
+    // The game ends a unit (EntityDestructionController) and disposes of it; whoever kept the object keeps something that is over.
+    public void End(UnitEntityData unit)
+    {
+        unit.Destroyed = true;
+        EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(unit));
+        markers.UnitMarks.Remove(unit);
+        // Disposes of it, too.
+        scene.RemoveEntityData(unit);
+        ((HashSet<UnitEntityData>)Game.State.Units.Get("m_Entities")).Remove(unit);
+        ((Dictionary<string, UnitEntityData>)Game.State.Units.Get("m_EntitiesById")).Remove(unit.UniqueId);
+        Game.State.AwakeUnits.Remove(unit);
+    }
+
+    // The same character as another object: its id, its blueprint and its place, and nothing else.
+    public UnitEntityData Again(UnitEntityData ended, params string[] bones) =>
+        Unit(ended.UniqueId, ended.Position.x, ended.Position.z, ended.Blueprint, bones.Length == 0 ? null : bones);
+
+    // What a load leaves of the player: another object that knows its characters by their ids alone.
+    public void AnotherPlayer()
+    {
+        var old = Game.Player;
+        var now = (Player)typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(old, null);
+        foreach (var list in new[] { "PartyCharacters", "RemoteCompanions", "DetachedPartyCharacters", "ExCompanions" })
+            now.Set(list, ((List<UnitReference>)old.Get(list)).Select(unit => Unread(unit.UniqueId)).ToList());
+        now.Set("m_MainCharacter", Unread(((UnitReference)old.Get("m_MainCharacter")).UniqueId));
+        Game.State.Set("PlayerState", now);
+        now.InvalidateCharacterLists();
+    }
+
+    private static UnitReference Unread(string id) => (UnitReference)Activator.CreateInstance(typeof(UnitReference), BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { id }, null);
+
     // A turn-based fight in which everybody acts in the order given.
     public void Fight(params UnitEntityData[] order)
     {

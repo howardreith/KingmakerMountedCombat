@@ -361,9 +361,15 @@ static partial class Overhead
     {
         var byId = (Dictionary<string, UnitEntityData>)Game.Instance.State.Units.Get("m_EntitiesById");
         byId.Remove(unit.UniqueId);
+        var old = unit.UniqueId;
         ((Kingmaker.EntitySystem.EntityDataBase)unit).Set("UniqueId", id);
         unit.View.UniqueId = id;
         byId[id] = unit;
+        // Whoever names the unit names it by the new id: the party's lists, the leader and its group.
+        var player = Game.Instance.Player;
+        foreach (var list in new[] { player.PartyCharacters, player.RemoteCompanions, player.DetachedPartyCharacters, (List<UnitReference>)unit.Group.Get("m_Units") })
+            for (var at = 0; at < list.Count; at++) if (list[at].UniqueId == old) list[at] = unit;
+        if (((UnitReference)player.Get("m_MainCharacter")).UniqueId == old) player.Set("m_MainCharacter", (UnitReference)unit);
     }
 
     private static void Settled(string state, Table table, object root, object controls, List<UnitEntityData> party, UnitEntityData stranger, List<KeyValuePair<UnitEntityData, UnitEntityData>> riding, params UnitEntityData[] fighters)

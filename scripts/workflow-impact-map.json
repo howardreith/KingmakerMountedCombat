@@ -1163,6 +1163,30 @@
       "safetyChecks": [
         "a refused settlement writes nothing and keeps its lock; a remote desktop is named only when nothing but screen settings changed"
       ]
+    },
+    {
+      "id": "deferred-regressions",
+      "title": "Replaced units, broken pet links, markers in fights and waiting moves (KI12B)",
+      "paths": [
+        "tests/MountedInteractions/Deferred.cs",
+        "scripts/Test-DeferredRegressions.ps1",
+        "src/KingmakerMountedCombat/Domain/MountedToolbarLifecycle.cs",
+        "src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs",
+        "src/KingmakerMountedCombat/Integration/MountedDestinationMarkers.cs",
+        "src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs"
+      ],
+      "focusedTests": [
+        "Test-DeferredRegressions.ps1",
+        "Test-MarkerOwnershipContracts.ps1",
+        "Test-ToolbarLifecycleMutations.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": [
+        "the lifecycle's own model tests (MountedControlPlacementIntentTests.cs)"
+      ],
+      "safetyChecks": [
+        "the observer neither spends nor orders anything: a written fight is the same with it and without it"
+      ]
     }
   ]
 }
