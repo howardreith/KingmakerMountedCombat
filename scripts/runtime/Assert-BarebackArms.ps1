@@ -2,7 +2,7 @@ param($Run, [string]$Species, [string]$PetUnit, [string]$Profile)
 # The stock Bear or Boar in a fight (cavalier-plans/bearboar-*-arms, -ranged, -charge, -turns and -strikes.json): its own attacks on foot,
 # and an armoured dwarf fighting from its back. The generic reader already binds every command, attack rule and delivery;
 # these cases say which attacks each plan must show and that the seat held through them.
-. (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
+. (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1'); . (Join-Path $PSScriptRoot 'MountedPounceChecks.ps1')
 $own = Get-BarebackRider $Profile
 # The natural weapons of each later companion, read from the installed game, and whether a landed bite trips. Bear and Boar bring attacks of their
 # own beside these (rend, ferocity) and keep their older checks.
@@ -164,8 +164,17 @@ switch -Regex ([string]$Run.plan.name) {
         Case 'the mounted pair charges' {
             $strike = @(Get-BarebackSwings $Run @('charge') 'rider' 't-charge' | Where-Object { $_.charge })
             if ((Get-KmcPlanRow $Run 'charge').result.acted -ne $true -or $strike.Count -lt 1) { throw "The charge made $($strike.Count) charging attack(s)." }
-            # The generic reader proves the mount's one paid strike, or that the target was out of its reach; here it is the animal's own weapon, with what that brings.
+            # The generic reader checks each charged swing and its payment. In the base game the grown cats must actually pounce.
             Assert-BarebackStrike $Run 'charge' $Species
+            if ([string]$Run.id -clike 'cav08-*' -and ($pounces -ccontains $Species -or $Species -ceq 'Elk')) {
+                $pounce = Get-KmcPlanField (Get-KmcPlanRow $Run 'charge').result 'mountPounce'
+                if ($pounce -isnot [bool] -or $pounce -ne ($pounces -ccontains $Species)) { throw "Unexpected or missing Pounce for the grown $Species." }
+                $expected = if ($pounce) { $natural[$Species].Count } else { 1 }
+                $swings = @(Get-BarebackSwings $Run @('charge') 'riderMount' 't-charge')
+                if ($swings.Count -ne $expected -or (Get-KmcPlanState $Run 'charge' 't-charge').life -cne 'Conscious') { throw "Expected $expected attacks by the $Species against a surviving foe, saw $($swings.Count)." }
+                # Each natural weapon once, or the first of the list: an Elk gores.
+                $kinds = Get-WeaponKinds @($swings | ForEach-Object { [string]$_.weapon }); $due = (@($natural[$Species] | Select-Object -First $expected) | Sort-Object) -join ','; if ($kinds -cne $due) { throw "The $Species struck with $kinds, not $due." }
+            }
         }
         Case 'the seat through the charge' {
             $row = Assert-BarebackFought $Run 'charged' $Species $PetUnit $Profile
@@ -173,6 +182,7 @@ switch -Regex ([string]$Run.plan.name) {
             if (@(Get-BarebackShots $Run 'charged' 8 | Where-Object { [string]$_.name -clike 'bareback-charge-moving*' }).Count -lt 1) { throw 'No render of the running charge.' }
             Assert-BarebackReleased $Run $row
         }
+        if (@($Run.plan.steps | Where-Object { $_.id -ceq 'rested' }).Count) { Case 'left alone beside the living foe until its action is back it does not strike again' { Assert-PounceQuiet $Run 'charge' 'rested' 't-charge' } }
     }
     '-turns$' {
         Case 'the companion attacks on foot on its own turn' { Assert-BarebackOwnAttack $Run 'hit-own' $Species -One; [void](Get-BarebackTurn $Run @('hit-own') 'riderMount' @('riderMount')) }

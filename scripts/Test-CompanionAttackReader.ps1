@@ -82,6 +82,43 @@ function New-Down([bool]$Down, $Trips) { $made = New-Run $base @($bite) @(,@($bi
 Test-Run 'a bite of a target that lies already' (New-Down $true @()) 'Dog'
 Test-Run 'a trip of a target that lies already' (New-Down $true @(,@(1, 't-own'))) 'Dog' 'made 1 trip attempt(s), not 0'
 Test-Run 'a standing target that is not tripped' (New-Down $false @()) 'Dog' 'made 0 trip attempt(s), not 1'
+# Simulated charge trace with one paid command and several attack rules. The last claw misses after a hit.
+function Test-MountRoutine([string]$What, [string[]]$Weapons, [bool]$Pounce, [scriptblock]$Change, [string]$Refusal) {
+    $row = [pscustomobject]@{ id = 'charge'; result = [pscustomobject]@{
+        order = 1; alsoOrder = 2; mountPounce = $Pounce; weapons = $Weapons
+        follow = [pscustomobject]@{ strike = 'miss'; reason = $null; together = $true; within = $true; distance = 2.0; reach = 2.4 }
+    } }
+    $want = [pscustomobject]@{ actor = 'rider'; target = 't-charge'; follow = 'attack' }
+    $events = @(
+        [pscustomobject]@{ k = 'command'; command = 1; phase = 'start'; n = 1 }
+        [pscustomobject]@{ k = 'command'; command = 2; phase = 'start'; n = 2 }
+        [pscustomobject]@{ k = 'roll'; step = 'charge'; by = 'rider'; id = 99; charge = $true; modifiers = @() }
+        [pscustomobject]@{ k = 'command'; command = 1; phase = 'end'; n = 4 }
+    )
+    $count = if ($Pounce) { $Weapons.Count } else { 1 }
+    for ($i = 0; $i -lt $count; $i++) {
+        $events += [pscustomobject]@{ k = 'roll'; step = 'charge'; by = 'riderMount'; to = 't-charge'; id = 200 + $i; attack = 100 + $i; parent = 100 + $i; hit = $i -lt $count - 1; charge = $true; modifiers = @()
+            sources = @([pscustomobject]@{ s = $script:KmcPlanChargeBuff; v = 2 }) }
+        $events += [pscustomobject]@{ k = 'attack'; step = 'charge'; by = 'riderMount'; to = 't-charge'; id = 100 + $i; roll = 200 + $i; order = 2; charge = $true; full = $Pounce
+            opportunity = $false; qualifies = $false; weapon = $Weapons[$i]; number = $i; count = $count }
+        $events += [pscustomobject]@{ k = 'command'; command = 2; phase = 'act'; paid = @((5.5 - $i), 0, 0); free = $false; attackAge = 0.5 + $i }
+    }
+    $events += [pscustomobject]@{ k = 'command'; command = 2; phase = 'end'; result = 'Success' }
+    if ($Change) { & $Change $row.result @($events | Where-Object { $_.k -ceq 'attack' }) @($events | Where-Object { $_.k -ceq 'roll' -and $_.by -ceq 'riderMount' }) }
+    $said = $null; try { Assert-KmcPlanFollowThrough ([pscustomobject]@{ events = $events; mountCharges = $true; strikePlans = $false }) $row $want } catch { $said = $_.Exception.Message }
+    if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
+    $script:passed++; Write-Output "PASS $What"
+}
+$smilodon = @($bite, $claw, $claw, $claw, $claw); $elk = @($gore, $hoof, $hoof)
+Test-MountRoutine 'the Smilodon bites once and claws four times' $smilodon $true
+Test-MountRoutine 'a mount without Pounce strikes once' $elk $false
+Test-MountRoutine 'the same mount gains Pounce' $elk $true
+Test-MountRoutine 'one swing with Pounce' $elk $false { param($r) $r.mountPounce = $true } 'Pounce in charge used'
+Test-MountRoutine 'an entire routine without Pounce' $elk $true { param($r) $r.mountPounce = $false } 'made 3 attacks'
+Test-MountRoutine 'an extra bite instead of a claw' $smilodon $true { param($r, $a) $a[3].weapon = $bite } 'Pounce in charge used'
+Test-MountRoutine 'one swing against a different enemy' $smilodon $true { param($r, $a) $a[2].to = 't-other' } 'not its own charged one'
+Test-MountRoutine 'a later claw without the charge bonus' $smilodon $true { param($r, $a, $roll) $roll[4].sources = @() } 'without its one +2'
+Test-MountRoutine 'a summary from the bite alone' $smilodon $true { param($r) $r.follow.strike = 'hit' } 'summary of charge'
 # The mount's part in its rider's charge.
 function Test-Strike([string]$What, $Made, [string]$Species, [string]$Refusal) {
     $said = $null; try { Assert-BarebackStrike $Made 'hit-own' $Species } catch { $said = $_.Exception.Message }

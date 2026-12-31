@@ -1,3 +1,585 @@
+# Release 0.3.9 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.9.md): the entry below (#164) on top of 0.3.8, nothing else. Published on 31 December 2026: tag `v0.3.9`, [checks and package identity](docs/evidence/release-0.3.9/INDEX.md). Not installed for the owner. Not included: companion recovery (#174), Mounted Pounce (#179), barding (#176, #177, #181 to #191).
+
+# Resized riders · #164, released in 0.3.9 · 29 December 2026
+
+Updated from `321c312c` to include main at `17e0634d` (0.3.6), keeping the Mammoth height and final-frame checks from main.
+An enlarged Medium character on a Huge Horse reproduced the player's
+exact native-size refusal. The button, mount command, ongoing relationship and restoration now use both current sizes. The original body still
+chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
+appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
+
+## Final build (0.3.8), 30 December 2026
+
+**Several commits, one gameplay.** Most games ran on `d13edc5f`: package `64e82c9e...`, manifest `8aecdcb2...`, DLL `8f5dc7ab...`, MVID `71094b6b...`. The two strike plans ran on `7ac0b6eb`: package `1ae97f6d...`, manifest `eecacc49...`, DLL `96b13957...`, MVID `6549d4cc...`. In `src` the two differ by one condition in the diagnostics: the measuring of `horse-rear` is written for `horse-rear-large` and `mammoth-rear-large` too. No other plan and no play reaches it, so the earlier games were not repeated. The last games ran on `ef99faa8`: package `200c4112...`, manifest `327b08be...`, DLL `37441889...`, MVID `ce040305-3272-40ba-b96f-6ab2e312de3e`; one save run on DATA and two laptop runs (`mount-refusals`, `bearboar-bear-reduced`) on `9722fc1d`: package `a8a8cee9...`, manifest `cd743384...`, DLL `e5bbde37...`, MVID `44a786c9...`. From `7ac0b6eb` to `ef99faa8` only `Diagnostics/`, tests, plans, readers and records differ, so earlier results about playing still hold. After `ef99faa8` one reader and its test (`a55259f7`) and records changed, nothing that is built into the mod. The laptop builds the commit itself: `d13edc5f` gave DLL `5d8af145...`, MVID `2ec5b7de...`.
+Against `55b52ba2`, which Codex passed in direct round 21 (R20-F1 verified, no findings), it differs by the merge of 0.3.8: version number and documents.
+
+**The owner's outside review of `15da605e`, 30 December 2026: ready for a playtest, one P3 and one remark, both corrected afterwards.** *P3:* on the Riding Dog three of the 36 size pairs the mod lets ride (Fine on Gargantuan, Fine and Diminutive on Colossal) have a proportion over 10. `SaddleSeat.OnLeather` refused it, and the rider lost the whole pose. No ordinary spells are known to make such a pair. The limit is now the span of the game's nine sizes, (1/0.66)^8; anything larger, negative or not finite is still refused.
+A higher limit alone was not enough. For riders far too small the measured leather lifted the feet above the hips, up to straight up, and the leg was asked for more than its length: by up to 58 % in the poses compared below, by up to 112 % when the back dips as well (a Fine rider on a Huge Dog), and in a few poses already below 2.3. A foot asked for beyond the leg is now brought nearer along the same line. From a proportion of 2.31 the foot passes over, evenly until 5.27, to its usual place under the hip, whatever the leather does there. **Where this visual fallback applies:** a rider more than two sizes smaller, against its Dog, than usual. The leg then hangs as in the ordinary pose, reachable and at rest, but the leather hides more and more of it.
+*What stays:* the 36 pairs, 2,160 poses each (all twelve bodies declared for the Dog, both sides, leaning, the back rolled up to 8 degrees, with the hips rolling along or upright as the adapter places them). In the 15 pairs up to one size from the usual nothing changes by a single bit; every size played in the game lies there. In the 6 pairs at two sizes (2.2957) at most 14 poses of 2,160 change, all of them asked for more than the leg before: the foot by 0.03 mm for a Fine rider up to 0.94 mm for a Large one, the knee by 0.4 up to 16 mm. In the 12 pairs beyond that which the old code could draw, every pose changes, the foot by up to 53 cm for a Small rider on a Colossal Dog.
+*Movement:* 141,696 ways through every change by one size of one body or both, and through none, on a back that rolls to and fro, each also with the back dipped by 19 degrees forward, backward and to and fro. Level, the longest step in a thirtieth of a second fell from 0.134 to 0.063 of the rider's own metre for a foot, from 0.099 to 0.057 for a knee, and from 48 to 27 degrees for the bend of the knee; dipped, from 0.111, 0.107 and 52 to 0.073, 0.060 and 28. (The old code refused 13,248 of the ways; they are left out of its numbers.)
+`OutgrownDogExtremes` and `OutgrownDogRolling` hold this for the 36 pairs and the 210 changes by one size. All of it is offline only; how far a Dog's back really dips in the game was not measured.
+Codex reviewed five versions: round 30 (`8a0d89a1`) found four things, round 31 (`d60c83fe`) two, round 32 (`25eb83c9`) two, round 33 (`500bedf4`) one, round 34 (`ec5c8906`) nothing in the code any more, only two of the numbers here. All were right and are corrected: feet a little out of reach, a bound on the rise that began too early, one that threw a foot by 73 mm, one that snapped a knee straight, a fallback pose that turned a knee over on a dipping back, tests that let these pass, and the inexact statements here. *Remark:* the local function that made garbage twice in every such frame is a plain static one now, the same arithmetic.
+
+**After the corrections the Riding Dog was played again: the game passed, the reader refused the left boot.** All on OLD LAPTOP, `small-enlarged`, 31 December 2026; the primary verdict of each is `unknown`, installation and settings verified as before each time.
+
+| Run | Commit | DLL | Recovered | What it shows |
+| --- | --- | --- | --- | --- |
+| 52913095104 | `b00dcb08` | `54639e8c` | **test-failed** | The game passed. The reader allows a quarter of a boot covered at any moment and found a peak of 0.337 for the left one among 169 looks on the standing Dog, about 15 seconds before Enlarge Person ended; how many looks were over the limit is not recorded. The four separate observations on the Dog show no boot covered. |
+| 52919409270 | `4549eca7` | - | infrastructure-failed | Diagnosis. My plan let a step wait 240 s where 150 are allowed: no game started. |
+| 52922509122 | `9ac17621` | `39d19e7b` | test-failed | Diagnosis. 110 seconds of the game's time took longer than the 150 s a step may wait, probably because measuring slows the game. Nothing to read. |
+| 52925027333 | `3ff1e17f` | `39d19e7b` | test-failed | Diagnosis, stopped by the 480 s limit after the part with the Dog. Never enlarged on the grown Dog: 539 looks, 92 of them in the Dog's clip `_alert`, no boot covered. Enlarged on the grown Dog: left boot to 0.494, 8.4 cm deep, in `_alert` only: covered at all from 0.2 to 0.8 s into it, over the limit in three looks. |
+| 52930716826 | `640de06b` | `39d19e7b` | test-failed | Diagnosis, game passed; the reader refused the altered plan as it must. **An ordinary Halfling on an ordinary Riding Dog: left boot to 0.313, 4.9 cm deep, again in `_alert` only** (27 of 358 looks). Enlarged on the grown Dog in the same game: 0.446, 6.5 cm. |
+
+*What it means:* while it stands, the Dog sometimes plays `_alert`, and for some tenths of a second the left boot dips into its coat and is partly covered. It was seen when rider and Dog have the usual proportion, be both ordinary or both one size larger. At that proportion the pose adapter never calls `SaddleSeat.OnLeather`, so the corrections above have no part in it. `_alert` is the likely cause of the refused game too, which did not record clips; the earlier pass 52690198734 recorded no covered boot. The ordinary pose is that of 0.3.8 by its source (`MountedRiderProfileCatalog.cs` differs by one comment), so 0.3.8 is expected to have the fault; it was not played for this. #164 hands it on to the enlarged rider. The reader's limit stays as it is, and the plan stays failed. The diagnosis branch `codex/diagnose-dog-idle-boot` adds the names of the clips and longer waits; it is not to be merged. Codex checked this account against the records (round 36): cause confirmed, four statements narrowed.
+
+**The checks the refusal had skipped, and the owner's decision.** The reader stops a case at its first fault, so in 52913095104 it never came to the right boot, the number of looks during the change of size, dismounting, and the pair, sizes and scales in the case of the Dog. The owner's second outside review, of `5df3db7c`, noticed that and sent a read-only script for them. Run unchanged on 31 December 2026 on the original record (`runtime-game-result.json`, SHA-256 `205d1684...`), all of it passes: right boot 0.0 in 169 looks. This is a separate result; **the verdict of the run stays test-failed**. The owner then wrote: "I authorize merging #164 and publishing 0.3.9 provided the remaining checks identified in the attached review pass, along with the release checks and final game run. Accept the left-boot clipping as a documented cosmetic exception. Preserve the failed result and existing threshold. Correct the PR description accordingly. Stop and report any other failure. Defer the boot repair to a separate PR." The exception covers the left boot on the Riding Dog and nothing else.
+
+**The walk, start 10 m from a Huge Horse, before and after the correction** (stopped at / allowed; both on OLD LAPTOP, runs 52548734331 and 52694709862):
+
+| Walk | `31ba5ffe`, before | `d13edc5f`, after |
+| --- | --- | --- |
+| Medium throughout | 3.2242 / 3.3636 m, mounted | 3.2290 / 3.3636 m, mounted |
+| Enlarge Person lasts | 3.5033 / 3.6212 m, mounted | 3.4575 / 3.6212 m, mounted |
+| Animal Growth ends on the way | order ended for the size, unacted | order ended for the size, unacted |
+| a fresh order after it | 3.5395 / 3.6212 m, mounted | 3.5440 / 3.6212 m, mounted |
+| **Enlarge Person ends on the way** | **3.4912 / 3.3636 m, refused** | **3.2447 / 3.3636 m, mounted** |
+
+Huge Mammoth: lasting 3.730 / 3.8646 m, ending on the way 3.491 / 3.607 m, both mounted. In turns, from 6.5 m: Medium 3.2452 / 3.3636 m and Large 3.4959 / 3.6212 m mounted; the made-up case (the test takes the spell away during the walk) is still refused at 3.4959 / 3.3636 m,
+with the reason, and the walked move stays spent. The timer cannot bring that case about.
+
+**DATA**, guarded launcher; Mods, saves, `Params.xml` and game profile identical before and after every run of this table. For the first DATA run of the mission see the reconciliation below:
+
+| Run | Game | Reader | What it shows |
+| --- | --- | --- | --- |
+| `cav08-plan-bearboar-bear-saveturns-03` | PASS | PASS | Animal Growth ends as the save is asked for, in the rider's turn: one ordinary dismount, then the save. |
+| `cav08-bearboar-cold-bear-saveturns-03` | PASS | PASS | The loaded fight goes on as saved and **ends 3 frames after its last enemy**; the groups count 5 for 5 and 1 for 1. On `1e810b46` it was still on after 40 s. |
+| `cav08-plan-bearboar-bear-savepaused-03` | PASS | PASS | The same in real time; the pause lasts through the wait. |
+| `cav08-bearboar-cold-bear-savepaused-03` | not started | not reached | **The launcher refused before the game started:** my wrapper asked for 780 s where this scenario has 600 s, and the time budget refused. Evidence kept. |
+| `cav08-bearboar-cold-bear-savepaused-03b` | PASS | PASS | On foot, no stale pair, no action or clock changed by the load. |
+| `cav07-plan-bearboar-bear-saveboth-01` | PASS | PASS | Beside the owner's other mods (growth adds up there): a dwarf made Large on a Bear made Huge, saved with both spells running. |
+| `cav07-bearboar-cold-bear-saveboth-01` | PASS | PASS | A new process brings the same pair back, Large on Huge. Animal Growth ends first: one ordinary dismount, hit points 11 before and after, no action spent, and Mount is then refused with the size as the reason. |
+| `cav08-plan-bearboar-bear-savepairs-01` (`9722fc1d`) | PASS | **FAIL** | Two mounted pairs in one exploration save. The reader found no Mount control on the first rider's bar. The mod had set it once while this rider owned the Horse, and gives the place up when that companion is lost, as in 0.3.8 (`MountedToolbarLifecycle`, "companion loss retires the arrangement"); my plan had replaced the Horse by a Bear and wrongly expected a control. Not judged again. |
+| `cav08-plan-bearboar-bear-savepairs-02` (`ef99faa8`) | PASS | PASS | The same; the plan now puts the control into slot 13 as a player would drag it. Dwarf on the grown Bear, Cavalier on the Horse. |
+| `cav08-bearboar-cold-bear-savepairs-02` (`ef99faa8`) | PASS | PASS | **Two pairs saved, one loses its size gap during the load.** Animal Growth is taken from the Bear after all four units are read and before any pair is shown. Its rider stands on foot 1.9 m beside it, hit points 12 as saved, and Mount is refused with the size as the reason. The other pair comes back whole: same pair, hips 0.0008 m from the saved seat. Both riders keep their control in its slot (13 and 0); nobody got an action, reaction or preparation. Pictures of both seen. |
+| `cav08-plan-bearboar-bear-reduced-01` (`ef99faa8`) | PASS | **FAIL**, then accepted | Reduce Person takes hold as Animal Growth ends on the Bear, in one frame, and back again: same pair, the saddle off and on in the very frame of the change, every drawn frame recorded. Hips over the back go from 0.390 to 0.048 m in 7 steps between the seats and from 0.048 to 0.392 m in 20; the longest step is 0.056 m. The reader refused two frames of 0.231 s, 1.5 and 0.6 s after the changes, in which the hips moved 0.2 and 1.6 cm. It was too strict: `a55259f7` still refuses every frame over 0.1 s from the change to half a second after it, and elsewhere accepts one of up to 0.3 s only if nothing moved in it. The unchanged record (`16ea4cb9...`) is then accepted by the whole reader. Pictures seen. |
+| `cav08-plan-horse-rear-large-01` (`7ac0b6eb`) | PASS | PASS | A **Large** rider on the Huge Horse strikes an enemy 3.937 m away at a reach of 3.892 m, straight behind and then straight ahead, in real time and in two turns of the rider: four orders, four attacks (one hit), the Horse unmoved, no move action, no five-foot step. The rule point lies 0.468 m ahead, so behind the rider is 4.405 m from the enemy. |
+| `cav07-plan-mammoth-rear-large-01` (`7ac0b6eb`) | PASS | PASS | The same on the Huge Mammoth beside the owner's other mods: 4.181 m at a reach of 4.136 m, four orders, four attacks (three hits), no step and no move action; in turns each attack costs its ordinary standard action. The rule point lies 0.368 m behind, so ahead the rider is 4.549 m from the enemy. |
+
+**OLD LAPTOP.** The primary verdict of every run is `unknown`, because GitHub kept no copy of the evidence; the verdict here is the one recovered from the laptop, by the game and the reader. Installation, mod loader and turn setting verified as before each time.
+
+| Run | Plan | Recovered | What it shows |
+| --- | --- | --- | --- |
+| 52690198734 (`55b52ba2`) | `small-enlarged` | pass | An enlarged Halfling on the grown Riding Dog, the Horse and the grown Horse, beside one never enlarged. No point of a boot covered in all eight looks; both boots on the saddle in the five close pictures. |
+| 52694709862 | `horse-fades` | pass | the table above |
+| 52699136246 | `horse-fades-tb` | pass | the same in turns |
+| 52703444996 | `mammoth-fades` | pass | the same with a Huge Mammoth |
+| 52710169222 | `turnwalk-controls` | pass | on foot and mounted, in real time and in turns: ordinary walking is as before, and a ride is refused once the movement is spent |
+| 52718083123 | `bearboar-dog-late` | pass | the control kept from before: the Dog shrinks to Medium while a Medium dwarf walks up to it (order given at 6.1 m); nobody is mounted, nothing is spent, and the order works once the Dog is Large again |
+| 52725795912 | `horse-grows` | pass | grown and shrunk during the ride; a Large rider mounts the Huge Horse in the same seat, stays as Enlarge Person ends, and gets off at Medium |
+| 52733373865 | `mammoth-grows` | pass | the same on the Mammoth |
+| 52741502047 | `horse-rear` | pass | a Medium rider on the Huge Horse, an enemy straight behind, 2.718 m away at a reach of 2.673 m: struck in real time and in the rider's turn without a step |
+| 52748558067 | `bearboar-bear-small` | pass | Halfling and Gnome on the Bear at both sizes: no knee, shin or foot in the coat, five mounts |
+| 52757516949 | `bearboar-boar-small` | pass | the same on the Boar. The first try to read the result ran into the 120 s limit for copying from the laptop; the second read it. The game was played once. |
+| 52766289378 | `small-saddles` | pass | a Halfling on the Riding Dog, the Horse and an already grown Horse: no knee, shin or foot in the animal, the boots clear of the coat. The first try to read the result ended on a GitHub request that timed out; played once. |
+| 52775189793 | `bearboar-bear-reduced` | pass | Reduce Person takes hold of a human as Animal Growth ends on the Bear, twice, with a walk between: Small on Medium without a saddle, the same pair, no fall, legs never on one side, no knee, shin or foot in the Bear. Pictures of both sides seen. Both models are right after the dismount, and at Medium on Medium the button is off with the size as the reason. |
+| 52820485652 (`9722fc1d`) | `mount-refusals` | pass | Three real clicks that must be refused, each with its warning on the screen and beside an accepted one: another character's animal, a companion too small for an enlarged rider, and a Medium body reduced to Small on a Riding Dog; a real Small body on the same Dog mounts. For the owner of a Giant Centipede, which is no mount, there was nothing to click: the mod offers no Mount control, so there was no click and no warning, only the reason it keeps. No action is spent in any of the four. |
+| 52836907549 (`ef99faa8`) | `bearboar-bear-forms` | pass | An enlarged rider on an equally large Bear, a dwarf turned into a wolf, a Bear turned into a leopard: each ends the ride, the button is off with the reason, and afterwards the same pair rides again in the same seat. **Seen in the pictures, not judged by the reader:** after a change of body the dismounted rider stays in the air at seat height. The run of 25 December (`f5d5558e`, 52002115915) shows the same, so it is older; [known issue](docs/CURRENT-KNOWN-ISSUES.md), not repaired here. |
+| 52828706903 (`9722fc1d`) | `bearboar-bear-reduced` | **test-failed** | Game passed, reader refused: frames of 0.14 s and 0.18 s, where it admits 0.1 s. Those two lie 19 and 10 frames before the size change; one more lies 13 frames before it and three lie 47 frames and more after it, none within the change itself (at most 0.083 s there), and nothing moved in any of them. The corrected rule of `a55259f7` accepts them too, but this run stays a recovered `test-failed`. The plan was played again on DATA, above. |
+| 52783866633 | `bearboar-bear-party` | pass | Two pairs in one party, a dwarf on the Bear and a Cavalier on the Horse. Animal Growth ends on the Bear while both ride: only that pair is dismounted, the other keeps pair, mount and seat. Pictures of both seen. |
+
+**The settings of the first DATA run, reconciled (R4-F1).** `cav08-plan-horse-fades-01` stays a FAIL: its launcher could not prove `Params.xml` restored (`profileBytesRestoredExactly: false`) and kept its lock. I asked the owner whether the repository's recovery script may clear my own leftover lock on this PC while `Params.xml` and the screen settings stay as they are; the owner answered on 29 December 2026, 17:36:30 UTC: "yes, keep the current settings and release the lock" (a reply the program had suggested and the owner sent). An earlier message of mine, 16:52:31 UTC, had named this run and explained both changes. The four original lines of the transcript, with their hashes, lie outside Git: `analysis-cache/resized-riders-20261229/owner-disposition-20261229` (`transcript-lines.jsonl`, SHA-256 `dc1ac870...`). The recovery then ran at 17:37:31 UTC and proves Mods and saves only. Surface by surface, before the run (16:12:24 UTC) against the first DATA run after it:
+
+| Surface | Result |
+| --- | --- |
+| Mods | identical, digest `d3ba94b1...`, restored by the combined transaction |
+| Saves | identical, digest `6a8a8ad1...`, restored by the combined transaction |
+| Game profile files | identical, digest `ed82b992...`, no file differs |
+| Mod loader `Params.xml` | **kept as it was after the run, not restored:** `777c6ac5...` became `b3492fee...`. The loader had added its entries for the installed mods again, all enabled |
+| Game preferences | **kept, not restored:** `ScreenResolution` 0 to 8 and the window height 1200 to 1080, besides the game's own session counter and id |
+
+Since then neither has changed, and every later DATA run is compared with that accepted state. So "as before" below means: identical for each of those runs, and for the first run only as far as this table goes.
+
+**Index of the runs.** Seconds: the game's own elapsed time, without packaging and restoration. Plan: first figures of its SHA-256; the readers are those of the same commit. Save F: `cav02-foundation-horse-01` (`eb4e8342...`), M: `cav08-minimal-horse-02` (`4ba19ddc...`), otherwise the run that wrote it. Evidence on DATA: `runtime-evidence/<run>` for DATA, `%LOCALAPPDATA%/kmtest/results/<number>.laptop-*` for the laptop, pictures, where a plan takes any, under `movement-visuals` or `images`; the laptop hands over at most 17 a run, the rest stays there. Game 2.1.7b (`Assembly-CSharp` `3b6450ff...`), mod loader 0.33.0 on DATA and 0.33.3 on the laptop, Harmony12 `aa1cd483...`. On DATA the games on save F ran beside the owner's 16 other mods, those on save M and their loads with Mounted Combat alone; the records brought back from the laptop do not list its mods. The five of 31 December stand in their own table above. These are all 45 earlier runs of this branch, checked against the branch, commit and start time in each run's own record: 25 on the laptop (18 recovered `pass`, 7 `test-failed`) and 20 on DATA (12 PASS, 8 FAIL, one of them never started). Game: what the game itself reported. Reader: the plan's reader on that record; "not reached" where the game failed or never started, "later accepted" where a corrected reader accepts the unchanged record. Restored: Mods and saves by the launcher, on the laptop its own comparison. Verdict: the launcher's, which keeps every first FAIL; on the laptop the primary one and the one recovered. `savepaused-03` was refused by the time budget before the game started. `horse-fades-01` passed in the game and with the reader and is a FAIL for its settings alone.
+
+| Run | Machine | Commit | DLL | Seconds | Plan | Save | Game | Reader | Restored | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 52690198734 `cav08-plan-small-enlarged-04` | laptop | `55b52ba2` | `aa15c7c4` | 382.7 | `1bac91c3` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52694709862 `cav08-plan-horse-fades-04` | laptop | `d13edc5f` | `5d8af145` | 192.9 | `52ba62c7` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52699136246 `cav08-plan-horse-fades-tb-04` | laptop | `d13edc5f` | `5d8af145` | 185.5 | `e2231dc5` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52703444996 `cav07-plan-mammoth-fades-04` | laptop | `d13edc5f` | `5d8af145` | 161.2 | `f4b8583b` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52710169222 `cav08-plan-turnwalk-controls-04` | laptop | `d13edc5f` | `5d8af145` | 161.0 | `1bad9601` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52718083123 `cav08-plan-bearboar-dog-late-04` | laptop | `d13edc5f` | `5d8af145` | 94.6 | `6218d57f` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52725795912 `cav08-plan-horse-grows-04` | laptop | `d13edc5f` | `5d8af145` | 260.1 | `e2aa2653` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52733373865 `cav07-plan-mammoth-grows-04` | laptop | `d13edc5f` | `5d8af145` | 263.9 | `c5aac25d` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52741502047 `cav08-plan-horse-rear-04` | laptop | `d13edc5f` | `5d8af145` | 154.0 | `33fc8f83` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52748558067 `cav08-plan-bearboar-bear-small-04` | laptop | `d13edc5f` | `5d8af145` | 261.3 | `f291c585` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52757516949 `cav08-plan-bearboar-boar-small-04` | laptop | `d13edc5f` | `5d8af145` | 259.7 | `81382ef7` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52766289378 `cav08-plan-small-saddles-04` | laptop | `d13edc5f` | `5d8af145` | 196.1 | `384fd30c` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52775189793 `cav08-plan-bearboar-bear-reduced-04` | laptop | `d13edc5f` | `5d8af145` | 135.8 | `3371f30d` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52783866633 `cav08-plan-bearboar-bear-party-04` | laptop | `d13edc5f` | `5d8af145` | 93.4 | `df13ff7d` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52820485652 `cav08-plan-mount-refusals-04` | laptop | `9722fc1d` | `e08ccdb7` | 165.3 | `83b09552` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52828706903 `cav08-plan-bearboar-bear-reduced-04` | laptop | `9722fc1d` | `e08ccdb7` | 148.9 | `34403671` | M | PASS | FAIL | yes | unknown; recovered test-failed |
+| 52836907549 `cav08-plan-bearboar-bear-forms-04` | laptop | `ef99faa8` | `56de4c82` | 160.2 | `66add667` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52548734331 `cav08-plan-horse-fades-04` | laptop | `31ba5ffe` | `0020029b` | 195.3 | `52ba62c7` | F | PASS | FAIL | yes | unknown; recovered test-failed |
+| 52551929663 `cav08-plan-horse-fades-tb-04` | laptop | `31ba5ffe` | `0020029b` | 141.5 | `985f117f` | F | FAIL | not reached | yes | unknown; recovered test-failed |
+| 52563603264 `cav08-plan-horse-fades-tb-04` | laptop | `6bf069ee` | `70bd5a88` | 179.1 | `6b6a9636` | F | PASS | FAIL | yes | unknown; recovered test-failed |
+| 52575800955 `cav07-plan-mammoth-fades-04` | laptop | `5e6e29b5` | `8904af10` | 162.2 | `16e0100f` | F | PASS | FAIL, later accepted | yes | unknown; recovered test-failed |
+| 52587019042 `cav08-plan-small-enlarged-04` | laptop | `3cb5f2ad` | `47080969` | 325.5 | `f47b901b` | F | PASS | FAIL | yes | unknown; recovered test-failed |
+| 52676898056 `cav08-plan-small-enlarged-04` | laptop | `1e810b46` | `81bf292c` | 168.3 | `97e50ffa` | F | FAIL | not reached | yes | unknown; recovered test-failed |
+| 52572424412 `cav08-plan-horse-fades-tb-04` | laptop | `5e6e29b5` | `8904af10` | 189.9 | `e2231dc5` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52581394866 `cav08-plan-bearboar-bear-reduced-04` | laptop | `3cb5f2ad` | `47080969` | 138.7 | `3371f30d` | M | PASS | PASS | yes | unknown; recovered pass |
+| `cav07-bearboar-cold-bear-saveboth-01` | DATA | `d13edc5f` | `8f5dc7ab` | 141.0 | - | of `cav07-plan-bearboar-bear-saveboth-01`, `5e8adf37` | PASS | PASS | yes | PASS |
+| `cav07-plan-bearboar-bear-saveboth-01` | DATA | `d13edc5f` | `8f5dc7ab` | 71.8 | `9870a394` | F | PASS | PASS | yes | PASS |
+| `cav07-plan-mammoth-rear-large-01` | DATA | `7ac0b6eb` | `96b13957` | 100.0 | `7cf51054` | F | PASS | PASS | yes | PASS |
+| `cav08-bearboar-cold-bear-savepairs-02` | DATA | `ef99faa8` | `37441889` | 71.8 | - | of `cav08-plan-bearboar-bear-savepairs-02`, `ce4cc971` | PASS | PASS | yes | PASS |
+| `cav08-bearboar-cold-bear-savepaused-03` | DATA | `d13edc5f` | `8f5dc7ab` | - | - | of `cav08-plan-bearboar-bear-savepaused-03`, `57988a83` | not started | not reached | yes | FAIL |
+| `cav08-bearboar-cold-bear-savepaused-03b` | DATA | `d13edc5f` | `8f5dc7ab` | 65.1 | - | of `cav08-plan-bearboar-bear-savepaused-03`, `57988a83` | PASS | PASS | yes | PASS |
+| `cav08-bearboar-cold-bear-saveturns-01` | DATA | `2fdb43d5` | `ad9cab55` | 108.7 | - | of `cav08-plan-bearboar-bear-saveturns-01`, `c9f109c8` | FAIL | not reached | yes | FAIL |
+| `cav08-bearboar-cold-bear-saveturns-02` | DATA | `1e810b46` | `253ccc1f` | 108.4 | - | of `cav08-plan-bearboar-bear-saveturns-02`, `68375297` | FAIL | not reached | yes | FAIL |
+| `cav08-bearboar-cold-bear-saveturns-03` | DATA | `d13edc5f` | `8f5dc7ab` | 65.1 | - | of `cav08-plan-bearboar-bear-saveturns-03`, `8abec947` | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-reduced-01` | DATA | `ef99faa8` | `37441889` | 127.6 | `34403671` | M | PASS | FAIL, later accepted | yes | FAIL |
+| `cav08-plan-bearboar-bear-savepairs-01` | DATA | `9722fc1d` | `e5bbde37` | 78.1 | `ca67fedc` | M | PASS | FAIL | yes | FAIL |
+| `cav08-plan-bearboar-bear-savepairs-02` | DATA | `ef99faa8` | `37441889` | 88.9 | `4bce2545` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-savepaused-01` | DATA | `2fdb43d5` | `ad9cab55` | 96.6 | `7ce53dcd` | M | PASS | FAIL, later accepted | yes | FAIL |
+| `cav08-plan-bearboar-bear-savepaused-03` | DATA | `d13edc5f` | `8f5dc7ab` | 111.6 | `7ce53dcd` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-saveturns-01` | DATA | `2fdb43d5` | `ad9cab55` | 131.1 | `e1dabea8` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-saveturns-02` | DATA | `1e810b46` | `253ccc1f` | 116.0 | `e1dabea8` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-saveturns-03` | DATA | `d13edc5f` | `8f5dc7ab` | 104.1 | `e1dabea8` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-horse-fades-01` | DATA | `8630e04f` | `33e60fd9` | 163.1 | `52ba62c7` | F | PASS | PASS | Mods and saves by the recovery; settings kept | FAIL |
+| `cav08-plan-horse-rear-large-01` | DATA | `7ac0b6eb` | `96b13957` | 94.4 | `fe5036fe` | F | PASS | PASS | yes | PASS |
+| `cav08-plan-small-enlarged-01` | DATA | `2fdb43d5` | `ad9cab55` | 275.1 | `97e50ffa` | F | PASS | FAIL | yes | FAIL |
+
+**Older releases, only for comparison.** Three DATA runs of the releases before this change. They say nothing about resized riders and count for nothing above; the same plans were played on this branch as `horse-rear` (52741502047) and `small-saddles` (52766289378).
+
+| Run | Release and branch | Played | Commit | DLL | Seconds | Plan | Save | Game / reader | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `cav08-plan-horse-held-01` | 0.3.4, `codex/mounted-combat-release-0.3.4` | 28 December | `ab990e1f` | `18442cd9` | 133.0 | `dd601367` | F | PASS / PASS | PASS |
+| `cav08-plan-horse-rear-01` | 0.3.4, `codex/mounted-combat-release-0.3.4` | 28 December | `ab990e1f` | `18442cd9` | 99.9 | `33fc8f83` | F | PASS / PASS | PASS |
+| `cav08-plan-small-saddles-04` | 0.3.2, `codex/mounted-combat-release-0.3.2` | 27 December | `97b2255e` | `0df73da1` | 115.9 | `384fd30c` | F | PASS / PASS | PASS |
+
+*Seat of the Large rider.* Hips above the back, in the mount's own measure: Horse 0.368 (Medium on Large 0.392), Mammoth 0.369 (0.375); the knees bend by the same 101.5 and 92.2 degrees. On the Horse the boots lie up to 0.136 m in the coat, 0.110 m at the ordinary size, with a rider drawn 1.5 times as large.
+*What looks odd and is older.* A **Medium** rider on a Huge mount has nearly straight legs (136.8 degrees and more) and looks as if standing. It is that of 0.3.4 (`ab990e1f`: the same 136.8) and noted for the Horse in [Growing mounts](docs/GROWING-MOUNTS.md); not changed here. The laptop kept 17 of the pictures of each growth run, and in several a rock hides the far side.
+
+**Not played:** a Gargantuan rider on a Colossal mount, which no fixture makes (offline over all sizes, `SmallProfilePolicyTests`); a spell cast by hand, since the plans give the timed buff itself; more than two pairs in such a save (offline, `scripts/chunk7/Test-Chunk7SixPairArchiveAdapter.ps1`, 51 of 51).
+
+**Checks on `ef99faa8`.** Whole plan suite 30,963 of 30,963 (six parts at below-normal priority, 2,466 s, each of the 1,125 keyed cases once); unit tests 1,838; compiled probe 180; package validation 13; dwarf reload 164, closing saves 385, roof 28, growing mounts 146, walk reader 148, party reader 280. On `a55259f7`: resized riders 444. The Candidate gate and the final review of the records commit are named in the pull request.
+
+**Checks on `7ac0b6eb`.** Whole plan suite 30,543 of 30,543 (six parts at low priority, 3,053 s, every keyed case once); unit tests 1,838; interaction test 629; related readers and seats: saddles 136, seat attachment 42, growing mounts 146, walk reader 148, walk route 31, resized riders 253, closing saves 385, left-handed 160, dwarf reload 164, plan steps 6,323, deferred save wait and mode lease, all without a failure.
+
+*Test time on DATA.* The owner raised the allowance of `resized-riders-20261229` from 90 to 300 minutes on 30 December 2026; the change is in the ledger (`allowanceAdjustments`), nothing already spent was taken off. Used when this was written: 123.0 minutes.
+
+**Codex on the two strike plans.** Direct round 22 (`f029956a`) found R22-F1: my reader took the distance before the order waited for its action, so an enemy that walked inside the reach meanwhile would have passed. Reproduced; the verdict now rests on the click, the blow and the state after it, 83 offline cases on both animals. Round 23 (`7ac0b6eb`): fixed, no findings, both plans admitted to the game.
+
+**Codex on the plans the final review asked for.** Six direct rounds on diagnostics, plans and readers, no gameplay finding: round 24 (`6b7fe492`) seven findings, 25 (`78d1e477`) three, 26 (`9722fc1d`) passed with one optional remark, 27 (`f6cd9009`) one, because my new plan step made 29 step kinds and the vocabulary check still asked for 28; 28 (`ef99faa8`) passed. 29 (`a55259f7`, the rule for long frames) passed; Codex got both verdicts on the unchanged record again and found the rejudgment justified without another game. Every finding was right and is corrected.
+
+**The final review through the controller.** Round 4 (`0067d505`) asked for five things, R4-F1 to R4-F5. Round 5 (`25a180b2`) found no fault in the game's behaviour and closed R4-F2 (two pairs, one lost), R4-F3 (both sizes at once) and R4-F4 (refused mounts). It kept R4-F1, because the owner's decision about the settings stood here only in my words, and R4-F5, because my table called launcher failures reader failures, left out two laptop runs and spoke of a click on a Giant Centipede that never was. All three points were right; they are corrected above, from the same records and without another game. Round 6 (`397bdf26`) closed R4-F1 and found one more mistake in my table: three DATA runs of the releases 0.3.2 and 0.3.4 counted as runs of this branch. They stand apart now.
+
+**What went wrong on the way,** besides the failed runs below: the plan suite on `d13edc5f` failed 12 checks at first, because my starter handed Windows PowerShell the module path of PowerShell 7 and `Get-FileHash` was missing; with a clean environment 30,309 of 30,309, 2,472 s. On `7ac0b6eb` the interaction test once gave 622 passed, 7 failed, each with "no end after 60 s": it ran at low priority beside the plan suite and took 430 s instead of about 232. The two groups alone, same binary, 14 of 14 in 6 s each; the whole test again in quiet 629 of 629 in 176 s.
+
+## How it came about
+
+**Movement question: answered by the game, a real fault.** A Mount order stores its stopping distance once, at the click, and the walking
+agent keeps a copy; the final check uses the bodies as they are. OLD LAPTOP run 52548734331 (`horse-fades`, commit `31ba5ffe`, mounting still that of
+`4967787e`, real time, out of combat, lane of 10 m, Huge Horse of radius 1.3636 m):
+
+| Walk | Rider at the click, at the end | Distance kept | Stopped at | Allowed | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| Medium throughout | Medium, Medium | 3.3136 m | 3.2242 m | 3.3636 m | mounted |
+| Enlarge Person lasts | Large, Large | 3.5712 m | 3.5033 m | 3.6212 m | mounted |
+| Animal Growth ends on the way (Horse Large) | Large, Large | 3.5712 m | 3.5449 m | none | the game ended the order for the size, unacted |
+| a fresh order after it | Large, Large | 3.5712 m | 3.5395 m | 3.6212 m | mounted |
+| **Enlarge Person ends on the way** | Large, Medium | **3.5712 m** | **3.4912 m** | **3.3636 m** | **refused: "Move next to your companion before mounting."** |
+
+The path led to the Horse itself, which stood still in plain sight, and the rider kept the one order: only the kept distance was wrong. No action
+was charged in any of them. Primary verdict of the run `unknown` (GitHub kept no copy), recovered from the laptop `test-failed`; installation, saves and settings verified as
+before. The reader of that commit also refused four sound walks, because the rider faces away at first and turns about in a loop of 0.37 m. The present reader
+bounds that turn apart, and of the same record refuses only the last walk.
+
+**Correction.** When a buff on the rider or the companion begins or ends, a Mount order that has not begun gets the distance of the bodies as they now are, if that is
+shorter (`NativeMountedControlService.MountApproach.cs`). His present way may then end short of the new distance, and the game calls that an interruption if it has given its
+walker the new distance in the meantime, which it does as soon as it looks for a new path after a change of the navigation tiles. The order therefore remembers, by the game's
+own number, the paths it had when it was shortened, each with its distance. The end of such a path within that distance is an arrival: the order stays, and its next tick asks
+the game for the rest of the way (`NativeMountedApproachInterruption.cs`). Where the walker is, is asked of his model, as the game has just asked it: his recorded position is still that of
+the step before. The end of any later path, a walker who is stuck and an end farther off are interruptions as before. Nothing is asked in ordinary frames; an order whose bodies do not shrink is untouched; the final check, costs and target stay as they
+were. **Not in a turn:** there the game gives an order one path only, and would end the order and empty the queue at its end. The clock of effects stands still during a turn,
+so no effect runs out on such a walk; one taken away in another way in that moment still leads to the refusal above.
+
+**The corrected walk in the game: mounted. The run as a whole is a FAIL, because DATA's settings were not proven restored.** DATA run `cav08-plan-horse-fades-01` (commit
+`8630e04f`, package `a2f3b9da...`, DLL `33e60fd9...`, same plan and lane), game verdict PASS, accepted by the plan's whole reader:
+
+| Walk | Distance kept, then | Stopped at | Allowed | Outcome |
+| --- | --- | --- | --- | --- |
+| Medium throughout | 3.3136 m | 3.2140 m | 3.3636 m | mounted |
+| Enlarge Person lasts | 3.5712 m | 3.5644 m | 3.6212 m | mounted |
+| Animal Growth ends on the way (Horse Large) | 3.5712 m, 3.1076 m | 3.0339 m | none | the game ended the order for the size, unacted |
+| a fresh order after it | 3.5712 m | 3.5068 m | 3.6212 m | mounted |
+| **Enlarge Person ends on the way** | 3.5712 m, **3.3136 m** | **3.2575 m** | 3.3636 m | **mounted, with the one order** |
+
+The launcher's verdict is FAIL ("UMM parameters include an unrelated change"), and it kept its lock until the recovery the owner allowed (see the reconciliation above). Mods and saves came back with identical digests. The mod loader's
+`Params.xml` had been cut down to two entries by another project's tests that morning (its session confirms this and has the earlier file); this run's loader added
+the other installed mods again, which the guard rightly does not know. Nothing was repaired by hand; the choice is the owner's. The walking code of this run is the version
+before walk-fix round 3, so the final build has to walk again.
+
+**In a turn a timed effect cannot run out on the way: the game's clock stands still.** OLD LAPTOP run 52572424412 (`horse-fades-tb`, `5e6e29b5`, DLL `8904af10...`): primary `unknown` (GitHub kept
+no copy), recovered `pass`, by the game and the reader; installation, mod loader and turn setting verified as before. It is the third try of this plan; the two before it failed by mistakes of the plan, below.
+
+| Order in the rider's turn, 6.5 m to the grown Horse | Game time from click to delivery | Stopped at, allowed | Result |
+| --- | --- | --- | --- |
+| Medium rider | 0 s | 3.2382 m, 3.3636 m | mounted; 3 s for the order and 1.607 s walked |
+| Large, 1.0 s of Enlarge Person left | **0 s, the 1.0 s are still there** | 3.5060 m, 3.6212 m | mounted, still Large |
+| Large, the effect taken away by the test on the way | 0 s | 3.5468 m, 3.3636 m | refused, "Move next to your companion before mounting."; the move action is spent |
+
+The stops are those of the last look before the rider was seated; an earlier version of this table gave the 1.171 m of the seated rider (found by Codex, round 7). The third order is a made-up boundary, which the timer cannot reach. An order in a turn keeps the distance of its click, on purpose; no change is made for turns.
+
+**The walk to a Huge Mammoth works; the plan had asked for too much.** OLD LAPTOP run 52575800955 (`mammoth-fades`, `5e6e29b5`, the laptop's own mods): primary `unknown`, recovered `test-failed`; the game's own
+part passed. Enlarge Person held: kept 3.8146 m, mounted. Enlarge Person ended on the way at 8.0 m: the order went from 3.8146 m to 3.557 m (allowed 3.607 m), was delivered at 3.5414 m and mounted (1.298 m is the seated rider, not the stop). The reader refused both as "Not exercised", because
+the plan wanted more than 3.9 m, the point from which the game searches its path in another way. I had assumed a body of 2.066 m; it is 1.607 m. No supported pair reaches that search, so nothing is claimed about it. The plan now asks for
+more than the 3.57 m of the Huge Horse. The same evidence, unchanged: refused by the readers of `5e6e29b5`, accepted with the corrected assertion.
+
+**The second turn-based run did not walk either: a mistake of the plan's setup.** OLD LAPTOP run 52563603264 (`horse-fades-tb`, `6bf069ee`, package `788c5bd0...`, DLL `70bd5a88...`): primary
+`unknown` (GitHub kept no copy), recovered `test-failed`, the game's own part passed; installation, mod loader and turn setting verified as before. All three orders mounted, each with one order and one
+move action, but the rider had been put at the start of the lane by changing only the recorded position. In its own turn a unit's model does not follow that, and the game starts every way at the model: 6.5 m took 0.04 s.
+So nothing is decided about sizes. Two things were seen: no game time passed between click and delivery (Enlarge Person kept its 1.0 s), and the companion, mounted before its own turn of the round, began
+that turn with the rider's, once, which ended the 2.4 s it still owed from the surprise round. That is the game's own start of a turn, and the reader had not allowed for it. The plan now places the model too, the recorder
+notes where the model stands and the reader refuses a walk whose model stood elsewhere.
+
+**The turn-based run failed by a mistake in its plan and says nothing about sizes.** OLD LAPTOP run 52551929663 (`horse-fades-tb`, `31ba5ffe`): primary `unknown` (GitHub kept
+no copy), recovered from the laptop `test-failed`; installation, saves and settings verified as before. The plan gave its first order in the surprise round. The game allows
+one move action there, counts it as used after the first step, and so ended the Medium rider's order after 0.04 s of walking with "The rider has no Move action available to
+mount."; the later Dismount step then found no pair. The two walks with a changed size never ran. The plan now lets the surprise round pass, the recorder notes whose turn it is
+and whether it is a surprise, and the declared limit in a turn is expected as a refusal. Seen on the way and left alone: Mount is offered from afar in a surprise round although
+the walk uses up the only action.
+
+**Codex reviews of the correction (`78f5d34a`, `fd1fe763`, `8630e04f`, `6bf069ee`): changes required, five findings, one of which came back once, all right.** Round 4 verified the repair of R3-F1.
+
+| Finding | Correction |
+| --- | --- |
+| walk-fix R1-F1: the walker was given the shorter distance too, so the end of his path counted as an interruption and cancelled the order; in a turn the queue was lost as well | The walker is no longer given anything, and orders in a turn are left alone. `Test-MountApproachRoute.ps1` compiles the production files against the game's own branches, with a second order queued. |
+| walk-fix R1-F1 again: the game itself gives the walker the new distance when it renews his path, and the former path may end before the renewed one arrives | Two repairs had relied on the walker's copy of the distance. The third does not: it judges the end of the way by the order's former distance, as above. The model now renews paths as the game does; the review's sequence fails without this part, and passes for every moment of the renewal with up to six frames to the next path. |
+| walk-fix R3-F1: any end within the former distance was forgiven once, also that of a new path that is really blocked, and a walker who is stuck | The exception belongs to the paths the order had when it was shortened, known by number, and never to a stuck walker. The version reviewed fails three of the new cases: a blocked renewed path (whether or not the obstacle then goes, with the path object used again), a stuck walker, a queued order that had no path yet. |
+| walk-fix R4-F1: the end of the former way was judged by the rider's recorded position, one step old at that moment, so a long last step (58 ms) across the former distance still cancelled the order | The model's place against the walk's own goal, as in the game's own comparison. The test now writes the position after the callback, as the game does, and walks with five lengths of step and eight starts; the version reviewed fails it. |
+| walk-fix R4-F2: the case of an obstacle that goes away could not see one attempt too many | The obstacle now goes in the moment of the first real interruption, and the order has to end there and then. A version that forgives one end too many fails it. |
+| walk-fix R1-F2: the check of a clear lane left out the corner between the first turn and the rest of the way | The whole way may cost half a metre, that corner included, and has to be straight after its first half metre. The review's detour (1.05 m) is refused; the five recorded walks (up to 0.37 m) are accepted. |
+
+| Command | Result |
+| --- | --- |
+| `powershell -File scripts/Test-MountApproachReader.ps1` | 148 of 148: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
+| `powershell -File scripts/Test-MountApproachRoute.ps1` | 31 of 31: eighteen cases, among them 76 moments of the change with five waits for the next path each and 76 moments of a renewal of the path, and thirteen parts of the correction taken away, each noticed. |
+| `KingmakerMountedCombat.Tests.exe` | 1,828 of 1,828, among them a walk with a body shrinking at any moment (1,296 pairs of sizes, 26 moments each); without the correction the same walk repeats the recorded refusal. |
+| `powershell -File scripts/Validate-Source.ps1` | 163 of 163. |
+| `powershell -File scripts/Test-ResizedRiderPlans.ps1` | 51 of 51: the readers of the three seat and save plans below, each with one defect at a time. |
+| `powershell -File scripts/Test-ClosingSaveReader.ps1` | 227 of 227: the readers of the two saves in a fight and of their loading runs, each with one defect at a time, many of them wrong in the same way in both processes; both orders of initiative; the made-up records have the very fields the recorder writes; the plans' own gates; the exact count of control orders. |
+| `powershell -File scripts/Test-ClosingModeLease.ps1` | 46 of 46: the combat mode lent to a loading run outlives the game's reading of its settings, with either preference; without the correction 21 of them fail. |
+
+**Fifth round (`5e6e29b5`): the correction of the walk is verified, no open finding.** Five new findings, all in the experiment with the save, none in the mod; all right.
+
+| Finding | Correction |
+| --- | --- |
+| walk-fix R5-F1: the game refuses a pause in a fight in turns (`Game.DoStartMode`), so the plan could never have reached its save | Two plans: `bearboar-bear-savepaused` in real time with the game's own pause, `bearboar-bear-saveturns` in the rider's turn without one. The gates refuse either in the other mode, the reader a wait that is not paused. |
+| walk-fix R5-F2: the growth ended after the product had already decided on the save | It ends in the frame of the request, before it. The record holds what that first decision waited for (new read-only `LastSaveWaitBlocker`), the one dismount with its trigger, and the release into the writing; any other blocker, order or moment is refused. |
+| walk-fix R5-F3: the reader demanded that nothing be registered any more, but in turns the ended pair stays registered until its round is over | Exactly that pair is asked for, by name, generation and state, in the saved and in the loaded fight, and nobody once the round is over. In real time nobody at once. |
+| walk-fix R5-F4: the outer reader counted a Dismount order that this plan never gives | One Mount and no Dismount for these two plans, exactly; other plans keep theirs. |
+| walk-fix R5-F5: a round that is wrong in both processes would have passed, and the made-up sound record gave the Bear a second turn | Each round is held against its own saved fight: the rider goes on with what was left, everybody else has one turn, the Bear none in the round of the split and at most one in the next. |
+
+**Sixth round (`3cb5f2ad`): R5-F1, F2 and F4 verified, the walk unchanged.** Four findings, all in the experiment with the save, none in the mod; all right.
+
+| Finding | Correction |
+| --- | --- |
+| walk-fix R6-F1: a load makes the game read its settings again, which forgets the lent combat mode, and the saved fight would then be refused | The lent mode is put back in that very place, as for the older save scenarios, only for this loading run and only while it is lent; an error fails the run and does not reach the game; nothing is saved. A lost mode stops the run before the fight is restored. |
+| walk-fix R5-F3 again: the last look of the loading run did not record the registered pairs its reader asks for, and a pair replaced after the first look would have passed | It records them. From the first look on the pair is held to its own id and generation. A test compares the fields of the made-up records with those the recorder writes. |
+| walk-fix R5-F5 again: an extra native preparation without a turn, a turn for somebody outside the fight or one shifted by a round could pass | The turns must be exactly those the saved order owes, by the game's own rule. The game's own announcements are recorded from before the save and from before the load: one preparation and one start for each turn that begins, none for anybody else. What everybody owes is compared too, also at the end of the rider's turn. |
+| walk-fix R6-F2: the seven seconds in real time accepted actions given back early or never running off, and looked only at the pair | Everybody in the fight, in every frame, against the values at the start and the game's own rules and clock (0.1 s for the whole time). A clock may rise only by an announced action or reaction and by its very cost; new rounds and the six seconds of each round are held as well. |
+
+Walk-fix round 7 on `9d164cb2` verified R6-F1 and R5-F3, rejected the repairs of R5-F5 and R6-F2 and found R7-F1. The two rejected ones had been repaired twice, so the way of checking was changed instead of repaired a third time:
+
+| Finding | Correction |
+| --- | --- |
+| walk-fix R6-F2 again: an attack that came before the last one was paid for passed with its own price, and a reaction back one look late was refused | No price is worked out any more. Nobody has an order, the party's AI is off and the enemy's brain asleep, and both are saved so: any action or reaction after the save makes the run "Not exercised". Every clock is then a function of the save and of the time since, with 0.1 s on both sides of a boundary, also across the load. |
+| walk-fix R5-F5 again: an action or reaction lost between a turn's start and its input passed if both processes lost it, and the clocks of the fight were not read | One account of everybody's debts and reactions from the saved turn to the rider's next one: at each turn's start, at its input and at its end. The start of the fight, of the round and of the turn, the time gone and the rest of the round are read from the save, from the load and at each turn's start. The made-up rounds are played out step by step by a second piece of code. |
+| walk-fix R7-F1: the tables of the walks in a turn and to the Mammoth gave the place of the seated rider as the stop | Corrected above from the same records: 3.2382 m, 3.5060 m and 3.5414 m. No verdict changes. |
+
+A loaded fight that comes back paused is now let go on after its first look; the run would have waited for the ordinary mode for ever. `Test-ClosingSaveReader.ps1`: 262 cases, 22 s.
+
+Walk-fix round 8 on `87a45168` verified R6-F2 and R7-F1, rejected the repair of R5-F5 once more and found R8-F1. Both concern the reader of the two save runs; the walking correction stays verified:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R5-F5, third time: nobody asked whether the next fighter's turn was due, and the made-up sound record itself let the Bear begin too early | The run now also looks at the fight between two turns, where a turn's cost is written and not yet run off. The next turn has to begin when the fighter's initiative and the longer of its standard and move action have run off (`GetTimeToNextTurn`), 0.05 s either way. The made-up rounds are worked out by the same rule of the game in separate code. Refused: the rider, the Bear or the enemy too early or too late, also when both processes agree. |
+| walk-fix R8-F1: in real time a load could forget the rider's blow of this round | Prepared, hit and number of blows are compared for everybody through the wait, over the load and as it settles. Only a new round of the fighter's own, announced by the game and due by its clocks, may clear them. A save without a counted blow of the rider is "Not exercised". |
+
+`Test-ClosingSaveReader.ps1`: 287 cases. `Test-ResizedRiderPlans.ps1`: 60 cases.
+
+Walk-fix round 9 on `3fa7a6fa` verified R8-F1, rejected R5-F5 a fourth time and found three faults in the new test of the enlarged Halfling. No product code is concerned, and no game had been played with any of it:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R5-F5: what the Bear had to pay at the end of the rider's turn was read from what it had paid | It now follows from the saved record alone: whether the product holds the Bear's part of that turn (the current boundary and the partner's context). With it 6, 3 and 6 s are due, without it nothing; anything else is refused, also when both processes agree. A turn's wait is counted from the end of the turn before, so time that passes before the look between the turns counts as well. |
+| walk-fix R9-F1: nobody would have looked at the control ride; its first observation only starts the looking | The control now has a first look of its own, and it comes before Enlarge Person, so that Halfling really was never enlarged. When a seat is looked at is a small class of its own (`PlanSeatSampling`); the offline test plays the plan's own steps through it and refuses the plan as it was. |
+| walk-fix R9-F2: the new way of measuring reached the Riding Dog in every plan and left out the Horse in this one | It holds in `small-enlarged` only, for the Dog and both Horses, each from its live saddle. Every other plan measures as before. A saddle that is not found is a fault. |
+| walk-fix R9-F3: the deeper limit was given by name | The run first looks at the Dog at its own size. The limit is 0.10 m times the growth it then measures, for the Dog alone, and only while knee, shin and ankle stay outside the skin in every frame. In run 52587019042 they did (0.0), and only the toe lay 0.1206 m deep. (Withdrawn after R14-F1, above.) |
+
+`Test-ClosingSaveReader.ps1`: 297 cases. `Test-ResizedRiderPlans.ps1`: 81 cases.
+
+Walk-fix round 10 on `d28083c3` verified R9-F1, R9-F2 and R9-F3 and rejected R5-F5 once more, in one point:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R5-F5: the dismount itself could lose the Bear's part of the turn, and both processes would then agree on too small a cost | Not another field but the whole: every value of the product's own record of the pair's turn has to be the same before the save was asked for, in the saved and in the loaded fight. The dismount may only mark the pair as split, hold the Bear back for this round and note what was spent by then. The run that saves and the run that loads both check it. Only the pointer's choices and the time a turn waited for its end are left out. |
+
+`Test-ClosingSaveReader.ps1`: 316 cases. The mod's DLL is the same as that of `d28083c3`.
+
+Walk-fix round 11 on `6b7ef0d5` verified R5-F5 at last and found its neighbour:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R11-F1: with one initiative for two, the dismount could exchange them, and somebody would lose a turn in both processes | The same comparison now covers the whole saved fight: the order, everybody's own state and movement, whose turn it is, the pair's part. It holds from before the save to the commit, from there to the load, and as the load settles; in real time through the paused wait. Left out are only the clocks (compared by themselves), what follows from places and sizes, the AI's own timing and the pointer's choices. |
+
+`Test-ClosingSaveReader.ps1`: 333 cases.
+
+Walk-fix round 12 on `4bb7d723` verified R11-F1. It and the whole plan suite each found a defect in the diagnostics, not in the mod's behaviour:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R12-F1: under the game's JSON defaults the recorder would have written every saved fight as `{"$id":"1"}` | `ClosingFightRecord` converts it with the archive's own serializer. The test now sends every made-up fight through the mod's own class and that very conversion, with such defaults installed, and shows that the bare one loses it. |
+| Found beside it: after a load in real time the last look could fall into an enemy's blow, where a fight cannot be written down, and end the run | That look waits for the space between two actions, as the three others do. |
+| The plan suite on `d28083c3` stopped in all six parts at `cav05-plan-sword-l20`: the offline worlds make the host without its constructor, so the seat sampler of round 9 was missing | `PlanTick` allows for that. The plan crashes without the change and plays with it. The game itself was never affected. |
+
+`Test-ClosingSaveReader.ps1`: 339 cases; its fight in real time now has only what the mod saves there.
+
+Walk-fix round 13 on `2fdb43d5` verified R12-F1 and passed the checkpoint: no findings, no gap that has to be closed before the save plans and `small-enlarged` are played. These thirteen are direct supplemental reviews; the enrolled `final` checkpoint is still to come.
+
+The whole plan suite passed on `2fdb43d5` in six parts: 30,309 checks, none failed, every one of the 1,125 keyed parts run once, 2,988 s.
+
+**First games on `2fdb43d5`, 29 December 2026, DATA** (package `99db35b9...`, DLL `ad9cab55...`). After each one Mods, saves, mod-loader settings and game profile were as before the run.
+
+| Run | Game | Reader of `2fdb43d5` | Reader now | What it shows |
+| --- | --- | --- | --- | --- |
+| `cav08-plan-bearboar-bear-savepaused-01` | PASS | **FAIL** | accepted | In real time and paused, the save waited for one ordinary dismount. No action, reaction or clock changed. |
+| `cav08-plan-bearboar-bear-saveturns-01` | PASS | PASS | accepted | The same in the rider's own turn, and the round after it. |
+| `cav08-bearboar-cold-bear-saveturns-01` | **FAIL** | **FAIL** | the load agrees with the save; the run has no end | Loaded in a fresh process: the same round and turn, on foot, the spent attack still spent, no stale pair, the same turns up to the rider's next one. Then the test kills its enemy, and the fight did not end within 40 s. |
+| `cav08-plan-small-enlarged-01` | PASS | **FAIL** | **refused** | A visible fault: with both Halflings the right boot was buried in the Dog's saddle (below). An enlarged Halfling on the grown Riding Dog, the Horse and the grown Horse, beside one never enlarged on the same Dog. |
+
+The verdicts of the runs stay as they are; the present reader only read their untouched records again.
+
+**A gap in this change, found on 29 December by the seat's composite check:** since the walking correction (`aea6282a`) the mounted controls also hear of buffs. That is a change of the reviewed list of permanent event listeners, which must get
+a new revision in the producer and in the reader of the repeated-world evidence; it had none. It is `kmc-global-subscribers-r3` now, from 0.3.7 on, and r2 stays readable for the releases 0.2.11 to 0.3.7. Diagnostic evidence only; no gameplay or save depends on it.
+
+- *The paused save.* The dismount sets the rider down with the game's own `Translocate`, which bars reactions by and against him until the fight's next tick. A pause has none, so the save holds that mark. The reader now asks for exactly
+  that mark on the rider, for nobody else's, and that it is gone once a loaded fight has settled.
+- *The Halfling's hips.* They were judged from the middle of the Dog's coat, which wanders by itself: 0.077 from a rider who sat 0.007 off his seat (52157344563). Where the legs are judged from the live saddle the hips now are too, by the recorded
+  distance from what the seat hangs from, with the same limit of 0.06. In 47 recorded seats the seated were at most 0.040 off it; riders set aside on purpose were 0.070 to 0.090 off (52244646862).
+- *The boot: a fault in the seat, first judged wrongly.* I had called the pictures sound and raised the limit for the still look, because the boot of the Halfling who was **never enlarged** lay 0.0889 m in the coat of the Dog drawn 1.515 times
+  as large. Codex round 14 (R14-F1) refused that, and was right: in the control and after the spell the right boot is out of sight in the saddle. The rider whose boot lay only 0.0518 m in the coat shows why depth did not tell: a boot between the
+  saddle's flaps is hardly in the coat, and the saddle was never asked.
+  - *Cause.* On the Riding Dog the feet had fixed places beside the hips, made for a Dog and a Halfling of their usual proportion. A Dog larger than its rider is wider than those places reach.
+  - *Correction.* While the Dog is drawn larger for its rider than usual, each foot stays on the Dog where it rests at the edge of the ordinary size, and only rises from there, a little outward, until it stands on the leather or coat measured there. So a boot that is to be seen cannot sink into anything the Dog does under it, its bite included.
+    Only when the leg cannot be spread so wide any more (about 1.16 times) does the foot come nearer to the hip, standing on the leather. The knee is never straighter than at the ordinary size. Up to 1.005 times nothing is refitted; that is judged from the two drawn sizes as they are, not from a rounded one. Seat, hips, place for the rules,
+    saves, the other mounts and the usual proportion stay as they were.
+  - *Two earlier forms were rejected, rightly.* They laid the legs over the saddle with the solver of the stock companions' saddles. Codex round 15 (`46267110`): it took the boot's size from the distance of the hip joints, which the game's idle clips bring from 0.117 to 0.039 m, so the boot sank again. Round 16 (`c7318dd5`): on sizes in
+    between it gave up at its widest shin angle and returned a buried boot (35 % and 46 % hidden with the toes straight ahead or the boot as large as a rider still growing back; my test had used neither), and the leg jumped, 12 mm at the ordinary size and 77 mm in the first frame of an expiry (R16-F1). After two failed repairs that solver is no longer used here.
+  - *Two forms of a raised foot were rejected too.* Round 17 (`727f20e2`): only a share of the lift on the way, so a boot to be seen could be hidden for some frames; and the rider's size rounded by itself, so the lift came back when both spells ended nine frames apart. Round 18 (`c40908ab`): the foot still slid inward with the shrinking leg,
+    under higher leather, so poses at the limit went over it, two in the idle clip and four in the bite far over; and the leg moved up to 56 mm in one step, for which I had loosened my own test from 36 to 60 mm. That was wrong; the limit is 36 mm again.
+  - *Tested offline:* every step the game takes in the four directions (30 Hz; Codex's poses at 60 Hz too) and both spells ending 1 to 20 frames apart, the four bodies, hips close and wide, upright and leaning, level and rolled backs, the boot as large as the rider. A boot to be seen at the ordinary size is to be seen at every step, one that the released seat hides
+    is never hidden more than 2 points in a hundred further and is out from 1.205 times on. Foot and knee move at most 36 mm in one step on a level back and 40 mm on a rolled one. A lift too fast, too slow, not held in place, a straight knee and a rounded size each make the test fail.
+  - *On the installed Dog and saddle,* 60 moments of all its clips, three leans, three hip distances, the two Halflings in the four directions and the Gnomes with nearly the same values: no look hides a boot that the ordinary size shows. From 1.205 times on at most 6 % of a boot is covered, and a leg lies at most 0.015 m deep. In six looks of the bite a boot that is hidden anyway
+    is hidden 2 to 7 points further.
+  - *Seen on the way, not changed here:* at the usual proportion the closing hip joints hide more than a quarter of a Halfling's boot in 3 to 8 % of the looks, and the saddles of the stock companions take the boot's size from the hip joints too. Both are in the released mod.
+  - *Check.* The plan now counts, for each boot, the points that lie 2 cm or more under coat or leather, in the still looks and through the whole change; on the Dog no more than a quarter may. Every look of the ride has to have had a saddle, a coat and both boots to measure (Codex round 15, R15-F1: a look without the saddle had counted as a clean one). The raised depth limits, that of the ride from round 9 too, are gone.
+    While a body changes its size the plan looks in every drawn frame, not in every sixth, and at least ten such looks are wanted on the Dog. A record without these counts is refused, so the old run cannot earn a clean verdict.
+  - *Review and first look in the game.* Codex round 19 on `1e810b46`: R14-F1 and R18-F1 verified, no findings, the plan and the save plans may be played. OLD LAPTOP run 52676898056 (`small-enlarged`, `1e810b46`): primary `unknown` (GitHub kept no copy), recovered **`test-failed`**. The Halfling who was never enlarged
+    mounted the grown Dog; in the still look none of the 83 and 80 points of the boots was covered, and in the pictures both boots stand on the saddle. Then the test ended itself: it waits 25 seconds of the game, and gave them 40 of the clock. The measuring held the laptop at 17 frames a second, so they did not fit. The ride and the change of size were not seen in that run; they are since 52690198734, at the top.
+    The boots are now asked only against the faces near them (a test compares that with all faces, exactly), and the ride and the three waits for the end of the spell have 120 seconds of the clock. No limit that judges anything has changed.
+- *The fight that did not end: a fault of the mod, older than this change.* On `1e810b46` (package `abdec086...`, DLL `253ccc1f...`, DATA, all restored) `cav08-plan-bearboar-bear-saveturns-02` passed in the game and with the reader, and its loading run `cav08-bearboar-cold-bear-saveturns-02` ended like the first one: **`FAIL`**, the fight still on 40 s after its only enemy had died. This time it wrote down why:
+  the enemy's group was in combat with nobody left in it, and the game ends a fight in turns only when no enemy group is.
+  - *Cause.* A group counts its fighters. After a load the mod gives every fighter back its place in the fight (`NativeCombatActorPersistence.RestoreActor`, `JoinCombat`) before the game has put it into a group. `JoinCombat` marks the unit as fighting and only then asks for its group; the unit enters it there, is counted as a fighter, and is counted again. The game's own join always asks for the group first.
+  - *Effect in play.* A fight in turns, saved with a mounted pair in it and loaded, is not over when the last enemy falls; turns go on until the party leaves combat by itself between them. The code is from 20 September 2026 (`9a669379c`), so released versions have it. It has nothing to do with sizes.
+  - *Correction.* The unit is put into its group before it joins. Offline, with the game's own units, groups and turns (`Restart.LoadedFightEnds`): before, the party counted 4 for 2 fighters; now everybody once, and the fight ends with its last enemy, as one that was never loaded does. The loading run writes the count down and its reader refuses any other. Seen in the game since, on `d13edc5f`: the table at the top.
+  - *Two offline tests did not compile.* `Test-ClosingSaveReader.ps1` and `Test-PersistenceData.ps1` compile the pose file without the one that holds the bound of the ordinary size, which it has used since `d6dd310d`; some 25 scripts do. It has its own constant again, held to the other by a test.
+- *Codex round 20 on `7b9c7152` (merge with `main` `b7e70526`), one finding, R20-F1.* The fight's correction was accepted. The reader of the save in turns expected the next round in the saved order, but the game sorts every round anew, and between two with one initiative by the bonus, Dexterity, a random number and the hash of the object. The end of Animal Growth raises the Bear's bonus, so another party member with the same initiative may rightly change places with it. The run now writes bonus, Dexterity and hash down after the growth has ended, and the reader sorts by the game's rule: the saved order to the end of the saved round, the new one from the next. The old reader refused the rightful exchange and accepted the missing one; 26 new cases, 385 in all. The recorded runs hold no such tie and are judged as before.
+
+**Rider and Bear shrunk together.** OLD LAPTOP run 52581394866 (`bearboar-bear-reduced`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `pass`, by the game and the reader. The Medium rider became Small as the Large Bear became
+Medium: the same pair, the seat healthy, 8.98 m and 8.45 m ridden, grown back and shrunk again, one ordinary dismount, and refused at equal sizes. 17 of its 42 pictures are on DATA; the two looked at (side and front, Small on Medium) show seat, knees and boots in place.
+
+**An enlarged Halfling: the pairs work, the test of the Dog's seat was wrong in two points.** OLD LAPTOP run 52587019042 (`small-enlarged`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `test-failed`; the game's own part passed.
+On the grown Riding Dog, the Horse and the grown Horse the enlarged Halfling could choose Mount, kept the same pair as Enlarge Person ran out, and got off at its own size. The reader refused the Dog: "both legs were on one side in 5 frames".
+The Dog's idle animation carries its back, saddle and rider up to 8 cm aside. The legs were measured from the place where the Dog stands; about the hips the knees are even (11 cm to each side), and the hips stay within 2.5 cm of what the seat hangs from. The other
+mounts with a measured back are judged from it already (`9710690e`), the older fixed seats are not. In this plan the legs are now judged from the live saddle. The next check would have refused as well: a boot lay 0.1206 m under the skin, against 0.10 m. That limit was
+made on a Dog of its own size (0.05 to 0.09 m in ten recorded rides); this one is drawn 1/0.66 times as large, so its limit was made to grow with it (round 9). That was wrong and is withdrawn: see R14-F1 above. A Halfling who was never enlarged now rides the same grown Dog in the same run, as the control. The old
+record cannot be judged again, for the count of frames was made in the game: the plan has to run again. No product code is involved.
+
+The lock that run `cav08-plan-horse-fades-01` had left on DATA was released on 2026-12-29 by the owner's order, with `Recover-KingmakerRuntimeTransaction.ps1` (PASS; Mods and saves as before the run). The present `Params.xml` and game settings were kept, as the owner chose.
+
+Found besides (the review's open question): the end of Animal Growth takes Constitution and with it hit points, so the Bear's hit points may fall; a hurt is now told by the damage.
+
+Main at `b543a9a6` (0.3.7) is merged in. **New plans, not yet run in the game:** `bearboar-bear-reduced` (a human reduced while the Bear shrinks: the pair rides on without the saddle, and gets off at both
+sizes), `small-enlarged` (an enlarged Halfling on a grown Riding Dog, on the Horse and on a grown Horse), `bearboar-bear-saveboth` (a save with both
+effects; loaded again, the Bear shrinks to the size of its rider), `bearboar-bear-savepaused` and `bearboar-bear-saveturns` (a fight in real time and paused, and one in
+turns, after the rider's attack: Animal Growth ends in the frame in which the save is asked for; the save has to wait for one ordinary dismount, and the loaded fight has to go on as the saved one did). `bearboar-bear-saveboth` needs an installation that adds growth up.
+
+**First Codex review of the experiment (`e358dd70`): changes required, five findings, all in the recorder and its readers.** All five were right.
+Mounting itself is still that of `4967787e`.
+
+| Finding | Correction |
+| --- | --- |
+| R1-F1: a run could pass without any walking under the effect | The last row with the effect must show the rider at least 0.3 m on the way, moving, the order pending; the next row shows it gone; the game's own removal event lies between the two frames. |
+| R1-F2: rows were matched by rider and companion only | The recorder keeps the admitted order (command, control, rider, companion, generation) and who holds the Move slot. A delivery or refusal counts only from that order's own ability process. |
+| R1-F3: the wait ended with the command, not its delivery | It now waits for that ability process to end, or for an end without one. A wait that gives up still writes its rows and takes the hooks back. |
+| R1-F4: any cancelled order passed as a size refusal, and the outer reader rejected a real one | Accepted are only the game's own target check ending the begun order, or its delivery refused, each with the size rule's words. `Test-RuntimeGameResult.ps1` now takes the exact rejected count from the plan's own check, which is zero without a late order. |
+| R1-F5: walking and the Mount action were not told apart | In a turn the walk must cost exactly the turn's own time moved and the order exactly one move action (3 s). Out of combat both cost nothing. Other actions and the companion pay nothing. |
+
+**Second Codex review (`21217894`): the five corrections verified, three new findings, again only in the recorder and its readers.**
+
+| Finding | Correction |
+| --- | --- |
+| R2-F1: the hooks went on before the walk that takes them back had begun, so a plan stopped in between kept them | The walk makes the recorder itself. The test drives it through the plan runner's own `PlanFlatten` and ends the custody before and after its first frame. |
+| R2-F2: the thinning of ordinary frames could leave out the walking just before the plan takes the effect away | The recorder keeps a row `held` in the frame of the removal, and the reader asks for it. Checked with the recorder's own cadence at 0.1219 m a frame. |
+| R2-F3: the rejected count was compared with a measurement's tolerance | `Test-RuntimeGameResult.ps1` asks for a whole number first, so only the exact count is left. |
+
+The whole plan suite passed on `21217894` in six parts: 5,848 distinct checks, none failed, 2,267 s. It has not been repeated for this correction, which leaves `Test-CavalierPlan.ps1` and `CavalierPlan.ps1` as they were.
+
+**Sixth review of `3a3e8b97`.** The Horse and Mammoth growth checks accepted a mesh measurement fault and a companion
+that had already shrunk at the final dismount. The reader now checks the mesh at each mounted observation and rejects
+faults recorded between observations. On the extended growth run the same Huge animal must keep its scale on all three
+axes through dismount. The separate held run still ends at Large. This round changes checks only.
+
+**Sixth review checks.** Linux, PowerShell and Roslyn C# 7.3 on .NET 10. The temporary runners used stand-ins for
+the game. No game, Windows build, save file or installation.
+
+| Command | Result |
+| --- | --- |
+| `pwsh -NoProfile -File scripts/Test-GrowingMountReader.ps1` | Reproduced an ignored interval fault (11.30 s) and a separate fault on the first mounted observation (13.52 s). All 142 passed after both fixes (26.94 s), including 32 new cases. |
+| `pwsh -NoProfile -File ../plan-checks/validate.ps1` | Selection, request and case names matched all four Horse and Mammoth plans (22 cases, 13.07 s). |
+| `python3 ../r6/restore.py r6-load .` | 8,384 two-pair restoration checks passed across 131 seats, both pair orders and combat and exploration saves (8.55 s). Only the affected pair retired when a gap closed in exploration. |
+| `python3 ../validation/r6meet.py r6meet .` | 17,496 size combinations passed selection and delivery checks for a human or Halfling on a Horse, with adjacency supplied at delivery (14.45 s). |
+| `cd ../r6scale && python3 probe.py && python3 ../r5scale/run.py actual` | 426 attachment checks passed (7.98 s), including 384 more cases covering 24 fixed seats, mirrored riders, growth, reduction and dismount retries. |
+
+**Pending movement check.** Start Mount from a distance with Enlarge Person expiring en route to a Huge companion.
+Compare the rider and companion corpulence before and after expiry and the actual stopping distance. With simulated
+radii of 0.75 m dropping to 0.50 m and a 1.30 m mount, the initial 3.50 m stop fell outside the new 3.30 m limit.
+Whether the spell changes those radii or the game keeps the initial stop is unverified. Native movement is unchanged.
+
+**Fifth review of `12a5b6aa`.** A Medium rider on a Large Bear can become Small on a Medium Bear when Reduce Person
+starts as Animal Growth ends. Both size changes can take effect before the models move. If the saddle came off on that
+frame, the rider dropped 22.4 cm in the attachment test. The adapter now checks the rider's target scale when the
+saddle comes off so the usual quarter-second transition can begin immediately. The largest step fell to 1.5 cm.
+Ordinary tack failure still switches directly to bareback. Companion and Divine Mount descriptions now explain
+the current size gap, including a Halfling or Gnome enlarged to Medium on a Large Riding Dog.
+
+**Fifth review checks.** Linux, PowerShell and Roslyn C# 7.3 on .NET 10. The temporary runners below used
+stand-ins for game objects. No game was launched or save written.
+
+| Command | Result |
+| --- | --- |
+| `python3 ../validation/r3seat.py r5-seat .` for `scripts/Test-MountedAlpha2SeatAttachment.ps1` | The new simultaneous reduction case alone failed before the change (7.86 s). All 42 passed afterward (7.75 s), including the final seat and dismounted scale. |
+| `cd ../r5 && python3 multi.py && python3 ../r5scale/run.py multi` | Across eight backs and seven sets of rider proportions, 10,080 changes at 60, 120 and 180 Hz (1,260,000 modeled frames, 8.76 s). No target clamps, crossed feet or knee or foot steps over 7 cm. |
+| `pwsh -NoProfile -File` with `scripts/Test-FinalizeF1LocalizationKeys.ps1`, `scripts/Test-VisualCapture.ps1` and `scripts/Test-Sprint8PaladinReaders.ps1` | 23 key registrations (1.17 s), 23 visual checks (0.49 s) and 75 Paladin reader cases (6.03 s) passed. |
+| `python3 ../validation/r5admit.py r5admit2 .` on the reviewed head | 42,444 checks passed (10.96 s). The resolver, refusal, expiry and combat save wait agreed across 131 seats, 81 current size combinations and four view setups. |
+| `python3 ../r5save/check.py r5-wait1 .` on the reviewed head | 1,000 cases passed (2.77 s) with three simulated owners and varied pause, combat, dismount, preparation and projectile states. |
+
+In the game, check the simultaneous shrink on a Bear as well as the pending runs below. Separate PR #169 at
+`568e7268` has its own Cavalier text saying a Medium rider can never ride a Riding Dog. That wording would
+exclude enlarged Halflings and Gnomes even when the dog is Large.
+
+**Fourth review of `7d50f8ad`.** Saving a paused fight while waiting for a size dismount briefly resumed combat.
+Pair validation runs while paused, so the save now preserves pause during that wait. Each tick checks the current
+reason again. A projectile or another pair's native preparation still gets time to finish. Cancellation releases
+the hold and the existing timeout still applies.
+
+The Bear and Boar checks now compare both measurements of the mounted companion's scale against its enlarged
+scale before the rider grew or mounted. Four faulty reports previously passed, including a pet that shrank only
+while occupied. The visual check also expected an obsolete Horse seat calculation on main. Its replacement
+checks both seat paths. Moving the observed bone 8 cm after placement produced an 8 cm gap for both human
+fixtures and the dwarf, without moving the rider or the bone during measurement.
+
+**Fourth review checks.** Offline on Linux with PowerShell and Roslyn C# 7.3 on .NET 10. Temporary runners
+outside the project used the repository's sources, with Linux paths and compiler host for the Windows harnesses.
+
+| Command | Result |
+| --- | --- |
+| `python3 ../r4pause/suite.py r4-current .` for `scripts/Test-DeferredSaveWait.ps1` | 37 wait and 40 command cases passed, 52/52 mutations detected and readiness order unchanged for 1,024 combinations plus a missing world (185.59 s). With `PROD=7d50f8add1ba08443f138d6d2fa7a72e6376a4de` only the new pause test failed (7.42 s). The three historical commits reproduced all previously expected failures plus this case (39.74–41.54 s each). |
+| `KMC_FOCUS=1 python3 ../validation/run.py r4focus .` | 359/359 across ten suites in 48.50 s. |
+| `python3 ../r3expiry/retry.py r4retry .` | Five save cases in 40.64 s. Both invalid combat pairs dismounted before capture and each save started once. Stand-in units and dismount, no save written. |
+| `pwsh -NoProfile -File scripts/Test-SaddleChecks.ps1` | 136/136 in about 6 s, including the four faulty reports. |
+| `pwsh -NoProfile -File scripts/Test-VisualCapture.ps1` and `python3 ../validation/r3seat.py r4seat .` | 23/23 in 5.61 s and 41/41 in about 8 s using stand-ins for Unity. |
+| `cd ../r4 && python3 run.py reverse` | 5,600 saddle reversals across eight mounts and seven sets of rider proportions in 10.14 s. No target clamps or wrong-sided feet over 691,040 modeled frames. Largest knee step 4.0 cm at 60 Hz. |
+
+**Third review of `277d7ddf`.** A combat save could capture a pair after its size gap closed and before the next pair update.
+The combat loader requires all saved pairs to be valid. In this interval the existing save queue now waits for the ordinary
+dismount. A detached rider with a pending turn no longer holds the save for this reason. Exploration keeps its load-time handling.
+This ordering was reproduced with stand-in units. The frequency of that timing in the game is unknown.
+
+A reduced human can stay on a Bear when Animal Growth ends and the saddle disappears. The rider now moves between the two
+poses over a quarter second, with no change to the combat anchor. The Bear and Boar plans check the same animal, sampled frames,
+and both bodies on foot immediately after dismount and after both spells expire.
+
+**Third review checks.** Offline on Linux with Roslyn C# 7.3 on .NET 10 and PowerShell. Runners outside the project were temporary.
+
+| Command | Result |
+| --- | --- |
+| `KMC_FOCUS=1 python3 ../validation/run.py r3-product .` | 359/359 across ten suites in 38.88 s, including the retained turn and another mounted pair, and both saddle transitions. |
+| `python3 ../r3expiry/retry.py r3-retry1 .` | Five save cases in 22.02 s. The two invalid combat pairs previously passed the header check. Both now wait one simulated tick, dismount and start serialization once with zero stale pairs. The dismount was simulated. No save was written. |
+| `python3 ../validation/seats.py r3seats-final .` | Attachment 41/41 in 24.19 s and slot restoration 17/17 in 7.51 s. The new case failed on the previous head. Maximum pelvis step at 60 Hz in the unrotated Bear fixture fell from 18.39 cm to 1.23 cm. |
+| `cd ../r3 && python3 combined.py` and `python3 checklegs.py` | 49,896 simulated frames on eight backs with seven sets of rider proportions. Largest knee or ankle step 3.89 cm. No target clamps or modeled boot overlaps above 3 cm. The separate run with the adapter's leg method passed 41/41 in 8.56 s using stand-ins for Unity rotations. |
+| `pwsh -NoProfile -File scripts/Test-SaddleChecks.ps1` and `pwsh -NoProfile -File ../plan-checks/r3-small.ps1` | 132/132 in 8.16 s, including eight faulty reports accepted previously. Seven plans passed selection, request and case checks in 53.17 s. |
+
+**Second review of `526853f7`.** Growth advice for a native Small rider now checks the same body as admission. A shared
+skeleton alone previously earned a promise even for the wrong race. The support guide distinguishes an exploration save
+whose size gap has already closed from combat saves and changes during a wait for a Small model.
+
+While a Large Boar grew to Huge, an enlarged Gnome's boot moved 7.47 cm in a single simulated frame. The saddle's
+changing height made the solver switch leg poses. The rider's normal saddle now determines their proportions through
+the change. Their hips and feet still follow the moving seat. The growth reader checks any recorded pose faults between
+rides. The stock saddle reader also checks the bareback fit of a reduced rider on a companion too small for the saddle.
+
+**Second review checks.** Linux with the same compiler and facades as below. The Python runners are temporary.
+
+| Command | Result |
+| --- | --- |
+| `KMC_FOCUS=1 python3 ../validation/run.py r2-ease-green .` | 357/357 in 42.35 s. The expanded transition test first failed on a Gnome's boot entering the coat. |
+| `python3 ../validation/seats.py r2-seats .` | Attachment 40/40 in 26.61 s and slots 17/17 in 15.53 s. The attachment facade substitutes the final leg application. |
+| `pwsh -NoProfile -File scripts/Test-GrowingMountReader.ps1` and `pwsh -NoProfile -File scripts/Test-SaddleChecks.ps1` | 110/110 in 32.78 s and 122/122 in 4.15 s. The previous readers accepted a recorded fault and rejected a reduced human on a Medium Bear. |
+| `python3 ../validation/rig.py r2-profile-final .` | 4,320/4,320 in 9.71 s with the project resolver and stand-in units. Compared advice to actual resolution after growth for 120 Small profiles, six sizes and six body variations. Previously 2,880 false promises. |
+| `cd ../r2 && python3 combined.py` | 2,272 saddle transitions in both directions, 79,168 simulated frames across eight backs and seven measured rigs in 29.34 s. Maximum boot step 1.24 cm at 60 Hz, no sole inside the modeled coat. |
+
+**First review fixes.** A failed dismount could restore the intermediate size from the first attempt after the spell animation had
+finished. The same rider can now update the restore target under its original parent after a verified scale write. Replacement views
+and foreign parents cannot supply that change. The original slot and rollback checks still apply.
+
+On a Colossal Mammoth, a rider 0.903 m behind the mount could miss an attack at the front edge of the pair's reach. Some stock
+companions put the rider even farther away. The horizontal offset used by combat now stays inside the existing 0.75 m allowance
+including the 0.05 m range tolerance and rounding. The visible seat still follows the full back. The Horse and Riding Dog keep a
+Small rider's pelvis above the saddle in proportion to the rider. The stock saddle uses the rider's original proportions to choose
+the leg pose and current lengths to fit it. On a broad back a greatly reduced rider can rest the sole on top without locking the knee.
+
+**First review checks on 0.3.6 (`526853f7`).** Offline on Linux, using the repository's real C# methods and test facades with Roslyn C# 7.3 on .NET 10.
+The Python runners and plan-selection wrapper were temporary. The Windows game build and native evidence remain outstanding.
+
+| Check | Result |
+| --- | --- |
+| `KMC_FOCUS=1 python3 ../validation/run.py review-final-focus .` | 356/356 in 27.01 s, ten suites including MountedRiderPoseTests. The new boot test failed before the fix. The first bareback adjustment lifted a reachable foot. Limiting the change to near-full extension kept the old test intact. |
+| `python3 ../validation/seats.py review-final-seats .` | Test-MountedAlpha2SeatAttachment 40/40 in 19.42 s and Test-Chunk7AttachmentSlotRuntime 17/17 in 9.21 s. The five new cases failed before their fixes, covering one retry, two Colossal mounts and two Small seats. |
+| `pwsh -NoProfile -File scripts/Test-GrowingMountReader.ps1` and `pwsh -NoProfile -File ../plan-checks/validate.ps1` | 92/92 in 24.31 s including eight corrupt observations the old reader accepted. Four Horse/Mammoth plans passed selection, request and case checks in 25.19 s. |
+| `cd ../seat && python3 combined.py` | 66/66 in 15.08 s including the 40 seat checks and 24 declared fixed seats. The same run checked 1,584 saddled and 432 bareback observations across eight backs and seven sets of measured rider proportions. |
+
+**Original checks on `321c312c` against #162 at `ab990e1f`.** Linux, Roslyn C# 7.3 on .NET 10. The temporary runners below were outside the project. No game files or saves touched.
+
+| Check | Result |
+| --- | --- |
+| `KMC_FOCUS=1 python3 ../validation/run.py final-focus .` | 321 passed in 4.27 s across nine suites covering profiles, actions, relationships, ownership, presentation, saddles, combat, post-load readiness and attachment slots. |
+| `python3 ../validation/profile.py final-profile .` and `gates.py final-gates .` | Actual profile resolver with stand-in game data, then extracted action and candidate paths. 131 seats across 12 companion blueprints × 81 current-size pairs. 10,644 profile checks including edge cases (0.92 s) and 21,222 admission checks (1.28 s) passed. On the base, 4,083 and 8,144 failed respectively under the new expectations. |
+| `python3 ../validation/seats.py final-seats .` | Test-MountedAlpha2SeatAttachment 35/35 (2.28 s), Test-Chunk7AttachmentSlotRuntime 17/17 (1.34 s) with Linux compiler substitution. Both new seat tests failed before the relative fit correction. |
+| `pwsh -File scripts/Test-GrowingMountReader.ps1` and `scripts/Test-SaddleChecks.ps1` | 78/78 (5.8 s) and 110/110 (2.1 s). Selection, request and ordered cases validated for four Horse/Mammoth plans (3.9 s) and seven Small plans (7.1 s). |
+| `python3 ../validation/run.py final-core .` | 1,801 passed, 27 failed (5.96 s). Same 27 failing cases as unmodified #162 (1,794 passed), covering Windows paths and interop plus the tack symmetry check. |
+
+**Pending.** Windows Fast build against Kingmaker and guarded game runs of `horse-grows`, `mammoth-grows`, `bearboar-bear-small` and
+`bearboar-boar-small`. Inspect both models through spell transitions, dismount, and front and rear attacks at the edge of reach. Verify cold reload
+with both effects active and dismount when the mount's growth ends first and closes the gap. Check boot clearance on the fixed Small Horse
+and Riding Dog seats in the game. Save in paused combat as Animal Growth ends, verify the pause holds through the dismount
+and check the turn on reload. Inspect a reduced human on a
+Bear growing and shrinking through the saddle change. No package, deployment or release.
+
 # Release 0.3.8 · December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.8.md): the entry below (#172) on top of 0.3.7, nothing else. Published on 30 December 2026: tag `v0.3.8`, [checks and package identity](docs/evidence/release-0.3.8/INDEX.md). Not installed for the owner. Not included: resized riders (#164), companion recovery (#174), barding (#176, #177).

@@ -72,6 +72,8 @@ namespace KingmakerMountedCombat.Integration
         public BarebackSeatProfile GrownBack => Bareback != null ? null :
             BlueprintGuid == SupportedMountedProfiles.HorseBlueprintGuid ? MountedRiderPoseProfiles.HorseSaddle :
             BlueprintGuid == SupportedMountedProfiles.MammothBlueprintGuid && SmallRiderBody == null ? MountedRiderPoseProfiles.MammothBack : null;
+        // The Riding Dog's back with its saddle, for the legs of a rider it has outgrown. The seat stays the declared one.
+        public BarebackSeatProfile OutgrownSaddle => Bareback == null && SmallRiderBody != null && BlueprintGuid == SupportedMountedProfiles.RidingDogBlueprintGuid ? SaddleSeat.RidingDogSaddled : null;
         public float OrdinaryMountScale => BlueprintGuid == SupportedMountedProfiles.MammothBlueprintGuid ? MountedRiderPoseProfiles.MammothOrdinaryScale : 1f;
         public PoseVector3? RestingSeat => Bareback != null ? (PoseVector3?)null :
             BlueprintGuid == SupportedMountedProfiles.HorseBlueprintGuid ? MountedRiderPoseProfiles.HorseRestingSeat :
@@ -180,11 +182,12 @@ namespace KingmakerMountedCombat.Integration
             return mount == null || ResolveExplained(rider, mount, out refusal) != null ? null : refusal;
         }
 
-        private static bool SmallRigDeclared(UnitEntityData rider, SupportedMountedProfile mountProfile)
+        private static bool SmallRigDeclared(UnitEntityData rider, UnitEntityData mount)
         {
-            var skeleton = rider.View?.CharacterAvatar?.Skeleton?.name;
             SupportedMountedProfile[] declared;
-            return skeleton != null && smallByMount.TryGetValue(mountProfile.BlueprintGuid, out declared) && declared.Any(profile => profile.SmallRiderBody.SkeletonName == skeleton);
+            if (!smallByMount.TryGetValue(mount.Blueprint.AssetGuid, out declared)) return false;
+            var observed = NativeSmallRiderBody.CaptureRig(rider, mount);
+            return declared.Count(profile => profile.SmallRiderBody.FitsIgnoringSizeGap(observed)) == 1;
         }
 
         private static SupportedMountedProfile ResolveExplained(UnitEntityData rider, UnitEntityData mount, out string refusal)
@@ -205,17 +208,19 @@ namespace KingmakerMountedCombat.Integration
                 refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size,
                     MountedSizePolicy.GrowthWouldSeat((int)rider.Descriptor.OriginalSize, (int)rider.Descriptor.State.Size,
                         !ReferenceEquals(mountProfile, ridingDogClassification),
-                        rider.Descriptor.OriginalSize == Size.Small && SmallRigDeclared(rider, mountProfile)));
+                        rider.Descriptor.OriginalSize == Size.Small && SmallRigDeclared(rider, mount)));
             if (refusal != null) return null;
-            if (rider.Descriptor.OriginalSize == Size.Medium && rider.Descriptor.State.Size == Size.Medium)
+            // Size effects leave the skeleton and saved seat identity alone. A reduced human still uses the human seat,
+            // and an enlarged Halfling still has to match its own declared rig.
+            if (rider.Descriptor.OriginalSize == Size.Medium)
             {
                 if (ReferenceEquals(mountProfile, ridingDogClassification))
-                { refusal = "A Medium rider has no seat on a Riding Dog."; return null; }
+                { refusal = "A rider with a native Medium body has no seat on a Riding Dog."; return null; }
                 return mountProfile;
             }
             var privateDeclaration = privateCalibrationGate.Resolve(rider.UniqueId, mount.UniqueId, rider, mount);
-            if (rider.Descriptor.OriginalSize != Size.Small || rider.Descriptor.State.Size != Size.Small)
-            { refusal = "A rider must currently be its own native Small or Medium size to have a supported seat."; return null; }
+            if (rider.Descriptor.OriginalSize != Size.Small)
+            { refusal = "This rider has no supported body profile for the " + mountProfile.DisplayName + "."; return null; }
             var observed = NativeSmallRiderBody.CaptureRig(rider, mount);
             SupportedMountedProfile result = null;
             // Only this mount's own declarations: twelve, not the whole catalog, for every pair and frame.

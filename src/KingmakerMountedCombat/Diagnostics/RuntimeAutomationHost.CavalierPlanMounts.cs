@@ -57,16 +57,21 @@ namespace KingmakerMountedCombat.Diagnostics
             owner.Descriptor.Progression.Features.Enumerable.Count(value => value.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null) != 1 ? null : PlanCompanionRow(owner);
 
         // An ordinary click of Mount on a companion too small to carry its owner. The game must refuse it at the click: no order, nothing spent, nobody mounted.
-        private IEnumerator PlanRefusedMount(UnitEntityData rider, JObject result)
+        private IEnumerator PlanRefusedMount(UnitEntityData rider, UnitEntityData mount, JObject result)
         {
-            var mount = rider.Descriptor.Pet;
             yield return PlanReady(rider, false);
             Func<UnitEntityData, JArray> left = unit => { var c = unit.CombatState.Cooldown; return new JArray(Math.Round(c.StandardAction, 3), Math.Round(c.MoveAction, 3), Math.Round(c.SwiftAction, 3)); };
             var before = ChallengeControlCounters();
             result["inCombat"] = Game.Instance.Player.IsInCombat;
             result["had"] = new JObject { ["rider"] = left(rider), ["mount"] = left(mount) };
             result["riderSize"] = rider.Descriptor.State.Size.ToString(); result["mountSize"] = mount.Descriptor.State.Size.ToString();
-            var clicked = Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount);
+            result["target"] = PlanRefusedTarget(rider, mount);
+            bool clicked;
+            using (var shown = new PlanWarnings())
+            {
+                clicked = Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount);
+                result["warnings"] = new JArray(shown.Texts.Cast<object>().ToArray());
+            }
             result["clicked"] = clicked;
             var ordered = !rider.Commands.Empty;
             Game.Instance.SelectedAbilityHandler.DropAbility();

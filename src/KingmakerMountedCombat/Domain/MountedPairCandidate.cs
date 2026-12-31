@@ -46,6 +46,7 @@ namespace KingmakerMountedCombat.Domain
 
         public bool MountAgentOverrideAvailable { get; set; }
 
+        // Identifies the native Medium seat. Current size is checked separately, including size spells.
         public bool RiderIsExactlyMedium { get; set; }
 
         public SmallRiderBodyMatch SmallRiderBodyMatch { get; set; }

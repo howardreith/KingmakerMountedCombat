@@ -460,7 +460,7 @@ if ($schemaVersion -eq 1) {
         # Bear and Boar cold run: its own leaf, its one producer and its selection (scripts/runtime/BearBoarCold.ps1).
         if ($request.scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $request.runId; $inputName = Get-KmcPlanSaveName $request.runId; Assert-KmcBearBoarColdRequest $request }
         $keys=@('producerRunId','manual','mainId','ownerId','petId')
-    if ($chargeCold -or $partyCold -or $ownCold) {
+    if ($chargeCold -or $partyCold -or $ownCold -or ($request.scenario -ceq 'bearboar-cold' -and (Test-KmcClosingCold ([string]$request.runId)))) {
         $keys+='chargeTargetId'
         $foeId=[guid]::Empty
         if (![guid]::TryParse($cold.chargeTargetId,[ref]$foeId) -or $foeId -eq [guid]::Empty -or

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-saveturns",
+  "purpose": "A Medium dwarf on the stock Bear, Large only by Animal Growth, in a fight in turns. After the pair's attack, in the rider's own turn, the growth ends and in the same frame a save is asked for. The save has to wait for one ordinary dismount, with nobody's turn or actions changed; the Bear has had its part of the round and gets no other. The round is then played to the rider's next turn, for comparison with a second launch that loads the save. The game knows no pause in such a fight: bearboar-bear-savepaused has that half.",
+  "cases": [
+    "the pair is mounted and measured before the fight",
+    "the save in turns waited for the dismount and changed nothing else"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "kept": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9"
+    }
+  },
+  "steps": [
+    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 300},
+    {"id": "hale", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 300},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "bear-closing-rig"},
+    {"id": "home", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "spawn", "do": "spawn", "target": "kept", "as": "t-kept", "actor": "rider", "lane": 11},
+    {"id": "turn-surprise", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "end-surprise", "do": "end", "actor": "rider"},
+    {"id": "turn", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "near", "do": "place", "unit": "t-kept", "lane": 1.65},
+    {"id": "hit", "do": "attack", "actor": "rider", "target": "t-kept"},
+    {"id": "save", "do": "save"}
+  ]
+}

@@ -191,6 +191,10 @@ namespace KingmakerMountedCombat.Diagnostics
             return DwarfHorseSave(run) && run.StartsWith("cav08-dwarfhorse-cold-", StringComparison.Ordinal) ? "cav08-plan-dwarf-horse-save-" + run.Substring("cav08-dwarfhorse-cold-".Length, 2) : null;
         }
         internal bool BearBoarSave => Scenario == CavalierPlanScenario && BearBoarWriter(RunId);
+        // The two of them that save a fight while the pair's size runs out, one in a pause and one in turns (RuntimeAutomationHost.ClosingSave.cs), and the runs that load them.
+        internal static bool ClosingWriter(string run) => run != null && Regex.IsMatch(run, "^cav08-plan-bearboar-bear-save(paused|turns)-0[1-4]$", RegexOptions.CultureInvariant);
+        internal static bool ClosingTurns(string run) => ClosingWriter(run) && run.Contains("-saveturns-");
+        internal static bool ClosingCold(string run) => ClosingWriter(BearBoarProducer(run));
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
@@ -1678,7 +1682,8 @@ namespace KingmakerMountedCombat.Diagnostics
         public int WaitSeconds { get; set; }
         public string Expect { get; set; }
         // none; carry: one ordinary area change of the restored pair; expire: the same, with the mount's timed growth forced to run
-        // out between the departure and the arrival (a declared clock step, not play).
+        // out between the departure and the arrival (a declared clock step, not play); lapse: no area change, and of two saved pairs the
+        // first mount loses its growth while the save is being loaded, before the product shows either pair (forced as well).
         public string Transfer { get; set; }
         // Only the loading run of a save plan named for it (bearboar-bear-saveroof): the run puts a slab over the pair before it gets off. Every other
         // run, an ordinary area change among them, gets off under the open hall.
@@ -1700,13 +1705,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 manual.Area == null || !Regex.IsMatch(manual.Area, "^[0-9a-f]{32}$"))
                 errors.Add("The Bear and Boar cold source is not the declared Manual of a save run.");
             var ids = new[] { source?.MainId, source?.OwnerId, source?.PetId, selection?.RiderId, selection?.MountId };
-            if (source?.ChargeTargetId != null || ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != 5)
-                errors.Add("The Bear and Boar cold run names five distinct identities and no hostile.");
+            var closing = RuntimeRequest.ClosingCold(request.RunId);
+            if (closing ? !Guid.TryParse(source?.ChargeTargetId, out minted) || ids.Contains(source.ChargeTargetId) : source?.ChargeTargetId != null) errors.Add("Only the load of a saved fight names its hostile.");
+            if (closing && (selection?.Expect != "on-foot" || selection.WaitSeconds != 0 || selection.Transfer != "none")) errors.Add("The load of the saved fight expects the rider on foot at once and changes no area.");
+            if (ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != 5)
+                errors.Add("The Bear and Boar cold run names five distinct identities.");
             if (selection == null || selection.WaitSeconds < 0 || selection.WaitSeconds > MaximumWaitSeconds ||
                 selection.Expect != "restored" && selection.Expect != "on-foot" ||
                 selection.ProfileId == null || !Regex.IsMatch(selection.ProfileId, "^[A-Za-z0-9._-]{1,80}$"))
                 errors.Add("The Bear and Boar cold selection needs the saved profile, a wait of 0 to " + MaximumWaitSeconds + " seconds and a known outcome.");
-            if (selection == null || selection.Transfer != "none" && selection.Transfer != "carry" && selection.Transfer != "expire" ||
+            if (selection == null || selection.Transfer != "none" && selection.Transfer != "carry" && selection.Transfer != "expire" && selection.Transfer != "lapse" ||
+                (selection.Transfer == "lapse") != (producer != null && producer.Contains("-savepairs-")) || selection.Transfer == "lapse" && selection.Expect != "on-foot" ||
                 selection.Transfer == "carry" && selection.Expect != "restored" || selection.Transfer == "expire" && (selection.Expect != "on-foot" || selection.WaitSeconds != 0))
                 errors.Add("The Bear and Boar cold run carries a restored pair, or lets its growth run out on the way, or changes no area.");
             // The dwarf's route exists for the restart followed by an area change: without the second it proves nothing it is named for.
@@ -1721,6 +1730,14 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static string SaveRefusal(bool mounted, string pairMount, string companion, string pair, string declaredPair) =>
             !mounted ? "the rider is not mounted" : string.IsNullOrEmpty(companion) || pairMount != companion ? "the rider is on another animal" :
             string.IsNullOrEmpty(declaredPair) || pair != declaredPair ? "it is another pair than the one that got on" : null;
+
+        // Where several riders got on in one plan, each is held to the pair its own last order made (rider to pair), whoever got on after it.
+        internal static string SaveRefusal(bool mounted, string pairMount, string companion, string pair, IDictionary<string, string> made, string rider)
+        {
+            string own = null;
+            if (rider != null) made.TryGetValue(rider, out own);
+            return SaveRefusal(mounted, pairMount, companion, pair, own);
+        }
     }
 
     // The reviewed plan of one cavalier-plan run, delivered whole: the plan and the manifest of reviewed plans as LF text, each with its hash.

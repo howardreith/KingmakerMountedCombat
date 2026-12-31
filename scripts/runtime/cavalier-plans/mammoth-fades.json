@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "name": "mammoth-fades",
+  "purpose": "For an installation that adds growth up: the walk of horse-fades to a standing Huge Mammoth, the widest animal of all, whose order keeps the longest distance (3.81 m, to a Huge Horse 3.57 m). Once Enlarge Person lasts until the rider is up, once it runs out on the way.",
+  "cases": [
+    "Enlarge Person lasts until the rider is up",
+    "Enlarge Person ends on the way"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "6adc3aab7cde56b40aa189a797254271"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "6a23d16a4476af644af89d91f9f96790"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "swell", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a"},
+    {"id": "swollen", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "enlarge", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 300},
+    {"id": "enlarged", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "pet-held", "do": "place", "unit": "riderMount", "lane": 0},
+    {"id": "far-held", "do": "place", "unit": "rider", "lane": 10},
+    {"id": "still-held", "do": "wait", "for": "seconds", "count": 1},
+    {"id": "held", "do": "mount", "actor": "rider", "traced": true},
+    {"id": "ride-held", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "off-held", "do": "dismount", "actor": "rider"},
+    {"id": "small-again", "do": "inject", "unit": "rider", "remove": "4f139d125bb602f48bfaec3d3e1937cb"},
+    {"id": "enlarge-short", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 12},
+    {"id": "enlarged-short", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "pet-faded", "do": "place", "unit": "riderMount", "lane": 0},
+    {"id": "far-faded", "do": "place", "unit": "rider", "lane": 10},
+    {"id": "still-faded", "do": "wait", "for": "seconds", "count": 1},
+    {"id": "faded", "do": "mount", "actor": "rider", "traced": true, "fades": "4f139d125bb602f48bfaec3d3e1937cb", "of": "rider", "left": 0.8},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "end", "do": "observe", "units": ["rider"], "seat": "mammoth-fades-end-quick"},
+    {"id": "off-faded", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "6adc3aab7cde56b40aa189a797254271"}
+  ]
+}
