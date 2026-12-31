@@ -66,7 +66,7 @@ Case 'riding, striking and charging leave the armor on the animal, whole and nea
     foreach ($a in $who) {
         foreach ($k in $looks.Keys) {
             foreach ($by in 'rider','riderMount') { if (-not @(Get-KmcPlanEvents $Run "hit-$k-$a" 'attack' @{ by = $by; to = "t-$k-$a" }).Count -and -not @(Get-KmcPlanEvents $Run "own-$k-$a" 'attack' @{ by = $by; to = "t-$k-$a" }).Count) { throw "In $k on the $a the $by did not strike." } }
-            Whose "after-$k-$a" $looks[$k] $a; Apart (Bard "after-$k-$a") "after-$k-$a"; if ($k -ceq 'heavy') { Apart (Bard "show-heavy-$a") "show-heavy-$a" }
+            Whose "after-$k-$a" $looks[$k] $a; Apart (Bard "after-$k-$a") "after-$k-$a"; if ($k -ceq 'heavy') { foreach ($seen in 'show','watch') { Apart (Bard "$seen-heavy-$a") "$seen-heavy-$a" } }
             # Not only once it is over: three times a second since the ride began, and in the frame of every blow.
             Moves "after-$k-$a" $(if ($k -ceq 'heavy') { 'moves','riderBlow','mountBlow','charge' } else { 'moves','riderBlow','mountBlow' }) "$a in $k"
         }
