@@ -66,13 +66,15 @@ Case 'riding, striking and charging leave the armor on the animal, whole and nea
     foreach ($a in $who) {
         foreach ($k in $looks.Keys) {
             foreach ($by in 'rider','riderMount') { if (-not @(Get-KmcPlanEvents $Run "hit-$k-$a" 'attack' @{ by = $by; to = "t-$k-$a" }).Count -and -not @(Get-KmcPlanEvents $Run "own-$k-$a" 'attack' @{ by = $by; to = "t-$k-$a" }).Count) { throw "In $k on the $a the $by did not strike." } }
-            Whose "after-$k-$a" $looks[$k] $a; Apart (Bard "after-$k-$a") "after-$k-$a"
+            Whose "after-$k-$a" $looks[$k] $a; Apart (Bard "after-$k-$a") "after-$k-$a"; if ($k -ceq 'heavy') { Apart (Bard "show-heavy-$a") "show-heavy-$a" }
             # Not only once it is over: three times a second since the ride began, and in the frame of every blow.
             Moves "after-$k-$a" $(if ($k -ceq 'heavy') { 'moves','riderBlow','mountBlow','charge' } else { 'moves','riderBlow','mountBlow' }) "$a in $k"
         }
         if (-not @(Get-KmcPlanEvents $Run "charge-$a" 'attack' @{ by = 'rider'; to = "t-far-$a" }).Count) { throw "The rider of the $a did not charge." }
     }
 }
+# A fallen animal's legs say nothing about how long its armor should be, but the same armor standing does: wide, high and long, a fallen one keeps at least 0.6 of that. In the sixteen games before this was asked it kept 0.73 or more.
+function Unfolded($Fallen, $Standing, [string]$What) { $f = @($Fallen.armorBox); $s = @($Standing.armorBox); foreach ($i in 0..2) { if (($f[$i + 3] - $f[$i]) -lt 0.6 * ($s[$i + 3] - $s[$i])) { throw "$What`: the armor is folded, $(($f[$i + 3] - $f[$i]).ToString('F2')) of $(($s[$i + 3] - $s[$i]).ToString('F2')) m $(@('wide','high','long')[$i])." } } }
 Case 'an animal too small for its rider, a grown one, a dead one and a raised one keep one armor' {
     foreach ($a in $who) {
         if (Planned "draw-small-$a") { Whose "draw-small-$a" $looks.light $a; Four "draw-small-$a"; $sat = $short -and $a -cne 'leopard'; Same $sat ([double](Drawn "draw-small-$a").open -gt 0) "the small ${a}, an opening for a saddle"; Same $sat (Drawn "draw-small-$a").saddle.own "the small ${a}, a saddle"
@@ -83,7 +85,7 @@ Case 'an animal too small for its rider, a grown one, a dead one and a raised on
         # It was ridden in this very suit and stands alone again: the Mammoth's back has closed.
         Wide $big "the grown $a, alone after the ride" $a ($a -cne 'mammoth'); Same (Drawn "after-heavy-$a").size (Bard "grow-$a").after.size "the $a once that moment is over, its size"
         Same (Larger $a) $big.size "the grown $a, its size"; Same (Drawn "after-heavy-$a").size (Drawn "raised-$a").size "the $a after it, its size"
-        Whose "dead-$a" $looks.heavy $a $true; Four "dead-$a"; Same $true (Bard "dead-$a").after.dead "dead-${a}, a dead animal"; Whose "raised-$a" $looks.heavy $a; Same $false (Bard "raised-$a").after.dead "raised-${a}, a dead animal"
+        Whose "dead-$a" $looks.heavy $a $true; Four "dead-$a"; Same $true (Bard "dead-$a").after.dead "dead-${a}, a dead animal"; Unfolded (Drawn "dead-$a") (Drawn "draw-heavy-$a") "dead-$a"; Whose "raised-$a" $looks.heavy $a; Same $false (Bard "raised-$a").after.dead "raised-${a}, a dead animal"
     }
 }
 if ($beside) {
@@ -109,6 +111,8 @@ if (Planned "back-$($who[-1])") {
         foreach ($k in 'readable','back') { Whose "$k-$a" $looks.heavy $a }
         # Refused by the service's own rule for an odd figure: once, and not tried again on that figure; the one the game makes after another shape has its armor.
         foreach ($k in "misfit-$a","misfit-over-$a") { Bare $k $a $suits.heavy; Same 1 (Bard $k).service.refusals "$k, armors refused"; Same $beside (Bard $k).service.parts "$k, armors in the whole game"; Same (Drawn "raised-$a").saddle.own (Drawn $k).saddle.own "$k, the saddle"; foreach ($f in 'ac','speed') { Same (Bard "raised-$a").after.$f (Bard $k).after.$f "$k, its $f" } }
+        # On the very next figure, before anybody leaves the place.
+        Whose "next-$a" $looks.heavy $a; Same 1 (Bard "next-$a").service.refusals "next-$a, armors refused"; if ((Drawn "next-$a").view -eq (Drawn "misfit-$a").view) { throw "next-$a is on the figure that did not fit." }
         Same (Drawn "readable-$a").view (Drawn "misfit-over-$a").view "the $a, its figure"; if ((Drawn "back-$a").view -eq (Drawn "misfit-$a").view) { throw "The $a kept the figure that did not fit." }
     }
 }
