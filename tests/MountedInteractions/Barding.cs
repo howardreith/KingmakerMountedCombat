@@ -2096,6 +2096,22 @@ static class Barding
         finally { effect.Components.Remove(timer); smith.Descriptor.Buffs.RemoveFact(effect); }
     }
 
+    [Scenario("The box never sends anybody into a respec over work with Craft Magic Items, whatever it is on", "a wand and a feat", "a wand alone", "a suit to sell", "nothing in work")]
+    static void RememberedCraft(string what)
+    {
+        var stable = new Stable(); var smith = stable.Owner("Smith"); var timer = (Timer)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Timer)); timer.CraftingProjects = new System.Collections.Generic.List<Work>(); if (what != "nothing in work") timer.CraftingProjects.Add(new Work());
+        var effect = smith.Descriptor.Buffs.AddBuff(stable.World.Blueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>("timer of the craft", buff => buff.Stacking = Kingmaker.UnitLogic.Buffs.Blueprints.StackingType.Replace), smith, null); effect.Components.Add(timer);
+        try
+        {
+            Same(0, stable.Guarded.Length, "work on other things is not in the way"); if (what == "a wand alone") return;
+            var check = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.MountedRemovalPreparation"); var found = new[] { what == "a suit to sell" ? "party inventory [inventory] holds Leather Barding" : "character Smith [1] has the KMC Mounted Combat feat" }.ToList();
+            // The build before this one had the one without the campaign alone.
+            var said = (string)(check.GetMethod("Advice", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) == null ? check.Call("ReferenceReason", found) : check.Call("Advice", GameWorld.Game, found));
+            var warned = said.IndexOf("Finish or cancel it first", StringComparison.Ordinal); Check(what == "a wand and a feat" ? warned > 0 && warned < said.IndexOf("remove or respec", StringComparison.Ordinal) && said.StartsWith("Do not respec or dismiss ") : warned < 0, "the advice: " + said);
+        }
+        finally { effect.Components.Remove(timer); smith.Descriptor.Buffs.RemoveFact(effect); }
+    }
+
     private sealed class Vestment : Kingmaker.UnitLogic.Buffs.Components.BuffLogic { [Newtonsoft.Json.JsonProperty] private ItemEntity armor; [Newtonsoft.Json.JsonProperty] private Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment mark; private ItemEntity aside; public void Hold(ItemEntity suit, object by, bool saved) { if (by != null) mark = (Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment)by; else if (saved) armor = suit; else aside = suit; } }
 
     [Scenario("The removal check names what a suit that was sold left with a creature", "an effect with the armor", "an effect with its enchantment", "an effect that does not save it", "the action bar", "automatic use", "a held touch", "another armor", "worn still")]
@@ -2127,6 +2143,8 @@ static class Barding
         var both = told(new[] { feat, work }); Check(both.Contains(feat) && both.Contains(work) && both.IndexOf("finish or cancel the work") > 0 && both.IndexOf("finish or cancel the work") < both.IndexOf("remove or respec"), "both are told, the work first: " + both);
         Check(!told(new[] { work }).Contains("remove or respec") && !told(new[] { effect }).Contains("remove or respec"), "nobody is sent to a respec for work or an effect"); var bags = told(new[] { "party inventory [inventory] holds Leather Barding" }); Check(bags.Contains("sell every suit") && !bags.Contains("remove or respec"), "a suit is sold: " + bags);
         var chest = told(new[] { "a place the party left [area] remembers Stagrunner" }); Check(chest.Contains("unless a suit lies there") && chest.Contains("sell it to a merchant like Oleg") && !chest.Contains("First "), "the old chest: " + chest); Check(told(new[] { feat }).Contains("remove or respec"), "a feat goes with a respec");
+        const string slot = "character Horse [2] still shows an ability of Leather Barding on action bar slot 1 (select the character once to clear it)", other = "character Horse [2] still shows an ability of Leather Barding on action bar slot 2 (select the character once to clear it)", auto = "character Horse [2] still has \"Light\" of Leather Barding set for automatic use (right-click it beside the action bar to clear it)";
+        var ways = told(new[] { slot, other, auto }); Check(ways.Contains(slot) && ways.Contains(auto) && !ways.Contains(other) && ways.Contains("1 more"), "each way out is told once: " + ways);
     }
 
     [Scenario("The removal check names a suit in something of this place that is not seen any more")]

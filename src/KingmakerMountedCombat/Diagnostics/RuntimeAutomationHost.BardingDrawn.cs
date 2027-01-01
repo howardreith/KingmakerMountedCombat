@@ -429,6 +429,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 };
                 Camera.onPreCull += drawn; return this;
             }
+            // Whoever began in the saddle is looked at in it: a look that finds nobody there has missed.
+            internal bool FromSaddle => before == -1 && first.Count != 0;
             internal void Stop() { Camera.onPreCull -= drawn; }
             internal void Tell(JObject result, int to)
             {
@@ -462,7 +464,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (kinds.Count == 0 && Time.unscaledTime < watch.Next) return; watch.Next = Time.unscaledTime + 0.33f;
             // It must be there at every look, in its look, as long as the watch goes on.
             var on = watch.Unit.View == null ? null : BardingAppearanceService.On(watch.Unit.View); if (on == null || !on.Renderer.enabled || !on.Renderer.gameObject.activeInHierarchy || !BardingDrawnRightly(watch.Unit)) { watch.Missed++; return; }
-            if (watch.Rider.View == null || !PlanMounted(watch.Unit)) return;
+            if (watch.Rider.View == null || !PlanMounted(watch.Unit)) { if (watch.FromSaddle) watch.Missed++; return; }
             Func<UnitEntityData, bool> strikes = who => who.Commands.Raw.Any(order => order is Kingmaker.UnitLogic.Commands.UnitAttack && order.IsStarted && !order.IsFinished);
             // Rider and mount often strike at the same moment: then it counts for both.
             if (watch.Unit.Descriptor.State.IsCharging || watch.Rider.Descriptor.State.IsCharging) kinds.Add("charge"); if (strikes(watch.Unit)) kinds.Add("mountStrikes"); if (strikes(watch.Rider)) kinds.Add("riderStrikes");

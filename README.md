@@ -165,9 +165,10 @@ The same holds, with barding (not released yet), for:
 A campaign can also come to hold barding without your buying anything: Oleg's goods get it once his table is opened, and Verdel's once your
 capital has him. Such goods, and a suit you sold to one of the two, do not stop the preparation below: they are left out of the clean save.
 A suit you sold to a merchant with goods of his own, like Bokken, does: buy it back and sell it to one of the two.
-So does what a sold suit left behind: work on it with Craft Magic Items that is not finished (finish or cancel it **before** any respec, which would lose it), a spell
+So does what a sold suit left behind: work on it with Craft Magic Items that is not finished (finish or cancel it first), a spell
 laid on it that still lasts, or an ability it gave that is still on an action bar, set for automatic use or held as a touch. The message names each.
 If you use Better Vendors and marked barding as trash, take the mark off before you remove the mod: Better Vendors keeps it in its own settings, which this mod does not touch.
+Where a respec is the way out, finish or cancel **all** unfinished work of that character with Craft Magic Items first, whatever it is on: a respec loses it with what was paid for it.
 The other saves of that campaign still hold them. So a save from before you had barding is the only sure way back, and only a clean save that the
 mod itself has checked (`KMC_CLEANUP`, "Prepared") shows that a campaign can go without the mod.
 

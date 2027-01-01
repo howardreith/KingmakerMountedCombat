@@ -117,6 +117,20 @@ Codex read `3bf898b7`: ready for guarded games, not for the draft. "Before" is t
 | The readers of a growth | Frames between the old and the new size were not asked about, nor whether the frames were those of the step, nor whether anybody saw the armor, and how it lay, during the change | All asked: both bodies on their way and equally far, the step's own frames, three looks or more in the change itself, and the limits of a ride | accepted | refused |
 | The ledger | "The mod can be removed", said of the game, could rest on any game | It needs the one that makes the clean save and the one that plays on without the mod | accepted | refused |
 
+### And its eighth reading
+
+Codex read `3b919d32`: ready for guarded games, not for the draft, for the first row. "Before" is that build.
+
+| What | Before | Now | Before the change | After |
+|---|---|---|---|---|
+| A respec over any other work | The box advised a respec to a character with a feat of this mod and said nothing of a wand they were making with Craft Magic Items: a respec loses every such work with what was paid for it. This could happen without any barding | Whoever still has work of that kind is named first, with the word not to respec or dismiss them before it is finished or cancelled. Such work is no reason against the removal itself | 1 of 4 fails | 4 of 4 pass |
+| Two ways out for one creature | The box showed one of them, the log both | Each way out is shown once for each creature. An ability set for automatic use is cleared by a right-click beside the action bar, which is the game's own way | fails | passes |
+| A held touch | It was said to go with a rest, which is not sure | The box says to touch somebody with it | read in the game's code | read in the code |
+| The growth of two bodies | The reader let them shrink for sixty frames, jump to the new size, or stop short of it, and a last frame be left out | Every frame is held to the game's own rule: of what is missing, twice the time of the frame, at most 0.04 s. Two real changes of size (laptop, run 52989175923) fit it within 0.004 | the reader accepted each (Codex) | each is refused, the two real ones are accepted |
+| The looks at the armor in between | Three entries of one look were enough, and a gap was let through; a look without a rider in the saddle was not counted as missed | Each look has a frame of its own, their number fits, none that was due is missing from before the change until both have settled; the test host counts a look without the rider as missed | accepted (Codex) | refused |
+| The two games of a removal | They could come from two different cleaned saves | The second names the first, which is part of the same claim and the same build | accepted (Codex) | refused |
+| The tiers in a fight | The reader took the sheet's word for the armor class, never asked the check before a removal, and took the animal's name from the question itself | It asks the game's own rule against a blow, a touch and a brilliant weapon, and that check, at every step; the animal is the Horse | accepted (Codex) | refused; 55 steps of the real game of run 53112892000 agree with the check |
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise
@@ -156,7 +170,7 @@ is this mod's own row and goes with it; and the visit notes, which stand in the 
 ## Played
 
 One game failed by its own plan and stays recorded as failed (laptop, run 53112892000, 3bf898b7, `barding-tiers-light`). The names of the two tier plans were not on the list of plans that run with this mod alone, so the whole mod set was loaded and Call of the Wild uncovered the game's own slot, which the reader rightly did not
-take for this mod's list; and as nobody mounted, the trace of events was empty. All twelve light designs were bought, worn and sold back for the written prices in it, through the game's own slot. The names are on the list now, the plans mount once, and `Test-CrowdedAttackPlans.ps1` asks every barding plan for its mod set.
+take for this mod's list; and as nobody mounted, the trace of events was empty. All thirteen light designs were bought, worn and sold back for the written prices in it, through the game's own slot. The names are on the list now, the plans mount once, and `Test-CrowdedAttackPlans.ps1` asks every barding plan for its mod set.
 
 @PLAYED@
 

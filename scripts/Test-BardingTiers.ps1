@@ -11,7 +11,7 @@ function Enchanted([string]$Item) { $g = ($Item -split ':')[-1]; return @(if ($K
 $script:held = @(); $plain = ${function:Look}
 function Look([string]$Unit, [string]$Suit = '') {
     $k = & $plain $Unit $Suit; foreach ($x in @($k.suits) + @($k.stocked)) { if ($x) { $x.marks = @(Enchanted $x.item) } }; $on = $(if ($k.worn -and $Unit -cne 'Man') { ([string]$k.worn.item -split ':')[-1] } else { '' }); if ($on) { $k.worn.marks = @(Enchanted $on) }
-    Add-Member -InputObject $k -NotePropertyName gifts -NotePropertyValue @($(if ($on) { $KmcGiftFacts[$on] }) | Where-Object { $_ }); Add-Member -InputObject $k -NotePropertyName hindered -NotePropertyValue @($held); return $k
+    Add-Member -InputObject $k -NotePropertyName defense -NotePropertyValue @{ blow = [int]$k.ac - 2; touch = 9; brilliant = 13 }; Add-Member -InputObject $k -NotePropertyName gifts -NotePropertyValue @($(if ($on) { $KmcGiftFacts[$on] }) | Where-Object { $_ }); Add-Member -InputObject $k -NotePropertyName hindered -NotePropertyValue @($held); return $k
 }
 function Since([string]$Id, [scriptblock]$Do) { $on = $false; foreach ($r in $run.steps) { if ($r.id -ceq $Id) { $on = $true }; if ($on -and $r.do -ceq 'barding') { foreach ($look in 'before','after') { & $Do $r.result.$look } } } }
 
@@ -34,6 +34,14 @@ foreach ($which in 'light','heavy') {
     Try-It 'another name in the shop' 'its name' { (Row "buy-$best").name = 'Full Plate' }
     Try-It 'a design that gives freedom' 'a gift' { (Row "wear-$best").after.gifts = @('FreedomOfMovementBuffPermanent') }
     Try-It 'a plan that leaves a design out' 'the designs of the plan' { $run.plan.steps = @($run.plan.steps | Where-Object { $_.id -cnotlike "*-$best" }) }
+    Try-It 'suits that help nothing against a blow' 'a blow' { foreach ($row in $run.steps) { foreach ($look in $row.result.before, $row.result.after) { $look.defense.blow = 13 } } }
+    Try-It 'a suit that helps against a touch' 'a touch' { (Row "wear-$best").after.defense.touch += 1 }
+    Try-It 'a suit that helps against a brilliant weapon' 'a brilliant weapon' { (Row "wear-$best").after.defense.brilliant += 1 }
+    Try-It 'a bonus that stays when the last suit is off' 'rule=17/9/13' { (Row 'end').after.defense.blow += 1 }
+    Try-It 'a check before the removal that finds nothing' 'what the check before a removal finds' { foreach ($row in $run.steps) { foreach ($look in $row.result.before, $row.result.after) { $look.guarded = @() } } }
+    Try-It 'a check that takes the best suit for the one before' 'what the check before a removal finds' { (Row "wear-$best").after.guarded = @((Row "buy-$best").after.guarded) }
+    Try-It 'another animal in the question' 'The question was' { $r = Row "wear-$best"; $r.asked = @($r.asked | ForEach-Object { $_ -replace ' on Horse', ' on Bear' }) }
+    Try-It 'another animal on the page' 'who wears it' { (Row "wear-$best").animal = 'Bear' }
     Try-It 'a suit that stays in the bags' 'looking, suits' { (Row 'end').after.suits = @(Copy-Deep @{ item = "Suit:$(& $of $best)"; id = 990; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) }
 }
 

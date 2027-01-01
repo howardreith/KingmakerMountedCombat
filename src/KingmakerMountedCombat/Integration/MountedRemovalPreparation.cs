@@ -195,7 +195,7 @@ namespace KingmakerMountedCombat.Integration
             assessment.World = facts;
             assessment.Reasons.AddRange(RemovalReadinessPolicy.WorldReasons(facts));
             if (assessment.PermanentReferences.Count != 0)
-                assessment.Reasons.Add(ReferenceReason(assessment.PermanentReferences));
+                assessment.Reasons.Add(Advice(game, assessment.PermanentReferences));
             LastAssessment = assessment;
             return assessment;
         }
@@ -205,7 +205,10 @@ namespace KingmakerMountedCombat.Integration
         {
             // What somebody is working on comes first and by itself: a respec, which the rest may ask for, would lose it and what was paid for it.
             Func<string, bool> works = reference => reference.Contains("] is still working on "), told = reference => reference.Contains("] still "), holds = reference => reference.Contains("] holds ") || reference.Contains(") holds "), remembers = reference => reference.Contains("] remembers ");
-            var shown = references.Where(works).Concat(references.Where(reference => !works(reference)).GroupBy(reference => reference.Substring(0, reference.IndexOf(']') + 1)).Select(creature => creature.First())).Take(ShownReferences).ToArray();
+            // Of what a suit left with somebody each thing is shown that has a way out of its own; of the rest one thing for each creature.
+            Func<string, string> who = reference => reference.Substring(0, reference.IndexOf(']') + 1), way = reference => who(reference) + reference.Substring(Math.Max(0, reference.LastIndexOf(" (", StringComparison.Ordinal)));
+            var shown = references.Where(works).Concat(references.Where(reference => told(reference) && !works(reference)).GroupBy(way).Select(same => same.First()))
+                .Concat(references.Where(reference => !works(reference) && !told(reference)).GroupBy(who).Select(creature => creature.First())).Take(ShownReferences).ToArray();
             var first = new List<string>();
             if (references.Any(works)) first.Add("finish or cancel the work with Craft Magic Items before anything else (a respec would lose it and what was paid for it, and a piece that was sold has to be bought back to finish it)");
             if (references.Any(told)) first.Add("do what stands beside each effect, ability or spell that still has to do with a suit or with KMC");
@@ -215,6 +218,13 @@ namespace KingmakerMountedCombat.Integration
                 "). " + (references.All(remembers) ? "Whether a save with it can be opened without KMC is not known, so keep KMC installed for this campaign." :
                 "A save with it cannot be opened without KMC. First " + string.Join("; then ", first) + ". Or keep KMC installed for this campaign.") +
                 (references.Any(remembers) ? " An older version of KMC let a chest go on naming the suit of barding it once had. Go to that place once more and leave it again: then it does not any longer, unless a suit lies there, which that version or you left. Take that one and sell it to a merchant like Oleg. If you sold one to a merchant there who has goods of his own, like Bokken, buy it back and sell it to a merchant like Oleg." : "");
+        }
+
+        // A respec takes every effect away and with it all unfinished work of Craft Magic Items, whatever it is on: the game makes the effect anew without it. Work on other things is no reason against removing KMC, but nobody may be sent into losing it.
+        internal static string Advice(Game game, List<string> references)
+        {
+            var reason = ReferenceReason(references); var busy = LoadedUnits(game).Where(unit => Projects(unit).Any()).Select(unit => unit.CharacterName).Distinct().ToArray();
+            return busy.Length == 0 || !reason.Contains("remove or respec") ? reason : "Do not respec or dismiss " + string.Join(", ", busy) + " yet: unfinished work with Craft Magic Items, on anything, would be lost with what was paid for it. Finish or cancel it first. " + reason;
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -299,15 +309,22 @@ namespace KingmakerMountedCombat.Integration
         // shape: a list CraftingProjects, and in it things of the game.
         private static IEnumerable<string> Unfinished(UnitEntityData unit)
         {
-            const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            foreach (var project in Projects(unit))
+            {
+                var suit = project.GetType().GetFields(AnyField).Select(field => field.GetValue(project)).Select(value => value as BlueprintItem ?? (value as Kingmaker.Items.ItemEntity)?.Blueprint).FirstOrDefault(IsBarding);
+                if (suit != null) yield return "character " + unit.CharacterName + " [" + unit.UniqueId + "] is still working on " + suit.Name + " with Craft Magic Items (finish or cancel that first)";
+            }
+        }
+
+        private const BindingFlags AnyField = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        // Everything somebody is working on, barding or not.
+        internal static IEnumerable<object> Projects(UnitEntityData unit)
+        {
             foreach (var part in (unit.Descriptor?.Buffs?.RawFacts ?? Enumerable.Empty<Kingmaker.Blueprints.Facts.Fact>()).Where(fact => fact?.Components != null).SelectMany(fact => fact.Components))
             {
-                if (!(part?.GetType().GetField("CraftingProjects", fields)?.GetValue(part) is System.Collections.IEnumerable projects)) continue;
-                foreach (var project in projects)
-                {
-                    var suit = project?.GetType().GetFields(fields).Select(field => field.GetValue(project)).Select(value => value as BlueprintItem ?? (value as Kingmaker.Items.ItemEntity)?.Blueprint).FirstOrDefault(IsBarding);
-                    if (suit != null) yield return "character " + unit.CharacterName + " [" + unit.UniqueId + "] is still working on " + suit.Name + " with Craft Magic Items (finish or cancel that first)";
-                }
+                if (!(part?.GetType().GetField("CraftingProjects", AnyField)?.GetValue(part) is System.Collections.IEnumerable projects)) continue;
+                foreach (var project in projects) if (project != null) yield return project;
             }
         }
 
@@ -320,7 +337,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var suit = Left(fact.SourceItem) ?? (fact.Components ?? Enumerable.Empty<GameLogicComponent>()).Where(part => part != null).SelectMany(Saved).Select(Left).FirstOrDefault(item => item != null);
                 if (suit != null) yield return who + "has \"" + Called(fact.Blueprint) + "\" from " + suit.Name + " (let it end first)";
-                var held = Left((fact as Ability)?.StickyTouch); if (held != null) yield return who + "holds the spell \"" + Called(fact.Blueprint) + "\" from " + held.Name + " (use it or rest first)";
+                var held = Left((fact as Ability)?.StickyTouch); if (held != null) yield return who + "holds the spell \"" + Called(fact.Blueprint) + "\" from " + held.Name + " (touch somebody with it first)";
             }
             var slots = descriptor.UISettings?.Slots ?? new MechanicActionBarSlot[0];
             for (var index = 0; index < slots.Length; index++)
@@ -328,7 +345,7 @@ namespace KingmakerMountedCombat.Integration
                 var suit = Left((slots[index] as MechanicActionBarSlotAbility)?.Ability) ?? Left((slots[index] as MechanicActionBarSlotActivableAbility)?.ActivatableAbility?.SourceItem);
                 if (suit != null) yield return who + "shows an ability of " + suit.Name + " on action bar slot " + (index + 1) + " (select the character once to clear it)";
             }
-            var own = Left(unit.AutoUseAbility); if (own != null) yield return who + "has \"" + Called(unit.AutoUseAbility.Blueprint) + "\" of " + own.Name + " set for automatic use (right-click another ability to set that one instead)";
+            var own = Left(unit.AutoUseAbility); if (own != null) yield return who + "has \"" + Called(unit.AutoUseAbility.Blueprint) + "\" of " + own.Name + " set for automatic use (right-click it beside the action bar to clear it)";
         }
 
         private static string Called(BlueprintFact blueprint) => blueprint is BlueprintUnitFact fact ? Title(fact) : blueprint?.name;
@@ -681,7 +698,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 Fail("the cleanup archive still carries KMC blueprint references (" + string.Join("; ", hits) +
                     "); a save with them cannot be opened without KMC, so this campaign must keep KMC installed." + (hits.Any(hit => BardingBlueprintIds.Names(hit.Substring(hit.LastIndexOf(':') + 1))) ?
-                    " One of them is a suit of barding: an effect, an ability, unfinished work or a place may still hold one that was sold. Let effects end, rest, finish or cancel such work, select each character once, and prepare again." : ""));
+                    " One of them is a suit of barding: an effect, an ability, unfinished work or a place may still hold one that was sold. Let effects end, use a spell that is held, clear an ability set for automatic use, finish or cancel such work, select each character once, and prepare again." : ""));
                 return false;
             }
             string hash;
