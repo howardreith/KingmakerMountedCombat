@@ -59,7 +59,8 @@ Every one lies with something of horses, wagons and roads, in an open container 
 | Beside it | the loaded wagon in the yard, where the bandits talk of their stolen goods | the broken cart | the broken supply wagon and a body, at the western edge of the battlefield | the covered wagon and the trader's cart, 12 m from Kharne Vereel |
 | In it already | 19 gold, a turquoise, a Potion of Shield of Faith, two daggers | four Cure Light Wounds, a Heroism | an Elven Curve Blade +2 (frost), 17 rations | two heavy shields, two scrolls of Resist Sonic, a map, a green quartz, 344 gold |
 | Lock | none | none | none | none |
-| The way there | through the Fort's gate, as the story opens it | on foot from the entry | only with the story, which takes the party from the ledge at the entry down to the battlefield, whichever plan it chose; see below | on foot from the harbor's entry |
+| The way there | through the Fort's gate, as the story opens it | on foot from the entry | only with the story, which takes the party from the ledge at the entry down to the battlefield, whichever plan it chose; see below | on foot from the harbor's entry, `PitaxTownPort_Enter`, which the town's own list of ways offers as "Port" |
+| How long one can go there | until the party has returned to Jamandi, at the end of the first chapter: then the capital is built on the spot (`Location_Capital`) | at any time, once the lair is found (`Location_HodagsDen`, Perception 40) | on the one visit of the story, see below | at any time, once the city is open (`Location_Pitax_Entrances`) |
 | Its scene | always there | always there | the base scene, the same before and after the battle | the mechanics of the harbor, the same in war and in peace |
 
 These are from the game's own scenes. Whether the walk, the window and the sight of it are as they should be is for the native runs to say (see below).
@@ -67,7 +68,7 @@ These are from the game's own scenes. Whether the walk, the window and the sight
 **The Last Outrider has one visit.** The entry of the Flintrock Grassland is a ledge of 568 m² that no path joins to the plain of 14,280 m² below (the scene's own walking map, `BrevoyBorderlandsOutdoor_GraphCache`, and
 `barding-sites` on OLD LAPTOP, 53168307963). From there the game's own dialogue takes the party down, to the edge of the battlefield (`BrevoyBorderlandsOutdoor_BattleStart`) or first into the camp; from the battlefield the
 way to the wagon is open, 66 seconds on foot, during the battle and after it. Who leaves the Grassland and comes back stands on the ledge again and cannot go down, as the game is made; the sword and the rations in the same
-chest are lost to them in the same way. So a campaign that is past the battle cannot get this suit, and the rule "there again at the next visit" helps nobody here. Whether that is right for a find, or whether it should lie in
+chest are lost to them in the same way, as everything left in the Fort is when the capital is built there. So a campaign that is past the battle cannot get this suit, and the rule "there again at the next visit" helps nobody here. Whether that is right for a find, or whether it should lie in
 a place one can return to, is the owner's to decide.
 
 **A find is not always known at once.** The game identifies a suit for a member with a rank in Knowledge (Arcana) who makes the roll, as with every magic item. Its name and text are shown either way.

@@ -670,6 +670,7 @@ function Released([scriptblock]$Main, [scriptblock]$Beyond, [string]$Alias = '')
 $work = { [IO.File]::WriteAllText((Join-Path $repo 'other.txt'), 'work'); [void](Commit 'work') }; $beside = Join-Path (Split-Path $file) 'B.cs'
 [void](In-Repo config grep.lineNumber true); [void](In-Repo config grep.column true); [void](In-Repo config color.ui always)   # whoever runs git may have these set
 $why = Released $null $work; Check ($why -ceq '') ('the launcher admits a commit beyond a main that offers the class' + $(if ($why) { ': ' + $why } else { '' }))
+foreach ($name in 'grep.lineNumber','grep.column','color.ui') { [void](In-Repo config --unset $name) }   # and the rest is asked as it was before
 foreach ($case in @(
     @('the released main itself','is on main',$null,{ }), @('a build that switches the class off again','not hold the same one switch',$null,{ Put-Switch 'false'; [void](Commit 'off') }),
     @('a second file that sets the switch','not hold the same one switch',$null,{ [IO.File]::WriteAllText($beside, 'bool OfferedInOrdinaryPlay = false;'); [void](Commit 'beside') }),
