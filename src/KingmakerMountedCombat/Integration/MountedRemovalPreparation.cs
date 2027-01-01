@@ -221,12 +221,12 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // A respec takes every effect away, and with it whatever another mod keeps there: the game makes the effect anew without it. Of Craft Magic Items that is all unfinished work, whatever it is on, and as a rule the better form of a bonded item, which is
-        // nowhere else once it is taken off; while the work on it lasts the two forms are still one. None of it is a reason against removing KMC, but nobody may be sent into losing it unawares.
+        // nowhere else once it is taken off; while the work on it lasts the two forms are still one, and what it will have been done to shows only at its end (it can go over to another item, or its item become a bonded one): so whoever has work is asked to come back. None of it is a reason against removing KMC, but nobody may be sent into losing it unawares.
         internal static string Advice(Game game, List<string> references)
         {
             var reason = ReferenceReason(references); if (!reason.Contains("remove or respec")) return reason;
             var units = LoadedUnits(game).ToArray(); var busy = units.Where(unit => Projects(unit).Any()).Select(unit => unit.CharacterName).Distinct().ToArray(); var bonds = units.SelectMany(unit => Bonds(unit, units).Select(item => unit.CharacterName + " (" + item + ")")).Distinct().ToArray();
-            return (busy.Length == 0 ? "" : "Do not respec or dismiss " + string.Join(", ", busy) + " yet: unfinished work with Craft Magic Items, on anything, would be lost with what was paid for it. Finish or cancel it first (to cancel it gives back what was paid). ") +
+            return (busy.Length == 0 ? "" : "Do not respec or dismiss " + string.Join(", ", busy) + " yet: unfinished work with Craft Magic Items, on anything, would be lost with what was paid for it. Finish or cancel it first (to cancel it gives back the money). Then ask here again, before anybody is respecced or dismissed: finished work can have made a bonded item better, which a respec can lose. ") +
                 (bonds.Length == 0 ? "" : "The better form of a bonded item, also of one whose work is finished only later, can be lost when its owner is respecced or dismissed: " + string.Join(", ", bonds) + ". It is safe while its owner stays as they are. Only if that owner is the one to respec, and the item is to be kept, keep KMC installed. ") +
                 reason + " Keep a save from before any respec: the game takes away every effect of that character or makes it anew, and what another mod had stored in one can be gone.";
         }
