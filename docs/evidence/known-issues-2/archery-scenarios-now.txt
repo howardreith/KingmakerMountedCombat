@@ -1,148 +1,213 @@
 The Archery scenarios on this branch (KI06B), offline on the development machine, no game started, 1 January 2027: scripts/Test-ArcheryScenarios.ps1.
-The same scenarios on main c24da019b are in archery-scenarios.txt. Under a verdict: what the scenario measured.
-Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 7a540c9094bc941d8a2e403b2d2248d485b5c727c2b5c334e8f997332c07d5b2)
-Scenarios of revision fc1af9eeeb3b313c40944b324d23a0580dc3e94c, 0 file(s) changed since
+The same scenarios on main c24da019b are in archery-scenarios.txt. On this branch's earlier state 2e25d50d9 24 of them failed (LosesTheBite 6, AnimalStunned 3, Disarmed 3, SwapsAndClicks 2, SwapsOnTheWay 2, SwapsWhileItBites 8). Under a verdict: what the scenario measured.
+Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 911da435941a50b6d79c1bb89db1caed5b5ab7c3b752bc3636f06f6d1db47061)
+Scenarios of revision 179a19d32b193ec22d018d230d6e45821489d9c8, 0 file(s) changed since
+PASS Archery.AnimalStunned:after the first bite
+    = after the first bite: taken True, rider's rolls 3, arrows 3, bites and kicks 1, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1
+    = the animal: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1/3
+    = the rider strikes at 4.00, 6.10, 8.05, 14.75, 16.85, 18.80 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 3, waited 0/0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1/3/0
+PASS Archery.AnimalStunned:before it is sent
+    = before it is sent: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider strikes at 4.00, 6.10, 8.05, 14.75, 16.85, 18.80 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/0
+PASS Archery.AnimalStunned:while it winds up
+    = while it winds up: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+    = the animal: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 0/3
+    = the rider strikes at 4.00, 6.10, 8.05, 14.75, 16.85, 18.80 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 3, waited 0/0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 0/3/0
 PASS Archery.Cover:mounted, friend between, with
     = mounted, friend between, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = armour class 14, of it cover 4, attack bonus 11
     = armour class 14, of it cover 4, attack bonus 6
     = armour class 14, of it cover 4, attack bonus 1
     = Proper Flanking's own count for the animal 16, left out 6 time(s)
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:mounted, friend between, without
     = mounted, friend between, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = armour class 10, of it cover 0, attack bonus 11
     = armour class 10, of it cover 0, attack bonus 6
     = armour class 10, of it cover 0, attack bonus 1
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:mounted, friend partly between, with
     = mounted, friend partly between, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = armour class 12, of it cover 2, attack bonus 11
     = armour class 12, of it cover 2, attack bonus 6
     = armour class 12, of it cover 2, attack bonus 1
     = Proper Flanking's own count for the animal 16, left out 6 time(s)
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:mounted, friend partly between, without
     = mounted, friend partly between, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = armour class 10, of it cover 0, attack bonus 11
     = armour class 10, of it cover 0, attack bonus 6
     = armour class 10, of it cover 0, attack bonus 1
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:mounted, nobody between, with
     = mounted, nobody between, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = armour class 10, of it cover 0, attack bonus 11
     = armour class 10, of it cover 0, attack bonus 6
     = armour class 10, of it cover 0, attack bonus 1
     = Proper Flanking's own count for the animal 16, left out 6 time(s)
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:mounted, nobody between, without
     = mounted, nobody between, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = armour class 10, of it cover 0, attack bonus 11
     = armour class 10, of it cover 0, attack bonus 6
     = armour class 10, of it cover 0, attack bonus 1
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:on foot, friend between, with
     = on foot, friend between, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = armour class 14, of it cover 4, attack bonus 11
     = armour class 14, of it cover 4, attack bonus 6
     = armour class 14, of it cover 4, attack bonus 1
     = Proper Flanking's own count for the animal 16, left out 0 time(s)
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:on foot, friend between, without
     = on foot, friend between, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = armour class 10, of it cover 0, attack bonus 11
     = armour class 10, of it cover 0, attack bonus 6
     = armour class 10, of it cover 0, attack bonus 1
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:on foot, friend partly between, with
     = on foot, friend partly between, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = armour class 12, of it cover 2, attack bonus 11
     = armour class 12, of it cover 2, attack bonus 6
     = armour class 12, of it cover 2, attack bonus 1
     = Proper Flanking's own count for the animal 16, left out 0 time(s)
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:on foot, friend partly between, without
     = on foot, friend partly between, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = armour class 10, of it cover 0, attack bonus 11
     = armour class 10, of it cover 0, attack bonus 6
     = armour class 10, of it cover 0, attack bonus 1
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:on foot, nobody between, with
     = on foot, nobody between, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = armour class 10, of it cover 0, attack bonus 11
     = armour class 10, of it cover 0, attack bonus 6
     = armour class 10, of it cover 0, attack bonus 1
     = Proper Flanking's own count for the animal 16, left out 0 time(s)
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:on foot, nobody between, without
     = on foot, nobody between, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = armour class 10, of it cover 0, attack bonus 11
     = armour class 10, of it cover 0, attack bonus 6
     = armour class 10, of it cover 0, attack bonus 1
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:on foot, the animal between, with
     = on foot, the animal between, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (6.0, 0.0, 0.0) [], used [], told []
     = armour class 14, of it cover 4, attack bonus 11
     = armour class 14, of it cover 4, attack bonus 6
     = armour class 14, of it cover 4, attack bonus 1
     = Proper Flanking's own count for the animal 30, left out 0 time(s)
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cover:on foot, the animal between, without
     = on foot, the animal between, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (6.0, 0.0, 0.0) [], used [], told []
     = armour class 10, of it cover 0, attack bonus 11
     = armour class 10, of it cover 0, attack bonus 6
     = armour class 10, of it cover 0, attack bonus 1
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverCoordinated:mounted, friend between, with
     = mounted, friend between, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Friend
     = Coordinated Shot gives 0, 0, 0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverCoordinated:mounted, friend between, without
     = mounted, friend between, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Friend
     = Coordinated Shot gives 1, 1, 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverCoordinated:mounted, friend beyond, with
     = mounted, friend beyond, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Friend
     = Coordinated Shot gives 1, 1, 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverCoordinated:mounted, friend beyond, without
     = mounted, friend beyond, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Friend
     = Coordinated Shot gives 1, 1, 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverCoordinated:mounted, the animal and an enemy behind it, with
     = mounted, the animal and an enemy behind it, with: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (0.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Mount
     = Coordinated Shot gives 1, 1, 1
     = the animal is in the way by Proper Flanking's own count: 16
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverCoordinated:mounted, the animal and an enemy behind it, without
     = mounted, the animal and an enemy behind it, without: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (0.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Mount
     = Coordinated Shot gives 1, 1, 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverCoordinated:mounted, the animal, with
     = mounted, the animal, with: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Mount
     = Coordinated Shot gives 1, 1, 1
     = the animal is in the way by Proper Flanking's own count: 16
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverCoordinated:mounted, the animal, without
     = mounted, the animal, without: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Mount
     = Coordinated Shot gives 1, 1, 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverCoordinated:on foot, friend between, with
     = on foot, friend between, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Friend
     = Coordinated Shot gives 0, 0, 0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverCoordinated:on foot, friend between, without
     = on foot, friend between, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Friend
     = Coordinated Shot gives 1, 1, 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverCoordinated:on foot, friend beyond, with
     = on foot, friend beyond, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Friend
     = Coordinated Shot gives 1, 1, 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverCoordinated:on foot, friend beyond, without
     = on foot, friend beyond, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the enemy is fought by Friend
     = Coordinated Shot gives 1, 1, 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverOrder:after
     = Cover.hasCoverFrom: transpilers KingmakerMountedCombat.ProperFlankingCover (400)
     = Cover.providesCoverToFrom: nobody
@@ -170,632 +235,898 @@ PASS Archery.CoverOrder:before
 PASS Archery.CoverReaction:mounted, friend near, with
     = mounted, friend near, with: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = struck at the shooter: ; engaged by Enemy
+    = the enemy was asked: Rider refused 1 to 1, Rider refused 1 to 1, Rider refused 1 to 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverReaction:mounted, friend near, with, started first
     = mounted, friend near, with, started first: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = struck at the shooter: ; engaged by Enemy
+    = the enemy was asked: Rider refused 1 to 1, Rider refused 1 to 1, Rider refused 1 to 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverReaction:mounted, friend near, without
     = mounted, friend near, without: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = struck at the shooter: Enemy>Rider cover 0; engaged by Enemy
+    = the enemy was asked: Rider struck at 1 to 0, Rider refused 0 to 0, Rider refused 0 to 0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverReaction:mounted, nobody near, with
     = mounted, nobody near, with: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = struck at the shooter: Enemy>Rider cover 0; engaged by Enemy
+    = the enemy was asked: Rider struck at 1 to 0, Rider refused 0 to 0, Rider refused 0 to 0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverReaction:mounted, nobody near, with, started first
     = mounted, nobody near, with, started first: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = struck at the shooter: Enemy>Rider cover 0; engaged by Enemy
+    = the enemy was asked: Rider struck at 1 to 0, Rider refused 0 to 0, Rider refused 0 to 0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverReaction:mounted, nobody near, without
     = mounted, nobody near, without: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = struck at the shooter: Enemy>Rider cover 0; engaged by Enemy
+    = the enemy was asked: Rider struck at 1 to 0, Rider refused 0 to 0, Rider refused 0 to 0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.CoverReaction:on foot, friend near, with
     = on foot, friend near, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = struck at the shooter: ; engaged by Enemy
+    = the enemy was asked: Rider refused 1 to 1, Rider refused 1 to 1, Rider refused 1 to 1
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverReaction:on foot, friend near, without
     = on foot, friend near, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = struck at the shooter: Enemy>Rider cover 0; engaged by Enemy
+    = the enemy was asked: Rider struck at 1 to 0, Rider refused 0 to 0, Rider refused 0 to 0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverReaction:on foot, nobody near, with
     = on foot, nobody near, with: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = struck at the shooter: Enemy>Rider cover 0; engaged by Enemy
+    = the enemy was asked: Rider struck at 1 to 0, Rider refused 0 to 0, Rider refused 0 to 0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.CoverReaction:on foot, nobody near, without
     = on foot, nobody near, without: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (0.0, 0.0, 9.0) [], used [], told []
     = struck at the shooter: Enemy>Rider cover 0; engaged by Enemy
+    = the enemy was asked: Rider struck at 1 to 0, Rider refused 0 to 0, Rider refused 0 to 0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cursor:hidden
     = frames 0 to 15: sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, no sword
 PASS Archery.Cursor:hidden, clicked after 14 frames
     = frames 0 to 14: sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword, sword
     = hidden, clicked after 14 frames: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/6, mount paid 0/0 rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cursor:hidden, clicked after 7 frames
     = frames 0 to 7: sword, sword, sword, sword, sword, sword, sword, sword
     = hidden, clicked after 7 frames: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/6, mount paid 0/0 rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cursor:hidden, clicked at once
     = frames 0 to 0: sword
     = hidden, clicked at once: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/6, mount paid 0/0 rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Cursor:seen again
     = frames 0 to 15: no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, sword
 PASS Archery.Cursor:seen again, clicked after 14 frames
     = frames 0 to 14: no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword
     = seen again, clicked after 14 frames: taken True, rider's rolls 0, arrows 0, bites and kicks 3, walked 0, rider paid 0/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Cursor:seen again, clicked after 7 frames
     = frames 0 to 7: no sword, no sword, no sword, no sword, no sword, no sword, no sword, no sword
     = seen again, clicked after 7 frames: taken True, rider's rolls 0, arrows 0, bites and kicks 3, walked 0, rider paid 0/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Cursor:seen again, clicked at once
     = frames 0 to 0: no sword
     = seen again, clicked at once: taken True, rider's rolls 0, arrows 0, bites and kicks 3, walked 0, rider paid 0/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+PASS Archery.Disarmed:a crossbow for the other hand
+    = the second attack: Club, LightCrossbow, Club, Club
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/4
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/4
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.Disarmed:a second club for the other hand
+    = the second attack: Club, Club, Club, Club
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/4
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/4
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.Disarmed:the bow is put away
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.Disarmed:the bow is struck from the hand
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.Disarmed:the bow is struck from the hand and comes back
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.Disarmed:the club is put away
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.Disarmed:the club is struck from the hand
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
 PASS Archery.Down:bow, dead
     = clicked while dead; the pair was asked 0 time(s), began 0 order(s): not-observed
     = mounted, bow, dead: taken False, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = nothing: Rider began 0, waited , paid 0, rolls by command
-    = nothing: Mount began 0, waited , paid 0, rolls by command
+    = nothing: Rider began 0, waited , paid , rolls by command
+    = nothing: Mount began 0, waited , paid , rolls by command
 PASS Archery.Down:bow, prone
     = clicked while prone; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderRanged;target=Enemy;riderStandard=0;mountStandard=0
     = mounted, bow, prone: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
 PASS Archery.Down:bow, standing
     = clicked while standing; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderRanged;target=Enemy;riderStandard=0;mountStandard=0
     = mounted, bow, standing: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
 PASS Archery.Down:bow, unconscious
     = clicked while unconscious; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderRanged;target=Enemy;riderStandard=0;mountStandard=0
     = mounted, bow, unconscious: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
 PASS Archery.Down:club, dead
     = clicked while dead; the pair was asked 0 time(s), began 0 order(s): not-observed
     = mounted, club, dead: taken False, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = nothing: Rider began 0, waited , paid 0, rolls by command
-    = nothing: Mount began 0, waited , paid 0, rolls by command
+    = nothing: Rider began 0, waited , paid , rolls by command
+    = nothing: Mount began 0, waited , paid , rolls by command
 PASS Archery.Down:club, prone
     = clicked while prone; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderMelee;target=Enemy;riderStandard=0;mountStandard=0
     = mounted, club, prone: taken True, rider's rolls 3, arrows 0, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Down:club, standing
     = clicked while standing; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderMelee;target=Enemy;riderStandard=0;mountStandard=0
     = mounted, club, standing: taken True, rider's rolls 3, arrows 0, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Down:club, unconscious
     = clicked while unconscious; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderMelee;target=Enemy;riderStandard=0;mountStandard=0
     = mounted, club, unconscious: taken True, rider's rolls 3, arrows 0, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.DownInRealTime:bow, dead
     = clicked while dead; the pair was asked 1 time(s), began 1 order(s): intent-cancel-target-invalid
     = mounted, real time, bow, dead: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = nothing: Rider began 0, waited , paid 0, rolls by command
-    = nothing: Mount began 0, waited , paid 0, rolls by command
+    = nothing: Rider began 0, waited , paid , rolls by command
+    = nothing: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownInRealTime:bow, prone
     = clicked while prone; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderRanged;target=Enemy;riderStandard=0;mountStandard=0
-    = the rider strikes at 1.20, 3.30, 5.25 s
+    = the rider strikes at 1.05, 3.15, 5.10 s
     = mounted, real time, bow, prone: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
+    = the rider strikes at 1.05, 3.15, 5.10, 7.05, 9.15, 11.10 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownInRealTime:bow, standing
     = clicked while standing; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderRanged;target=Enemy;riderStandard=0;mountStandard=0
-    = the rider strikes at 1.20, 3.30, 5.25 s
+    = the rider strikes at 1.05, 3.15, 5.10 s
     = mounted, real time, bow, standing: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
+    = the rider strikes at 1.05, 3.15, 5.10, 7.05, 9.15, 11.10 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownInRealTime:bow, unconscious
     = clicked while unconscious; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderRanged;target=Enemy;riderStandard=0;mountStandard=0
-    = the rider strikes at 1.20, 3.30, 5.25 s
+    = the rider strikes at 1.05, 3.15, 5.10 s
     = mounted, real time, bow, unconscious: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
+    = the rider strikes at 1.05, 3.15, 5.10, 7.05, 9.15, 11.10 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownInRealTime:club, dead
     = clicked while dead; the pair was asked 1 time(s), began 1 order(s): intent-cancel-target-invalid
     = mounted, real time, club, dead: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = nothing: Rider began 0, waited , paid 0, rolls by command
-    = nothing: Mount began 0, waited , paid 0, rolls by command
+    = nothing: Rider began 0, waited , paid , rolls by command
+    = nothing: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownInRealTime:club, prone
     = clicked while prone; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderMelee;target=Enemy;riderStandard=0;mountStandard=0
-    = the rider strikes at 1.20, 3.30, 5.25 s
+    = the rider strikes at 1.05, 3.15, 5.10 s
     = mounted, real time, club, prone: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider strikes at 1.05, 3.15, 5.10, 11.15, 13.25, 15.20 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/0
 PASS Archery.DownInRealTime:club, standing
     = clicked while standing; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderMelee;target=Enemy;riderStandard=0;mountStandard=0
-    = the rider strikes at 1.20, 3.30, 5.25 s
+    = the rider strikes at 1.05, 3.15, 5.10 s
     = mounted, real time, club, standing: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider strikes at 1.05, 3.15, 5.10, 11.15, 13.25, 15.20 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/0
 PASS Archery.DownInRealTime:club, unconscious
     = clicked while unconscious; the pair was asked 1 time(s), began 1 order(s): dispatch;action=RiderMelee;target=Enemy;riderStandard=0;mountStandard=0
-    = the rider strikes at 1.20, 3.30, 5.25 s
+    = the rider strikes at 1.05, 3.15, 5.10 s
     = mounted, real time, club, unconscious: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider strikes at 1.05, 3.15, 5.10, 11.15, 13.25, 15.20 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/0
 PASS Archery.DownOnFoot:bow, dead
     = clicked while dead; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, bow, dead: taken False, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = nothing: Rider began 0, waited , paid 0, rolls by command
-    = nothing: Mount began 0, waited , paid 0, rolls by command
+    = nothing: Rider began 0, waited , paid , rolls by command
+    = nothing: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFoot:bow, prone
     = clicked while prone; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, bow, prone: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFoot:bow, standing
     = clicked while standing; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, bow, standing: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFoot:bow, unconscious
     = clicked while unconscious; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, bow, unconscious: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFoot:club, dead
     = clicked while dead; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, club, dead: taken False, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = nothing: Rider began 0, waited , paid 0, rolls by command
-    = nothing: Mount began 0, waited , paid 0, rolls by command
+    = nothing: Rider began 0, waited , paid , rolls by command
+    = nothing: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFoot:club, prone
     = clicked while prone; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, club, prone: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFoot:club, standing
     = clicked while standing; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, club, standing: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFoot:club, unconscious
     = clicked while unconscious; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, club, unconscious: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFootInRealTime:bow, dead
     = clicked while dead; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, real time, bow, dead: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = nothing: Rider began 0, waited , paid 0, rolls by command
-    = nothing: Mount began 0, waited , paid 0, rolls by command
+    = nothing: Rider began 0, waited , paid , rolls by command
+    = nothing: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFootInRealTime:bow, prone
     = clicked while prone; the pair was asked 0 time(s), began 0 order(s): not-observed
-    = the rider strikes at 0.25, 2.25, 4.25 s
+    = the rider strikes at 0.10, 2.10, 4.10 s
     = on foot, real time, bow, prone: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFootInRealTime:bow, standing
     = clicked while standing; the pair was asked 0 time(s), began 0 order(s): not-observed
-    = the rider strikes at 0.25, 2.25, 4.25 s
+    = the rider strikes at 0.10, 2.10, 4.10 s
     = on foot, real time, bow, standing: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFootInRealTime:bow, unconscious
     = clicked while unconscious; the pair was asked 0 time(s), began 0 order(s): not-observed
-    = the rider strikes at 0.25, 2.25, 4.25 s
+    = the rider strikes at 0.10, 2.10, 4.10 s
     = on foot, real time, bow, unconscious: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFootInRealTime:club, dead
     = clicked while dead; the pair was asked 0 time(s), began 0 order(s): not-observed
     = on foot, real time, club, dead: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = nothing: Rider began 0, waited , paid 0, rolls by command
-    = nothing: Mount began 0, waited , paid 0, rolls by command
+    = nothing: Rider began 0, waited , paid , rolls by command
+    = nothing: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFootInRealTime:club, prone
     = clicked while prone; the pair was asked 0 time(s), began 0 order(s): not-observed
-    = the rider strikes at 0.25, 2.25, 4.25 s
+    = the rider strikes at 0.10, 2.10, 4.10 s
     = on foot, real time, club, prone: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFootInRealTime:club, standing
     = clicked while standing; the pair was asked 0 time(s), began 0 order(s): not-observed
-    = the rider strikes at 0.25, 2.25, 4.25 s
+    = the rider strikes at 0.10, 2.10, 4.10 s
     = on foot, real time, club, standing: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.DownOnFootInRealTime:club, unconscious
     = clicked while unconscious; the pair was asked 0 time(s), began 0 order(s): not-observed
-    = the rider strikes at 0.25, 2.25, 4.25 s
+    = the rider strikes at 0.10, 2.10, 4.10 s
     = on foot, real time, club, unconscious: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which strikes only what it reaches: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, which strikes only what it reaches: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:mounted, dead
     = mounted, dead: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:mounted, dead, real time
     = mounted, dead, real time: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:mounted, prone
     = mounted, prone: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:mounted, prone, real time
-    = the rider strikes at 1.10, 3.20, 5.15 s
+    = the rider strikes at 0.95, 3.05, 5.00 s
     = mounted, prone, real time: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider strikes at 0.95, 3.05, 5.00, 6.95, 9.05, 11.00 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:mounted, unconscious
     = mounted, unconscious: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:mounted, unconscious, real time
-    = the rider strikes at 1.10, 3.20, 5.15 s
+    = the rider strikes at 0.95, 3.05, 5.00 s
     = mounted, unconscious, real time: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:on foot, dead
     = on foot, dead: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:on foot, dead, real time
     = on foot, dead, real time: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:on foot, prone
     = on foot, prone: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:on foot, prone, real time
-    = the rider strikes at 0.15, 2.15, 4.15 s
+    = the rider strikes at 0.00, 2.00, 4.00 s
     = on foot, prone, real time: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:on foot, unconscious
     = on foot, unconscious: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Falls:on foot, unconscious, real time
-    = the rider strikes at 0.15, 2.15, 4.15 s
+    = the rider strikes at 0.00, 2.00, 4.00 s
     = on foot, unconscious, real time: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsBeside:bow, another near
     = bow, another near: taken True, rider's rolls 3, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which starts nothing on an enemy that has fallen: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which starts nothing on an enemy that has fallen: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsBeside:bow, another near, on foot
     = bow, another near, on foot: taken True, rider's rolls 3, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which starts nothing on an enemy that has fallen: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which starts nothing on an enemy that has fallen: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsBeside:club, nobody else
     = club, nobody else: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which starts nothing on an enemy that has fallen: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which starts nothing on an enemy that has fallen: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsBeside:club, nobody else, on foot
     = club, nobody else, on foot: taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which starts nothing on an enemy that has fallen: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which starts nothing on an enemy that has fallen: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsBeside:the animal's own, nobody else
     = the animal's own, nobody else: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 3/6, mount paid 3/6 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal, which starts nothing on an enemy that has fallen: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal, which starts nothing on an enemy that has fallen: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.FallsThenDies:mounted
     = mounted: taken True, rider's rolls 2, arrows 2, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Enemy unconscious
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 2
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 2
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsThenDies:mounted, another near
     = mounted, another near: taken True, rider's rolls 2, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Other standing
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 2
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 2
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsThenDies:mounted, another near, dies at once
     = mounted, another near, dies at once: taken True, rider's rolls 3, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Other standing, Other standing
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsThenDies:mounted, another near, real time
-    = mounted, another near, real time: taken True, rider's rolls 2, arrows 1, bites and kicks 0, walked 0, rider paid 0/0.9499992, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = mounted, another near, real time: taken True, rider's rolls 2, arrows 1, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Other standing
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 2
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 2
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsThenDies:mounted, real time
-    = mounted, real time: taken True, rider's rolls 2, arrows 2, bites and kicks 0, walked 0, rider paid 0/0.9499992, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = mounted, real time: taken True, rider's rolls 2, arrows 2, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Enemy unconscious
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 2
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 2
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsThenDies:on foot
     = on foot: taken True, rider's rolls 2, arrows 2, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Enemy unconscious
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 2
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 2
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsThenDies:on foot, another near
     = on foot, another near: taken True, rider's rolls 2, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Other standing
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 2
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 2
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsThenDies:on foot, another near, dies at once
     = on foot, another near, dies at once: taken True, rider's rolls 3, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Other standing, Other standing
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsThenDies:on foot, another near, real time
-    = on foot, another near, real time: taken True, rider's rolls 2, arrows 1, bites and kicks 0, walked 0, rider paid 0/0.9499954, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = on foot, another near, real time: taken True, rider's rolls 2, arrows 1, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Other standing
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 2
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 2
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.FallsThenDies:on foot, real time
-    = on foot, real time: taken True, rider's rolls 2, arrows 2, bites and kicks 0, walked 0, rider paid 0/0.9499954, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = on foot, real time: taken True, rider's rolls 2, arrows 2, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = hit: Enemy standing, Enemy unconscious
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 2
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 2
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Interrupted:mounted
     = stunned: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = afterwards: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider, whose other shots are not made up for: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider, whose other shots are not made up for: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Interrupted:mounted, real time
     = stunned: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0/2.949997, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = afterwards: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider, whose other shots are not made up for: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider, whose other shots are not made up for: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Interrupted:on foot
     = stunned: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0.1000017/3.099993, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = afterwards: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0/2.999992, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider, whose other shots are not made up for: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider, whose other shots are not made up for: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Interrupted:on foot, real time
     = stunned: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0/2.949994, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = afterwards: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider, whose other shots are not made up for: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider, whose other shots are not made up for: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Leaves:mounted
     = mounted: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Leaves:mounted, real time
-    = the rider strikes at 1.10, 3.20, 5.15 s
+    = the rider strikes at 0.95, 3.05, 5.00 s
     = mounted, real time: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
-    = the rider strikes at 1.10, 3.20, 5.15, 7.10, 9.20, 11.15 s
-    = the rider, once more: Rider began 2, waited 0/0, paid 2, rolls by command 3/3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider strikes at 0.95, 3.05, 5.00, 6.95, 9.05, 11.00 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Leaves:on foot
     = on foot: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Leaves:on foot, real time
-    = the rider strikes at 0.15, 2.15, 4.15 s
+    = the rider strikes at 0.00, 2.00, 4.00 s
     = on foot, real time: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
+PASS Archery.LosesTheBite:a wall comes during the windup
+    = behind the wall: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/2.7, mount paid 0/0 rider (1.5, 1.4, 0.0) [MountedPairAttackCommand], mount (1.0, 0.0, 0.0) [UnitMoveTo], used [], told []
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+    = a wall comes during the windup: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0.1778, rider paid 0/0.3499991, mount paid 0/0 rider (1.6, 1.4, -0.1) [], mount (1.1, 0.0, -0.1) [MountedPairAttackCommand*], used [], told []
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 2, waited 0/0, paid , rolls by command 0/0
+    = the rider strikes at 3.95, 6.05, 8.00, 14.05, 16.15, 18.10 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 3, waited 0/0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 0/3/0
 PASS Archery.LosesTheBite:comes back
     = the enemy has gone: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.9500019, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
     = comes back: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 2, waited 0/0, paid 1, rolls by command 3/0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/0
+    = the rider strikes at 8.10, 10.20, 12.15, 18.20, 20.30, 22.25 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 3, waited 0/0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3/0
+PASS Archery.LosesTheBite:leaves after the first bite
+    = the enemy has gone: taken True, rider's rolls 0, arrows 0, bites and kicks 1, walked 0, rider paid 0/0.8500019, mount paid 0/3.849997 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1
+    = leaves after the first bite: taken True, rider's rolls 3, arrows 3, bites and kicks 1, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1
+    = the rider strikes at 4.00, 6.10, 8.05, 10.00, 12.10, 14.05 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1
+PASS Archery.LosesTheBite:leaves during the windup, comes back
+    = the enemy has gone: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.8000019, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+    = leaves during the windup, comes back: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 3, waited 0/0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 0/3/0
+    = the rider strikes at 8.25, 10.35, 12.30, 18.35, 20.45, 22.40 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 4, waited 0/0/0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 0/3/3/0
+PASS Archery.LosesTheBite:leaves during the windup, ordered to stop
+    = the enemy has gone: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.8000019, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+    = the rider: Rider began 0, waited , paid , rolls by command
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+PASS Archery.LosesTheBite:leaves during the windup, stays away
+    = the enemy has gone: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.8000019, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+    = leaves during the windup, stays away: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+    = the rider strikes at 4.00, 6.10, 8.05, 10.00, 12.10, 14.05 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 1, waited 0, paid , rolls by command 0
+PASS Archery.LosesTheBite:leaves during the windup, stops at the very edge
+    = the enemy has gone: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.8000019, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+    = leaves during the windup, stops at the very edge: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+    = the rider strikes at 4.00, 6.10, 8.05, 10.00, 12.10, 14.05 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 1, waited 0, paid , rolls by command 0
 PASS Archery.LosesTheBite:ordered to stop
     = the enemy has gone: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.9500019, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
-    = the rider: Rider began 0, waited , paid 0, rolls by command
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider: Rider began 0, waited , paid , rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.LosesTheBite:stays away
     = the enemy has gone: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.9500019, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
     = stays away: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider strikes at 4.00, 6.10, 8.05, 10.00, 12.10, 14.05 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.LosesTheBite:stops at the very edge
     = the enemy has gone: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0.9500019, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
     = stops at the very edge: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider strikes at 4.00, 6.10, 8.05, 10.00, 12.10, 14.05 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Moved:bow, 2 s, real time
-    = the rider strikes at 3.40, 5.50, 7.45 s
+    = the rider strikes at 3.25, 5.35, 7.30 s
     = bow, 2 s, real time (2.05 s, 0): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 10.1525, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 10.2) [], mount (1.0, 0.0, 10.2) [], used [], told []
-    = roll Longbow at 3.40 s after 2.050 s: total 11, penalty 0, flanking 0, sources
-    = roll Longbow at 5.50 s after 2.050 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 7.45 s after 0.800 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 3.25 s after 2.050 s: total 11, penalty 0, flanking 0, sources
+    = roll Longbow at 5.35 s after 2.050 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 7.30 s after 0.800 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Moved:bow, 3 s
     = bow, 3 s (3 s, 2.999998): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 15.24, rider paid 3/6, mount paid 2.999998/0 rider (1.5, 1.4, 15.2) [], mount (1.0, 0.0, 15.2) [], used [], told []
-    = roll Longbow at 4.70 s after 3.000 s: total 11, penalty 0, flanking 0, sources
-    = roll Longbow at 5.80 s after 3.000 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 6.90 s after 3.000 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.40 s after 3.000 s: total 11, penalty 0, flanking 0, sources
+    = roll Longbow at 5.50 s after 3.000 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 6.60 s after 3.000 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 3 s, floor
     = bow, 3 s, floor (3 s, 2.999998): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 15.24, rider paid 3/6, mount paid 2.999998/0 rider (1.5, 1.4, 15.2) [], mount (1.0, 0.0, 15.2) [], used [], told []
-    = roll Longbow at 4.70 s after 3.000 s: total 11, penalty 0, flanking 0, sources
-    = roll Longbow at 5.80 s after 3.000 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 6.90 s after 3.000 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.40 s after 3.000 s: total 11, penalty 0, flanking 0, sources
+    = roll Longbow at 5.50 s after 3.000 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 6.60 s after 3.000 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 3.2 s
     = bow, 3.2 s (3.2 s, 3.2): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 16.256, rider paid 3/6, mount paid 3.2/0 rider (1.5, 1.4, 16.3) [], mount (1.0, 0.0, 16.3) [], used [], told []
-    = roll Longbow at 4.95 s after 3.200 s: total 11, penalty 0, flanking 0, sources
-    = roll Longbow at 6.05 s after 3.200 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 7.15 s after 3.200 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.65 s after 3.200 s: total 11, penalty 0, flanking 0, sources
+    = roll Longbow at 5.75 s after 3.200 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 6.85 s after 3.200 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 3.2 s, feat
     = bow, 3.2 s, feat (3.2 s, 3.2): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 16.256, rider paid 3/6, mount paid 3.2/0 rider (1.5, 1.4, 16.3) [], mount (1.0, 0.0, 16.3) [], used [], told []
-    = roll Longbow at 4.95 s after 3.200 s: total 11, penalty 0, flanking 0, sources
-    = roll Longbow at 6.05 s after 3.200 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 7.15 s after 3.200 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.65 s after 3.200 s: total 11, penalty 0, flanking 0, sources
+    = roll Longbow at 5.75 s after 3.200 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 6.85 s after 3.200 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 3.2 s, real time
-    = the rider strikes at 4.60, 6.70, 8.65 s
+    = the rider strikes at 4.45, 6.55, 8.50 s
     = bow, 3.2 s, real time (3.25 s, 0): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 16.2485, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 16.2) [], mount (1.0, 0.0, 16.2) [], used [], told []
-    = roll Longbow at 4.60 s after 3.250 s: total 11, penalty 0, flanking 0, sources
-    = roll Longbow at 6.70 s after 2.750 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 8.65 s after 0.800 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.45 s after 3.250 s: total 11, penalty 0, flanking 0, sources
+    = roll Longbow at 6.55 s after 2.750 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 8.50 s after 0.800 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Moved:bow, 3.25 s
     = bow, 3.25 s (3.25 s, 3.25): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 16.51, rider paid 3/6, mount paid 3.25/0 rider (1.5, 1.4, 16.5) [], mount (1.0, 0.0, 16.5) [], used [], told []
-    = roll Longbow at 5.00 s after 3.250 s: total 11, penalty 0, flanking 0, sources
-    = roll Longbow at 6.10 s after 3.250 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 7.20 s after 3.250 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.70 s after 3.250 s: total 11, penalty 0, flanking 0, sources
+    = roll Longbow at 5.80 s after 3.250 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 6.90 s after 3.250 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 3.25 s, real time
-    = the rider strikes at 4.65, 6.75, 8.70 s
+    = the rider strikes at 4.50, 6.60, 8.55 s
     = bow, 3.25 s, real time (3.3 s, 0): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 16.5025, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 16.5) [], mount (1.0, 0.0, 16.5) [], used [], told []
-    = roll Longbow at 4.65 s after 3.300 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 6.75 s after 2.750 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 8.70 s after 0.800 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.50 s after 3.300 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 6.60 s after 2.750 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 8.55 s after 0.800 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Moved:bow, 3.3 s
     = bow, 3.3 s (3.3 s, 3.3): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 16.764, rider paid 3/6, mount paid 3.3/0 rider (1.5, 1.4, 16.8) [], mount (1.0, 0.0, 16.8) [], used [], told []
-    = roll Longbow at 5.05 s after 3.300 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 6.15 s after 3.300 s: total 2, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 7.25 s after 3.300 s: total -3, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.75 s after 3.300 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 5.85 s after 3.300 s: total 2, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 6.95 s after 3.300 s: total -3, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 3.35 s
     = bow, 3.35 s (3.35 s, 3.35): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 17.018, rider paid 3/6, mount paid 3.35/0 rider (1.5, 1.4, 17.0) [], mount (1.0, 0.0, 17.0) [], used [], told []
-    = roll Longbow at 5.10 s after 3.350 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 6.20 s after 3.350 s: total 2, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 7.30 s after 3.350 s: total -3, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.80 s after 3.350 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 5.90 s after 3.350 s: total 2, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 7.00 s after 3.350 s: total -3, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 3.35 s, feat
     = bow, 3.35 s, feat (3.35 s, 3.35): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 17.018, rider paid 3/6, mount paid 3.35/0 rider (1.5, 1.4, 17.0) [], mount (1.0, 0.0, 17.0) [], used [], told []
-    = roll Longbow at 5.10 s after 3.350 s: total 9, penalty 0, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = roll Longbow at 6.20 s after 3.350 s: total 4, penalty 5, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = roll Longbow at 7.30 s after 3.350 s: total -1, penalty 10, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 4.80 s after 3.350 s: total 9, penalty 0, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = roll Longbow at 5.90 s after 3.350 s: total 4, penalty 5, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = roll Longbow at 7.00 s after 3.350 s: total -1, penalty 10, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 5 s
     = bow, 5 s (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (1.5, 1.4, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
-    = roll Longbow at 6.75 s after 5.000 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 7.85 s after 5.000 s: total 2, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 8.95 s after 5.000 s: total -3, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 6.45 s after 5.000 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 7.55 s after 5.000 s: total 2, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 8.65 s after 5.000 s: total -3, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 5 s, feat
     = bow, 5 s, feat (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (1.5, 1.4, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
-    = roll Longbow at 6.75 s after 5.000 s: total 9, penalty 0, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = roll Longbow at 7.85 s after 5.000 s: total 4, penalty 5, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = roll Longbow at 8.95 s after 5.000 s: total -1, penalty 10, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 6.45 s after 5.000 s: total 9, penalty 0, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = roll Longbow at 7.55 s after 5.000 s: total 4, penalty 5, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = roll Longbow at 8.65 s after 5.000 s: total -1, penalty 10, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 5 s, feat, floor
     = bow, 5 s, feat, floor (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (1.5, 1.4, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
-    = roll Longbow at 6.75 s after 5.000 s: total 9, penalty 0, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = roll Longbow at 7.85 s after 5.000 s: total 4, penalty 5, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = roll Longbow at 8.95 s after 5.000 s: total -1, penalty 10, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 6.45 s after 5.000 s: total 9, penalty 0, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = roll Longbow at 7.55 s after 5.000 s: total 4, penalty 5, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = roll Longbow at 8.65 s after 5.000 s: total -1, penalty 10, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 5 s, feat, real time
-    = the rider strikes at 6.40, 8.50, 10.45 s
+    = the rider strikes at 6.25, 8.35, 10.30 s
     = bow, 5 s, feat, real time (5.05 s, 0): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 25.3925, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
-    = roll Longbow at 6.40 s after 4.850 s: total 9, penalty 0, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
-    = roll Longbow at 8.50 s after 2.750 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 10.45 s after 0.800 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 6.25 s after 4.850 s: total 9, penalty 0, flanking 0, sources -2 KMC_MountedRangedMovement_ReducedLabel
+    = roll Longbow at 8.35 s after 2.750 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 10.30 s after 0.800 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Moved:bow, 5 s, floor
     = bow, 5 s, floor (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (1.5, 1.4, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
-    = roll Longbow at 6.75 s after 5.000 s: total 9, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 7.85 s after 5.000 s: total 4, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 8.95 s after 5.000 s: total -1, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 6.45 s after 5.000 s: total 9, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 7.55 s after 5.000 s: total 4, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 8.65 s after 5.000 s: total -1, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:bow, 5 s, real time
-    = the rider strikes at 6.40, 8.50, 10.45 s
+    = the rider strikes at 6.25, 8.35, 10.30 s
     = bow, 5 s, real time (5.05 s, 0): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 25.3925, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
-    = roll Longbow at 6.40 s after 4.850 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll Longbow at 8.50 s after 2.750 s: total 6, penalty 5, flanking 0, sources
-    = roll Longbow at 10.45 s after 0.800 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Longbow at 6.25 s after 4.850 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll Longbow at 8.35 s after 2.750 s: total 6, penalty 5, flanking 0, sources
+    = roll Longbow at 10.30 s after 0.800 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Moved:club, 5 s
     = club, 5 s (5 s, 5.000003): taken True, rider's rolls 1, arrows 0, bites and kicks 0, walked 25.4, rider paid 0/6, mount paid 5.000003/0 rider (1.5, 1.4, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
-    = roll Club at 6.75 s after 5.000 s: total 13, penalty 0, flanking 2, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 1
+    = roll Club at 6.45 s after 5.000 s: total 13, penalty 0, flanking 2, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/0.00/0.00, rolls by command 1
 PASS Archery.Moved:club, 5 s, real time
-    = the rider strikes at 6.40, 8.50, 10.45 s
+    = the rider strikes at 6.25, 8.35, 10.30 s
     = club, 5 s, real time (5.05 s, 0): taken True, rider's rolls 3, arrows 0, bites and kicks 0, walked 25.3925, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 25.4) [], mount (1.0, 0.0, 25.4) [MountedPairAttackCommand*], used [], told []
-    = roll Club at 6.40 s after 4.850 s: total 11, penalty 0, flanking 0, sources
-    = roll Club at 8.50 s after 2.750 s: total 6, penalty 5, flanking 0, sources
-    = roll Club at 10.45 s after 0.800 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll Club at 6.25 s after 4.850 s: total 11, penalty 0, flanking 0, sources
+    = roll Club at 8.35 s after 2.750 s: total 6, penalty 5, flanking 0, sources
+    = roll Club at 10.30 s after 0.800 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid , rolls by command 0
 PASS Archery.Moved:crossbow, 3 s
     = crossbow, 3 s (3 s, 2.999998): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 15.24, rider paid 3/6, mount paid 2.999998/0 rider (1.5, 1.4, 15.2) [], mount (1.0, 0.0, 15.2) [], used [], told []
-    = roll LightCrossbow at 4.70 s after 3.000 s: total 11, penalty 0, flanking 0, sources
-    = roll LightCrossbow at 5.80 s after 3.000 s: total 6, penalty 5, flanking 0, sources
-    = roll LightCrossbow at 6.90 s after 3.000 s: total 1, penalty 10, flanking 0, sources
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll LightCrossbow at 4.40 s after 3.000 s: total 11, penalty 0, flanking 0, sources
+    = roll LightCrossbow at 5.50 s after 3.000 s: total 6, penalty 5, flanking 0, sources
+    = roll LightCrossbow at 6.60 s after 3.000 s: total 1, penalty 10, flanking 0, sources
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Moved:crossbow, 5 s
     = crossbow, 5 s (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (1.5, 1.4, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
-    = roll LightCrossbow at 6.75 s after 5.000 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll LightCrossbow at 7.85 s after 5.000 s: total 2, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = roll LightCrossbow at 8.95 s after 5.000 s: total -3, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = roll LightCrossbow at 6.45 s after 5.000 s: total 7, penalty 0, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll LightCrossbow at 7.55 s after 5.000 s: total 2, penalty 5, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = roll LightCrossbow at 8.65 s after 5.000 s: total -3, penalty 10, flanking 0, sources -4 KMC_MountedRangedMovement_Label
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Recovers:bow, enemy far
     = a second later: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/1.950001, mount paid 0/0 rider (1.5, 1.4, 0.0) [MountedPairAttackCommand], mount (1.0, 0.0, 0.0) [], used [], told []
     = the rider has followed: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
     = and again: taken True, rider's rolls 5, arrows 5, bites and kicks 0, walked 0, rider paid 0/2.399998, mount paid 0/0 rider (1.5, 1.4, 0.0) [MountedPairAttackCommand*], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 2, waited 0/0, paid 2, rolls by command 3/2
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/2
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/2
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.Recovers:bow, enemy near
     = a second later: taken True, rider's rolls 0, arrows 0, bites and kicks 1, walked 0, rider paid 0/1.950001, mount paid 0/4.95 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
     = the rider has followed: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 2, waited 0/0, paid 1, rolls by command 3/0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/0
     = and again: taken True, rider's rolls 5, arrows 5, bites and kicks 6, walked 0, rider paid 0/2.399998, mount paid 0/0 rider (1.5, 1.4, 0.0) [MountedPairAttackCommand*], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 2, waited 0/0, paid 2, rolls by command 3/2
-    = the animal: Mount began 2, waited 0/0, paid 2, rolls by command 3/3
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/2
+    = the animal: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/2
+    = the animal, seen through: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
 PASS Archery.Recovers:club, enemy near
     = a second later: taken True, rider's rolls 0, arrows 0, bites and kicks 1, walked 0, rider paid 0/1.950001, mount paid 0/4.95 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
     = the rider has followed: taken True, rider's rolls 3, arrows 0, bites and kicks 3, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 2, waited 0/0, paid 1, rolls by command 3/0
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/0
     = and again: taken True, rider's rolls 5, arrows 0, bites and kicks 6, walked 0, rider paid 0/2.399998, mount paid 0/0 rider (1.5, 1.4, 0.0) [MountedPairAttackCommand*], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 2, waited 0/0, paid 2, rolls by command 3/2
-    = the animal: Mount began 2, waited 0/0, paid 2, rolls by command 3/3
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/2
+    = the animal: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/2
+    = the animal, seen through: Mount began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
 PASS Archery.Sight:hidden
     = hidden: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 4.826001, rider paid 3/6, mount paid 0.9500002/0 rider (6.3, 1.4, 0.0) [], mount (5.8, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Sight:hidden, on foot
     = hidden, on foot: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
-    = the rider: Rider began 0, waited , paid 0, rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider: Rider began 0, waited , paid , rolls by command
 PASS Archery.Sight:seen again
     = seen again: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Sight:seen again, on foot
     = seen again, on foot: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the animal: Mount began 0, waited , paid 0, rolls by command
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
 PASS Archery.Swaps:mounted
     = mounted: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = in hand bow, rolls Longbow, Longbow, Longbow
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Swaps:mounted, real time
     = mounted, real time: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0/0.9499992, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = in hand a club, rolls Longbow
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
     = a new order: taken True, rider's rolls 4, arrows 1, bites and kicks 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
-    = the rider: Rider began 2, waited 0/0, paid 2, rolls by command 1/3
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1/3
+    = the animal, seen through: Mount began 1, waited 0, paid , rolls by command 0
 PASS Archery.Swaps:on foot
     = on foot: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = in hand bow, rolls Longbow, Longbow, Longbow
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 6.00/3.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
 PASS Archery.Swaps:on foot, real time
     = on foot, real time: taken True, rider's rolls 1, arrows 1, bites and kicks 0, walked 0, rider paid 0/0.9499954, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = in hand a club, rolls Longbow
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 1
-    = the animal: Mount began 0, waited , paid 0, rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 1
+    = the animal: Mount began 0, waited , paid , rolls by command
     = a new order: taken True, rider's rolls 4, arrows 1, bites and kicks 0, walked 0, rider paid 0/1.349995, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 2, waited 0/0, paid 2, rolls by command 1/3
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 1/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.95/0.00/0.00, 0.00/0.00/0.00 to 5.95/0.00/0.00, rolls by command 1/3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
+PASS Archery.SwapsAndClicks:the bow
+    = the rider strikes at 2.45, 4.55, 6.50, 8.45, 10.55, 12.50 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 1, waited 0, paid , rolls by command 0
+PASS Archery.SwapsAndClicks:the bow, and back before it begins
+    = the rider, seen through: Rider began 0, waited , paid , rolls by command
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
+PASS Archery.SwapsAndClicks:the club
+    = the rider strikes at 2.45, 4.55, 6.50, 8.45, 10.55, 12.50 s
+    = the rider, once more: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 1, waited 0, paid , rolls by command 0
+PASS Archery.SwapsAndClicks:the club, and back before it begins
+    = the rider, seen through: Rider began 0, waited , paid , rolls by command
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 PASS Archery.SwapsBetween:bow for the club
     = bow for the club: taken True, rider's rolls 3, arrows 0, bites and kicks 3, walked 0, rider paid 0/0, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 1, waited 0, paid 1, rolls by command 3
-    = the rider: Rider began 2, waited 0/0, paid 2, rolls by command 3/3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
 PASS Archery.SwapsBetween:club for the bow
     = club for the bow: taken True, rider's rolls 3, arrows 3, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
-    = the rider: Rider began 2, waited 0/0, paid 2, rolls by command 3/3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 1, waited 0, paid , rolls by command 0
 PASS Archery.SwapsBetween:club for the bow, enemy near
     = club for the bow, enemy near: taken True, rider's rolls 3, arrows 3, bites and kicks 3, walked 0, rider paid 0/0, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
-    = the animal: Mount began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
 PASS Archery.SwapsBetween:club for the bow, the archer recovers
     = club for the bow, the archer recovers: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
-    = the rider: Rider began 0, waited , paid 0, rolls by command
-    = the animal: Mount began 0, waited , paid 0, rolls by command
-    = the rider: Rider began 1, waited 0, paid 1, rolls by command 3
+    = the rider: Rider began 0, waited , paid , rolls by command
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid , rolls by command 0
 PASS Archery.SwapsBetween:crossbow for the bow
-    = the rider: Rider began 2, waited 0/0, paid 2, rolls by command 3/3
-    = the animal: Mount began 0, waited , paid 0, rolls by command
-Mounted interaction behaviour: 154 passed, 0 failed, 160 s.
+    = the rider: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider, seen through: Rider began 2, waited 0/0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3/3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
+PASS Archery.SwapsOnTheWay:the animal was to strike
+    = on the way: rider (3.5, 1.4, 0.0) [], mount (3.0, 0.0, 0.0) [MountedPairAttackCommand], used [], told []; dispatch;action=MountPrimaryNatural;target=Enemy;riderStandard=0.9499992;mountStandard=0
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
+PASS Archery.SwapsOnTheWay:the animal was to strike, and back
+    = on the way: rider (3.5, 1.4, 0.0) [], mount (3.0, 0.0, 0.0) [MountedPairAttackCommand], used [], told []; dispatch;action=MountPrimaryNatural;target=Enemy;riderStandard=0.9499992;mountStandard=0
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
+PASS Archery.SwapsOnTheWay:the rider was to strike
+    = on the way: rider (3.5, 1.4, 0.0) [MountedPairAttackCommand*], mount (3.0, 0.0, 0.0) [UnitMoveTo], used [], told []; dispatch;action=RiderMelee;target=Enemy;riderStandard=0;mountStandard=0
+    = the rider, seen through: Rider began 1, waited 0, paid , rolls by command 0
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
+PASS Archery.SwapsOnTheWay:the rider was to strike, and back
+    = on the way: rider (3.5, 1.4, 0.0) [MountedPairAttackCommand*], mount (3.0, 0.0, 0.0) [UnitMoveTo], used [], told []; dispatch;action=RiderMelee;target=Enemy;riderStandard=0;mountStandard=0
+    = the rider, seen through: Rider began 1, waited 0, paid , rolls by command 0
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
+PASS Archery.SwapsWhileItBites:bow
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.SwapsWhileItBites:bow, and back
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.SwapsWhileItBites:bow, and back, before the first bite
+    = the rider, seen through: Rider began 0, waited , paid , rolls by command
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.SwapsWhileItBites:bow, and back, the archer recovers
+    = the rider, seen through: Rider began 0, waited , paid , rolls by command
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.SwapsWhileItBites:bow, before the first bite
+    = the rider, seen through: Rider began 0, waited , paid , rolls by command
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.SwapsWhileItBites:bow, the archer recovers
+    = the rider, seen through: Rider began 0, waited , paid , rolls by command
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.SwapsWhileItBites:club
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+PASS Archery.SwapsWhileItBites:club, and back
+    = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal, seen through: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
+Mounted interaction behaviour: 186 passed, 0 failed, 198 s.
