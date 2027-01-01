@@ -526,8 +526,8 @@ namespace KingmakerMountedCombat.Tests
         // by 0.063, 0.057 and 27. On a back that dips too it was 0.111, 0.107 and 52, and is 0.073, 0.060 and 28.
         private static void OutgrownDogRolling()
         {
-            Func<int, int, float> drawn = (size, ordinary) => (float)Math.Pow(1.0 / 0.66, size - ordinary); int ways = 0; var hips = 0f; // 0: as wide as that body stands
-            Action<int, int, int, int, int, float, bool, int, Func<int, float>, Func<int, float>, float, float, string, float> play = (rider, dog, nextRider, nextDog, body, lean, upright, side, roll, pitch, footMost, kneeMost, when, yaw) =>
+            Func<int, int, float> drawn = (size, ordinary) => (float)Math.Pow(1.0 / 0.66, size - ordinary); int ways = 0; // Hips 0: as wide as that body stands.
+            Action<int, int, int, int, int, float, bool, int, Func<int, float>, Func<int, float>, float, float, string, float, float> play = (rider, dog, nextRider, nextDog, body, lean, upright, side, roll, pitch, footMost, kneeMost, when, yaw, hips) =>
             {
                 PoseVector3 lastKnee = new PoseVector3(), lastFoot = new PoseVector3(); float left = 1f, lastBend = 0f;
                 for (var step = 0; step < 45; step++, left *= 14f / 15f)
@@ -539,31 +539,34 @@ namespace KingmakerMountedCombat.Tests
                     if (solved.TargetClamped || step > 0 && ((foot - lastFoot).Magnitude > footMost || (knee - lastKnee).Magnitude > kneeMost || Math.Abs(bend - lastBend) > 28.5f)) TestRunner.True(false, when + "from " + rider + " on " + dog + " to " + nextRider + " on " + nextDog + ", step " + step + ", " + AllDogBodies[body] + ", lean " + lean + (upright ? ", upright" : "") + ", side " + side + ": the foot went " + (foot - lastFoot).Magnitude + " and the knee " + (knee - lastKnee).Magnitude + " of an ordinary metre, and the knee bent from " + lastBend + " to " + bend + " degrees.");
                     lastKnee = knee; lastFoot = foot; lastBend = bend;
                 }
-                ways++;
+                System.Threading.Interlocked.Increment(ref ways);
             };
-            play(3, 7, 3, 8, 2, 0.039f, true, 1, step => step <= 4 ? 4f : step == 5 ? 5f : step == 6 ? 7f : 8f, step => 0f, 0.044f, 0.044f, "Codex's case, ", 0f);
-            play(3, 8, 3, 8, 2, 0f, true, 1, step => 8f * (float)Math.Sin(0.25f * step), step => 19f, 0.0001f, 0.0001f, "Codex's case on a dipping back, ", 0f);
+            play(3, 7, 3, 8, 2, 0.039f, true, 1, step => step <= 4 ? 4f : step == 5 ? 5f : step == 6 ? 7f : 8f, step => 0f, 0.044f, 0.044f, "Codex's case, ", 0f, 0f);
+            play(3, 8, 3, 8, 2, 0f, true, 1, step => 8f * (float)Math.Sin(0.25f * step), step => 19f, 0.0001f, 0.0001f, "Codex's case on a dipping back, ", 0f, 0f);
             // A back that is turned by 20 degrees as well, as a change of size begins that brings the rider from four sizes too small to two: the knee went 65 mm in the first step (review of KI11B).
-            play(3, 8, 4, 7, 2, 0.039f, true, -1, step => 8f * (float)Math.Sin(1.6f + 0.25f * step), step => -19f, 0.040f, 0.030f, "the turned back of four sizes, ", 20f);
+            play(3, 8, 4, 7, 2, 0.039f, true, -1, step => 8f * (float)Math.Sin(1.6f + 0.25f * step), step => -19f, 0.040f, 0.030f, "the turned back of four sizes, ", 20f, 0f);
             // And hips as close as an idle clip brings them: a foot went 73.6 mm where the limit is 73 (the review after that).
-            hips = 0.0552f; play(3, 6, 2, 7, 3, -0.039f, true, -1, step => 8f * (float)Math.Sin(1.75f + 0.25f * step), step => 19f, 0.071f, 0.050f, "closed hips on a turned back, ", 20f);
-            hips = 0f;
+            play(3, 6, 2, 7, 3, -0.039f, true, -1, step => 8f * (float)Math.Sin(1.75f + 0.25f * step), step => 19f, 0.071f, 0.050f, "closed hips on a turned back, ", 20f, 0.0552f);
+            // Two Halflings on a dipping back, between the phases played below: 74 and 75 mm with a drop that begins with a jump.
+            play(3, 6, 2, 7, 1, -0.039f, true, -1, step => 8f * (float)Math.Sin(3f + 0.25f * step), step => 19f, 0.071f, 0.050f, "a Halfling between the phases, ", 0f, 0f);
+            play(3, 6, 2, 7, 6, -0.039f, true, -1, step => 8f * (float)Math.Sin(3.06f + 0.25f * step), step => 19f, 0.071f, 0.050f, "another Halfling between the phases, ", 0f, 0f);
             for (var rider = 0; rider <= 8; rider++) for (var dog = rider + 1; dog <= 8; dog++) for (var change = 0; change < 9; change++)
             {
                 int nextRider = rider + change / 3 - 1, nextDog = dog + change % 3 - 1; if (nextRider < 0 || nextDog > 8 || nextDog <= nextRider) continue;
                 for (var body = 0; body < 12; body++) foreach (var lean in new[] { -0.039f, 0f, 0.039f }) foreach (var upright in new[] { false, true }) for (var side = -1; side <= 1; side += 2)
                     foreach (var start in new[] { 0f, 1.6f, 3.1f, 4.7f }) foreach (var dip in new[] { 0f, 19f, -19f, 99f }) // 99: to and fro too
-                        play(rider, dog, nextRider, nextDog, body, lean, upright, side, step => 8f * (float)Math.Sin(start + 0.25f * step), step => dip == 99f ? 19f * (float)Math.Sin(0.7f + start + 0.17f * step) : dip, dip == 0f ? 0.064f : 0.073f, dip == 0f ? 0.058f : 0.061f, dip == 0f ? "" : "back dipping by " + dip + ", ", 0f);
+                        play(rider, dog, nextRider, nextDog, body, lean, upright, side, step => 8f * (float)Math.Sin(start + 0.25f * step), step => dip == 99f ? 19f * (float)Math.Sin(0.7f + start + 0.17f * step) : dip, dip == 0f ? 0.064f : 0.073f, dip == 0f ? 0.058f : 0.061f, dip == 0f ? "" : "back dipping by " + dip + ", ", 0f, 0f);
             }
-            // The same on a back turned to either side, with the hips as they stand and as an idle clip closes them, over the changes that begin or end beyond three sizes, where the leg passes over
-            // to hanging still.
-            foreach (var close in new[] { 0f, 0.0552f, 0.0393f }) for (var rider = 0; rider <= 8; rider++) for (var dog = rider + 1; dog <= 8; dog++) for (var change = 0; change < 9; change++)
+            // Closely spaced phases over the changes that begin or end beyond three sizes, where the leg passes over to hanging still: with the hips as they stand and as an idle clip closes them,
+            // on a back that dips and is straight or turned to either side. Sizes that differ equally draw the same leg, so each difference is played once.
+            var passing = (from apart in Enumerable.Range(1, 8) from change in Enumerable.Range(0, 9) let rider = Math.Max(0, 1 - change / 3) let dog = rider + apart let nextRider = rider + change / 3 - 1 let nextDog = dog + change % 3 - 1
+                where dog <= 8 && nextDog <= 8 && nextDog > nextRider && Math.Max(apart, nextDog - nextRider) >= 4 && Math.Min(apart, nextDog - nextRider) <= 4 from body in Enumerable.Range(0, 12) select new[] { rider, dog, nextRider, nextDog, body }).ToArray();
+            System.Threading.Tasks.Parallel.ForEach(passing, one =>
             {
-                hips = close; int nextRider = rider + change / 3 - 1, nextDog = dog + change % 3 - 1; if (nextRider < 0 || nextDog > 8 || nextDog <= nextRider || Math.Max(dog - rider, nextDog - nextRider) < 4 || Math.Min(dog - rider, nextDog - nextRider) > 4) continue;
-                for (var body = 0; body < 4; body++) foreach (var lean in new[] { -0.039f, 0.039f }) for (var side = -1; side <= 1; side += 2) foreach (var start in new[] { 0f, 1.75f, 3.1f, 4.7f }) foreach (var dip in new[] { 0f, 19f, -19f }) foreach (var yaw in new[] { 20f, -20f })
-                    play(rider, dog, nextRider, nextDog, body, lean, true, side, step => 8f * (float)Math.Sin(start + 0.25f * step), step => dip, 0.073f, 0.061f, "back turned by " + yaw + ", dipping by " + dip + ", ", yaw);
-            }
-            TestRunner.True(ways == 566786 + 2 + 3 * 28032, "Only " + ways + " ways were played.");
+                foreach (var close in new[] { 0f, 0.0552f, 0.0393f }) foreach (var lean in new[] { -0.039f, 0.039f }) for (var side = -1; side <= 1; side += 2) for (var phase = 0; phase < 63; phase++) foreach (var dip in new[] { 19f, -19f }) foreach (var yaw in new[] { 0f, 20f, -20f })
+                    play(one[0], one[1], one[2], one[3], one[4], lean, true, side, step => 8f * (float)Math.Sin(0.1f * phase + 0.25f * step), step => dip, 0.073f, 0.061f, "back turned by " + yaw + ", dipping by " + dip + ", phase " + phase + ", hips " + close + ", ", yaw, close);
+            });
+            TestRunner.True(ways == 566786 + 4 + passing.Length * 4536, "Only " + ways + " ways were played.");
         }
         private const float StepOfOne = 0.044f, StepOfBoth = 0.060f; // The longest steps are those of the seat before this bound (0.0432 and 0.0586, between two and three sizes); its knees went 0.0451 and 0.0618.
 

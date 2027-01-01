@@ -472,7 +472,7 @@ namespace KingmakerMountedCombat.Domain
             float beside = rest.X - from.X, ahead = rest.Z - from.Z, spread = (float)Math.Sqrt(beside * beside + ahead * ahead), reach = (float)Math.Sqrt(spread * spread + (from.Y - rest.Y) * (from.Y - rest.Y)) / larger;
             beside += OutgrownOut * over; var wide = (float)Math.Sqrt(beside * beside + ahead * ahead); var keep = wide > 0.0001f ? Math.Min(1f, Math.Max(WidestSpread * legLength, spread / larger) / wide) : 1f;
             float x = from.X + beside * keep, z = from.Z + ahead * keep; var stand = LeatherAt(x - BootInner / growth) + BootSole / growth;
-            var y = Math.Max(rest.Y + Math.Min(Math.Max(0f, stand - rest.Y), OutgrownRise * over), from.Y - (float)Math.Sqrt(Math.Max(0f, reach * reach - wide * keep * wide * keep)));
+            var y = Math.Max(rest.Y + Math.Min(Math.Max(0f, stand - rest.Y), OutgrownRise * over), from.Y - Below(reach, wide * keep, growth));
             // Too far for the leg: nearer along the same line, as the solver would draw it. Shortening the height alone would throw the foot as the leg comes to lie level.
             var place = new PoseVector3(x, y, z); float most = StretchedLeg * legLength, far = (place - from).Magnitude; if (far > most) place = from + (place - from) * (most / far);
             var passed = Hanging(growth);
@@ -484,9 +484,18 @@ namespace KingmakerMountedCombat.Domain
         // longest, and one that begins at four sizes would else throw a knee that hangs still into a back that is turned (outside review of KI11B).
         private static float Hanging(float growth)
         {
-            var way = Math.Max(0f, Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand))));
+            var way = PastTwoSizes(growth);
             return way * (2f - way);
         }
+        private static float PastTwoSizes(float growth) => Math.Max(0f, Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand))));
+        // How far under the hip a leg of that reach puts the foot that stands so wide. At its full width that height begins with a jump: a foot that comes a little nearer falls far. Beyond two
+        // sizes, where the foot comes down under the hip, it begins softly (outside review of KI11B: a Halfling's foot went 75 mm in one step).
+        private static float Below(float reach, float wide, float growth)
+        {
+            var soft = SoftDrop * reach * Math.Min(1f, 2f * PastTwoSizes(growth));
+            return (float)Math.Sqrt(Math.Max(0f, reach * reach - wide * wide) + soft * soft) - soft;
+        }
+        private const float SoftDrop = 0.35f;
         // By how much a leg turns with the back. One that hangs from the hip does not: a back that dips and rolls turns to and fro with that, and the leg would swing under a still hip.
         public static float LegTurn(float growth, float turn) => turn * (1f - Hanging(growth));
 

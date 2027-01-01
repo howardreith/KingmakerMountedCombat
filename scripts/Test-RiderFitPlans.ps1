@@ -10,6 +10,7 @@ $plans = Join-Path $RepositoryRoot 'scripts/runtime/cavalier-plans'
 $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; "PASS $Name" } else { $script:fail++; "FAIL $Name" } }
 function Read-Plan([string]$Name) { return ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $plans "$Name.json"))) }
+function Test-KmcPlanInteger($Value) { return $Value -is [int] -or $Value -is [long] }
 function Get-KmcPlanField($Value, [string]$Name) { if ($null -ne $Value -and $null -ne $Value.PSObject.Properties[$Name]) { return $Value.$Name } return $null }
 function Get-KmcPlanRow($Run, [string]$Step) { $row = @($Run.rows | Where-Object { $_.step -ceq $Step }); if ($row.Count -ne 1) { throw "No row $Step." }; return $row[0] }
 
@@ -49,7 +50,7 @@ function New-Run($Plan, [string]$PetUnit, [string]$Profile, [string]$Strikes) {
         if ($step.do -ceq 'mount') { $generation++; $row.result.pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation; rider = 'owner'; mount = $pet } }
         if ($step.do -ceq 'observe') {
             $race = @{ halforc = 'HalfOrcRace'; elf = 'ElfRace'; human = 'HumanRace' }[$body[0]]
-            $row.result.seat = [pscustomobject]@{ profile = $Profile; companion = [pscustomobject]@{ unit = $PetUnit; id = $pet; blueprint = $PetUnit }; pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation }
+            $row.result.seat = [pscustomobject]@{ profile = $Profile; seat = [pscustomobject]@{ riderMesh = [pscustomobject]@{ unweightedLegs = 0; unreadSkins = 0; lostMountSkins = 0 } }; companion = [pscustomobject]@{ unit = $PetUnit; id = $pet; blueprint = $PetUnit }; pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation }
                 rig = [pscustomobject]@{ race = $race; gender = $body[1]; mirror = [bool]($body[-1] -ceq 'left'); preset = "$($body[0]) first"; skeleton = $body[1] + $race; armor = $plate } }
         }
         $rows += [pscustomobject]$row
@@ -103,6 +104,9 @@ foreach ($answer in $answers) {
         & $bad 'another animal mounted' 'not the companion' { (Get-KmcPlanRow $r 'on-elf-female-0').result.pair.mount = 'another' }
         & $bad 'a seat of an earlier pair' 'another pair than the one that mounted' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.pair.generation = 1 }
         & $bad 'another companion released' 'not its companion' { (Get-KmcPlanRow $r 'release').result.released = '1f0e0d0c-0b0a-0908-0706-050403020100' }
+        & $bad 'a cover of a leg without bone weights at the look itself' 'did not measure the drawn rider whole: unweightedLegs 1' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.riderMesh.unweightedLegs = 1 }
+        & $bad 'an unread skin of the animal' 'did not measure the drawn rider whole: lostMountSkins 1' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.riderMesh.lostMountSkins = 1 }
+        & $bad 'a look that does not say what was read' 'did not measure the drawn rider whole: unreadSkins' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.riderMesh.PSObject.Properties.Remove('unreadSkins') }
         & $bad 'a settled seat that nobody watched' 'was measured on' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast = $null }
         & $bad 'a fault while the seat was watched' 'no live surface' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.fault = 'no live surface' }
         & $bad 'a drawn rider that could not be measured' 'the drawn rider was measured' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.meshFault = 'no rider mesh' }

@@ -24,6 +24,9 @@ foreach ($step in @($Run.plan.steps)) {
         if ([string]$rig.skeleton -cne $skeleton) { throw "$id seats the skeleton $($rig.skeleton), on foot it was $skeleton." }
         if ([string]$row.companion.id -cne $pet) { throw "$id rides $($row.companion.id), not the companion $pet." }
         $now = Get-KmcPlanField $row 'pair'; if ($null -eq $now -or [string]$now.id -cne [string]$pair.id -or [int]$now.generation -ne [int]$pair.generation) { throw "$id looks at another pair than the one that mounted." }
+        # Every skin of both and every cover of a leg was read, or the depths of this look are not the whole rider's.
+        $mesh = Get-KmcPlanField $row.seat 'riderMesh'
+        foreach ($name in 'unweightedLegs','unreadSkins','lostMountSkins') { $count = Get-KmcPlanField $mesh $name; if (-not (Test-KmcPlanInteger $count) -or $count -ne 0) { throw "$id did not measure the drawn rider whole: $name $count." } }
         if (-not $id.StartsWith('seat-', [StringComparison]::Ordinal)) { continue }
         # The way into the pose was watched by itself: of it the animal's head counts, as everywhere. Then two seconds in which nobody moves or acts.
         $key = $id.Substring(5); $still = (Get-KmcPlanRow $Run "still-$key").result

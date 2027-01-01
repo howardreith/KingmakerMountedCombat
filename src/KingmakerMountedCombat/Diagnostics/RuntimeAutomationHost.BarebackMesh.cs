@@ -356,9 +356,9 @@ namespace KingmakerMountedCombat.Diagnostics
                             var bone0 = weights != null && index < weights.Length ? Sprint5BootObservation.Heaviest(weights[index]) : -1;
                             return bone0 >= 0 && bones != null && bone0 < bones.Length ? bones[bone0] : renderer.rootBone;
                         }).ToArray();
-                        // A mesh of its own without readable weights hangs from its root bone; it is gear, never a leg. One that lies mostly along the shins and
+                        // A mesh of its own without a readable weight for every vertex hangs from its root bone; it is gear, never a leg. One that lies mostly along the shins and
                         // the feet is a leg's own cover, and nobody can say then which hand's leg it is.
-                        if (weights == null && world.Count(value =>
+                        if ((weights == null || weights.Length != world.Length) && world.Count(value =>
                         {
                             var at = root.InverseTransformPoint(value); var low = Math.Min(Math.Min(PlanSegmentDistance(at, kneeAt[0], footAt[0]), PlanSegmentDistance(at, footAt[0], toeAt[0])), Math.Min(PlanSegmentDistance(at, kneeAt[1], footAt[1]), PlanSegmentDistance(at, footAt[1], toeAt[1])));
                             return low < Math.Min(PlanSegmentDistance(at, pelvisAt, headAt), Math.Min(PlanSegmentDistance(at, hipAt[0], kneeAt[0]), PlanSegmentDistance(at, hipAt[1], kneeAt[1])));
