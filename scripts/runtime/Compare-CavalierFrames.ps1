@@ -38,7 +38,7 @@ foreach ($name in Get-KmcPlanNames $runs[0].numbers) {
         $sorted = @($values | Sort-Object); $n = $sorted.Count; $both[$side] = [ordered]@{ median = ($sorted[[int][Math]::Floor(($n - 1) / 2)] + $sorted[[int][Math]::Floor($n / 2)]) / 2; low = $sorted[0]; high = $sorted[-1] } }
     $sides[$name] = $both
 }
-[IO.File]::WriteAllText((Join-Path $Output 'runs.json'), (ConvertTo-Json -Depth 8 -InputObject ([ordered]@{ platform = $entries[0].platform; conditions = $entries[0].row.result.conditions; camera = $entries[0].row.result.camera; route = Get-KmcPlanField $entries[0].row.result 'route'; runs = $runs; sides = $sides })))
+Write-KmcFrameText (Join-Path $Output 'runs.json') (ConvertTo-Json -Depth 8 -InputObject ([ordered]@{ platform = $entries[0].platform; conditions = $entries[0].row.result.conditions; camera = $entries[0].row.result.camera; route = Get-KmcPlanField $entries[0].row.result 'route'; runs = $runs; sides = $sides }))
 foreach ($name in 'median_ms','p95_ms','p99_ms','max_ms','gt33.3_per_min','gt50_per_min','gt100_per_min','collections','product_us') {
     '{0,-16} {1}' -f $name, (@($runs | ForEach-Object { $v = $_.numbers.$name; $_.label + ' ' + $(if ($null -eq $v) { 'unknown' } else { [Math]::Round($v, 2) }) }) -join '   ') }
 Write-Output "Written to $Output"

@@ -101,8 +101,16 @@ namespace KingmakerMountedCombat.Diagnostics
             this.graph = graph;
             Rider = rider;
             Horse = horse;
-            if (RuntimeRequest.FrameRun(RunId)) { frames = new JudgedFiles(4, 8); RuntimeAutomationHost.RecordedLocks = new RecordedLocks(); }
+            frames = Recorded(RunId);
             AssertLive();
+        }
+
+        // Only a run that records frames reads its files and both locks the quiet way, from its first check on.
+        private static JudgedFiles Recorded(string run)
+        {
+            if (!RuntimeRequest.FrameRun(run)) return null;
+            RuntimeAutomationHost.RecordedLocks = new RecordedLocks();
+            return new JudgedFiles(4, 8);
         }
 
         internal void AssertLive()
