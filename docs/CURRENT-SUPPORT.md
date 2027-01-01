@@ -146,6 +146,9 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - **The rider's place for the rules on the Horse and the Riding Dog** is one declared place since [0.3.4](RELEASE-NOTES-0.3.4.md), after every mounting ([cause and checks](HORSE-RULES-POINT.md)). On a Horse or Mammoth that grows, riders keep
   their own size, seat and distance from the animal's point ([growing mounts](GROWING-MOUNTS.md)).
 - **Medium riders on the Mammoth** sit at one declared place since [0.3.3](RELEASE-NOTES-0.3.3.md), whatever the animal's back does while they mount. The game measures their line of sight, and which enemies they threaten, from there; an ordered melee attack is measured from the mount.
+- **Striking and threatening are two measures in the saddle.** An ordered attack reaches from the animal's body, a threat only from the rider's own. A Medium rider on a Large Horse also threatens
+  the enemy they strike straight ahead. On a Huge Horse, and on the other animals, mostly not, and there the rider makes no attack of opportunity against that enemy. On an ordinary order in real time the animal rides on after its rider's strike
+  until it can bite too ([measured and calculated](STRIKE-AND-THREAT.md)).
 - **Companions that other mods add to the Ranger's list are kept since [0.3.2](RELEASE-NOTES-0.3.2.md).** Before, one such addition (Sir Maximus of Evocation Plus) removed the Horse, the Riding Dog
   and the Cavalier. The added companion is not a mount. Checked offline, not in the game with Evocation Plus ([rule and limits](RANGER-LIST-OTHER-MODS.md)).
 - **Riding in turns works again since [0.3.1](RELEASE-NOTES-0.3.1.md).** 0.3.0, 0.2.30 and probably earlier versions could refuse it: "The mount has no movement

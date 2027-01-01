@@ -1,0 +1,53 @@
+Whom a seated rider threatens at the first swing of each ordered sword attack, from game runs already on record
+===============================================================================================================
+Read on 31 December 2026 from the run folders kept on DATA; no game was started for it. Selection: rider-threat-selection.py, run on that folder; its output is copied below.
+rider-threat-orders.txt names every run (version, commit, SHA-256 of DLL and result) and every order with its step, command, distances, sizes, bodies, and the reason if it is not counted.
+
+Counting unit: one order of a seated rider, at its first longsword swing with a thrown die that belongs to that rider, target and command.
+Threat: the game's own UnitEngagementExtension.IsEngage at that swing, as the run recorded it.
+Not a Pounce: a run since 0.3.7 recorded that itself. Where it is missing, the animal made at most one natural attack in the charge.
+"Current" starts with 0.3.4, when the Horse and the Riding Dog got their one place for the rules. The two samples are not added up.
+
+Runs with a strike record: 184; with a counted order: 147
+Left out, swings: a later swing of an order already counted 51; a reaction, no order 89; no mount or no place recorded 337; not the longsword 60; rider on foot 179
+Orders: 639. Left out, orders: a Pounce 38; the run failed 65. Counted: 536
+
+Current: 0.3.4 and later
+animal     size    | charges: threatens / not | attacks: threatens / not
+Bear       Large   |        0 / 3              |        5 / 5
+Dog        Large   |        0 / 2              |        0 / 6
+Elk        Large   |        0 / 4              |        0 / 0
+Horse      Huge    |        0 / 0              |        0 / 7
+Horse      Large   |        8 / 0              |       19 / 0
+Mammoth    Huge    |        0 / 0              |        0 / 4
+Mammoth    Large   |        0 / 2              |        0 / 6
+RidingDog  Medium  |        0 / 2              |        0 / 6
+Smilodon   Large   |        0 / 2              |        0 / 9
+Wolf       Large   |        0 / 2              |        0 / 6
+all                |        8 / 17             |       24 / 49
+
+Historic: before 0.3.4
+animal     size    | charges: threatens / not | attacks: threatens / not
+Bear       Large   |        0 / 8              |        0 / 3
+Boar       Large   |        0 / 0              |        0 / 2
+Horse      Large   |      125 / 41             |      214 / 12
+Mammoth    Large   |        0 / 0              |        0 / 3
+RidingDog  Medium  |        2 / 4              |       15 / 9
+all                |      127 / 53             |      229 / 29
+
+The rule with the bodies of that moment: 519 of 519 as recorded; 17 without recorded bodies
+
+The rule: rider to target < rider's body + target's body + 0.61 m (1.83 m for a Large rider), with the size each had at that moment. A record states a body once, when the run first names the unit;
+a body grows by 1/0.66 for each size above that.
+
+What became of the earlier doubts
+  The 9 differing strikes of the earlier page. All are the steps "slay" and "slay-other" of paw-base and paw-l15: cav08-plan-paw-base-01 (1) and cav08-plan-paw-l15-01 to -04 (2 each). Those plans cast
+    Enlarge Person on the mark just before (steps "enlarge", "enlarge-other"), and the result records the mark as Large from then on. With its body of that moment the rule gives the recorded answer
+    in all nine. The earlier page took the body from before the spell.
+  The 45 charge strikes on the Smilodon. They were 45 swings of 37 orders. 35 orders were Pounces and are not counted (one of them in a failed run); 2 are plain charges, of the runs
+    cav08-plan-barding-onsmilodon-01 and -02.
+  Runs whose verdict is FAIL are not counted, whatever failed in them; their orders are listed with the reason.
+
+What this does not say
+  The runs were made for other purposes. They are no random sample of play: the shares say which animals were ridden in them, not how often a player meets this.
+  17 counted orders of cav06 runs have no recorded bodies. Their threat is counted, the rule could not be tested on them.
