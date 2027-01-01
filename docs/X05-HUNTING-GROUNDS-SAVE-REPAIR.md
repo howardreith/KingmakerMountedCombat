@@ -5,6 +5,69 @@ tests and scripts at that base equal `v0.2.24` (`5cd93d2c`). Earlier record: [th
 Owner log `output_log(20261222-153219).txt`, sha256 `bfaf35ed3fe6f8f042934f6a8108df1ccb2c2fa6b9b9921a44d276a47c46fadd`,
 as quoted in the mission. The log itself and the matching save were not available here.
 
+## Superseding note, 2026-12-31 (Remediation II, KI03A)
+
+It replaces "Nothing was run in the game" below, and the inference in section 2, where this says so.
+
+**The repair has worked in the game.** One session of the owner on 0.2.27, read from its log ([every request](evidence/known-issues-2/owner-saves-0.2.27.txt)):
+
+- **The dead attacker.** Outside combat, a quicksave met a Goblin Dogcutter's attack: started, acted, not finished, and the goblin `life=Dead; finallyDead=True; actionTick=False`. That is the state which was only
+  inferred for the wyvern, and it needed no scripted scene. The attack was ended, nothing stayed stranded, the same request was completed, and the party's next fight went on normally.
+- **The control.** Two more saves met the attack of a guard who was alive. They waited 0.21 and 1.59 seconds until it was over, and were completed.
+- **All of them.** 50 requests began and 50 were completed: 37 autosaves, 11 quicksaves, 2 manual saves, through many scene doors. Seven autosaves were written after an area transfer had begun and before the old area was
+  unloaded; at least eight came right after an arrival.
+
+**Two requests overtaken by loading.** The plan names requests 27 and 28 of a player log, waiting for Amiri. That log is not on this machine: no log here holds a refused wait with those numbers. The case was built instead,
+through the whole save route over the modelled engine, with files on the disk:
+
+| Case | Released main | This branch |
+|---|---|---|
+| Two autosaves wait for a living attacker, and a scene puts up its own loading screen (or fades out) | Both refused by name; neither reaches the writer; both old archives and the list stay; every hit still lands; the retry is written once and the next fight starts at once | the same |
+| The same with a dead attacker | Both written | the same |
+| The game drops its whole queue (the way back to the main menu) while one save waits and one is queued | Both unwritten, everything free, but **the queued one ended without a word in the log** | Each ends by name |
+| The same after the wait is over, before anything is written | **No word in the log.** An autosave stands there for a whole frame with its new entry already in the save list: the new entry stayed, the old one was missing, and the "saving" notice stayed up | It ends once, by name; the old entry is back, the notice is gone, and the next save is written once |
+| The same after the archive was written | No word in the log | It ends once, as written. A save in a **new slot** counts as well: the game writes it in place and no replacement is recorded, so its end is read from its own worker, its save entry and its file |
+| The same while the archive is still being written | The game cannot stop that. No word in the log about the request; afterwards a new slot was told as "did not complete" although it was complete | The request is named as still being written. Once the worker has ended, its outcome is told once: written, not written, or not to be confirmed |
+| The same, and letting go of the controls fails once | The outcome was lost with the failure | The outcome is told once, the controls stay held, and only letting go is tried again |
+| A loading fails while saves are queued behind it. The game empties the queue itself, before it returns to the main menu | **No word in the log for any of them** | Each ends by name; the game's own failure and its way to the main menu stay as they are, and another mod's queued loading is not touched |
+| A travel save before the exit, after the arrival, or refused | Each holds the area it was made in; a refused one leaves the travel going | the same |
+
+The suite has 117 cases and 66 deliberate faults, each noticed. On the head of the second review (`91a0b098`) exactly ten of them fail: six first writes that were told wrongly, and four outcomes lost with a failed cleanup. In the
+model a first write now raises no replacement count, as in the game; before, the model did, and hid the first of these faults.
+
+So the refusals were right. What is corrected is the end of a save that the game drops: it is named once in the log, and a new entry without an archive no longer replaces the old one in the list. No archive is changed. The
+model shows the order of these steps, not that the game's own area unload ran. That the two hooks stand where the game drops its queue is checked on the game's own code (`Test-PersistenceContracts.ps1`).
+
+**S01 (Ratnook Hill).** Still without an established cause, and not repeated: the only log from there is of 0.2.4. Every request recorded by a later build on this machine was completed (33 on 0.2.5, 1 on 0.2.19, 54 in two sessions on
+0.2.27), except those of 0.2.14, which are X05. The older incident of 0.2.3 is a different one, repaired in 0.2.4.
+
+**Both replays are incomplete, and both reports stay open.** The 50 saves above come from other places. They show that the repair works, not what happens at these two.
+
+| Route | State | What is missing | Smallest next experiment |
+|---|---|---|---|
+| Hunting Grounds (X05), watched and skipped | **Incomplete, not run** | A save from just before the wyvern scene. The one named in the report (`Quick_433` of 22 December) is not on this machine, and the owner's saves were not opened | The owner names one such save. A copy in an isolated save folder is loaded, and the scene runs once watched and once skipped. After each: another door, a quicksave, a fight and an order after it, all without pressing Esc; then the exit, and a fresh start that loads the quicksave |
+| The door at Ratnook Hill (S01) | **Incomplete, not run** | A save from in front of the door, of any build; the only log is of 0.2.4 and has no save lines | The same with a copy of such a save, in front of the door: a manual save in a **new slot** and a quicksave; the door; both again behind it; the exit; a fresh start that loads each of the last two |
+
+Each run records the request numbers, the outcome of every save, what blocked it, the archive and the save list before and after, the door and the fight.
+
+Without such a save, the owner can settle either by playing it once. The released 0.3.10 names each request, its wait and its refusal or completion; **the end of a save that the game itself drops is named only by this
+branch**, so a build of it says more.
+
+**Writing and loading in the game, with this repair.** On the old laptop, beside that machine's own mods (Call of the Wild among them), commit `31f6f6c1` started a campaign of its own, and the game wrote one autosave and one manual save. A second, fresh game loaded the manual one:
+same file (SHA-256 `5732d674…`), same area, same rider and animal, both Mount controls once (run 53089973414, [record](evidence/known-issues-2/save-and-cold-load.json)). It shows that an ordinary save still works and can be loaded. Nothing had to wait and no save was refused or dropped in it.
+
+**A deviation, recorded.** That run was started before an independent review had covered `31f6f6c1`. The first review had covered `85c4e29b`; the second, which covered the code of the run, came afterwards and found the two faults
+about a first write and a failed cleanup that are corrected above. The plan asks for the review first. The run used a campaign and a save folder of its own, and everything was restored. It stays in the record as what it
+is: an ordinary save on an earlier build, not a check of this correction. Nothing more is run in a game from this branch before its review.
+
+**Travel saves in the game.** The order of a travel save was measured in the real game on an earlier build: preview.211, 11 October 2026, `final211-p07-area-cross-exit` and `-entry` with their fresh starts `-cold` and
+`-auto`, six runs, all passed ([ledger](chunk5-ledger.json), with request and evidence identities). They cover leaving and arriving, the archive of each side, and loading each in a fresh process. They are older than the repair and
+say nothing about it. They cannot be repeated today: they need the saves `KMC_AUTOMATION_BASELINE` and `KMC_AUTOMATION_WORKING` with their qualification record, and neither this machine nor the test laptop has them.
+The smallest step that would allow it is a newly qualified pair of these saves, which is the owner's to allow.
+
+**Still not shown in the game:** the two routes above; a save that is refused, dropped or overtaken by loading, with its retry and the next fight; a travel save, or an autosave loaded in a fresh start, with this repair; loading an
+archive that was written after such a repair; a battle that overtakes a save; the ends by name.
+
 ## 1. Verdicts
 
 **X05 stays open. Both defects are corrected in code and proven offline. Nothing was run in the game.**

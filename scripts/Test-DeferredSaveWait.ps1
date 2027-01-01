@@ -59,6 +59,7 @@ $paths = [ordered]@{
     service = 'src/KingmakerMountedCombat/Integration/MountedPersistenceService.cs'
     world = 'src/KingmakerMountedCombat/Integration/MountedPersistenceService.World.cs'
     enumerator = 'src/KingmakerMountedCombat/Domain/DeferredSaveEnumerator.cs'
+    outcome = 'src/KingmakerMountedCombat/Integration/NativeSaveCommitOutcome.cs'
 }
 $read = { param([string]$Path)
     if (-not $ProductionCommit) { return [IO.File]::ReadAllText((Join-Path $repo $Path)) }
@@ -120,7 +121,7 @@ function Get-WaitSource([hashtable]$Text) {
     $adapter = [IO.File]::ReadAllText($templateSource).
         Replace('__READINESS_TYPE__', (Get-ActualMember $Text.defer 'internal struct SaveReadiness')).
         Replace('__COMBAT_MEMBERS__', (Get-CombatMembers $Text.defer)).
-        Replace('__DEFER_METHOD__', (Get-ActualMember $Text.defer 'private IEnumerator<object> DeferNativeSave(')).
+        Replace('__DEFER_METHOD__', (Get-ActualMember $Text.defer 'private IEnumerator<object> DeferNativeSave(') + [Environment]::NewLine + (Get-MemberOr $Text.defer 'private void ReportNeverStarted(' '') + [Environment]::NewLine + (Get-MemberOr $Text.defer 'private void SettleDropped(' '')).
         Replace('__OBSERVE_METHOD__', (Get-ActualMember $Text.defer 'private void ObserveSaveWait(')).
         Replace('__END_METHOD__', (Get-ActualMember $Text.defer 'private void ReportSaveWaitEnd(')).
         Replace('__OUTCOME_PROPERTY__', ((Get-ActualMember $Text.defer 'internal SaveWaitOutcome? LastSaveWaitOutcome') + "`r`n" + (Get-MemberOr $Text.defer 'internal string LastSaveWaitBlocker' ''))).
@@ -155,12 +156,15 @@ function Get-StrandedSource([hashtable]$Text) {
         Replace('__PATCH_METHODS__', (Join-Members $plain.patch @('internal static bool SaveCommandStartPrefix(', 'internal static void DeferredSaveLoadingPostfix(',
             'internal static void SavePostfix(SaveInfo saveInfo, ref IEnumerator<object> __result, bool __state)', 'internal static void NativeSaveHeaderPrefix('))).
         Replace('__NATIVE_METHODS__', ((Join-Members $plain.native @('internal static bool Waiting(LoadingProcess owner)', 'internal static void StartScreen(',
-            'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)', 'private static bool RetireFailedSave(')) + [Environment]::NewLine +
-            (Get-MemberOr $plain.native 'internal static bool HoldsCommands(LoadingProcess owner)' ''))).
+            'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)', 'private static bool RetireFailedSave(', 'internal static void AbandonOwned(')) + [Environment]::NewLine +
+            (Get-MemberOr $plain.native 'internal static bool HoldsCommands(LoadingProcess owner)' '') + [Environment]::NewLine +
+            (Get-MemberOr $plain.native 'private static void EndOwned(' '') + [Environment]::NewLine + (Get-MemberOr $plain.native 'internal static void DropQueue(' ''))).
+        # Released builds leave this to native, which only empties the queue.
+        Replace('__EMPTY_QUEUE__', $(if ($plain.native.Contains('internal static void DropQueue(')) { 'NativeDeferredSave.DropQueue(queue)' } else { 'queue.Clear()' })).
         Replace('__SERVICE_METHODS__', ((Join-Members $plain.service @('internal IEnumerator<object> WrapSaveRoutine(', 'private static IEnumerator<object> TrackNativeSave(',
-            'private static void CaptureWorker(', 'private static bool ResolveWorker(', 'private void ReleaseSaveScope(SaveScope scope)', 'internal void BeforeNativeHeader(')) + [Environment]::NewLine +
+            'private static void CaptureWorker(', 'private static bool ResolveWorker(', 'private void ReleaseSaveScope(SaveScope scope)', 'private void DrainAbandonedSave()', 'private NativeSaveOutcomeReport DescribeOutcome(', 'internal void ObservePreparedSave(SaveInfo save)', 'internal void BeforeNativeHeader(')) + [Environment]::NewLine +
             (Get-MemberOr $plain.service 'private void CaptureNativeHeader(SaveScope scope, ISaver saver)' '') + [Environment]::NewLine +
-            (Get-ActualMember $plain.world 'private void PinWorldSaveScope(SaveScope scope)'))).
+            (Get-ActualMember $plain.world 'private void RetrySaveRelease()') + [Environment]::NewLine + (Get-ActualMember $plain.world 'private void PinWorldSaveScope(SaveScope scope)'))).
         Replace('__SCOPE_TYPE__', (Get-ActualMember $plain.service 'private sealed class SaveScope')).
         Replace('__READINESS_TYPE__', (Get-ActualMember $plain.defer 'internal struct SaveReadiness')).
         Replace('__READY_METHOD__', (Get-ActualMember $plain.defer 'internal bool SaveEffectsReady()')).
@@ -168,7 +172,7 @@ function Get-StrandedSource([hashtable]$Text) {
             (Get-MemberOr $plain.defer 'internal SaveReadiness EvaluateSnapshotReadiness()' ''))).
         Replace('__RETIRE_METHOD__', (Get-MemberOr $plain.defer $retire '')).
         Replace('__COMBAT_MEMBERS__', (Get-CombatMembers $plain.defer) + [Environment]::NewLine + (Get-MemberOr $plain.defer 'internal bool YieldToOpeningAttack(UnitCommand command)' '')).
-        Replace('__DEFER_METHODS__', (Get-MemberOr $plain.defer 'private static IEnumerator<object> AdmitNativeSave(' '') + [Environment]::NewLine + (Join-Members $plain.defer @('private IEnumerator<object> DeferNativeSave(', 'private void ObserveSaveWait(', 'private void ReportSaveWaitEnd(',
+        Replace('__DEFER_METHODS__', (Get-MemberOr $plain.defer 'private void ReportNeverStarted(' '') + [Environment]::NewLine + (Get-MemberOr $plain.defer 'private void SettleDropped(' '') + [Environment]::NewLine + (Get-MemberOr $plain.defer 'private static IEnumerator<object> AdmitNativeSave(' '') + [Environment]::NewLine + (Join-Members $plain.defer @('private IEnumerator<object> DeferNativeSave(', 'private void ObserveSaveWait(', 'private void ReportSaveWaitEnd(',
             'internal SaveWaitOutcome? LastSaveWaitOutcome', 'private void RequireChargeSaveBarrier(SaveScope scope)')) + [Environment]::NewLine + (Get-MemberOr $plain.defer 'internal string LastSaveWaitBlocker' ''))
     if ($source -match '__[A-Z_]+__') { throw 'An unspliced placeholder remains in the stranded-command harness.' }
     $source
@@ -191,7 +195,8 @@ function Invoke-Suites([object[]]$Jobs, [switch]$Echo) {
             $job.directory = Join-Path $probe ($job.suite + '-' + $job.label); [void][IO.Directory]::CreateDirectory($job.directory)
             [IO.File]::WriteAllText((Join-Path $job.directory 'Suite.cs'), $job.source)
             [IO.File]::WriteAllText((Join-Path $job.directory 'DeferredSaveEnumerator.cs'), $job.enumerator)
-            [IO.File]::WriteAllLines((Join-Path $job.directory 'Suite.rsp'), [string[]](@('/nologo', '/target:exe', '/langversion:7.3', '/nowarn:0649,0169,0414,0067', '"/out:Suite.exe"', '"Suite.cs"', '"DeferredSaveEnumerator.cs"') +
+            [IO.File]::WriteAllText((Join-Path $job.directory 'NativeSaveCommitOutcome.cs'), $job.outcome)
+            [IO.File]::WriteAllLines((Join-Path $job.directory 'Suite.rsp'), [string[]](@('/nologo', '/target:exe', '/langversion:7.3', '/nowarn:0649,0169,0414,0067', '"/out:Suite.exe"', '"Suite.cs"', '"DeferredSaveEnumerator.cs"', '"NativeSaveCommitOutcome.cs"') +
                 @(@($domain | Where-Object { -not $_.EndsWith('DeferredSaveEnumerator.cs') }) + $scopedSource | ForEach-Object { '"' + $_ + '"' })))
         }
         $compiled = & $run $batch { param($job) Start-Process -FilePath $compiler -ArgumentList '/noconfig', '/r:System.dll', '/r:System.Core.dll', '@Suite.rsp' -WorkingDirectory $job.directory -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $job.directory 'compile.txt') }
@@ -219,7 +224,7 @@ function Invoke-Suites([object[]]$Jobs, [switch]$Echo) {
     }
 }
 
-$plainRuns = @(@{ suite = 'wait'; label = 'unmutated'; source = (Get-WaitSource $production); enumerator = $production.enumerator }, @{ suite = 'stranded'; label = 'unmutated'; source = (Get-StrandedSource $production); enumerator = $production.enumerator })
+$plainRuns = @(@{ suite = 'wait'; label = 'unmutated'; source = (Get-WaitSource $production); enumerator = $production.enumerator; outcome = $production.outcome }, @{ suite = 'stranded'; label = 'unmutated'; source = (Get-StrandedSource $production); enumerator = $production.enumerator; outcome = $production.outcome })
 Invoke-Suites $plainRuns -Echo
 $failedCases = @(foreach ($job in $plainRuns) { foreach ($case in $job.verdicts.Keys) { if ($job.verdicts[$case] -cne 'PASS') { $job.suite + ': ' + $case } } })
 $caseCount = $plainRuns[0].verdicts.Count + $plainRuns[1].verdicts.Count
@@ -351,6 +356,42 @@ $strandedMutations = @(
        cases = @('a battle that begins after a save is admitted refuses it up to the snapshot, already over=False', 'a battle that begins after a save is admitted refuses it up to the snapshot, already over=True') }
     @{ id = 'S21-battle-cancels-a-started-writer'; file = 'service'; old = 'if (scope.Json == null) scope.RequireOwnBattle?.Invoke();'; new = 'scope.RequireOwnBattle?.Invoke();'
        cases = @('a battle that begins once the snapshot is captured cancels nothing') }
+    @{ id = 'S36-dropped-save-not-reported'; file = 'defer'; old = 'if (observation == null) ReportNeverStarted(request, label);'; new = ';'
+       cases = @('saves the game drops on the way to the main menu each end by name, the queued one too, and free everything') }
+    @{ id = 'S41-drop-after-the-wait-not-settled'; file = 'defer'; old = 'if (operation?.Dropped == true && operation.SerializationStarted) SettleDropped(scope, request, label);'; new = ';'
+       cases = @('a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False', 'a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True') }
+    @{ id = 'S42-dropped-autosave-stays-listed'; file = 'defer'; old = 'if (scope.Prepared != null) scope.RecoverRefusedHeader?.Invoke();'; new = ';'
+       cases = @('a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False') }
+    @{ id = 'S43-written-save-called-unwritten'; file = 'defer'; old = 'if (scope.Json == null)
+                {'; new = 'if (true)
+                {'
+       cases = @('a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False') }
+    @{ id = 'S44-completed-save-called-dropped'; file = 'enumerator'; old = 'Dropped = !finished && Failure == null;'; new = 'Dropped = Failure == null;'
+       cases = @('saves the game drops on the way to the main menu each end by name, the queued one too, and free everything') }
+    @{ id = 'S45-failed-loading-forgets-the-queue'; file = 'native'; old = 'try { EndOwned(((IEnumerable)queue).Cast<object>().ToArray(), MountedPatchController.ReportAbandonedSave); }'; new = 'try { }'
+       cases = @('saves queued behind a loading that fails each end by name and nothing is written, in its callback=False', 'saves queued behind a loading that fails each end by name and nothing is written, in its callback=True') }
+    @{ id = 'S46-first-write-judged-by-replacements'; file = 'service'; old = 'activeSave.FirstWrite = activeSave.Requested != null && !activeSave.Requested.IsActuallySaved;'; new = 'activeSave.FirstWrite = false;'
+       cases = @('a save dropped while or after it is written is told by what its worker did, first=True, still writing=False, written', 'a save dropped while or after it is written is told by what its worker did, first=True, still writing=True, written') }
+    @{ id = 'S47-failed-cleanup-hides-the-drop'; file = 'enumerator'; old = 'internal bool Dropped { get; private set; }'; new = 'internal bool Dropped { get => disposed && !finished && Failure == null; private set { } }'
+       cases = @('a dropped save whose cleanup fails once is still told by name, once, and is released later, first=True, still writing=False', 'a dropped save whose cleanup fails once is still told by name, once, and is released later, first=False, still writing=False') }
+    @{ id = 'S48-failed-release-loses-the-outcome'; file = 'service'; old = '                ReleaseWorldAfterDrain();
+            }
+            finally
+'; new = '                ReleaseWorldAfterDrain();
+            }
+            catch { throw; }
+'
+       cases = @('a dropped save whose cleanup fails once is still told by name, once, and is released later, first=True, still writing=True', 'a dropped save whose cleanup fails once is still told by name, once, and is released later, first=False, still writing=True') }
+    @{ id = 'S49-output-taken-back-not-noticed'; file = 'outcome'; old = 'if (string.IsNullOrEmpty(preparedPath)) return NativeSaveCommitKind.NotWritten;'; new = ''
+       cases = @('a save dropped while or after it is written is told by what its worker did, first=True, still writing=False, failed', 'a save dropped while or after it is written is told by what its worker did, first=True, still writing=True, failed') }
+    @{ id = 'S50-broken-worker-called-complete'; file = 'outcome'; old = 'if (worker.IsFaulted || worker.IsCanceled || !descriptorSettled)'; new = 'if (false)'
+       cases = @('a save dropped while or after it is written is told by what its worker did, first=True, still writing=False, fault', 'a save dropped while or after it is written is told by what its worker did, first=True, still writing=True, fault') }
+    @{ id = 'S51-missing-file-called-written'; file = 'outcome'; old = 'return present ? NativeSaveCommitKind.Committed : NativeSaveCommitKind.Unconfirmed;'; new = 'return NativeSaveCommitKind.Committed;'
+       cases = @('a save dropped while or after it is written is told by what its worker did, first=True, still writing=False, lost', 'a save dropped while or after it is written is told by what its worker did, first=True, still writing=True, lost') }
+    @{ id = 'S52-first-write-without-its-path'; file = 'service'; old = '!committed ? null : scope.FirstWrite ? scope.Prepared.FolderName : landed;'; new = '!committed ? null : landed;'
+       cases = @('a save dropped while or after it is written is told by what its worker did, first=True, still writing=True, written') }
+    @{ id = 'S37-loading-screen-ignored'; file = 'defer'; old = 'var manualScreen = LoadingProcess.Instance.IsManualLoadingScreenActive;'; new = 'var manualScreen = false;'
+       cases = @('two autosaves that wait for a living attacker are refused by name when a scene puts up a loading screen, and neither reaches the writer') }
     @{ id = 'S22-list-not-restored-before-the-header'; file = 'service'; old = 'catch (CompletedSaveFailureException) { scope.RecoverRefusedHeader?.Invoke(); throw; }'; new = 'catch (CompletedSaveFailureException) { throw; }'
        cases = @('a battle that begins after a save is admitted refuses it up to the snapshot, already over=False') }
 )
@@ -361,7 +402,7 @@ $mutants = @(foreach ($mutation in $mutations + $strandedMutations) {
     $at = $source.IndexOf($mutation.old)
     if ($at -lt 0 -or $source.IndexOf($mutation.old, $at + 1) -ge 0) { throw ('Mutation target is not unique: ' + $mutation.id) }
     $text[$mutation.file] = $source.Substring(0, $at) + $mutation.new + $source.Substring($at + $mutation.old.Length)
-    @{ suite = $suite; label = $mutation.id; cases = $mutation.cases; enumerator = $text.enumerator; source = $(if ($suite -ceq 'wait') { Get-WaitSource $text } else { Get-StrandedSource $text }) }
+    @{ suite = $suite; label = $mutation.id; cases = $mutation.cases; enumerator = $text.enumerator; outcome = $text.outcome; source = $(if ($suite -ceq 'wait') { Get-WaitSource $text } else { Get-StrandedSource $text }) }
 })
 Invoke-Suites $mutants
 $killed = 0

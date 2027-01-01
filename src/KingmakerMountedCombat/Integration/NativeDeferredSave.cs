@@ -107,14 +107,37 @@ namespace KingmakerMountedCombat.Integration
         {
             // Native StopAll drops enumerators without disposing them. Capture
             // only KMC-owned wrappers; never dispose a foreign/native coroutine.
-            var records = new[] { Current.GetValue(owner) }
-                .Concat(((IEnumerable)Queue.GetValue(owner)).Cast<object>()).ToArray();
+            EndOwned(new[] { Current.GetValue(owner) }.Concat(((IEnumerable)Queue.GetValue(owner)).Cast<object>()).ToArray(), report);
+        }
+
+        private static void EndOwned(object[] records, Action<Exception> report)
+        {
             foreach (var iterator in records.Select(Enumerator).Distinct())
             {
                 if (!(iterator is DeferredSaveEnumerator<object>) && !(iterator is ScopedEnumerator<object>)) continue;
                 try { ((IDisposable)iterator).Dispose(); }
-                catch (Exception exception) { try { report(exception); } catch { /* Native StopAll must still clear its queue. */ } }
+                catch (Exception exception) { try { report(exception); } catch { /* Native must still clear its queue. */ } }
             }
+        }
+
+        // KI03A3: when a loading fails, native Update empties the queue itself and only then goes back to the main menu, so
+        // StopAll finds nothing left. The saves in the queue end here, one line before native forgets them; the failure goes on.
+        internal static void DropQueue(object queue)
+        {
+            try { EndOwned(((IEnumerable)queue).Cast<object>().ToArray(), MountedPatchController.ReportAbandonedSave); }
+            finally { ((Action)Delegate.CreateDelegate(typeof(Action), queue, "Clear"))(); }
+        }
+
+        internal static IEnumerable<CodeInstruction> TransformFailure(IEnumerable<CodeInstruction> instructions)
+        {
+            var code = instructions.ToList();
+            var hits = Enumerable.Range(0, code.Count).Where(i => code[i].operand is MethodInfo method && method.Name == "Clear" &&
+                method.DeclaringType == Queue.FieldType).ToArray();
+            if (hits.Length != 1 || hits[0] == 0 || !Equals(code[hits[0] - 1].operand, Queue))
+                throw new InvalidOperationException("Native loading failure order changed.");
+            code[hits[0]].opcode = OpCodes.Call;
+            code[hits[0]].operand = typeof(NativeDeferredSave).GetMethod(nameof(DropQueue), BindingFlags.Static | BindingFlags.NonPublic);
+            return code;
         }
 
         internal static IEnumerable<CodeInstruction> TransformStart(IEnumerable<CodeInstruction> instructions)
