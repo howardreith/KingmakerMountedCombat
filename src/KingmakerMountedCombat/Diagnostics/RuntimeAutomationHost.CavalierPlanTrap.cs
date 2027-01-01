@@ -156,7 +156,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 var stages = new JArray();
                 result["attempts"] = attempts;
                 result["stages"] = stages;
-                watch = new PlanTrapWatch(trap, (unit, what) => { var row = PlanUseRow(unit, what, actor, mover); row["trapActive"] = trap.TrapActive; attempts.Add(row); });
+                // Mounted Combat's own count of the ways on which the mount carried the rider to something, and the one under way.
+                var director = ReferenceEquals(mover, actor) ? null : relationship.World.ForActor(actor).Combat.Interactions;
+                var carried = new PlanWayWatch(() => director?.ApproachMove, move => director?.CommandCarriedBy(move), PlanName);
+                watch = new PlanTrapWatch(trap, (unit, what) =>
+                {
+                    var row = PlanUseRow(unit, what, actor, mover);
+                    row["trapActive"] = trap.TrapActive;
+                    // The way still under way at this moment; 0 once the mount has been let go.
+                    row["way"] = carried.Live;
+                    row["walk"] = CavalierPlanTrace.Id(mover.Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(order => !order.IsFinished));
+                    attempts.Add(row);
+                });
                 EventBus.Subscribe(watch);
                 // A bare failure is possible, setting it off is not: nobody is to be hurt before the next step. The die is the game's.
                 trickery[1].BaseValue = 0;
@@ -177,27 +188,23 @@ namespace KingmakerMountedCombat.Diagnostics
                 // The walk each of the three is on, by the trace's number of the order; 0 for none.
                 int Walk(UnitEntityData unit) => CavalierPlanTrace.Id(unit.Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(order => !order.IsFinished));
                 JArray Walks() => new JArray(Walk(mover), Walk(friend), Walk(other));
-                // Mounted Combat's own count of the ways on which the mount carried the rider to something, and the one under way.
-                var director = ReferenceEquals(mover, actor) ? null : relationship.World.ForActor(actor).Combat.Interactions;
+                // Whether each of them really moves, and whether the walk has "started": the game starts a walk when it has arrived.
+                var walkers = new[] { mover, friend, other };
+                JArray Moving() => new JArray(walkers.Select(unit => unit.View?.AgentASP?.IsReallyMoving == true));
+                JArray Arrived() => new JArray(walkers.Select(unit => unit.Commands.Raw.OfType<UnitMoveTo>().Any(order => !order.IsFinished && order.IsStarted)));
                 JObject Stage(string what)
                 {
-                    var stage = new JObject { ["what"] = what, ["frame"] = Time.frameCount, ["from"] = Places(), ["walks"] = Walks(), ["seenBefore"] = attempts.Count, ["approaches"] = new JArray(),
+                    var stage = new JObject { ["what"] = what, ["frame"] = Time.frameCount, ["from"] = Places(), ["walks"] = Walks(), ["moving"] = Moving(), ["arrived"] = Arrived(), ["seenBefore"] = attempts.Count, ["approaches"] = new JArray(),
                         ["binds"] = director?.BindCount, ["terminals"] = director?.TerminalCount };
                     stages.Add(stage);
                     return stage;
                 }
-                void Carried(JObject stage)
-                {
-                    var move = director?.ApproachMove;
-                    var order = director?.CommandCarriedBy(move);
-                    var known = (JArray)stage["approaches"];
-                    if (order == null || known.Any(row => (int)row["move"] == CavalierPlanTrace.Id(move))) return;
-                    known.Add(new JObject { ["move"] = CavalierPlanTrace.Id(move), ["order"] = CavalierPlanTrace.Id(order), ["rider"] = PlanName(order.Executor), ["mount"] = PlanName(move.Executor), ["frame"] = Time.frameCount });
-                }
+                void Carried(JObject stage) => carried.Look((JArray)stage["approaches"], Time.frameCount);
                 void End(JObject stage)
                 {
                     stage["to"] = Places();
                     stage["walksAfter"] = Walks();
+                    Carried(stage);
                     stage["bindsAfter"] = director?.BindCount;
                     stage["terminalsAfter"] = director?.TerminalCount;
                     stage["endFrame"] = Time.frameCount;
@@ -217,9 +224,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     stage["clicked"] = new ClickMapObjectHandler().OnClick(trap.gameObject, at, 0);
                     stage["order"] = CavalierPlanTrace.Id(Waiting(by));
                     stage["walksClicked"] = Walks();
+                    Carried(stage);
                 }
                 // How the last of those ways ended, as Mounted Combat itself judged it.
-                void Arrived(JObject stage)
+                void Outcome(JObject stage)
                 {
                     var last = director?.LastOutcome;
                     if (last != null) stage["outcome"] = new JObject { ["satisfied"] = last.Satisfied, ["moves"] = last.DelegatedMoveStartCount, ["result"] = last.Result };
@@ -286,7 +294,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     else SelectionManager.Instance.Stop();
                 }
                 yield return Rest(click, "the click on the trap");
-                Arrived(click);
+                Outcome(click);
                 End(click);
                 if (then != null)
                 {
@@ -294,7 +302,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     Select(actor, friend);
                     Click(again, actor);
                     yield return Rest(again, "the second click on the trap");
-                    Arrived(again);
+                    Outcome(again);
                     End(again);
                 }
                 result["trap"]["after"] = trap.TrapActive;
