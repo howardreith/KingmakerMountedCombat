@@ -605,7 +605,14 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var rider = PlanMountedRider();
                 var mount = rider == null ? null : PlanMountOf(rider);
-                if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || !planSeats.Samples(PlanSeatedBack(rider, mount) != null)) return;
+                if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || !planSeats.Samples(PlanSeatedBack(rider, mount) != null))
+                {
+                    // Where a look was due and there was nothing to look at, the ones that are left do not speak for it.
+                    if (Time.frameCount % 6 != 0 || !PlanSeatSampling.JudgedStill((string)planDocument?["name"], planTrace.Step)) return;
+                    if (planSeatWatch == null) planSeatWatch = new PlanSeatWatch();
+                    if (planSeatWatch.Fault == null) planSeatWatch.Fault = "no mounted rider to look at in " + planTrace.Step + "@" + Time.frameCount;
+                    return;
+                }
                 var watch = planSeatWatch ?? (planSeatWatch = new PlanSeatWatch());
                 var step = planTrace.Step;
                 if (watch.Step != step) { watch.Step = step; watch.StepStarted = elapsedSeconds; watch.StepShots = 0; watch.StepReared = false; watch.StepRuns = 0; watch.StepRan = 0; }
@@ -677,8 +684,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     rearing = seat["backTiltDegrees"] != null && (float)seat["backTiltDegrees"] > 30f;
                     if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, PlanTopError((float)seat["declaredTopMinusSurface"], (float)seat["backTiltDegrees"]));
                     watch.MaximumRootDistance = Math.Max(watch.MaximumRootDistance, (PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude);
-                    var drawn = seat["riderMesh"] as JObject;
+                    var drawn = seat["riderMesh"] as JObject; var whole = drawn == null || drawn["fault"] != null || !PlanSeatSampling.OncePerFrame(plan) ? null : PlanSeatSampling.Unmeasured(
+                        (bool)drawn["bodyCheck"]["skinned"], (double?)drawn["bodyCheck"]["farthestFromBaked"], (int)drawn["byNearest"], (int)drawn["pointsBelowKnee"][0], (int)drawn["pointsBelowKnee"][1]);
                     if (drawn == null || drawn["fault"] != null) { if (watch.MeshFault == null) watch.MeshFault = (string)drawn?["fault"] ?? "no rider mesh"; }
+                    else if (whole != null) { if (watch.MeshFault == null) watch.MeshFault = whole + " at " + where; }
                     else
                     {
                         watch.MeshFrames++;

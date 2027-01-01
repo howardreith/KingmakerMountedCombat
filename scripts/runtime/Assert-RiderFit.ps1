@@ -9,7 +9,9 @@ foreach ($step in @($Run.plan.steps)) {
     if ($null -ne (Get-KmcPlanField $step 'body')) {
         $part = ([string]$step.body).Split(':'); $made = (Get-KmcPlanRow $Run $id).result; $preset = Get-KmcPlanField $made 'preset'
         if ($part.Count -lt 3 -or $part[2] -cne '0' -or $null -eq $preset -or [int]$preset.index -ne 0 -or [string]::IsNullOrEmpty([string]$preset.name)) { throw "$id did not make the first body of its race and sex." }
-        $body = @{ race = $races[$part[0]]; gender = $part[1]; mirror = $part[-1] -ceq 'left'; preset = [string]$preset.name }; $skeleton = $null
+        $body = @{ race = $races[$part[0]]; gender = $part[1]; mirror = $part[-1] -ceq 'left'; preset = [string]$preset.name }
+        # The skeleton the new body has on foot is the one it is seated with.
+        $skeleton = [string](Get-KmcPlanField (Get-KmcPlanField $made 'body') 'skeleton'); if (-not $skeleton) { throw "$id does not say which skeleton it made." }
     }
     elseif ($step.do -ceq 'mount') {
         $pair = Get-KmcPlanField (Get-KmcPlanRow $Run $id).result 'pair'
@@ -19,7 +21,7 @@ foreach ($step in @($Run.plan.steps)) {
     elseif ($step.do -ceq 'observe') {
         $row = Get-BarebackSeat $Run $id; $rig = $row.rig; $seats++
         if ([string]$rig.race -cne $body.race -or [string]$rig.gender -cne $body.gender -or [bool]$rig.mirror -ne $body.mirror -or [string]$rig.preset -cne $body.preset) { throw "$id seats $($rig.race) $($rig.gender) $($rig.preset), mirror $($rig.mirror), not the body that was made: $($body.race) $($body.gender) $($body.preset), mirror $($body.mirror)." }
-        if ($null -eq $skeleton) { $skeleton = [string]$rig.skeleton } elseif ([string]$rig.skeleton -cne $skeleton) { throw "$id seats the skeleton $($rig.skeleton), before it was $skeleton." }
+        if ([string]$rig.skeleton -cne $skeleton) { throw "$id seats the skeleton $($rig.skeleton), on foot it was $skeleton." }
         if ([string]$row.companion.id -cne $pet) { throw "$id rides $($row.companion.id), not the companion $pet." }
         $now = Get-KmcPlanField $row 'pair'; if ($null -eq $now -or [string]$now.id -cne [string]$pair.id -or [int]$now.generation -ne [int]$pair.generation) { throw "$id looks at another pair than the one that mounted." }
         if (-not $id.StartsWith('seat-', [StringComparison]::Ordinal)) { continue }

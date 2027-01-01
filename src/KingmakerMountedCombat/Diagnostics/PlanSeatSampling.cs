@@ -37,6 +37,18 @@ namespace KingmakerMountedCombat.Diagnostics
             return plan == "bearboar-wolf-tall" || plan == "bearboar-leopard-tall" || plan != null && plan.StartsWith("bearboar-", StringComparison.Ordinal) && plan.EndsWith("-halforc", StringComparison.Ordinal);
         }
 
+        // The seconds in which such a rider is judged while nobody moves or acts.
+        internal static bool JudgedStill(string plan, string step) { return OncePerFrame(plan) && step != null && step.StartsWith("still-", StringComparison.Ordinal); }
+
+        // Whether the drawn rider of one look was measured whole, by the rules a single observation is held to (Assert-BarebackMesh): the merged body on its own bones, every mesh told apart by
+        // its bones, and both legs drawn below the knee. Null if so, else what was missing.
+        internal static string Unmeasured(bool skinned, double? farthest, int byNearest, int left, int right)
+        {
+            if (!skinned || farthest == null || farthest > 0.02) return "the drawn body was not the merged one";
+            if (byNearest != 0) return byNearest + " drawn meshes had no bone weights";
+            return left < 60 || right < 60 || Math.Abs(left - right) > 0.25 * Math.Max(left, right) ? left + " and " + right + " points were drawn below the knees" : null;
+        }
+
         internal const string Measured = "measured back", Standing = "standing place", Dog = "saddle of the Riding Dog", Horse = "saddle of the Horse";
 
         // A measured back has always been asked itself. The older fixed seats are judged from the animal's standing place in every plan but these two,

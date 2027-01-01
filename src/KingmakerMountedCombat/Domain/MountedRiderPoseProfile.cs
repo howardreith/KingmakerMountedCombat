@@ -457,7 +457,7 @@ namespace KingmakerMountedCombat.Domain
         // Only when the leg cannot be spread as wide any more does the foot come nearer to the hip, standing on the leather. The knee is never straighter than at the ordinary size: near
         // straight it would jump. The leg's length is in the Dog's own measure, like all places here.
         // The leather is measured over the length of an ordinary boot, with the pommel and cantle in it. A rider far too small for the Dog sits down between those, lower than that edge, and
-        // lifting the boot onto it would point the legs at the sky. So from two sizes too small on (one body reduced, the other grown: until there nothing changes) the foot passes over, evenly
+        // lifting the boot onto it would point the legs at the sky. So from two sizes too small on (one body reduced, the other grown: until there nothing changes) the foot passes over,
         // until four sizes, to its usual place under
         // the hip, whatever the leather does there. The leg then hangs as in the ordinary pose and moves with the hips alone, so that no tilt of the back can throw it; the leather may hide it.
         // hanging: that usual place under the hip joint, where the foot itself is told from the seat (FootFromSeat).
@@ -480,8 +480,13 @@ namespace KingmakerMountedCombat.Domain
             return backTop + right * (place.X * side) + up * place.Y + forward * place.Z;
         }
 
-        // How far the foot has passed over to that usual place under the hip: 0 until two sizes, 1 from four on.
-        private static float Hanging(float growth) => Math.Max(0f, Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand))));
+        // How far the foot has passed over to that usual place under the hip: 0 until two sizes, 1 from four on. It comes to rest there gently: the first step of a change of size is the
+        // longest, and one that begins at four sizes would else throw a knee that hangs still into a back that is turned (outside review of KI11B).
+        private static float Hanging(float growth)
+        {
+            var way = Math.Max(0f, Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand))));
+            return way * (1f + way * (1f - way));
+        }
         // By how much a leg turns with the back. One that hangs from the hip does not: a back that dips and rolls turns to and fro with that, and the leg would swing under a still hip.
         public static float LegTurn(float growth, float turn) => turn * (1f - Hanging(growth));
 

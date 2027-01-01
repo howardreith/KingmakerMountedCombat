@@ -44,8 +44,8 @@ function New-Run($Plan, [string]$PetUnit, [string]$Profile, [string]$Strikes) {
         if ($step.id -ceq 'plate') { $plate = $step.item }
         if ($step.do -ceq 'wait') { $wait = [string]$step.id }
         # A row is stamped as its step begins.
-        $row = [ordered]@{ step = $step.id; t = $clock; result = [pscustomobject]@{ dismounted = $true; released = $pet; seat = $null; pair = $null; preset = $null; before = $(if ((Get-KmcPlanField $step 'fresh') -eq $true) { New-Look 'on' 0 0 } else { $null }); sinceLast = New-Look $wait $(if ($step.id -cin 'ran','turned','fought') { 4 } else { 0 }) 8.0 }; shots = @([pscustomobject]@{ name = 'bareback-front-strike1' }) }
-        if ($null -ne (Get-KmcPlanField $step 'body')) { $row.result.preset = [pscustomobject]@{ index = 0; asset = 'a'; name = "$($body[0]) first" } }
+        $row = [ordered]@{ step = $step.id; t = $clock; result = [pscustomobject]@{ dismounted = $true; released = $pet; seat = $null; pair = $null; preset = $null; body = $null; before = $(if ((Get-KmcPlanField $step 'fresh') -eq $true) { New-Look 'on' 0 0 } else { $null }); sinceLast = New-Look $wait $(if ($step.id -cin 'ran','turned','fought') { 4 } else { 0 }) 8.0 }; shots = @([pscustomobject]@{ name = 'bareback-front-strike1' }) }
+        if ($null -ne (Get-KmcPlanField $step 'body')) { $row.result.preset = [pscustomobject]@{ index = 0; asset = 'a'; name = "$($body[0]) first" }; $row.result.body = [pscustomobject]@{ skeleton = $body[1] + @{ halforc = 'HalfOrcRace'; elf = 'ElfRace'; human = 'HumanRace' }[$body[0]] } }
         if ($step.do -ceq 'mount') { $generation++; $row.result.pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation; rider = 'owner'; mount = $pet } }
         if ($step.do -ceq 'observe') {
             $race = @{ halforc = 'HalfOrcRace'; elf = 'ElfRace'; human = 'HumanRace' }[$body[0]]
@@ -95,6 +95,8 @@ foreach ($answer in $answers) {
         if ($key -cne 'dog') { continue }
         $bad = { param([string]$Name, [string]$Refusal, [scriptblock]$Change) $r = New-Run $plan $unit $profile ''; . $Change; Judge $Name (Read-Run $r 'Assert-BarebackSweep.ps1' $species $unit $profile) 6 $Refusal }
         & $bad 'a Half-Elf instead of an Elf' 'not the body that was made' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.rig.race = 'HalfElfRace' }
+        & $bad 'the skeleton of another body, once mounted' 'on foot it was' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.rig.skeleton = 'FemaleHumanRace' }
+        & $bad 'a body that does not name its skeleton' 'which skeleton it made' { (Get-KmcPlanRow $r 'body-elf-female-0').result.body.skeleton = $null }
         & $bad 'another preset' 'not the body that was made' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.rig.preset = 'elf second' }
         & $bad 'a body made from another preset' 'did not make the first body' { (Get-KmcPlanRow $r 'body-elf-female-0').result.preset.index = 1 }
         & $bad 'another animal under one seat' 'not the companion' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.companion.id = 'another' }
@@ -133,7 +135,7 @@ foreach ($answer in $answers) {
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'stood').result.sinceLast.stillYaw.stand = 2.0
         Judge "$key that never looked round" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 $(if ($key -ceq 'wolf') { 'the trunk turned at most 2' } else { '' })
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'turned').result.seat.rig.mirror = $true; Judge "$key with an Elf of the other hand" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'not the body that was made'
-        $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'fought').result.seat.rig.skeleton = 'MaleElfOther'; Judge "$key with another skeleton in the fight" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'before it was'
+        $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'fought').result.seat.rig.skeleton = 'MaleElfOther'; Judge "$key with another skeleton in the fight" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'on foot it was'
     }
 }
 finally { if ([IO.Directory]::Exists($folder)) { [IO.Directory]::Delete($folder, $true) } }

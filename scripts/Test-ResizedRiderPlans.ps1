@@ -360,6 +360,7 @@ foreach ($c in @(
     @('nobody asked for the boots', 'whether the boots were covered', { (& $of 'stood-own').sinceLast.bootCover = $null }),
     @('a fault while it was measured', 'was measured on', { (& $of 'rode-own').sinceLast.meshFault = 'x' }),
     @('both legs on one side', 'on one side', { (& $of 'stood-both').sinceLast.framesLegsOnOneSide = 1 }),
+    @('a Dog that moved while it should have stood', 'The Dog moved in 3 looks', { (& $of 'stood-own').sinceLast.moving = 3 }),
     @('a Dog that never moved', 'was seen moving in 2 looks', { (& $of 'rode-own').sinceLast.moving = 2 }),
     @('a pair replaced under way', 'replaced the pair', { (& $of 'stood-both').seat[0].pair.generation = 4 }),
     @('another Dog', 'attached another pair', { (& $of 'on-both').pair.mount = 'pet-other' }),
@@ -367,6 +368,8 @@ foreach ($c in @(
     @('a still look with a covered boot', 'has its left boot covered', { (& $of 'seat-both').seat[0].seat.riderMesh.bootCover.left.covered = 21 }),
     @('no dismount', 'did not dismount', { (& $of 'off-both').dismounted = $false }),
     @('still mounted at the end', 'still mounted', { $run.finish.mounted = 1 }))) { Try-Plan 'dog-alert' $c[0] $c[1] $c[2] }
+Test-That 'a missing look is told only in the seconds that judge a rider of those plans' ($code::JudgedStill('bearboar-dog-halforc', 'still-elf-female-0') -and -not $code::JudgedStill('bearboar-dog-halforc', 'settle-elf-female-0') -and -not $code::JudgedStill('bearboar-dog-bodies', 'still-x') -and -not $code::JudgedStill('bearboar-dog-halforc', $null))
+Test-That 'a drawn rider counts as measured only when whole' ($null -eq $code::Unmeasured($true, 0.01, 0, 120, 110) -and $code::Unmeasured($true, 0.01, 0, 120, 0) -clike '120 and 0 points*' -and $code::Unmeasured($true, 0.01, 0, 120, 80) -clike '120 and 80*' -and $code::Unmeasured($false, 0.01, 0, 120, 120) -clike '*merged*' -and $code::Unmeasured($true, $null, 0, 120, 120) -clike '*merged*' -and $code::Unmeasured($true, 0.03, 0, 120, 120) -clike '*merged*' -and $code::Unmeasured($true, 0.01, 1, 120, 120) -clike '1 drawn*')
 Test-That 'one drawn frame counts once in the plans of the riders nobody had seated, and elsewhere as before' ($code::OncePerFrame('bearboar-wolf-tall') -and $code::OncePerFrame('bearboar-leopard-tall') -and $code::OncePerFrame('bearboar-dog-halforc') -and -not $code::OncePerFrame('bearboar-dog-tall') -and -not $code::OncePerFrame('bearboar-dog-bodies') -and -not $code::OncePerFrame('halforc') -and -not $code::OncePerFrame($null))
 Test-That 'every frame of the alert counts, in its own plan alone' ($code::EveryFrameOfAClip('dog-alert', '_alert') -and -not $code::EveryFrameOfAClip('dog-alert', '_idle00') -and -not $code::EveryFrameOfAClip('dog-alert', $null) -and -not $code::EveryFrameOfAClip('small-enlarged', '_alert') -and $code::WatchesBoots('dog-alert') -and -not $code::WatchesBoots('small-saddles'))
 Test-That 'the live saddle is asked in this plan alone' ($code::LegsFrom('small-enlarged', $false, $true, $false) -ceq 'saddle of the Riding Dog' -and $code::LegsFrom('small-enlarged', $false, $false, $true) -ceq 'saddle of the Horse' -and

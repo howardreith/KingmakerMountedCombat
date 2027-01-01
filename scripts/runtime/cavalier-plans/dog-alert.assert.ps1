@@ -7,6 +7,7 @@ $covered = 0.25; $large = 1 / 0.66
 function Assert-BootLooks($Watch, [string]$On, [bool]$Alert) {
     if ($null -eq $Watch) { throw "Nobody looked at the seat $On." }
     if ($Watch.fault -or $Watch.meshFault -or $Watch.frames -lt 8 -or $Watch.meshFrames -lt 8) { throw "The seat $On was measured on $($Watch.frames) frames: $($Watch.fault) $($Watch.meshFault)" }
+    if ($Alert -and [int]$Watch.moving -ne 0) { throw "The Dog moved in $($Watch.moving) looks $On while it should have stood." }
     if ($null -eq (Get-KmcPlanField $Watch 'framesLegsOnOneSide') -or $Watch.framesLegsOnOneSide -ne 0) { throw "Both legs $On were on one side in $($Watch.framesLegsOnOneSide) frames." }
     $cover = Get-KmcPlanField $Watch 'bootCover'; if ($null -eq $cover) { throw "Nobody asked $On whether the boots were covered." }
     if (-not ([int]$cover.leather -ge 300 -and [int]$cover.coat -ge 1000)) { throw "A look $On had only $($cover.leather) faces of a saddle and $($cover.coat) of a coat." }
