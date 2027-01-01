@@ -31,6 +31,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // friend, who has no Trickery, to it, and at last clicks it with both selected. then: what the player does once the rider is on the way.
         private Func<bool> planTrapGone;
 
+        // Of a walk so much is left when the mouse comes to the trap, and so far from the trap a pair is clicked back that is then called off.
+        private const float TrapWalkLeft = 2.5f, TrapRoom = 5.3f;
+
         private IEnumerator PlanTrap(Game game, UnitEntityData actor, UnitEntityData friend, UnitEntityData other, float lane, string then, JObject result)
         {
             const float radius = 1.5f;
@@ -124,16 +127,24 @@ namespace KingmakerMountedCombat.Diagnostics
                 goal = Vector3.zero;
                 if (!Goal(ridden[0], out one) || !Goal(ridden[1], out goal)) return false;
                 pair = new[] { mover.Position, one };
-                return BannerDistance(mover.Position, one) >= 6f ? Free(mover.Position, one, true) : Refuse("too short a way for the pair");
+                var length = BannerDistance(mover.Position, one);
+                if (length < 6f) return Refuse("too short a way for the pair");
+                // Called off on the way, the pair is clicked back only where it has room for a second way to the trap. It has that for a metre of its way before the walk counts as nearly over.
+                Vector3 Before(float rest) => Vector3.Lerp(one, mover.Position, rest / length);
+                if (then != null && then != "walk" && Near(at, Before(TrapWalkLeft + 1f), Before(TrapWalkLeft)) < TrapRoom + .1f) return Refuse("the pair's way, too near to the trap");
+                return Free(mover.Position, one, true);
             }
             // The friend's way does not cross the pair's: each has its two ends on both sides of the other. The animal keeps off both ways and, where a ride calls the
             // attempt off, off all the ground that the pair then has to go: from where the lane begins to the trap.
             float Hand(Vector3[] line, Vector3 point) => Vector3.Dot(point - line[0], Vector3.Cross(Vector3.up, PlanFlat(line[1] - line[0])));
-            bool Crosses(Vector3[] way, Vector3[] pair) => Hand(pair, way[0]) * Hand(pair, way[1]) <= 0f && Hand(way, pair[0]) * Hand(way, pair[1]) <= 0f;
+            bool Over(float a, float b, float c, float d) => Math.Max(Math.Min(a, b), Math.Min(c, d)) <= Math.Min(Math.Max(a, b), Math.Max(c, d));
+            // Two ways on one line have no sides of each other: they cross where they overlap.
+            bool Crosses(Vector3[] way, Vector3[] pair) => Over(way[0].x, way[1].x, pair[0].x, pair[1].x) && Over(way[0].z, way[1].z, pair[0].z, pair[1].z) &&
+                Hand(pair, way[0]) * Hand(pair, way[1]) <= 0f && Hand(way, pair[0]) * Hand(way, pair[1]) <= 0f;
             bool Apart(Vector3[] animal, Vector3[] pair) => Between(animal, pair) >= other.View.Corpulence + mover.View.Corpulence + 1f &&
                 (then != "walk" || Between(animal, new[] { start, at }) >= other.View.Corpulence + mover.View.Corpulence + 1f);
             bool Clear(Vector3[] animal, Vector3[] way) => Between(animal, way) >= other.View.Corpulence + friend.View.Corpulence + 1f;
-            // Every layout with this heading and distance: first each place of the friend with the first way of the animal that goes with it, then with others of its ways.
+            // Every layout with this heading and distance: first each place of the friend with the first way of the animal that goes with it, then with the second, and so on.
             IEnumerable<bool> Layouts(float turn, float far)
             {
                 heading = Quaternion.Euler(0f, turn, 0f) * -along;
@@ -144,19 +155,25 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!Goals(out pair, out goal)) yield break;
                 var left = ways.Where(way => Apart(way, pair)).ToList();
                 if (left.Count == 0) { Refuse("the pair's way, for the animal"); yield break; }
-                foreach (var nth in new[] { 0, 1, 7 }) foreach (var place in SpotsBeside(12))
+                var more = true;
+                for (var nth = 0; more; nth++)
                 {
-                    Vector3 from;
-                    if (!PlanGround(place, out from)) { Refuse("no ground"); continue; }
-                    if (BannerDistance(from, goal) < 6f) { Refuse("too near to the goal"); continue; }
-                    var way = new[] { from, goal };
-                    if (Crosses(way, pair)) { Refuse("across the pair's way"); continue; }
-                    if (!Free(from, goal)) continue;
-                    var with = left.Where(two => Clear(two, way)).Skip(nth).FirstOrDefault();
-                    if (with == null) { Refuse("the animal's ways (" + left.Count + ")"); continue; }
-                    beside = way;
-                    apart = with;
-                    yield return true;
+                    more = false;
+                    foreach (var place in SpotsBeside(12))
+                    {
+                        Vector3 from;
+                        if (!PlanGround(place, out from)) { Refuse("no ground"); continue; }
+                        if (BannerDistance(from, goal) < 6f) { Refuse("too near to the goal"); continue; }
+                        var way = new[] { from, goal };
+                        if (Crosses(way, pair)) { Refuse("across the pair's way"); continue; }
+                        if (!Free(from, goal)) continue;
+                        var with = left.Where(two => Clear(two, way)).Skip(nth).FirstOrDefault();
+                        if (with == null) { Refuse("the animal's ways (" + left.Count + ")"); continue; }
+                        beside = way;
+                        apart = with;
+                        more = true;
+                        yield return true;
+                    }
                 }
             }
             // Where there is little room the game's formation makes way for whoever stands there. So the goals are asked again once the two stand where they set off.
@@ -411,7 +428,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         return (game.Player.GameTime - since).TotalSeconds > 2;
                     }, 30, what);
                 }
-                // Nearer to the trap by so much since this very way was first seen in the mount's own slot, and in it all the time.
+                // Nearer to the trap by so much since this very way was first seen in the mount's own slot, and in it all the time. Where the game finds the path anew the mount stands for a
+                // moment on the same way: that is waited out, and it moves when it is called off.
                 UnitMoveTo carrying = null;
                 var carriedFrom = 0f;
                 IEnumerator Closing(JObject stage, float metres) => PlanWait(() =>
@@ -419,9 +437,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     Carried(stage);
                     Friend(stage);
                     var move = director.ApproachMove;
-                    if (move == null || move.IsFinished || !mover.Commands.Raw.Contains(move) || mover.View.AgentASP?.IsReallyMoving != true) { carrying = null; return false; }
+                    if (move == null || move.IsFinished || !mover.Commands.Raw.Contains(move)) { carrying = null; return false; }
                     if (!ReferenceEquals(move, carrying)) { carrying = move; carriedFrom = BannerDistance(mover.Position, at); return false; }
-                    return carriedFrom - BannerDistance(mover.Position, at) >= metres;
+                    return mover.View.AgentASP?.IsReallyMoving == true && carriedFrom - BannerDistance(mover.Position, at) >= metres;
                 }, 10, "the way to the trap");
 
                 // A walk of their own, not the mount's way to the trap.
@@ -450,11 +468,11 @@ namespace KingmakerMountedCombat.Diagnostics
                         // Not given yet, or for a moment gone while the game puts another in its place.
                         if (order == null) { ready = false; continue; }
                         left[i] = BannerDistance(walkers[i].Position, order.Target);
-                        if (left[i] < 2.5f) throw new InvalidOperationException("The walk of " + PlanName(walkers[i]) + " was nearly over before all three were on their way: " + string.Join(", ", left));
+                        if (left[i] < TrapWalkLeft) throw new InvalidOperationException("The walk of " + PlanName(walkers[i]) + " was nearly over before all three were on their way: " + string.Join(", ", left));
                         ready &= !order.IsStarted && walkers[i].View.AgentASP.IsReallyMoving && BannerDistance(walkers[i].Position, set[i]) >= .3f;
                     }
                     // Called off on the way, the pair needs room for a second way to the trap from there: it does not turn back before it has that.
-                    ready &= then == null || then == "walk" || BannerDistance(mover.Position, at) >= 5.3f;
+                    ready &= then == null || then == "walk" || BannerDistance(mover.Position, at) >= TrapRoom;
                     steady = ready && same ? steady + 1 : 0;
                     return steady >= 3;
                 }, 10, "all three on their way");
