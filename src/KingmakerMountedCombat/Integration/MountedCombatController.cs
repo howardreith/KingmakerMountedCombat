@@ -889,7 +889,7 @@ namespace KingmakerMountedCombat.Integration
                     if (provisional.TargetUnconsciousAtClick) command.AdmitTargetUnconsciousWhenOrdered();
                 }
                 command.Ended = unifiedTurn.ReofferUnpaidAttack;
-                if (action == MountedCombatActionKind.RiderMelee) command.StepRefused = EndsUnkeptStep;
+                if (action == MountedCombatActionKind.RiderMelee || action == MountedCombatActionKind.MountPrimaryNatural) command.StepRefused = EndsUnkeptStep;
                 if (automaticOrigin)
                 {
                     // Review R4-F2, PR-1 round 11: the automatic order's one current admission decision, asked by its own command at every
@@ -4109,7 +4109,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The pair's turn holds the mount before its first step tick when that step cannot keep the cursor's promise.
-        internal bool RunsRiderAttackOn(UnitEntityData target) => target != null && HasActiveCommand && activeCommand.ActionActor == relationship.Rider &&
+        internal bool RunsAttackOn(UnitEntityData actor, UnitEntityData target) => actor != null && target != null && HasActiveCommand && activeCommand.ActionActor == actor &&
             activeCommand.TargetUnit == target;
         private bool EndsUnkeptStep()
         {
