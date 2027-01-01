@@ -110,7 +110,7 @@ Remediation II, KI04B, 31 December 2026, unreleased. **One repair, checked offli
 effect on the striker, and in a Mounted Charge only the rider holds it, so a ridden Elk got nothing. Two recorded games show its gore in the charge with the ordinary 2d6. The mount's part in a charge now counts the
 feature for the mount that has it (`MountedChargeMountService`), under the game's own conditions. Nothing is put on the mount. A rider's feature does not help the mount, nor the mount's the rider.
 
-The [scenarios](evidence/known-issues-2/charge-reach-scenarios.txt) run whole charges in the game's own rules. On released main only the Elk's fail. They also show, without a change:
+The [scenarios](evidence/known-issues-2/charge-scenarios.txt) run whole charges in the game's own rules. On released main only the Elk's fail. They also show, without a change:
 
 | Question | Answer |
 | --- | --- |
