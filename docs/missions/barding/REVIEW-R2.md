@@ -218,8 +218,8 @@ take for this mod's list; and as nobody mounted, the trace of events was empty. 
 game says Interrupt when the walk ends more than 0.3 m from its spot (here 0.53 m, beside the goods); and it did not know the ledge at the entry of the Flintrock Grassland, from which only the story takes the party down. The reader is right about these now, and asks in return that each walk begin at the one entry of its place. It accepts
 the same evidence. The run stays recorded as failed, and a fresh one is to carry the criteria. What the ledge means for The Last Outrider is in [the places](SPRINT-05-LOOT.md) and is the owner's to decide.
 
-`barding-cost` failed twice, on the laptop (53149457892, 2d54731e) and on DATA (`cav08-plan-barding-cost-03`, 8a7dd89c): both times the plan ran out of its 480 seconds, because it counts frames and those were longer that day, with and without the suits alike. Its six standing windows are half as long now and its limits are the same
-([the cost](SPRINT-06-PLAYABLE.md)).
+`barding-cost` failed twice, on the laptop (53149457892, 2d54731e) and on DATA (`cav08-plan-barding-cost-03`, 8a7dd89c): both times the plan ran out of its 480 seconds, because it counts frames and those were longer that day, with and without the suits alike. Its six standing windows are half as long now and its limits are the same.
+So shortened it passed on DATA (`cav08-plan-barding-cost-04`, 7a5d6cd7), also without the windows another session disturbed ([the cost](SPRINT-06-PLAYABLE.md)).
 
 @PLAYED@
 
