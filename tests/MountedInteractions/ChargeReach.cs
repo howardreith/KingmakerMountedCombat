@@ -76,6 +76,8 @@ static partial class Charges
     internal sealed class Spot
     {
         public float RiderBody, MountBody, EnemyBody, Weapon, Bite, RiderTo, MountTo;
+        // How far the animal and the rider look past the enemy, in degrees.
+        public float MountTurned, RiderTurned;
         public Vector3 Place;
         // The mod's own answer whether the pair is close enough to strike (MountedChargeGeometry.WithinRiderReach), and its 5 cm wider one for a strike that is under way.
         public bool Within, Tolerated, RiderSees, MountSees;
@@ -83,7 +85,7 @@ static partial class Charges
         public bool RiderThreatens, MountThreatens, ThreatensRider, ThreatensMount;
         public float Gap => MountTo - MountBody - EnemyBody;
         public override string ToString() => "gap " + M(Gap) + " of weapon " + M(Weapon) + " and bite " + M(Bite) + "; bodies " + M(RiderBody) + "/" + M(MountBody) + "/" + M(EnemyBody) + "; seat " + M(MountTo - RiderTo) + " ahead; rider " + M(RiderTo) + " of " + M(RiderBody + EnemyBody + Weapon) +
-            ", animal " + M(MountTo) + " of " + M(MountBody + EnemyBody + Bite) + "; within rider's reach " + Within + ", with 5 cm " + Tolerated + "; sight " + RiderSees + "/" + MountSees + "; threatens: rider " + RiderThreatens + ", animal " + MountThreatens + ", enemy the rider " + ThreatensRider + ", enemy the animal " + ThreatensMount + "; at " + M(Place.x) + "," + M(Place.z);
+            ", animal " + M(MountTo) + " of " + M(MountBody + EnemyBody + Bite) + "; within rider's reach " + Within + ", with 5 cm " + Tolerated + "; looks past the enemy by: rider " + RiderTurned.ToString("0") + ", animal " + MountTurned.ToString("0") + " degrees; sight " + RiderSees + "/" + MountSees + "; threatens: rider " + RiderThreatens + ", animal " + MountThreatens + ", enemy the rider " + ThreatensRider + ", enemy the animal " + ThreatensMount + "; at " + M(Place.x) + "," + M(Place.z);
     }
     private static string M(float metres) => metres.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
     private static Type Geometry => Loaded("MountedChargeGeometry");
@@ -97,12 +99,13 @@ static partial class Charges
         return new Spot
         {
             RiderBody = rider.View.Corpulence, MountBody = mover.View.Corpulence, EnemyBody = enemy.View.Corpulence, Weapon = rider.Body.PrimaryHand.Weapon.AttackRange.Meters, Bite = Range(mover),
-            RiderTo = rider.DistanceTo(enemy), MountTo = mover.DistanceTo(enemy), Place = mover.Position,
+            RiderTurned = Turned(rider), MountTurned = Turned(mover), RiderTo = rider.DistanceTo(enemy), MountTo = mover.DistanceTo(enemy), Place = mover.Position,
             Within = (bool)Geometry.Call("WithinRiderReach", mover, rider, enemy), Tolerated = (bool)Geometry.Call("WithinStrikeReach", mover, enemy, rider.Body.PrimaryHand.Weapon),
             RiderSees = rider.HasLOS(enemy), MountSees = mover.HasLOS(enemy),
             RiderThreatens = rider.IsEngage(enemy), MountThreatens = mover.IsEngage(enemy), ThreatensRider = enemy.IsEngage(rider), ThreatensMount = enemy.IsEngage(mover)
         };
     }
+    private static float Turned(UnitEntityData unit) => Mathf.Abs(Mathf.DeltaAngle(unit.Orientation, Quaternion.LookRotation(enemy.Position - unit.Position).eulerAngles.y));
     private static void Report(string phase, Spot spot)
     {
         Runner.Measured(phase + ": " + spot);
@@ -170,6 +173,7 @@ static partial class Charges
         var third = Struck(Orders(false, enemy), table.Rider, "the rider strikes on foot");
         Report("on foot, impact", third.Impact);
         table.Check(third.Hit && came == before && Mathf.Abs(third.Impact.Gap - gap) < 0.001f && third.Impact.Weapon == first.Impact.Weapon, "the same gap, weapon and direction");
+        table.Check(new[] { first, second, third }.All(one => one.Impact.RiderTurned < 1 && one.Impact.MountTurned < 1), "all three straight at the enemy");
         table.Check(third.Impact.RiderThreatens, "on foot whoever strikes also threatens");
     }
 
