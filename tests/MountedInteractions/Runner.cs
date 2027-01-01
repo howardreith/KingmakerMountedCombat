@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
@@ -16,6 +17,8 @@ sealed class ScenarioAttribute : Attribute
     // Also played on foot, where only the game itself decides: the reference for the mounted pair. An ordinary run plays the
     // first case that way, KMC_EVERY_ON_FOOT=1 (the script's -EveryOnFoot) all of them.
     public bool AlsoOnFoot;
+    // How many other scenarios it plays itself, one after the other (Runner.Child). It gets the time of each of them besides its own; all others keep theirs.
+    public int Plays;
     public const string OnFoot = " on foot";
     public ScenarioAttribute(string title, params string[] cases) { Title = title; Cases = cases; }
 }
@@ -50,7 +53,9 @@ static class Runner
     private sealed class Scenario
     {
         public string Name, Title;
+        public int Plays;
         public Action Run;
+        public int Seconds => 60 * (1 + Plays);
     }
 
     private static IEnumerable<Scenario> Scenarios(bool everyOnFoot)
@@ -60,8 +65,8 @@ static class Runner
             var mark = (ScenarioAttribute)method.GetCustomAttributes(typeof(ScenarioAttribute), false).FirstOrDefault();
             if (mark == null) continue;
             var name = method.DeclaringType.Name + "." + method.Name;
-            if (mark.Cases.Length == 0) yield return new Scenario { Name = name, Title = mark.Title, Run = () => method.Invoke(null, null) };
-            foreach (var item in mark.AlsoOnFoot ? mark.Cases.Concat(mark.Cases.Take(everyOnFoot ? mark.Cases.Length : 1).Select(item => item + ScenarioAttribute.OnFoot)) : mark.Cases) yield return new Scenario { Name = name + ":" + item, Title = mark.Title, Run = () => method.Invoke(null, new object[] { item }) };
+            if (mark.Cases.Length == 0) yield return new Scenario { Name = name, Title = mark.Title, Plays = mark.Plays, Run = () => method.Invoke(null, null) };
+            foreach (var item in mark.AlsoOnFoot ? mark.Cases.Concat(mark.Cases.Take(everyOnFoot ? mark.Cases.Length : 1).Select(item => item + ScenarioAttribute.OnFoot)) : mark.Cases) yield return new Scenario { Name = name + ":" + item, Title = mark.Title, Plays = mark.Plays, Run = () => method.Invoke(null, new object[] { item }) };
         }
     }
 
@@ -72,7 +77,9 @@ static class Runner
         try
         {
             Table.ModPath = modPath;
-            Scenarios(true).Single(scenario => scenario.Name == name).Run();
+            var wanted = Scenarios(true).Single(scenario => scenario.Name == name);
+            mayPlay = wanted.Plays;
+            wanted.Run();
             if (ErrorLog.Errors.Count > 0) throw new CheckFailed("the game reported an error: " + ErrorLog.Errors[0]);
             // The type's default is not an answer: whoever adds a scenario that needs a new one decides what Unity would say.
             var unanswered = UnityStandIn.Unanswered.Except(UnityStandIn.Harmless).OrderBy(native => native).ToArray();
@@ -93,13 +100,19 @@ static class Runner
 
     private const string Passed = "SCENARIO PASSED";
 
+    private static int mayPlay;
+
     // Another scenario in a process of its own, for one that compares two whole runs: what it printed, if it passed.
     public static string Child(string name)
     {
+        if (--mayPlay < 0) throw new CheckFailed("the scenario plays more others than it says (Plays), and has no time for " + name);
+        var wanted = Scenarios(true).Single(scenario => scenario.Name == name);
+        // Its time is counted once: a scenario that plays others is not played by another one.
+        if (wanted.Plays > 0) throw new CheckFailed(name + " plays others itself");
         var folder = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Table.ModPath), "child", string.Concat(name.Where(char.IsLetterOrDigit)))).FullName;
         var copy = Path.Combine(folder, Path.GetFileName(Table.ModPath));
         File.Copy(Table.ModPath, copy, true);
-        var result = RunChild(Environment.GetCommandLineArgs()[1], copy, folder, name);
+        var result = RunChild(Environment.GetCommandLineArgs()[1], copy, folder, wanted);
         if (!result.Passed) throw new CheckFailed(name + " did not pass:\n" + result.Output);
         return result.Output;
     }
@@ -126,7 +139,7 @@ static class Runner
                 var folder = Directory.CreateDirectory(Path.Combine(Here, "scenario" + index)).FullName;
                 var copy = Path.Combine(folder, Path.GetFileName(modPath));
                 File.Copy(modPath, copy);
-                results[index] = RunChild(managed, copy, folder, scenarios[index].Name);
+                results[index] = RunChild(managed, copy, folder, scenarios[index]);
             }
         })).ToArray();
         foreach (var worker in workers) worker.Start();
@@ -150,13 +163,14 @@ static class Runner
         return mounted < 0 ? output : output.Substring(output.IndexOf('\n', mounted) + 1);
     }
 
-    private static Result RunChild(string managed, string modPath, string folder, string name)
+    private static Result RunChild(string managed, string modPath, string folder, Scenario scenario)
     {
-        var start = new ProcessStartInfo(typeof(Runner).Assembly.Location, "\"" + managed + "\" \"" + modPath + "\" --run \"" + name + "\"")
+        var start = new ProcessStartInfo(typeof(Runner).Assembly.Location, "\"" + managed + "\" \"" + modPath + "\" --run \"" + scenario.Name + "\"")
         {
             WorkingDirectory = folder,
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
+        using (var family = new Family())
         using (var child = new Process { StartInfo = start })
         {
             var output = new StringBuilder();
@@ -164,17 +178,16 @@ static class Runner
             child.OutputDataReceived += collect;
             child.ErrorDataReceived += collect;
             child.Start();
+            family.Add(child);
             child.BeginOutputReadLine();
             child.BeginErrorReadLine();
-            var ended = child.WaitForExit(60000);
+            var ended = child.WaitForExit(scenario.Seconds * 1000);
             if (!ended)
             {
-                // It may end by itself in this very moment, and then there is nothing to stop. The case has failed either way.
-                try { child.Kill(); }
-                catch (InvalidOperationException) { }
-                catch (System.ComponentModel.Win32Exception) { }
+                // With whatever it has started itself. The case has failed, even if it ends by itself in this very moment.
+                family.End();
                 child.WaitForExit();
-                lock (output) output.AppendLine("FAIL no end after 60 s");
+                lock (output) output.AppendLine("FAIL no end after " + scenario.Seconds + " s");
             }
             child.WaitForExit();
             string text;
@@ -183,5 +196,44 @@ static class Runner
             if (!passed && text.EndsWith(Passed)) text += "\nFAIL the process ended with " + child.ExitCode;
             return new Result { Passed = passed, Output = text };
         }
+    }
+
+    // A process and all that it starts, and they start: a Windows job. They end together, at the latest when this process ends, however that happens.
+    private sealed class Family : IDisposable
+    {
+        private IntPtr job;
+
+        public Family()
+        {
+            job = CreateJobObject(IntPtr.Zero, null);
+            // JOBOBJECT_EXTENDED_LIMIT_INFORMATION (9) of a 64-bit process: 144 bytes, LimitFlags at 16. Kill on close is 0x2000.
+            var limits = new byte[144];
+            limits[17] = 0x20;
+            if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, limits, limits.Length)) throw new System.ComponentModel.Win32Exception();
+        }
+
+        // It has started nothing yet: it only begins to load. One that has already ended is no matter.
+        public void Add(Process process)
+        {
+            if (AssignProcessToJobObject(job, process.Handle)) return;
+            var error = new System.ComponentModel.Win32Exception();
+            if (process.HasExited) return;
+            process.Kill();
+            throw error;
+        }
+
+        public void End() { if (!TerminateJobObject(job, 1)) throw new System.ComponentModel.Win32Exception(); }
+
+        public void Dispose()
+        {
+            if (job != IntPtr.Zero) CloseHandle(job);
+            job = IntPtr.Zero;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CreateJobObject(IntPtr security, string name);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetInformationJobObject(IntPtr job, int kind, byte[] limits, int length);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool TerminateJobObject(IntPtr job, uint exitCode);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
     }
 }
