@@ -51,7 +51,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item meanwhile" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
-            { "textures", "limit" }, { "rename", "unit name" }, { "shortcut", "actor" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
+            { "textures", "limit" }, { "rename", "unit name" }, { "shortcut", "actor" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "trap", "actor lane with other then" }, { "window", "actor order" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -115,6 +115,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     return PlanFrames(0);
                 case "save": return PlanSave(game, graph, result);
                 case "use": return PlanUse(game, actor, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), (float?)step["riding"], (string)step["then"], result);
+                case "trap": return PlanTrap(game, actor, PlanUnit(step["with"]), PlanUnit(step["other"]), (float)step["lane"], (string)step["then"], result);
                 case "scene": return PlanScene(game, actor, result);
                 case "window": return PlanWindow(game, graph, step, actor, result);
             }

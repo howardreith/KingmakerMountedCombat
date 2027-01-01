@@ -1,0 +1,99 @@
+using System.Linq;
+using Kingmaker.Controllers.Clicks.Handlers;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.View.MapObjects;
+
+// WORLD-02: a party on the move and an armed trap (docs/MOUNTED-INTERACTIONS.md). The same story as the native plan trap-use.
+static class Traps
+{
+    private sealed class Mouse : Kingmaker.PubSubSystem.IMouseHoverHandler
+    {
+        internal UnityEngine.GameObject On; internal int Count;
+        public void OnHoverObjectChanged(UnityEngine.GameObject from, UnityEngine.GameObject to) { On = to; Count++; }
+    }
+
+    [Scenario("A walking party and a trap: only an order that somebody can carry out stops those selected; one attempt, one roll", "disarmed", "failed", AlsoOnFoot = true)]
+    static void Tried(string ending)
+    {
+        var table = Table.For(ref ending);
+        var friend = table.Companion("Friend", 0, 6);
+        var other = table.Companion("Other", 0, -8);
+        var trap = table.Place(Table.Trap, 14, 0);
+        var view = trap.Body.GetComponent<TrapObjectView>();
+        table.Rider.Stats.SkillThievery.BaseValue = 5;
+        friend.Stats.SkillThievery.BaseValue = 0;
+        // Nobody's twenty is enough, and a one is still no disaster.
+        view.Data.DisableDC = ending == "failed" ? 60 : 1;
+        view.Blueprint.DisableTriggerMargin = 100;
+        table.Send(other, -40, -8);
+        table.Select(table.Rider, friend);
+        table.Walk(-30, 0);
+        table.Seconds(.5);
+        var place = table.Walker.Position;
+
+        // The mouse rests on it.
+        // As the game's pointer does it when the object under it changes: the trap and everybody who listens hear of it.
+        var pointer = Kingmaker.Game.Instance.ClickEventsController;
+        var change = typeof(Kingmaker.Controllers.Clicks.PointerController).GetMethod("OnHoverChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var mouse = new Mouse();
+        Kingmaker.PubSubSystem.EventBus.Subscribe(mouse);
+        change.Invoke(pointer, new object[] { null, trap.Body });
+        table.Check(mouse.On == trap.Body && mouse.Count == 1, "the game says that the mouse is on the trap");
+        table.Check(new ClickMapObjectHandler().GetPriority(trap.Body, trap.Position) == 1f, "the game would take a click there");
+        table.Frames(3);
+        change.Invoke(pointer, new object[] { trap.Body, null });
+        Kingmaker.PubSubSystem.EventBus.Unsubscribe(mouse);
+        table.Check(mouse.On == null && mouse.Count == 2, "and that it has left");
+        // The friend alone cannot do it.
+        table.Select(friend);
+        table.Frames(1);
+        Runner.Measured("walker at " + At(table.Walker) + ", friend at " + At(friend) + ", other at " + At(other) + "; rolls " + table.Rolls.Count + " after resting the mouse on it");
+        table.Check(!new ClickMapObjectHandler().OnClick(trap.Body, trap.Position, 0), "without Trickery the game refuses");
+        table.Frames(3);
+        table.Check(table.Walker.Position.x < place.x - 1 && table.Rolls.Count == 0 && friend.Commands.Raw.Any(one => one != null), "so far everybody goes on and nothing is rolled");
+
+        table.Select(table.Rider, friend);
+        table.Click(trap);
+        var stopped = friend.Position;
+        table.Until(() => table.Rolls.Count > 0, 12, "the rider tries it");
+        table.Seconds(4);
+        Runner.Measured("rolls " + string.Join(" ", table.Rolls.ToArray()) + ", trap " + (view.TrapActive ? "still armed" : "disarmed") + "; walker at " + At(table.Walker) + ", friend from " + stopped.x.ToString("0.0") + " to " + At(friend) + ", other on to " + At(other));
+        table.Check(table.Rolls.Count == 1 && table.Rolls[0] == "Rider:" + StatType.SkillThievery && table.Used.Count == 1, "once, with their own Trickery");
+        table.Check(view.TrapActive == (ending == "failed"), "the game's own result: " + ending);
+        table.Check((friend.Position - stopped).magnitude < .6f, "the friend stopped there");
+        table.Check(other.Position.x < -20, "whoever was not selected went on");
+        if (ending != "failed") return;
+
+        // A failure ends the order. Another click is another attempt.
+        table.Select(table.Rider);
+        table.Click(trap);
+        table.Until(() => table.Rolls.Count > 1, 6, "the next click tries again");
+        table.Seconds(3);
+        table.Check(table.Rolls.Count == 2, "and once only");
+    }
+
+    [Scenario("A trap order that was called off is never tried later", "walk", "Hold", "Stop", AlsoOnFoot = true)]
+    static void CalledOff(string by)
+    {
+        var table = Table.For(ref by);
+        var friend = table.Companion("Friend", 0, 6);
+        var trap = table.Place(Table.Trap, 16, 0);
+        table.Rider.Stats.SkillThievery.BaseValue = 5;
+        friend.Stats.SkillThievery.BaseValue = 0;
+        table.Select(table.Rider, friend);
+        table.Click(trap);
+        table.OnTheWay(trap);
+        table.Select(table.Rider);
+        if (by == "walk") table.Walk(-6, 0); else if (by == "Hold") table.Hold(); else table.Stop();
+        table.Seconds(6);
+        Runner.Measured("six seconds after " + by + ": rolls " + table.Rolls.Count + ", uses " + table.Uses(trap) + ", walker at " + At(table.Walker));
+        table.Check(table.Rolls.Count == 0 && table.Uses(trap) == 0, "nobody tries it any more");
+        table.Click(trap);
+        table.Until(() => table.Uses(trap) > 0, 14, "the next order works");
+        table.Seconds(3);
+        Runner.Measured("after the next click: rolls " + string.Join(" ", table.Rolls.ToArray()) + ", uses " + table.Uses(trap));
+        table.Check(table.Rolls.Count == 1, "once");
+    }
+
+    static string At(Kingmaker.EntitySystem.Entities.UnitEntityData unit) => unit.Position.x.ToString("0.0");
+}
