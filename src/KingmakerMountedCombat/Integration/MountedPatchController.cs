@@ -138,7 +138,7 @@ namespace KingmakerMountedCombat.Integration
                 // Each class tab of the character sheet shows its own pick of a feat that two classes gave at the same level.
                 PatchCavalier(null, typeof(Kingmaker.UI.Common.UIUtilityUnit), "TryGetSelected", 0x0600435B,
                     new[] { typeof(Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(int), typeof(Kingmaker.Blueprints.Classes.BlueprintProgression),
-                        typeof(List<Kingmaker.UI.Common.UIUtilityUnit.FeatureSelectionInfo>) }, null, nameof(PatchMethods.CavalierClassTab));
+                        typeof(List<Kingmaker.UI.Common.UIUtilityUnit.FeatureSelectionInfo>) }, null, nameof(PatchMethods.CavalierTabFeat));
                 // Sprint 08A: the two native uses of the class list that are not a choice of class. A level already being built counts as that of a
                 // listed class until it is applied, and the dungeon's random boon never names the Cavalier.
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.ApplyClassMechanics), "ApplyHitPoints", 0x060028AA,
@@ -2425,7 +2425,7 @@ namespace KingmakerMountedCombat.Integration
                 catch (Exception error) { PatchBridge.Logger?.Exception("Cavalier bonus feat row", error); }
             }
 
-            internal static void CavalierClassTab(ref Kingmaker.Blueprints.Classes.BlueprintFeature __result, Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection featureAsSelection,
+            internal static void CavalierTabFeat(ref Kingmaker.Blueprints.Classes.BlueprintFeature __result, Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection featureAsSelection,
                 Kingmaker.UnitLogic.UnitDescriptor unit, int level, Kingmaker.Blueprints.Classes.BlueprintProgression progression, List<Kingmaker.UI.Common.UIUtilityUnit.FeatureSelectionInfo> processedFeatures)
             {
                 try { __result = CavalierClassTabs.Own(__result, featureAsSelection, unit, level, progression, processedFeatures); }

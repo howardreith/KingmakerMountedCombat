@@ -83,7 +83,9 @@ Energy weapons, and complete UI inspection.
 
 - Native gameplay of Mounted Shield has **not** been observed by the agent in this or any earlier continuation (see HANDOFF.md).
 - PN3-F5: a foreign mod that selects feats ignoring prerequisites can, for one frame, see Mounted Shield in a list before
-  KMC withdraws it (optional compatibility limit; stock selection is unaffected).
+  KMC withdraws it (optional compatibility limit; stock selection is unaffected). Compared offline with the game's own level-up controller (KI10A4,
+  `CatalogLooseChooser`): the game's own lists refuse at once, and the first question to one of them already ends the interval. A list that the other
+  mod copied for itself is never changed by KMC; the feat taken from it has no effect in that session.
 - The historical Sprint 6 diagnostic rows still force check dice above 20 by their original design (PN14-F5); this affects
   agent diagnostics only, not play.
 - The supplemental pre-native review loop did not return PASS in fourteen rounds; the last three found no defect in the

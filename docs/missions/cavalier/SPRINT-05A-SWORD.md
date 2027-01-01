@@ -36,7 +36,7 @@ Branch `codex/kmc-cav-05-sword` on the Sprint 04 stack. Offline work only: nothi
 - **A mounted feat is offered here only while the fighter's list offers it.** Mounted Combat's service withdraws a feat whose rule is not in effect from that list.
 - **The combat feats are listed in the slot itself.** The earlier draft nested the native combat pick in it. A nested pick could be opened first and filled after another feat had opened a mounted one, and the level-up window draws only two nested lists (`CharBFeatureSelector.FillData`), so a Weapon Focus inside it would have had no list for its weapon.
 - **A combat feat chosen before another choice opens a mounted feat stays.** That order is legal: the character could not take a mounted feat when he chose.
-- **A refused second step stays open.** The window still shows the weapons as available, but none is taken and the level-up stays incomplete until the player goes back on one of the two choices. Only a feat learned between the two steps can cause this.
+- **A refused second step stays open.** None of the weapons can be taken and the level-up stays incomplete until the player goes back on one of the two choices. Only a feat learned between the two steps can cause this. Since the repair of KI10A2 the window shows every weapon of that list as blocked (`CavalierBonusFeatRow`, after the game's own question for each row), and the description of the bonus feat says what to do; after Back they are free again.
 - **The bonus feat is not limited to the class path's other picks.** It is a separate slot, as the charter asks.
 
 ## Effect on existing fixtures
