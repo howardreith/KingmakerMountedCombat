@@ -1,5 +1,6 @@
-scripts/Test-LeavingScenarios.ps1 on this branch (KI05A, review round 1), offline, in the game's own rules; no game was started.
-Each case prints the reactions everybody has before and after, as the game gave them; for every loss of reach the places before and after the deciding update; each attack with hit or miss; and what the mod refused and why.
+scripts/Test-LeavingScenarios.ps1 on this branch (KI05A, review round 2), offline, in the game's own rules; no game was started.
+The single cases print, for every loss of reach, the places before and after the deciding update, the reactions of those concerned before and after as the game gave them, each attack with hit or miss, and what the mod refused and why.
+The sweeps of 32 places print totals only and hand the reactions out themselves. The pair that rides off prints attacks and payments, not the places. "reactions left=0" in a refusal marks a control whose reaction was already spent.
 
 PASS Leaving.InTheUpdateOfATurn:circles
     = reactions before: Rider 1 of 1, Mount 1 of 1, Enemy 1 of 1

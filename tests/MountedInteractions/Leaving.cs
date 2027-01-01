@@ -73,14 +73,17 @@ static class Leaving
     private static void ShowRefusals() { var all = Refusals(); foreach (var line in all.Distinct()) Runner.Measured("the mod's log: " + line); if (all.Length == 0) Runner.Measured("the mod's log: no attack was refused"); }
     private static bool Refused(UnitEntityData by, UnitEntityData on) => Refusals().Any(line => line.Contains("attacker=" + by.UniqueId + " ") && line.Contains("target=" + on.UniqueId + " ") && line.Contains("only the attacker's seat turned away") && !line.Contains("reactions left=0"));
 
-    // Combat Reflexes, made of the game's own part: Dexterity's bonus is added to the unit's own number of reactions a round.
+    // Combat Reflexes, made of the same parts as the shipped feat, with the same values (docs/evidence/known-issues-2/combat-reflexes-contract.txt): Dexterity's
+    // bonus is added to the unit's own number of reactions a round, again when Dexterity changes, and it may react before its first turn.
     private static void Reflexes(UnitEntityData unit)
     {
         var feat = table.World.Find<Kingmaker.Blueprints.Classes.BlueprintFeature>("0f8939ae6f220984e8fb568abbdfba95") ?? table.World.Shipped<Kingmaker.Blueprints.Classes.BlueprintFeature>("0f8939ae6f220984e8fb568abbdfba95", "CombatReflexes", made =>
         {
             var part = ScriptableObject.CreateInstance<Kingmaker.Designers.Mechanics.Facts.DerivativeStatBonus>();
-            part.BaseStat = Kingmaker.EntitySystem.Stats.StatType.Dexterity; part.DerivativeStat = Kingmaker.EntitySystem.Stats.StatType.AttackOfOpportunityCount;
-            made.Groups = new Kingmaker.Blueprints.Classes.FeatureGroup[0]; made.Ranks = 1; made.ComponentsArray = new Kingmaker.Blueprints.BlueprintComponent[] { part };
+            part.BaseStat = Kingmaker.EntitySystem.Stats.StatType.Dexterity; part.DerivativeStat = Kingmaker.EntitySystem.Stats.StatType.AttackOfOpportunityCount; part.Descriptor = Kingmaker.Enums.ModifierDescriptor.Feat;
+            var again = ScriptableObject.CreateInstance<Kingmaker.Designers.Mechanics.Facts.RecalculateOnStatChange>(); again.Stat = Kingmaker.EntitySystem.Stats.StatType.Dexterity;
+            var early = ScriptableObject.CreateInstance<Kingmaker.UnitLogic.FactLogic.AddCondition>(); early.Condition = Kingmaker.UnitLogic.UnitCondition.AttackOfOpportunityBeforeInitiative;
+            made.Groups = new Kingmaker.Blueprints.Classes.FeatureGroup[0]; made.Ranks = 1; made.ComponentsArray = new Kingmaker.Blueprints.BlueprintComponent[] { part, again, early };
         });
         unit.Stats.Dexterity.BaseValue = 14;
         unit.Descriptor.AddFact(feat);

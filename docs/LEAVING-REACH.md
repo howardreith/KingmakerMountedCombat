@@ -34,16 +34,18 @@ Unchanged, and covered by the same scenarios:
 
 - A foe that leaves the rider's reach and the animal's provokes each of them once, and each pays with its own reaction, with one reaction or three, club or spear, in both modes. On foot it is the same for one.
 - When the pair rides off, a foe with Combat Reflexes can strike the rider and the animal once each in turns. In real time the game lets a unit that has long fought two strike only the one it aims at.
-- With two foes, or with another pair whose animal turns as well, only the foe whose own step crosses the edge provokes, and only the rider it leaves. The refused rider still had its reaction.
+- With two foes, or with another pair whose animal turns as well, only the foe whose own step crosses the edge provokes, and only the rider it leaves. With three reactions, and with the second pair, the refused rider still had a reaction left. In the case with one reaction it had none left
+  (`reactions left=0`): that case is a control for a spent reaction, not proof of the refusal.
 - A foe that is **ordered** to walk away, by the game's command and movement, provokes each of them once: club and spear, both modes, on foot too, and with the spear also while the animal turns.
 
-The [list for this draft](evidence/known-issues-2/leaving-reach-now.txt) has, for each loss of reach, the places before and after the deciding update, the reactions before and after, each attack with hit or miss, and each refusal. No
-reaction is handed out by the test except in the sweeps of 32 places: the game gives them back itself, in real time when their time is over and in turns at each one's own turn.
+The [list for this draft](evidence/known-issues-2/leaving-reach-now.txt) has, in its single cases, for each loss of reach the places before and after the deciding update, the reactions before and after, each attack with hit or miss, and each refusal. The sweeps of 32 places give totals
+only, and the pair that rides off gives attacks and payments without the places. No reaction is handed out by the test except in the sweeps of 32 places: the game gives them back itself, in real time when their time is over and in turns at each one's own turn.
 
 ## Limits
 
 - A foe that walks away while the animal turns away faster gets off free, if the turn lost it before its step did. That is the rule's own consequence: it was no longer threatened when it left.
-- Combat Reflexes is made of the game's own part that adds Dexterity's bonus to the number of reactions a round. What the shipped feat itself contains was not read, and it was not played.
+- Combat Reflexes is built from the game's own parts with the shipped feat's values, which were [read from the installed game](evidence/known-issues-2/combat-reflexes-contract.txt): Dexterity's bonus is added to the number of
+  reactions a round, and the unit may react before its first turn. It was not played in the game.
 - The other side is as before: a foe gets its attack on a rider whose animal moved, also when the seat's swing did more than the step.
 - Proper Flanking 2 adds its minimum reach to both of the game's questions of reach, also to the one asked here. So a foe whose own step crosses that minimum still provokes, and one that the turn alone brings too close
   does not. This was read in that mod's code, not played.
