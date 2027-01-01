@@ -10,10 +10,12 @@ static class SaveWaits
 {
     static bool fails, fallen;
     static int lasts;
-    static System.Action atFault; static string whose;
-    static void Fails(string message) { if (fails && message.Contains("Mounted combat command accepted") && message.Contains(whose)) { fails = false; atFault?.Invoke(); fallen = lasts != 0; throw new System.IO.IOException("the log fails"); } Fallen(); }
+    static System.Action atFault, atReport; static string whose;
+    static void Fails(string message) { if (fails && message.Contains("Mounted combat command accepted") && message.Contains(whose)) { fails = false; atFault?.Invoke(); fallen = lasts != 0; throw new System.IO.IOException("the log fails"); } Down(); }
     // The log stays down: every further line fails too, the report of the refusal among them.
-    static void Fallen() { if (fallen) throw new System.IO.IOException("the log fails"); }
+    static void Down() { if (fallen) throw new System.IO.IOException("the log fails"); }
+    // The refusal is reported as soon as the order has been withdrawn.
+    static void Fallen() { atReport?.Invoke(); Down(); }
 
     // As the production readiness asks it: is anything of these units still unsettled?
     static bool Holds(params UnitEntityData[] units)
@@ -37,35 +39,39 @@ static class SaveWaits
         var mounts = kind.Contains("mount"); var actor = mounts ? table.Mount : table.Rider; whose = mounts ? "action=MountPrimaryNatural" : ""; if (mounts) Bite(table);
         UnitCommand refused = null; int struck = 0, others = 0; System.Func<System.Collections.Generic.IEnumerable<UnitCommand>> held = () => actor.Commands.Raw.Concat(actor.Commands.Queue);
         // The game's own reaction, paid and begun at the very moment the order fails.
-        UnitCommand reaction = null; var fights = table.Rider.CombatState; fights.Cooldown.Initiative = 0; var given = 0; var beside = kind.Contains("reaction"); var begun = false;
+        UnitCommand reaction = null; var fights = table.Rider.CombatState; fights.Cooldown.Initiative = 0; var given = 0; int afterPayment = -1, afterWithdrawal = -1; var beside = kind.Contains("reaction"); var begun = false;
         atFault = () =>
         {
             refused = held().Single(one => one != null && !one.IsFinished); struck = rolls.Of(table.Rider, enemy); others = Table.Orders(mounts ? table.Rider : table.Mount).Count();
-            if (!beside) return;
+            atReport = () => afterWithdrawal = fights.AttackOfOpportunityCount;
+            if (!beside) { afterPayment = fights.AttackOfOpportunityCount; return; }
             if (fights.AttackOfOpportunityCount < 1) fights.AttackOfOpportunityCount = 1;
             var left = fights.AttackOfOpportunityCount;
             if (fights.AttackOfOpportunity(enemy)) reaction = Table.Orders(table.Rider).Single(one => one is Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity);
-            given = left - fights.AttackOfOpportunityCount; begun = reaction?.IsFinished == false && !rolls.All.Contains("Rider>Enemy aoo");
+            afterPayment = fights.AttackOfOpportunityCount; given = left - afterPayment; begun = reaction?.IsFinished == false && !rolls.All.Contains("Rider>Enemy aoo");
         };
-        table.Attack(enemy); var escaped = false;
+        var earlier = table.Warnings.Count; table.Attack(enemy); var escaped = false;
         for (var frame = 0; frame == 0 || mounts && fails && frame < 900; frame++)
             try { table.Frames(1); } catch (System.Exception error) when (error.ToString().Contains("the log fails")) { escaped = true; }
         table.Check(!fails, "the order was taken by the game before it failed");
         // What the click itself threw has been seen; the world goes on, with a log that works again.
-        fallen = false; atFault = null; if (("" + Ground.InputFailure).Contains("the log fails")) Ground.InputFailure = null;
+        fallen = false; atFault = atReport = null; if (("" + Ground.InputFailure).Contains("the log fails")) Ground.InputFailure = null;
         var kept = table.World.Service("combat").Get("stockIntentTarget") != null;
-        Runner.Trace("seen: the order of " + actor.UniqueId + " failed, orders of the other one " + others + ", the error reached the game's own click: " + escaped + "; a reaction beside it was given: " + begun + ", paid: " + given + ", and is now: " + (reaction == null ? "none" : reaction.IsFinished ? "" + reaction.Result : "under way"));
+        Runner.Trace("seen: the order of " + actor.UniqueId + " failed, orders of the other one " + others + ", the error reached the game's own click: " + escaped + "; a reaction beside it was given: " + begun + ", paid: " + given + ", and is now: " + (reaction == null ? "none" : reaction.IsFinished ? "" + reaction.Result : "under way") + "; reactions left to the Rider once it was paid " + afterPayment + ", once the order was withdrawn " + afterWithdrawal);
         table.Check(begun == beside && given == (beside ? 1 : 0), "the reaction was given and paid, and had not struck, when the order failed");
+        table.Check(afterWithdrawal == afterPayment, "the withdrawal gives no reaction back and takes none");
         table.Frames(2);
         ErrorLog.Errors.RemoveAll(line => line.Contains("the log fails"));
         table.Seconds(4);
         // All of it is told before any of it is judged.
-        var reactions = rolls.All.Count(roll => roll == "Rider>Enemy aoo"); int blows = rolls.Of(actor, enemy), more = rolls.Of(table.Rider, enemy) - struck, orders = Table.Orders(actor).Count(); var stays = held().Contains(refused); var paid = Table.Standard(actor); var holds = Holds(table.Rider, table.Mount);
-        Runner.Trace("seen: the refused order kept to be given again: " + kept + "; in the 4 seconds after: blows by the " + actor.UniqueId + " " + blows + (mounts ? ", new ones by the Rider " + more : "") + ", standard action paid " + (paid > 0) + ", reactions landed " + reactions + "; at their end: that order is still there " + stays + ", unfinished orders of the " + actor.UniqueId + " " + orders + ", a save would wait " + holds);
+        var reactions = rolls.All.Count(roll => roll == "Rider>Enemy aoo"); int blows = rolls.Of(actor, enemy), more = rolls.Of(table.Rider, enemy) - struck, orders = Table.Orders(actor).Count(); var stays = held().Contains(refused); var paid = Table.Standard(actor); var holds = Holds(table.Rider, table.Mount); var cause = "" + refused.Get("ObservedEndCause"); var told = table.Warnings.Skip(earlier).ToArray();
+        Runner.Trace("seen: the refused order kept to be given again: " + kept + "; in the 4 seconds after: blows by the " + actor.UniqueId + " " + blows + (mounts ? ", new ones by the Rider " + more : "") + ", standard action paid " + (paid > 0) + ", reactions landed " + reactions + "; at their end: that order is still there " + stays + ", unfinished orders of the " + actor.UniqueId + " " + orders + ", a save would wait " + holds + "; the order's end is put down to: " + cause + "; the player was told: " + string.Join(" | ", told));
         table.Check(!kept, "the refused order is not kept to be given again");
         table.Check(!escaped, "the game's own click goes on");
         table.Check(blows == 0 && paid == 0 && more == 0, "nobody strikes and nothing is paid");
         table.Check(others == 0 && refused.IsFinished && refused.Result == UnitCommand.ResultType.Interrupt, "that very order was ended: " + refused.Result);
+        table.Check(cause == "Fault", "and its end is put down to the fault: " + cause);
+        table.Check(told.Length == 1 && told[0].StartsWith("Mounted pair command failed closed: "), "the player is told once that the order was refused");
         table.Check(orders == 0 && !stays && !holds, "nothing is left to do, and no save waits");
         table.Check(reactions == (beside ? 1 : 0) && (!beside || reaction.IsFinished && reaction.Result == UnitCommand.ResultType.Success), "a reaction of its own lands once: " + reactions);
         table.Attack(enemy);
@@ -145,7 +151,7 @@ static class SaveWaits
         public bool Began; readonly System.Collections.IEnumerator operation;
         // The slot as it was before: a file of this run only.
         readonly string slot; readonly Kingmaker.EntitySystem.Persistence.SaveInfo info;
-        public bool SlotUntouched => System.IO.File.ReadAllText(slot) == "earlier";
+        public bool SlotUntouched => System.IO.File.ReadAllText(slot) == "earlier" && info.FolderName == slot;
         public Save(Table table, string name, Kingmaker.EntitySystem.Persistence.SaveInfo.SaveType type = Kingmaker.EntitySystem.Persistence.SaveInfo.SaveType.Quick, Save earlier = null)
         {
             slot = earlier?.slot ?? System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(SaveWaits).Assembly.Location), System.Guid.NewGuid().ToString("N") + ".zks");
@@ -180,6 +186,9 @@ static class SaveWaits
         }
     }
 
+    // While a save waits or is written: does it still hold back new orders, and the pair's charge?
+    static string Fences(Table table) => "orders " + table.World.Service("persistence").Get("HasSaveAdmissionFence") + ", charge " + table.World.Service("combat").Get("ChargeAdmissionFenced");
+
     static int Hooks => HarmonyInstance.Create("kmc.tests.count").GetPatchedMethods().Count(method => { var info = HarmonyInstance.Create("kmc.tests.count").GetPatchInfo(method); return info.Prefixes.Concat(info.Postfixes).Concat(info.Transpilers).Any(one => one.owner.Contains("KingmakerMountedCombat") || one.patch.DeclaringType.Assembly.GetName().Name == "KingmakerMountedCombat"); });
 
     [Scenario("The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once none is left it unloads",
@@ -198,9 +207,11 @@ static class SaveWaits
         System.Action refused = () =>
         {
             var drains = (int)table.World.Service("persistence").Get("TeardownDrainCount"); var writes = (bool)table.World.Service("persistence").Get("HasActiveSaveScope") && writing;
-            table.Check(!entry.OnUnload(entry), "the unload is refused");
+            var held = Fences(table); var gone = entry.OnUnload(entry); var still = gone ? "" : Fences(table);
+            table.Check(!gone, "the unload is refused");
             var counted = (int)table.World.Service("persistence").Get("TeardownDrainCount") - drains;
-            Runner.Trace("seen: a writer is under way: " + writing + "; refusals counted: " + counted + "; called settled: " + table.World.Service("persistence").Get("LastTeardownDrainSettled"));
+            Runner.Trace("seen: a writer is under way: " + writing + "; refusals counted: " + counted + "; called settled: " + table.World.Service("persistence").Get("LastTeardownDrainSettled") + "; held back before it: " + held + "; after it: " + still);
+            table.Check(still == held, "what the save holds back stays held back");
             table.Check((!writing || writes && counted == 1) && false.Equals(table.World.Service("persistence").Get("LastTeardownDrainSettled")), "a refusal during the writing is counted once, and none is called settled");
             table.Check(ErrorLog.Errors.RemoveAll(line => line.Contains("A save is still waiting")) > 0, "and says why");
             table.Check(ReferenceEquals(root(), before) && Hooks == hooks && table.Riding == rides && rides != off && (bool)before.Get("IsEnabled") != off, "the mod, its hooks and the pair are still there: " + Hooks);
@@ -225,6 +236,7 @@ static class SaveWaits
         Save first = new Save(table, "first"), second = new Save(table, "second");
         Ticks(table, 3);
         table.Check(first.Waits && !first.Began && !second.Waits && !second.Over, "the first save waits, the second stands behind it");
+        table.Check(Fences(table) == "orders True, charge True", "and holds back new orders and the pair's charge");
         refused();
         Ticks(table, 3);
         table.Check(first.Waits && !second.Over, "both saves go on as before");

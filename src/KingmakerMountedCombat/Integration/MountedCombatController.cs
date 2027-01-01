@@ -983,6 +983,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var actor = command?.Executor;
             if (actor == null || command.IsFinished) return;
+            command.RecordEndCause(MountedAttackEndCause.Fault, "refused order withdrawn");
             try { actor.Commands.InterruptAll(own => ReferenceEquals(own, command)); }
             catch (Exception exception) { TryLogException("Mounted combat refused order withdrawal", exception); }
         }
