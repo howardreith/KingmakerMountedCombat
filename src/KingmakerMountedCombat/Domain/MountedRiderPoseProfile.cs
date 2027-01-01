@@ -475,10 +475,15 @@ namespace KingmakerMountedCombat.Domain
             var y = Math.Max(rest.Y + Math.Min(Math.Max(0f, stand - rest.Y), OutgrownRise * over), from.Y - (float)Math.Sqrt(Math.Max(0f, reach * reach - wide * keep * wide * keep)));
             // Too far for the leg: nearer along the same line, as the solver would draw it. Shortening the height alone would throw the foot as the leg comes to lie level.
             var place = new PoseVector3(x, y, z); float most = StretchedLeg * legLength, far = (place - from).Magnitude; if (far > most) place = from + (place - from) * (most / far);
-            var passed = Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand)));
+            var passed = Hanging(growth);
             if (passed > 0f) place += (OnBack(under, backTop, right, up, forward, side) - place) * passed;
             return backTop + right * (place.X * side) + up * place.Y + forward * place.Z;
         }
+
+        // How far the foot has passed over to that usual place under the hip: 0 until two sizes, 1 from four on.
+        private static float Hanging(float growth) => Math.Max(0f, Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand))));
+        // By how much a leg turns with the back. One that hangs from the hip does not: a back that dips and rolls turns to and fro with that, and the leg would swing under a still hip.
+        public static float LegTurn(float growth, float turn) => turn * (1f - Hanging(growth));
 
         // A place in the frame of the back, its first axis toward the leg's own side.
         private static PoseVector3 OnBack(PoseVector3 place, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side)

@@ -84,7 +84,7 @@ function New-Enlarged([string[]]$Without = @()) {
 # The Dog looks round twice while it stands, once from beginning to end; each look: step, frame, clip, time, covered and all points of the left and the right boot.
 function New-BootWatch([string]$On, [bool]$Alert, [int]$Moving) {
     $looks = New-Object 'System.Collections.Generic.List[object]'; $frame = 100; for ($i = 0; $i -lt 12; $i++) { $frame += 6; $looks.Add(@($On, $frame, '_idle00', [Math]::Round(0.2 * $i, 3), 3, 81, 0, 82)) }
-    if ($Alert) { foreach ($t in 1.9,2.0) { $frame++; $looks.Add(@($On, $frame, '_alert', $t, 0, 81, 0, 82)) }; for ($i = 0; $i -lt 20; $i++) { $frame++; $looks.Add(@($On, $frame, '_alert', [Math]::Round(0.02 + 0.08 * $i, 3), 9, 81, 0, 82)) } }
+    if ($Alert) { $On = $On -creplace '^stood-(.+)$','stand-$1-one'; foreach ($t in 1.9,2.0) { $frame++; $looks.Add(@($On, $frame, '_alert', $t, 0, 81, 0, 82)) }; for ($i = 0; $i -lt 20; $i++) { $frame++; $looks.Add(@($On, $frame, '_alert', [Math]::Round(0.02 + 0.08 * $i, 3), 9, 81, 0, 82)) } }
     $w = New-Watch $Moving; $w.frames = $looks.Count; $w.meshFrames = $looks.Count; $w.headFrames = $looks.Count; $w.bootCover.frames = $looks.Count; $w.bootCover.byFrame = $looks.ToArray(); $w.bootCover.byFrameLost = 0; return $w
 }
 function New-DogAlert {
@@ -347,6 +347,10 @@ foreach ($c in @(
     @('a Dog that never looks round', 'was not seen looking round on the alert at rest, own', { foreach ($look in (& $of 'stood-own').sinceLast.bootCover.byFrame) { $look[2] = '_idle00' } }),
     @('an alert seen from its middle on', 'was not seen looking round', { foreach ($look in (& $of 'stood-both').sinceLast.bootCover.byFrame) { if ([string]$look[2] -ceq '_alert' -and [double]$look[3] -lt 0.5) { $look[2] = '_idle02' } } }),
     @('an alert that broke off', 'was not seen looking round', { foreach ($look in (& $of 'stood-both').sinceLast.bootCover.byFrame) { if ([string]$look[2] -ceq '_alert' -and [double]$look[3] -gt 0.6 -and [double]$look[3] -lt 1.8) { $look[2] = '_idle02' } } }),
+    @('an alert with one drawn frame missing', 'was not seen looking round', { $cover = (& $of 'stood-own').sinceLast.bootCover; foreach ($look in $cover.byFrame) { if ([string]$look[2] -ceq '_alert' -and [double]$look[3] -ge 0.5) { $look[1] = [int]$look[1] + 1 } } }),
+    @('an alert first seen within the twist', 'was not seen looking round', { foreach ($look in (& $of 'stood-own').sinceLast.bootCover.byFrame) { if ([string]$look[2] -ceq '_alert' -and [double]$look[3] -lt 0.25) { $look[2] = '_idle02' } } }),
+    @('an alert seen while the Dog rode', 'was not seen looking round', { foreach ($look in (& $of 'stood-own').sinceLast.bootCover.byFrame) { $look[0] = 'ride-own' } }),
+    @('a look that was counted and not measured', 'were written down', { $watch = (& $of 'stood-own').sinceLast; $watch.frames++; $watch.headFrames++ }),
     @('an alert with too few looks in the twist', 'was not seen looking round', { foreach ($look in (& $of 'stood-own').sinceLast.bootCover.byFrame) { if ([string]$look[2] -ceq '_alert' -and [double]$look[3] -gt 0.4 -and [double]$look[3] -lt 0.8) { $look[3] = 0.95 } } }),
     @('a look that was not written down', 'were written down', { $w = (& $of 'stood-own').sinceLast; $w.bootCover.byFrame = @($w.bootCover.byFrame | Select-Object -Skip 1) }),
     @('a look counted as lost', 'were written down', { (& $of 'stood-own').sinceLast.bootCover.byFrameLost = 1 }),

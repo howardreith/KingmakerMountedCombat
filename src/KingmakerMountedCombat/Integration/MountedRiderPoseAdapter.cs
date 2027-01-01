@@ -763,14 +763,15 @@ namespace KingmakerMountedCombat.Integration
             var side = 1f; var hanging = default(PoseVector3);
             if (outgrownSaddle != null)
             {
-                // Riding Dog: the feet belong to the seat and turn with the back under it, whatever the hip joints do.
+                // Riding Dog: the feet belong to the seat and turn with the back under it, whatever the hip joints do. On a Dog far too large the leg hangs from the hip and keeps still.
+                var turned = SaddleSeat.LegTurn(outgrown, legsTurn);
                 var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
                 var usual = ToPose(saddleMountRoot.InverseTransformVector(requestedTarget - root));
                 var knee = ToPose(saddleMountRoot.InverseTransformVector(bendHint - root));
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(SaddleSeat.FootFromSeat(usual, hip, ToPose(saddleMountRoot.InverseTransformPoint(pelvis.position)), legsTurn)));
-                hanging = hip + SaddleSeat.Turned(usual, legsTurn);
-                bendHint = saddleMountRoot.TransformPoint(ToUnity(hip + SaddleSeat.Turned(knee, legsTurn)));
-                evaluatedFootRotation = animatedFootRotation = Quaternion.AngleAxis(legsTurn, saddleMountRoot.TransformDirection(Vector3.up)) * evaluatedFootRotation;
+                hanging = hip + SaddleSeat.Turned(usual, turned);
+                bendHint = saddleMountRoot.TransformPoint(ToUnity(hip + SaddleSeat.Turned(knee, turned)));
+                evaluatedFootRotation = animatedFootRotation = Quaternion.AngleAxis(turned, saddleMountRoot.TransformDirection(Vector3.up)) * evaluatedFootRotation;
             }
             if (seatedBack != null && seatedBack == bareback && saddle.Share > 0f)
             {

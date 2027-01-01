@@ -11,16 +11,17 @@ function Assert-BootLooks($Watch, [string]$On, [bool]$Alert) {
     $cover = Get-KmcPlanField $Watch 'bootCover'; if ($null -eq $cover) { throw "Nobody asked $On whether the boots were covered." }
     if (-not ([int]$cover.leather -ge 300 -and [int]$cover.coat -ge 1000)) { throw "A look $On had only $($cover.leather) faces of a saddle and $($cover.coat) of a coat." }
     $looks = @(Get-KmcPlanField $cover 'byFrame'); $lost = Get-KmcPlanField $cover 'byFrameLost'
-    if ($null -eq $lost -or $lost -ne 0 -or $looks.Count -ne $cover.frames -or $cover.frames -ne $Watch.meshFrames) { throw "Of $($Watch.meshFrames) looks $On only $($looks.Count) were written down." }
-    $worst = 0.0; $run = @(); $whole = 0; $last = -1.0
+    if ($null -eq $lost -or $lost -ne 0 -or $looks.Count -ne $cover.frames -or $cover.frames -ne $Watch.meshFrames -or $Watch.frames -ne $Watch.meshFrames) { throw "Of $($Watch.meshFrames) looks $On only $($looks.Count) were written down." }
+    $worst = 0.0; $run = @(); $whole = 0; $last = -1.0; $frame = 0
     foreach ($look in $looks) {
         if (@($look).Count -ne 8 -or -not ([int]$look[5] -ge 40 -and [int]$look[7] -ge 40 -and [int]$look[4] -ge 0 -and [int]$look[6] -ge 0)) { throw "A look $On asked too few points of a boot: $($look -join ', ')." }
         foreach ($side in @('left', 4), @('right', 6)) { $share = [int]$look[$side[1]] / [double]$look[$side[1] + 1]; $worst = [Math]::Max($worst, $share)
             if (-not ($share -le $covered)) { throw "The $($side[0]) boot $On was covered to $([Math]::Round($share, 3)) at $($look[0])@$($look[1]), $($look[2]) $($look[3])." } }
-        # One pass of the clip: its time only grows. Whole is one seen from before the twist until after it, with at least five looks in between.
-        $time = [double]$look[3]; if ([string]$look[2] -cne '_alert') { $run = @(); $last = -1.0; continue }
-        if ($time -lt $last) { $run = @() }; $last = $time; $run += $time
-        if ($run[0] -le 0.35 -and $time -ge 0.9 -and @($run | Where-Object { $_ -ge 0.35 -and $_ -le 0.9 }).Count -ge 5) { $whole++; $run = @(9.0) }
+        # One pass of the clip while the Dog stands: its time only grows, and no drawn frame of it is missing. Whole is one seen from before the twist, which lies between 0.2 and
+        # 0.8 seconds, until after it, with at least five looks in between.
+        $time = [double]$look[3]; if ([string]$look[2] -cne '_alert' -or [string]$look[0] -cnotlike 'stand-*') { $run = @(); $last = -1.0; continue }
+        if ($time -lt $last -or [int]$look[1] -ne $frame + 1) { $run = @() }; $last = $time; $frame = [int]$look[1]; $run += $time
+        if ($run[0] -le 0.2 -and $time -ge 0.9 -and @($run | Where-Object { $_ -ge 0.2 -and $_ -le 0.9 }).Count -ge 5) { $whole++; $run = @(9.0) }
     }
     foreach ($side in 'left','right') { if (-not ([double]$cover.$side -le $covered)) { throw "The $side boot $On was covered to $($cover.$side) ($($cover."${side}At"))." } }
     if ($Alert -and $whole -lt 1) { throw "The Dog was not seen looking round on the alert $On, not once from beginning to end: $(@($looks | Where-Object { [string]$_[2] -ceq '_alert' }).Count) looks in that clip." }

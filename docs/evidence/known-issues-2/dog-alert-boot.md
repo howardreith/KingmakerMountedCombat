@@ -13,6 +13,8 @@ A second fault lay under it. Each foot hung from its own hip joint. In a rider's
 - On a Dog that has outgrown its rider, the boots still rise onto the leather as before. They now move out by 0.10 instead of 0.15 of the growth, because the feet start further out. All limits on how far a foot or knee may move in one step are the old ones.
 - Only the drawn legs on the Riding Dog change. Hips, the rider's place for the rules, hitboxes, targeting, who may ride, and every other mount are untouched.
 
+- On a Dog four or more sizes too large the leg hangs still under the hip, as in 0.3.9. The first version of this change let it turn with the back there, too: on a back that dips by 19 degrees and rolls, a Small Gnome's foot moved by 3.8 mm in a step where 0.1 mm is the limit. An independent review found it (1 January 2027, after the two runs below); the old test passed no turn and could not see it. The turn now fades out between two and four sizes, and the test uses the turn that the game code uses. Nothing below two sizes changes, so the runs below still show the seat of this page.
+
 ## Offline result
 
 The installed Dog, its saddle and all its clips (`_alert` at 40 moments), the four Small bodies, hips as wide as they stand and closed, upright and leaning to either side. 1416 looks at a boot for each row. "Over" counts looks with more than a quarter of the boot 2 cm or deeper in coat or leather.
@@ -62,6 +64,8 @@ The installed Dog, its saddle and all its clips (`_alert` at 40 moments), the fo
 
 The model agrees with the game: with the hips as they stand, the released seat fails in `_alert` alone and with the left boot alone, at the usual proportion, and is clean for a rider of ordinary size on the grown Dog, as in run 52925027333.
 
+The component test also keeps the released foot, worked out on its own, beside the new one. At the ordinary size on a level back or one rolled by 4 degrees the new seat hides no boot in any pose, the released one in 73 of 484. On a back rolled by 8 degrees with the hips stuck to it, which the game does not draw (there the hips stay upright), the new seat hides 70 of 768 and the released one 205; 25 of the 70 are hidden more than before.
+
 Seven recorded moments of the clip are a component test ("a rider's boots stay out of the Riding Dog's coat while it looks about on the alert"). It also asks the released seat and must find it at fault.
 
 ## In the game
@@ -77,6 +81,6 @@ Both plans passed on 31 December 2026 on OLD LAPTOP (HOWARD-LAPTOP), at commit `
 | 53056489019, `small-enlarged` | a rider of usual size on the grown Dog | 129 (not counted) | 0.00 | 0.00 |
 | 53056489019, `small-enlarged` | both one size larger | 171 (not counted) | 0.00 | 0.00 |
 
-0.25 is allowed; the released seat had 0.337 in run 52913095104. `dog-alert` refuses a run in which the Dog never looked round, or in which that stretch was not seen whole. `small-enlarged`, which had failed for this boot in 0.3.9, passes with all four of its cases, the Horse among them. Three pictures of `dog-alert` were looked at; the one from the front shows both legs outside the leather.
+0.25 is allowed; the released seat had 0.337 in run 52913095104. `dog-alert` refuses a run in which the Dog never looked round, or in which that stretch was not seen whole. Since the review whole means: every drawn frame from 0.2 seconds or earlier to 0.9 seconds or later, while the Dog stands. The kept record passes that, too: each of its five alerts was seen in 70 frames without a gap, from 0.09 to 0.13 seconds on. `small-enlarged`, which had failed for this boot in 0.3.9, passes with all four of its cases, the Horse among them. Three pictures of `dog-alert` were looked at; the one from the front shows both legs outside the leather.
 
 Not played: Gnomes, and Halfling women. They are in the table above only. Whether the slightly wider seat looks right is for the owner to say.
