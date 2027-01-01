@@ -92,11 +92,12 @@ function Get-KmcPublicPackageDll([string]$PackagePath, [string]$ExpectedSha256) 
     } finally { $zip.Dispose() }
 }
 
-# Every line of a commit's source that gives the switch a value, as it stands there; with the name of its file if that is not the switch's own.
+# Every place in a commit's source that gives the switch a value, each as its whole line; with the name of its file if that is not the switch's own. Read from the files themselves,
+# so that neither a value on the next line nor a setting of the one who runs git hides or changes one.
 function Get-KmcPublicSwitchLines([string]$RepoRoot, [string]$Commit) {
-    $found = (Invoke-KmcPublicGit $RepoRoot @('grep','-h','-E','OfferedInOrdinaryPlay[[:space:]]*=[^=>]',$Commit,'--',$KmcPublicSwitchFile) @(0,1)).lines
-    $else = (Invoke-KmcPublicGit $RepoRoot @('grep','-E','OfferedInOrdinaryPlay[[:space:]]*=[^=>]',$Commit,'--','src',(':(exclude)' + $KmcPublicSwitchFile)) @(0,1)).lines
-    return (@(@($found) + @($else) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd("`r") }) -join '|')
+    $files = (Invoke-KmcPublicGit $RepoRoot @('grep','--no-color','--full-name','-l','-e','OfferedInOrdinaryPlay',$Commit,'--','src') @(0,1)).lines
+    return (@(foreach ($name in $files) { $path = $name.Substring($Commit.Length + 1); $text = (Invoke-KmcPublicGit $RepoRoot @('show','--no-color','--no-textconv',($Commit + ':' + $path))).lines -join "`n"
+        foreach ($found in [regex]::Matches($text, '(?m)^.*OfferedInOrdinaryPlay\s*=(?![=>]).*$')) { $(if ($path -cne $KmcPublicSwitchFile) { $path + ': ' } else { '' }) + $found.Value.TrimEnd("`r") } }) -join '|')
 }
 
 function Assert-KmcPublicCandidate([string]$RepoRoot, [string]$PackagePath, $Manifest, [string]$GameRoot) {

@@ -668,10 +668,13 @@ function Released([scriptblock]$Main, [scriptblock]$Beyond, [string]$Alias = '')
     try { return (Candidate { Put-Switch 'true'; if ($Main) { & $Main }; [void](Commit 'released'); [void](In-Repo update-ref refs/remotes/origin/main HEAD); & $Beyond } $Alias) } finally { [void](In-Repo update-ref refs/remotes/origin/main main) }
 }
 $work = { [IO.File]::WriteAllText((Join-Path $repo 'other.txt'), 'work'); [void](Commit 'work') }; $beside = Join-Path (Split-Path $file) 'B.cs'
+[void](In-Repo config grep.lineNumber true); [void](In-Repo config grep.column true); [void](In-Repo config color.ui always)   # whoever runs git may have these set
 $why = Released $null $work; Check ($why -ceq '') ('the launcher admits a commit beyond a main that offers the class' + $(if ($why) { ': ' + $why } else { '' }))
 foreach ($case in @(
     @('the released main itself','is on main',$null,{ }), @('a build that switches the class off again','not hold the same one switch',$null,{ Put-Switch 'false'; [void](Commit 'off') }),
     @('a second file that sets the switch','not hold the same one switch',$null,{ [IO.File]::WriteAllText($beside, 'bool OfferedInOrdinaryPlay = false;'); [void](Commit 'beside') }),
+    @('a switch set again on two lines','not hold the same one switch',$null,{ Put-Switch 'true' "class B { static B() {`r`n OfferedInOrdinaryPlay`r`n = false; } }`r`n"; [void](Commit 'two lines') }),
+    @('a main that sets its switch again on two lines','not exactly the public switch',{ Put-Switch 'true' "class B { static B() {`r`n OfferedInOrdinaryPlay`r`n = false; } }`r`n" },$work),
     @('a main whose second file sets the switch','not exactly the public switch',{ [IO.File]::WriteAllText($beside, 'bool OfferedInOrdinaryPlay = true;') },$work))) {
     $why = Released $case[2] $case[3]; Check ($why -cmatch $case[1]) ('refused beyond a released main: ' + $case[0] + $(if ($why -cnotmatch $case[1]) { ' - said: ' + $why } else { '' }))
 }
