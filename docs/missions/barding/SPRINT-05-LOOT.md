@@ -60,6 +60,7 @@ Every one lies with something of horses, wagons and roads, in an open container 
 | In it already | 19 gold, a turquoise, a Potion of Shield of Faith, two daggers | four Cure Light Wounds, a Heroism | an Elven Curve Blade +2 (frost), 17 rations | two heavy shields, two scrolls of Resist Sonic, a map, a green quartz, 344 gold |
 | Lock | none | none | none | none |
 | The way there | through the Fort's gate, as the story opens it | on foot from the entry | only with the story, which takes the party from the ledge at the entry down to the battlefield, whichever plan it chose; see below | on foot from the harbor's entry, `PitaxTownPort_Enter`, which the town's own list of ways offers as "Port" |
+| On foot, as played | 11 s from the gate (`StagLordFort_StagFortOut`) | 7 s from the entry; also opened from the saddle | 66 s from the edge of the battlefield | 7 s from the harbor's entry |
 | How long one can go there | until the party has returned to Jamandi, at the end of the first chapter: then the capital is built on the spot (`Location_Capital`) | at any time, once the lair is found (`Location_HodagsDen`, Perception 40) | on the one visit of the story, see below | at any time, once the city is open (`Location_Pitax_Entrances`) |
 | Its scene | always there | always there | the base scene, the same before and after the battle | the mechanics of the harbor, the same in war and in peace |
 
