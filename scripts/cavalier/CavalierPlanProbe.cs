@@ -933,6 +933,8 @@ public static class CavalierPlanProbe
             JObject rolled = of("die").Single(), init = of("init").Single();
             Check((int)rolled["value"] == 17 && (int)rolled["forced"] == 1 && (string)rolled["by"] == "rider" && (string)rolled["roll"] == "initiative" && (int)rolled["rule"] == (int)init["id"] && (string)rolled["step"] == "s1",
                 "the trace marks it as declared and ties it to its rule");
+            Rulebook.Trigger(new RuleInitiativeRoll(target, 23)); JObject set = of("init").Last();
+            Check((int)init["result"] == 17 && init["overridden"] == null && (int)set["result"] == 23 && (bool)set["overridden"] && (int)set["d20"] == 2, "an initiative that the game sets is written down as set, beside the die it did not use");
             int before = nativeRolls;
             Check((int)Rulebook.Trigger(new RuleInitiativeRoll(target)).D20 == 2 && nativeRolls == before + 1 && (int)Get(trace, "Unused") == 1 && of("die").Last()["forced"] == null && (int)of("die").Last()["rolls"] == 1, "another unit's roll is the native die, recorded and not marked");
             Check((int)Rulebook.Trigger(new RuleInitiativeRoll(rider)).D20 == 4 && (int)Get(trace, "Unused") == 0, "values are returned in order and once");

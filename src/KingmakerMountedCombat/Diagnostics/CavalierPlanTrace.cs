@@ -990,6 +990,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["d20"] = Dice(init.D20);
                     row["modifier"] = init.Modifier;
                     row["result"] = init.Result;
+                    if (init.IsOverriden) row["overridden"] = true;   // the game set the result: a summon's is its caster's, a returning fighter keeps his
                     return;
                 case "skill":
                     var skill = (RuleSkillCheck)rule;

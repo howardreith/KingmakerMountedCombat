@@ -475,7 +475,12 @@ function Assert-RecoveryClosedCamp($Run, [string]$Camp, [string[]]$Dead) {
 function Assert-RecoveryTurnOrder($Run, [string]$From, [string]$To, [string]$Rider, [int]$Turns) {
     $first = (Get-KmcPlanRow $Run $From).f; $last = (Get-KmcPlanRow $Run $To).f; $mount = $Rider + 'Mount'
     $mine = @($Run.events | Where-Object { $_.f -ge $first -and $_.f -le $last }); $rolls = @{}
-    foreach ($one in @($mine | Where-Object { [string]$_.k -ceq 'init' })) { if ($rolls.ContainsKey([string]$one.by)) { throw "$($one.by) rolled initiative twice in the fight of $From." }; $rolls[[string]$one.by] = [int]$one.result }
+    foreach ($one in @($mine | Where-Object { [string]$_.k -ceq 'init' })) { if ($rolls.ContainsKey([string]$one.by)) { throw "$($one.by) rolled initiative twice in the fight of $From." }
+        # A result nobody wrote down is no roll of zero. The game's sum is the die and the modifier, unless it says that it set the result itself.
+        $dice = @(Get-KmcPlanField $one 'd20'); $plus = Get-KmcPlanField $one 'modifier'; $sum = Get-KmcPlanField $one 'result'
+        if (-not (Test-KmcPlanInteger $sum) -or -not (Test-KmcPlanInteger $plus) -or -not $dice.Count -or @($dice | Where-Object { -not (Test-KmcPlanInteger $_) -or $_ -lt 1 -or $_ -gt 20 }).Count) { throw "The initiative of $($one.by) in the fight of $From is not known: die '$($dice -join ',')', modifier '$plus', result '$sum'." }
+        if ((Get-KmcPlanField $one 'overridden') -ne $true -and $sum -ne $dice[0] + $plus) { throw "The initiative of $($one.by) in the fight of $From is $sum, and its die and modifier make $($dice[0] + $plus)." }
+        $rolls[[string]$one.by] = [int]$sum }
     foreach ($unit in $Rider, $mount) { if (-not $rolls.ContainsKey($unit)) { throw "$unit rolled no initiative in the fight of $From." } }
     # Everybody the last look before the fight found on its feet, and the hostile the plan sets down, rolled; and nobody else did.
     $seen = @($Run.steps | Where-Object { $_.f -lt $first -and [string]$_.do -ceq 'observe' -and (Get-KmcPlanField $_.result 'life') -is [pscustomobject] }); $foe = @($Run.plan.steps | Where-Object { [string]$_.id -ceq $From -and [string]$_.do -ceq 'spawn' })

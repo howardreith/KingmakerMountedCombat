@@ -158,10 +158,16 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
                 $gap = [Math]::Sqrt([Math]::Pow($end[0][0] - $end[1][0], 2) + [Math]::Pow($end[0][2] - $end[1][2], 2))
                 if (-not (Test-RecoveryNumber $end[2]) -or [Math]::Abs($gap - $end[2]) -gt 0.011) { throw "The walk $($walk[2]) says that they stood $($end[2]) m apart, and their places are $([Math]::Round($gap, 2)) m apart." }
             }
+            # Where they were sent, and how far from it each ends. One alone gets the very place. Of several the game puts the foremost level with the click and everybody in
+            # his place of the formation: in the played walks the owner ended 0.9 m from the click and the companion 2 m. Four metres leave room for that, and are less than half the way.
+            $to = Get-KmcPlanField $one 'goal'; if ($to -isnot [array] -or $to.Count -ne 3 -or @($to | Where-Object { -not (Test-RecoveryNumber $_) }).Count) { throw "The walk $($walk[2]) does not say where it was to go." }
+            $off = @(foreach ($place in $was[0], $is[0], $is[1]) { [Math]::Sqrt([Math]::Pow($place[0] - $to[0], 2) + [Math]::Pow($place[2] - $to[2], 2)) })
+            $missed = "The walk $($walk[2]) was to a place $([Math]::Round($off[0], 1)) m from the owner; the owner ended $([Math]::Round($off[1], 1)) m from it and the companion $([Math]::Round($off[2], 1)) m."
             $way = @(foreach ($k in 0,1) { [Math]::Sqrt([Math]::Pow([double]$is[$k][0] - [double]$was[$k][0], 2) + [Math]::Pow([double]$is[$k][2] - [double]$was[$k][2], 2)) })
             $said = "The owner went $([Math]::Round($way[0], 1)) m and the companion $([Math]::Round($way[1], 1)) m, and they stand $($is[2]) m apart $($walk[2]) (its own orders: $($orders -join ', '))."
             if ($walk[2] -ceq 'alone') { if ($f.ai -ne $true -or $way[0] -lt 7 -or $way[1] -gt 0.5 -or $orders.Count) { throw $said } }
             elseif ($way[0] -lt 3 -or $way[1] -lt 3 -or [double]$is[2] -gt 6 -or $orders -cnotcontains 'UnitMoveTo') { throw $said }
+            if ($off[0] -lt 6.9 -or $off[1] -gt $(if ($walk[2] -ceq 'alone') { 0.5 } else { 4 }) -or ($walk[2] -cne 'alone' -and $off[2] -gt 4)) { throw $missed }
             # The second walk begins where the first one ended.
             if ($null -ne $at) { foreach ($k in 0,1) { if ([Math]::Abs([double]$was[$k][0] - [double]$at[$k][0]) + [Math]::Abs([double]$was[$k][2] - [double]$at[$k][2]) -gt 0.5) { throw 'The two walks do not belong together.' } } }; $at = $is
         }
