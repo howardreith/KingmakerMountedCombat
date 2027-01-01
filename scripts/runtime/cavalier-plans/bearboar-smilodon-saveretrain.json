@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "name": "bearboar-smilodon-saveretrain",
+  "purpose": "Two Cavaliers become Druids with a stock Smilodon and take Cavalier again at the next level with that same animal. The game opens the second level by itself: one rider fills it, closes the window and takes the same level in a window opened again; the other takes it at once. Around it the Mount button was moved, its old place taken by another ability, or it was taken off the bar. The game then writes one save, which a second launch loads.",
+  "cases": [
+    "KI10A1 the second level opens with the link to the new animal, and Cavalier may be taken",
+    "KI10A1 the window that was closed changed nothing, and the one opened again shows the same level",
+    "KI10A1 Cavalier is taken with the one companion the character already has",
+    "KI10A3 another companion starts with one fresh Mount button; the ability on its old place stays",
+    "KI10A3 a Mount button taken off stays off, and one that is moved stays through a level",
+    "KI10A3 nobody else's bar changes, and the save holds the bars as they stood"
+  ],
+  "actors": {
+    "rider": {"level": 2, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 2, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "drag", "do": "shortcut", "actor": "rider", "to": 12},
+    {"id": "to-smilodon", "do": "retrain", "actor": "rider", "class": "Druid", "next": {"class": "Cavalier", "order": "Lion", "close": true, "fill": true}, "choices": {"1": {"3830f3630a33eba49b60f511b4c8f2a8": "571f8434d98560c43935e132df65fe76", "571f8434d98560c43935e132df65fe76": "126712ef923ab204983d6f107629c895"}}},
+    {"id": "drag-again", "do": "shortcut", "actor": "rider", "to": 13},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 3},
+    {"id": "other-dog", "do": "retrain", "actor": "second", "class": "Cavalier", "order": "Paw", "mount": "RidingDog"},
+    {"id": "off", "do": "shortcut", "actor": "second", "off": true},
+    {"id": "second-smilodon", "do": "retrain", "actor": "second", "class": "Druid", "next": {"class": "Cavalier", "order": "Paw"}, "choices": {"1": {"3830f3630a33eba49b60f511b4c8f2a8": "571f8434d98560c43935e132df65fe76", "571f8434d98560c43935e132df65fe76": "126712ef923ab204983d6f107629c895"}}},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "f1e949c3d93fc234da255b94629c5b3a"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "smilodon-retrained-rig"},
+    {"id": "save", "do": "save"}
+  ]
+}

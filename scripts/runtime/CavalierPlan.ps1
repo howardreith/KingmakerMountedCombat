@@ -16,7 +16,7 @@ $script:KmcPlanShapes = [ordered]@{
     charge = @('actor','target'),@('refuse','follow','opening','during','lane','item','meanwhile'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); shortcut = @('actor'),@(); scene = @('actor'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices','next'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); shortcut = @('actor'),@('to','off'); scene = @('actor'),@()
     use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@()
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
@@ -268,6 +268,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
             'rename' { if ($step.name -isnot [string] -or $step.name.Trim() -cne $step.name -or $step.name.Length -lt 1 -or $step.name.Length -gt 24) { Fail "$where gives no plain name." } }
+            'shortcut' {
+                # Without more, Mount is put on a bar that lacks it; "to" drags it to another place of the main bar, "off" takes it off.
+                $to = Get-KmcPlanField $step 'to'; $off = Get-KmcPlanField $step 'off'
+                if (($null -ne $to -and $null -ne $off) -or ($null -ne $to -and (-not (Test-KmcPlanInteger $to) -or $to -lt 0 -or $to -gt 13)) -or ($null -ne $off -and ($off -isnot [bool] -or -not $off))) { Fail "$where moves the Mount button nowhere." }
+            }
             'textures' { if (-not (Test-KmcPlanInteger $step.limit) -or $step.limit -lt 0 -or $step.limit -gt 2) { Fail "$where knows no such quality." } }
             'spawn' {
                 if (@(Get-KmcPlanNames $Plan.targets) -cnotcontains [string]$step.target) { Fail "$where names an undeclared target." }
@@ -374,6 +379,14 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'retrain' {
                 if ([string]$step.class -cnotin @('Fighter','Cavalier','Druid','Ranger')) { Fail "$where class." }
                 $owned[[string]$step.actor] = [string]$step.class -cin 'Druid','Ranger'
+                # The level after a Druid's first is Cavalier with the animal he just chose; its window may be closed and opened again, and the old place of Mount filled meanwhile.
+                $next = Get-KmcPlanField $step 'next'
+                if ($null -ne $next) {
+                    Names $next @('class','order') @('close','fill') "$where next level"
+                    $race = Get-KmcPlanField $Plan.actors.([string]$step.actor) 'race'
+                    if ([string]$step.class -cne 'Druid' -or $level[[string]$step.actor] -ne 2 -or [string]$Plan.name -cnotlike 'bearboar-*-saveretrain' -or [string]$next.class -cne 'Cavalier' -or ([string]$next.order -ceq 'Paw') -ne ([string]$race -ceq 'halfling') -or
+                        [string]$next.order -cnotin @('Sword','Lion','Cockatrice','Shroud','Flame','Paw') -or @('close','fill' | Where-Object { $v = Get-KmcPlanField $next $_; $null -ne $v -and ($v -isnot [bool] -or -not $v) }).Count -or ((Get-KmcPlanField $next 'fill') -and -not (Get-KmcPlanField $next 'close'))) { Fail "$where takes no next level of Cavalier." }
+                }
                 if ([string]$step.class -ceq 'Cavalier') { Build $step $where (Get-KmcPlanField $Plan.actors.([string]$step.actor) 'race'); if ($null -ne (Get-KmcPlanField $step 'race')) { Fail "$where cannot change the race." } }
                 elseif ([string]$step.class -ceq 'Fighter') {
                     foreach ($key in 'archetype','order','mount','race') { if ($null -ne $step.PSObject.Properties[$key]) { Fail "$where has no use for $key." } }
@@ -1528,7 +1541,7 @@ function Get-KmcPlanControlOwners($Request, $Holder) {
     foreach ($name in @(Get-KmcPlanNames $plan.actors)) {
         $steps = @($plan.steps | Where-Object { (Get-KmcPlanField $_ 'actor') -ceq $name }); $last = @($steps | Where-Object { $_.do -ceq 'retrain' }) | Select-Object -Last 1
         # Retrained into another class, he owns a mount again only where a later first level of Cavalier continues the companion of that class.
-        $continues = $null -ne $last -and $last.class -cin 'Druid','Ranger' -and @($steps | Select-Object -Skip ([Array]::IndexOf($steps, $last) + 1) | Where-Object { $_.do -ceq 'levelUp' -and (Get-KmcPlanField $_ 'class') -ceq 'Cavalier' -and (Get-KmcPlanField $_ 'mount') -ceq 'Continue' }).Count -eq 1
+        $continues = $null -ne $last -and $last.class -cin 'Druid','Ranger' -and ($null -ne (Get-KmcPlanField $last 'next') -or @($steps | Select-Object -Skip ([Array]::IndexOf($steps, $last) + 1) | Where-Object { $_.do -ceq 'levelUp' -and (Get-KmcPlanField $_ 'class') -ceq 'Cavalier' -and (Get-KmcPlanField $_ 'mount') -ceq 'Continue' }).Count -eq 1)
         if ($null -eq $last -or $last.class -ceq 'Cavalier' -or $continues) { $ids += [string]$units.$name.id }
     }
     # The one exception, for a plan that ends in save: its rider keeps the companion, and with a supported pair its mounted controls.

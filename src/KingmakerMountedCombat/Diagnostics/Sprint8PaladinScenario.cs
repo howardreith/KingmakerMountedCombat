@@ -104,6 +104,19 @@ namespace KingmakerMountedCombat.Diagnostics
             return Builder.LevelUpController != null && Builder.Unit != null;
         }
 
+        // The open level filled and looked at, but not committed: the player who closes the window.
+        internal JObject FillBuilderLevel(Action assertBuilder)
+        {
+            assertBuilder();
+            var controller = Builder.LevelUpController;
+            var record = new JObject { ["mode"] = controller.State.Mode.ToString(), ["nextLevel"] = controller.State.NextLevel };
+            InProgressLevel = record;
+            Fill(controller, record);
+            Filled?.Invoke(controller, record);
+            InProgressLevel = null;
+            return record;
+        }
+
         // One level outside the chain, for a disposable character with more disclosed experience.
         internal JObject CommitOwnLevel(UnitDescriptor unit)
         {

@@ -13,6 +13,7 @@
 . (Join-Path $PSScriptRoot 'ShortLegSeatChecks.ps1')
 . (Join-Path $PSScriptRoot 'ClosingSaveChecks.ps1')
 . (Join-Path $PSScriptRoot 'PairsColdChecks.ps1')
+. (Join-Path $PSScriptRoot 'RetrainBars.ps1')
 $script:KmcHorseUnit = '4016c7db400ab721ff125aef9e65e202'
 
 # The Horse of the dwarf's route, and the stock companions the product seats without a hand-made profile (Domain MountedRiderProfileCatalog.BarebackSeat): Bear, Boar, Dog, Wolf, Ekundayo's own Wolf, Elk, Smilodon, Leopard, Monitor Lizard.
@@ -370,6 +371,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
     $failures = New-Object 'System.Collections.Generic.List[string]'; $passed = New-Object 'System.Collections.Generic.List[string]'
     function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body; $passed.Add($Name) } catch { $failures.Add($Name + ': ' + $_.Exception.Message) } }
     $expect = [string]$pick.expect; $two = Test-KmcPairsCold ([string]$Request.runId)
+    if ((Test-KmcRetrainCold ([string]$Request.runId)) -ne ($null -ne (Get-KmcPlanField $b 'bars'))) { throw 'The bars of the party belong to the load of a retraining, and to no other.' }
     foreach ($only in 'lapse','other','slots') { if (-not $two -and $null -ne (Get-KmcPlanField $b $only)) { throw "A load of one pair recorded what only two pairs have ($only)." } }
     Step 'identity' {
         if ($Request.scenario -cne 'bearboar-cold' -or [string]$b.producer -cne [string]$Request.cavalierCold.producerRunId -or [string]$b.expect -cne $expect -or
@@ -625,6 +627,7 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     if ([double]$b.loadedGameSeconds -lt [double]$saved.gameSeconds - 1 -or [double]$b.loadedGameSeconds -gt [double]$saved.gameSeconds + 30) { throw "The load arrived at game second $($b.loadedGameSeconds), the save was asked at $($saved.gameSeconds)." }
     # Whatever the wait then does, the load itself gives back the saved pair: mounted, under its own identity, at its saved sizes.
     if ($at.mounted -ne $true) { throw 'The save run was not mounted: nothing to restore.' }
+    if (Test-KmcRetrainCold ([string]$Request.runId)) { Assert-KmcRetrainCold $b $steps[-1].result $ProducerFixture.plan.units }
     if ($two) { Assert-KmcPairsCold $b $steps[-1].result $steps; if ([string]$first.rider.size -cne [string]$at.rider.size -or [string]$first.mount.size -ceq [string]$at.mount.size) { throw 'The first pair does not differ from the saved one by its mount''s size.' }; return }
     if ([string]$first.pairId -cne [string]$saved.pairId) { throw "The loaded pair is $($first.pairId), the saved one was $($saved.pairId)." }
     foreach ($unit in 'rider','mount') { if ([string]$first.$unit.size -cne [string]$at.$unit.size) { throw "The loaded $unit is $($first.$unit.size), the saved one was $($at.$unit.size)." } }
