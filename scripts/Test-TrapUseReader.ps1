@@ -26,28 +26,32 @@ $walks = @(0,0,0)
 foreach ($step in 'foot','riding','walked','held','stopped') {
     $mounted = $step -cne 'foot'; $mover = $(if ($mounted) { 'riderMount' } else { 'rider' }); $off = $step -cin @('walked','held','stopped')
     $walks = @((Add-Order $step $mover 'UnitMoveTo' 'Interrupt' 138 101), (Add-Order $step 'second' 'UnitMoveTo' 'Interrupt' 138 101), (Add-Order $step 'secondMount' 'UnitMoveTo' 'Success' 300 299))
-    $walk = New-Stage 'walk' 100 @(7,7,7) @(5.5,6.2,6.5) $mounted; $walk.walks = @(0,0,0)
+    $walk = New-Stage 'walk' 100 @(7,7,7) @(5.5,6.2,6.5) $mounted; $walk.walks = @(0,0,0); $walk.selectedOther = @('secondMount'); $walk.targets = @(@(0.1, 0.0, 0.0), @(0.0, 0.0, 3.0), @(0.0, 0.0, -6.0))
     $hover = New-Stage 'hover' 130 @(5.5,6.2,6.5) @(5.3,6.1,6.3) $mounted; $hover.priority = 1.0; $hover.highlighted = $true; $hover.highlightedAfter = $false; $hover.hovers = @(@{ what = 'on'; frame = 130; highlighted = $false }, @{ what = 'off'; frame = 133; highlighted = $true })
     $refused = New-Stage 'refused' 134 @(5.3,6.1,6.3) @(5.1,6.0,6.1) $mounted; $refused.seen = 1; $refused.clicked = $false; $refused.order = 0
     $click = New-Stage 'click' 138 @(5.1,6.0,6.1) @(8.4,5.8,0) $mounted; $click.clicked = $true; $click.walksClicked = @(0, 0, $walks[2]); $click.walksAfter = @(0,0,0); $click.endFrame = 380
     $stages = @($walk, $hover, $refused, $click); $attempts = @(@{ by = 'second'; what = 'no skill'; frame = 134 }, @{ by = 'second'; what = 'no skill'; frame = 138 })
-    $last = $click; $act = 200
+    $click.friendStrayed = 0.2; $last = $click; $act = 200
     if ($off) {
         $click.order = Add-Order $step 'rider' 'UnitInteractWithObject' 'Interrupt' 160; $click.pending = $click.order; $click.calledOff = 160; $click.interrupted = @(6.2, 0.0, 0.0); $click.strayed = $(if ($step -ceq 'walked') { 6.1 } else { 0.3 }); Add-Way $step $click 160 $false
         $click.to[0] = @($(if ($step -ceq 'walked') { 0.1 } else { 6.5 }), 0.0, 0.0)
-        if ($step -ceq 'walked') { $click.ride = @{ order = (Add-Order $step 'riderMount' 'UnitMoveTo' 'Success' 290 289); to = @(0.0, 0.0, 0.0) } }
-        $last = New-Stage 'again' 400 @($click.to[0][0],5.8,0) @(8.4,5.8,0) $mounted; $last.clicked = $true; $last.walksClicked = @(0,0,0); $last.endFrame = 620; $last.walks = @(0,0,0); $last.walksAfter = @(0,0,0); $stages += $last; $act = 460
+        if ($step -ceq 'walked') { $click.ride = @{ order = (Add-Order $step 'riderMount' 'UnitMoveTo' 'Success' 290 289); to = @(0.0, 0.0, 0.0); asked = @(0.0, 0.0, 0.0) } }
+        $click.calledOffBy = @('rider'); $click.carrying = @{ move = $click.approaches[0].move; order = $click.order; finished = $false }
+        $last = New-Stage 'again' 400 @($click.to[0][0],5.8,0) @(8.4,5.8,0) $mounted; $last.clicked = $true; $last.walksClicked = @(0,0,0); $last.endFrame = 620; $last.walks = @(0,0,0); $last.walksAfter = @(0,0,0); $last.friendStrayed = 0.2; $stages += $last; $act = 460
         $attempts += @{ by = 'second'; what = 'no skill'; frame = 400 }
     }
     $last.order = Add-Order $step 'rider' 'UnitInteractWithObject' 'Success' $act
     Add-Way $step $last ($act - 2) $true
-    # The rows as CavalierPlanTrace writes them: the die first, the check with its maker under 'by', its number and its sum.
+    # The rows as CavalierPlanTrace writes them, within the order's act and told before it: the die first, the check with its maker under 'by', its number and its sum.
+    $told = @($events | Where-Object { $_.k -cne 'command' -or $_.command -ne $last.order -or $_.phase -ceq 'start' }); $rest = @($events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $last.order -and $_.phase -cne 'start' }); $events = $told
     $events += @{ k = 'die'; f = $act; step = $step; rule = 9000 + $n; roll = 'skill'; by = 'rider'; rolls = 1; die = 20; value = 9 }
     $events += @{ k = 'skill'; f = $act; step = $step; id = 9000 + $n; parent = 0; by = 'rider'; to = $null; d20 = 9; total = 24; passed = $true; stat = 'SkillThievery'; dc = 20; value = 15; modifiers = @(); source = $null }
+    $events += $rest
     $attempts += @{ by = 'rider'; what = 'disarmed'; frame = $act; order = $last.order; mounted = $mounted; mover = @(8.4, 0.0, 0.0); body = 0.9; ahead = $true; on = $false; inReach = $true; radius = 2.0; riderDistance = 2.6; seat = $(if ($mounted) { 0.1 } else { 0.0 }); riderWalks = -not $mounted; way = 0; walk = 0; trapActive = $false }
-    $steps += @{ id = $step; do = 'trap'; result = @{ injected = $true; at = @(11.0, 0.0, 0.0); friend = @(7.0, 0.0, 3.0); other = @(7.0, 0.0, -6.0); otherTo = @(0.0, 0.0, -6.0); removed = $true; entered = @(); stages = $stages; attempts = $attempts
+    $steps += @{ id = $step; do = 'trap'; result = @{ injected = $true; at = @(11.0, 0.0, 0.0); friend = @(7.0, 0.0, 3.0); other = @(7.0, 0.0, -6.0); goals = @(@(0.0, 0.0, 0.0), @(0.0, 0.0, 3.0)); otherTo = @(0.0, 0.0, -6.0); removed = $true; entered = @(); stages = $stages; attempts = $attempts
         trap = @{ kind = 'Trap:00'; dc = 20; dcShift = 0; margin = 5; radius = 1.5; trickery = 15; armed = $true; revealed = $true; usable = $true; after = $false; shown = $false } } }
 }
+$row = 0; foreach ($event in $events) { $row++; $event.n = $row }
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ finish = @{ mounted = 0 }; events = $events; steps = $steps + @(@{ id = 'off'; do = 'dismount'; result = @{ dismounted = $true } }) }
 $passed = 0
 function Test-Trap([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
@@ -128,11 +132,29 @@ Test-Trap 'a friend whose walk had arrived before the click' 'second was not wal
 Test-Trap 'a mount that only set off after the mouse' 'riderMount was not walking when ''hover'' began' { (Stage 'held' 'hover').moving = @($false,$true,$true) }
 Test-Trap 'an animal that stood while the mouse rested there' 'secondMount stood still during ''hover''' { (Stage 'riding' 'hover').to[2] = (Stage 'riding' 'hover').from[2] }
 Test-Trap 'an animal sent off again by the click' 'off its walk' { (Stage 'riding' 'click').walksClicked = @(0,0,902) }
-Test-Trap 'an animal with a second walk' 'got another order' { $run.events += @(Orders 'riding' 'secondMount' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 903; $c }) }
+Test-Trap 'an animal with a second walk' 'secondMount had another walk' { $run.events += @(Orders 'riding' 'secondMount' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 903; $c }) }
 Test-Trap 'a walk replaced while the mouse rested there' 'one and the same walk' { (Stage 'riding' 'hover').walksAfter = @(904,(Stage 'riding' 'hover').walks[1],(Stage 'riding' 'hover').walks[2]) }
 Test-Trap 'two rolls' '2 skill roll(s)' { $run.events += @($run.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'riding' }) }
-Test-Trap 'a roll of another skill' '1 skill roll(s)' { @($run.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'riding' })[0].stat = 'SkillPerception' }
+Test-Trap 'a roll of another skill instead' '0 skill roll(s)' { @($run.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'riding' })[0].stat = 'SkillPerception' }
 Test-Trap 'a roll outside the order' 'did not belong' { @($run.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'riding' })[0].f = 150 }
+Test-Trap 'somebody who noticed something on the way' '' { $run.events += @(Roll 'riding' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.stat = 'SkillPerception'; $c.by = 'second'; $c.id = 778; $c }) }
+Test-Trap 'a die that fell before the click' 'did not belong' { (Roll 'riding' 'die').f = 120 }
+Test-Trap 'a die after its own check' 'did not belong' { $die = Roll 'riding' 'die'; $check = Roll 'riding'; $n = $die.n; $die.n = $check.n; $check.n = $n }
+Test-Trap 'a check told after the act' 'did not belong' { (Roll 'riding').n = 9000 }
+Test-Trap 'a check before the order began' 'did not belong' { (Roll 'riding').n = 2; (Roll 'riding' 'die').n = 1 }
+Test-Trap 'a friend with another walk after the click' 'second had another walk' { $run.events += @(Orders 'riding' 'second' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 908; $c.f = 180; $c }) }
+Test-Trap 'a mount with another walk during Hold' 'riderMount had another walk' { $run.events += @(Orders 'held' 'riderMount' | Select-Object -First 1 | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 909; $c.f = 200; $c }) }
+Test-Trap 'a walk that was replaced before all three were on their way' '' { $run.events += @(Orders 'riding' 'second' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 910; $c.f = 101; $c }) }
+Test-Trap 'a friend who went off and came back' 'the friend went on' { (Stage 'held' 'again').friendStrayed = 2.0 }
+Test-Trap 'a friend sent elsewhere than the formation' 'from where the step had looked' { (Stage 'riding' 'walk').targets[1] = @(0.0, 0.0, 5.0) }
+Test-Trap 'an animal sent on its way with somebody else' 'not sent on its way alone' { (Stage 'riding' 'walk').selectedOther = @('second','secondMount') }
+Test-Trap 'another selection under the mouse' 'was selected for ''hover''' { (Stage 'riding' 'hover').selected = @('rider') }
+Test-Trap 'Hold given to both' 'was selected to call it off' { (Stage 'held' 'click').calledOffBy = @('rider','second') }
+Test-Trap 'a pair that went the other way before Hold' 'was not on its way to the trap' { (Stage 'held' 'click').interrupted = @(4.1, 0.0, 0.0) }
+Test-Trap 'a way first seen after Hold' 'no live way carried the order' { @((Stage 'held' 'click').approaches)[0].frame = 161; @((Stage 'held' 'click').approaches)[0].released = 162 }
+Test-Trap 'a way that was over at Hold' 'no live way carried the order' { (Stage 'held' 'click').carrying.finished = $true }
+Test-Trap 'a live way for another order' 'no live way carried the order' { (Stage 'held' 'click').carrying.order = 911 }
+Test-Trap 'a ride to another place than asked' 'did not go where it was sent' { (Stage 'walked' 'click').ride.asked = @(1.0, 0.0, 0.0) }
 Test-Trap 'a disarmed trap that is still armed' 'armed afterwards' { (Row 'riding').trap.after = $true }
 Test-Trap 'a trap nobody had found' 'no armed trap' { (Row 'riding').trap.revealed = $false }
 Test-Trap 'a trap that was never armed' 'no armed trap' { (Row 'riding').trap.armed = $false }
@@ -162,7 +184,8 @@ Test-Trap 'a Hold that ended nothing' 'did not end at that moment' { @(Orders 'h
 Test-Trap 'an attempt although it was called off' 'still on its way when the rider tried it' { (Attempt 'stopped').frame = 250; (Roll 'stopped' 'die').f = 250; @($run.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'stopped' })[0].f = 250; @(Orders 'stopped' 'rider' | Where-Object { $_.phase -ceq 'act' })[0].f = 250 }
 Test-Trap 'a mount that rode on after Stop' 'the mount went on' { (Stage 'stopped' 'click').to[0] = @(8.4, 0.0, 0.0) }
 Test-Trap 'a mount that rode off after Hold and came back' 'the mount went on' { (Stage 'held' 'click').strayed = 3.0 }
-Test-Trap 'no ride at all' 'did not carry out the ride' { (Stage 'walked' 'click').PSObject.Properties.Remove('ride') }
+Test-Trap 'no ride at all' 'did not carry out the ride' { $id = (Stage 'walked' 'click').ride.order; $run.events = @($run.events | Where-Object { $_.k -cne 'command' -or $_.command -ne $id }); (Stage 'walked' 'click').PSObject.Properties.Remove('ride') }
+Test-Trap 'a ride that the step did not know of' 'riderMount had another walk' { (Stage 'walked' 'click').PSObject.Properties.Remove('ride') }
 Test-Trap 'a ride that the game never saw arrive' 'did not carry out the ride' { $id = (Stage 'walked' 'click').ride.order; @(Orders 'walked' 'riderMount' | Where-Object { $_.command -eq $id -and $_.phase -ceq 'end' })[0].result = 'Interrupt' }
 Test-Trap 'a ride to a place near the trap' 'did not go where it was sent' { (Stage 'walked' 'click').ride.to = @(8.0, 0.0, 0.0) }
 Test-Trap 'a ride begun before the attempt was called off' 'did not carry out the ride' { $id = (Stage 'walked' 'click').ride.order; @(Orders 'walked' 'riderMount' | Where-Object { $_.command -eq $id -and $_.phase -ceq 'start' })[0].f = 150 }
