@@ -29,6 +29,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // easiest kind the game keeps for that. That the party has found it is the plan's doing; everything after that is the game's. The pair and a
         // friend on foot walk away from it together, the friend's animal alone somewhere else. Then the player rests the mouse on the trap, sends the
         // friend, who has no Trickery, to it, and at last clicks it with both selected. then: what the player does once the rider is on the way.
+        private Func<bool> planTrapGone;
+
         private IEnumerator PlanTrap(Game game, UnitEntityData actor, UnitEntityData friend, UnitEntityData other, float lane, string then, JObject result)
         {
             const float radius = 1.5f;
@@ -62,7 +64,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 foreach (var far in new[] { 6f, 7f, 8f, 5f })
                 {
                     Vector3 room;
-                    if (!PlanGround(at + along * far, out room) || game.State.Units.Any(u => u.IsInGame && u.View != null && u != idle && BannerDistance(u.Position, room) < u.View.Corpulence + idle.View.Corpulence + .5f)) continue;
+                    if (!PlanGround(at + along * far, out room) || !PlanJoined(mover.Position, room) || game.State.Units.Any(u => u.IsInGame && u.View != null && u != idle && BannerDistance(u.Position, room) < u.View.Corpulence + idle.View.Corpulence + .5f)) continue;
                     idle.Position = room;
                     result["idle"] = StrikeXYZ(room);
                     break;
@@ -112,50 +114,84 @@ namespace KingmakerMountedCombat.Diagnostics
             Vector3[] beside = null, apart = null, ridden = null;
             var anchor = Vector3.zero;
             var heading = -along;
+            // The goals of the two as the formation gives them now, and the pair's way to its own.
+            bool Goals(out Vector3[] pair, out Vector3 goal)
+            {
+                PartyFormationHelper.FillFormationPositions(anchor, FormationAnchor.Front, heading, party, chosen, 1f);
+                ridden = new[] { PartyFormationHelper.ResultPositions[party.IndexOf(actor)], PartyFormationHelper.ResultPositions[party.IndexOf(friend)] };
+                Vector3 one;
+                pair = null;
+                goal = Vector3.zero;
+                if (!Goal(ridden[0], out one) || !Goal(ridden[1], out goal)) return false;
+                pair = new[] { mover.Position, one };
+                return BannerDistance(mover.Position, one) >= 6f ? Free(mover.Position, one, true) : Refuse("too short a way for the pair");
+            }
+            // The friend keeps to one side of the pair's way, and the animal keeps off both ways, and off the place to which the pair rides when that calls the attempt off.
+            bool Crosses(Vector3[] way, Vector3[] pair)
+            {
+                var right = Vector3.Cross(Vector3.up, PlanFlat(pair[1] - pair[0]).normalized);
+                float first = Vector3.Dot(way[0] - pair[0], right), last = Vector3.Dot(way[1] - pair[0], right);
+                return first * last < 0f && Mathf.Abs(last) > .3f;
+            }
+            bool Apart(Vector3[] animal, Vector3[] pair) => Between(animal, pair) >= other.View.Corpulence + mover.View.Corpulence + 1f &&
+                (then != "walk" || Near(start, animal[0], animal[1]) >= other.View.Corpulence + mover.View.Corpulence + 1f);
+            bool Clear(Vector3[] animal, Vector3[] way) => Between(animal, way) >= other.View.Corpulence + friend.View.Corpulence + 1f;
+            bool Layout(float turn, float far)
+            {
+                heading = Quaternion.Euler(0f, turn, 0f) * -along;
+                if (!PlanGround(mover.Position + heading * far, out anchor)) return Refuse("no ground where the two go");
+                anchor = PlanOnSurface(anchor);
+                Vector3[] pair;
+                Vector3 goal;
+                if (!Goals(out pair, out goal)) return false;
+                var left = ways.Where(way => Apart(way, pair)).ToList();
+                if (left.Count == 0) return Refuse("the pair's way, for the animal");
+                foreach (var place in SpotsBeside(12))
+                {
+                    Vector3 from;
+                    if (!PlanGround(place, out from)) { Refuse("no ground"); continue; }
+                    if (BannerDistance(from, goal) < 6f) { Refuse("too near to the goal"); continue; }
+                    var way = new[] { from, goal };
+                    if (Crosses(way, pair)) { Refuse("across the pair's way"); continue; }
+                    if (!Free(from, goal)) continue;
+                    var with = left.FirstOrDefault(two => Clear(two, way));
+                    if (with == null) { Refuse("the animal's ways (" + left.Count + ")"); continue; }
+                    beside = way;
+                    apart = with;
+                    return true;
+                }
+                return false;
+            }
+            // Where there is little room the game's formation makes way for whoever stands there. So the goals are asked again once the two stand where they set off.
+            bool Holds()
+            {
+                Vector3[] pair;
+                Vector3 goal;
+                if (!Goals(out pair, out goal)) return false;
+                var way = new[] { friend.Position, goal };
+                return BannerDistance(friend.Position, goal) >= 5.5f && !Crosses(way, pair) && Free(friend.Position, goal) && Apart(apart, pair) && Clear(apart, way) || Refuse("the formation once they stood there");
+            }
+            var found = false;
             foreach (var turn in new[] { 0f, 15f, -15f, 30f, -30f, 45f, -45f, 60f, -60f })
             {
                 foreach (var far in new[] { 7f, 8f, 9f, 6.5f })
                 {
-                    heading = Quaternion.Euler(0f, turn, 0f) * -along;
-                    if (!PlanGround(mover.Position + heading * far, out anchor)) { Refuse("no ground where the two go"); continue; }
-                    anchor = PlanOnSurface(anchor);
-                    PartyFormationHelper.FillFormationPositions(anchor, FormationAnchor.Front, heading, party, chosen, 1f);
-                    Vector3 mine = PartyFormationHelper.ResultPositions[party.IndexOf(actor)], his = PartyFormationHelper.ResultPositions[party.IndexOf(friend)], one, goal;
-                    if (!Goal(mine, out one) || !Goal(his, out goal)) continue;
-                    if (BannerDistance(mover.Position, one) < 6f) { Refuse("too short a way for the pair"); continue; }
-                    if (!Free(mover.Position, one, true)) continue;
-                    var pair = new[] { mover.Position, one };
-                    var left = ways.Where(way => Between(way, pair) >= other.View.Corpulence + mover.View.Corpulence + 1f).ToList();
-                    if (left.Count == 0) { Refuse("the pair's way, for the animal"); continue; }
-                    foreach (var place in SpotsBeside(12))
-                    {
-                        Vector3 from;
-                        if (!PlanGround(place, out from)) { Refuse("no ground"); continue; }
-                        if (BannerDistance(from, goal) < 6f) { Refuse("too near to the goal"); continue; }
-                        if (!Free(from, goal)) continue;
-                        var way = new[] { from, goal };
-                        var with = left.FirstOrDefault(two => Between(two, way) >= other.View.Corpulence + friend.View.Corpulence + 1f);
-                        if (with == null) { Refuse("the animal's ways (" + left.Count + ")"); continue; }
-                        beside = way;
-                        apart = with;
-                        ridden = new[] { mine, his };
-                        break;
-                    }
-                    if (beside != null) break;
+                    if (!Layout(turn, far)) continue;
+                    friend.Position = beside[0];
+                    other.Position = apart[0];
+                    yield return PlanFrames(5);
+                    if (found = Holds()) break;
                 }
-                if (beside != null) break;
+                if (found) break;
                 yield return null;
             }
-            if (beside == null) throw new InvalidOperationException("No free ways for the three: " + string.Join(", ", refusals.Select(one => one.Key + " " + one.Value)));
+            if (!found) throw new InvalidOperationException("No free ways for the three: " + string.Join(", ", refusals.Select(one => one.Key + " " + one.Value)));
             apart[1] = PlanOnSurface(apart[1]);
             result["anchor"] = StrikeXYZ(anchor);
             result["goals"] = new JArray(ridden.Select(StrikeXYZ));
-            result["friend"] = StrikeXYZ(beside[0]);
-            friend.Position = beside[0];
-            other.Position = apart[0];
-            result["other"] = StrikeXYZ(apart[0]);
+            result["friend"] = StrikeXYZ(friend.Position);
+            result["other"] = StrikeXYZ(other.Position);
             result["otherTo"] = StrikeXYZ(apart[1]);
-            yield return PlanFrames(5);
 
             var main = game.State.LoadedAreaState.MainState;
             var trapId = Guid.NewGuid();
@@ -165,7 +201,7 @@ namespace KingmakerMountedCombat.Diagnostics
             DisableTrapInteractionComponent part = null;
             UnitEntityData trapActor = null;
             var zoneId = Guid.NewGuid().ToString();
-            var known = new HashSet<string>(game.State.Units.Select(unit => unit.UniqueId));
+            HashSet<string> known = null;
             var entered = new JArray();
             result["entered"] = entered;
             PlanTrapWatch watch = null;
@@ -190,16 +226,22 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { order.Interrupt(); }
                 catch (Exception error) { coldFailures.Add("Plan trap orders: " + error); }
             });
+            // A trap that was disarmed is out of the game with its ground, and the game's plain list leaves out such things: All has them.
             // By their numbers, in the area or still waiting to be let into it: the game queues what it makes, and may fail after that and before it returns the thing.
-            EntityDataBase Made(string id) => game.State.MapObjects.Concat(game.EntityCreator.CreationQueue.Select(entry => entry.Entity)).FirstOrDefault(thing => thing.UniqueId == id);
+            EntityDataBase Made(string id) => game.State.MapObjects.All.Concat<EntityDataBase>(game.EntityCreator.CreationQueue.Select(entry => entry.Entity)).FirstOrDefault(thing => thing.UniqueId == id);
+            IEnumerable<UnitEntityData> Units() => game.State.Units.All.Concat(game.EntityCreator.CreationQueue.Select(entry => entry.Entity).OfType<UnitEntityData>());
+            bool Gone() => Made(trapId.ToString()) == null && Made(zoneId) == null && (trapActor == null || trapActor.Destroyed);
             void RemoveActor()
             {
                 var made = (trap != null ? trap.Data : null) ?? Made(trapId.ToString()) as TrapObjectView.TrapObjectData;
                 if (made != null) trapActor = made.Actor ?? trapActor;
                 // Made, but the trap had not yet been told whose it is.
-                if (trapActor == null && made?.View != null && made.View.ActorBlueprint != null)
-                    trapActor = game.EntityCreator.CreationQueue.Select(entry => entry.Entity).Concat(game.State.Units).OfType<UnitEntityData>()
-                        .FirstOrDefault(unit => !known.Contains(unit.UniqueId) && ReferenceEquals(unit.Blueprint, made.View.ActorBlueprint));
+                if (trapActor == null && known != null && made?.View != null && made.View.ActorBlueprint != null)
+                {
+                    var fresh = Units().Where(unit => !known.Contains(unit.UniqueId) && ReferenceEquals(unit.Blueprint, made.View.ActorBlueprint)).ToArray();
+                    if (fresh.Length > 1) throw new InvalidOperationException("Which of " + fresh.Length + " new units is the trap's own cannot be told");
+                    trapActor = fresh.FirstOrDefault();
+                }
                 trapActor?.Destroy();
             }
             void RemoveTrap()
@@ -229,6 +271,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally { watch?.End(); }
             }
             void Rank(int i) => hands[i].Stats.SkillThievery.BaseValue = ranks[i];
+            // However this step ends, the run does not before these are gone.
+            planTrapGone = Gone;
             try
             {
                 body = new GameObject("KMC plan trap");
@@ -245,6 +289,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.EntityCreator.SpawnEntityWithView(zone, main);
                 yield return PlanWait(() => game.State.MapObjects.Any(thing => ReferenceEquals(thing.View, zone)), 5, "the trap's ground");
                 var kind = BlueprintRoot.Instance.RE.TrapsForRandomEncounters.Where(k => k != null).OrderBy(k => k.DisableDC).ThenBy(k => k.AssetGuid, StringComparer.Ordinal).First();
+                known = new HashSet<string>(Units().Select(unit => unit.UniqueId));
                 trap = game.EntityCreator.SpawnTrap(kind, zone, main, null, trapId).View;
                 // At once, before the game gives anybody a roll to find it.
                 trap.Data.IsPerceptionCheckPassed = true;
@@ -337,25 +382,34 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 // Quiet for two of the game's own seconds, so that something late would still be seen: while the game stands still nothing could show.
                 var calledOffAt = Vector3.zero;
-                var friendStood = Vector3.zero;
+                // The farthest the friend ever was from where the first click stopped them, in every picture since.
+                Vector3? friendStood = null;
+                var friendMost = 0f;
+                void Friend(JObject stage) => stage["friendStrayed"] = friendMost = Math.Max(friendMost, BannerDistance(friend.Position, friendStood.Value));
                 IEnumerator Rest(JObject stage, string what)
                 {
                     var since = game.Player.GameTime;
                     return PlanWait(() =>
                     {
                         Carried(stage);
-                        stage["friendStrayed"] = Math.Max((double?)stage["friendStrayed"] ?? 0, BannerDistance(friend.Position, friendStood));
+                        Friend(stage);
                         if (stage["interrupted"] != null) stage["strayed"] = Math.Max((double?)stage["strayed"] ?? 0, BannerDistance(mover.Position, calledOffAt));
                         if (!PlanQuiet(actor) || !PlanQuiet(mover) || !PlanQuiet(friend) || !PlanQuiet(other)) since = game.Player.GameTime;
                         return (game.Player.GameTime - since).TotalSeconds > 2;
                     }, 30, what);
                 }
-                // Nearer to the trap by so much, on the live way that carries the rider's order there.
-                IEnumerator Closing(JObject stage, float metres)
+                // Nearer to the trap by so much since this very way was first seen in the mount's own slot, and in it all the time.
+                UnitMoveTo carrying = null;
+                var carriedFrom = 0f;
+                IEnumerator Closing(JObject stage, float metres) => PlanWait(() =>
                 {
-                    var far = BannerDistance(mover.Position, at);
-                    return PlanWait(() => { Carried(stage); return carried.Live != 0 && ((JArray)stage["approaches"]).Count == 1 && far - BannerDistance(mover.Position, at) >= metres; }, 10, "the way to the trap");
-                }
+                    Carried(stage);
+                    Friend(stage);
+                    var move = director.ApproachMove;
+                    if (move == null || move.IsFinished || !mover.Commands.Raw.Contains(move)) { carrying = null; return false; }
+                    if (!ReferenceEquals(move, carrying)) { carrying = move; carriedFrom = BannerDistance(mover.Position, at); return false; }
+                    return carriedFrom - BannerDistance(mover.Position, at) >= metres;
+                }, 10, "the way to the trap");
 
                 // A walk of their own, not the mount's way to the trap.
                 UnitMoveTo Ride(UnitEntityData unit) => unit.Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(order => !order.IsFinished && !(order is MountedApproachMove));
@@ -431,12 +485,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 Select(actor, friend);
                 Click(click, actor);
                 friendStood = friend.Position;
+                Friend(click);
                 if (then != null)
                 {
                     yield return Closing(click, 1f);
                     // The live way at this very moment, and the order it carries.
-                    var carrying = director.ApproachMove;
-                    click["carrying"] = new JObject { ["move"] = CavalierPlanTrace.Id(carrying), ["order"] = CavalierPlanTrace.Id(director.CommandCarriedBy(carrying)), ["finished"] = carrying.IsFinished };
+                    click["carrying"] = new JObject { ["move"] = CavalierPlanTrace.Id(carrying), ["order"] = CavalierPlanTrace.Id(director.CommandCarriedBy(carrying)), ["finished"] = carrying.IsFinished,
+                        ["installed"] = ReferenceEquals(carrying, director.ApproachMove) && mover.Commands.Raw.Contains(carrying), ["closed"] = Math.Round(carriedFrom - BannerDistance(mover.Position, at), 3) };
                     click["interrupted"] = StrikeXYZ(mover.Position);
                     click["calledOff"] = Time.frameCount;
                     calledOffAt = mover.Position;
@@ -461,7 +516,6 @@ namespace KingmakerMountedCombat.Diagnostics
                     var again = Stage("again");
                     Select(actor, friend);
                     Click(again, actor);
-                    friendStood = friend.Position;
                     yield return Rest(again, "the second click on the trap");
                     Outcome(again);
                     End(again);
@@ -474,7 +528,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 RemoveActor();
                 RemoveTrap();
                 RemoveZone();
-                yield return PlanWait(() => trap == null && zone == null && Made(trapId.ToString()) == null && Made(zoneId) == null && (trapActor == null || trapActor.Destroyed), 5, "the trap is removed");
+                yield return PlanWait(() => trap == null && zone == null && Gone(), 5, "the trap is removed");
                 result["removed"] = true;
             }
             finally
