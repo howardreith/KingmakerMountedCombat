@@ -369,20 +369,37 @@ namespace KingmakerMountedCombat.Diagnostics
         private static float PlanTopError(float declaredMinusCoat, float tiltDegrees) => declaredMinusCoat >= 0f ? declaredMinusCoat :
             Math.Max(0f, -declaredMinusCoat - 0.08f * Mathf.Tan(Math.Min(60f, tiltDegrees) * Mathf.Deg2Rad));
 
-        // How far the middle of the hip joints is from its place on the saddle, or on the bare back, in world metres: that place from the live bone of the back, the rider's own thigh and the
-        // size of the saddle, as Assert-BarebackSaddleSeat asks it of a single look.
+        // How far the middle of the hip joints is from its place on the saddle, in world metres: that place from the live bone of the back, the rider's own thigh and the saddle of a Medium
+        // rider, which every pair of these plans wears before the Mount order already. Not from what the pose takes for the saddle: a rider that dropped to the bare back would be in its place.
         private static float PlanHipsOffSeat(UnitEntityData rider, UnitEntityData mount)
         {
             var root = mount.View.transform; var avatar = rider.View.CharacterAvatar.transform; var scale = Math.Abs(root.lossyScale.y);
-            var back = PlanSeatedBack(rider, mount); var bone = back == null ? null : Sprint5Fixture.Bone(root, back.AnchorBoneName); var adapter = rider.View.GetComponent<MountedRiderPoseAdapter>();
-            if (bone == null || adapter == null) throw new InvalidOperationException("The seat's own bone or the rider's pose was not found");
+            var back = PlanSeatedBack(rider, mount); var bone = back == null ? null : Sprint5Fixture.Bone(root, back.AnchorBoneName);
+            if (bone == null) throw new InvalidOperationException("The seat's own bone was not found");
             Func<Vector3, PoseVector3> pose = value => new PoseVector3(value.x, value.y, value.z); Func<PoseVector3, Vector3> point = value => new Vector3(value.X, value.Y, value.Z);
             PoseVector3 right, up, forward;
             BarebackSeatSolver.BackFrame(pose(root.InverseTransformDirection(bone.TransformDirection(point(back.UpInAnchorBone)))), pose(root.InverseTransformDirection(bone.TransformDirection(point(back.ForwardInAnchorBone)))), out right, out up, out forward);
             Vector3 left = Sprint5Fixture.Bone(avatar, "L_Up_leg").position, other = Sprint5Fixture.Bone(avatar, "R_Up_leg").position;
             var thigh = Vector3.Distance(left, Sprint5Fixture.Bone(avatar, "L_leg").position) / scale; var top = pose(root.InverseTransformPoint(bone.TransformPoint(point(back.SeatTopInAnchorBone))));
-            var due = adapter.SaddleSize > 0f ? SaddleSeat.HipCentre(top, up, forward, adapter.SaddleSize / scale, thigh) : BarebackSeatSolver.HipCentre(back, top, thigh);
-            return (root.InverseTransformPoint(0.5f * (left + other)) - point(due)).magnitude * scale;
+            return (root.InverseTransformPoint(0.5f * (left + other)) - point(SaddleSeat.HipCentre(top, up, forward, SaddleSeat.MediumScale / scale, thigh))).magnitude * scale;
+        }
+
+        // What one look measured, value by value, so that a recorded run can be judged again by a stricter reader: the seat's places in the animal's own frame, the depths and the head in metres
+        // of the world. One line of text a look, for the record is written with every number of a list on a line of its own.
+        private static readonly string[] PlanLookPlaces = { "hips", "declaredSeatTop", "backUp", "backForward", "leftKnee", "rightKnee", "leftFoot", "rightFoot", "riderRoot", "mountWorldScale" };
+        private static readonly string[] PlanLookValues = { "hipsAboveSurface", "hipsInside", "thighInside", "kneeInside", "shinInside", "footInside", "besideBack.leftKnee", "besideBack.rightKnee", "besideBack.leftFoot", "besideBack.rightFoot",
+            "legsOnOneSide", "declaredTopMinusSurface", "backTiltDegrees", "leftKneeBendDegrees", "rightKneeBendDegrees", "headToTrunk", "headBoneToTrunk", "headContact.gap", "headContact.line", "headContact.touching", "headContact.headTriangles", "headContact.riderTriangles", "headContact.unread", "headContact.part", "headContact.fault",
+            "riderMesh.thigh.deepest", "riderMesh.shin.deepest", "riderMesh.boot.deepest", "riderMesh.upper.deepest", "riderMesh.carried.deepest", "riderMesh.shinPoints", "riderMesh.bootPoints", "riderMesh.vertices", "riderMesh.mountTriangles",
+            "riderMesh.skinCheck.spineBoneDepth", "riderMesh.skinCheck.underBellyDepth", "riderMesh.bakeCheck.nearestToHead", "riderMesh.bakeCheck.nearestToKnee", "riderMesh.bakeCheck.nearestToFoot", "riderMesh.fault" };
+        private static JArray PlanLookFields() => new JArray(new[] { "step", "frame", "moving", "acting", "striking", "hipsOffSeat", "saddleSize", "thigh", "ruleDistance", "untrusted" }.Concat(PlanLookPlaces).Concat(PlanLookValues).Select(name => (object)name).ToArray());
+        private static string PlanLook(string step, bool moving, bool acting, bool striking, float off, UnitEntityData rider, UnitEntityData mount, JObject seat, string untrusted)
+        {
+            var avatar = rider.View.CharacterAvatar.transform;
+            var row = new JArray(step, Time.frameCount, moving, acting, striking, Math.Round(off, 4), rider.View.GetComponent<MountedRiderPoseAdapter>()?.SaddleSize,
+                Math.Round(Vector3.Distance(Sprint5Fixture.Bone(avatar, "L_Up_leg").position, Sprint5Fixture.Bone(avatar, "L_leg").position), 4), Math.Round((PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude, 4), untrusted);
+            foreach (var name in PlanLookPlaces) row.Add(seat[name] is JObject at ? new JArray(at["x"], at["y"], at["z"]) : null);
+            foreach (var name in PlanLookValues) row.Add(seat.SelectToken(name));
+            return row.ToString(Newtonsoft.Json.Formatting.None);
         }
 
         private JObject PlanSeatGeometry(UnitEntityData rider, UnitEntityData mount, PlanSurface skin)
@@ -587,6 +604,8 @@ namespace KingmakerMountedCombat.Diagnostics
             internal readonly Dictionary<string, int> ByStep = new Dictionary<string, int>(), OneSideByStep = new Dictionary<string, int>();
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
+            // The plans that look at a rider throughout only: every look by itself (PlanLook). The reader wants one for every frame that was measured.
+            internal readonly JArray Looks = new JArray(); internal bool KeepsLooks; internal int LooksLost;
             // The left-handed riders' plans only, one row a sampled frame: step, frame, the animal's clip and its time, the rider's clip and its
             // time, then the depth of the drawn shin and boot, and the depth of the other hand's shin and boot in the same frame. The reader wants
             // one row for every measured frame (meshFrames): a row that is not kept, or not whole, is counted and refuses the watch.
@@ -608,6 +627,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
                 ["framesResizing"] = Resizing, ["bootCover"] = Boots.Frames == 0 ? null : new JObject { ["frames"] = Boots.Frames, ["leather"] = Boots.LeastLeather, ["coat"] = Boots.LeastCoat, ["leftPoints"] = Boots.LeastPoints[0], ["rightPoints"] = Boots.LeastPoints[1],
                     ["left"] = Boots.Covered[0], ["right"] = Boots.Covered[1], ["leftAt"] = Boots.At[0], ["rightAt"] = Boots.At[1], ["byFrame"] = BootFrames, ["byFrameLost"] = BootFramesLost },
+                ["lookFields"] = KeepsLooks ? PlanLookFields() : null, ["looks"] = KeepsLooks ? Looks : null, ["looksLost"] = LooksLost,
                 ["meshWorst"] = new JObject(MeshWorst.Select(part => new JProperty(part.Key, part.Value))) };
         }
 
@@ -666,7 +686,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     int ofStep; watch.ByStep.TryGetValue(step, out ofStep); watch.ByStep[step] = ofStep + 1;
                     watch.Frames++; if (resizing) watch.Resizing++; if (moving) watch.Moving++; if (acting) watch.Acting++; if (striking) watch.Striking++;
                     var once = PlanSeatSampling.OncePerFrame(plan); var legsBeside = seat["besideBack"];
-                    if (once) { var off = PlanHipsOffSeat(rider, mount); if (!float.IsNaN(watch.MaximumHipsOffSeat) && !(off <= watch.MaximumHipsOffSeat)) { watch.MaximumHipsOffSeat = off; watch.WorstOffSeat = where; } }
+                    var off = once ? PlanHipsOffSeat(rider, mount) : 0f;
+                    // The Mount order's own frames are kept in the looks; what is due of the seat is due from the settling on.
+                    if (PlanSeatSampling.LookedAtThroughout(plan, step)) { if (!float.IsNaN(watch.MaximumHipsOffSeat) && !(off <= watch.MaximumHipsOffSeat)) { watch.MaximumHipsOffSeat = off; watch.WorstOffSeat = where; } }
                     if ((bool)seat["legsOnOneSide"] || once && PlanSeatSampling.Crossed((float)legsBeside["leftKnee"], (float)legsBeside["rightKnee"], (float)legsBeside["leftFoot"], (float)legsBeside["rightFoot"])) { int crossed; watch.OneSideByStep.TryGetValue(step, out crossed); watch.OneSideByStep[step] = crossed + 1; watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
                     watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
                     var hips = (float)seat["hipsAboveSurface"];
@@ -712,6 +734,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         (bool)drawn["bodyCheck"]["skinned"], (double?)drawn["bodyCheck"]["farthestFromBaked"], (int)drawn["byNearest"], (int)drawn["unweightedLegs"], (int)drawn["unreadSkins"], (int)drawn["lostMountSkins"], drawn["shinPoints"].ToObject<int[]>(), drawn["bootPoints"].ToObject<int[]>()) ??
                         PlanSeatSampling.Unsound((int?)drawn["vertices"] ?? 0, (int?)drawn["mountTriangles"] ?? 0, (double?)drawn["skinCheck"]?["spineBoneDepth"], (double?)drawn["skinCheck"]?["underBellyDepth"], (double?)drawn["bakeCheck"]?["nearestToHead"],
                             (double?)drawn["bakeCheck"]?["nearestToKnee"], (double?)drawn["bakeCheck"]?["nearestToFoot"], ((double?)seat["declaredTopMinusSurface"]).HasValue, !moving && !acting && !striking);
+                    if (once) { watch.KeepsLooks = true; if (watch.Looks.Count >= 6000) watch.LooksLost++; else watch.Looks.Add(PlanLook(step, moving, acting, striking, off, rider, mount, seat, whole)); }
                     if (drawn == null || drawn["fault"] != null) { if (watch.MeshFault == null) watch.MeshFault = (string)drawn?["fault"] ?? "no rider mesh"; }
                     else if (whole != null) { if (watch.MeshFault == null) watch.MeshFault = whole + " at " + where; }
                     else
@@ -918,6 +941,8 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => !planSeatCaptureActive, 20, "the last seat render");
             // A dwarf on its own Horse: no companion was injected here, so the first look at its seat starts the sampling between steps.
             planSeats.Observed(units.Where(PlanMounted).Select(unit => PlanSeatedBack(unit, PlanMountOf(unit)) != null));
+            // The frame this look ends in is its own, not the next step's: the step's last tick comes after the watch has closed.
+            if (PlanSeatSampling.OncePerFrame((string)planDocument?["name"])) PlanSeatTick();
             result["sinceLast"] = planSeatWatch?.Report();
             if (planSeatWatch?.ComparesHands == true)
                 result["sinceLast"]["hands"] = new JObject { ["rows"] = planSeatWatch.Hands, ["dropped"] = planSeatWatch.HandsDropped, ["broken"] = planSeatWatch.HandsBroken,

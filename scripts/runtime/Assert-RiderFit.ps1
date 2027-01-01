@@ -12,15 +12,19 @@ function Get-RiderFitWatched($Run, [string]$Step) {
 function Assert-RiderFitOnSeat($Watch, [string]$Step) {
     $off = Get-KmcPlanField $Watch 'maximumHipsOffSeat'; if ($null -eq $off -or -not ([double]$off -le 0.03)) { throw "Before $Step the hips were $off m off their place on the saddle ($(Get-KmcPlanField $Watch 'worstHipsOffSeat'))." }
 }
+# Every look by itself, so that the run can be judged again: one line for each frame that was measured.
+function Assert-RiderFitLooks($Watch, [string]$Step) {
+    if (@(Get-KmcPlanField $Watch 'looks').Count -ne [int]$Watch.frames -or [int](Get-KmcPlanField $Watch 'looksLost') -ne 0 -or @(Get-KmcPlanField $Watch 'lookFields').Count -lt 50) { throw "Before $Step $(@(Get-KmcPlanField $Watch 'looks').Count) of $($Watch.frames) looks were kept by themselves." }
+}
 # What was seen of a settled rider beside the watches of the plan's own reader: the pictures of the first look at a tall one, and whatever came between the last look and the dismount.
 function Assert-RiderFitLeft($Watch, [string]$Step, [bool]$Antlers) {
     if ($null -eq $Watch -or ([int]$Watch.frames -eq 0 -and $null -eq $Watch.fault)) { return }
-    Assert-BarebackWatched $Watch $Step 1 0 $Antlers; Assert-RiderFitOnSeat $Watch $Step
+    Assert-BarebackWatched $Watch $Step 1 0 $Antlers; Assert-RiderFitOnSeat $Watch $Step; Assert-RiderFitLooks $Watch $Step
     if ([int]$Watch.meshFrames -ne [int]$Watch.frames) { throw "Before $Step the drawn rider was measured in $($Watch.meshFrames) of $($Watch.frames) frames." }
 }
 # The way into the pose, before the seat is judged: how deep a limb lay there is not held to a bound, but it must have been watched, and the whole rider measured in every frame of it.
-# A watch can begin with a frame of the rider before: frames of the settling itself are this rider's, for they come after the Mount order.
-function Assert-RiderFitEntry($Watch, [string]$Step, [string]$Settling) {
+# It begins with the Mount order: a frame of that order counts for the animal's head and the seat's own bounds, but the settling must have been measured itself.
+function Assert-RiderFitEntry($Watch, [string]$Step, [string]$Settling, [bool]$Antlers) {
     if ($null -eq $Watch -or [int](Get-KmcPlanField $Watch 'frames') -lt 1) { throw "Nobody watched the way into the pose before $Step." }
     if ($null -ne (Get-KmcPlanField $Watch 'fault')) { throw "The way into the pose before $Step could not be measured: $($Watch.fault)" }
     $own = Get-KmcPlanField (Get-KmcPlanField $Watch 'framesByStep') $Settling; if (-not (Test-KmcPlanInteger $own) -or $own -lt 1) { throw "Before $Step this rider was measured on no frame of $Settling." }
@@ -30,6 +34,8 @@ function Assert-RiderFitEntry($Watch, [string]$Step, [string]$Settling) {
     # The seat itself is there from the first frame: height over the coat, the declared seat on it and the rider's place for the rules, within the bounds of every watch.
     if ([double]$Watch.maximumHipsInside -gt 0.03 -or [double]$Watch.maximumHipsAboveSurface -gt 0.35 -or [double]$Watch.maximumDeclaredTopError -gt 0.08 -or [double]$Watch.maximumRiderEntityDistance -gt 0.70) { throw "While the rider settled before $Step the hips were up to $($Watch.maximumHipsInside) under the skin and $($Watch.maximumHipsAboveSurface) above the coat, the seat point erred $($Watch.maximumDeclaredTopError) and the rule position reached $($Watch.maximumRiderEntityDistance) m." }
     if ($null -ne (Get-KmcPlanField $Watch 'meshFault') -or [int](Get-KmcPlanField $Watch 'meshFrames') -ne [int]$Watch.frames) { throw "On the way into the pose before $Step the drawn rider was measured in $(Get-KmcPlanField $Watch 'meshFrames') of $($Watch.frames) frames: $(Get-KmcPlanField $Watch 'meshFault')" }
+    # The hips were on the saddle from the first frame after the Mount order, and the animal's head, an Elk's antlers in every frame, clear of the rider.
+    Assert-RiderFitOnSeat $Watch $Step; Assert-RiderFitLooks $Watch $Step; Assert-BarebackHeadClear $Watch $Step $Antlers
 }
 $body = $null; $pair = $null; $pet = $null; $skeleton = $null; $seats = 0; $antlers = $false
 foreach ($step in @($Run.plan.steps)) {
@@ -62,7 +68,7 @@ foreach ($step in @($Run.plan.steps)) {
         $at = Get-KmcPlanField $row.seat 'besideBack'; foreach ($side in 'left','right') { $knee = Get-KmcPlanField $at "${side}Knee"; $foot = Get-KmcPlanField $at "${side}Foot"; if ($null -eq $knee -or $null -eq $foot -or [double]$knee * [double]$foot -lt 0) { throw "$id the $side foot lies $foot and its knee $knee beside the back." } }
         $seen = (Get-KmcPlanRow $Run $id).result.sinceLast
         if ($id -ceq 'rest') {
-            Assert-RiderFitEntry (Get-RiderFitWatched $Run $id) $id 'settle'
+            Assert-RiderFitEntry (Get-RiderFitWatched $Run $id) $id 'settle' $antlers
             # Its pictures are of a rider that has settled.
             Assert-RiderFitLeft $seen $id $antlers; if ($null -ne $seen -and [int]$seen.frames -gt 0) { Assert-BarebackStood $seen $id 'rest' 0 }
         }
@@ -73,12 +79,11 @@ foreach ($step in @($Run.plan.steps)) {
             if ([int]$watch.acting -ne 0) { throw "Before $id somebody still acted in $($watch.acting) frames after the seat should have settled." }
             if ([int]$watch.meshFrames -ne [int]$watch.frames) { throw "Before $id the drawn rider was measured in $($watch.meshFrames) of $($watch.frames) frames." }
         }
-        if ($id -cne 'rest') { Assert-RiderFitOnSeat $seen $id }
+        if ($id -cne 'rest') { Assert-RiderFitOnSeat $seen $id; Assert-RiderFitLooks $seen $id }
         if (-not $stands) { continue }
         # The way into the pose was watched by itself: of it the animal's head counts, as everywhere, and of an Elk its antlers in every frame. Then two seconds in which nobody moves or acts.
         $key = $id.Substring(5); $still = (Get-KmcPlanRow $Run "still-$key").result
-        Assert-RiderFitEntry (Get-KmcPlanField $still 'before') "still-$key" "settle-$key"
-        Assert-BarebackHeadClear $still.before "still-$key" $antlers
+        Assert-RiderFitEntry (Get-KmcPlanField $still 'before') "still-$key" "settle-$key" $antlers
         Assert-BarebackWatch $Run $id 5 0
         Assert-BarebackStood $watch $id "still-$key" 0
     }

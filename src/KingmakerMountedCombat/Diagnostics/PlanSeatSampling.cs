@@ -73,11 +73,11 @@ namespace KingmakerMountedCombat.Diagnostics
         // A foot on the other side of the back than its own knee: two shins that cross leave a knee and a foot on each side (OneSide), and the rider does not straddle.
         internal static bool Crossed(float leftKnee, float rightKnee, float leftFoot, float rightFoot) { return leftKnee * leftFoot < 0f || rightKnee * rightFoot < 0f; }
 
-        // Where a watch ends and a new one begins in those plans, so that each is one rider's and is judged by its own rule: as the settling begins (before it lies the Mount order), as the
-        // first look at a tall rider begins (before it the settling, then the pictures of a settled seat), and before the dismount (whatever was seen after the last look).
+        // Where a watch ends and a new one begins in those plans, so that each is one rider's and is judged by its own rule: at the Mount order, as the first look at a tall rider begins
+        // (before it the way into the pose, then the pictures of a settled seat), before the dismount (whatever was seen after the last look) and after the last one, as the animal is released.
         internal static bool EndsWatch(string plan, string doing, string step)
         {
-            return OncePerFrame(plan) && step != null && (doing == "dismount" || step == "settle" || step == "rest" || step.StartsWith("settle-", StringComparison.Ordinal));
+            return OncePerFrame(plan) && step != null && (doing == "dismount" || doing == "mount" || step == "rest" || step == "release");
         }
 
         internal const string Measured = "measured back", Standing = "standing place", Dog = "saddle of the Riding Dog", Horse = "saddle of the Horse";
