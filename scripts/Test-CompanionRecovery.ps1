@@ -228,7 +228,7 @@ function New-Record([string]$Name) {
                 $foe = [string]$step.actor; $prey = [string]$step.target; $order = 500 + 10 * $script:n; $man = $prey -creplace 'Mount$', ''; $same = @{ unit = $foe; to = $prey; command = $order; type = 'UnitAttack'; free = $false; action = 'Standard' }
                 $before = @((Spent $foe 5 @(0.0, 0.0, 0.0)), (Spent $prey 0 @(0.0, 0.0, 0.0))); if ($man -cne $prey) { $before += Spent $man 0 @(0.0, 0.0, 0.0) }
                 Event 'command' ($same + @{ phase = 'start' }); Event 'roll' @{ by = $foe; to = $prey; id = $order + 1; attack = $order + 2; hit = $true; around = $(if ($man -cne $prey -and $seated.ContainsKey($man)) { [ordered]@{ rider = $man; mount = (Id $prey) } } else { $null }) }
-                Event 'deal' @{ by = $foe; to = $prey; id = $order + 3; roll = $order + 1; attack = $order + 2; damage = 230; hp = -200; fake = $false }; Event 'attack' @{ by = $foe; to = $prey; id = $order + 2; order = $order; number = 0; full = $false; charge = $false; opportunity = $false }; Event 'command' ($same + @{ phase = 'act' })
+                Event 'deal' @{ by = $foe; to = $prey; id = $order + 3; roll = $order + 1; attack = $order + 2; damage = $(if ($hurt.ContainsKey($prey)) { 200 + $hurt[$prey] } else { 230 }); hp = -200; fake = $false }; Event 'attack' @{ by = $foe; to = $prey; id = $order + 2; order = $order; number = 0; full = $false; charge = $false; opportunity = $false }; Event 'command' ($same + @{ phase = 'act' })
             }
             'camp' {
                 $result.at = [string]$step.at; $result.area = $(if ($step.at -ceq 'field') { '15204920895b4c54a9ac88c58cff10bf' } else { 'ead426a6c23d39548a670ee515d77df4' })
@@ -261,7 +261,7 @@ function New-Record([string]$Name) {
             $both = @(@(($dies -creplace 'Mount$', ''), $dies) | Select-Object -Unique); $seated.Remove($both[0]); $result.hurt = [ordered]@{}
             $ails[$dies] = @($ails[$dies] | Where-Object { $_ -ceq $carries })  # The game ends every other buff with a death.
             $final = $permanent -or $dies -clike 's-*' -or ($door -and $doored -ccontains $dies); if ($door -and -not $final) { $doored += $dies }
-            $lives[$dies] = $(if ($final) { 'gone' } else { 'dead' }); Log-Death $dies $final; foreach ($unit in $both) { $result.hurt[$unit] = Life $unit $lives[$unit] }; Event 'life' @{ unit = $dies; state = 'Dead'; hp = -200 }; $result.killed = Life $dies $lives[$dies]
+            $lives[$dies] = $(if ($final) { 'gone' } else { 'dead' }); $hurt.Remove($dies); Log-Death $dies $final; foreach ($unit in $both) { $result.hurt[$unit] = Life $unit $lives[$unit] }; Event 'life' @{ unit = $dies; state = 'Dead'; hp = -200 }; $result.killed = Life $dies $lives[$dies]
             $result.left = [ordered]@{}; foreach ($unit in $both) { $result.left[$unit] = Life $unit $lives[$unit] }
         }
         if (Get-KmcPlanField $step 'unseats') {
