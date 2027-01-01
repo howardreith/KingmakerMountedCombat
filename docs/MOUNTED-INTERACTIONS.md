@@ -120,8 +120,8 @@ That is a fault of the plan, not of the mod. The plan now gives the reference, a
 The cause was read from the game's code and the record, and the next run confirmed it.
 
 The third run, 53189049293, `cav08-plan-trap-use-01`, commit `4b6a8855`, OLD LAPTOP on 1 January 2027, is `test-failed`, too, though the game itself reported PASS. The trap now had its ground, the mover stopped at its edge, and every case passed but two: on foot and where
-Hold calls the attempt off, the animal that nobody had selected did not finish its own walk. Nobody had stopped it. Its goal lay on another level of the slope than the plan took it for: the plan had looked along a straight line over the ground, and the game's own way went round and ended half a metre short in one case and
-about five metres away in the other. That again is a fault of the plan. It now asks the game's own search for the way of each of the three, from where each sets off, and takes only ways that come to their goal and are at most a tenth longer than the straight line. Restoration was verified as before. Record:
+Hold calls the attempt off, the animal that nobody had selected did not finish its own walk. Nobody had stopped it. Where Hold is used its goal lay on another level of the slope, without a way to it, and the walk ended six metres off; the plan had looked only along a straight line over the ground. On foot the goal lay on the very
+edge of the ground: whoever walks keeps off an edge, so the animal was pushed half a metre past it. That again is a fault of the plan. It now asks the game's own search for the way of each of the three, from where each sets off, takes only ways that come to their goal and are at most a tenth longer than the straight line, and wants a metre of ground on all sides of the animal's goal. Restoration was verified as before. Record:
 `docs/evidence/known-issues-2/trap-run-01.txt`. Until a run passes, this stays open.
 
 What is missing is one run of the reviewed plan, the second of the two attempts allowed for it: OLD LAPTOP, Mounted Combat as the only mod, `cav08-plan-trap-use`. Until then the four conditions rest on the offline table, and
