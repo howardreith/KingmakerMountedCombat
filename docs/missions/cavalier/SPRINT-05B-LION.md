@@ -132,12 +132,15 @@ first one's and gives nothing. Nothing is added for a touch attack, which passes
   phase came on top of the Lion's part: now only what +2 adds beyond it stays, and that mod's modifier keeps its value.
 - **A covered ally loses its shield once.** Call of the Wild has two effects that subtract the whole shield from the target's side (Irresistible Dance, and a Skirnir's
   spell combat with a shield), and Brilliant Energy subtracts it again from the attacker's. An ally with a +1 shield had 9 in place of 10, with a +5 shield 5. Since
-  1 January 2027 such an attack resolves as with one of them alone: the weapon's loss stays, or else the largest, and the others are given back. The two effects are
+  1 January 2027 one loss stays, the weapon's or else the largest, and the others are given back. What stays is no more than the shields had given: the effects and the
+  weapon add up every shield, also two that do not stack, so a +1 shield under another mod's +4 was worth 4 and cost 5 (armor class 9), a +5 shield beside a +4 cost 9
+  (6). Both are 10 now. What the Mounted Shield's own correction already gives back is not given twice. One effect alone stays as the game has it (9 and 6). The two effects are
   known by the exact type names of their components in the attack's bonus sources. Left as they are: the same attack on someone no Lion covers, a touch attack, a shield
   taken away by an effect with another name, and the game's own sum, which counts two shields that do not stack both.
 
 **Attack log**: the list gets one entry, what the Lion added to the resolved armor class, by name. It gets none where a better shield left him nothing to add, or where the
-shield was taken away: the loss is then listed without his part, and only once. The ally's sheet and its icons never show the bonus, because it holds only for one attack. Its type text is the native "Other": `AddBonusSources` fixes that word
+shield was taken away: the loss is then listed without his part, and only once. The ally's sheet and its icons never show the bonus, because it holds only for one attack (the icons are read from the game's
+own list, `CharacterBuffPartVm`, before, during and after each attack; the same list does show a visible effect, and leaves out a hidden one and a class feature). Its type text is the native "Other": `AddBonusSources` fixes that word
 for every bonus source.
 
 **Offline evidence**: inside and outside the boundary, a wall, two Lions, both pair sides, unconscious, dead, absent, hostile, retrained, and
@@ -202,6 +205,7 @@ result read from the laptop itself is a pass, the installation was restored and 
 checks and all four cases. Its identities, verdicts, restoration and every attack, payment and next turn are in `docs/evidence/known-issues-2/lion-foot-run.txt`, made by a script from the run's own records.
 Two rules were not kept then, and that stays recorded: this run was started before an independent review had read its code, and the whole plan check (`Test-CavalierPlan.ps1`, 4244 seconds)
 was run although an ordinary check may take 30 minutes. `Test-CavalierPlanReader.ps1` now checks the reader of this plan alone in half a minute: four sound worlds and 19 that it must refuse.
+Its whole output, exit code, seconds and commit, with the sprint's test budget at that time, are in `docs/evidence/known-issues-2/lion-foot-reader.txt`, written by `scripts/cavalier/New-LionReaderRecord.ps1`.
 
 **Only the game can show**: a real full attack, bow shot and charge that change target in the middle, the animations, a real cover bridge.
 

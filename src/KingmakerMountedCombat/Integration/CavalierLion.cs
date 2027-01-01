@@ -713,31 +713,47 @@ namespace KingmakerMountedCombat.Integration
 
         // Settled once the calculation is done. Where nothing took the shield, what the bonus adds beyond the best other one of this attack counts and is
         // the attack log's entry. Where the shield is gone, the bonus counted for nothing: it has no entry, and the loss is listed without it. A
-        // covered ally loses its shield once: where several of these effects meet, the attack resolves as with one of them alone.
+        // covered ally loses its shield once: where several of these effects meet, one loss stays, and it is no more than what the shields had given
+        // (they take the plain sum, also of shields that do not stack). One effect alone is left as the game has it.
         public void OnEventDidTrigger(RuleCalculateAC evt)
         {
             if (evt?.Target?.Stats?.AC == null) return;
-            var given = evt.Target.Stats.AC.Modifiers.FirstOrDefault(modifier => Owns(modifier) && ReferenceEquals(modifier.Source, Fact));
+            var ac = evt.Target.Stats.AC;
+            var given = ac.Modifiers.FirstOrDefault(modifier => Owns(modifier) && ReferenceEquals(modifier.Source, Fact));
             if (given == null) return;
             var energy = evt.BrilliantEnergy != null;
             var sources = evt.BonusSources;
             var taken = sources.Where(TakesShield).Select(source => -source.Bonus).ToArray();
             if (taken.Length == 0 && !energy)
             {
-                var adds = CavalierLionRules.LiegeAdds(CavalierLionRules.LiegeShieldBonus, BestOther(evt.Target.Stats.AC));
+                var adds = CavalierLionRules.LiegeAdds(CavalierLionRules.LiegeShieldBonus, BestOther(ac));
                 MountedShieldService.Adjust(evt, adds - given.ModValue, 0);
                 if (adds != 0) sources.Add(new BonusSource(adds, Fact));
                 return;
             }
-            MountedShieldService.Adjust(evt, CavalierLionRules.ShieldGivenBack(taken, energy), energy ? given.ModValue : 0);
-            var stays = energy ? 0 : taken.Max();
+            var idle = taken.Length + (energy ? 1 : 0) > 1 ? IdleShields(ac, energy) : 0;
+            var most = taken.DefaultIfEmpty(0).Max();
+            var stays = CavalierLionRules.ShieldLossKept(taken, energy, Shields(ac).Sum(modifier => modifier.ModValue) - idle);
+            MountedShieldService.Adjust(evt, taken.Sum() - stays + (energy ? idle : 0), energy ? given.ModValue + idle : 0);
             for (var index = sources.Count - 1; index >= 0; index--)
             {
                 if (!TakesShield(sources[index])) continue;
-                if (stays == 0 || stays != -sources[index].Bonus) { sources.RemoveAt(index); continue; }
+                if (energy || most == 0 || most != -sources[index].Bonus) { sources.RemoveAt(index); continue; }
                 sources[index] = new BonusSource(given.ModValue - stays, sources[index].Source);
-                stays = 0;
+                most = 0;
             }
+        }
+
+        // What those effects and native Brilliant Energy add up as the shield.
+        private static IEnumerable<ModifiableValue.Modifier> Shields(ModifiableValue ac) => ac.Modifiers.Where(modifier =>
+            modifier.ModDescriptor == ModifierDescriptor.Shield || modifier.ModDescriptor == ModifierDescriptor.ShieldEnhancement || modifier.ModDescriptor == ModifierDescriptor.ShieldFocus);
+
+        // The part of it that never raised the armor class. Against Brilliant Energy the Mounted Shield's own part is given back by CorrectBrilliantEnergy.
+        private static int IdleShields(ModifiableValue ac, bool energy)
+        {
+            var apart = energy ? MountedShieldService.IdentityModifiers(ac, HorseCompanionBlueprintService.MountedShieldFeatureGuid) : new ModifiableValue.Modifier[0];
+            return Shields(ac).Where(modifier => !modifier.Stacks && !apart.Contains(modifier)).GroupBy(modifier => modifier.ModDescriptor)
+                .Sum(kind => CavalierLionRules.ShieldIdle(kind.Select(modifier => modifier.ModValue).ToArray()));
         }
 
         internal const string ComponentName = "$KMC_Cavalier_Lion_Liege";
