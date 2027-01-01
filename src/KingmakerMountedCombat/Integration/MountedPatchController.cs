@@ -2199,7 +2199,12 @@ namespace KingmakerMountedCombat.Integration
                     persistence?.SaveSuspended != true && persistence?.AreaTransitionPending != true && persistence?.CombatRestorationPending != true;
             }
             internal static bool ChargeTransitionTickPrefix() => PatchBridge.Combat?.ChargeNativeBoundaryPending != true;
-            internal static bool CombatControllerTickPrefix() => ChargeTransitionTickPrefix() && (PatchBridge.Persistence?.BeforeCombatTick() ?? true);
+            internal static bool CombatControllerTickPrefix()
+            {
+                if (!ChargeTransitionTickPrefix() || PatchBridge.Persistence?.BeforeCombatTick() == false) return false;
+                PatchBridge.Combat?.TellRolledInitiative();
+                return true;
+            }
             internal static void PairedWaitingPostfix(TurnController __instance, ref bool __result) =>
                 PatchBridge.UnifiedTurn?.ExtendPairedWaiting(__instance, ref __result);
             internal static void PairedForfeitPrefix(TurnController __instance, bool setCooldowns) => PatchBridge.UnifiedTurn?.ForfeitPairedActivation(__instance, setCooldowns);

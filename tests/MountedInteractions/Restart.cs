@@ -823,7 +823,7 @@ static class Restart
 
     // Who begins, in the order of the whole round, and when the second pair's shared turn does.
     [Scenario("Two pairs, and only the first is still finishing a charge when the next fight begins: the second, which owes nothing, has its turn when its rider's initiative says so, as in any new fight",
-        "nobody charged", "the first charged", "nobody charged, mount acts first", "the first charged, mount acts first")]
+        "nobody charged", "the first charged", "nobody charged, mount acts first", "the first charged, mount acts first", "the first charged, another scene", "the first charged, another scene, mount acts first")]
     static void BesideTheCharge(string kind)
     {
         var table = Prepare();
@@ -845,7 +845,14 @@ static class Restart
         table.Check(HeldBack() == (kind.StartsWith("the first") ? "RiderRemoval,MountRemoval" : ""), "only the first pair is held back: " + HeldBack());
         SceneEnds(table); table.Frames(2);
         table.Check(Game.Instance.Player.IsInCombat, "the next fight has begun");
+        // The old charge is settled while another scene runs, and this fight goes on after it.
+        if (kind.Contains("another scene")) SceneStarts(table);
         release(); table.Frames(2);
+        if (kind.Contains("another scene"))
+        {
+            table.Check(Drained && Fight.Initialized && Game.Instance.CurrentMode == GameModeType.Cutscene && Fight.CurrentTurn == null, "the start is told during the scene: " + Queue());
+            SceneEnds(table); table.Frames(1);
+        }
         ErrorLog.Errors.RemoveAll(line => Expected.Any(line.Contains));
         table.Check(Drained && Fight.Initialized, "nothing is held back any more: " + Queue());
         Runner.Trace("ORDER " + string.Join(", ", Fight.SortedUnits.Select(unit => unit.UniqueId + " in " + unit.GetTimeToNextTurn().ToString("0.##") + " s").ToArray()));
@@ -928,6 +935,7 @@ static class Restart
             table.Seconds(2);
             Runner.Show(string.Join(", ", rolls.All.ToArray()) + "; paid " + Paid(table.Rider) + " and " + Paid(table.Mount));
             table.Check(rolls.Of(table.Rider, quarry) == 1 && rolls.Of(table.Mount, quarry) == 1 && rolls.All.Count == 2, "left alone the charge gives each of the two one blow");
+            table.Check(Paid(table.Rider) == "6/3/0" && Paid(table.Mount) == "6/3/0", "and costs each of them a full round");
             return;
         }
         if (kind.StartsWith("both")) table.Until(() => (table.Mount.Position - from).magnitude > 3, 8, "the charge is ridden");
@@ -936,7 +944,7 @@ static class Restart
         table.Check((bool)owner.GetType().GetProperty("Committed", All).GetValue(owner, null) && attack != null && attack.IsStarted && !attack.IsFinished, "the charge is paid and its attack runs");
         table.Check(rolls.Of(table.Rider, quarry) == 0 && rolls.Of(table.Mount, quarry) == (kind.StartsWith("both") ? 0 : 1), "blows are still to come: " + string.Join(", ", rolls.All.ToArray()));
         var paid = Paid(table.Rider) + " and " + Paid(table.Mount); var struck = rolls.All.Count;
-        table.Check(Table.Standard(table.Rider) == 6, "the rider has paid: " + paid);
+        table.Check(paid == (kind.StartsWith("both") ? "6/3/0 and 0/0/0" : "6/3/0 and 6/3/0"), "the rider has paid a full round, the animal its part only with its blow: " + paid);
         Write(owner, "NativeActionInProgress", true);
         string ended = null;
         table.Watch = () => { if (ended == null && old.Status == TurnController.TurnStatus.Ended) ended = Paid(table.Rider) + " and " + Paid(table.Mount); };
@@ -974,7 +982,7 @@ static class Restart
     }
 
     // The identity of the fight the pair is bound in.
-    static object Encounter => Pair?.GetType().GetProperty("EncounterId", All).GetValue(Pair, null);
+    static Guid? Encounter => (Guid?)Pair?.GetType().GetProperty("EncounterId", All).GetValue(Pair, null);
 
     // "told twice": the end of the old fight is reported again while it is held back. "told late": the same once the next fight has begun, while its start waits. "ordered": the
     // player clicks Quarry before the old charge is settled. New orders are against Enemy.

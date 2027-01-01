@@ -114,7 +114,9 @@ static class Rejoin
         {
             table.Until(() => Table.Orders(table.Rider).Any(), 2, "the new order is accepted");
             table.Check(rolls.Of(table.Rider, enemy) == first, "and not carried out yet");
-            afterTheClick();
+            Func<string> owes = () => string.Join(" ", pair.Select(unit => unit.CombatState.Cooldown).SelectMany(cost => new[] { cost.StandardAction, cost.MoveAction, cost.SwiftAction }).Select(cost => cost.ToString("R")).ToArray());
+            var before = owes(); afterTheClick();
+            table.Check(owes() == before, "what comes late costs nobody anything: " + before + ", then " + owes());
         }
         for (int frame = 0, idle = 0; frame < 900 && idle < 60 && ReferenceEquals(Fight.CurrentTurn, turn); frame++)
         {

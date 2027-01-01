@@ -126,11 +126,11 @@ namespace KingmakerMountedCombat.Integration
             if (!ReferenceEquals(BoundaryCoordinator, this)) return BoundaryCoordinator.AdmitChargeNativeBoundary(controller, kind, value);
             if (chargeBoundaryPermit && ReferenceEquals(controller, chargeBoundaryPermitController) &&
                 kind == chargeBoundaryPermitKind && value == chargeBoundaryPermitValue)
-            { chargeBoundaryPermit = false; return true; }
+            { chargeBoundaryPermit = false; rollsOwedTo = null; return true; }
             if (!ChargeSerializationBusy && !ChargeNativeBoundaryPending &&
                 (kind == MountedChargeBoundaryKind.PartyCombat && value
                     ? SettleCombatStart(controller, "native-" + kind)
-                    : DrainBoundaryOwners("native-" + kind))) return true;
+                    : DrainBoundaryOwners("native-" + kind))) { rollsOwedTo = null; return true; }
             var world = Game.Instance.Player;
             // A notice that contradicts the party is out of date already. It would be dropped in the end, but must not push out the one that waits.
             if (kind == MountedChargeBoundaryKind.PartyCombat && world.IsInCombat != value) return false;
@@ -151,7 +151,7 @@ namespace KingmakerMountedCombat.Integration
                     else
                     {
                         controller.HandlePartyCombatStateChanged(value);
-                        if (value) TellRolledInitiative(controller);
+                        if (value) rollsOwedTo = controller;
                     }
                 }
                 finally { replayingChargeBoundary = false; chargeBoundaryPermit = false; chargeBoundaryPermitController = null; }
@@ -160,12 +160,22 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // While the start of a fight was held back the game has rolled for it, and its turn controller wrote the rolls down for the old fight. Told again
-        // they give the first round its order, as in any fight; otherwise it is the order of the game's list of units. Nobody rolls again.
-        private static void TellRolledInitiative(CombatController controller)
+        // they give the first round its order, as in any fight; otherwise it is the order of the game's list of units. Nobody rolls again. The controller
+        // listens only outside a scene, so the rolls wait for its next tick there, which comes before it asks anybody. Any newer start, end or mode cancels them.
+        private CombatController rollsOwedTo;
+        internal void TellRolledInitiative()
         {
-            if (!controller.Initialized || !CombatController.IsInTurnBasedCombat()) return;
-            foreach (var unit in controller.SortedUnits.Where(unit => unit.CombatState.Prepared).ToArray())
-                controller.HandleUnitRollsInitiative(new Kingmaker.RuleSystem.Rules.RuleInitiativeRoll(unit, unit.CombatState.Initiative));
+            if (!ReferenceEquals(BoundaryCoordinator, this)) { BoundaryCoordinator.TellRolledInitiative(); return; }
+            var controller = rollsOwedTo;
+            if (controller == null || !CombatController.IsInTurnBasedCombat()) return;
+            rollsOwedTo = null;
+            if (!ReferenceEquals(controller, Game.Instance.TurnBasedCombatController) || !controller.Initialized) return;
+            try
+            {
+                foreach (var info in NativeCombatTurnPersistence.Order(controller).Where(info => info.Unit.CombatState.Prepared && !info.InitiativeProcessed).ToArray())
+                    controller.HandleUnitRollsInitiative(new Kingmaker.RuleSystem.Rules.RuleInitiativeRoll(info.Unit, info.Unit.CombatState.Initiative));
+            }
+            catch (Exception error) { logger.Exception("The first round keeps the order of the game's list of units", error); }
         }
 
         internal bool AdmitChargeActorRemoval(CombatController controller, UnitEntityData unit)
