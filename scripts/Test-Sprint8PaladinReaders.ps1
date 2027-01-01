@@ -105,5 +105,27 @@ $s=Copy-S8 (New-S8Smite); $s.bMayMarkX.canTarget=$false; Refuses ${function:Asse
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'a-x-after-changing-target').sources=@('a','b'); Refuses ${function:Assert-KmcS8SmiteCase} $s 'two current targets for one mount'
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'b-x-keeps-its-mark').sources=@(); Refuses ${function:Assert-KmcS8SmiteCase} $s 'A changing target erasing B''s mark'
 $s=Copy-S8 (New-S8Smite); $s.usesAtEnd.b=1; Refuses ${function:Assert-KmcS8SmiteCase} $s 'a use refunded without a rest'
+# A number that nobody measured is no zero, in the real-time control and after a cold load as in the two readers above.
+function New-S8Control { [pscustomobject]@{inField=[pscustomobject]@{owner=$true;pet=$true;profile='medium-humanoid-horse-v1'};call=[pscustomobject]@{available=$true;distanceBefore=12;distanceAfter=1.6;usesBefore=2;usesAfter=1};
+ mounted=$true;mountedProfile='medium-humanoid-horse-v1';callWhileMounted=[pscustomobject]@{available=$false};movedMetres=6;riderWithMount=0.1;attack=[pscustomobject]@{clicked=$true;riderAttacks=2;mounted=$true};dismounted=$true;
+ outsideParty=[pscustomobject]@{playerFaction=$false;entry=@('WeaponBondFeature')};fallen=[pscustomobject]@{conscious=$false;callAvailable=$false;consciousAfter=$true;callAvailableAfter=$true;petBefore='p';petAfter='p'};
+ whileDisabled=[pscustomobject]@{applied=$false;entry=@()};
+ smite=[pscustomobject]@{marked=$true;canTarget=$true;usesBefore=1;usesAfter=0;markExpires=$true;charismaBonus=2;petHitDice=9;attackBonusUnmarked=8;attackBonusMarked=10;additionalDamageUnmarked=0;additionalDamageMarked=9}} }
+Check (Accepts ${function:Assert-KmcS8ControlCase} (New-S8Control)) 'the real-time control is accepted, its unmarked attack with a measured zero'
+foreach($name in 'additionalDamageUnmarked','additionalDamageMarked','attackBonusUnmarked','attackBonusMarked','charismaBonus','petHitDice','usesBefore','usesAfter'){
+ $r=Copy-S8 (New-S8Control); $r.smite.$name=$null; Refuses ${function:Assert-KmcS8ControlCase} $r ('a real-time control whose '+$name+' was not measured')
+ $r=Copy-S8 (New-S8Control); $r.smite.PSObject.Properties.Remove($name); Refuses ${function:Assert-KmcS8ControlCase} $r ('a real-time control without '+$name)
+}
+# The case that used to pass: nothing measured at all for the two damages, and a mount that adds nothing.
+$r=Copy-S8 (New-S8Control); $r.smite.additionalDamageMarked=$null; $r.smite.additionalDamageUnmarked=$null; $r.smite.petHitDice=0; Refuses ${function:Assert-KmcS8ControlCase} $r 'a real-time control in which no damage was measured'
+$r=Copy-S8 (New-S8Control); $r.smite.additionalDamageUnmarked=9; Refuses ${function:Assert-KmcS8ControlCase} $r 'a bonus on the unmarked attack as well'
+function New-S8Cold { $owner=New-S8Mount 5 0 (New-S8Pet 5); $high=New-S8Mount 15 0 (New-S8Pet 15 0 1 26 @('AddDamageResistanceEnergy=15','AddDamageResistanceEnergy=15','AddDamageResistanceEnergy=15','AddDamageResistancePhysical=10')); $high.pet|Add-Member lesserCelestial 0; $high.pet.smiteUses=0
+ $old=New-S8Weapon 1; $after=New-S8Weapon 2; $after.paladinLevel=10; $old.bondSelectionFact=$false
+ [pscustomobject]@{paladinBondCold=[pscustomobject]@{oldWeaponFound=$true;owner=$owner;ownerPetIsPairMount=$true;restoredProfile='medium-humanoid-horse-v1';resolvedProfile='medium-humanoid-horse-v1';highOwner=$high;
+  smite=[pscustomobject]@{markedUnits=@('x');sources=@('pet');additionalDamage=12;petHitDice=12};oldWeapon=$old;oldWeaponAfter=$after;oldWeaponNextLevel=[pscustomobject]@{level=10}}} }
+$cold={param($o) Assert-KmcSprint8PaladinPersistence $o $true}
+Check (Accepts $cold (New-S8Cold)) 'a cold load with its mark is accepted'
+foreach($name in 'additionalDamage','petHitDice'){ $r=Copy-S8 (New-S8Cold); $r.paladinBondCold.smite.$name=$null; Refuses $cold $r ('a cold load whose '+$name+' was not measured') }
+$r=Copy-S8 (New-S8Cold); $r.paladinBondCold.smite.additionalDamage=$null; $r.paladinBondCold.smite.petHitDice=$null; Refuses $cold $r 'a cold load in which neither was measured'
 Write-Output ('TOTAL PASS='+$script:pass+' FAIL='+$script:fail)
 if($script:fail -ne 0){ throw 'Sprint 8 reader checks failed.' }

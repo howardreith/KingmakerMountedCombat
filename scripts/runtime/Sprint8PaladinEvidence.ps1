@@ -109,6 +109,11 @@ function Assert-KmcS8MountCase($e){
  if(@($e.boundaries.'13'.after.pet.reductionSources|Where-Object{$_ -ceq 'AddDamageResistanceEnergy=15'}).Count -ne 3){ throw 'Sprint 8 mount: three resistances of 15 are not live at 13' }
  if($e.boundaries.'13'.after.pet.reductionSources -cnotcontains 'AddDamageResistancePhysical=10'-or $e.boundaries.'13'.after.pet.reductionSources -ccontains 'AddDamageResistancePhysical=5'){ throw 'Sprint 8 mount: DR did not step to 10/evil at 13' }
 }
+# PowerShell reads an absent or empty number as 0, and a 0 is a lawful answer here: a number that nobody measured is refused before anything is compared.
+$script:KmcS8SmiteNumbers='additionalDamageUnmarked','additionalDamageMarked','attackBonusMarked','attackBonusUnmarked'
+function Assert-KmcS8Measured($Record,[string[]]$Names,[string]$What){
+ foreach($name in $Names){ if($null -eq $Record -or $null -eq $Record.PSObject.Properties[$name] -or $null -eq $Record.$name){ throw ($What+' measured no '+$name) } }
+}
 function Assert-KmcS8ControlCase($e){
  if($e.inField.owner -ne $true -or $e.inField.pet -ne $true -or [string]$e.inField.profile -cne 'medium-humanoid-horse-v1'){ throw 'Sprint 8 control: the pair is not a supported field pair' }
  $c=$e.call
@@ -118,6 +123,7 @@ function Assert-KmcS8ControlCase($e){
  if($e.attack.clicked -ne $true -or [int]$e.attack.riderAttacks -lt 1 -or $e.attack.mounted -ne $true){ throw 'Sprint 8 control: the mounted rider did not attack from the ordinary input' }
  if($e.dismounted -ne $true){ throw 'Sprint 8 control: the pair did not dismount' }
  $s=$e.smite
+ Assert-KmcS8Measured $s ($script:KmcS8SmiteNumbers+@('charismaBonus','petHitDice','usesBefore','usesAfter')) 'Sprint 8 control: the smite'
  $n=$e.outsideParty
  if($null -eq $n -or $n.playerFaction -ne $false -or (@($n.entry)-join',') -cne 'WeaponBondFeature'){ throw 'Sprint 8 control: a character outside the party did not keep the stock bond' }
  $x=$e.fallen
@@ -274,7 +280,7 @@ function Assert-KmcS8TurnBasedCase($e){
  if($first -and $g.stillMarked -ne $true){ throw 'Sprint 9 the charge disturbed the mount''s mark' }
  $a=$e.mountAttack
  if($null -eq $a -or $a.clicked -ne $true -or [int]$a.rules -lt 1 -or [int]$a.additionalDamage -ne [int]$e.final.pet.characterLevel){ throw ('Sprint 9 the mount''s real attack did not carry its Hit Dice as smite damage: '+$a.additionalDamage) }
- foreach($name in 'additionalDamageUnmarked','additionalDamageMarked','attackBonusMarked','attackBonusUnmarked'){ if($null -eq $s.PSObject.Properties[$name] -or $null -eq $s.$name){ throw ('Sprint 9 the turn-based Smite measured no '+$name) } }
+ Assert-KmcS8Measured $s $script:KmcS8SmiteNumbers 'Sprint 9 the turn-based Smite'
  if([int]$s.additionalDamageUnmarked -ne 0 -or [int]$s.additionalDamageMarked -ne [int]$e.final.pet.characterLevel -or [int]$s.charismaBonus -lt 1 -or ([int]$s.attackBonusMarked-[int]$s.attackBonusUnmarked) -lt [int]$s.charismaBonus){ throw 'Sprint 9 the mark did not add Charisma to hit and Hit Dice to damage, against an unmarked read' }
  if($e.targetDestroyed -ne $true -or $e.combatCleared -ne $true -or $e.dismounted -ne $true){ throw 'Sprint 9 the fight did not end cleanly with the owner dismounted' }
 }
@@ -334,6 +340,7 @@ function Assert-KmcSprint8PaladinPersistence($o,[bool]$Cold){
  if([int]$h.paladinLevel -ne 15 -or [int]$h.rank -ne 15 -or [int]$h.pet.greaterCelestial -ne 1 -or [int]$h.pet.smiteFact -ne 1 -or [int]$h.pet.spellResistance -ne 26){ throw 'The cold load lost a later bond benefit' }
  Assert-KmcS8Tier $h.pet 'cold high owner'
  $m=$d.smite
+ Assert-KmcS8Measured $m @('additionalDamage','petHitDice') 'The cold load'
  if($null -eq $m -or @($m.markedUnits).Count -ne 1 -or (@($m.sources)-join',') -cne [string]$h.pet.id -or [int]$m.additionalDamage -ne [int]$m.petHitDice -or [int]$h.pet.smiteUses -ne 0){ throw 'The cold load lost the mark''s source or target, or refunded its use' }
  Assert-KmcS8Weapon $d.oldWeapon 'cold old character'
  Assert-KmcS8Weapon $d.oldWeaponAfter 'cold old character after a level'
