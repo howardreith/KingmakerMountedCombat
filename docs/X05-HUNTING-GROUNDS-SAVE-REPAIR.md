@@ -45,7 +45,10 @@ model shows the order of these steps, not that the game's own area unload ran. T
 
 Without such a save, the owner can settle either by playing it once on a current release: the log now names the end of every request.
 
-**Writing and loading in the game.** The order of a travel save was measured in the real game on an earlier build: preview.211, 11 October 2026, `final211-p07-area-cross-exit` and `-entry` with their fresh starts `-cold` and
+**Writing and loading in the game, with this repair.** On the old laptop, beside that machine's own mods (Call of the Wild among them), commit `31f6f6c1` started a campaign of its own, and the game wrote one autosave and one manual save. A second, fresh game loaded the manual one:
+same file (SHA-256 `5732d674…`), same area, same rider and animal, both Mount controls once (run 53089973414, [record](evidence/known-issues-2/save-and-cold-load.json)). It shows that an ordinary save still works and can be loaded. Nothing had to wait and no save was refused or dropped in it.
+
+**Travel saves in the game.** The order of a travel save was measured in the real game on an earlier build: preview.211, 11 October 2026, `final211-p07-area-cross-exit` and `-entry` with their fresh starts `-cold` and
 `-auto`, six runs, all passed ([ledger](chunk5-ledger.json), with request and evidence identities). They cover leaving and arriving, the archive of each side, and loading each in a fresh process. They are older than the repair and
 say nothing about it. They cannot be repeated today: they need the saves `KMC_AUTOMATION_BASELINE` and `KMC_AUTOMATION_WORKING` with their qualification record, and neither this machine nor the test laptop has them.
 The smallest step that would allow it is a newly qualified pair of these saves, which is the owner's to allow.
