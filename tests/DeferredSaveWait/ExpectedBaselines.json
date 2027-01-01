@@ -83,6 +83,20 @@
       "two autosaves that wait for a living attacker are refused by name when a scene puts up a loading screen, and neither reaches the writer",
       "a dead attacker holds neither of two autosaves when a scene puts up a loading screen",
       "saves the game drops on the way to the main menu each end by name, the queued one too, and free everything",
+      "a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+      "a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+      "a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+      "a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+      "a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+      "a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+      "a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+      "a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+      "a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+      "a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+      "a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+      "a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+      "saves queued behind a loading that fails each end by name and nothing is written, in its callback=False",
+      "saves queued behind a loading that fails each end by name and nothing is written, in its callback=True",
       "a travel save holds the area it was made in, whether it is written before the exit, after the arrival, or refused"
     ]
   },
@@ -138,7 +152,21 @@
         "stranded: a fence lost between admission and the header refuses only that save",
         "stranded: the party's opening blow starts at once and retires every exploration save made before it",
         "stranded: a dead attacker holds neither of two autosaves when a scene puts up a loading screen",
-        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything"
+        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+        "stranded: saves queued behind a loading that fails each end by name and nothing is written, in its callback=False",
+        "stranded: saves queued behind a loading that fails each end by name and nothing is written, in its callback=True"
       ]
     },
     "a32664d2fd9028d4de4733ae348c8d2178887ccc": {
@@ -180,7 +208,21 @@
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
         "stranded: a fence lost between admission and the header refuses only that save",
         "stranded: the party's opening blow starts at once and retires every exploration save made before it",
-        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything"
+        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+        "stranded: saves queued behind a loading that fails each end by name and nothing is written, in its callback=False",
+        "stranded: saves queued behind a loading that fails each end by name and nothing is written, in its callback=True"
       ]
     },
     "af4108c6d7116d011b439f2575fdfc4426721784": {
@@ -218,7 +260,21 @@
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
         "stranded: a fence lost between admission and the header refuses only that save",
         "stranded: the party's opening blow starts at once and retires every exploration save made before it",
-        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything"
+        "stranded: saves the game drops on the way to the main menu each end by name, the queued one too, and free everything",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=False",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=True",
+        "stranded: a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+        "stranded: a save dropped 1 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+        "stranded: a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True",
+        "stranded: saves queued behind a loading that fails each end by name and nothing is written, in its callback=False",
+        "stranded: saves queued behind a loading that fails each end by name and nothing is written, in its callback=True"
       ]
     }
   }

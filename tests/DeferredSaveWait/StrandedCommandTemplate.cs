@@ -280,7 +280,11 @@ namespace KingmakerMountedCombat.Integration
                 current.Callback?.Invoke();
                 if (CurrentProcess == null && Queue.Count > 0) Start(Queue.Dequeue());
             }
-            catch (Exception error) { CurrentProcess = null; Queue.Clear(); Game.Instance.MainMenu = error.Message; }
+            catch (Exception error)
+            {
+                // Native's own order: the queue is emptied here, in front of the way to the main menu, whose StopAll then finds it empty.
+                CurrentProcess = null; PatchMethods.EmptyQueue(Queue); Game.Instance.MainMenu = error.Message; StopAll();
+            }
         }
     }
 
@@ -329,6 +333,7 @@ __PREDICATE_METHODS__
     {
         internal static void ReportFailedNativeLoading(Exception exception) { }
         internal static void ReportFailedSave(Exception exception, object operation) => PatchBridge.Persistence.Failures.Add(exception.Message);
+        internal static void ReportAbandonedSave(Exception exception) => PatchBridge.Persistence.Failures.Add("abandoned: " + exception.Message);
     }
     static class PatchBridge
     {
@@ -339,6 +344,7 @@ __PREDICATE_METHODS__
     static class PatchMethods
     {
         internal static bool ChargeExecutionPrefix(UnitCommand command) => true;
+        internal static void EmptyQueue(Queue<QueuedProcess> queue) => __EMPTY_QUEUE__;
 __PATCH_METHODS__
     }
     static class NativeDeferredSave
@@ -382,6 +388,8 @@ __NATIVE_METHODS__
         private void ReportBegunSave(SaveScope scope) { }
         private void HoldWorldForDrain() { }
         private void RecordCompletedSave(SaveScope scope) { Completed++; }
+        private Outcome DescribeOutcome(SaveScope scope, string detail) => new Outcome { Message = NativeMountedArchiveCommit.CommitCount == scope.CommitsAtStart ? "not written" : "written" };
+        private class Outcome { internal string Message; }
         private void ReportCompletedSave(SaveScope scope) { }
         private void NotifySaveStatus(string message) { Notices.Add(message); }
         private void EnsureLoadedPlacement(Player world) { BeforeHeader?.Invoke(); }
@@ -438,6 +446,12 @@ __SCOPE_TYPE__
             Game.Instance = new Game(); LoadingProcess.Instance = new LoadingProcess(); save = PatchBridge.Persistence = new Persistence(); Ended.Clear();
             NativePersistenceIsolation.Leases.Clear(); NativeSaveWorkerBoundary.Task = null; NativeMountedArchiveCommit.CommitCount = 0;
             NativeSaveEffectBoundary.Projectile = null; NativeSaveEffectBoundary.Process = null; NativeSaveEffectBoundary.FailDescription = false;
+        }
+        static IEnumerator<object> Failing() { if (Game.Instance != null) throw new InvalidOperationException("the area is broken"); yield break; }
+        private sealed class Foreign : IEnumerator<object>
+        {
+            internal bool Disposed;
+            public object Current => null; public bool MoveNext() => false; public void Reset() { } public void Dispose() { Disposed = true; }
         }
         static void Frames(int count) { for (var i = 0; i < count; i++) Game.Instance.Frame(); }
         static bool Admitted() => PatchMethods.SaveCommandStartPrefix(new UnitAttack());
@@ -899,8 +913,43 @@ __SCOPE_TYPE__
                     !save.logger.Lines.Any(l => l.Contains("before its turn: request=1;")), "ends: " + string.Join(" | ", save.logger.Lines));
                 True(save.Idle && Admitted() && save.Failures.Count == 0, "something stayed held");
                 Game.Instance.State.Units.Clear(); save.Snapshot();
-                True(!save.logger.Lines.Any(l => l.Contains("before its turn: request=3;")), "a written save was reported as dropped");
+                True(!save.logger.Lines.Any(l => l.Contains("request=3;") && (l.Contains("before its turn") || l.Contains("dropped"))), "a written save was reported as dropped");
             });
+            // KI03A3: between the end of the wait and the first member of the archive there is a whole frame, for an autosave a second one.
+            foreach (var died in new[] { false, true })
+                foreach (var auto in new[] { false, true })
+                    foreach (var frames in new[] { 0, 1, 2 })
+                        Check("a save dropped " + frames + " frame(s) after its wait ends once, by name, and the old one is listed again, auto=" + auto + ", dead attacker=" + died, () =>
+                        {
+                            var manager = Game.Instance.SaveManager;
+                            if (died) { var amiri = Unit("Amiri"); MidSwing(amiri); amiri.Kill(final: true); }
+                            var request = save.Request(auto ? SaveInfo.SaveType.Auto : SaveInfo.SaveType.Quick); Frames(frames);
+                            var written = NativeMountedArchiveCommit.CommitCount == 1;
+                            True(written == (frames == 2 && !auto), "another moment than this case is about");
+                            if (frames == 2 && auto) True(!manager.Saves.Contains(request.Save) && LoadingProcess.Instance.LockedNotification && manager.Saves.Count == 1, "the new save is not listed yet");
+                            LoadingProcess.Instance.StopAll();
+                            var ends = save.logger.Lines.Where(l => l.Contains("request=1;") && (l.Contains("dropped") || l.Contains("ended"))).ToArray();
+                            True(ends.Length == 1 && ends[0].Contains("was dropped by the game after its wait") && ends[0].EndsWith(written ? "; written" : "; nothing was written."), "ends: " + string.Join(" | ", ends));
+                            True(!request.Succeeded && save.Idle && Admitted() && save.Failures.Count == 0 && !LoadingProcess.Instance.LockedNotification && NativePersistenceIsolation.Leases.Count == 0, "something stayed held");
+                            if (written) return;
+                            True(request.Archive == "previous archive" && manager.Saves.Count == 1 && ReferenceEquals(manager.Saves[0], request.Save) && manager.Snapshots == 0 && manager.Warnings.Count == 0, "the old save is not as it was");
+                            var retry = save.Request(SaveInfo.SaveType.Quick); Frames(10);
+                            True(retry.Succeeded && manager.Snapshots == 1 && manager.Saves.Count == 2, "the retry was not written once");
+                        });
+            foreach (var late in new[] { false, true })
+                Check("saves queued behind a loading that fails each end by name and nothing is written, in its callback=" + late, () =>
+                {
+                    var manager = Game.Instance.SaveManager; var foreign = new Foreign();
+                    LoadingProcess.Instance.StartLoadingProcess(late ? Enumerable.Empty<object>().GetEnumerator() : Failing(), () => { throw new InvalidOperationException("the area is broken"); });
+                    Requested first = save.Request(SaveInfo.SaveType.Auto), second = save.Request(SaveInfo.SaveType.Manual);
+                    LoadingProcess.Instance.StartLoadingProcess(foreign, null);
+                    Frames(1);
+                    True(Game.Instance.MainMenu == "the area is broken", "the game's own failure changed: " + Game.Instance.MainMenu);
+                    True(Enumerable.Range(1, 2).All(n => save.logger.Lines.Count(l => l.Contains("before its turn: request=" + n + ";")) == 1) && save.logger.Lines.Count == 2, "ends: " + string.Join(" | ", save.logger.Lines));
+                    True(!first.Succeeded && !second.Succeeded && manager.Sequence == 0 && first.Archive == "previous archive" && second.Archive == "previous archive" && manager.Saves.Count == 2 && !foreign.Disposed, "a dropped save was written, or a foreign loading was touched");
+                    True(save.Idle && Admitted() && save.Failures.Count == 0 && !LoadingProcess.Instance.IsLoadingInProcess, "something stayed held");
+                    Game.Instance.MainMenu = null; save.Snapshot();
+                });
             Check("a travel save holds the area it was made in, whether it is written before the exit, after the arrival, or refused", () =>
             {
                 Action<string> travel = to => LoadingProcess.Instance.StartLoadingProcess(Enumerable.Empty<object>().GetEnumerator(), () => Game.Instance.Place = to);

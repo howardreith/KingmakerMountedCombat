@@ -1621,6 +1621,36 @@ public static class KmcPersistenceContractProbe
             Check(tickChanges==1 && tickIndex==tickOps.Count && tickInserted,
                 "exact native tick rewrite preserves progress, queue, screen, timer and callback bookkeeping");
 
+            // KI03A3: native Update empties the queue itself when a loading fails; only that one call is redirected.
+            var pumpOriginal=native.ManifestModule.ResolveMethod(0x06007FC1);
+            var pumpLegacy=(System.Collections.IList)Activator.CreateInstance(listType);
+            var pumpOps=new System.Collections.Generic.List<object>();
+            var pumpOperands=new System.Collections.Generic.List<object>();
+            foreach(var instruction in (System.Collections.IEnumerable)read.Invoke(null,new object[]{pumpOriginal,null})) {
+                var t=instruction.GetType();var op=t.GetField("opcode").GetValue(instruction);
+                var operand=t.GetField("operand").GetValue(instruction);
+                pumpOps.Add(op);pumpOperands.Add(operand);
+                pumpLegacy.Add(Activator.CreateInstance(legacyInstruction,new[]{op,operand}));
+            }
+            var pumpResult=(System.Collections.IEnumerable)deferred.GetMethod("TransformFailure",
+                BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[]{pumpLegacy});
+            var pumpIndex=0;var pumpChange=-1;
+            foreach(var instruction in pumpResult) {
+                var op=legacyInstruction.GetField("opcode").GetValue(instruction);
+                var operand=legacyInstruction.GetField("operand").GetValue(instruction);
+                var replacement=operand as MethodInfo;
+                if(replacement!=null && replacement.DeclaringType==deferred) {
+                    var expected=pumpOperands[pumpIndex] as MethodInfo;
+                    if(pumpChange>=0 || expected==null || expected.Name!="Clear" || replacement.Name!="DropQueue" ||
+                        !op.Equals(System.Reflection.Emit.OpCodes.Call)) throw new Exception("Unexpected native failure rewrite");
+                    pumpChange=pumpIndex;
+                } else if(!Equals(op,pumpOps[pumpIndex])||!Equals(operand,pumpOperands[pumpIndex])) throw new Exception("Native failure handling changed");
+                pumpIndex++;
+            }
+            var reported=pumpOperands.FindIndex(x=>x is MethodInfo && ((MethodInfo)x).Name=="ReportException");
+            Check(pumpOriginal.Name=="Update" && pumpIndex==pumpOps.Count && pumpChange>=0 && reported>pumpChange,
+                "exact native failure rewrite ends the owned saves where native empties its queue, in front of its own report and way out");
+
             VerifyNativeDeferredOwner(native,candidate);
             VerifySaveCompletionReportIsolation(candidate);
             VerifySaveObservationIsolation(candidate,read);
