@@ -33,7 +33,7 @@ function Case([string]$Name, [scriptblock]$Body) { try { & $Body; $script:said +
 $animals = [ordered]@{ dog = 'Dog'; wolf = 'Wolf'; elk = 'Elk'; smilodon = 'Smilodon'; leopard = 'Leopard'; monitorlizard = 'Monitor Lizard' }
 # The look at a seat between two steps, as the host reports it: of a pair that only stood, or one that moved.
 function New-Look([string]$Wait, [int]$Moving, [double]$Turn) {
-    return [pscustomobject]@{ frames = 140; moving = $Moving; acting = 0; striking = 5; fault = $null; framesLegsOnOneSide = 0; maximumHipsInside = 0.0; maximumHipsAboveSurface = 0.2; worstHips = ''; maximumThighInside = 0.0; maximumKneeInside = 0.0; maximumShinInside = 0.01; maximumFootInside = 0.02
+    return [pscustomobject]@{ frames = 140; framesByStep = [pscustomobject]@{ $Wait = 140 }; moving = $Moving; acting = 0; striking = 5; fault = $null; framesLegsOnOneSide = 0; maximumHipsInside = 0.0; maximumHipsAboveSurface = 0.2; worstHips = ''; maximumThighInside = 0.0; maximumKneeInside = 0.0; maximumShinInside = 0.01; maximumFootInside = 0.02
         worstLeg = ''; maximumBackTiltDegrees = 3.0; maximumBackYawDegrees = $Turn + 2; worstYaw = 'stood@900'; stillYaw = (New-Object psobject -Property @{ $Wait = $Turn }); maximumDeclaredTopError = 0.01; maximumRiderEntityDistance = 0.3; headFrames = 140; headBoneFrames = 0; minimumHeadBoneToTrunk = $null; worstHeadBone = $null
         minimumHeadToTrunk = 0.5; worstHead = ''; framesHeadUnclear = 0; firstHeadUnclear = $null; minimumHeadGap = 0.3; meshFrames = 140; meshFault = $null; meshDeepest = [pscustomobject]@{ shin = 0.03; boot = 0.05 }; meshWorst = [pscustomobject]@{ shin = "$Wait@800"; boot = "$Wait@801" } }
 }
@@ -45,7 +45,7 @@ function New-Run($Plan, [string]$PetUnit, [string]$Profile, [string]$Strikes) {
         if ($step.id -ceq 'plate') { $plate = $step.item }
         if ($step.do -ceq 'wait') { $wait = [string]$step.id }
         # A row is stamped as its step begins.
-        $row = [ordered]@{ step = $step.id; t = $clock; result = [pscustomobject]@{ dismounted = $true; released = $pet; seat = $null; pair = $null; preset = $null; body = $null; before = $(if ((Get-KmcPlanField $step 'fresh') -eq $true) { New-Look 'on' 0 0 } else { $null }); sinceLast = New-Look $wait $(if ($step.id -cin 'ran','turned','fought') { 4 } else { 0 }) 8.0 }; shots = @([pscustomobject]@{ name = 'bareback-front-strike1' }) }
+        $row = [ordered]@{ step = $step.id; t = $clock; result = [pscustomobject]@{ dismounted = $true; released = $pet; seat = $null; pair = $null; preset = $null; body = $null; before = $(if ((Get-KmcPlanField $step 'fresh') -eq $true) { New-Look ([string]$step.id -creplace '^still','settle') 0 0 } else { $null }); sinceLast = New-Look $wait $(if ($step.id -cin 'ran','turned','fought') { 4 } else { 0 }) 8.0 }; shots = @([pscustomobject]@{ name = 'bareback-front-strike1' }) }
         if ($null -ne (Get-KmcPlanField $step 'body')) { $row.result.preset = [pscustomobject]@{ index = 0; asset = 'a'; name = "$($body[0]) first" }; $row.result.body = [pscustomobject]@{ skeleton = $body[1] + @{ halforc = 'HalfOrcRace'; elf = 'ElfRace'; human = 'HumanRace' }[$body[0]] } }
         if ($step.do -ceq 'mount') { $generation++; $row.result.pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation; rider = 'owner'; mount = $pet } }
         if ($step.do -ceq 'observe') {
@@ -133,6 +133,9 @@ foreach ($answer in $answers) {
         & $bad 'one frame without the drawn rider on the way into the seat' 'was measured in 139 of 140 frames' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.meshFrames = 139 }
         & $bad 'a lost surface on the way into the seat' 'could not be measured: no live surface' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.fault = 'no live surface under the seat'; $w.frames = $w.headFrames = $w.meshFrames = 11 }
         & $bad 'a way into the seat without one frame' 'Nobody watched the way into the pose' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.frames = $w.headFrames = $w.meshFrames = 0 }
+        & $bad 'the last frame of the rider before, and none of this one' 'measured on no frame of settle-elf-female-0' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.frames = $w.headFrames = $w.meshFrames = 1; $w.framesByStep = [pscustomobject]@{ 'off-halforc-male-0-left' = 1 } }
+        & $bad 'a way into the seat that does not tell its steps' 'measured on no frame of settle-elf-female-0' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.PSObject.Properties.Remove('framesByStep') }
+        & $bad 'a last frame of the rider before beside those of this one' '' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.framesByStep = [pscustomobject]@{ 'off-halforc-male-0-left' = 1; 'settle-elf-female-0' = 139 } }
         & $bad 'a way into the seat that nobody watched' 'Nobody watched the way into the pose' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before = $null }
         & $bad 'a boot nine centimetres deep on the way into the seat' '' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.meshDeepest.boot = 0.09 }
         $r = New-Run $plan $unit $profile ''; (Get-KmcPlanRow $r 'seat-halforc-female-0').result.seat.rig.race = 'HumanRace'; Judge 'a human instead of a Half-Orc' (Read-Run $r 'Assert-BarebackSweep.ps1' $species $unit $profile) 6 'seats HumanRace'
@@ -153,7 +156,7 @@ foreach ($answer in $answers) {
         [void]($read[0] -cmatch "'([^']+)' '([0-9a-f]{32})' '([^']+)'`$"); $species, $unit, $profile = $Matches[1], $Matches[2], $Matches[3]
         Check (@([IO.File]::ReadAllLines((Join-Path $plans "bearboar-$key-tall.assert.ps1")))[-1] -clike '*Assert-RiderFit.ps1*') "$key with a tall rider is bound to its body, its companion and its pairs"
         Judge "a tall rider on the $key" (Read-Run (New-Run $plan $unit $profile 'Bite1d6') 'Assert-BarebackTall.ps1' $species $unit $profile) 3 ''
-        foreach ($case in @('a boot that was not measured', 'of 140 frames: 0 boots', { $w.meshFault = '0 boots' }), @('a lost surface', 'could not be measured: no live surface', { $w.fault = 'no live surface' }), @('no frame', 'Nobody watched', { $w.frames = 0 })) {
+        foreach ($case in @('a boot that was not measured', 'of 140 frames: 0 boots', { $w.meshFault = '0 boots' }), @('a lost surface', 'could not be measured: no live surface', { $w.fault = 'no live surface' }), @('no frame', 'Nobody watched', { $w.frames = 0 }), @('no frame of its own', 'measured on no frame of settle', { $w.framesByStep = [pscustomobject]@{ mount = 140 } })) {
             $r = New-Run $plan $unit $profile 'Bite1d6'; $w = (Get-KmcPlanRow $r 'rest').result.sinceLast; . $case[2]; Judge "$($case[0]) before the tall rider on the $key rests" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 $case[1] }
         Judge "$key that strikes with nothing of its own" (Read-Run (New-Run $plan $unit $profile 'Longsword') 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'Not exercised: the carried'
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'stood').t = (Get-KmcPlanRow $r 'stand').t + 60; Judge "$key that stood a minute only" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'not 90'

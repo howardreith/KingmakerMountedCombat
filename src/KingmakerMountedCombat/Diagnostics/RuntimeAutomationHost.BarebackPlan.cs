@@ -567,6 +567,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // There one row for every look: step, frame, the animal's clip and its time, then the covered points and all points of the left and of the right boot.
             internal readonly JArray BootFrames = new JArray(); internal int BootFramesLost;
             internal readonly Dictionary<string, float> StillYaw = new Dictionary<string, float>();
+            // The frames of each step: a watch opened as an observation ends outlives the dismount, and its first frames can be the last rider's.
+            internal readonly Dictionary<string, int> ByStep = new Dictionary<string, int>();
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
             // The left-handed riders' plans only, one row a sampled frame: step, frame, the animal's clip and its time, the rider's clip and its
@@ -577,7 +579,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal readonly JArray Poses = new JArray(); internal int PosesLost, PoseFrame = -1;
             // Every skin of the animal too little to be judged by that any sampled frame drew, by name and size, for the one who reads the run.
             internal readonly SortedSet<string> SmallSkins = new SortedSet<string>(StringComparer.Ordinal);
-            internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["striking"] = Striking, ["fault"] = Fault,
+            internal JObject Report() => new JObject { ["frames"] = Frames, ["framesByStep"] = new JObject(ByStep.Select(entry => new JProperty(entry.Key, entry.Value))), ["moving"] = Moving, ["acting"] = Acting, ["striking"] = Striking, ["fault"] = Fault,
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
@@ -610,7 +612,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || !planSeats.Samples(PlanSeatedBack(rider, mount) != null))
                 {
                     // Where a look was due and there was nothing to look at, the ones that are left do not speak for it.
-                    if (Time.frameCount % 6 != 0 || !PlanSeatSampling.JudgedStill((string)planDocument?["name"], planTrace.Step)) return;
+                    if (Time.frameCount % 6 != 0 || !PlanSeatSampling.LookedAtThroughout((string)planDocument?["name"], planTrace.Step)) return;
                     if (planSeatWatch == null) planSeatWatch = new PlanSeatWatch();
                     if (planSeatWatch.Fault == null) planSeatWatch.Fault = "no mounted rider to look at in " + planTrace.Step + "@" + Time.frameCount;
                     return;
@@ -644,6 +646,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var seat = PlanSeatGeometry(rider, mount, PlanMountSurface(mount, rider));
                     if (seat["hipsAboveSurface"].Type == JTokenType.Null || seat["footInside"].Type == JTokenType.Null) { if (watch.Fault == null) watch.Fault = "no live surface under the seat"; return; }
                     var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "") + (striking ? ":striking" : "");
+                    int ofStep; watch.ByStep.TryGetValue(step, out ofStep); watch.ByStep[step] = ofStep + 1;
                     watch.Frames++; if (resizing) watch.Resizing++; if (moving) watch.Moving++; if (acting) watch.Acting++; if (striking) watch.Striking++;
                     if ((bool)seat["legsOnOneSide"]) { watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
                     watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
