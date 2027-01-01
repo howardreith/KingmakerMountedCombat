@@ -10,10 +10,18 @@ using UnityEngine;
 // Attacks of opportunity for leaving reach, in the game's own engagement tick: who left, who turned, who pays.
 static class Leaving
 {
-    private sealed class Reactions : IGlobalSubscriber, IAttackOfOpportunityHandler
+    private sealed class Reactions : IGlobalSubscriber, IAttackOfOpportunityHandler, IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon>
     {
         public readonly List<string> All = new List<string>();
-        public void HandleAttackOfOpportunity(UnitEntityData attacker, UnitEntityData target) { All.Add(attacker.UniqueId + ">" + target.UniqueId); Runner.Trace("REACTION " + All.Last()); }
+        public void HandleAttackOfOpportunity(UnitEntityData attacker, UnitEntityData target) { All.Add(attacker.UniqueId + ">" + target.UniqueId); if (Shown) Runner.Measured("reaction " + All.Last()); }
+        // Shown from the moment that counts, not while the units are placed; of the many cases of one sweep only the sum.
+        public bool Shown, Sweep;
+        public void Begin() { All.Clear(); Shown = !Sweep; }
+        public void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon rule) { }
+        public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon rule)
+        {
+            if (Shown && rule.IsAttackOfOpportunity && rule.AttackRoll != null) Runner.Measured("its attack, " + rule.Initiator.UniqueId + " on " + rule.Target.UniqueId + ": " + (rule.AttackRoll.IsHit ? "hit" : "miss"));
+        }
         public int Of(UnitEntityData by, UnitEntityData on = null) => All.Count(one => one.StartsWith(by.UniqueId + ">") && (on == null || one.EndsWith(">" + on.UniqueId)));
     }
     private sealed class Steps : Kingmaker.Controllers.IController
@@ -122,13 +130,14 @@ static class Leaving
             Stand(horse, enemy.Position + new Vector3(Reach(second, enemy) + 0.45f, 0, 0)); table.Frames(4);
             Stand(horse, horse.Position + new Vector3(Reach(second, enemy) - 0.25f - second.DistanceTo(enemy), 0, 0)); table.Frames(4);
             table.Check(table.Rider.CombatState.IsEngage(enemy) && second.CombatState.IsEngage(enemy), "both riders threaten it: " + table.Rider.DistanceTo(enemy) + ", " + second.DistanceTo(enemy));
-            table.Rider.CombatState.DisengageAttackTargets.Clear(); reactions.All.Clear();
+            table.Rider.CombatState.DisengageAttackTargets.Clear(); reactions.Begin();
             var facing = 270f;
             for (var frame = 0; frame < 12; frame++)
             {
                 facing = Math.Max(90, facing - 60); horse.Orientation = facing; horse.View.transform.rotation = Quaternion.Euler(0, facing, 0);
                 Steps.Due[enemy] = Vector3.right * 0.03f; Faces(Math.Min(270, 90 + 60 * (frame + 1))); table.Frames(1);
             }
+            Budgets("afterwards", table.Rider, second);
             table.Check(!table.Rider.CombatState.IsEngage(enemy) && !second.CombatState.IsEngage(enemy), "it is out of both riders' reach");
             table.Check(reactions.Of(table.Rider) == 1 && reactions.Of(second) == 0, "it left the first rider and came to the second: " + string.Join(" ", reactions.All.ToArray()));
             table.Check(second.CombatState.AttackOfOpportunityCount == 1 && table.Rider.CombatState.AttackOfOpportunityCount == 0, "only the first rider paid");
@@ -141,10 +150,11 @@ static class Leaving
         var ahead = enemy.Position - table.Rider.Position;
         Stand(other, table.Rider.Position + Quaternion.Euler(0, 30, 0) * ahead); table.Frames(3);
         table.Check(table.Rider.CombatState.IsEngage(enemy) && table.Rider.CombatState.IsEngage(other), "the rider threatens both");
-        other.CombatState.AttackOfOpportunityCount = many; reactions.All.Clear();
+        other.CombatState.AttackOfOpportunityCount = many; reactions.Begin();
         // In real time a unit that has long fought two strikes only the one it aims at when it leaves; the rider aims at the one that will.
         table.Rider.CombatState.LastTarget = enemy;
         Turn(60, 12, frame => { Steps.Due[other] = Level(table.Mount.Position - other.Position).normalized * 0.03f; return Outward * 0.03f; });
+        Budgets("afterwards, before it " + many, table.Rider);
         table.Check(!table.Rider.CombatState.IsEngage(enemy) && !table.Rider.CombatState.IsEngage(other), "both are out of the rider's reach");
         table.Check(reactions.Of(table.Rider, enemy) == 1 && reactions.Of(table.Rider, other) == 0, "only the one that walks away: " + string.Join(" ", reactions.All.ToArray()));
         table.Check(table.Rider.CombatState.AttackOfOpportunityCount == many - 1, "one reaction paid: " + table.Rider.CombatState.AttackOfOpportunityCount + " left");
@@ -165,8 +175,11 @@ static class Leaving
             unit.CombatState.AttackOfOpportunityCount = reflexes; unit.CombatState.DisengageAttackTargets.Clear();
             unit.Commands.InterruptAll(); unit.CombatState.Cooldown.AttackOfOpportunity = 0;
         }
-        reactions.All.Clear();
+        reactions.Begin();
     }
+
+    // The reactions each still has this round.
+    private static void Budgets(string when, params UnitEntityData[] units) => Runner.Measured("reactions left " + when + ": " + string.Join(", ", units.Select(unit => unit.UniqueId + " " + unit.CombatState.AttackOfOpportunityCount).ToArray()));
 
     // One turn on the spot, so many degrees a frame, while the foe takes one step a frame.
     private static void Turn(float perFrame, int frames, Func<int, Vector3> step)
@@ -192,6 +205,7 @@ static class Leaving
     private static void TurnsOnTheSpot(string kind)
     {
         Begin(true, false, kind.EndsWith("spear"));
+        reactions.Sweep = true;
         var place = table.Mount.Position; int crossed = 0, given = 0, cases = 0; var wrong = new List<string>();
         foreach (var perFrame in new[] { 5f, 20f, 60f, 180f }) foreach (var speed in new[] { 0.03f, 0.1f }) foreach (var inside in new[] { 0.005f, 0.05f, 0.15f, 0.3f })
         {
@@ -208,7 +222,7 @@ static class Leaving
             Faces(90); table.Frames(3); Stand(enemy, table.Rider.Position + new Vector3(Reach(table.Rider, enemy) - 0.3f, 0, 0)); table.Frames(3);
             if (attacks == 0) { Turn(0, 8, frame => Outward * 0.1f); if (reactions.Of(table.Rider) != 1) wrong.Add("the real exit after it: " + reactions.Of(table.Rider)); }
         }
-        Runner.Trace("TURNS " + kind + ": " + cases + " cases, reach lost in " + crossed + ", attacks " + given);
+        Runner.Measured(cases + " cases of speed and place: the rider lost the reach in " + crossed + ", was given " + given + " attacks of opportunity, and " + wrong.Count + " cases are wrong");
         table.Check(crossed > 0, "the turn took the foe out of reach in some cases");
         table.Check(wrong.Count == 0, wrong.Count + " of " + cases + " wrong: " + string.Join("; ", wrong.Take(6).ToArray()));
     }
@@ -223,6 +237,7 @@ static class Leaving
         Set(0.1f, many);
         var both = mounted ? new[] { table.Rider, table.Mount } : new[] { table.Rider };
         for (var frame = 0; frame < 40; frame++) { Steps.Due[enemy] = Vector3.right * 0.1f; table.Frames(1); }
+        Budgets("afterwards, before it " + many, both);
         foreach (var unit in both)
         {
             table.Check(reactions.Of(unit, enemy) == 1, unit.UniqueId + " reacts once: " + reactions.Of(unit, enemy));
@@ -242,10 +257,11 @@ static class Leaving
         Set(0.1f, many);
         Stand(enemy, table.Mount.Position + new Vector3(1.3f, 0, 0)); table.Frames(3);
         table.Check(enemy.CombatState.IsEngage(table.Rider) && enemy.CombatState.IsEngage(table.Mount), "the enemy threatens both");
-        reactions.All.Clear();
+        reactions.Begin();
         // In turns with an order: until a unit has spent its move, the game lets it leave as a five-foot step.
         if (turns) { table.Click(table.Place(Table.Chest, table.Mount.Position.x - 6, 0)); table.Until(() => !enemy.CombatState.IsEngage(table.Rider) && !enemy.CombatState.IsEngage(table.Mount), 6, "both are gone"); table.Seconds(1); }
         else for (var frame = 0; frame < 30; frame++) { Steps.Due[table.Mount] = Vector3.left * 0.1f; table.Frames(1); }
+        Budgets("afterwards, before it " + many, enemy);
         // In real time the game lets a unit that has long fought two strike only the one it aims at, on foot as well.
         var due = turns ? Math.Min(many, 2) : 1;
         table.Check(reactions.Of(enemy) == due && reactions.All.Count == due && reactions.All.Distinct().Count() == due, "the foe's attacks, one on each at most: " + string.Join(" ", reactions.All.ToArray()));
