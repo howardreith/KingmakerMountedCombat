@@ -1,72 +1,233 @@
 The Stick scenarios: a pair's orders with the mouse and with a pad, the held stick, followers and the AI switch on released main, offline on the development machine, no game started, 31 December 2026.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
 Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+Under a verdict: what the scenario measured.
 
 PASS Stick.BesideACharge:held from before the order
+    = before the order: at (1.0, 0.0, 12.4), stumbles 0, blows , combat False, rider (1.0, 1.4, 12.9) [], mount (1.0, 0.0, 12.4) [UnitMoveContiniously*], used [], told []
+    = the stick is let go: at (1.0, 0.0, 24.8), stumbles 0, blows , combat False, rider (1.0, 1.4, 25.2) [], mount (1.0, 0.0, 24.8) [], used [], told []
+    = held from before the order: at (1.0, 0.0, 24.8), stumbles 0, blows , combat False, rider (1.0, 1.4, 25.2) [], mount (1.0, 0.0, 24.8) [], used [], told []
+    = walked on: at (1.0, 0.0, 29.8), stumbles 0, blows , combat False, rider (1.0, 1.4, 30.2) [], mount (1.0, 0.0, 29.8) [], used [], told []
 PASS Stick.BesideACharge:never
-FAIL Stick.BesideACharge:pushed on the way   because: expected blows: 
-FAIL Stick.BesideACharge:pushed on the way and let go   because: expected blows: 
+    = the stick is let go: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = never: at (12.5, 0.0, 0.1), stumbles 0, blows Mount>Enemy Rider>Enemy, combat True, rider (12.9, 1.4, 0.1) [], mount (12.5, 0.0, 0.1) [], used [], told []
+    = walked on: at (12.5, 0.0, 5.2), stumbles 0, blows Mount>Enemy Rider>Enemy, combat True, rider (12.4, 1.4, 5.6) [], mount (12.5, 0.0, 5.2) [], used [], told []
+FAIL Stick.BesideACharge:pushed on the way
+    = under way: at (1.6, 0.0, 0.8), stumbles 0, blows , combat False, rider (2.0, 1.4, 1.1) [MountedPairAttackCommand*], mount (1.6, 0.0, 0.8) [UnitMoveTo], used [], told []
+    = the stick is let go: at (2.0, 0.0, 19.4), stumbles 1, blows , combat False, rider (2.0, 1.4, 19.9) [], mount (2.0, 0.0, 19.4) [], used [], told []
+    = pushed on the way: at (2.0, 0.0, 19.4), stumbles 1, blows , combat False, rider (2.0, 1.4, 19.9) [], mount (2.0, 0.0, 19.4) [], used [], told []
+    because: expected blows:
+FAIL Stick.BesideACharge:pushed on the way and let go
+    = under way: at (1.6, 0.0, 0.8), stumbles 0, blows , combat False, rider (2.0, 1.4, 1.1) [MountedPairAttackCommand*], mount (1.6, 0.0, 0.8) [UnitMoveTo], used [], told []
+    = the stick is let go: at (2.0, 0.0, 2.9), stumbles 1, blows , combat False, rider (2.0, 1.4, 3.3) [], mount (2.0, 0.0, 2.9) [], used [], told []
+    = pushed on the way and let go: at (2.0, 0.0, 2.9), stumbles 1, blows , combat False, rider (2.0, 1.4, 3.3) [], mount (2.0, 0.0, 2.9) [], used [], told []
+    because: expected blows:
 PASS Stick.BesideAChargeOnFoot:held from before the order
+    = before the order: at (0.0, 0.0, 9.3), stumbles 0, blows , combat False, rider (0.0, 0.0, 9.3) [UnitMoveContiniously*], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the stick is let go: at (0.0, 0.0, 18.6), stumbles 0, blows , combat False, rider (0.0, 0.0, 18.6) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = held from before the order: at (0.0, 0.0, 18.6), stumbles 0, blows , combat False, rider (0.0, 0.0, 18.6) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = walked on: at (0.0, 0.0, 23.6), stumbles 0, blows , combat False, rider (0.0, 0.0, 23.6) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.BesideAChargeOnFoot:never
+    = the stick is let go: at (0.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = never: at (11.9, 0.0, 0.0), stumbles 0, blows Rider>Enemy, combat True, rider (11.9, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = walked on: at (11.9, 0.0, 5.0), stumbles 0, blows Rider>Enemy, combat True, rider (11.9, 0.0, 5.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.BesideAChargeOnFoot:pushed on the way
+    = under way: at (1.2, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.2, 0.0, 0.0) [UnitUseAbility*], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the stick is let go: at (1.2, 0.0, 22.7), stumbles 47, blows , combat False, rider (1.2, 0.0, 22.7) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = pushed on the way: at (1.2, 0.0, 22.7), stumbles 47, blows , combat False, rider (1.2, 0.0, 22.7) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = walked on: at (1.2, 0.0, 27.7), stumbles 47, blows , combat False, rider (1.2, 0.0, 27.7) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.BesideAChargeOnFoot:pushed on the way and let go
+    = under way: at (1.2, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.2, 0.0, 0.0) [UnitUseAbility*], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the stick is let go: at (1.2, 0.0, 2.9), stumbles 8, blows , combat False, rider (1.2, 0.0, 2.9) [UnitAttack, UnitMoveContiniously], mount (1.0, 0.0, 0.0) [], used [], told []
+    = pushed on the way and let go: at (1.2, 0.0, 2.9), stumbles 8, blows , combat False, rider (1.2, 0.0, 2.9) [UnitAttack, UnitMoveContiniously], mount (1.0, 0.0, 0.0) [], used [], told []
+    = walked on: at (1.2, 0.0, 2.9), stumbles 8, blows , combat False, rider (1.2, 0.0, 2.9) [UnitAttack, UnitMoveContiniously], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:attack from afar, real time, mouse
-FAIL Stick.EachOrder:attack from afar, real time, pad   because: expected blows: 
+    = attack from afar, real time, mouse, riding True, paid rider 0/1.449999 animal 0/2.449998, came 4.5: at (5.5, 0.0, -0.6), stumbles 0, blows Rider>Enemy Mount>Enemy, combat True, rider (5.9, 1.4, -0.4) [], mount (5.5, 0.0, -0.6) [], used [], told []
+FAIL Stick.EachOrder:attack from afar, real time, pad
+    = attack from afar, real time, pad, riding True, paid rider 0/0 animal 0/0, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told [Mounted stock attack rejected: select the rider of this pair to attack.]
+    because: expected blows:
 PASS Stick.EachOrder:attack from afar, turns, mouse
-FAIL Stick.EachOrder:attack from afar, turns, pad   because: expected blows: 
+    = attack from afar, turns, mouse, riding True, paid rider 0/6 animal 3/6, came 4.6: at (5.6, 0.0, 0.0), stumbles 0, blows Rider>Enemy Mount>Enemy, combat True, rider (6.0, 1.4, 0.0) [], mount (5.6, 0.0, 0.0) [], used [], told []
+FAIL Stick.EachOrder:attack from afar, turns, pad
+    = attack from afar, turns, pad, riding True, paid rider 0/0 animal 0/0, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told [Mounted stock attack rejected: select the rider of this pair to attack.]
+    because: expected blows:
 PASS Stick.EachOrder:attack in reach, real time, mouse
-FAIL Stick.EachOrder:attack in reach, real time, pad   because: expected blows: 
+    = attack in reach, real time, mouse, riding True, paid rider 0/0.3999991 animal 0/1.399999, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows Rider>Enemy Mount>Enemy, combat True, rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+FAIL Stick.EachOrder:attack in reach, real time, pad
+    = attack in reach, real time, pad, riding True, paid rider 0/0 animal 0/0, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told [Mounted stock attack rejected: select the rider of this pair to attack.]
+    because: expected blows:
 PASS Stick.EachOrder:attack in reach, turns, mouse
-FAIL Stick.EachOrder:attack in reach, turns, pad   because: expected blows: 
+    = attack in reach, turns, mouse, riding True, paid rider 0/6 animal 0/6, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows Rider>Enemy Mount>Enemy, combat True, rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+FAIL Stick.EachOrder:attack in reach, turns, pad
+    = attack in reach, turns, pad, riding True, paid rider 0/0 animal 0/0, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told [Mounted stock attack rejected: select the rider of this pair to attack.]
+    because: expected blows:
 PASS Stick.EachOrder:charge, real time, mouse
+    = offered True
+    = charge, real time, mouse, riding True, paid rider 0/0.3999953 animal 0/1.599999, came 11.6: at (12.6, 0.0, 0.0), stumbles 0, blows Mount>Enemy Rider>Enemy, combat True, rider (13.0, 1.4, 0.0) [], mount (12.6, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:charge, real time, pad
+    = offered True
+    = charge, real time, pad, riding True, paid rider 0/0.3999953 animal 0/1.599999, came 11.6: at (12.6, 0.0, 0.0), stumbles 0, blows Mount>Enemy Rider>Enemy, combat True, rider (13.0, 1.4, 0.0) [], mount (12.6, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:charge, turns, mouse
+    = offered True
+    = charge, turns, mouse, riding True, paid rider 3/6 animal 3/6, came 11.6: at (12.6, 0.0, 0.0), stumbles 0, blows Mount>Enemy Rider>Enemy, combat True, rider (13.0, 1.4, 0.0) [], mount (12.6, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:charge, turns, pad
+    = offered True
+    = charge, turns, pad, riding True, paid rider 3/6 animal 3/6, came 11.6: at (12.6, 0.0, 0.0), stumbles 0, blows Mount>Enemy Rider>Enemy, combat True, rider (13.0, 1.4, 0.0) [], mount (12.6, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:get off, mouse
+    = get off, mouse, riding False, paid rider 0/0 animal 0/0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 0.0, 2.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:get off, pad
+    = get off, pad, riding False, paid rider 0/0 animal 0/0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 0.0, 2.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:get on, mouse
+    = get on, mouse, riding True, paid rider 0/0 animal 0/0: at (1.0, 1.4, 0.5), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:get on, pad
+    = get on, pad, riding True, paid rider 0/0 animal 0/0: at (1.0, 1.4, 0.5), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:Hold, real time, mouse
-FAIL Stick.EachOrder:Hold, real time, pad   because: expected came 11.97292
+    = Hold, real time, mouse, riding True, paid rider 0/0 animal 0/0, came 4.8: at (1.0, 0.0, 4.8), stumbles 0, blows , combat True, rider (1.0, 1.4, 5.3) [], mount (1.0, 0.0, 4.8) [], used [], told []
+FAIL Stick.EachOrder:Hold, real time, pad
+    = Hold, real time, pad, riding True, paid rider 0/0 animal 0/0, came 12.0: at (1.0, 0.0, 12.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 12.4) [], mount (1.0, 0.0, 12.0) [], used [], told []
+    because: expected came 11.97292
 PASS Stick.EachOrder:Stop, real time, mouse
-FAIL Stick.EachOrder:Stop, real time, pad   because: expected came 11.97292
+    = Stop, real time, mouse, riding True, paid rider 0/0 animal 0/0, came 4.8: at (1.0, 0.0, 4.8), stumbles 0, blows , combat True, rider (1.0, 1.4, 5.3) [], mount (1.0, 0.0, 4.8) [], used [], told []
+FAIL Stick.EachOrder:Stop, real time, pad
+    = Stop, real time, pad, riding True, paid rider 0/0 animal 0/0, came 12.0: at (1.0, 0.0, 12.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 12.4) [], mount (1.0, 0.0, 12.0) [], used [], told []
+    because: expected came 11.97292
 PASS Stick.EachOrder:the animal attacks, real time, mouse
+    = the animal attacks, real time, mouse, riding True, paid rider 0/0.3999991 animal 0/1.399999, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows Rider>Enemy Mount>Enemy, combat True, rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.EachOrder:the animal attacks, real time, pad
+    = the animal attacks, real time, pad, riding True, paid rider 0/0 animal 0/0, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told [Select the rider to attack, or use the mount on its own turn.]
 PASS Stick.EachOrder:the animal attacks, turns, mouse
-FAIL Stick.EachOrder:the animal attacks, turns, pad   because: expected blows: 
+    = the animal attacks, turns, mouse, riding True, paid rider 0/0 animal 0/6, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows Mount>Enemy, combat True, rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+FAIL Stick.EachOrder:the animal attacks, turns, pad
+    = the animal attacks, turns, pad, riding True, paid rider 0/0 animal 0/0, came 0.0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told [Mounted stock attack rejected: select the rider of this pair to attack.]
+    because: expected blows:
 PASS Stick.EachOrder:walk, real time, mouse
+    = walk, real time, mouse, riding True, paid rider 0/0 animal 0/0, came 4.0: at (1.0, 0.0, 4.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 4.5) [], mount (1.0, 0.0, 4.0) [], used [], told []
 PASS Stick.EachOrder:walk, real time, pad
+    = walk, real time, pad, riding True, paid rider 0/0 animal 0/0, came 4.0: at (1.0, 0.0, 4.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 4.5) [], mount (1.0, 0.0, 4.0) [], used [], told []
 PASS Stick.EachOrder:walk, turns, mouse
+    = walk, turns, mouse, riding True, paid rider 0/0 animal 0.8000001/0, came 4.0: at (1.0, 0.0, 4.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 4.5) [], mount (1.0, 0.0, 4.0) [], used [], told []
 PASS Stick.EachOrder:walk, turns, pad
+    = walk, turns, pad, riding True, paid rider 0/0 animal 0.8000001/0, came 4.0: at (1.0, 0.0, 4.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 4.5) [], mount (1.0, 0.0, 4.0) [], used [], told []
 PASS Stick.LeftToThemselves:everybody's off and on with a pad, real time
-FAIL Stick.LeftToThemselves:everybody's off and on with a pad, turns   because: expected switched: riding False, AI of the rider True, of the animal True, of the companion True
+    = switched: rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.1, 1.4, 0.4) [MountedPairAttackCommand], mount (1.0, 0.0, 0.0) [], used [], told []
+    = everybody's off and on with a pad, real time: riding True, rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows Companion>Enemy Rider>Enemy Mount>Enemy Companion>Enemy Rider>Enemy, combat True, rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand], used [], told []
+FAIL Stick.LeftToThemselves:everybody's off and on with a pad, turns
+    because: expected switched: riding False, AI of the rider True, of the animal True, of the companion True
 PASS Stick.LeftToThemselves:the animal's twice with a pad, real time
+    = switched: rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.3, 1.4, 0.4) [MountedPairAttackCommand], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal's twice with a pad, real time: riding True, rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows Companion>Enemy Rider>Enemy Mount>Enemy Companion>Enemy Rider>Enemy, combat True, rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand], used [], told []
 PASS Stick.LeftToThemselves:the animal's twice, real time
-FAIL Stick.LeftToThemselves:the animal's with a pad, real time   because: expected switched: riding True, AI of the rider True, of the animal False, of the companion True
-FAIL Stick.LeftToThemselves:the animal's with a pad, turns   because: expected switched: riding False, AI of the rider False, of the animal True, of the companion True
+    = switched: rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal's twice, real time: riding True, rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows Companion>Enemy Rider>Enemy Mount>Enemy Companion>Enemy, combat True, rider (1.5, 1.4, 0.0) [MountedPairAttackCommand*], mount (1.0, 0.0, 0.0) [], used [], told []
+FAIL Stick.LeftToThemselves:the animal's with a pad, real time
+    because: expected switched: riding True, AI of the rider True, of the animal False, of the companion True
+FAIL Stick.LeftToThemselves:the animal's with a pad, turns
+    because: expected switched: riding False, AI of the rider False, of the animal True, of the companion True
 PASS Stick.LeftToThemselves:the animal's, real time
+    = switched: rider False animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal's, real time: riding True, rider False animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows Companion>Enemy Companion>Enemy, combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.LeftToThemselves:the animal's, turns
+    = switched: rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal's, turns: riding True, rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.LeftToThemselves:the companion's off, real time
+    = switched: rider True animal False companion False: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.1, 1.4, 0.4) [MountedPairAttackCommand], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the companion's off, real time: riding True, rider True animal False companion False: at (1.0, 0.0, 0.0), stumbles 0, blows Companion>Enemy Rider>Enemy Mount>Enemy Rider>Enemy, combat True, rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand], used [], told []
 PASS Stick.LeftToThemselves:the rider's off with a pad, real time
+    = switched: rider False animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider's off with a pad, real time: riding True, rider False animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows Companion>Enemy Companion>Enemy, combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.LeftToThemselves:the rider's off, real time
+    = switched: rider False animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider's off, real time: riding True, rider False animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows Companion>Enemy Companion>Enemy, combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.LeftToThemselves:untouched, real time
+    = switched: rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = untouched, real time: riding True, rider True animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows Companion>Enemy Rider>Enemy Mount>Enemy Companion>Enemy, combat True, rider (1.5, 1.4, 0.0) [MountedPairAttackCommand*], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.LeftToThemselves:untouched, turns
+    = switched: rider False animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = untouched, turns: riding True, rider False animal False companion True: at (1.0, 0.0, 0.0), stumbles 0, blows , combat True, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.Party:a click, both
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Rider 10.4/0.2 3.0, Mount 10.0/0.2 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (10.0, 0.0, 0.2), stumbles 0, blows , combat False, rider (10.4, 1.4, 0.2) [], mount (10.0, 0.0, 0.2) [UnitMoveTo], used [], told []
+    = Rider 20.4/0.0 3.0, Mount 20.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.4, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
+    = Rider 20.4/0.0 3.0, Mount 20.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.4, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
+    = Rider 20.4/0.0 3.0, Mount 20.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.4, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
 PASS Stick.Party:a click, companions only
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow 3.0/0.9 3.0, Fast 3.3/-2.8 3.0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow 8.9/-0.8 3.0, Fast 9.3/-3.9 3.0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow 14.7/-2.5 3.0, Fast 15.2/-5.1 3.0: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow 20.0/-4.0 3.0, Fast 20.0/-6.0 6.1: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.Party:a click, everybody
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Rider 6.7/0.2 3.0, Mount 6.2/0.2 3.0, Slow 3.2/0.8 3.0, Fast 2.7/-2.6 3.0: at (6.2, 0.0, 0.2), stumbles 0, blows , combat False, rider (6.7, 1.4, 0.2) [], mount (6.2, 0.0, 0.2) [UnitMoveTo], used [], told []
+    = Rider 12.8/0.1 3.0, Mount 12.3/0.1 3.0, Slow 9.0/-0.9 3.0, Fast 8.7/-3.8 3.0: at (12.3, 0.0, 0.1), stumbles 0, blows , combat False, rider (12.8, 1.4, 0.1) [], mount (12.3, 0.0, 0.1) [UnitMoveTo], used [], told []
+    = Rider 18.9/0.0 3.0, Mount 18.4/0.0 3.0, Slow 14.9/-2.5 3.0, Fast 14.6/-5.0 3.0: at (18.4, 0.0, 0.0), stumbles 0, blows , combat False, rider (18.9, 1.4, 0.0) [], mount (18.4, 0.0, 0.0) [UnitMoveTo], used [], told []
+    = Rider 20.5/0.0 3.0, Mount 20.0/0.0 5.1, Slow 20.0/-4.0 3.0, Fast 20.0/-6.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.5, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
 PASS Stick.Party:a click, the animal alone
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Rider 10.4/0.2 3.0, Mount 10.0/0.2 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (10.0, 0.0, 0.2), stumbles 0, blows , combat False, rider (10.4, 1.4, 0.2) [], mount (10.0, 0.0, 0.2) [UnitMoveTo], used [], told []
+    = Rider 20.4/0.0 3.0, Mount 20.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.4, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
+    = Rider 20.4/0.0 3.0, Mount 20.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.4, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
+    = Rider 20.4/0.0 3.0, Mount 20.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.4, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
 PASS Stick.Party:a click, the animal and a companion
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Rider 6.7/0.2 3.0, Mount 6.2/0.2 3.0, Slow 3.2/0.8 3.0, Fast -2.0/-2.0 6.1: at (6.2, 0.0, 0.2), stumbles 0, blows , combat False, rider (6.7, 1.4, 0.2) [], mount (6.2, 0.0, 0.2) [UnitMoveTo], used [], told []
+    = Rider 12.8/0.1 3.0, Mount 12.3/0.1 3.0, Slow 9.0/-0.9 3.0, Fast -2.0/-2.0 6.1: at (12.3, 0.0, 0.1), stumbles 0, blows , combat False, rider (12.8, 1.4, 0.1) [], mount (12.3, 0.0, 0.1) [UnitMoveTo], used [], told []
+    = Rider 18.9/0.0 3.0, Mount 18.4/0.0 3.0, Slow 14.9/-2.6 3.0, Fast -2.0/-2.0 6.1: at (18.4, 0.0, 0.0), stumbles 0, blows , combat False, rider (18.9, 1.4, 0.0) [], mount (18.4, 0.0, 0.0) [UnitMoveTo], used [], told []
+    = Rider 20.5/0.0 3.0, Mount 20.0/0.0 5.1, Slow 19.8/-4.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.5, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
 PASS Stick.Party:a click, the rider alone
-FAIL Stick.Party:a companion leads with the stick   because: expected Mount was at 1.626896 when the stick was let go
+    = Rider 1.0/0.5 3.0, Mount 1.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (1.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Rider 10.4/0.2 3.0, Mount 10.0/0.2 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (10.0, 0.0, 0.2), stumbles 0, blows , combat False, rider (10.4, 1.4, 0.2) [], mount (10.0, 0.0, 0.2) [UnitMoveTo], used [], told []
+    = Rider 20.4/0.0 3.0, Mount 20.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.4, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
+    = Rider 20.4/0.0 3.0, Mount 20.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.4, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
+    = Rider 20.4/0.0 3.0, Mount 20.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (20.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (20.4, 1.4, 0.0) [], mount (20.0, 0.0, 0.0) [], used [], told []
+FAIL Stick.Party:a companion leads with the stick
+    = Rider 2.1/1.4 3.8, Mount 1.6/1.3 3.8, Slow 11.4/-1.2 3.8, Fast 28.1/-2.0 6.1: at (1.6, 0.0, 1.3), stumbles 0, blows , combat False, rider (2.1, 1.4, 1.4) [], mount (1.6, 0.0, 1.3) [UnitMoveTo], used [], told []
+    = Rider 9.3/1.5 3.8, Mount 8.9/1.5 3.8, Slow 19.1/-1.6 3.8, Fast 28.1/-2.0 6.1: at (8.9, 0.0, 1.5), stumbles 0, blows , combat False, rider (9.3, 1.4, 1.5) [], mount (8.9, 0.0, 1.5) [UnitMoveTo], used [], told []
+    = Rider 16.9/1.7 3.8, Mount 16.5/1.7 3.8, Slow 26.7/-1.9 3.8, Fast 28.1/-2.0 6.1: at (16.5, 0.0, 1.7), stumbles 0, blows , combat False, rider (16.9, 1.4, 1.7) [], mount (16.5, 0.0, 1.7) [UnitMoveTo], used [], told []
+    = Rider 24.6/1.9 3.8, Mount 24.1/1.9 3.8, Slow 28.1/-2.0 3.8, Fast 28.1/-2.0 6.1: at (24.1, 0.0, 1.9), stumbles 0, blows , combat False, rider (24.6, 1.4, 1.9) [], mount (24.1, 0.0, 1.9) [UnitMoveTo], used [], told []
+    = Rider 28.6/2.0 3.8, Mount 28.1/2.0 5.1, Slow 28.1/-2.0 3.8, Fast 28.1/-2.0 6.1: at (28.1, 0.0, 2.0), stumbles 0, blows , combat False, rider (28.6, 1.4, 2.0) [], mount (28.1, 0.0, 2.0) [], used [], told []
+    because: expected Mount was at 1.626896 when the stick was let go
 PASS Stick.Party:clicks again and again, everybody
+    = Rider 9.9/0.1 3.0, Mount 9.5/0.1 3.0, Slow 7.9/-0.5 3.0, Fast 7.5/-3.5 3.0: at (9.5, 0.0, 0.1), stumbles 0, blows , combat False, rider (9.9, 1.4, 0.1) [], mount (9.5, 0.0, 0.1) [UnitMoveTo], used [], told []
+    = Rider 16.0/0.1 3.0, Mount 15.6/0.1 3.0, Slow 13.8/-2.0 3.0, Fast 13.5/-4.6 3.0: at (15.6, 0.0, 0.1), stumbles 0, blows , combat False, rider (16.0, 1.4, 0.1) [], mount (15.6, 0.0, 0.1) [UnitMoveTo], used [], told []
+    = Rider 21.5/0.0 3.0, Mount 21.0/0.0 5.1, Slow 19.7/-3.5 3.0, Fast 19.5/-5.6 3.0: at (21.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (21.5, 1.4, 0.0) [], mount (21.0, 0.0, 0.0) [], used [], told []
+    = Rider 21.5/0.0 3.0, Mount 21.0/0.0 5.1, Slow 21.4/-4.0 3.0, Fast 21.5/-6.0 6.1: at (21.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (21.5, 1.4, 0.0) [], mount (21.0, 0.0, 0.0) [], used [], told []
+    = Rider 21.5/0.0 3.0, Mount 21.0/0.0 5.1, Slow 21.4/-4.0 3.0, Fast 21.5/-6.0 6.1: at (21.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (21.5, 1.4, 0.0) [], mount (21.0, 0.0, 0.0) [], used [], told []
 PASS Stick.Party:clicks again and again, the rider alone
+    = Rider 15.8/0.1 3.0, Mount 15.3/0.1 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (15.3, 0.0, 0.1), stumbles 0, blows , combat False, rider (15.8, 1.4, 0.1) [], mount (15.3, 0.0, 0.1) [UnitMoveTo], used [], told []
+    = Rider 21.4/0.0 3.0, Mount 21.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (21.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (21.4, 1.4, 0.0) [], mount (21.0, 0.0, 0.0) [], used [], told []
+    = Rider 21.4/0.0 3.0, Mount 21.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (21.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (21.4, 1.4, 0.0) [], mount (21.0, 0.0, 0.0) [], used [], told []
+    = Rider 21.4/0.0 3.0, Mount 21.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (21.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (21.4, 1.4, 0.0) [], mount (21.0, 0.0, 0.0) [], used [], told []
+    = Rider 21.4/0.0 3.0, Mount 21.0/0.0 5.1, Slow -2.0/2.0 3.0, Fast -2.0/-2.0 6.1: at (21.0, 0.0, 0.0), stumbles 0, blows , combat False, rider (21.4, 1.4, 0.0) [], mount (21.0, 0.0, 0.0) [], used [], told []
 PASS Stick.Party:the rider leads with the stick
+    = Rider 26.6/0.0 3.8, Mount 26.1/0.0 5.1, Slow 10.9/-2.2 3.8, Fast 11.0/-4.8 3.8: at (26.1, 0.0, 0.0), stumbles 0, blows , combat False, rider (26.6, 1.4, 0.0) [], mount (26.1, 0.0, 0.0) [], used [], told []
+    = Rider 26.6/0.0 3.8, Mount 26.1/0.0 5.1, Slow 18.5/-3.1 3.8, Fast 18.6/-5.4 3.8: at (26.1, 0.0, 0.0), stumbles 0, blows , combat False, rider (26.6, 1.4, 0.0) [], mount (26.1, 0.0, 0.0) [], used [], told []
+    = Rider 26.6/0.0 3.8, Mount 26.1/0.0 5.1, Slow 26.1/-3.9 3.8, Fast 26.2/-6.0 3.8: at (26.1, 0.0, 0.0), stumbles 0, blows , combat False, rider (26.6, 1.4, 0.0) [], mount (26.1, 0.0, 0.0) [], used [], told []
+    = Rider 26.6/0.0 3.8, Mount 26.1/0.0 5.1, Slow 26.5/-4.0 3.8, Fast 26.5/-6.0 6.1: at (26.1, 0.0, 0.0), stumbles 0, blows , combat False, rider (26.6, 1.4, 0.0) [], mount (26.1, 0.0, 0.0) [], used [], told []
+    = Rider 26.6/0.0 3.8, Mount 26.1/0.0 5.1, Slow 26.5/-4.0 3.8, Fast 26.5/-6.0 6.1: at (26.1, 0.0, 0.0), stumbles 0, blows , combat False, rider (26.6, 1.4, 0.0) [], mount (26.1, 0.0, 0.0) [], used [], told []
 PASS Stick.Party:the rider leads with the stick on foot
+    = Rider 18.8/0.0 3.8, Mount 12.8/-2.0 3.8, Slow 10.1/-3.3 3.8, Fast 10.5/-5.6 3.8: at (18.8, 0.0, 0.0), stumbles 0, blows , combat False, rider (18.8, 0.0, 0.0) [], mount (12.8, 0.0, -2.0) [UnitMoveTo], used [], told []
+    = Rider 18.8/0.0 3.8, Mount 18.8/-2.0 5.1, Slow 17.7/-3.9 3.8, Fast 18.1/-6.0 3.8: at (18.8, 0.0, 0.0), stumbles 0, blows , combat False, rider (18.8, 0.0, 0.0) [], mount (18.8, 0.0, -2.0) [], used [], told []
+    = Rider 18.8/0.0 3.8, Mount 18.8/-2.0 5.1, Slow 18.8/-4.0 3.8, Fast 18.8/-6.0 6.1: at (18.8, 0.0, 0.0), stumbles 0, blows , combat False, rider (18.8, 0.0, 0.0) [], mount (18.8, 0.0, -2.0) [], used [], told []
+    = Rider 18.8/0.0 3.8, Mount 18.8/-2.0 5.1, Slow 18.8/-4.0 3.8, Fast 18.8/-6.0 6.1: at (18.8, 0.0, 0.0), stumbles 0, blows , combat False, rider (18.8, 0.0, 0.0) [], mount (18.8, 0.0, -2.0) [], used [], told []
+    = Rider 18.8/0.0 3.8, Mount 18.8/-2.0 5.1, Slow 18.8/-4.0 3.8, Fast 18.8/-6.0 6.1: at (18.8, 0.0, 0.0), stumbles 0, blows , combat False, rider (18.8, 0.0, 0.0) [], mount (18.8, 0.0, -2.0) [], used [], told []
 PASS Stick.Unresponsive:busy
+    = busy: in 2 s 40 stumbles, 0 lines of the mod, 0 m; after 4 s 0 lines, 0 errors, 12.065 m: at (1.0, 0.0, 12.1), stumbles 41, blows , combat False, rider (1.0, 1.6, 11.8) [], mount (1.0, 0.0, 12.1) [], used [], told []
+    = later, moved 0: at (1.0, 0.0, 12.1), stumbles 41, blows , combat False, rider (1.0, 1.6, 11.8) [], mount (1.0, 0.0, 12.1) [], used [], told []
 PASS Stick.Unresponsive:busy on foot
+    = busy: in 2 s 40 stumbles, 0 lines of the mod, 9.524998 m; after 4 s 0 lines, 0 errors, 19.04999 m: at (0.0, 0.0, 19.0), stumbles 41, blows , combat False, rider (0.0, 0.0, 19.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = later, moved 0: at (0.0, 0.0, 19.0), stumbles 41, blows , combat False, rider (0.0, 0.0, 19.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Stick.Unresponsive:paralysed
+    = paralysed: in 2 s 0 stumbles, 0 lines of the mod, 0 m; after 4 s 0 lines, 0 errors, 12.7 m: at (1.0, 0.0, 12.7), stumbles 0, blows , combat False, rider (1.0, 1.6, 12.5) [], mount (1.0, 0.0, 12.7) [], used [], told []
+    = later, moved 0: at (1.0, 0.0, 12.7), stumbles 0, blows , combat False, rider (1.0, 1.6, 12.5) [], mount (1.0, 0.0, 12.7) [], used [], told []
 PASS Stick.Unresponsive:prone
+    = prone: in 2 s 0 stumbles, 0 lines of the mod, 0 m; after 4 s 0 lines, 0 errors, 12.7 m: at (1.0, 0.0, 12.7), stumbles 0, blows , combat False, rider (1.0, 1.6, 12.5) [], mount (1.0, 0.0, 12.7) [], used [], told []
+    = later, moved 0: at (1.0, 0.0, 12.7), stumbles 0, blows , combat False, rider (1.0, 1.6, 12.5) [], mount (1.0, 0.0, 12.7) [], used [], told []
 PASS Stick.Unresponsive:the rider busy
+    = the rider busy: in 2 s 0 stumbles, 0 lines of the mod, 12.3825 m; after 4 s 0 lines, 0 errors, 25.08248 m: at (1.0, 0.0, 25.1), stumbles 0, blows , combat False, rider (1.0, 1.6, 24.9) [], mount (1.0, 0.0, 25.1) [], used [], told []
+    = later, moved 0: at (1.0, 0.0, 25.1), stumbles 0, blows , combat False, rider (1.0, 1.6, 24.9) [], mount (1.0, 0.0, 25.1) [], used [], told []
 PASS Stick.Unresponsive:the rider paralysed
+    = the rider paralysed: in 2 s 0 stumbles, 0 lines of the mod, 12.3825 m; after 4 s 0 lines, 0 errors, 25.08248 m: at (1.0, 0.0, 25.1), stumbles 0, blows , combat False, rider (1.0, 1.6, 24.9) [], mount (1.0, 0.0, 25.1) [], used [], told []
+    = later, moved 0: at (1.0, 0.0, 25.1), stumbles 0, blows , combat False, rider (1.0, 1.6, 24.9) [], mount (1.0, 0.0, 25.1) [], used [], told []
 
-Mounted interaction behaviour: 53 passed, 13 failed, 40 s.
+53 passed, 13 failed.

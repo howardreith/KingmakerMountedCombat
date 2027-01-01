@@ -71,7 +71,7 @@ static class Stick
         table.Check(!table.Rider.IsInCombat && !enemy.IsInCombat && charge.IsAvailableForCast, "nobody fights yet, and the charge can be ordered");
     }
 
-    private static void Tell(string what) => Runner.Trace(what + ": at " + table.Walker.Position + ", stumbles " + table.Stumbles + ", blows " + (rolls == null ? "" : string.Join(" ", rolls.All.ToArray())) + ", combat " + table.Rider.IsInCombat + ", " + table.State());
+    private static void Tell(string what) => Runner.Measured(what + ": at " + table.Walker.Position + ", stumbles " + table.Stumbles + ", blows " + (rolls == null ? "" : string.Join(" ", rolls.All.ToArray())) + ", combat " + table.Rider.IsInCombat + ", " + table.State());
 
     // The stick held before the order keeps the unit: the game gives it a new order on every frame, and the charge never begins. On foot the same stick also
     // breaks off a charge under way. The pair's charge cannot be called off, by the stick no more than by a click.
@@ -234,7 +234,7 @@ static class Stick
             // For oneself the game casts at once, without a target.
             if (what == "get on") table.Cast(control, table.Mount); else table.Gives(table.Rider, new UnitUseAbility(control, table.Rider));
         }
-        else if (what == "charge") { Runner.Trace("offered " + charge.IsAvailableForCast + " " + charge.GetUnavailableReason()); table.Cast(charge, enemy); }
+        else if (what == "charge") { Runner.Measured("offered " + charge.IsAvailableForCast + " " + charge.GetUnavailableReason()); table.Cast(charge, enemy); }
         else if (what == "walk") table.WalkByMap(table.Walker.Position.x, 4);
         else if (what == "Stop" || what == "Hold") { table.WalkByMap(table.Walker.Position.x, 12); table.Seconds(1); if (what == "Stop") table.Stop(); else table.Hold(); }
         else
