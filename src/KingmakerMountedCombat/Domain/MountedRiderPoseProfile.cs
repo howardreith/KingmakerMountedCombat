@@ -489,14 +489,16 @@ namespace KingmakerMountedCombat.Domain
             return way * (2f - way);
         }
         private static float PastTwoSizes(float growth) => Math.Max(0f, Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand))));
-        // How far under the hip a leg of that reach puts the foot that stands so wide. At its full width that height begins with a jump: a foot that comes a little nearer falls far. Beyond two
-        // sizes, where the foot comes down under the hip, it begins softly (outside review of KI11B: a Halfling's foot went 75 mm in one step).
+        // How far under the hip a leg of that reach puts the foot that stands so wide. Of a leg that lies nearly level the foot falls far as it comes a little nearer: that height is a
+        // root, and steep at its beginning. So up to half the reach it begins with a slope instead and passes into the root without a kink (outside reviews of KI11B: in a change of size a
+        // foot went up to 82 mm in one step). Nothing of it where the two are one size apart, all of it from two sizes on.
         private static float Below(float reach, float wide, float growth)
         {
-            var soft = SoftDrop * reach * Math.Min(1f, 2f * PastTwoSizes(growth));
-            return (float)Math.Sqrt(Math.Max(0f, reach * reach - wide * wide) + soft * soft) - soft;
+            var square = Math.Max(0f, reach * reach - wide * wide); const float one = OneSize * (1f + OrdinaryBand);
+            var soft = 0.5f * reach * Math.Max(0f, Math.Min(1f, (growth - one) / (TwoSizes - one))); if (square >= soft * soft) return (float)Math.Sqrt(square);
+            var share = square / (soft * soft); return 0.5f * soft * share * (3f - share);
         }
-        private const float SoftDrop = 0.35f;
+        private const float OneSize = 1f / 0.66f;
         // By how much a leg turns with the back. One that hangs from the hip does not: a back that dips and rolls turns to and fro with that, and the leg would swing under a still hip.
         public static float LegTurn(float growth, float turn) => turn * (1f - Hanging(growth));
 
