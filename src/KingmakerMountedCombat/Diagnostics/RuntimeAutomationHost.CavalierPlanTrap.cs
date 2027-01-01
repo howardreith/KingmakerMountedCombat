@@ -7,10 +7,13 @@ using Kingmaker;
 using Kingmaker.Blueprints.Root;
 using Kingmaker.Controllers.Clicks;
 using Kingmaker.Controllers.Clicks.Handlers;
+using Kingmaker.EntitySystem;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Formations;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UI.Selection;
 using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
 using KingmakerMountedCombat.Integration;
 using Kingmaker.View;
 using Kingmaker.View.MapObjects;
@@ -38,20 +41,32 @@ namespace KingmakerMountedCombat.Diagnostics
             result["injected"] = true;
             result["at"] = StrikeXYZ(at);
 
-            // Where the friend sets off beside the pair toward the start of the lane, and any other free way for the animal that nobody selects.
-            // The arena has put the rest of the party beside the lane, so both are looked for along the lane and not only level with the pair.
-            // The party's goals are the game's own: it is asked where a click with this heading would send each of the two, and gives no order.
+            // Where the friend sets off beside the pair, and any other free way for the animal that nobody selects. The arena has put the rest of the
+            // party beside the lane, so both are looked for along the lane and not only level with the pair. Where the two are sent is looked for, too: away from
+            // the trap, straight back or aside, nearer or farther. The goals are the game's own: its formation is asked where a click with this heading
+            // would send each of the two. Nobody gets an order by that and nothing is told to anybody.
             var start = PlanOnSurface(PlanLanePoint(0f));
-            var heading = -along;
-            var goals = new Dictionary<UnitEntityData, Vector3>();
+            var crew = new[] { actor, mover, friend, other }.Distinct().ToArray();
+            var earlier = new HashSet<UnitCommand>(crew.SelectMany(unit => unit.Commands.Raw.Concat(unit.Commands.Queue)).Where(order => order != null));
+            var chosen = new List<UnitEntityData> { actor, friend };
+            var party = game.Player.ControllableCharacters.Where(unit => unit.IsDirectlyControllable).ToList();
+            if (!chosen.All(party.Contains)) throw new InvalidOperationException("The pair's rider and the friend are not both in the party's formation");
             void Select(params UnitEntityData[] units)
             {
                 for (var i = 0; i < units.Length; i++) SelectionManager.Instance.SelectUnit(units[i].View, i == 0, true, false);
             }
-            Select(actor, friend);
-            ClickGroundHandler.MoveSelectedUnitsToPoint(start, heading, false, false, 1f, true, (unit, point, limit, turn, delay, mark) => goals[unit] = point);
-            if (goals.Count != 2 || !goals.ContainsKey(actor) || !goals.ContainsKey(friend)) throw new InvalidOperationException("The game would send " + string.Join(", ", goals.Keys.Select(PlanName)) + " there, not the two selected");
-            result["goals"] = new JArray(StrikeXYZ(goals[actor]), StrikeXYZ(goals[friend]));
+            JArray Selected() => new JArray(game.UI.SelectionManager.SelectedUnits.Select(PlanName));
+            // On foot the rider's own horse stands where the lane begins. It waits beyond the trap instead, if there is room, out of every way.
+            var idle = mover == actor ? actor.Descriptor.Pet : null;
+            if (idle != null && idle != other && idle.View != null)
+                foreach (var far in new[] { 6f, 7f, 8f, 5f })
+                {
+                    Vector3 room;
+                    if (!PlanGround(at + along * far, out room) || game.State.Units.Any(u => u.IsInGame && u.View != null && u != idle && BannerDistance(u.Position, room) < u.View.Corpulence + idle.View.Corpulence + .5f)) continue;
+                    idle.Position = room;
+                    result["idle"] = StrikeXYZ(room);
+                    break;
+                }
             var bystanders = game.State.Units.Where(u => u.IsInGame && u.View != null && u != friend && u != other && u != actor && u != mover).ToArray();
             var refusals = new SortedDictionary<string, int>(StringComparer.Ordinal);
             bool Refuse(string why) { int n; refusals.TryGetValue(why, out n); refusals[why] = n + 1; return false; }
@@ -62,11 +77,11 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             // How near two straight ways come to each other. Neither crosses the other if all their points keep apart; every half metre of 10 m is looked at.
             float Between(Vector3[] one, Vector3[] two) => Enumerable.Range(0, 21).Min(n => Near(Vector3.Lerp(one[0], one[1], n / 20f), two[0], two[1]));
-            bool Free(Vector3 from, Vector3 to)
+            bool Free(Vector3 from, Vector3 to, bool own = false)
             {
-                // The trap is not to be walked over, and the pair needs its own room at the beginning.
-                if (Near(at, from, to) < radius + 2f) return Refuse("the trap");
-                if (Near(mover.Position, from, to) < mover.View.Corpulence + 1f) return Refuse("the pair");
+                // The trap is not to be walked over, and the pair needs its own room at the beginning. The pair itself starts where it stands.
+                if (Near(at, from, to) < (own ? radius + 1.5f : radius + 2f)) return Refuse("the trap");
+                if (!own && Near(mover.Position, from, to) < mover.View.Corpulence + 1f) return Refuse("the pair");
                 var blocker = bystanders.FirstOrDefault(u => Near(u.Position, from, to) < u.View.Corpulence + 1f);
                 if (blocker != null) return Refuse(PlanName(blocker) ?? blocker.CharacterName);
                 return BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(from, to), to) < .1f || Refuse("the ground between");
@@ -76,9 +91,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 from back in new[] { 0f, 1f, 2f, 3f, 4f, 6f, 8f, -1f, -2f }
                 from hand in new[] { 1f, -1f }
                 select mover.Position + side * (hand * width) - along * back;
-            Vector3 goal = ObstacleAnalyzer.GetNearestNode(goals[friend]).clampedPosition;
-            if (BannerDistance(goal, goals[friend]) > .5f) throw new InvalidOperationException("The game would send the friend off the ground");
-            // Every free way of the animal first: each of them may be the only one that goes with some way of the friend.
+            // Every free way of the animal first: each of them may be the only one that goes with some way of the two.
             var ways = new List<Vector3[]>();
             foreach (var place in SpotsBeside(30))
             {
@@ -89,24 +102,54 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!PlanGround(from + Quaternion.Euler(0f, angle, 0f) * along * 9f, out to)) { Refuse("no ground ahead of the animal"); continue; }
                     if (Free(from, to)) ways.Add(new[] { from, to });
                 }
-                if (ways.Count >= 400) break;
             }
-            var pair = new[] { mover.Position, goals[actor] };
-            Vector3[] beside = null, apart = null;
-            foreach (var place in SpotsBeside(12))
+            // On the walking surface at its own height: an order to a point above or below it ends aside.
+            bool Goal(Vector3 wanted, out Vector3 goal)
             {
-                Vector3 from;
-                if (!PlanGround(place, out from)) { Refuse("no ground"); continue; }
-                if (BannerDistance(from, goal) < 6f) { Refuse("too near to the goal"); continue; }
-                if (!Free(from, goal)) continue;
-                var way = new[] { from, goal };
-                var with = ways.FirstOrDefault(one => Between(one, way) >= other.View.Corpulence + friend.View.Corpulence + 1f && Between(one, pair) >= other.View.Corpulence + mover.View.Corpulence + 1f);
-                if (with == null) { Refuse("the animal's ways (" + ways.Count + ")"); continue; }
-                beside = way;
-                apart = with;
-                break;
+                goal = ObstacleAnalyzer.GetNearestNode(wanted).clampedPosition;
+                return BannerDistance(goal, wanted) <= .5f || Refuse("the goal is off the ground");
             }
-            if (beside == null) throw new InvalidOperationException("No free ways for the friend and the animal: " + string.Join(", ", refusals.Select(one => one.Key + " " + one.Value)));
+            Vector3[] beside = null, apart = null, ridden = null;
+            var anchor = Vector3.zero;
+            var heading = -along;
+            foreach (var turn in new[] { 0f, 15f, -15f, 30f, -30f, 45f, -45f, 60f, -60f })
+            {
+                foreach (var far in new[] { 7f, 8f, 9f, 6.5f })
+                {
+                    heading = Quaternion.Euler(0f, turn, 0f) * -along;
+                    if (!PlanGround(mover.Position + heading * far, out anchor)) { Refuse("no ground where the two go"); continue; }
+                    anchor = PlanOnSurface(anchor);
+                    PartyFormationHelper.FillFormationPositions(anchor, FormationAnchor.Front, heading, party, chosen, 1f);
+                    Vector3 mine = PartyFormationHelper.ResultPositions[party.IndexOf(actor)], his = PartyFormationHelper.ResultPositions[party.IndexOf(friend)], one, goal;
+                    if (!Goal(mine, out one) || !Goal(his, out goal)) continue;
+                    if (BannerDistance(mover.Position, one) < 6f) { Refuse("too short a way for the pair"); continue; }
+                    if (!Free(mover.Position, one, true)) continue;
+                    var pair = new[] { mover.Position, one };
+                    var left = ways.Where(way => Between(way, pair) >= other.View.Corpulence + mover.View.Corpulence + 1f).ToList();
+                    if (left.Count == 0) { Refuse("the pair's way, for the animal"); continue; }
+                    foreach (var place in SpotsBeside(12))
+                    {
+                        Vector3 from;
+                        if (!PlanGround(place, out from)) { Refuse("no ground"); continue; }
+                        if (BannerDistance(from, goal) < 6f) { Refuse("too near to the goal"); continue; }
+                        if (!Free(from, goal)) continue;
+                        var way = new[] { from, goal };
+                        var with = left.FirstOrDefault(two => Between(two, way) >= other.View.Corpulence + friend.View.Corpulence + 1f);
+                        if (with == null) { Refuse("the animal's ways (" + left.Count + ")"); continue; }
+                        beside = way;
+                        apart = with;
+                        ridden = new[] { mine, his };
+                        break;
+                    }
+                    if (beside != null) break;
+                }
+                if (beside != null) break;
+                yield return null;
+            }
+            if (beside == null) throw new InvalidOperationException("No free ways for the three: " + string.Join(", ", refusals.Select(one => one.Key + " " + one.Value)));
+            apart[1] = PlanOnSurface(apart[1]);
+            result["anchor"] = StrikeXYZ(anchor);
+            result["goals"] = new JArray(ridden.Select(StrikeXYZ));
             result["friend"] = StrikeXYZ(beside[0]);
             friend.Position = beside[0];
             other.Position = apart[0];
@@ -120,6 +163,11 @@ namespace KingmakerMountedCombat.Diagnostics
             ScriptZone zone = null;
             TrapObjectView trap = null;
             DisableTrapInteractionComponent part = null;
+            UnitEntityData trapActor = null;
+            var zoneId = Guid.NewGuid().ToString();
+            var known = new HashSet<string>(game.State.Units.Select(unit => unit.UniqueId));
+            var entered = new JArray();
+            result["entered"] = entered;
             PlanTrapWatch watch = null;
             var hovering = false;
             var pointer = game.ClickEventsController;
@@ -134,27 +182,51 @@ namespace KingmakerMountedCombat.Diagnostics
                 change.Invoke(pointer, on ? new object[] { pointer.PointerOn, trap.gameObject } : new object[] { trap.gameObject, pointer.PointerOn });
             }
             // Everything of this step in the world, each thing by itself: what one of them throws does not keep the next from being done.
-            void Retire()
+            // What one of the four was told to do since the step began and has not done: a walk, a ride, or something with the trap. In the slot it is interrupted,
+            // in the queue taken out, as the mod itself retires an order.
+            bool Ours(UnitCommand order) => !earlier.Contains(order) && !order.IsFinished && (order is UnitMoveTo || part != null && order is UnitInteractWithObject use && ReferenceEquals(use.Interaction, part));
+            void Retire(UnitEntityData unit) => MountedRiderOrders.Retire(unit.Commands, Ours, Ours, order =>
             {
-                if (part == null) return;
-                foreach (var unit in hands)
-                    foreach (var order in unit.Commands.Raw.Concat(unit.Commands.Queue).OfType<UnitInteractWithObject>().Where(order => ReferenceEquals(order.Interaction, part) && !order.IsFinished).ToArray())
-                        order.Interrupt();
-            }
+                try { order.Interrupt(); }
+                catch (Exception error) { coldFailures.Add("Plan trap orders: " + error); }
+            });
+            // By their numbers, in the area or still waiting to be let into it: the game queues what it makes, and may fail after that and before it returns the thing.
+            EntityDataBase Made(string id) => game.State.MapObjects.Concat(game.EntityCreator.CreationQueue.Select(entry => entry.Entity)).FirstOrDefault(thing => thing.UniqueId == id);
             void RemoveActor()
             {
-                if (trap != null && trap.Data != null) trap.Actor?.Destroy();
+                var made = (trap != null ? trap.Data : null) ?? Made(trapId.ToString()) as TrapObjectView.TrapObjectData;
+                if (made != null) trapActor = made.Actor ?? trapActor;
+                // Made, but the trap had not yet been told whose it is.
+                if (trapActor == null && made?.View != null && made.View.ActorBlueprint != null)
+                    trapActor = game.EntityCreator.CreationQueue.Select(entry => entry.Entity).Concat(game.State.Units).OfType<UnitEntityData>()
+                        .FirstOrDefault(unit => !known.Contains(unit.UniqueId) && ReferenceEquals(unit.Blueprint, made.View.ActorBlueprint));
+                trapActor?.Destroy();
             }
             void RemoveTrap()
             {
-                // By its number too: the game may have let it into the area before the call that made it failed.
-                var data = trap != null ? trap.Data : game.State.MapObjects.FirstOrDefault(thing => thing.UniqueId == trapId.ToString());
-                data?.Destroy();
+                var made = Made(trapId.ToString());
+                if (made != null) made.Destroy();
+                else foreach (var view in UnityEngine.Object.FindObjectsOfType<TrapObjectView>().Where(view => view.UniqueId == trapId.ToString())) UnityEngine.Object.Destroy(view.gameObject);
             }
             void RemoveZone()
             {
-                if (zone != null && zone.Data != null) zone.Data.Destroy();
+                var made = Made(zoneId);
+                if (made != null) made.Destroy();
                 else if (body != null) UnityEngine.Object.Destroy(body);
+            }
+            // Whoever the game itself finds on the trap's ground. It hears the game's event before the trap does, so it must not throw into it.
+            var listening = true;
+            void Enter(UnitEntityData unit, ScriptZone ground)
+            {
+                if (!listening) return;
+                try { entered.Add(PlanName(unit) ?? unit.CharacterName); }
+                catch (Exception error) { coldFailures.Add("The trap's ground: " + error); }
+            }
+            void Deaf()
+            {
+                listening = false;
+                try { if (zone != null) zone.OnUnitEntered.RemoveListener(Enter); }
+                finally { watch?.End(); }
             }
             void Rank(int i) => hands[i].Stats.SkillThievery.BaseValue = ranks[i];
             try
@@ -165,13 +237,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 var shape = body.AddComponent<ScriptZoneCylinder>();
                 shape.Radius = radius;
                 zone = body.AddComponent<ScriptZone>();
-                zone.UniqueId = Guid.NewGuid().ToString();
+                zone.UniqueId = zoneId;
                 zone.OnUnitEntered = new ScriptZone.UnitEvent();
                 zone.OnUnitExited = new ScriptZone.UnitEvent();
-                // Whoever the game itself finds on the trap's ground.
-                var entered = new JArray();
-                result["entered"] = entered;
-                zone.OnUnitEntered.AddListener((unit, ground) => entered.Add(PlanName(unit) ?? unit.CharacterName));
+                zone.OnUnitEntered.AddListener(Enter);
                 body.SetActive(true);
                 game.EntityCreator.SpawnEntityWithView(zone, main);
                 yield return PlanWait(() => game.State.MapObjects.Any(thing => ReferenceEquals(thing.View, zone)), 5, "the trap's ground");
@@ -254,7 +323,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     unit.Commands.Standard is UnitInteractWithObject order && ReferenceEquals(order.Interaction, part) && !order.IsStarted && !order.IsFinished ? order : null;
                 void Click(JObject stage, UnitEntityData by)
                 {
-                    stage["selected"] = new JArray(game.UI.SelectionManager.SelectedUnits.Select(PlanName));
+                    stage["selected"] = Selected();
                     stage["clicked"] = new ClickMapObjectHandler().OnClick(trap.gameObject, at, 0);
                     stage["order"] = CavalierPlanTrace.Id(Waiting(by));
                     stage["walksClicked"] = Walks();
@@ -268,59 +337,85 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 // Quiet for two of the game's own seconds, so that something late would still be seen: while the game stands still nothing could show.
                 var calledOffAt = Vector3.zero;
+                var friendStood = Vector3.zero;
                 IEnumerator Rest(JObject stage, string what)
                 {
                     var since = game.Player.GameTime;
                     return PlanWait(() =>
                     {
                         Carried(stage);
+                        stage["friendStrayed"] = Math.Max((double?)stage["friendStrayed"] ?? 0, BannerDistance(friend.Position, friendStood));
                         if (stage["interrupted"] != null) stage["strayed"] = Math.Max((double?)stage["strayed"] ?? 0, BannerDistance(mover.Position, calledOffAt));
                         if (!PlanQuiet(actor) || !PlanQuiet(mover) || !PlanQuiet(friend) || !PlanQuiet(other)) since = game.Player.GameTime;
                         return (game.Player.GameTime - since).TotalSeconds > 2;
                     }, 30, what);
                 }
-                IEnumerator Going(UnitEntityData unit, float metres, string what, JObject stage = null)
+                // Nearer to the trap by so much, on the live way that carries the rider's order there.
+                IEnumerator Closing(JObject stage, float metres)
                 {
-                    var from = unit.Position;
-                    return PlanWait(() => { if (stage != null) Carried(stage); return BannerDistance(unit.Position, from) >= metres; }, 10, what);
+                    var far = BannerDistance(mover.Position, at);
+                    return PlanWait(() => { Carried(stage); return carried.Live != 0 && ((JArray)stage["approaches"]).Count == 1 && far - BannerDistance(mover.Position, at) >= metres; }, 10, "the way to the trap");
                 }
 
                 // A walk of their own, not the mount's way to the trap.
                 UnitMoveTo Ride(UnitEntityData unit) => unit.Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(order => !order.IsFinished && !(order is MountedApproachMove));
                 var walk = Stage("walk");
                 Select(actor, friend);
-                walk["selected"] = new JArray(game.UI.SelectionManager.SelectedUnits.Select(PlanName));
-                ClickGroundHandler.MoveSelectedUnitsToPoint(start, heading);
+                walk["selected"] = Selected();
+                ClickGroundHandler.MoveSelectedUnitsToPoint(anchor, heading);
                 Select(other);
+                walk["selectedOther"] = Selected();
                 ClickGroundHandler.MoveSelectedUnitsToPoint(apart[1]);
-                // All three at the same time, each with enough of the way left for the mouse, the refused order and the click.
+                // All three at the same time, each with enough of the way left for the mouse, the refused order and the click, and each on the same order for three looks.
                 var set = walkers.Select(unit => unit.Position).ToArray();
                 var left = new float[3];
                 var went = new bool[3];
+                var on = new UnitMoveTo[3];
+                var steady = 0;
                 yield return PlanWait(() =>
                 {
                     var ready = true;
+                    var same = true;
                     for (var i = 0; i < 3; i++)
                     {
                         var order = Ride(walkers[i]);
+                        same &= ReferenceEquals(order, on[i]);
+                        on[i] = order;
                         if (order == null && !went[i]) { ready = false; continue; }
                         went[i] = true;
                         left[i] = order == null ? 0f : BannerDistance(walkers[i].Position, order.Target);
                         if (left[i] < 2.5f) throw new InvalidOperationException("The walk of " + PlanName(walkers[i]) + " was nearly over before all three were on their way: " + string.Join(", ", left));
                         ready &= !order.IsStarted && walkers[i].View.AgentASP.IsReallyMoving && BannerDistance(walkers[i].Position, set[i]) >= .3f;
                     }
-                    return ready;
+                    steady = ready && same ? steady + 1 : 0;
+                    return steady >= 3;
                 }, 10, "all three on their way");
+                // From here to the click all three stay on these walks. A moment in which the game finds somebody's path anew is waited out, and each stage takes as
+                // long as all three need for a tenth of a metre, however fast the pictures come.
+                IEnumerator Onward(string what, float metres)
+                {
+                    var from = walkers.Select(unit => unit.Position).ToArray();
+                    return PlanWait(() =>
+                    {
+                        for (var i = 0; i < 3; i++)
+                        {
+                            if (!ReferenceEquals(Ride(walkers[i]), on[i])) throw new InvalidOperationException("The walk of " + PlanName(walkers[i]) + " was replaced or over " + what);
+                            if (BannerDistance(walkers[i].Position, on[i].Target) < .8f) throw new InvalidOperationException("The walk of " + PlanName(walkers[i]) + " was nearly over " + what);
+                        }
+                        return walkers.Select((unit, i) => !on[i].IsStarted && unit.View.AgentASP.IsReallyMoving && BannerDistance(unit.Position, from[i]) >= metres).All(yes => yes);
+                    }, 5, "all three walking on " + what);
+                }
                 walk["left"] = new JArray(left);
-                walk["targets"] = new JArray(walkers.Select(unit => StrikeXYZ(Ride(unit).Target)));
+                walk["targets"] = new JArray(on.Select(order => StrikeXYZ(order.Target)));
                 End(walk);
 
                 var hover = Stage("hover");
                 Select(actor, friend);
+                hover["selected"] = Selected();
                 Hover(true);
                 hover["highlighted"] = trap.Highlighted;
                 hover["priority"] = new ClickMapObjectHandler().GetPriority(trap.gameObject, at);
-                yield return PlanFrames(4);
+                yield return Onward("while the mouse rested on the trap", .1f);
                 Hover(false);
                 hover["highlightedAfter"] = trap.Highlighted;
                 hover["hovers"] = new JArray(watch.Hovers);
@@ -329,26 +424,31 @@ namespace KingmakerMountedCombat.Diagnostics
                 var refused = Stage("refused");
                 Select(friend);
                 Click(refused, friend);
-                yield return PlanFrames(4);
+                yield return Onward("after the refused order", .1f);
                 End(refused);
 
                 var click = Stage("click");
                 Select(actor, friend);
                 Click(click, actor);
+                friendStood = friend.Position;
                 if (then != null)
                 {
-                    yield return Going(mover, 1f, "the way to the trap", click);
+                    yield return Closing(click, 1f);
+                    // The live way at this very moment, and the order it carries.
+                    var carrying = director.ApproachMove;
+                    click["carrying"] = new JObject { ["move"] = CavalierPlanTrace.Id(carrying), ["order"] = CavalierPlanTrace.Id(director.CommandCarriedBy(carrying)), ["finished"] = carrying.IsFinished };
                     click["interrupted"] = StrikeXYZ(mover.Position);
                     click["calledOff"] = Time.frameCount;
                     calledOffAt = mover.Position;
                     click["pending"] = CavalierPlanTrace.Id(Waiting(actor));
                     Select(actor);
+                    click["calledOffBy"] = Selected();
                     if (then == "walk")
                     {
                         ClickGroundHandler.MoveSelectedUnitsToPoint(start, false);
                         var ride = Ride(mover);
                         if (ride == null) throw new InvalidOperationException("The ground order gave the pair no ride");
-                        click["ride"] = new JObject { ["order"] = CavalierPlanTrace.Id(ride), ["to"] = StrikeXYZ(ride.Target) };
+                        click["ride"] = new JObject { ["order"] = CavalierPlanTrace.Id(ride), ["to"] = StrikeXYZ(ride.Target), ["asked"] = StrikeXYZ(start) };
                     }
                     else if (then == "hold") SelectionManager.Instance.Hold();
                     else SelectionManager.Instance.Stop();
@@ -361,6 +461,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var again = Stage("again");
                     Select(actor, friend);
                     Click(again, actor);
+                    friendStood = friend.Position;
                     yield return Rest(again, "the second click on the trap");
                     Outcome(again);
                     End(again);
@@ -368,26 +469,27 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["trap"]["after"] = trap.TrapActive;
                 result["trap"]["shown"] = trap.Data.IsInGame;
                 // The watch lets go before the trap does.
-                watch.End();
+                Deaf();
                 for (var i = 0; i < hands.Length; i++) Rank(i);
                 RemoveActor();
                 RemoveTrap();
                 RemoveZone();
-                yield return PlanWait(() => trap == null && zone == null, 5, "the trap is removed");
+                yield return PlanWait(() => trap == null && zone == null && Made(trapId.ToString()) == null && Made(zoneId) == null && (trapActor == null || trapActor.Destroyed), 5, "the trap is removed");
                 result["removed"] = true;
             }
             finally
             {
                 // In this order: an order for the trap must be over before the trap goes. Who was put where stays as it is: the run's own world ends with it.
-                PlanTeardown.Release(() => watch?.End(), ReturnWhenClear, coldFailures.Add,
-                    new KeyValuePair<string, Action>("Plan trap orders", Retire),
+                PlanTeardown.Release(Deaf, ReturnWhenClear, coldFailures.Add, crew.Select(unit => new KeyValuePair<string, Action>("Plan trap orders", () => Retire(unit))).Concat(new[]
+                {
                     new KeyValuePair<string, Action>("Plan trap mouse", () => { if (hovering && trap != null) Hover(false); }),
                     new KeyValuePair<string, Action>("Plan trap actor", RemoveActor),
                     new KeyValuePair<string, Action>("Plan trap", RemoveTrap),
                     new KeyValuePair<string, Action>("Plan trap ground", RemoveZone),
                     new KeyValuePair<string, Action>("Plan trap skill of the rider", () => Rank(0)),
                     new KeyValuePair<string, Action>("Plan trap skill of the friend", () => Rank(1)),
-                    new KeyValuePair<string, Action>("Plan trap skill of the animal", () => Rank(2)));
+                    new KeyValuePair<string, Action>("Plan trap skill of the animal", () => Rank(2))
+                }).ToArray());
             }
         }
     }

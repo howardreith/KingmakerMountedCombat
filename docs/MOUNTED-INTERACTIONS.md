@@ -92,11 +92,14 @@ those of the selected under way before the click, unchanged by mouse and refused
 The game reports the start of a walk only on arrival, and nothing but the end of one that is cut short; Mounted Combat lets the mount's way to the trap go without any end event. So the step
 watches the live moves themselves (`PlanWayWatch`): that each of the three really moves when a stage begins, when the mount's way first appears and when it is found over, and that nobody
 is on any way at the attempt. The scenario `Traps.Observed` shows the same order of events offline, with that observer.
-The step starts only when all three are really on their way at the same time with at least 2.5 m left, on ways that it has compared with each other and with the goals that the game's own
-formation would give the two. The game stops those selected within the click itself: the reader wants both walks gone when the click returns, one stop that reached the mount
+The step looks for the whole layout at once: where the two are sent (straight back from the trap or up to 60 degrees aside, 6.5 to 9 m), where the friend starts, and a way for the animal that
+crosses neither. The two goals are those of the game's own formation, asked without an order, and the reader compares them with the orders then given. All three must be on the same walks for three
+looks, really moving, with at least 2.5 m left; each later stage lasts until all three have gone on for a tenth of a metre, so neither a slow nor a fast picture rate decides. The game stops those selected within the click itself: the reader wants both walks gone when the click returns, one stop that reached the mount
 (`TrapGroupStopForwardCount`) and no travel that the order had to end afterwards. Where the mover stood at the attempt is measured apart from the order, whose goal Mounted Combat may move:
 nearer than before, outside the trap's ground, and within a quarter of a metre of it by the game's own question. An order that disarmed the trap may end interrupted, because the game cuts the
 rest of the hand's movement short once the trap is gone (`Traps.OwnEnd`); any other may not. The ride, which calls the attempt off, has to arrive at its own goal by the game's word.
+An attempt is called off only after the pair came a metre nearer on the live move that carries the order, and that move is named at that moment. After the click nobody may get another walk than
+the ride that was asked for. The die, the check, the act and the order's end have to follow each other in the trace.
 It wants the game's own word that the mouse came onto the trap and left it, one way of the mount to the trap for each order, and one roll of the rider's Trickery with
 the only die that the game threw for it, no other check of Trickery and no other order for a thing in the whole run; the sum decides what the trap then does. A bare failure is as good as a success.
 
@@ -105,7 +108,8 @@ runner `test-failed`. It ended in the plan's own preparation ("No free way besid
 restoration as verified: installed mods equal before and after (902 files), all saves equal, turn-based setting and loader settings put back. No recovery was needed and no hold is left.
 The digests and the identities are in `docs/evidence/known-issues-2/trap-run-04.txt`, made by a script from the run's own records.
 That run came before the independent review of the plan's code; the assignment asks for the review first. The step now looks for free ground along the whole lane and names whatever is in the way.
-A second independent review (1 January 2027, of `340c4a5d`) stopped the next run with nine findings on the plan, its reader and its cleanup; they are corrected, and the plan goes to that review again before it is played.
+A second independent review (1 January 2027, of `340c4a5d`) stopped the next run with nine findings on the plan, its reader and its cleanup; they are corrected. A third (the same day, of `c5b1adea`) asked for a layout that does not
+depend on one fixed goal, a cleanup that finds a half-made trap and every walk of the step, and a stricter reader; those ten points are corrected, too, and the plan goes to that review again before it is played.
 
 What is missing is one run of the reviewed plan, the second of the two attempts allowed for it: OLD LAPTOP, Mounted Combat as the only mod, `cav08-plan-trap-use`. Until then the four conditions rest on the offline table, and
 WORLD-02 stays open. Also after a pass it is a trap that a test laid; a trap in a saved area needs a save from in front of one, and there is none.
