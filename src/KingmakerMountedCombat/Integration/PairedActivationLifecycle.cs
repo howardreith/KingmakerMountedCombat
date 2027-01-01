@@ -800,14 +800,17 @@ namespace KingmakerMountedCombat.Integration
             armedRider = relationship.Rider; armedMount = relationship.Mount;
             activationSession = Game.Instance.Player;
             activation = new PairedActivation<UnitEntityData, TurnController>(armedRider, armedMount);
-            // Both already have costs in this fight, and the shared turn waits for the later of them.
-            pairedRenewalNotBefore = Math.Max(1, Game.Instance.TimeController.GameTime.Ticks);
+            // Both already have costs in this fight, and the shared turn waits for the later of them. A pair that owes nothing in a fight that only
+            // begins (BeginNativeEncounter) has the first turn of any new fight instead, by its rider's initiative.
+            pairedRenewalNotBefore = apartRound == -1 && !Owes(armedRider) && !Owes(armedMount) ? 0 : Math.Max(1, Game.Instance.TimeController.GameTime.Ticks);
             splitReleaseRound = -1; resumingContext = null; apartRound = null;
             LastInitiativeObservation = "encounter-rejoined;identity=" + activation.EncounterId + ";principal=" + armedRider.UniqueId;
             TryObserve(logger.Info, () => "Paired turns resumed in a running fight: rider=" + armedRider.UniqueId + ";mount=" + armedMount.UniqueId +
                 ";round=" + Game.Instance.TurnBasedCombatController.RoundNumber + ";riderReadyIn=" + armedRider.GetTimeToNextTurn() +
                 ";mountReadyIn=" + armedMount.GetTimeToNextTurn());
         }
+
+        private static bool Owes(UnitEntityData unit) => unit.CombatState.Cooldown.StandardAction > 0f || unit.CombatState.Cooldown.MoveAction > 0f;
 
         internal bool SuppressPairedCandidate(CombatController.TBUnitInfo candidate)
         {

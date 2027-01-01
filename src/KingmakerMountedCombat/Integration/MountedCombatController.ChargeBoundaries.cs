@@ -132,6 +132,8 @@ namespace KingmakerMountedCombat.Integration
                     ? SettleCombatStart(controller, "native-" + kind)
                     : DrainBoundaryOwners("native-" + kind))) return true;
             var world = Game.Instance.Player;
+            // A notice that contradicts the party is out of date already. It would be dropped in the end, but must not push out the one that waits.
+            if (kind == MountedChargeBoundaryKind.PartyCombat && world.IsInCombat != value) return false;
             ChargeBoundaries.Enqueue(kind, controller, () => ReferenceEquals(world, Game.Instance?.Player) &&
                 ReferenceEquals(controller, Game.Instance.TurnBasedCombatController) &&
                 (kind == MountedChargeBoundaryKind.Mode ? SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue == value :
@@ -146,11 +148,24 @@ namespace KingmakerMountedCombat.Integration
                     {
                         controller.HandleTurnBasedModeStateChanged(value);
                     }
-                    else controller.HandlePartyCombatStateChanged(value);
+                    else
+                    {
+                        controller.HandlePartyCombatStateChanged(value);
+                        if (value) TellRolledInitiative(controller);
+                    }
                 }
                 finally { replayingChargeBoundary = false; chargeBoundaryPermit = false; chargeBoundaryPermitController = null; }
             });
             return false;
+        }
+
+        // While the start of a fight was held back the game has rolled for it, and its turn controller wrote the rolls down for the old fight. Told again
+        // they give the first round its order, as in any fight; otherwise it is the order of the game's list of units. Nobody rolls again.
+        private static void TellRolledInitiative(CombatController controller)
+        {
+            if (!controller.Initialized || !CombatController.IsInTurnBasedCombat()) return;
+            foreach (var unit in controller.SortedUnits.Where(unit => unit.CombatState.Prepared).ToArray())
+                controller.HandleUnitRollsInitiative(new Kingmaker.RuleSystem.Rules.RuleInitiativeRoll(unit, unit.CombatState.Initiative));
         }
 
         internal bool AdmitChargeActorRemoval(CombatController controller, UnitEntityData unit)

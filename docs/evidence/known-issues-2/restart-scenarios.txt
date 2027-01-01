@@ -1,0 +1,245 @@
+The Restart scenarios on three builds, offline in the game's own rules on the development machine, 1 January 2027; no game was started.
+Played with scripts/Test-MountedInteractionBehavior.ps1 -Scenario Restart. [-DllPath <DLL>] and the scenarios of the commit that adds this file. "because" is the first expectation that failed.
+"=" is what the scenario prints when it passes: who begins, is prepared, strikes, pays and ends, by round and in the game's order, and the costs as Standard/Move/Swift seconds.
+
+## This branch
+DLL SHA-256 caf6b68a0ccdb7b37f511cb9c99e685286d3653550e4b08faea85c01fc1dfdd1. 52 pass, 0 fail.
+
+PASS Restart.Attack:mount acts first
+PASS Restart.Attack:mount leaves first
+PASS Restart.Attack:peace between
+PASS Restart.Attack:rider leaves first
+PASS Restart.BesideTheCharge:nobody charged
+    = 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 0 s, their animal after 0 s, their shared turn came after 0 s
+    = 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends
+PASS Restart.BesideTheCharge:nobody charged, mount acts first
+    = 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 2.9 s, their animal after 0 s, their shared turn came after 2.9 s
+    = 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends
+PASS Restart.BesideTheCharge:the first charged
+    = 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 0 s, their animal after 6 s, their shared turn came after 0 s
+    = 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends
+PASS Restart.BesideTheCharge:the first charged, mount acts first
+    = 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 3 s, their animal after 0 s, their shared turn came after 3 s
+    = 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends
+PASS Restart.ChargeOffered
+PASS Restart.Dismounted
+PASS Restart.Held:at once
+PASS Restart.Held:at once, mount leaves first
+PASS Restart.Held:no old turn
+PASS Restart.Held:one update
+PASS Restart.Held:ordinary at once
+PASS Restart.Held:ordinary at once, mount leaves first
+PASS Restart.Held:ordinary peace
+PASS Restart.Held:settles in peace
+PASS Restart.Held:settles in peace, mount leaves first
+PASS Restart.HeldAnd:log fails
+PASS Restart.HeldAnd:log fails in peace
+PASS Restart.HeldAnd:rider stays out
+PASS Restart.HeldAnd:turns switched off
+PASS Restart.HeldAnd:turns switched off in peace
+PASS Restart.HeldPairs
+PASS Restart.HeldThenStrikes:at once
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Rider ends, 1:Mount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Rider ends, 2:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Rider ends, 3:Mount ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends
+PASS Restart.HeldThenStrikes:at once, mount leaves first
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Rider ends, 1:Mount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Rider ends, 2:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Rider ends, 3:Mount ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends
+PASS Restart.HeldThenStrikes:one update
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Rider ends, 1:Mount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Rider ends, 2:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Rider ends, 3:Mount ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends
+PASS Restart.HeldThenStrikes:ordered
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Rider ends, 1:Mount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Rider ends, 2:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Rider ends, 3:Mount ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends
+PASS Restart.HeldThenStrikes:told late
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Rider ends, 1:Mount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Rider ends, 2:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Rider ends, 3:Mount ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends
+PASS Restart.HeldThenStrikes:told twice
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Rider ends, 1:Mount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Rider ends, 2:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Rider ends, 3:Mount ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends
+PASS Restart.LeavesAndRejoins
+PASS Restart.LoadedFightEnds:loaded
+PASS Restart.LoadedFightEnds:not loaded
+PASS Restart.MidAttackThenApproach
+PASS Restart.NothingExtra:switch
+PASS Restart.NothingExtra:twice
+PASS Restart.OnTheWayToAThing:Chest
+PASS Restart.OnTheWayToAThing:Chest on foot
+PASS Restart.OnTheWayToAThing:Door
+PASS Restart.OnTheWayToAThing:SkillCheck
+PASS Restart.OnTheWayToAThing:Trap
+PASS Restart.RealTime
+PASS Restart.RiddenCharge:both blows to come
+    = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
+PASS Restart.RiddenCharge:both blows to come, one update
+    = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
+PASS Restart.RiddenCharge:both blows to come, then dismounts
+    = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
+    = getting off cost the rider 0/3/0, the animal 0/0/0
+PASS Restart.RiddenCharge:no scene
+    = Mount>Quarry, Rider>Quarry; paid 6/3/0 and 6/3/0
+PASS Restart.RiddenCharge:the rider's blow to come
+    = paid before the scene 6/3/0 and 6/3/0, at the end of the old turn 6/3/6 and 6/3/6; blows Mount>Quarry, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
+    = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
+PASS Restart.SameFight
+PASS Restart.SplitThroughScene:dismounts
+PASS Restart.SplitThroughScene:falls out
+PASS Restart.TwoPairs
+
+## The predecessor, branch codex/kmc-ki2-01-rejoin at 6fc2ae3d6
+DLL SHA-256 7978524edde64ca146960577f2d39e917be72fceca5680982637606222b20e73. 35 pass, 17 fail.
+
+PASS Restart.Attack:mount acts first
+PASS Restart.Attack:mount leaves first
+PASS Restart.Attack:peace between
+PASS Restart.Attack:rider leaves first
+PASS Restart.BesideTheCharge:nobody charged
+    = 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 0 s, their animal after 0 s, their shared turn came after 0 s
+    = 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends
+PASS Restart.BesideTheCharge:nobody charged, mount acts first
+    = 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 2.9 s, their animal after 0 s, their shared turn came after 2.9 s
+    = 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends
+FAIL Restart.BesideTheCharge:the first charged
+    = 1:Rider begins, 1:Rider prepared, 1:Rider ends, 1:Mount begins, 1:Mount prepared, 1:Mount ends, 1:Second begins, 1:Second prepared, 1:Second ends, 1:SecondMount begins, 1:SecondMount prepared, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 0 s, their animal after 6 s, their shared turn came after 10.5 s
+    because the second pair's turn comes with its rider's initiative: 10.5 for 0, the animal's 6
+FAIL Restart.BesideTheCharge:the first charged, mount acts first
+    = 1:Rider begins, 1:Rider prepared, 1:Rider ends, 1:Mount begins, 1:Mount prepared, 1:Mount ends, 1:Second begins, 1:Second prepared, 1:Second ends, 1:SecondMount begins, 1:SecondMount prepared, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 3 s, their animal after 0 s, their shared turn came after 12 s
+    because the second pair's turn comes with its rider's initiative: 12 for 3, the animal's 0
+PASS Restart.ChargeOffered
+PASS Restart.Dismounted
+FAIL Restart.Held:at once
+    because the pair shares its turn in both rounds, the first included
+FAIL Restart.Held:at once, mount leaves first
+    because the pair shares its turn in both rounds, the first included
+PASS Restart.Held:no old turn
+FAIL Restart.Held:one update
+    because the pair shares its turn in both rounds, the first included
+PASS Restart.Held:ordinary at once
+PASS Restart.Held:ordinary at once, mount leaves first
+PASS Restart.Held:ordinary peace
+PASS Restart.Held:settles in peace
+PASS Restart.Held:settles in peace, mount leaves first
+FAIL Restart.HeldAnd:log fails
+    because one full turn each in round 1: Enemy, Mount, Rider
+PASS Restart.HeldAnd:log fails in peace
+PASS Restart.HeldAnd:rider stays out
+PASS Restart.HeldAnd:turns switched off
+PASS Restart.HeldAnd:turns switched off in peace
+FAIL Restart.HeldPairs
+    because one full turn each in round 1: Enemy, Mount, Second, SecondMount
+FAIL Restart.HeldThenStrikes:at once
+    because both can act at the start of the shared turn
+FAIL Restart.HeldThenStrikes:at once, mount leaves first
+    because both can act at the start of the shared turn
+FAIL Restart.HeldThenStrikes:one update
+    because both can act at the start of the shared turn
+FAIL Restart.HeldThenStrikes:ordered
+    because both can act at the start of the shared turn
+FAIL Restart.HeldThenStrikes:told late
+    because the old turn ended once for each of the two
+FAIL Restart.HeldThenStrikes:told twice
+    because both can act at the start of the shared turn
+PASS Restart.LeavesAndRejoins
+PASS Restart.LoadedFightEnds:loaded
+PASS Restart.LoadedFightEnds:not loaded
+PASS Restart.MidAttackThenApproach
+PASS Restart.NothingExtra:switch
+PASS Restart.NothingExtra:twice
+PASS Restart.OnTheWayToAThing:Chest
+PASS Restart.OnTheWayToAThing:Chest on foot
+PASS Restart.OnTheWayToAThing:Door
+PASS Restart.OnTheWayToAThing:SkillCheck
+PASS Restart.OnTheWayToAThing:Trap
+PASS Restart.RealTime
+FAIL Restart.RiddenCharge:both blows to come
+    because both can act at the start of the shared turn
+FAIL Restart.RiddenCharge:both blows to come, one update
+    because both can act at the start of the shared turn
+FAIL Restart.RiddenCharge:both blows to come, then dismounts
+    because both can act at the start of the shared turn
+PASS Restart.RiddenCharge:no scene
+    = Mount>Quarry, Rider>Quarry; paid 6/3/0 and 6/3/0
+FAIL Restart.RiddenCharge:the rider's blow to come
+    because both can act at the start of the shared turn
+PASS Restart.SameFight
+PASS Restart.SplitThroughScene:dismounts
+PASS Restart.SplitThroughScene:falls out
+PASS Restart.TwoPairs
+
+## Released main c24da019bf86d30ce720c542eb220b54a1e83ce2
+DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16. 33 pass, 19 fail.
+
+PASS Restart.Attack:mount acts first
+PASS Restart.Attack:mount leaves first
+PASS Restart.Attack:peace between
+PASS Restart.Attack:rider leaves first
+PASS Restart.BesideTheCharge:nobody charged
+    = 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 0 s, their animal after 0 s, their shared turn came after 0 s
+    = 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends
+PASS Restart.BesideTheCharge:nobody charged, mount acts first
+    = 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends; the second rider was ready after 2.9 s, their animal after 0 s, their shared turn came after 2.9 s
+    = 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Second begins, 1:Second prepared, 1:SecondMount prepared, 1:Second ends, 1:SecondMount ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider ends, 1:Mount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:SecondMount prepared, 2:Second ends, 2:SecondMount ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider ends, 2:Mount ends
+FAIL Restart.BesideTheCharge:the first charged
+    = 1:Rider begins, 1:Rider prepared, 1:Rider ends, 1:Mount begins, 1:Mount prepared, 1:Mount ends, 1:Second begins, 1:Second prepared, 1:Second ends, 1:SecondMount begins, 1:SecondMount prepared, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Second begins, 2:Second prepared, 2:Second ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Rider ends, 2:Mount begins, 2:Mount prepared, 2:Mount ends, 2:SecondMount begins, 2:SecondMount prepared, 2:SecondMount ends; the second rider was ready after 0 s, their animal after 6 s, their shared turn came after 10.5 s
+    because the second pair's turn comes with its rider's initiative: 10.5 for 0, the animal's 6
+FAIL Restart.BesideTheCharge:the first charged, mount acts first
+    = 1:Rider begins, 1:Rider prepared, 1:Rider ends, 1:Mount begins, 1:Mount prepared, 1:Mount ends, 1:Second begins, 1:Second prepared, 1:Second ends, 1:SecondMount begins, 1:SecondMount prepared, 1:SecondMount ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:SecondMount begins, 2:SecondMount prepared, 2:SecondMount ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Second begins, 2:Second prepared, 2:Second ends, 2:Rider begins, 2:Rider prepared, 2:Rider ends, 2:Mount begins, 2:Mount prepared, 2:Mount ends; the second rider was ready after 3 s, their animal after 0 s, their shared turn came after 12 s
+    because the second pair's turn comes with its rider's initiative: 12 for 3, the animal's 0
+PASS Restart.ChargeOffered
+PASS Restart.Dismounted
+FAIL Restart.Held:at once
+    because the pair shares its turn in both rounds, the first included
+FAIL Restart.Held:at once, mount leaves first
+    because the pair shares its turn in both rounds, the first included
+PASS Restart.Held:no old turn
+FAIL Restart.Held:one update
+    because the pair shares its turn in both rounds, the first included
+PASS Restart.Held:ordinary at once
+PASS Restart.Held:ordinary at once, mount leaves first
+PASS Restart.Held:ordinary peace
+PASS Restart.Held:settles in peace
+PASS Restart.Held:settles in peace, mount leaves first
+FAIL Restart.HeldAnd:log fails
+    because one full turn each in round 1: Enemy, Mount, Rider
+PASS Restart.HeldAnd:log fails in peace
+PASS Restart.HeldAnd:rider stays out
+FAIL Restart.HeldAnd:turns switched off
+    because one full turn each in round 2: Enemy, Mount, Rider
+FAIL Restart.HeldAnd:turns switched off in peace
+    because one full turn each in round 2: Enemy, Mount, Rider
+FAIL Restart.HeldPairs
+    because one full turn each in round 1: Enemy, Mount, Second, SecondMount
+FAIL Restart.HeldThenStrikes:at once
+    because both can act at the start of the shared turn
+FAIL Restart.HeldThenStrikes:at once, mount leaves first
+    because both can act at the start of the shared turn
+FAIL Restart.HeldThenStrikes:one update
+    because both can act at the start of the shared turn
+FAIL Restart.HeldThenStrikes:ordered
+    because both can act at the start of the shared turn
+FAIL Restart.HeldThenStrikes:told late
+    because the old turn ended once for each of the two
+FAIL Restart.HeldThenStrikes:told twice
+    because both can act at the start of the shared turn
+PASS Restart.LeavesAndRejoins
+PASS Restart.LoadedFightEnds:loaded
+PASS Restart.LoadedFightEnds:not loaded
+PASS Restart.MidAttackThenApproach
+PASS Restart.NothingExtra:switch
+PASS Restart.NothingExtra:twice
+PASS Restart.OnTheWayToAThing:Chest
+PASS Restart.OnTheWayToAThing:Chest on foot
+PASS Restart.OnTheWayToAThing:Door
+PASS Restart.OnTheWayToAThing:SkillCheck
+PASS Restart.OnTheWayToAThing:Trap
+PASS Restart.RealTime
+FAIL Restart.RiddenCharge:both blows to come
+    because both can act at the start of the shared turn
+FAIL Restart.RiddenCharge:both blows to come, one update
+    because both can act at the start of the shared turn
+FAIL Restart.RiddenCharge:both blows to come, then dismounts
+    because both can act at the start of the shared turn
+PASS Restart.RiddenCharge:no scene
+    = Mount>Quarry, Rider>Quarry; paid 6/3/0 and 6/3/0
+FAIL Restart.RiddenCharge:the rider's blow to come
+    because both can act at the start of the shared turn
+PASS Restart.SameFight
+PASS Restart.SplitThroughScene:dismounts
+PASS Restart.SplitThroughScene:falls out
+PASS Restart.TwoPairs

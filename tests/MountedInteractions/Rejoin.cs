@@ -102,13 +102,20 @@ static class Rejoin
     }
 
     // The rider's one ordinary blow, in the rider's own turn, watched until nobody of the pair does anything any more. A mount with a weapon of its own follows on the same order.
-    static void Strike(Table table, UnitEntityData enemy, Restart.Rolls rolls, TurnController turn)
+    static void Strike(Table table, UnitEntityData enemy, Restart.Rolls rolls, TurnController turn, Action afterTheClick = null)
     {
         table.Frames(3);
         table.Check(Table.Standard(table.Rider) == 0 && Table.Standard(table.Mount) == 0 || !table.Riding, "both can act at the start of the shared turn");
+        table.Check(!Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "no order is there that nobody gave in this turn: " + table.State());
         var pair = new[] { table.Rider, table.Mount };
         var struck = pair.Select(unit => rolls.Of(unit, enemy)).ToArray(); var owed = pair.Select(Table.Standard).ToArray(); var first = struck[0];
         table.Attack(enemy);
+        if (afterTheClick != null)
+        {
+            table.Until(() => Table.Orders(table.Rider).Any(), 2, "the new order is accepted");
+            table.Check(rolls.Of(table.Rider, enemy) == first, "and not carried out yet");
+            afterTheClick();
+        }
         for (int frame = 0, idle = 0; frame < 900 && idle < 60 && ReferenceEquals(Fight.CurrentTurn, turn); frame++)
         {
             table.Frames(1);
@@ -134,21 +141,24 @@ static class Rejoin
     static List<string> In(int round, IEnumerable<string> turns) => turns.Where(turn => turn.StartsWith(round + ":")).Select(turn => turn.Substring(turn.IndexOf(':') + 1)).ToList();
 
     // From this round on everything is as in any fight of a pair: one shared turn, each prepared and ended once with nothing owed, one blow paid once.
-    internal static void WholeRounds(Table table, UnitEntityData enemy, Restart.Rolls rolls, int from, int count)
+    // others: more enemies, who only pass. late: what happens right after the first round's click.
+    internal static void WholeRounds(Table table, UnitEntityData enemy, Restart.Rolls rolls, int from, int count, string[] others = null, Action late = null)
     {
-        var before = Restart.Prepared; var refused = Restart.Lines("refused").Count;
+        var before = Restart.Prepared; Func<string[], string> all = names => string.Join(" ", names.Concat(new[] { "Enemy" }).Concat(others ?? new string[0]).OrderBy(name => name).ToArray());
         table.Check(Fight.RoundNumber == from, "round " + from + " begins");
-        Rounds(table, from + count, turn => { if (turn.Unit == table.Rider) Strike(table, enemy, rolls, turn); });
+        Rounds(table, from + count, turn => { if (turn.Unit == table.Rider) Strike(table, enemy, rolls, turn, Fight.RoundNumber == from ? late : null); });
         Runner.Trace(Chronicle.Tell(Chronicle.Record));
         for (var round = from; round < from + count; round++)
         {
-            table.Check(Chronicle.In(round, "begins") == "Enemy Rider", "round " + round + ": the pair has one turn, the enemy one: " + Chronicle.In(round, "begins"));
+            table.Check(Chronicle.In(round, "begins") == all(new[] { "Rider" }), "round " + round + ": the pair has one turn, the enemy one: " + Chronicle.In(round, "begins"));
             foreach (var what in new[] { "prepared", "ends" })
-                table.Check(Chronicle.In(round, what) == "Enemy Mount Rider", "round " + round + ": everybody " + what + " once: " + Chronicle.In(round, what));
+                table.Check(Chronicle.In(round, what) == all(new[] { "Mount", "Rider" }), "round " + round + ": everybody " + what + " once: " + Chronicle.In(round, what));
             table.Check(Chronicle.In(round, "strikes").EndsWith("Rider") && Chronicle.In(round, "strikes") == Chronicle.In(round, "pays"), "round " + round + ": whoever strikes pays once: " + Chronicle.In(round, "strikes") + "/" + Chronicle.In(round, "pays"));
         }
         table.Check(Restart.Prepared == before + count, "one shared turn a round");
-        table.Check(Restart.Lines("refused").Count == refused, "no order was refused");
+        // A scene's own notice says that input stays refused while it runs; that is no refused order.
+        var refusals = Restart.Lines("refused").Where(line => !line.Contains("Mounted attachment preserved through native Cutscene")).ToArray();
+        table.Check(refusals.Length == 0, "no order was refused: " + string.Join(" | ", refusals));
         table.Check(table.Riding, "the rider stays in the saddle");
     }
 

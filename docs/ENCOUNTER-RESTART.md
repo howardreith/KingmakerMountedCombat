@@ -118,7 +118,7 @@ The Candidate tier passed on `6fdfbc83f` (11 of 11, no game). Only the plan's re
 - Save, load and area change right around such a scene: the hook stands back there by its conditions; one case checks the load.
 - If unsettled work (a charge still being cleaned up) holds back the end of the fight past the start of the next one, the pair enters that
   fight unregistered if its old turn still stood, one or several updates later too. Since KI01B (draft, not released) it shares its turn from the first round all the same:
-  the mod binds the two when the game asks for the first of them, before anybody has acted and once the costs of the old fight have run out. If turns were switched off and on in
+  the mod binds the two when the game's choice of the next actor reaches one of them, before either has acted. Others may have acted by then, and the two may still have costs: these delay their shared turn. If turns were switched off and on in
   between, the pair shares its turn from the second round on. Without an old turn, or once the end is delivered in peace, the pair shares its
   turn normally. Other pairs are not affected by this one's old turn being ended, but no pair is registered while the game holds a turn. On main the rider's
   turn broke, or the fight stopped for good with an error. The game keeps running charges during a scene and the mod keeps clearing them, so this needs a scene of a few
@@ -134,16 +134,32 @@ Status: **corrected on a draft branch (KI01B, 31 December 2026), not released an
 **What was wrong.** The end of the first fight stays held back while the mod finishes a charge. If the next fight begins meanwhile, over the old turn, the pair was not registered: in the
 first round the rider and the animal had separate turns and every attack from the saddle was refused.
 
-**Rule now.** The late end settles the old turn once for each of the two, as before. The new fight has only just begun and has asked nobody, so the pair is bound when the game asks for its first
-actor, and the first turn waits until the costs of the old fight have run out. Nobody is prepared for that and no cost is given back. If turns were switched off and on in between, the fight is not new, and
-the pair shares its turn from the second round on.
+**Rule now.** The late end settles the old turn once for each of the two, as before. In the new fight neither of the two has been asked for a turn, so the pair is bound when the game's choice of
+the next actor reaches one of them. An enemy may have acted before, and the costs of the old fight may still run: binding waits for nothing, prepares nobody and gives no cost back. The costs only delay
+the shared turn, which comes when both have recovered. If turns were switched off and on in between, the fight is not new, and the pair shares its turn from the second round on.
 
-**Checks.** *Restart.HeldThenStrikes*, 5 scenarios: both fights without a pause (either one leaving first), one update between them, the old end reported twice, and an attack ordered while the old
-charge is still being finished. The old turn ends once for the rider and once for the animal, the old charge strikes nobody and nobody strikes before it is settled; then the rider strikes from the saddle in three rounds, pays once each time, the
-fight ends and the pair rides away without a dismount. All five fail on the branch before this change. *Restart.Held* compares the same beginnings with an ordinary end, lets the rider get off and on by hand and starts one more fight; *Restart.HeldPairs*
-keeps a second pair beside it.
+- **A pair that owes nothing** has its first turn by its rider's initiative, as in any new fight. That matters for a second pair beside the one that charged: the charge of the first holds the start back for both.
+- **The order of the first round** is that of the initiative. While the start was held back the game rolled for the new fight, and its turn controller wrote the rolls down for the old one; the first round then followed
+  the game's list of units, and everybody waited for the costs of whoever stood first in it. The mod now tells the controller those same rolls after the start. Nobody rolls again. In a fight that begins
+  while the old one is held back the game reuses the initiative of the old fight for whoever was in it; that is unchanged.
+- **An outdated notice** that the party fights, or no longer fights, is dropped when it arrives. Before, it pushed out the start that was waiting, was then dropped itself, and the game never heard of the
+  new fight. Nothing in the game is known to send such a notice.
+- **An attack ordered before the old charge is settled** is not carried out, neither then nor later, and no message says so. The player gives it again. That is unchanged.
 
-**Not shown.** The busy charge is set by the test, no charge was ridden. The palace fight against Irovetti was not attempted: it needs a save of that scene, and no disposable one exists. It stays unverified.
+**Checks**, in `tests/MountedInteractions/Restart.cs`:
+
+- *RiddenCharge* (5): a Mounted Charge ordered with the ability, paid and ridden, whose blows are still to come when the scene starts: both, or the rider's alone after the animal's. Left alone, it gives each of the two one blow.
+  With the scene it strikes nobody any more; the old turn ends once for each, at the price of an ended turn. Then rider and animal strike a **different** enemy once in each of three rounds, each for one payment, although
+  the old charge's late notices arrive right after the first new order. In one scenario the rider then gets off with the Dismount ability, in their own turn, for one Move.
+  That the charge takes until the next fight to settle is set by the test.
+- *HeldThenStrikes* (6): both fights without a pause (either one leaving first), one update between them, the old end reported twice, or once more after the next fight has begun, and an attack ordered too early. That order aims at
+  another enemy than the later ones, so that each blow names its order. Each new fight has an identity of its own. Here the unfinished charge is made by the test and has no blow to give.
+- *BesideTheCharge* (4): two pairs, and only the first charged, or nobody; with the rider or the animal of the second acting first.
+- *Held* compares the same beginnings with an ordinary end, and *HeldPairs* keeps a second pair beside it.
+
+[Every verdict on this branch, on the one before it and on main](evidence/known-issues-2/restart-scenarios.txt), each with the DLL that was judged.
+
+**Not shown.** The game itself. The palace fight against Irovetti was not attempted: it needs a save of that scene, and no disposable one exists. It stays unverified.
 
 ## One of the two leaves a fight that goes on, and returns
 
@@ -222,7 +238,7 @@ The owner forwarded a source review of `296be878a`. Its ordering concern was rig
 dropped the pair's old turn before the held-back removal could end it. It also asked for the drain test, for the scenarios to be kept, and for
 the more careful wording of the cause.
 
-Older neighbours that Codex named and this branch leaves alone: the older "spent actor" log line is not guarded against a failing log, and a
-repeated, outdated end notice can push out a waiting start in the charge queue (not known to happen in the game). The information line after the mod takes
+Older neighbours that Codex named and this branch leaves alone: the older "spent actor" log line is not guarded against a failing log. That a
+repeated, outdated end notice could push out a waiting start in the charge queue is corrected with KI01B, above. The information line after the mod takes
 the pair's AI back is not guarded either. If turns are switched off before the scene and on again in the next fight, the pair keeps its registration
 from the first fight. That serves the player: one scenario shows the shared turn and the blow from the saddle after it.
