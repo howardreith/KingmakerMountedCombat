@@ -1,0 +1,52 @@
+Four faults built into the mod, one at a time, on commit 63814bbc5 (KI12B), offline on the development machine, no game started, 1 January 2027.
+For each: the changed file and line, scripts/Build-Local.ps1 -Configuration Release, then the earlier tests and the new ones on that build; the source was put back each time.
+== Fault 1: The list of characters is compared by id instead of by object
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
+- if (!ReferenceEquals(one[index], other[index])) return false;
++ if (!(ReferenceEquals(one[index], other[index]) || one[index] is UnitEntityData a && other[index] is UnitEntityData b && a.UniqueId == b.UniqueId)) return false;
+DLL SHA-256 e12b9f04eb4dd9cf2eef6bf87dd1f82b14e6590d7b936c028071a1cd104c6b2e
+Earlier: KingmakerMountedCombat.Tests.exe: TOTAL PASS=1842 FAIL=0
+Earlier: scripts/Test-MarkerOwnershipContracts.ps1: exit 0: MARKER OWNERSHIP CONTRACT PASS=18 FAIL=0; installed-assembly and compiled-product contracts, not native gameplay evidence
+Earlier: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 19 pass, 0 fail
+New, without the cases that plant a fault of their own: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 18 pass, 1 fail
+    FAIL Overhead.SameIds:on foot: Expected: in the next update: the new rider has the button once, in its place, and the pet none: 0 in -31
+
+== Fault 2: The pet's master is not asked
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.cs
+- SupportedMountedProfiles.IsSupported(unit.Descriptor.Pet) && unit.Descriptor.Pet.Descriptor?.Master.Value == unit;
++ SupportedMountedProfiles.IsSupported(unit.Descriptor.Pet);
+DLL SHA-256 50d990126638ddb998328efb9108fdc603502cc567ad4f750cb3e7d5cfd55706
+Earlier: KingmakerMountedCombat.Tests.exe: TOTAL PASS=1842 FAIL=0
+Earlier: scripts/Test-MarkerOwnershipContracts.ps1: exit 0: MARKER OWNERSHIP CONTRACT PASS=18 FAIL=0; installed-assembly and compiled-product contracts, not native gameplay evidence
+Earlier: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 19 pass, 0 fail
+New, without the cases that plant a fault of their own: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 17 pass, 2 fail
+    FAIL Overhead.BrokenLink:the link names a stray: Expected: right after the repair: at most the ability given back before the link broke is there: KMC_MountCompanionAbility, KMC_MountStateAbility
+    FAIL Overhead.BrokenLink:the pet has another master: Expected: right after the repair: at most the ability given back before the link broke is there: KMC_MountCompanionAbility, KMC_MountStateAbility
+
+== Fault 3: A waiting marked move counts as the one under way
+src/KingmakerMountedCombat/Integration/MountedDestinationMarkers.cs
+- var move = commands.Move ?? (commands.Queue?.Count == 0 ? null : commands.Queue.OfType<UnitMoveTo>().FirstOrDefault());
++ var move = commands.Queue.OfType<UnitMoveTo>().FirstOrDefault(waiting => waiting.ShowTargetMarker) ?? commands.Move;
+DLL SHA-256 fd2d8ec330a60e2cfbc50a1373922d150895a44b57b6b849a2e60dd2084020d4
+Earlier: KingmakerMountedCombat.Tests.exe: TOTAL PASS=1842 FAIL=0
+Earlier: scripts/Test-MarkerOwnershipContracts.ps1: exit 0: MARKER OWNERSHIP CONTRACT PASS=18 FAIL=0; installed-assembly and compiled-product contracts, not native gameplay evidence
+Earlier: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 18 pass, 1 fail
+    FAIL Overhead.Failing:a broken queue: Expected: the mount's queue cannot be read: Mounted marker observation skipped one pair ArgumentNullException
+New, without the cases that plant a fault of their own: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 16 pass, 3 fail
+    FAIL Overhead.MarkerWaits:it gets its turn: Expected: no marker is owed while the unmarked move is under way
+    FAIL Overhead.MarkerWaits:it is taken back on its way: Expected: no marker is owed while the unmarked move is under way
+    FAIL Overhead.MarkerWaits:it is taken back while it waits: Expected: no marker is owed while the unmarked move is under way
+
+== Fault 4: The observer does not look during a fight
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- if (!exploration) { legs.Clear(); reported.Clear(); started.Clear(); }
++ if (!exploration) { legs.Clear(); reported.Clear(); started.Clear(); return; }
+DLL SHA-256 61103b2a59190c8a0dcacb681a0734401d214c16857785c3a56fc51428386b2b
+Earlier: KingmakerMountedCombat.Tests.exe: TOTAL PASS=1842 FAIL=0
+Earlier: scripts/Test-MarkerOwnershipContracts.ps1: exit 0: MARKER OWNERSHIP CONTRACT PASS=18 FAIL=0; installed-assembly and compiled-product contracts, not native gameplay evidence
+Earlier: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 19 pass, 0 fail
+New, without the cases that plant a fault of their own: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 15 pass, 4 fail
+    FAIL Overhead.ObserverChangesNothing:as it is: Expected: the observer saw the walk, or did not look
+    FAIL Overhead.ObserverTells:in real time: Expected: the observer tells of it: 0 new line(s)
+    FAIL Overhead.ObserverTells:in turns: Expected: the observer tells of it: 0 new line(s)
+    FAIL Overhead.Written:with the observer: Expected: the observer saw the walk, or did not look

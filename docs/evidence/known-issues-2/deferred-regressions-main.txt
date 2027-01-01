@@ -1,30 +1,78 @@
-The cases that #172 left without a test (KI12B), played with released main, offline on the development machine, no game started, 31 December 2026.
-Main c24da019bf86d30ce720c542eb220b54a1e83ce2: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
-scripts/Test-DeferredRegressions.ps1 of the commit that adds this file, with -DllPath naming that build.
-
+The cases that #172 left without a test (KI12B), offline on the development machine, no game started, 1 January 2027: scripts/Test-DeferredRegressions.ps1 -DllPath <main's DLL>.
+The judged DLL is main c24da019b, the merge of #179 between the releases 0.3.9 and 0.3.10.
+Scenarios of revision 63814bbc5ea563ff056e7d8f88927d07cb170f55, 0 file(s) changed since
+Judged DLL: <main c24da019b>\KingmakerMountedCombat.dll (SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16)
 PASS Overhead.SameIds:on foot - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
 PASS Overhead.SameIds:on foot, a load - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
 PASS Overhead.SameIds:riding - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
 PASS Overhead.SameIds:riding, a load - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
-PASS Overhead.SameIdsFault:a departure that is missed - A fault in following replaced units is noticed
-PASS Overhead.SameIdsFault:a roster compared by ids - A fault in following replaced units is noticed
-PASS Overhead.SameIdsFault:an end nobody hears of - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:a departure that is missed - on foot - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:a late ability - on foot, a load - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:a late write - riding - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:a roster compared by ids - on foot - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:an end nobody hears of - riding - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:an end nobody hears of - riding, a load - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:the saved places are lost - on foot, a load - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:the saved places are lost - riding, a load - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:the two are registered twice - on foot - A fault in following replaced units is noticed
+Mounted interaction behaviour: 13 passed, 0 failed, 12 s.
+Judged DLL: <main c24da019b>\KingmakerMountedCombat.dll (SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16)
 PASS Overhead.BrokenLink:no pet - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
 PASS Overhead.BrokenLink:no pet, its place is taken - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
-PASS Overhead.BrokenLink:the link names a stranger - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
+PASS Overhead.BrokenLink:the link names a stray - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
 PASS Overhead.BrokenLink:the pet has another master - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
-PASS Overhead.BrokenLinkFault:the master is not asked - A fault in repairing the bar is noticed
-PASS Overhead.BrokenLinkFault:the wrong place is cleared - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:a taken place is not seen - no pet, its place is taken - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the button's place is forgotten - the pet has another master - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the master is not asked - the link names a stray - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the master is not asked - the pet has another master - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the repair goes on with the old link - no pet - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the repair goes on with the old link - no pet, its place is taken - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the repair goes on with the old link - the link names a stray - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the repair goes on with the old link - the pet has another master - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the wrong place is cleared - no pet - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the wrong place is cleared - the link names a stray - A fault in repairing the bar is noticed
+Mounted interaction behaviour: 14 passed, 0 failed, 11 s.
+Judged DLL: <main c24da019b>\KingmakerMountedCombat.dll (SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16)
 PASS Overhead.MarkersInAFight:in real time - In a fight the pair has one marker, for its own order and as long as that lasts; the others keep theirs
 PASS Overhead.MarkersInAFight:in real time, stopped - In a fight the pair has one marker, for its own order and as long as that lasts; the others keep theirs
 PASS Overhead.MarkersInAFight:in turns - In a fight the pair has one marker, for its own order and as long as that lasts; the others keep theirs
-PASS Overhead.MarkersInAFightFault:another one's marker goes, too - A fault in the markers of a fight is noticed
-PASS Overhead.MarkersInAFightFault:the rider gets a marker, too - A fault in the markers of a fight is noticed
+PASS Overhead.MarkersInAFightFault:another one's marker is gone for a frame - in real time - A fault in the markers of a fight is noticed
+PASS Overhead.MarkersInAFightFault:another one's marker is gone for a frame - in real time, stopped - A fault in the markers of a fight is noticed
+PASS Overhead.MarkersInAFightFault:another one's marker is gone for a frame - in turns - A fault in the markers of a fight is noticed
+PASS Overhead.MarkersInAFightFault:the marker stays when the order is over - in real time - A fault in the markers of a fight is noticed
+PASS Overhead.MarkersInAFightFault:the marker stays when the order is over - in real time, stopped - A fault in the markers of a fight is noticed
+PASS Overhead.MarkersInAFightFault:the marker stays when the order is over - in turns - A fault in the markers of a fight is noticed
+PASS Overhead.MarkersInAFightFault:the rider gets a marker, too - in real time - A fault in the markers of a fight is noticed
+PASS Overhead.MarkersInAFightFault:the rider gets a marker, too - in turns - A fault in the markers of a fight is noticed
 PASS Overhead.MarkerWaits:it gets its turn - A marked move waits behind an unmarked one: its marker comes with it, belongs to it and goes once
 PASS Overhead.MarkerWaits:it is taken back on its way - A marked move waits behind an unmarked one: its marker comes with it, belongs to it and goes once
 PASS Overhead.MarkerWaits:it is taken back while it waits - A marked move waits behind an unmarked one: its marker comes with it, belongs to it and goes once
-PASS Overhead.MarkerWaitsFault:a placement is not written down - A fault in telling whose marker it is is noticed
-PASS Overhead.MarkerWaitsFault:the waiting move is taken for the one under way - A fault in telling whose marker it is is noticed
-PASS Overhead.ObserverChangesNothing:an observer that meddles - The observer changes neither the order of a fight nor what it costs
+PASS Overhead.MarkerWaitsFault:a placement is not written down - it gets its turn - A fault in the marker of a waiting move is noticed
+PASS Overhead.MarkerWaitsFault:the marker stays when the order is over - it gets its turn - A fault in the marker of a waiting move is noticed
+PASS Overhead.MarkerWaitsFault:the marker stays when the order is over - it is taken back on its way - A fault in the marker of a waiting move is noticed
+PASS Overhead.MarkerWaitsFault:the taking back is not heard - it is taken back while it waits - A fault in the marker of a waiting move is noticed
+PASS Overhead.MarkerWaitsFault:the waiting move gets its marker at once - it gets its turn - A fault in the marker of a waiting move is noticed
+PASS Overhead.MarkerWaitsFault:the waiting move gets its marker at once - it is taken back on its way - A fault in the marker of a waiting move is noticed
+PASS Overhead.MarkerWaitsFault:the waiting move gets its marker at once - it is taken back while it waits - A fault in the marker of a waiting move is noticed
+PASS Overhead.MarkerWaitsFault:the waiting move is taken for the one under way - it gets its turn - A fault in the marker of a waiting move is noticed
+Mounted interaction behaviour: 22 passed, 0 failed, 9 s.
+Judged DLL: <main c24da019b>\KingmakerMountedCombat.dll (SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16)
 PASS Overhead.ObserverChangesNothing:as it is - The observer changes neither the order of a fight nor what it costs
-PASS=25 FAIL=0
+PASS Overhead.ObserverChangesNothing:with an observer that makes the mount pay - The observer changes neither the order of a fight nor what it costs
+PASS Overhead.ObserverChangesNothing:with an observer that strikes - The observer changes neither the order of a fight nor what it costs
+PASS Overhead.ObserverTells:in real time - In a fight the observer tells of a marker nobody ordered: once, of the right order, and no longer when that is over
+PASS Overhead.ObserverTells:in turns - In a fight the observer tells of a marker nobody ordered: once, of the right order, and no longer when that is over
+PASS Overhead.ObserverTellsFault:each look tells it again - in real time - A fault in the observer of a fight is noticed
+PASS Overhead.ObserverTellsFault:each look tells it again - in turns - A fault in the observer of a fight is noticed
+PASS Overhead.ObserverTellsFault:the observer rests in a fight - in real time - A fault in the observer of a fight is noticed
+PASS Overhead.ObserverTellsFault:the observer rests in a fight - in turns - A fault in the observer of a fight is noticed
+Mounted interaction behaviour: 9 passed, 0 failed, 9 s.
+Judged DLL: <main c24da019b>\KingmakerMountedCombat.dll (SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16)
+PASS Overhead.Written:with an observer that makes the mount pay - One written fight
+PASS Overhead.Written:with an observer that strikes - One written fight
+PASS Overhead.Written:with the observer - One written fight
+PASS Overhead.Written:without the observer - One written fight
+PASS Overhead.WrittenFault:with an observer that makes the mount pay - The same wrong payment or blow in both fights is noticed
+PASS Overhead.WrittenFault:with an observer that strikes - The same wrong payment or blow in both fights is noticed
+Mounted interaction behaviour: 6 passed, 0 failed, 4 s.
+PASS=64 FAIL=0
