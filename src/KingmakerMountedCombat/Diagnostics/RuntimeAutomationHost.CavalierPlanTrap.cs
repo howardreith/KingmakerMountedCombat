@@ -126,27 +126,25 @@ namespace KingmakerMountedCombat.Diagnostics
                 pair = new[] { mover.Position, one };
                 return BannerDistance(mover.Position, one) >= 6f ? Free(mover.Position, one, true) : Refuse("too short a way for the pair");
             }
-            // The friend keeps to one side of the pair's way, and the animal keeps off both ways, and off the place to which the pair rides when that calls the attempt off.
-            bool Crosses(Vector3[] way, Vector3[] pair)
-            {
-                var right = Vector3.Cross(Vector3.up, PlanFlat(pair[1] - pair[0]).normalized);
-                float first = Vector3.Dot(way[0] - pair[0], right), last = Vector3.Dot(way[1] - pair[0], right);
-                return first * last < 0f && Mathf.Abs(last) > .3f;
-            }
+            // The friend's way does not cross the pair's: each has its two ends on both sides of the other. The animal keeps off both ways and, where a ride calls the
+            // attempt off, off all the ground that the pair then has to go: from where the lane begins to the trap.
+            float Hand(Vector3[] line, Vector3 point) => Vector3.Dot(point - line[0], Vector3.Cross(Vector3.up, PlanFlat(line[1] - line[0])));
+            bool Crosses(Vector3[] way, Vector3[] pair) => Hand(pair, way[0]) * Hand(pair, way[1]) <= 0f && Hand(way, pair[0]) * Hand(way, pair[1]) <= 0f;
             bool Apart(Vector3[] animal, Vector3[] pair) => Between(animal, pair) >= other.View.Corpulence + mover.View.Corpulence + 1f &&
-                (then != "walk" || Near(start, animal[0], animal[1]) >= other.View.Corpulence + mover.View.Corpulence + 1f);
+                (then != "walk" || Between(animal, new[] { start, at }) >= other.View.Corpulence + mover.View.Corpulence + 1f);
             bool Clear(Vector3[] animal, Vector3[] way) => Between(animal, way) >= other.View.Corpulence + friend.View.Corpulence + 1f;
-            bool Layout(float turn, float far)
+            // Every layout with this heading and distance: first each place of the friend with the first way of the animal that goes with it, then with others of its ways.
+            IEnumerable<bool> Layouts(float turn, float far)
             {
                 heading = Quaternion.Euler(0f, turn, 0f) * -along;
-                if (!PlanGround(mover.Position + heading * far, out anchor)) return Refuse("no ground where the two go");
+                if (!PlanGround(mover.Position + heading * far, out anchor)) { Refuse("no ground where the two go"); yield break; }
                 anchor = PlanOnSurface(anchor);
                 Vector3[] pair;
                 Vector3 goal;
-                if (!Goals(out pair, out goal)) return false;
+                if (!Goals(out pair, out goal)) yield break;
                 var left = ways.Where(way => Apart(way, pair)).ToList();
-                if (left.Count == 0) return Refuse("the pair's way, for the animal");
-                foreach (var place in SpotsBeside(12))
+                if (left.Count == 0) { Refuse("the pair's way, for the animal"); yield break; }
+                foreach (var nth in new[] { 0, 1, 7 }) foreach (var place in SpotsBeside(12))
                 {
                     Vector3 from;
                     if (!PlanGround(place, out from)) { Refuse("no ground"); continue; }
@@ -154,13 +152,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     var way = new[] { from, goal };
                     if (Crosses(way, pair)) { Refuse("across the pair's way"); continue; }
                     if (!Free(from, goal)) continue;
-                    var with = left.FirstOrDefault(two => Clear(two, way));
+                    var with = left.Where(two => Clear(two, way)).Skip(nth).FirstOrDefault();
                     if (with == null) { Refuse("the animal's ways (" + left.Count + ")"); continue; }
                     beside = way;
                     apart = with;
-                    return true;
+                    yield return true;
                 }
-                return false;
             }
             // Where there is little room the game's formation makes way for whoever stands there. So the goals are asked again once the two stand where they set off.
             bool Holds()
@@ -176,11 +173,14 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 foreach (var far in new[] { 7f, 8f, 9f, 6.5f })
                 {
-                    if (!Layout(turn, far)) continue;
-                    friend.Position = beside[0];
-                    other.Position = apart[0];
-                    yield return PlanFrames(5);
-                    if (found = Holds()) break;
+                    foreach (var _ in Layouts(turn, far).Take(6))
+                    {
+                        friend.Position = beside[0];
+                        other.Position = apart[0];
+                        yield return PlanFrames(5);
+                        if (found = Holds()) break;
+                    }
+                    if (found) break;
                 }
                 if (found) break;
                 yield return null;
@@ -230,7 +230,9 @@ namespace KingmakerMountedCombat.Diagnostics
             // By their numbers, in the area or still waiting to be let into it: the game queues what it makes, and may fail after that and before it returns the thing.
             EntityDataBase Made(string id) => game.State.MapObjects.All.Concat<EntityDataBase>(game.EntityCreator.CreationQueue.Select(entry => entry.Entity)).FirstOrDefault(thing => thing.UniqueId == id);
             IEnumerable<UnitEntityData> Units() => game.State.Units.All.Concat(game.EntityCreator.CreationQueue.Select(entry => entry.Entity).OfType<UnitEntityData>());
-            bool Gone() => Made(trapId.ToString()) == null && Made(zoneId) == null && (trapActor == null || trapActor.Destroyed);
+            // And what of it stands in the scene: the game numbers the trap's view while that is still switched off, before anybody is told of it, and may fail right then.
+            IEnumerable<TrapObjectView> Views() => Resources.FindObjectsOfTypeAll<TrapObjectView>().Where(view => view.gameObject.scene.IsValid() && view.UniqueId == trapId.ToString());
+            bool Gone() => Made(trapId.ToString()) == null && Made(zoneId) == null && (trapActor == null || trapActor.Destroyed) && body == null && !Views().Any();
             void RemoveActor()
             {
                 var made = (trap != null ? trap.Data : null) ?? Made(trapId.ToString()) as TrapObjectView.TrapObjectData;
@@ -248,7 +250,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var made = Made(trapId.ToString());
                 if (made != null) made.Destroy();
-                else foreach (var view in UnityEngine.Object.FindObjectsOfType<TrapObjectView>().Where(view => view.UniqueId == trapId.ToString())) UnityEngine.Object.Destroy(view.gameObject);
+                else foreach (var view in Views()) UnityEngine.Object.Destroy(view.gameObject);
             }
             void RemoveZone()
             {
@@ -342,9 +344,20 @@ namespace KingmakerMountedCombat.Diagnostics
                 // Whether each of them really moves, and whether the walk has "started": the game starts a walk when it has arrived.
                 JArray Moving() => new JArray(walkers.Select(unit => unit.View?.AgentASP?.IsReallyMoving == true));
                 JArray Arrived() => new JArray(walkers.Select(unit => unit.Commands.Raw.OfType<UnitMoveTo>().Any(order => !order.IsFinished && order.IsStarted)));
-                JObject Stage(string what)
+                // One thing the player does, in one call: who moved right before it and who still did right after. The game's stop takes the way from under a walk at once and
+                // may leave the order itself as it is, to walk on a moment later: then only this shows it.
+                JObject Input(string what, Action act)
                 {
-                    var stage = new JObject { ["what"] = what, ["frame"] = Time.frameCount, ["from"] = Places(), ["walks"] = Walks(), ["moving"] = Moving(), ["arrived"] = Arrived(), ["seenBefore"] = attempts.Count, ["approaches"] = new JArray(),
+                    var row = new JObject { ["what"] = what, ["before"] = Moving() };
+                    act();
+                    row["after"] = Moving();
+                    return row;
+                }
+                void Does(JObject stage, string what, Action act) => ((JArray)stage["inputs"]).Add(Input(what, act));
+                // Who is selected for a stage is chosen before the first look at it: what that alone did to somebody's walk is not laid to the click.
+                JObject Stage(string what, JObject pick = null)
+                {
+                    var stage = new JObject { ["what"] = what, ["inputs"] = pick == null ? new JArray() : new JArray(pick), ["frame"] = Time.frameCount, ["from"] = Places(), ["walks"] = Walks(), ["moving"] = Moving(), ["arrived"] = Arrived(), ["seenBefore"] = attempts.Count, ["approaches"] = new JArray(),
                         ["binds"] = director?.BindCount, ["terminals"] = director?.TerminalCount, ["stops"] = service?.TrapGroupStopForwardCount, ["replaced"] = director?.ReplacedTravelCount };
                     stages.Add(stage);
                     return stage;
@@ -369,7 +382,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 void Click(JObject stage, UnitEntityData by)
                 {
                     stage["selected"] = Selected();
-                    stage["clicked"] = new ClickMapObjectHandler().OnClick(trap.gameObject, at, 0);
+                    Does(stage, "click", () => stage["clicked"] = new ClickMapObjectHandler().OnClick(trap.gameObject, at, 0));
                     stage["order"] = CavalierPlanTrace.Id(Waiting(by));
                     stage["walksClicked"] = Walks();
                     Carried(stage);
@@ -406,7 +419,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     Carried(stage);
                     Friend(stage);
                     var move = director.ApproachMove;
-                    if (move == null || move.IsFinished || !mover.Commands.Raw.Contains(move)) { carrying = null; return false; }
+                    if (move == null || move.IsFinished || !mover.Commands.Raw.Contains(move) || mover.View.AgentASP?.IsReallyMoving != true) { carrying = null; return false; }
                     if (!ReferenceEquals(move, carrying)) { carrying = move; carriedFrom = BannerDistance(mover.Position, at); return false; }
                     return carriedFrom - BannerDistance(mover.Position, at) >= metres;
                 }, 10, "the way to the trap");
@@ -423,7 +436,6 @@ namespace KingmakerMountedCombat.Diagnostics
                 // All three at the same time, each with enough of the way left for the mouse, the refused order and the click, and each on the same order for three looks.
                 var set = walkers.Select(unit => unit.Position).ToArray();
                 var left = new float[3];
-                var went = new bool[3];
                 var on = new UnitMoveTo[3];
                 var steady = 0;
                 yield return PlanWait(() =>
@@ -435,12 +447,14 @@ namespace KingmakerMountedCombat.Diagnostics
                         var order = Ride(walkers[i]);
                         same &= ReferenceEquals(order, on[i]);
                         on[i] = order;
-                        if (order == null && !went[i]) { ready = false; continue; }
-                        went[i] = true;
-                        left[i] = order == null ? 0f : BannerDistance(walkers[i].Position, order.Target);
+                        // Not given yet, or for a moment gone while the game puts another in its place.
+                        if (order == null) { ready = false; continue; }
+                        left[i] = BannerDistance(walkers[i].Position, order.Target);
                         if (left[i] < 2.5f) throw new InvalidOperationException("The walk of " + PlanName(walkers[i]) + " was nearly over before all three were on their way: " + string.Join(", ", left));
                         ready &= !order.IsStarted && walkers[i].View.AgentASP.IsReallyMoving && BannerDistance(walkers[i].Position, set[i]) >= .3f;
                     }
+                    // Called off on the way, the pair needs room for a second way to the trap from there: it does not turn back before it has that.
+                    ready &= then == null || then == "walk" || BannerDistance(mover.Position, at) >= 5.3f;
                     steady = ready && same ? steady + 1 : 0;
                     return steady >= 3;
                 }, 10, "all three on their way");
@@ -463,58 +477,53 @@ namespace KingmakerMountedCombat.Diagnostics
                 walk["targets"] = new JArray(on.Select(order => StrikeXYZ(order.Target)));
                 End(walk);
 
-                var hover = Stage("hover");
-                Select(actor, friend);
+                var hover = Stage("hover", Input("select", () => Select(actor, friend)));
                 hover["selected"] = Selected();
-                Hover(true);
+                Does(hover, "on", () => Hover(true));
                 hover["highlighted"] = trap.Highlighted;
                 hover["priority"] = new ClickMapObjectHandler().GetPriority(trap.gameObject, at);
                 yield return Onward("while the mouse rested on the trap", .1f);
-                Hover(false);
+                Does(hover, "off", () => Hover(false));
                 hover["highlightedAfter"] = trap.Highlighted;
                 hover["hovers"] = new JArray(watch.Hovers);
                 End(hover);
 
-                var refused = Stage("refused");
-                Select(friend);
+                var refused = Stage("refused", Input("select", () => Select(friend)));
                 Click(refused, friend);
                 yield return Onward("after the refused order", .1f);
                 End(refused);
 
-                var click = Stage("click");
-                Select(actor, friend);
-                Click(click, actor);
+                var click = Stage("click", Input("select", () => Select(actor, friend)));
                 friendStood = friend.Position;
+                Click(click, actor);
                 Friend(click);
                 if (then != null)
                 {
                     yield return Closing(click, 1f);
+                    Does(click, "select rider", () => Select(actor));
+                    click["calledOffBy"] = Selected();
                     // The live way at this very moment, and the order it carries.
                     click["carrying"] = new JObject { ["move"] = CavalierPlanTrace.Id(carrying), ["order"] = CavalierPlanTrace.Id(director.CommandCarriedBy(carrying)), ["finished"] = carrying.IsFinished,
-                        ["installed"] = ReferenceEquals(carrying, director.ApproachMove) && mover.Commands.Raw.Contains(carrying), ["closed"] = Math.Round(carriedFrom - BannerDistance(mover.Position, at), 3) };
+                        ["installed"] = ReferenceEquals(carrying, director.ApproachMove) && mover.Commands.Raw.Contains(carrying), ["moving"] = mover.View.AgentASP.IsReallyMoving, ["closed"] = Math.Round(carriedFrom - BannerDistance(mover.Position, at), 3) };
                     click["interrupted"] = StrikeXYZ(mover.Position);
                     click["calledOff"] = Time.frameCount;
                     calledOffAt = mover.Position;
                     click["pending"] = CavalierPlanTrace.Id(Waiting(actor));
-                    Select(actor);
-                    click["calledOffBy"] = Selected();
                     if (then == "walk")
                     {
-                        ClickGroundHandler.MoveSelectedUnitsToPoint(start, false);
+                        Does(click, "call off", () => ClickGroundHandler.MoveSelectedUnitsToPoint(start, false));
                         var ride = Ride(mover);
                         if (ride == null) throw new InvalidOperationException("The ground order gave the pair no ride");
                         click["ride"] = new JObject { ["order"] = CavalierPlanTrace.Id(ride), ["to"] = StrikeXYZ(ride.Target), ["asked"] = StrikeXYZ(start) };
                     }
-                    else if (then == "hold") SelectionManager.Instance.Hold();
-                    else SelectionManager.Instance.Stop();
+                    else Does(click, "call off", () => { if (then == "hold") SelectionManager.Instance.Hold(); else SelectionManager.Instance.Stop(); });
                 }
                 yield return Rest(click, "the click on the trap");
                 Outcome(click);
                 End(click);
                 if (then != null)
                 {
-                    var again = Stage("again");
-                    Select(actor, friend);
+                    var again = Stage("again", Input("select", () => Select(actor, friend)));
                     Click(again, actor);
                     yield return Rest(again, "the second click on the trap");
                     Outcome(again);
