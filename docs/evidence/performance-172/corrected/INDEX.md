@@ -22,14 +22,15 @@ The first frame on which they part, in the first run (on foot A1): frame 6300 st
 | Frames over 33.3 ms in the list | 2,143 | **2,167** |
 | Mounted, 33.3 to 50 ms, runs 1 to 3 without #172 | 9, 5, 14 | **13, 8, 14** |
 | Mounted, 33.3 to 50 ms, runs 1 to 3 with #172 | 26, 41, 20 | **32, 41, 18** |
-| "Most of them come in short bursts" | said of all | depends on what a burst is. In B2, 24 of 41 lie within one stretch of two seconds; in every other mounted run at most 6 do. Groups of three or more within two seconds hold 34 of 41 in B2 and 16 of 32 in B1, and 3 to 7 in each of the other four |
+| "Most of them come in short bursts" | said of all | depends on what a burst is. In B2, 24 of 41 lie within one stretch of two seconds; in every other mounted run at most 6 do. Counting every frame that belongs to some group of three within two seconds, it is 35 of 41 in B2, 17 of 32 in B1 and 3 to 7 in each of the other four |
 | KMC update in those frames, medians of the three runs, without and with #172 | 0.96 to 1.48 and 0.84 to 0.98 ms | 1.14 to 1.44 and 0.84 to 0.98 ms |
 | "The mod was not slower than usual in the collection frames" (C18) | said of the fight | wrong: in 7 of the 33 frames with a collection without #172, one part of the KMC update alone took more than 100 ms |
 | Length of a whole frame with a collection, median of a run | by Unity's clock | by the stopwatch; no median moves by more than 1.2 ms |
 
-Unchanged to every published digit: the medians, percentiles, rates a minute and longest frames of the summary, the heap readings and their growth between collections (run medians 79 to 101 MB), the KMC times, the number of collections and of second stops. Three kinds of numbers move in the last digits only: the seconds between two collections in ten runs, by at most 0.003 s;
-the growth in MB/s in two, by 0.0005 (so fight A3 reads 7.35 and not 7.36); and four median times of single parts, by 0.05 microseconds, which is rounding. The 141 frames over 100 ms are the same frames, now with their stopwatch lengths. So the answer stays: less heap growth and fewer collections, and the frames that hold one are as long as before.
-[All tables, and every number of the first summary against its corrected one](TABLES.md).
+The same within the rounding of the first summary: the medians, percentiles, rates a minute and longest frames, the heap readings and their growth between collections (run medians 79 to 101 MB), the KMC times, and the number of collections and of second stops. Beyond that rounding, three kinds of numbers move: the seconds between two collections in ten runs, by at most 0.003 s;
+the growth in MB/s in two (fight A1 and B1), by 0.0005; and the length of a frame with a collection in all 18, by at most 1.2 ms, because of the other clock. A last digit can also differ by one where the first page rounded a number that was rounded already: fight A3 read 7.36 there and reads 7.35 here, from 7.355 and 7.354974. The 141 frames over 100 ms are the same frames, now with their stopwatch lengths.
+So the answer stays: less heap growth and fewer collections, and the frames that hold one are as long as before.
+[All tables, and the numbers of the first summary against the corrected ones](TABLES.md); the few that the corrected summary does not have are named there.
 
 ## Frames over 33.3 ms and the longest frame, run by run
 
@@ -51,14 +52,14 @@ Of the 141 frames over 100 ms, 117 hold a collection. The other 24 come after on
 - Beside the 93 collections that no such stop followed: the **whole frame** with the collection is as long (medians 226 and 229 ms). How long the collections themselves were is not recorded.
 - One lead was looked at and is weak. In the fight, 13 of the 15 collections before a second stop fell into frames in which no measured part held the long stop, against 22 of the 42 others. On foot the shares are the same (2 of 6, 8 of 24), and mounted they are nearly so (1 of 3, 7 of 27). It was found by looking, in few cases, and explains nothing.
 
-[Every collection from two frames before to five after it](around-collections.csv), with all measured parts, the heap and what the trace tells.
+[Every collection from two frames before to five after it](around-collections.csv), with every measured part, the heap reading and its change, and what the trace tells.
 
 ## The test itself stands in what was measured
 
-- **In 44 of the 117 frames with a collection, the test's custody check alone took more than 100 ms**, in two more its trace, in 14 a part of the KMC update (all 14 without #172) and in 4 a KMC hook outside it. In 53 no measured part did. That tells where the stop was spent. The recorder reads the count of collections once a frame and does not record which request for memory
-  started one. A collection normally runs inside the request that starts it, so the check, which opens its files in every frame, is **likely** to have started many of the 44. How much memory it asks for, how many collections there would be without the test, and what share #172 would then have: not measured, and not to be inferred from here.
+- **In 44 of the 117 frames with a collection, the test's custody check alone took more than 100 ms**, in two more its trace, in 14 a part of the KMC update (all 14 without #172) and in 4 a KMC hook outside it. In 53 no measured part did. That tells in which part the time passed, not what started the collection: a part also stands still while a collection runs that something else started. The recorder reads the count of collections once a frame and records neither
+  the request for memory nor the thread behind one. The check opens its files in every frame and so makes garbage of its own; whether it started any of the 44 is **not known**. How much memory it asks for, how many collections there would be without the test, and what share #172 would then have: not measured, and not to be inferred from here.
 - **Mounted, the check took longer with #172 in all three pairs:** +0.84, +0.26 and +0.30 ms a frame on average, while the KMC update took 0.47, 0.48 and 0.48 ms less. In B1 it was longer for the whole window. On foot the difference is −0.12, +0.09 and +0.19 ms, in the fight −0.08, −0.08 and +0.18, idle +0.21. Why is unknown; the check is the same code in both builds.
-- **In the mounted frames from 33.3 to 50 ms the median of the check was 5.5 to 7.1 ms in the six runs, against 3.1 to 3.9 ms in the shorter frames** (single checks there lie between 2 and 14 ms), and the median time outside all measured parts was 5 to 8 ms longer as well. So the longer mounted tail cannot be charged to #172, and #172 cannot be cleared of it either. The observer is one possible part of it.
+- **In the mounted frames from 33.3 to 50 ms the median of the check was 5.5 to 7.1 ms in the six runs, against 3.1 to 3.9 ms in the shorter frames** ([every run](custody.csv); single checks there lie between 2 and 14 ms), and the median time outside all measured parts was 5 to 8 ms longer as well. So the longer mounted tail cannot be charged to #172, and #172 cannot be cleared of it either. The observer is one possible part of it.
 
 Nothing was subtracted from any frame, and no check may be dropped for a better number.
 
@@ -70,12 +71,12 @@ Nothing was subtracted from any frame, and no check may be dropped for a better 
 | `unity_ms` | Unity's own length of the same frame. Shown only; it decides nothing |
 | over 33.3, 50, 100 | `ms` strictly greater, compared before rounding. A minute: count ÷ seconds of the window × 60 |
 | `collection` | the count of collections rose between the two starts. **It marks the whole frame**, not the collection alone, whose own length was not recorded. `collections` counts what the counter rose by, `collection_frames` the frames; here they are equal |
-| `part_over_100ms` | the one measured part that took more than 100 ms of the frame by itself. Where the time was spent, not what started a collection |
+| `parts_over_100ms` | each measured part that took more than 100 ms of the frame by itself; no frame here has two. Where the time passed, not what started a collection |
 | `frames_since_collection`, `ms_since_collection` | from the last frame with a collection: how many frames, and the time from its end to the start of this one |
 | second stop | over 100 ms, no collection in it, one to four frames after one |
 | seconds between two | end of one frame with a collection to the end of the next, median |
 | heap growth a frame | sum of all rises of the heap reading from one start to the next ÷ frames. **An estimate from below**: what a frame with a collection made is missing. For 6 to 33 frames after one the reading rises by less than 16 KB a frame; these small rises are counted, and whether more was made than the reading shows is not known |
-| heap growth MB/s | rise from the first reading after a collection to the last before the next ÷ the seconds between them, median |
+| heap growth MB/s | rise from the first reading after a collection to the reading at the start of the next frame with one ÷ the seconds from the end of the first such frame to the end of the next, so the time of that next frame is in it; median |
 | heap just before a collection | the reading at the start of that frame. **An observation, not a fixed limit of the game** |
 | KMC update | the mod's update without the test's own host inside it. The hooks, the rider's seat and pose stand apart (`riderSync`, `riderPose`, `hook…`) |
 | `measured_ms`, `unmeasured_ms` | all measured parts, each without the measured parts inside it, and the recorder; and the rest of the frame |
@@ -93,7 +94,7 @@ That assumes three things, and none was tested: that the reading before a collec
 
 ## The evidence
 
-[The identity and hashes of every run](sources.csv): frame file, request, game result, verdict, list of artifacts, receipt, DLL, MVID and plan. The generator takes a run only if all of these belong to each other and to its frames, and the 18 runs only if the launch log names exactly them. All files agree with the hash lists locked on 31 December. The readers at `eb775e89` judged the 18 runs and the two idle controls again and gave the same result as the first time, byte for byte.
+[The identity and hashes of every run](sources.csv): frame file, request, game result, verdict, list of artifacts, receipt, DLL, MVID and plan. The generator takes a run only if all of these belong to each other and to its frames, with the same units and buffs, and the 18 runs only if the launch log names exactly them under the same labels. It reads the first record only in the very words in which it was published. All files agree with the hash lists locked on 31 December. The readers at `eb775e89` judged the 18 runs and the two idle controls again and gave the same result as the first time, byte for byte.
 For the six runs on foot the verdict of `kmtest` stays **unknown**, beside the pass that it recovered from the laptop; the other twelve are direct passes. All ran on OLD LAPTOP; mods and protected saves were restored after each.
 
 To write these files again, use Windows PowerShell 5.1, a new one for every command, in the folder of the repository. First judge the four series, each with its run folders in the order of their launches, separated by commas (A1, B1, A2, B2, A3, B3; idle A1, B1; the names stand in [sources.csv](sources.csv)):
@@ -104,4 +105,4 @@ and likewise `compare-mounted`, `compare-fight` and `compare-idle`. Then
 
     powershell.exe -NoProfile -File scripts/runtime/Write-FrameRecord.ps1 -EvidenceRoot <folder of all runs> -JudgedRoot <judged> -Published docs/evidence/performance-172 -Output <new folder>
 
-`scripts/Test-FrameRecord.ps1` needs no private evidence. It refuses series, launch logs and evidence that do not belong together, proves the rules on frames whose two clocks differ on purpose, finds the contradictions of the first record, compares every table here with the others, and checks that one changed cell in a copy is found out.
+`scripts/Test-FrameRecord.ps1` needs no private evidence. It refuses series, launch logs and evidence that do not belong together, proves the rules on frames whose two clocks differ on purpose, finds the contradictions of the first record, writes [TABLES.md](TABLES.md) and [cases.csv](cases.csv) again from the other files here, compares them line by line, works out the counts and the groups again from the list of frames, and checks that a changed cell in a copy is found out. What it cannot check without the private frame files: medians, percentiles and means over **all** frames of a run, which stand in `runs.csv`.

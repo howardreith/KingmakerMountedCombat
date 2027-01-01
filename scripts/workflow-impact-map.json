@@ -822,6 +822,7 @@
         "scripts/Test-PlanFrames.ps1",
         "scripts/Test-FrameRecord.ps1",
         "scripts/runtime/FrameRecord.ps1",
+        "scripts/runtime/FrameRecordTables.ps1",
         "scripts/runtime/KmcFrameRecord.cs",
         "scripts/runtime/Write-FrameRecord.ps1",
         "src/KingmakerMountedCombat/Diagnostics/FrameRecorder.cs"

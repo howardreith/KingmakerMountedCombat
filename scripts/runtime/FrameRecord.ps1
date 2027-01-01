@@ -45,11 +45,17 @@ function Assert-KmcRecordWhole([object[]]$Entries) {
     }
 }
 
-# The launch log names exactly the measured runs, each once and with this build and plan.
+# The idle controls of the record are these two launches and no others of the same builds.
+function Assert-KmcRecordIdle([object[]]$Entries, [string[]]$Runs) { $have = @($Entries | Where-Object { $_.workload -ceq 'idle' } | ForEach-Object { $_.run }) -join ','; if ($have -cne ($Runs -join ',')) { throw "The idle controls are $have, not $($Runs -join ',')." } }
+
+# A file of the first record, in the very words in which it was published (line ends apart).
+function Assert-KmcRecordPublished([string]$Path, [string]$Sha256) { if ((Get-KmcPlanHash (Read-KmcPlanText $Path)) -cne $Sha256) { throw "$(Split-Path -Leaf $Path) is not the file that was published." } }
+
+# The launch log names exactly the measured runs, each once, under its own label and series and with this build and plan.
 function Assert-KmcRecordLaunches([object[]]$Measured, [object[]]$Lines) {
     $named = @($Lines | ForEach-Object { [string]$_.'Unique approved run ID' } | Sort-Object); $want = @($Measured | ForEach-Object { $_.run } | Sort-Object)
     if (($named -join ',') -cne ($want -join ',')) { throw "The launch log does not name exactly the measured runs: $(@(Compare-Object $want $named | ForEach-Object { $_.InputObject }) -join ', ')." }
-    foreach ($e in $Measured) { $line = @($Lines | Where-Object { $_.'Unique approved run ID' -ceq $e.run })[0]; foreach ($pair in @('Instrumented SHA','commit'), @('DLL SHA256','dll'), @('MVID','mvid'), @('Plan hash','plan')) { if ($line.($pair[0]) -cne $e.($pair[1])) { throw "The launch log names another $($pair[1]) for $($e.run)." } } }
+    foreach ($e in $Measured) { $line = @($Lines | Where-Object { $_.'Unique approved run ID' -ceq $e.run })[0]; $series = @{ foot = 'on foot'; mounted = 'mounted'; fight = 'real-time combat' }[$e.workload]; if ($line.Label -cne $e.label -or $line.Scenario -cnotlike "$series*") { throw "The launch log has $($e.run) as $($line.Scenario) $($line.Label)." }; foreach ($pair in @('Instrumented SHA','commit'), @('DLL SHA256','dll'), @('MVID','mvid'), @('Plan hash','plan')) { if ($line.($pair[0]) -cne $e.($pair[1])) { throw "The launch log names another $($pair[1]) for $($e.run)." } } }
 }
 
 # Everything that is published of a run besides its frames: request, game result, verdict, list of artifacts and receipt, each bound to the others and to these very frames.
@@ -59,10 +65,11 @@ function Read-KmcRecordEvidence($Entry, [string]$Folder) {
         $path = Join-Path $Folder $pair[1]; if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "$($Entry.run) has no $($pair[1])." }; $hash[$pair[0]] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
     $request = Json 'runtime-request.json'; $game = Json 'runtime-game-result.json'; $verdict = Json 'runtime-result.json'; $list = Json 'runtime-artifacts.json'
     foreach ($pair in @('runId','run'), @('transactionToken','token'), @('commit','commit'), @('dllSha256','dll'), @('dllMvid','mvid')) { if ([string]$request.($pair[0]) -cne [string]$Entry.($pair[1])) { throw "The request of $($Entry.run) belongs to another $($pair[0])." } }
-    if ([string]$request.cavalierPlan.sha256 -cne $Entry.plan) { throw "The request of $($Entry.run) belongs to another plan." }
+    if ([string]$request.cavalierPlan.sha256 -cne $Entry.plan -or (Get-KmcPlanHash ([string]$request.cavalierPlan.text)) -cne $Entry.plan) { throw "The request of $($Entry.run) belongs to another plan." }
     [void](Assert-KmcFrameVerdict $request $game $verdict $hash.game_result); Assert-KmcFrameReceipt (Json 'cavalier-frames-finished.json') $request $hash.verdict $hash.game_result $hash.artifact_list
     $mine = @($list.artifacts | Where-Object { $_.relativePath -ceq 'cavalier-frames.csv' }); if ($list.runId -cne $Entry.run -or $mine.Count -ne 1 -or $mine[0].sha256 -cne $Entry.frameFile) { throw "The list of artifacts of $($Entry.run) does not name these frames." }
     $window = @($game.cavalierIsolatedCold.combatFixture.plan.steps | Where-Object { $_.id -ceq 'window' }); if ($window.Count -ne 1 -or $window[0].result.file.sha256 -cne $Entry.frameFile) { throw "The game result of $($Entry.run) does not name these frames." }
+    $c = $window[0].result.conditions; if ($null -eq $c.units -or [string]$c.units -cne [string]$Entry.units -or (@($c.buffs) -join ' ') -cne $Entry.buffs) { throw "The game result of $($Entry.run) tells other units or buffs than the judged series." }
     return [pscustomobject]@{ hash = $hash; verdict = $verdict; events = @($game.cavalierIsolatedCold.combatFixture.plan.events) }
 }
 
@@ -81,10 +88,10 @@ function Compare-KmcRecordPublished($Entry, $Summary, [object[]]$Listed) {
 # One line of frame for a CSV. The measured parts that run outside the update stand beside it; measured_ms counts every part once.
 function Get-KmcRecordLine($Entry, $Row) {
     $line = [ordered]@{ workload = $Entry.workload; label = $Entry.label; run = $Entry.run; frame = $Row.Frame; start_ticks = $Row.Start; end_ticks = $Row.End; end_s = $Row.EndS; ms = $Row.Ms; unity_ms = $Row.UnityMs; over50 = $Row.Ms -gt 50; over100 = $Row.Ms -gt 100
-        collection = $(if ($Entry.record.Known) { $Row.Collection } else { $null }); frames_since_collection = $(if ($Row.SinceFrames -lt 0) { $null } else { $Row.SinceFrames }); ms_since_collection = $(if ($Row.SinceFrames -lt 0) { $null } else { $Row.SinceMs }); heap_change_kb = $Row.HeapChange / 1024.0
+        collection = $(if ($Entry.record.Known) { $Row.Collection } else { $null }); frames_since_collection = $(if ($Row.SinceFrames -lt 0) { $null } else { $Row.SinceFrames }); ms_since_collection = $(if ($Row.SinceFrames -lt 0) { $null } else { $Row.SinceMs }); heap_start_kb = $Row.HeapStart / 1024.0; heap_change_kb = $Row.HeapChange / 1024.0
         measured_ms = $Row.MeasuredMs; unmeasured_ms = $Row.UnmeasuredMs; kmc_us = $Row.KmcUs; recorder_us = $Row.RecorderUs }
-    $line.part_over_100ms = $Entry.record.LongPart($Row)
-    foreach ($part in 'host','custody','trace','pairs','turn','riderSync','riderPose','hookMove','hookAnimation','hookPointer','hookEngagement') { $line[$part + '_us'] = $Entry.record.PartUs($Row, $part) }
+    $line.parts_over_100ms = $Entry.record.LongParts($Row)
+    foreach ($part in $script:KmcFrameSpans) { $line[$part + '_us'] = $Entry.record.PartUs($Row, $part) }
     $line.walking = $Row.Moving; $line.moved_mm = $Row.MovedMm; $line.rider_off_mm = $(if ($Row.ResidualMm -lt 0) { $null } else { $Row.ResidualMm }); $line.orders = $Row.Orders; return $line
 }
 
@@ -96,6 +103,12 @@ function Get-KmcRecordAround($Entry, [hashtable]$Told) {
             $line = [ordered]@{ workload = $Entry.workload; label = $Entry.label; run = $Entry.run; collection_number = $n; collection_frame = $gc.Frame; second_stop_followed = $after.ContainsKey($gc.Index); offset = $at; is_second_stop = ($stops.ContainsKey($i) -and $i - $rows[$i].SinceFrames -eq $gc.Index) }
             $own = Get-KmcRecordLine $Entry $rows[$i]; foreach ($key in $own.Keys) { if (-not $line.Contains($key)) { $line[$key] = $own[$key] } }
             $line.trace = $(if ($Told -and $Told.ContainsKey($rows[$i].Frame)) { $Told[$rows[$i].Frame] -join ' ' } else { '' }); [pscustomobject]$line } }
+}
+
+# The test's own check in the frames from 33.3 to 50 ms and in the shorter ones, all without a collection: medians of one run.
+function Get-KmcRecordCustody($Entry) {
+    $r = $Entry.record; $mid = $r.Within(33.3, 50, $false); $rest = $r.Within(0, 33.3, $false); $line = [ordered]@{ workload = $Entry.workload; label = $Entry.label; run = $Entry.run; frames = $mid.Length; shorter_frames = $rest.Length }
+    foreach ($part in 'custody','kmc','unmeasured') { $line[$part + '_ms'] = $r.MedianMs($mid, $part); $line[$part + '_ms_shorter'] = $r.MedianMs($rest, $part) }; $line.most_within_2s = $r.Densest($mid, 2); $line.in_groups_within_2s = $r.Grouped($mid, 2); return $line
 }
 
 function Write-KmcRecordText([string]$Text, [string]$Path) { $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($Text); $stream = [IO.File]::Open([IO.Path]::GetFullPath($Path), [IO.FileMode]::CreateNew); try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() } }
