@@ -61,7 +61,7 @@ Case 'KI02A-4 an attack on the mark made inside an ordinary attack has its own H
 }
 Case 'KI02A-4 the combat log shows each of these hits with the damage its own rule dealt' {
     $names = @{}; foreach ($spawn in @($Run.plan.steps | Where-Object { $_.do -ceq 'spawn' })) { $names[[string]$spawn.as] = [string]$Run.plan.targets.($spawn.target).called }
-    foreach ($part in @('log-plain','plain-a','plain-b','rider-plain'), @('log-marked','on-mark','off-mark','rider-mark'), @('log-one','nested-one'), @('log-two','nested-two')) {
+    foreach ($part in @('log-plain','plain-a','plain-b','rider-plain'), @('log-marked','on-mark','off-mark','rider-mark'), @('log-one','nested-one'), @('log-between','after-one'), @('log-two','nested-two')) {
         # The lines in their order, without the game's own colours; a hit's line names the one struck and the damage.
         $lines = @(@((Get-KmcPlanRow $Run $part[0]).result.log) | ForEach-Object { ([string]$_[0]) -creplace '<[^>]*>', '' } | Where-Object { $_ -match '\bdamage\b' }); $at = 0
         $deals = @($part[1..($part.Count - 1)] | ForEach-Object { Get-KmcPlanEvents $Run $_ 'deal' } | Where-Object { -not $_.fake } | Sort-Object n)

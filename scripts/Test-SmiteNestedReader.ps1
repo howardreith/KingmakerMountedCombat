@@ -79,6 +79,8 @@ Test-Smite 'a mark from before the Smite' 'Before the Smite, marks' { @((Row 'sm
 Test-Smite 'a mount without a Charisma bonus' 'a Charisma bonus of 0' { @((Row 'log-start').result.units | Where-Object { $_.unit -ceq 'riderMount' })[0].stats.Charisma = 10 }
 Test-Smite 'a log with another number' 'does not show' { (Row 'log-one').result.log[1][0] = (Row 'log-one').result.log[1][0] -creplace '\d+</b>', '99</b>' }
 Test-Smite 'a log without the inner hit' 'does not show' { (Row 'log-one').result.log = @(, (Row 'log-one').result.log[0]) }
+Test-Smite 'a log without the hit after the nested attack' 'log-between: the combat log does not show' { (Row 'log-between').result.log = @((Row 'log-between').result.log | Where-Object { [string]$_[0] -cnotlike '*damage*' } | ForEach-Object { , $_ }) }
+Test-Smite 'another number for the hit after the nested attack' 'log-between: the combat log does not show' { (Row 'log-between').result.log[0][0] = (Row 'log-between').result.log[0][0] -creplace '\d+</b>', '99</b>' }
 Test-Smite 'a log with one hit too many' 'lines of damage' { (Row 'log-two').result.log = @((Row 'log-two').result.log) + , @('riderMount hits Later Foe and deals 9 damage.', $null) }
 Test-Smite 'a Smite that cost nothing' 'smite-a uses' { @((Row 'smite-a').after | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
 Test-Smite 'an attack that gave a use back' 'log-one uses' { @((Row 'log-one').result.units | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }

@@ -61,6 +61,8 @@ function New-S8Tb { [pscustomobject]@{before=$tbOwner;final=$tbOwner;removalRefe
  smiteFarWhileMoving=[pscustomobject]@{movingAtClick=$true;canTarget=$false;clicked=$false;refusals=1;feedback='Celestial Smite: move the pair into range first.';sameMoveCommand=$true;movingAfterClick=$true;travelled=4;before=[pscustomobject]@{uses=1;mountSwift=0;riderStandard=0;turnStatus='Acting'};after=[pscustomobject]@{uses=1;mountSwift=0;riderStandard=0;marked=$false}};
  smiteActing=[pscustomobject]@{turnStatus='Acting';clicked=$true;marked=$true;usesAfter=0;mountSwiftAfter=6;riderStandardAfter=0;firstTargetMarkRetired=$true;before=[pscustomobject]@{uses=1;riderStandard=0}}} }
 Check (Accepts ${function:Assert-KmcS8TurnBasedCase} (New-S8Tb)) 'the turn-based Paladin neighbor is accepted'
+foreach($name in 'additionalDamageUnmarked','attackBonusUnmarked'){ $r=New-S8Tb; $r.smite.$name=$null; Refuses ${function:Assert-KmcS8TurnBasedCase} $r ('a turn-based Smite without a measured '+$name) }
+$r=New-S8Tb; $r.smite.PSObject.Properties.Remove('additionalDamageUnmarked'); Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a turn-based Smite whose unmarked control is absent'
 $r=New-S8Tb; $r.call.usesAfter=2; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a Call that spent nothing'
 $r=New-S8Tb; $r.callWhileMounted.available=$true; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a Call offered while mounted'
 $r=New-S8Tb; $r.smite.riderStandardAfter=6; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a Smite paid from the rider''s Standard'
@@ -98,6 +100,7 @@ function New-S8Smite(){ [pscustomobject]@{mountA='a';mountB='b';targetX='x';targ
  reads=@((New-S8Read 'a-x-unmarked' 0 1 @() 1),(New-S8Read 'a-x-own-mark' 1 1 @('a') 0),(New-S8Read 'b-x-a-mark-only' 0 12 @('a') 1),(New-S8Read 'a-x-both-marks' 1 1 @('a','b') 0),(New-S8Read 'b-x-both-marks' 12 12 @('a','b') 0),(New-S8Read 'a-x-after-rest' 1 1 @('a','b') 1),(New-S8Read 'a-x-after-changing-target' 0 1 @('b') 0),(New-S8Read 'a-y-current' 1 1 @('a') 0),(New-S8Read 'b-x-keeps-its-mark' 12 12 @('b') 0),(New-S8Read 'b-y-a-mark-only' 0 12 @('a') 0),(New-S8Read 'b-x-removed' 0 12 @() 0),(New-S8Read 'a-y-expired' 0 1 @() 0)) } }
 Check (Accepts ${function:Assert-KmcS8SmiteCase} (New-S8Smite)) 'complete smite ownership evidence is accepted'
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'b-x-a-mark-only').additionalDamage=12; Refuses ${function:Assert-KmcS8SmiteCase} $s 'B taking a bonus from A''s mark'
+foreach($label in 'a-x-unmarked','b-x-a-mark-only'){ $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq $label).additionalDamage=$null; Refuses ${function:Assert-KmcS8SmiteCase} $s (''+$label+' without a measured number, taken for zero') }
 $s=Copy-S8 (New-S8Smite); $s.bMayMarkX.canTarget=$false; Refuses ${function:Assert-KmcS8SmiteCase} $s 'A''s mark blocking B'
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'a-x-after-changing-target').sources=@('a','b'); Refuses ${function:Assert-KmcS8SmiteCase} $s 'two current targets for one mount'
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'b-x-keeps-its-mark').sources=@(); Refuses ${function:Assert-KmcS8SmiteCase} $s 'A changing target erasing B''s mark'
