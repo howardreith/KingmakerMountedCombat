@@ -14,11 +14,12 @@ namespace KingmakerMountedCombat.Domain
         // when it has a full round (or prepared spell combat) and UnitAttack.EstimateFullAttacks > 1, otherwise SingleAttack; the
         // mount attacks from where it stands (a turn-based follow-through has no movement authority, and a mount that already moved is
         // restricted by native's own UsedOneMoveAction test first). Returns the mode to give the mount's context, or null to leave it
-        // to native: while the mount's context is the input context native runs its own update, and a manual choice stays the player's.
-        internal static bool? PartnerFullAttackDefault(bool partnerIsInputContext, bool smartCursorChangedManually,
+        // to native: while the mount's context is the input context and native has chosen a variant for a hovered target there, that choice
+        // stands, and a manual choice stays the player's. Selecting the mount alone chooses nothing: over the ground native runs no update.
+        internal static bool? PartnerFullAttackDefault(bool nativeChoseForPartner, bool smartCursorChangedManually,
             bool hasFullRoundOrSpellCombat, int estimatedFullAttacks)
         {
-            if (partnerIsInputContext || smartCursorChangedManually) return null;
+            if (nativeChoseForPartner || smartCursorChangedManually) return null;
             return hasFullRoundOrSpellCombat && estimatedFullAttacks > 1;
         }
 

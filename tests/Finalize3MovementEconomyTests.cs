@@ -36,7 +36,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(PairedMovementInputPolicy.PartnerFullAttackDefault(false, false, false, 3) == false,
                 "A mount without a full round was given a full attack.");
             TestRunner.True(PairedMovementInputPolicy.PartnerFullAttackDefault(true, false, true, 3) == null,
-                "The mount's own input context lost native's own smart-cursor update.");
+                "A variant that native chose for the mount's hovered target was overwritten.");
             TestRunner.True(PairedMovementInputPolicy.PartnerFullAttackDefault(false, true, true, 3) == null,
                 "A manual smart-cursor choice on the mount's context was overwritten.");
             TestRunner.True(PairedMovementInputPolicy.SlotsDescribeMount(true, true, true, true), "A filled rider-selected ground preview must show the mount.");

@@ -33,7 +33,7 @@ if(-not$compiler -or -not(Test-Path -LiteralPath $compiler)){throw 'csc.exe not 
 $dir=Join-Path $root ('obj/RiderFullAttack/'+[guid]::NewGuid().ToString('N'))
 [void](New-Item -Type Directory -Path $dir)
 [IO.File]::WriteAllText("$dir/probe.cs",$test)
-$sources=@('Integration/PairedRiderFullAttack','Integration/MountedMovementStateAdapter.MountMetres','Domain/MountedRiderFullAttackPolicy','Domain/MountedMovementState','Domain/MountedRangedMovementPolicy',
+$sources=@('Integration/PairedRiderFullAttack','Integration/MountedMovementStateAdapter.MountMetres','Domain/MountedRiderFullAttackPolicy','Domain/MountedCombatSpatialPolicy','Domain/MountedMovementState','Domain/MountedRangedMovementPolicy',
     'Domain/PairedActivation','Domain/PairedActivationSnapshot','Domain/MidEncounterAdoptionPolicy')|
     ForEach-Object{Join-Path $root "src/KingmakerMountedCombat/$_.cs"}
 & $compiler /nologo /langversion:7.3 /warn:0 /target:exe "/out:$dir/probe.exe" "$dir/probe.cs" @sources

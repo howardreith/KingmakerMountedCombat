@@ -59,9 +59,6 @@ namespace KingmakerMountedCombat.Domain
         // The way the mount was given needs more than is left of its step. A centimetre is the measuring error of the two.
         internal static bool WayOutrunsStep(float metresToReach, float remainingStepMetres) => metresToReach > remainingStepMetres + 0.01f;
 
-        // A way whose end is this much short of the reach still counts as leading there.
-        internal const float WayEndSlackMetres = 0.1f;
-
         // How far a straight leg (x, z) of this length is walked until a point (cx, cz), both seen from its start, is within the radius.
         internal static float MetresToDisc(float x, float z, float cx, float cz, float radius, float length, out bool arrives)
         {
