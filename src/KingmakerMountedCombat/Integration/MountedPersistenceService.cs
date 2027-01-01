@@ -364,8 +364,12 @@ namespace KingmakerMountedCombat.Integration
         {
             // An operation that never began its routine cannot have committed,
             // and the state of its slot now IS its previous state.
+            System.Threading.Tasks.Task worker = null;
             var kind = !scope.Began
                 ? NativeSaveCommitKind.NotWritten
+                : scope.FirstWrite
+                ? NativeSaveCommitOutcome.DecideFirstWrite(ResolveWorker(scope, out worker), worker, scope.Prepared?.FolderName,
+                    scope.Prepared?.OperationState == SaveInfo.StateType.None, System.IO.File.Exists)
                 : NativeSaveCommitOutcome.Decide(scope.CommitsAtStart, NativeMountedArchiveCommit.CommitCount,
                     NativeMountedArchiveCommit.LastCommittedDestination, scope.RequestedPath,
                     scope.Prepared?.FolderName, System.IO.File.Exists);
@@ -640,13 +644,21 @@ namespace KingmakerMountedCombat.Integration
             // Where the save actually landed, which the commit boundary knows and
             // the prepared leaf does not: the commit replaces its target in place
             // and rebinds the path.
-            LastDrainedSavePath = committed ? landed : null;
+            // A first write has no replacement: it stays at its own leaf.
+            LastDrainedSavePath = !committed ? null : scope.FirstWrite ? scope.Prepared.FolderName : landed;
             if (report.CountsAsFailed) FailedSaveCount++;
-            ReleaseSaveScope(scope);
-            ReleaseWorldAfterDrain();
-            // Same factual report as the ordinary completion path; only the
-            // prefix says this one was interrupted.
-            NotifySaveStatus("Interrupted save: " + report.Message);
+            try
+            {
+                ReleaseSaveScope(scope);
+                ReleaseWorldAfterDrain();
+            }
+            finally
+            {
+                // Same factual report as the ordinary completion path; only the
+                // prefix says this one was interrupted. Said once, here, also when
+                // the release failed: its retry has no outcome left to tell.
+                NotifySaveStatus("Interrupted save: " + report.Message);
+            }
         }
 
         internal void ObservePreparedSave(SaveInfo save)
@@ -655,6 +667,8 @@ namespace KingmakerMountedCombat.Integration
             if (activeSave.Prepared != null)
                 throw new InvalidOperationException("A native save enumeration allocated two descriptors.");
             activeSave.Prepared = save;
+            // The same step in which the native routine has just asked the same question (isNewSave), and its own condition.
+            activeSave.FirstWrite = activeSave.Requested != null && !activeSave.Requested.IsActuallySaved;
         }
 
         // A management save or departure can precede the first Default frame. Seed only the
@@ -1046,6 +1060,8 @@ namespace KingmakerMountedCombat.Integration
             internal int CommitsAtStart;
             internal string RequestedPath;
             internal bool PreviousExisted;
+            // No original archive: the engine writes this one in place and never reaches the replacement that records a commit.
+            internal bool FirstWrite;
             internal IEnumerator<object> Routine;
             // Exactly-once finalization across every path that can end the
             // scope: ordinary completion, StopAll, disable, unload, update

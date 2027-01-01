@@ -13,10 +13,9 @@ namespace KingmakerMountedCombat.Integration
     // is unchanged" is only ever said when a previous save existed and is still
     // there. A first-ever save never reaches that site (SerializeAndSaveThread
     // 0x0600802A runs its Clear/RenameFile block only when an original archive
-    // is passed, IL_031C): its zip is written in place, no commit is recorded
-    // for it, and the engine deletes that output itself when its worker fails,
-    // so "not written" is the answer here; its ordinary completion is
-    // established by MountedPersistenceService's own completion record.
+    // is passed, IL_031C): its zip is written in place and no commit is recorded
+    // for it, so the replacement count says nothing about it. DecideFirstWrite
+    // answers for it from the worker and the descriptor the engine settles.
     internal enum NativeSaveCommitKind
     {
         // The bytes were written. Say so even if a later step failed.
@@ -51,6 +50,25 @@ namespace KingmakerMountedCombat.Integration
             return exists != null && exists(landed)
                 ? NativeSaveCommitKind.Committed
                 : NativeSaveCommitKind.Unconfirmed;
+        }
+
+        // A save that replaces no archive. The engine's worker ends in one of two
+        // states: the archive complete at the descriptor's own path with its state
+        // back at None, or, after any failure, the output deleted and the path
+        // taken back (SerializeAndSaveThread's catch: DeleteSave, FolderName =
+        // null). Anything else -- an unreadable or still running worker, a fault
+        // that escaped that catch, a path without a file -- proves neither.
+        internal static NativeSaveCommitKind DecideFirstWrite(bool workerKnown, System.Threading.Tasks.Task worker,
+            string preparedPath, bool descriptorSettled, Func<string, bool> exists)
+        {
+            if (!workerKnown) return NativeSaveCommitKind.Unconfirmed;
+            if (worker == null) return NativeSaveCommitKind.NotWritten;
+            if (!worker.IsCompleted) return NativeSaveCommitKind.Unconfirmed;
+            if (string.IsNullOrEmpty(preparedPath)) return NativeSaveCommitKind.NotWritten;
+            var present = exists != null && exists(preparedPath);
+            if (worker.IsFaulted || worker.IsCanceled || !descriptorSettled)
+                return present ? NativeSaveCommitKind.Unconfirmed : NativeSaveCommitKind.NotWritten;
+            return present ? NativeSaveCommitKind.Committed : NativeSaveCommitKind.Unconfirmed;
         }
 
         internal static bool SamePath(string left, string right) =>

@@ -184,7 +184,9 @@ namespace KingmakerMountedCombat.Integration
         internal readonly List<SaveInfo> Saves = new List<SaveInfo>();
         internal readonly List<string> Warnings = new List<string>(), Places = new List<string>();
         internal bool WorkerFails;
-        internal int Sequence, Snapshots; internal bool? PairsSuspended;
+        // Set: the archive worker is still running when the routine has nothing left to do, and ends when the case says so.
+        internal bool WorkerHeld; internal Action FinishWorker; internal Exception WorkerFault; internal bool OutputLost;
+        internal int Sequence, Snapshots, Written; internal bool? PairsSuspended;
         internal SaveInfo Existing(SaveInfo.SaveType type)
         {
             var save = new SaveInfo { Type = type, Name = type + "1", FolderName = System.IO.Path.Combine(Root, Guid.NewGuid().ToString("N") + ".zks") };
@@ -211,24 +213,37 @@ namespace KingmakerMountedCombat.Integration
             // What this archive leaves out: every command that native code could still resume.
             Places.Add(Game.Instance.Place); Snapshots++; PairsSuspended = PatchBridge.Persistence.WorldRelationships.All(p => p.SaveSerializationSuspended);
             var omitted = Game.Instance.State.Units.SelectMany(u => u.Commands.Raw.Concat(u.Commands.Queue)).Count(c => c != null && !c.IsFinished && !(c is UnitMoveContiniously));
-            NativeSaveWorkerBoundary.Task = System.Threading.Tasks.Task.FromResult(0);
-            if (WorkerFails)
+            var worker = new System.Threading.Tasks.TaskCompletionSource<int>(); NativeSaveWorkerBoundary.Task = worker.Task;
+            prepared.OperationState = SaveInfo.StateType.Saving;
+            Action work = () =>
             {
-                prepared.FolderName = null; Saves.Remove(prepared); if (!isNew) Saves.Add(requested);
-                Warnings.Add("SavingError");
-            }
-            else
-            {
-                System.IO.File.WriteAllText(prepared.FolderName, "omitted=" + omitted);
-                if (!isNew) { System.IO.File.Delete(requested.FolderName); System.IO.File.Move(prepared.FolderName, requested.FolderName); prepared.FolderName = requested.FolderName; }
-                NativeMountedArchiveCommit.CommitCount++;
-                Warnings.Add("GameSaved");
-            }
-            LoadingProcess.Instance.LockedNotification = false; NativePersistenceIsolation.ObserveWorkerComplete(prepared);
+                FinishWorker = null;
+                if (WorkerFails)
+                {
+                    prepared.FolderName = null; Saves.Remove(prepared); if (!isNew) Saves.Add(requested);
+                    prepared.OperationState = SaveInfo.StateType.None; Warnings.Add("SavingError");
+                }
+                else
+                {
+                    System.IO.File.WriteAllText(prepared.FolderName, "omitted=" + omitted);
+                    // Native replaces only when there was an archive before (IL_031C). The first one is written in place, and no replacement is counted.
+                    if (!isNew)
+                    {
+                        System.IO.File.Delete(requested.FolderName); System.IO.File.Move(prepared.FolderName, requested.FolderName); prepared.FolderName = requested.FolderName;
+                        NativeMountedArchiveCommit.LastCommittedDestination = requested.FolderName; NativeMountedArchiveCommit.CommitCount++;
+                    }
+                    if (OutputLost) System.IO.File.Delete(prepared.FolderName);
+                    if (WorkerFault == null) prepared.OperationState = SaveInfo.StateType.None;
+                    Written++; Warnings.Add("GameSaved");
+                }
+                LoadingProcess.Instance.LockedNotification = false; NativePersistenceIsolation.ObserveWorkerComplete(prepared);
+                if (WorkerFault == null) worker.SetResult(0); else worker.SetException(WorkerFault);
+            };
+            if (WorkerHeld) FinishWorker = work; else work();
             yield return null;
         }
     }
-    static class NativeMountedArchiveCommit { internal static int CommitCount; }
+    static class NativeMountedArchiveCommit { internal static int CommitCount; internal static string LastCommittedDestination; }
     static class NativeSaveWorkerBoundary
     {
         internal static System.Threading.Tasks.Task Task;
@@ -299,7 +314,8 @@ namespace KingmakerMountedCombat.Integration
         internal bool HasUnsettledShellFor(GameMountedRelationshipService boundary) => false;
         internal bool OwnsUnsettledRelationshipShell(UnitCommand command) => false;
         internal bool BeginSaveSerializationScope() => Serializing = true;
-        internal void EndSaveSerializationScope() { Serializing = false; }
+        internal int EndFails; // how many times ending the serialization scope fails
+        internal void EndSaveSerializationScope() { if (EndFails > 0) { EndFails--; throw new InvalidOperationException("the controls were not released"); } Serializing = false; }
         internal IEnumerator<object> WrapSaveRoutine(IEnumerator<object> routine) => routine;
     }
     class Logger
@@ -389,8 +405,11 @@ __NATIVE_METHODS__
         private void ReportBegunSave(SaveScope scope) { }
         private void HoldWorldForDrain() { }
         private void RecordCompletedSave(SaveScope scope) { Completed++; }
-        private Outcome DescribeOutcome(SaveScope scope, string detail) => new Outcome { Message = NativeMountedArchiveCommit.CommitCount == scope.CommitsAtStart ? "not written" : "written" };
-        private class Outcome { internal string Message; }
+        private int FailedSaveCount, DrainedSaveCount; private bool LastDrainedSaveCommitted, LastDrainedSaveOutcomeEstablished;
+        internal string LastDrainedSavePath { get; private set; }
+        private void ReleaseWorldAfterDrain() { }
+        // What the production update does each frame for a save whose worker outlived it.
+        internal void Drain() { RetrySaveRelease(); try { DrainAbandonedSave(); } catch (AggregateException) { } }
         private void ReportCompletedSave(SaveScope scope) { }
         private void NotifySaveStatus(string message) { Notices.Add(message); }
         private void EnsureLoadedPlacement(Player world) { BeforeHeader?.Invoke(); }
@@ -403,7 +422,6 @@ __NATIVE_METHODS__
         private string DescribeReadiness(SaveReadiness readiness) => readiness.Kind.ToString();
         private string ConditionOfReadiness(SaveReadiness readiness) => readiness.Kind.ToString();
         internal bool Idle => activeSave == null && drainingSave == null && releasingSave == null && Fences == 0 && !controls.Serializing;
-        internal void ObservePreparedSave(SaveInfo prepared) { if (activeSave != null) activeSave.Prepared = prepared; }
 
         // One save as the game asks for it, run until the queue is empty. Throws unless its archive was committed.
         internal void Snapshot()
@@ -445,7 +463,7 @@ __SCOPE_TYPE__
         static void Reset()
         {
             Game.Instance = new Game(); LoadingProcess.Instance = new LoadingProcess(); save = PatchBridge.Persistence = new Persistence(); Ended.Clear();
-            NativePersistenceIsolation.Leases.Clear(); NativeSaveWorkerBoundary.Task = null; NativeMountedArchiveCommit.CommitCount = 0;
+            NativePersistenceIsolation.Leases.Clear(); NativeSaveWorkerBoundary.Task = null; NativeMountedArchiveCommit.CommitCount = 0; NativeMountedArchiveCommit.LastCommittedDestination = null;
             NativeSaveEffectBoundary.Projectile = null; NativeSaveEffectBoundary.Process = null; NativeSaveEffectBoundary.FailDescription = false;
         }
         static IEnumerator<object> Failing() { if (Game.Instance != null) throw new InvalidOperationException("the area is broken"); yield break; }
@@ -701,7 +719,7 @@ __SCOPE_TYPE__
                 save.BeforeHeader = null; NativeSaveEffectBoundary.Projectile = null; save.Failures.Clear();
                 var next = save.Request(type, existing: false); Frames(10);
                 True(!next.Succeeded || Game.Instance.SaveManager.Warnings.Count == 1, "unreachable");
-                True(next.Succeeded && NativeMountedArchiveCommit.CommitCount == 1 && save.Idle, "the next save did not recover");
+                True(next.Succeeded && Game.Instance.SaveManager.Written == 1 && NativeMountedArchiveCommit.CommitCount == 0 && save.Idle, "the next save did not recover");
             });
             Check("a stranded attack that appears after the wait is never ended at the header, only refused", () =>
             {
@@ -989,13 +1007,68 @@ __SCOPE_TYPE__
                             if (frames == 2 && auto) True(!manager.Saves.Contains(request.Save) && LoadingProcess.Instance.LockedNotification && manager.Saves.Count == 1, "the new save is not listed yet");
                             LoadingProcess.Instance.StopAll();
                             var ends = save.logger.Lines.Where(l => l.Contains("request=1;") && (l.Contains("dropped") || l.Contains("ended"))).ToArray();
-                            True(ends.Length == 1 && ends[0].Contains("was dropped by the game after its wait") && ends[0].EndsWith(written ? "; written" : "; nothing was written."), "ends: " + string.Join(" | ", ends));
+                            True(ends.Length == 1 && ends[0].Contains("was dropped by the game after its wait") && (written ? ends[0].Contains("; The save was written and that archive is complete") : ends[0].EndsWith("; nothing was written.")), "ends: " + string.Join(" | ", ends));
                             True(!request.Succeeded && save.Idle && Admitted() && save.Failures.Count == 0 && !LoadingProcess.Instance.LockedNotification && NativePersistenceIsolation.Leases.Count == 0, "something stayed held");
                             if (written) return;
                             True(request.Archive == "previous archive" && manager.Saves.Count == 1 && ReferenceEquals(manager.Saves[0], request.Save) && manager.Snapshots == 0 && manager.Warnings.Count == 0, "the old save is not as it was");
                             var retry = save.Request(SaveInfo.SaveType.Quick); Frames(10);
                             True(retry.Succeeded && manager.Snapshots == 1 && manager.Saves.Count == 2, "the retry was not written once");
                         });
+            // KI03A3: a first save has no archive to replace. The game writes it in place and counts no replacement, so its outcome is read from its own worker.
+            foreach (var first in new[] { true, false })
+                foreach (var held in new[] { false, true })
+                    foreach (var end in new[] { "written", "failed", "fault", "lost" })
+                        Check("a save dropped while or after it is written is told by what its worker did, first=" + first + ", still writing=" + held + ", " + end, () =>
+                        {
+                            var manager = Game.Instance.SaveManager; manager.WorkerHeld = held; manager.WorkerFails = end == "failed"; manager.OutputLost = end == "lost";
+                            if (end == "fault") manager.WorkerFault = new InvalidOperationException("the worker broke after its write");
+                            var request = save.Request(SaveInfo.SaveType.Manual, existing: !first); Frames(2);
+                            True(held == (manager.FinishWorker != null) && manager.Snapshots == 1, "another moment than this case is about");
+                            LoadingProcess.Instance.StopAll();
+                            Func<string, int> told = text => save.logger.Lines.Count(l => l.Contains("request=1;") && l.Contains(text));
+                            True(told("was dropped by the game after its wait") == 1, "ends: " + string.Join(" | ", save.logger.Lines));
+                            if (held)
+                            {
+                                True(told("is being written and cannot be stopped") == 1 && !save.Idle, "the worker was let go");
+                                save.Drain(); True(!save.Idle && !save.Notices.Any(n => n.StartsWith("Interrupted save")), "an outcome before the worker ended");
+                                manager.FinishWorker(); save.Drain(); save.Drain();
+                            }
+                            var said = held ? string.Join(" | ", save.Notices.Where(n => n.StartsWith("Interrupted save"))) : save.logger.Lines.Single(l => l.Contains("was dropped"));
+                            var is_written = said.Contains("The save was written and that archive is complete"); var unsure = said.Contains("could not be confirmed");
+                            // A replacement is its own proof: what its worker does afterwards un-writes nothing. A first write has only its worker and its file.
+                            var expected = end == "failed" ? "not" : end == "lost" ? "unsure" : end == "fault" && first ? "unsure" : "written";
+                            True(expected == (is_written ? "written" : unsure ? "unsure" : "not") && (is_written || unsure || said.Contains("Save did not complete")), expected + " was told as: " + said);
+                            True(!said.Contains(" | ") && NativeMountedArchiveCommit.CommitCount == (first || end == "failed" ? 0 : 1) && !request.Succeeded && save.Completed == 0, "told twice, counted wrongly or called a success");
+                            if (held) True(save.LastDrainedSavePath == (is_written ? manager.Saves.Single().FolderName : null), "the path: " + save.LastDrainedSavePath);
+                            if (is_written) True(System.IO.File.ReadAllText(manager.Saves.Single().FolderName) == "omitted=0", "the archive is not the one that was told");
+                            if (end == "failed" && !first) True(request.Archive == "previous archive" && said.Contains("the previous complete save is unchanged"), "the old save is not as it was");
+                            True(save.Idle && Admitted() && save.Failures.Count == 0, "something stayed held");
+                            manager.WorkerHeld = manager.WorkerFails = manager.OutputLost = false; manager.WorkerFault = null; save.Snapshot();
+                        });
+            // The same save when letting go of the controls fails once: the outcome is told all the same, once, and only what failed is tried again.
+            foreach (var first in new[] { true, false })
+                foreach (var held in new[] { false, true })
+                    Check("a dropped save whose cleanup fails once is still told by name, once, and is released later, first=" + first + ", still writing=" + held, () =>
+                    {
+                        var manager = Game.Instance.SaveManager; manager.WorkerHeld = held;
+                        var request = save.Request(SaveInfo.SaveType.Manual, existing: !first); Frames(2); save.controls.EndFails = 1;
+                        LoadingProcess.Instance.StopAll();
+                        if (held) { manager.FinishWorker(); save.Drain(); }
+                        Func<string[]> outcomes = () => save.logger.Lines.Concat(save.Notices).Where(l => l.Contains("The save was written and that archive is complete")).ToArray();
+                        True(outcomes().Length == 1 && save.controls.EndFails == 0, "outcomes: " + string.Join(" | ", save.logger.Lines.Concat(save.Notices).Concat(save.Failures)));
+                        True(!save.Idle && save.controls.Serializing && !request.Succeeded && save.Completed == 0, "the failed cleanup was forgotten, or the save called a success");
+                        True(save.Failures.Count == (held ? 0 : 1), "the failure of the cleanup: " + string.Join(" | ", save.Failures));
+                        save.Drain(); save.Drain();
+                        True(save.Idle && Admitted() && outcomes().Length == 1 && save.Completed == 0, "not released once, or told again");
+                        manager.WorkerHeld = false; save.Snapshot();
+                    });
+            Check("a save whose own writer fails is a fault, not a drop, also when the cleanup fails with it", () =>
+            {
+                save.BeforeHeader = () => { throw new NullReferenceException("the header broke"); };
+                save.controls.EndFails = 1; var request = save.Request(SaveInfo.SaveType.Manual); Frames(4);
+                True(!request.Succeeded && !save.logger.Lines.Any(l => l.Contains("dropped")), "a fault was told as a drop: " + string.Join(" | ", save.logger.Lines));
+                save.BeforeHeader = null; save.controls.EndFails = 0; save.Drain(); True(save.Idle, "something stayed held");
+            });
             foreach (var late in new[] { false, true })
                 Check("saves queued behind a loading that fails each end by name and nothing is written, in its callback=" + late, () =>
                 {
