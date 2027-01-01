@@ -212,6 +212,8 @@ function Assert-KmcS8SmiteCase($e){
  function Expect([string]$Label,[bool]$Bonus,[string[]]$Sources,[int]$Uses){
   $r=$reads[$Label]; if($null -eq $r){ throw ('Sprint 8 smite: no read '+$Label) }
   $want=if($Bonus){[int]$r.hitDice}else{0}
+  # A reading without its number is not a reading of zero.
+  if($null -eq $r.PSObject.Properties['additionalDamage'] -or $null -eq $r.additionalDamage){ throw ('Sprint 8 smite: '+$Label+' measured no additional damage') }
   if([int]$r.additionalDamage -ne $want){ throw ('Sprint 8 smite: '+$Label+' added '+$r.additionalDamage+', expected '+$want) }
   if((@($r.sources|Sort-Object)-join',') -cne (@($Sources|Sort-Object)-join',')){ throw ('Sprint 8 smite: '+$Label+' sources were '+(@($r.sources)-join',')) }
   if([int]$r.uses -ne $Uses){ throw ('Sprint 8 smite: '+$Label+' uses were '+$r.uses) }
@@ -272,6 +274,7 @@ function Assert-KmcS8TurnBasedCase($e){
  if($first -and $g.stillMarked -ne $true){ throw 'Sprint 9 the charge disturbed the mount''s mark' }
  $a=$e.mountAttack
  if($null -eq $a -or $a.clicked -ne $true -or [int]$a.rules -lt 1 -or [int]$a.additionalDamage -ne [int]$e.final.pet.characterLevel){ throw ('Sprint 9 the mount''s real attack did not carry its Hit Dice as smite damage: '+$a.additionalDamage) }
+ foreach($name in 'additionalDamageUnmarked','additionalDamageMarked','attackBonusMarked','attackBonusUnmarked'){ if($null -eq $s.PSObject.Properties[$name] -or $null -eq $s.$name){ throw ('Sprint 9 the turn-based Smite measured no '+$name) } }
  if([int]$s.additionalDamageUnmarked -ne 0 -or [int]$s.additionalDamageMarked -ne [int]$e.final.pet.characterLevel -or [int]$s.charismaBonus -lt 1 -or ([int]$s.attackBonusMarked-[int]$s.attackBonusUnmarked) -lt [int]$s.charismaBonus){ throw 'Sprint 9 the mark did not add Charisma to hit and Hit Dice to damage, against an unmarked read' }
  if($e.targetDestroyed -ne $true -or $e.combatCleared -ne $true -or $e.dismounted -ne $true){ throw 'Sprint 9 the fight did not end cleanly with the owner dismounted' }
 }
