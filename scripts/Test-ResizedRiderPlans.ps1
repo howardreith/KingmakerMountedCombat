@@ -360,6 +360,7 @@ foreach ($c in @(
     @('nobody asked for the boots', 'whether the boots were covered', { (& $of 'stood-own').sinceLast.bootCover = $null }),
     @('a fault while it was measured', 'was measured on', { (& $of 'rode-own').sinceLast.meshFault = 'x' }),
     @('both legs on one side', 'on one side', { (& $of 'stood-both').sinceLast.framesLegsOnOneSide = 1 }),
+    @('a Dog that moved while it should have stood', 'The Dog moved in 3 looks', { (& $of 'stood-own').sinceLast.moving = 3 }),
     @('a Dog that never moved', 'was seen moving in 2 looks', { (& $of 'rode-own').sinceLast.moving = 2 }),
     @('a pair replaced under way', 'replaced the pair', { (& $of 'stood-both').seat[0].pair.generation = 4 }),
     @('another Dog', 'attached another pair', { (& $of 'on-both').pair.mount = 'pet-other' }),
