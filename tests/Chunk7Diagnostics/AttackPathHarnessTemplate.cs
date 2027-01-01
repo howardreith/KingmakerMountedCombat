@@ -2336,6 +2336,12 @@ namespace Harness
             public UnitEntityData Unaddressable;
             // Production: PairedRiderFullAttack.cs, tested in RiderFullAttackCursor.cs.
             public string DescribeRiderAttackPlan(UnitAttack attack) => "horseTravel=0.00";
+            // Production: PairedActivationControls.cs, tested in the offline table (FiveFoot.OfferedAgain).
+            public void ReofferUnpaidAttack(UnitEntityData actor) { Reoffered.Add(actor); }
+            public readonly List<UnitEntityData> Reoffered = new List<UnitEntityData>();
+            // Production: PairedRiderFullAttack.cs, tested there too (FiveFoot.Stale). No step is promised here.
+            public string StepRefusal;
+            public string TakeStepRefusal() { var why = StepRefusal; StepRefusal = null; return why; }
             public bool CanAddressActor(UnitEntityData actor, TurnBased.Controllers.TurnController turn) =>
                 Participant != null ? Participant.CanAddressActor(actor, turn) : actor != Unaddressable && (turn == null || turn.Unit == null || true);
 
@@ -2553,6 +2559,7 @@ namespace Harness
         private readonly MountedAutomaticAttackGate automaticGate = new MountedAutomaticAttackGate();
         // The player-facing warning (production: EventBus IWarningNotificationUIHandler.HandleWarning(LastFeedback)), captured here.
         private void ShowStockFeedback() => Warnings.Add(LastFeedback);
+        /* ENDS_UNKEPT_STEP */
         // MountedInteractionJournal.cs, whose own harness compiles the production body.
         private void WarnPlayer(string message, MountedCombatRejectionCode code) { LastFeedback = message; LastRejectionCodes = new[] { code }; ShowStockFeedback(); }
         private void TryLog(Func<string> line) { try { var text = line(); if (text.StartsWith("Mounted charge ", StringComparison.Ordinal)) Log.Add(text); } catch (Exception) { } }

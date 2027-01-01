@@ -132,34 +132,58 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 var mountStates = partnerContext.ActionsStates;
-                var mount = partnerContext.Unit;
-                var fresh = (ActionsState.Actions)NativeCurrentActionStates.Invoke(partnerContext, null);
-                var moveCooldown = mount.CombatState.Cooldown.MoveAction;
-                var restricted = (bool)NativeRestrictNormalMovement.Invoke(partnerContext, null);
-                var moveFeet = (float)partnerContext.GetRemainingActionMovementRangeFeet(UnitCommand.CommandType.Move).Value;
-                var standardFeet = (float)partnerContext.GetRemainingActionMovementRangeFeet(UnitCommand.CommandType.Standard).Value;
-                // That computation is native's turn-start snapshot: it treats any started Move (UsedOneMoveAction) and any
-                // started conversion as gone, and keeps a used step available (native's state machine settles those at the
-                // command's own end, which a rider-selected pair move never delivers to the private context). Mid-turn the
-                // remaining travel of each window stays, with that action's other uses lost; the live native
-                // HasFiveFootStep is the mount's remaining step, a partial step's residual included.
-                if (PairedMovementInputPolicy.PartialMoveRemains(moveCooldown, mount.IsMoveActionRestricted(), restricted, moveFeet))
-                    Rebase(mountStates.Move, CombatAction.ActivityState.Available, CombatAction.ActivityState.Lost, CombatAction.ActivityState.Lost);
-                else Rebase(mountStates.Move, fresh.Move);
-                if (PairedMovementInputPolicy.ConversionTravelRemains(moveCooldown, mount.UsedStandardAction(), restricted, standardFeet))
-                    Rebase(mountStates.Standard, CombatAction.ActivityState.Available, CombatAction.ActivityState.Lost, CombatAction.ActivityState.Lost);
-                else Rebase(mountStates.Standard, fresh.Standard);
-                // Known issues Sprint 7 (U01): a step is never promised once forced travel closed the activation's locomotion.
-                // Nor is the rounding remnant of a walked step, which an order to ride is refused on (docs/SPENT-STEP.md).
-                if (MountedMovementDisplayPolicy.PromisesFiveFootStep(LocomotionClosedForActivation() || movementState.StepIsSpent(mount), partnerContext.HasFiveFootStep()))
-                    Rebase(mountStates.FiveFootStep, fresh.FiveFootStep);
-                else Rebase(mountStates.FiveFootStep, CombatAction.ActivityState.Unable, null, null);
+                RebaseActions(partnerContext);
                 mountStates.Clear();
                 mountStates.UpdateMoveDistance();
                 path.UpdateActionStatesFromPath(mountStates);
                 mountStatesFilled = true;
             }
             finally { fillingMountStates = false; }
+        }
+
+        // The shown actions of this turn, worked out again by native from what its unit has really paid.
+        private void RebaseActions(TurnController context)
+        {
+            var states = context.ActionsStates;
+            var unit = context.Unit;
+            var fresh = (ActionsState.Actions)NativeCurrentActionStates.Invoke(context, null);
+            var moveCooldown = unit.CombatState.Cooldown.MoveAction;
+            var restricted = (bool)NativeRestrictNormalMovement.Invoke(context, null);
+            var moveFeet = (float)context.GetRemainingActionMovementRangeFeet(UnitCommand.CommandType.Move).Value;
+            var standardFeet = (float)context.GetRemainingActionMovementRangeFeet(UnitCommand.CommandType.Standard).Value;
+            // That computation is native's turn-start snapshot: it treats any started Move (UsedOneMoveAction) and any
+            // started conversion as gone, and keeps a used step available (native's state machine settles those at the
+            // command's own end, which a rider-selected pair move never delivers to the private context). Mid-turn the
+            // remaining travel of each window stays, with that action's other uses lost; the live native
+            // HasFiveFootStep is the mount's remaining step, a partial step's residual included.
+            if (PairedMovementInputPolicy.PartialMoveRemains(moveCooldown, unit.IsMoveActionRestricted(), restricted, moveFeet))
+                Rebase(states.Move, CombatAction.ActivityState.Available, CombatAction.ActivityState.Lost, CombatAction.ActivityState.Lost);
+            else Rebase(states.Move, fresh.Move);
+            if (PairedMovementInputPolicy.ConversionTravelRemains(moveCooldown, unit.UsedStandardAction(), restricted, standardFeet))
+                Rebase(states.Standard, CombatAction.ActivityState.Available, CombatAction.ActivityState.Lost, CombatAction.ActivityState.Lost);
+            else Rebase(states.Standard, fresh.Standard);
+            // Known issues Sprint 7 (U01): a step is never promised once forced travel closed the activation's locomotion.
+            // Nor is the rounding remnant of a walked step, which an order to ride is refused on (docs/SPENT-STEP.md).
+            if (MountedMovementDisplayPolicy.PromisesFiveFootStep(ReferenceEquals(context, partnerContext) && (LocomotionClosedForActivation() || movementState.StepIsSpent(unit)),
+                    context.HasFiveFootStep()))
+                Rebase(states.FiveFootStep, fresh.FiveFootStep);
+            else Rebase(states.FiveFootStep, CombatAction.ActivityState.Unable, null, null);
+        }
+
+        // Native marks the actions of a command as used when it starts. The pair's attack starts with its approach, where the attack of a
+        // character on foot has not started yet. If it ends before a blow was paid for, the marks would stay, and the cursor would offer one
+        // attack at most for the rest of the turn although nothing was spent.
+        internal void ReofferUnpaidAttack(UnitEntityData actor)
+        {
+            if (actor == null || activation?.Boundary == null || !CombatController.IsInTurnBasedCombat()) return;
+            var context = ReferenceEquals(activation.Boundary.Unit, actor) ? activation.Boundary : ReferenceEquals(partnerContext?.Unit, actor) ? partnerContext : null;
+            if (context == null || actor.UsedStandardAction()) return;
+            // Native's own marks only ever go up, so they are first taken back as at the start of a turn.
+            context.ActionsStates.Move.Reset();
+            context.ActionsStates.Standard.Reset();
+            RebaseActions(context);
+            context.ActionsStates.UpdateMoveDistance();
+            NativeNeedNewPredictions.SetValue(context, true);
         }
 
         // Known issues Sprint 7 (U01): the mount's Move and Standard prediction actions show no usable distance once the
