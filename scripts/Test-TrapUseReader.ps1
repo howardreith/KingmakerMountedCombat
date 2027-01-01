@@ -36,7 +36,7 @@ foreach ($step in 'foot','riding','walked','held','stopped') {
         $click.order = Add-Order $step 'rider' 'UnitInteractWithObject' 'Interrupt' 160; $click.pending = $click.order; $click.calledOff = 160; $click.interrupted = @(6.2, 0.0, 0.0); $click.strayed = $(if ($step -ceq 'walked') { 6.1 } else { 0.3 }); Add-Way $step $click 160 $false
         $click.to[0] = @($(if ($step -ceq 'walked') { 0.1 } else { 6.5 }), 0.0, 0.0)
         if ($step -ceq 'walked') { $click.ride = @{ order = (Add-Order $step 'riderMount' 'UnitMoveTo' 'Success' 290 289); to = @(0.0, 0.0, 0.0); asked = @(0.0, 0.0, 0.0) } }
-        $click.calledOffBy = @('rider'); $click.carrying = @{ move = $click.approaches[0].move; order = $click.order; finished = $false }
+        $click.calledOffBy = @('rider'); $click.carrying = @{ move = $click.approaches[0].move; order = $click.order; finished = $false; installed = $true; closed = 1.05 }
         $last = New-Stage 'again' 400 @($click.to[0][0],5.8,0) @(8.4,5.8,0) $mounted; $last.clicked = $true; $last.walksClicked = @(0,0,0); $last.endFrame = 620; $last.walks = @(0,0,0); $last.walksAfter = @(0,0,0); $last.friendStrayed = 0.2; $stages += $last; $act = 460
         $attempts += @{ by = 'second'; what = 'no skill'; frame = 400 }
     }
@@ -137,7 +137,7 @@ Test-Trap 'a walk replaced while the mouse rested there' 'one and the same walk'
 Test-Trap 'two rolls' '2 skill roll(s)' { $run.events += @($run.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'riding' }) }
 Test-Trap 'a roll of another skill instead' '0 skill roll(s)' { @($run.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'riding' })[0].stat = 'SkillPerception' }
 Test-Trap 'a roll outside the order' 'did not belong' { @($run.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'riding' })[0].f = 150 }
-Test-Trap 'somebody who noticed something on the way' '' { $run.events += @(Roll 'riding' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.stat = 'SkillPerception'; $c.by = 'second'; $c.id = 778; $c }) }
+Test-Trap 'somebody who noticed something on the way' '' { $run.events += @(Roll 'riding' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.stat = 'SkillPerception'; $c.by = 'second'; $c.id = 778; $c.f = 120; $c }) }
 Test-Trap 'a die that fell before the click' 'did not belong' { (Roll 'riding' 'die').f = 120 }
 Test-Trap 'a die after its own check' 'did not belong' { $die = Roll 'riding' 'die'; $check = Roll 'riding'; $n = $die.n; $die.n = $check.n; $check.n = $n }
 Test-Trap 'a check told after the act' 'did not belong' { (Roll 'riding').n = 9000 }
@@ -145,6 +145,13 @@ Test-Trap 'a check before the order began' 'did not belong' { (Roll 'riding').n 
 Test-Trap 'a friend with another walk after the click' 'second had another walk' { $run.events += @(Orders 'riding' 'second' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 908; $c.f = 180; $c }) }
 Test-Trap 'a mount with another walk during Hold' 'riderMount had another walk' { $run.events += @(Orders 'held' 'riderMount' | Select-Object -First 1 | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 909; $c.f = 200; $c }) }
 Test-Trap 'a walk that was replaced before all three were on their way' '' { $run.events += @(Orders 'riding' 'second' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 910; $c.f = 101; $c }) }
+Test-Trap 'a walk of the animal that was replaced before all three were on their way' '' { $run.events += @(Orders 'riding' 'secondMount' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 912; $c.f = 101; $c }) }
+Test-Trap 'somebody who noticed something before the click' '' { $run.events += @(Roll 'riding' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.stat = 'SkillPerception'; $c.by = 'second'; $c.id = 776; $c.f = [int](Stage 'riding' 'click').frame - 1; $c }) }
+Test-Trap 'a check of Trickery before the click' 'did not belong to the order' { $c = @(Roll 'riding')[0]; $c.f = [int](Stage 'riding' 'click').frame - 1 }
+Test-Trap 'a friend who went off while the pair was on its way, before Hold' 'the friend went on' { (Stage 'held' 'click').friendStrayed = 1.4 }
+Test-Trap 'a way that was no longer the mount''s own at Hold' 'no live way carried the order' { (Stage 'held' 'click').carrying.installed = $false }
+Test-Trap 'a pair that had come nearer before the way began' 'no live way carried the order' { (Stage 'held' 'click').carrying.closed = 0.1 }
+Test-Trap 'a check of Trickery while the mouse rested there' 'skill roll(s)' { $run.events += @(Roll 'riding' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.id = 779; $c.f = 131; $c }) }
 Test-Trap 'a friend who went off and came back' 'the friend went on' { (Stage 'held' 'again').friendStrayed = 2.0 }
 Test-Trap 'a friend sent elsewhere than the formation' 'from where the step had looked' { (Stage 'riding' 'walk').targets[1] = @(0.0, 0.0, 5.0) }
 Test-Trap 'an animal sent on its way with somebody else' 'not sent on its way alone' { (Stage 'riding' 'walk').selectedOther = @('second','secondMount') }

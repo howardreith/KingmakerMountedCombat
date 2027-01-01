@@ -142,8 +142,8 @@ function Assert-Other([string]$Step) {
     $click = Get-Stage $Step 'click'; $r = (Get-KmcPlanRow $Run $Step).result
     $id = Get-Walk $Step 2 'secondMount'
     if ([int]@($click.walksClicked)[2] -ne $id -or (Get-Gap $click.from[2] $click.to[2]) -le 0.3) { throw "In $Step the click took the animal that was not selected off its walk." }
-    if (@(Get-Orders $Step 'secondMount' | Where-Object { [int]$_.command -ne $id }).Count) { throw "In $Step the animal that was not selected got another order." }
-    $ends = @(Get-Orders $Step 'secondMount' | Where-Object { [string]$_.phase -ceq 'end' })
+    $since = [int](Get-Stage $Step 'walk').endFrame; if (@(Get-Orders $Step 'secondMount' | Where-Object { [int]$_.command -ne $id -and [int]$_.f -gt $since }).Count) { throw "In $Step the animal that was not selected got another order." }
+    $ends = @(Get-Orders $Step 'secondMount' | Where-Object { [string]$_.phase -ceq 'end' -and [int]$_.command -eq $id })
     if ($ends.Count -ne 1 -or [string]$ends[0].type -cne 'UnitMoveTo' -or [string]$ends[0].result -cne 'Success' -or [int]$ends[0].f -le [int]$click.frame -or (Get-Gap $click.to[2] $r.otherTo) -gt 1) { throw "In $Step the animal that was not selected did not finish its own walk." }
 }
 function Assert-CalledOff([string]$Step, [bool]$Stands) {
@@ -153,7 +153,7 @@ function Assert-CalledOff([string]$Step, [bool]$Stands) {
     # It was called off on the live way: nearer to the trap than at the click, and the mount's move at that very moment was the one that carried this order.
     $way = @($click.approaches)[0]; $live = Get-KmcPlanField $click 'carrying'
     if ((Get-Gap $click.from[0] $r.at) - (Get-Gap $click.interrupted $r.at) -lt 0.9) { throw "In $Step the pair was not on its way to the trap when it was called off." }
-    if ($null -eq $live -or $live.finished -ne $false -or [int]$live.move -ne [int]$way.move -or [int]$live.order -ne [int]$click.order -or [int]$way.frame -gt [int]$click.calledOff) { throw "In $Step no live way carried the order when it was called off." }
+    if ($null -eq $live -or $live.finished -ne $false -or $live.installed -ne $true -or [double]$live.closed -lt 0.9 -or [int]$live.move -ne [int]$way.move -or [int]$live.order -ne [int]$click.order -or [int]$way.frame -gt [int]$click.calledOff) { throw "In $Step no live way carried the order when it was called off." }
     if ((@($click.calledOffBy) -join ',') -cne 'rider') { throw "In $Step '$(@($click.calledOffBy) -join ',')' was selected to call it off, not the rider." }
     if (@($r.attempts | Where-Object { [string]$_.what -cne 'no skill' -and [int]$_.frame -lt [int]$again.frame }).Count) { throw "In $Step the trap was tried after all." }
     $own = @(Get-Orders $Step 'rider' | Where-Object { [int]$_.command -eq [int]$click.order })
@@ -172,7 +172,7 @@ Case 'mounted the pair stops, rides there and the rider tries it once' { [void](
 Case 'resting the mouse on it and an order nobody can carry out stop and roll nothing' {
     foreach ($step in 'foot','riding') {
         foreach ($what in 'hover','refused') { $stage = Get-Stage $step $what; if ((Get-Gap $stage.from[0] $stage.to[0]) -le 0.02 -or (Get-Gap $stage.from[1] $stage.to[1]) -le 0.02) { throw "In $step somebody stood still during '$what'." } }
-        $click = Get-Stage $step 'click'; if (@($Run.events | Where-Object { [string]$_.step -ceq $step -and [string]$_.k -ceq 'skill' -and [int]$_.f -lt [int]$click.frame }).Count) { throw "In $step something was rolled before the click." }
+        $click = Get-Stage $step 'click'; if (@($Run.events | Where-Object { [string]$_.step -ceq $step -and [string]$_.k -ceq 'skill' -and [string]$_.stat -ceq 'SkillThievery' -and [int]$_.f -lt [int]$click.frame }).Count) { throw "In $step Trickery was rolled before the click." }
     }
 }
 Case 'a companion who was not selected goes on' { Assert-Other 'foot'; Assert-Other 'riding' }

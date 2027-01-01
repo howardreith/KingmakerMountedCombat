@@ -561,6 +561,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if ((bool)plan["stopHeld"] || !ReleaseBuilder()) return false;
             if (planMode != null) plan["abortedMode"] = PlanEndMode();
             if (!PlanPeace(Game.Instance) || !PlanIdle()) return false;
+            // A trap that the plan laid is taken away by the game in its own time: the run waits for that.
+            if (planTrapGone != null && !(bool)(plan["trapGone"] = planTrapGone())) return false;
             var rider = PlanMountedRider();
             if (rider == null && PlanControlsSettled()) plan["drained"] = PlanDrained();
             if (rider == null) return PlanControlsSettled() && (bool)(plan["reselected"] = PlanReselect());
