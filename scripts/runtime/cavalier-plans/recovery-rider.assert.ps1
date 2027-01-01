@@ -15,6 +15,7 @@ Case 'the rider is knocked out and up again at once beside a healthy Horse, and 
 Case 'the camp is one full rest that brings back the Dog alone' { [void](Assert-RecoveryRest $Run 'camp' @('secondMount')); Assert-RecoveryOnlyDead $Run 'camp' }
 Case 'the stock Dog comes back as it was' { Assert-RecoveryBack $Run 'camp' 'secondMount'; Assert-RecoveryAsBefore $Run 'alive' 'woke' 'secondMount' }
 Case 'the rider is healed and the Horse is untouched' {
+    Assert-RecoveryHealed $Run 'lying' 'camp' 'rider'
     foreach ($look in 'woke','end') {
         $up = Get-RecoverySeen $Run $look 'rider'; if ($up.conscious -ne $true -or $up.dead -ne $false -or $up.hp -le (Get-RecoverySeen $Run 'lying' 'rider').hp) { throw "The rider ($look) is $($up.life) with $($up.hp) hit points, no better than before the rest." }
         $horse = Get-RecoverySeen $Run $look 'riderMount'; Assert-RecoveryAlive $Run $horse 'riderMount' "The Horse ($look)"; if ($horse.hp -ne $horse.maxHp) { throw "The Horse ($look) has $($horse.hp) of $($horse.maxHp) hit points." }

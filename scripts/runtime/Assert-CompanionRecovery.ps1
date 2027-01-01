@@ -255,6 +255,12 @@ function Assert-RecoveryOnlyDead($Run, [string]$Camp) {
         if ([string](Get-KmcPlanField $one 'id') -cne [string]$Run.units.$unit.id) { throw "$Camp revived another animal than $unit (row $($one.n))." }
     }
 }
+# The game's own rests happen in the declared camps and nowhere else, also in a run that has no camp: no recovery, no night, and nobody's single rest. The two
+# that the game gives by itself, with a level, are known (Test-RecoveryLevelRest).
+function Assert-RecoveryRested($Run) {
+    $log = Get-RecoveryLog $Run
+    foreach ($one in $log) { if ([string]$one.k -cin 'recover','interval','scene','finished','night','rest') { if (@($Run.steps | Where-Object { [string]$_.do -ceq 'camp' -and [string]$_.id -ceq [string]$one.step }).Count -ne 1 -and -not (Test-RecoveryLevelRest $Run $log $one)) { throw "The game rested in $($one.step), outside every declared rest." } } }
+}
 # -Later: for a caller who first says what became of one animal and then asks Assert-RecoveryOnlyDead itself (Assert-RecoveryBack, and nobody else).
 function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead, [switch]$Later) {
     $row = Get-KmcPlanRow $Run $Camp; $r = $row.result; $at = [string]$r.at; $log = Get-RecoveryLog $Run
@@ -272,7 +278,7 @@ function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead, [switch]$Late
     foreach ($one in $log) { if ($one.n -gt $from -and $one.n -le $to -and [string]$one.step -cne $Camp) { throw "$Camp and the record of the lives do not agree on what belongs to it (row $($one.n))." }
         if ($one.n -gt $from -and $one.n -le $to -and ($one.f -lt $row.f -or $one.f -gt $close)) { throw "The game's '$($one.k)' of $Camp lies outside its step (frame $($one.f), step $($row.f) to $close)." } }
     foreach ($name in 'before','evening','after','later') { $looks = Get-KmcPlanField $r $name; if ($null -ne $looks) { foreach ($one in @($looks.PSObject.Properties)) { if ($one.Value.frame -lt $row.f -or $one.Value.frame -gt $close) { throw "The look '$name' of $Camp at $($one.Name) lies outside its step (frame $($one.Value.frame), step $($row.f) to $close)." } } } }
-    foreach ($one in $log) { if ([string]$one.k -cin 'recover','interval','scene','finished','night','rest') { if (@($Run.steps | Where-Object { [string]$_.do -ceq 'camp' -and [string]$_.id -ceq [string]$one.step }).Count -ne 1 -and -not (Test-RecoveryLevelRest $Run $log $one)) { throw "The game rested in $($one.step), outside every declared rest." } } }
+    Assert-RecoveryRested $Run
     $calls = @(Select-RecoveryRows $log 'recover' '' $from $to); $nights = @(Select-RecoveryRows $log 'interval' '' $from $to); $scenes = @(Select-RecoveryRows $log 'scene' '' $from $to); $ends = @(Select-RecoveryRows $log 'finished' '' $from $to)
     foreach ($call in $calls + $nights + $scenes) { if ($null -eq (Get-KmcPlanField $call 'done') -or $call.done -lt $call.n -or $call.done -gt $to) { throw "A native '$($call.k)' of $Camp never came to its end." } }
     if ($nights.Count -ne 1) { throw "$Camp gave the party $($nights.Count) nights." }
@@ -442,6 +448,14 @@ function Assert-RecoveryWent($Run, [string]$Move, [string]$Rider, [double]$Least
 # The next fight: an ordinary attack of the pair on a hostile in combat.
 function Assert-RecoveryFought($Run, [string]$Step, [string]$Rider, [string]$Target) {
     if (@(Get-KmcPlanEvents $Run $Step 'roll' @{ by = $Rider; to = $Target }).Count -lt 1) { throw "$Rider did not attack in $Step." }
+}
+# What the night itself heals: somebody alive who lay down as hurt as the look before the camp showed them. In the played games an animal wakes whole, and a
+# person with one hit point more for each level; neither changes after that.
+function Assert-RecoveryHealed($Run, [string]$Seen, [string]$Camp, [string]$Unit) {
+    $r = (Get-KmcPlanRow $Run $Camp).result; $was = Get-RecoverySeen $Run $Seen $Unit; $in = Get-RecoveryLife $r.before $Unit "$Camp (before)"; $out = Get-RecoveryLife $r.after $Unit "$Camp (after)"
+    if ($in.conscious -ne $true -or $in.damage -lt 1 -or $in.hp -ne $was.hp) { throw "$Unit lay down in $Camp with $($in.hp) of $($in.maxHp) hit points, and had $($was.hp) in ${Seen}: not hurt, or healed before the rest." }
+    $due = $(if ($Unit -clike '*Mount') { $out.maxHp } else { [Math]::Min($out.maxHp, $in.hp + $in.level) }); if ($out.hp -ne $due) { throw "$Camp took $Unit from $($in.hp) to $($out.hp) hit points, not to ${due}." }
+    foreach ($look in @((Get-RecoveryLife $r.later $Unit "$Camp (later)"), (Get-RecoverySeen $Run 'woke' $Unit))) { if ($look.hp -ne $out.hp) { throw "$Unit woke in $Camp with $($out.hp) hit points and had $($look.hp) soon after." } }
 }
 # The game's other setting: whoever fell in the fight gets up after it, before and without any rest, and a rest afterwards revives nobody.
 function Assert-RecoveryRose($Run, [string]$Death, [string]$Seen, [string]$Unit) {
@@ -1059,7 +1073,7 @@ function Assert-RecoveryWhole($Run) {
                 $gave = @(for ($k = $grade.step + 1; $k -le $one.step; $k++) { $s = $Run.steps[$k - 1]; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0]; if ([string]$s.do -ceq 'levelUp' -and [string]$want.actor -ceq ($one.name -creplace 'Mount$', '')) { $s.id } })
                 if (-not $gave.Count -and $grade.level -ne 0) { throw "$($one.name) has $($grade.now) in $($grade.where) and $now in $($one.where), and no step gave it a level." } }
             $grade = [pscustomobject]@{ now = $now; where = $one.where; step = $one.step; level = $l.level } } }
-    Assert-RecoveryEvents $Run; Assert-RecoveryRaised $Run
+    Assert-RecoveryEvents $Run; Assert-RecoveryRaised $Run; Assert-RecoveryRested $Run
 }
 # Who was called back to life, over the whole run: in a camp, inside one of the game's own recoveries of the dead (whom is said by Assert-RecoveryOnlyDead); and the
 # one who is retrained, alive, once, by the game's own retraining. Nothing else in any recorded run does it, a companion that gets up after a fight included.

@@ -198,7 +198,7 @@ function New-Record([string]$Name) {
                     foreach ($phase in 'start','act','end') { $paid = @{}; if ($phase -ceq 'act') { $paid.paid = @(0.0, 0.974, 0.0) }; Event 'command' ($paid + @{ unit = $pet; phase = $phase; command = 70; type = 'UnitMoveTo'; result = 'Success'; turn = @($script:round, [string]$step.actor, [double]$script:round) }) }; $result.goal = @(4.1, 0.0, 0.0); $result.gap = 0.1; $result.orders = 1; $result.walks = @(,@(,@(4.372, 0, 50, 31, 30))); $result.allowed = [ordered]@{ ([string]$step.actor) = @(0.0, 0.0, 0); $pet = @(0.9741, 4.948, 31) }; $script:left = @(0.0, 0.974, 0.0); break }
                 $result.goal = @(7.05, 0.0, 0.0); $result.gap = 0.05
                 foreach ($unit in [string]$step.actor, ([string]$step.actor + 'Mount')) { $side = $(if ($unit -clike '*Mount') { 0.0 } else { 0.47 }); $before += [ordered]@{ unit = $unit; at = @(0.0, 0.0, $side) }; $after += [ordered]@{ unit = $unit; at = @(7.0, 0.0, $side) } } }
-            'remove' { $script:at = -1; if (-not $permanent) { foreach ($unit in $names) { if ($lives[$unit] -ceq 'dead') { $lives[$unit] = 'up'; Event 'life' @{ unit = $unit; state = 'Conscious'; hp = 30 }; $null = Log 'life' ((Pair $unit 'up') + @{ state = 'Conscious'; was = 'Dead' }) } } } }
+            'remove' { $script:at = -1; if (-not $permanent) { foreach ($unit in $names) { if ($lives[$unit] -ceq 'dead') { $lives[$unit] = 'up'; $hurt[$unit] = $levels[$unit]; Event 'life' @{ unit = $unit; state = 'Conscious'; hp = $levels[$unit] }; $rose = Log 'life' ((Pair $unit 'up') + @{ state = 'Conscious'; was = 'Dead' }); $rose.is.hp = $levels[$unit]; $rose.is.damage = 30 - $levels[$unit] } } } }
             'wait' {
                 if ([string]$step.for -ceq 'turn') { Until-Turn ([string]$step.unit)
                     # The driver shows both of the pair whose turn it waited for: all spent at the last end, or never yet, and ready with nothing spent.
@@ -249,7 +249,7 @@ function New-Record([string]$Name) {
                     $scene = Log 'scene' @{ phase = 'Manage'; scripted = $false; immediate = $false }; $scene.done = $script:log.Count; $script:f++; Log-Night $names $lives 'Sleep' $true; $script:f += 2; Log-End; $result.phases = @(); $result.scene = $true
                 }
                 $result.to = $script:log.Count
-                foreach ($unit in @($hurt.Keys)) { $hurt[$unit] += $levels[$unit] }; $script:f += 60; $script:t += 30600; $result.after = All; if ($others) { $result.others.after = Strangers; $result.others.later = Strangers }; $script:f += 200; $script:t += 6.1; $result.later = All; foreach ($unit in @($names | Where-Object { $_ -clike 's-*' })) { $result.after[$unit] = [ordered]@{ missing = $true; n = 1; frame = $script:f; id = "id-$unit"; last = (Glance $unit 'gone') }; $result.later[$unit] = $result.after[$unit] }; $result.autosave = [ordered]@{ before = $true; during = $false; restored = $true }
+                foreach ($unit in @($hurt.Keys)) { if ($unit -clike '*Mount') { $hurt.Remove($unit) } else { $hurt[$unit] += $levels[$unit] } }; $script:f += 60; $script:t += 30600; $result.after = All; if ($others) { $result.others.after = Strangers; $result.others.later = Strangers }; $script:f += 200; $script:t += 6.1; $result.later = All; foreach ($unit in @($names | Where-Object { $_ -clike 's-*' })) { $result.after[$unit] = [ordered]@{ missing = $true; n = 1; frame = $script:f; id = "id-$unit"; last = (Glance $unit 'gone') }; $result.later[$unit] = $result.after[$unit] }; $result.autosave = [ordered]@{ before = $true; during = $false; restored = $true }
             }
         }
         if ([string]$step.do -ceq 'inject' -and -not $dies -and [string]$step.unit -cnotlike '*Mount' -and (Get-KmcPlanField $step 'damage')) {
@@ -463,6 +463,9 @@ foreach ($name in 'recovery-horse-wellsave','recovery-ridingdog-wellsave') { for
 } }
 $why = Judge 'recovery-horse' $records['recovery-horse'] { param($r) & $dead $r 'riderMount'; & $extra $r 'camp' 'try' 'main' }
 $both = (@($why | Where-Object { $_ -clike '*riderMount back 0 times*it carries no mark*' }).Count -ge 1 -and @($why | Where-Object { $_ -clike '*revived somebody who was alive: ''try'' of main*' }).Count -ge 2); Check $both "an animal left dead keeps its own reason beside a wrong revival$(if (-not $both) { ' - said: ' + ($why -join ' || ') })"
+# Calls of the game for the other Horse alone, each with its whole look.
+$lone = { param($r, [int]$After, [string]$Step, [string[]]$Kinds) foreach ($kind in $Kinds) { $look = ConvertFrom-Json (ConvertTo-Json (Pair 'ownerMount' 'up') -Depth 9); Put $r.life $r.steps $After @{ k = $kind; step = $Step; f = (Row $r $Step).f; unit = 'ownerMount'; id = $look.id; is = $look.is; other = $look.other }; $After++ } }
+$unhurt = { param($l) $l.hp = $l.maxHp; $l.damage = 0 }
 foreach ($case in @(
     @('recovery-olegs','a night at Oleg''s that one member did not have','*owner did not rest*',{ param($r) Mute $r.life 'camp' @('rest') 'owner' }),
     @('recovery-olegs','the Riding Dog still dead after Oleg''s','*riderMount back 0 times*still lies dead; the game skipped it*',{ param($r) Set-Unmarked $r.life (Row $r 'camp') 'riderMount' }),
@@ -500,7 +503,7 @@ foreach ($case in @(
     @('recovery-rider','a rider who gets up later','*The game left the rider Conscious*1 frames after the fall*',{ param($r) $from = @(Logged $r.life 'out-cold' 'life')[1]; $from.f++ }),
     @('recovery-rider','a rider who gets up with all hit points','*The game left the rider Conscious with 30 hit points*',{ param($r) @(Logged $r.life 'out-cold' 'life')[1].is.hp = 30 }),
     @('recovery-rider','a rider down again before the camp','*The rider before the rest is Unconscious*',{ param($r) $l = (Row $r 'lying').result.life.rider; $l.life = 'Unconscious'; $l.conscious = $false; $l.hp = -3 }),
-    @('recovery-rider','a rider whom the night did not heal','*The rider (woke) is Conscious with 3 hit points, no better*',{ param($r) (Row $r 'woke').result.life.rider.hp = 3 }),
+    @('recovery-rider','a rider whom the night did not heal','*rider woke in camp with 6 hit points and had 3 soon after*',{ param($r) (Row $r 'woke').result.life.rider.hp = 3 }),
     @('recovery-wolf-centipede','an animal without a level','*The Wolf of Ekundayo has no level*',{ param($r) (Row $r 'alive').result.life.riderMount.level = 0 }),
     @('recovery-wolf-centipede','a rest on the journey without a new level','*rested in away, outside every declared rest*',{ param($r) (Row $r 'away').result.after.riderMount.level = 0 }),
     @('recovery-wolf-centipede','a rest on the journey of a dead animal','*rested in away, outside every declared rest*',{ param($r) Set-Gone (Row $r 'away').result.before.riderMount }),
@@ -553,6 +556,15 @@ foreach ($case in @(
     @('recovery-olegs','the player''s camp in the place of the scene','*not the rest scene*',{ param($r) Mute $r.life 'camp' @('scene') }),
     @('recovery-olegs','an immediate rest in the place of the scene''s own','*not the rest scene*',{ param($r) (Logged $r.life 'camp' 'scene')[0].immediate = $true }),
     @('recovery-olegs','no scene at Oleg''s','*not the rest scene*',{ param($r) (Row $r 'camp').result.scene = $false }),
+    @('recovery-rise','a Horse already whole as the camp began','*riderMount lay down in camp with 30 of 30 hit points, and had 3 in risen*',{ param($r) & $unhurt (Row $r 'camp').result.before.riderMount }),
+    @('recovery-rise','a stock Dog whole from the moment it rose','*secondMount lay down in camp with 30 of 30 hit points, and had 30 in risen: not hurt*',{ param($r) & $unhurt (Row $r 'risen').result.life.secondMount; & $unhurt (Row $r 'camp').result.before.secondMount }),
+    @('recovery-rise','a Horse that the night did not heal','*camp took riderMount from 3 to 3 hit points, not to 30*',{ param($r) foreach ($l in @((Row $r 'camp').result.after.riderMount, (Row $r 'camp').result.later.riderMount, (Row $r 'woke').result.life.riderMount)) { $l.hp = 3; $l.damage = 27 } }),
+    @('recovery-rider','a rider healed before the camp began','*rider lay down in camp with 6 of 30 hit points, and had 3 in lying*',{ param($r) $l = (Row $r 'camp').result.before.rider; $l.hp = 6; $l.damage = 24 }),
+    @('recovery-rider','a rider healed soon after the camp','*camp took rider from 3 to 3 hit points, not to 6*',{ param($r) $l = (Row $r 'camp').result.after.rider; $l.hp = 3; $l.damage = 27 }),
+    @('recovery-rider-fight','a rider healed before the camp began','*rider lay down in camp with 6 of 30 hit points, and had 3 in lying*',{ param($r) $l = (Row $r 'camp').result.before.rider; $l.hp = 6; $l.damage = 24 }),
+    @('recovery-rider-fight','a rider healed soon after the camp','*camp took rider from 3 to 3 hit points, not to 6*',{ param($r) $l = (Row $r 'camp').result.after.rider; $l.hp = 3; $l.damage = 27 }),
+    @('recovery-horse-deadsave','a night and a rest of its own for the other Horse in a run without a camp','*The game rested in quiet, outside every declared rest*',{ param($r) & $lone $r (Logged $r.life 'blow' 'life' 'riderMount')[-1].n 'quiet' @('night','rest') }),
+    @('recovery-horse-redeadsave','a single rest of the other Horse in a retraining without a camp','*The game rested in still, outside every declared rest*',{ param($r) & $lone $r 0 'still' @('rest') }),
     @('recovery-rise','a death for good under the gentle setting','*is finally dead after blow*',{ param($r) (Row $r 'blow').result.killed.finallyDead = $true }),
     @('recovery-rise','a Horse that waited for the rest','*riderMount in risen is Dead*',{ param($r) $l = (Row $r 'risen').result.life.riderMount; $l.life = 'Dead'; $l.conscious = $false; $l.dead = $true; $l.hp = -4 }),
     @('recovery-rise','a revival of the living','*revived somebody who was alive*',{ param($r) $row = (Logged $r.life 'camp' 'recover')[0]; Put $r.life $r.steps $row.n @{ k = 'resurrected'; unit = 'riderMount'; id = 'id-riderMount'; recovery = $row.n } }),
@@ -945,7 +957,7 @@ function Test-EveryState([string]$Of, $Run) {
 }
 function Find-Looks($Value, [string]$Where, $Into, [int]$Deep = 0) {
     if ($Deep -gt 8) { return }; if ($Value -is [array]) { $k = 0; foreach ($one in $Value) { Find-Looks $one "$Where[$k]" $Into ($Deep + 1); $k++ }; return }; if ($Value -isnot [pscustomobject]) { return }
-    if ((Test-RecoveryLook $Value) -and $Value.id -clike 'id-*') { $Into.Add([pscustomobject]@{ look = $Value; where = $Where }) }; foreach ($one in $Value.PSObject.Properties) { Find-Looks $one.Value "$Where.$($one.Name)" $Into ($Deep + 1) }
+    if ((Test-RecoveryLook $Value) -and ($Value.id -clike 'id-*' -or $Value.id -cmatch '^[0-9a-f]{8}-?[0-9a-f]{4}')) { $Into.Add([pscustomobject]@{ look = $Value; where = $Where }) }; foreach ($one in $Value.PSObject.Properties) { Find-Looks $one.Value "$Where.$($one.Name)" $Into ($Deep + 1) }
 }
 function Test-EveryLook([string]$Of, $Run) {
     $sites = New-Object 'System.Collections.Generic.List[object]'; foreach ($row in $Run.steps) { Find-Looks $row.result $row.id $sites }; foreach ($row in $Run.life.rows) { Find-Looks $row "row $($row.n) $($row.k)" $sites }
@@ -1251,7 +1263,7 @@ foreach ($pair in @('recovery-dog-ridden','blow-second','secondMount'), @('recov
     $run = ConvertFrom-Json $records[$pair[0]]; $run | Add-Member plan (Read-Plan $pair[0]); $null = . $bad[2] $run
     $why = Judge $pair[0] (ConvertTo-Json -Depth 20 -Compress ($run | Select-Object units, actors, steps, events, party, life)) $null; $hit = @($why | Where-Object { $_ -clike $bad[1] }).Count; Check $hit "refused: $($pair[0]): $($bad[0])$(if (-not $hit) { ' - said: ' + ($why -join ' || ') })" } }
 # The mark over the load: kept as it is, and given once to the animals of a save from before the repair.
-$marks = { param($b, [string]$id, [int]$many) foreach ($l in Looks-Of $b $id { param($w) $true }) { $l.resurrectOnRest = $many }; foreach ($one in $b.life.rows) { foreach ($list in 'roster','ended') { foreach ($q in @(Get-KmcPlanField $one $list)) { if ($null -ne $q -and [string]$q.id -ceq $id) { $q.resurrectOnRest = $many } } } } }
+$marks = { param($b, [string]$id, [int]$many) $its = @(Looks-Of $b $id { param($w) $true }); if (-not $its.Count) { throw 'no look was changed' }; foreach ($l in $its) { $l.resurrectOnRest = $many }; foreach ($one in $b.life.rows) { foreach ($list in 'roster','ended') { foreach ($q in @(Get-KmcPlanField $one $list)) { if ($null -ne $q -and [string]$q.id -ceq $id) { $q.resurrectOnRest = $many } } } } }
 foreach ($name in 'recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave') {
     $why = Loaded $name $null -Saved { param($lives) $lives.riderMount.resurrectOnRest = 0; $lives.ownerMount.resurrectOnRest = 0 }; Check (-not $why) "${name}: a save from before the repair, whose animals get their mark by the load, is right$(if ($why) { " - said: $why" })"
     foreach ($bad in @(@('a second mark by the load','*The loaded riderMount has the mark 2 times, not 1: it was saved with 1*',{ param($b) & $marks $b 'id-riderMount' 2 },$null), @('a mark that the load took from the other companion','*The loaded ownerMount has the mark 0 times, not 1: it was saved with 1*',{ param($b) & $marks $b 'id-ownerMount' 0 },$null),
@@ -1352,6 +1364,9 @@ foreach ($case in @(
     @('recovery-horse-deadsave','a loaded rider without the rank feature','*The loaded pair: owner level 3, rank , companion*',{ param($b) $l = (Row $b 'loaded').result.life.rider; $l.features = @($l.features | Where-Object { $_ -cnotlike '1670990255*' }) }),
     @('recovery-horse-deadsave','a walk that kept the selection','*selection was not returned*',{ param($b) (Row $b 'follow').result.reselected = $false }),
     @('recovery-horse-deadsave','a pair that was held after the fight','*own mind again*',{ param($b) (Row $b 'dies').result.mindsReturned = $false }),
+    @('recovery-horse-deadsave','a Horse that never had its own mind again after the fight, against the word of the step','*The mind of riderMount is False in lying, and was True in the loaded game*',{ param($b) foreach ($l in @('lying','woke-again','end' | ForEach-Object { (Row $b $_).result.life }) + @('before','evening','after','later' | ForEach-Object { (Row $b 'camp-again').result.$_ })) { $l.riderMount.ai = $false } }),
+    @('recovery-horse-deadsave','a rider without the own mind at the end','*The mind of rider is False in end, and was True in the loaded game*',{ param($b) (Row $b 'end').result.life.rider.ai = $false }),
+    @('recovery-horse-deadsave','a loaded Horse of whose mind nobody says anything','*Nobody says what mind riderMount had*',{ param($b) (Row $b 'loaded').result.life.riderMount.ai = $null }),
     @('recovery-horse-deadsave','a loaded rank of another source','*The load does not say where the rank comes from*',{ param($b) (Row $b 'loaded').result.rank.source = 'c' * 32 }),
     @('recovery-horse-deadsave','a loaded rank of another companion feature','*The load has another companion feature*',{ param($b) (Row $b 'loaded').result.rank.grants = @('c' * 32) }),
     @('recovery-horse-deadsave','a loaded rank that comes at level 20 alone','*The load does not say where the rank comes from: its givers*',{ param($b) (Row $b 'loaded').result.rank.givers[0].levels = @(20) }),
@@ -1503,10 +1518,19 @@ foreach ($case in @(
     @('well','another giver of the rank after the load','*The load changed the rank''s givers*',{ param($p) $p.actors.rider.ranks[0].givers[0].levels = @(20) }),
     @('well','another companion feature in the save and after the load','*The loaded rider has another companion feature*',{ param($p, $f) $p.actors.rider.ranks[0].grants = @('c' * 32); $f.actors.rider.ranks[-1].grants = @('c' * 32) }),
     @('dead','a rank that changed before the retraining','*The time before the retraining changed the rank''s petExperience*',{ param($p) (Row $p 'gendarme').result.rankBefore.petExperience = 15000 }),
+    @('dead','a second mark of the other Horse','*The loaded ownerMount has the mark 2 times, not 1: it was saved with 1*',{ param($p) & $marks $p $p.units.ownerMount.id 2 }),
+    @('dead','a mark that the load took from the other Horse','*The loaded ownerMount has the mark 0 times, not 1: it was saved with 1*',{ param($p) & $marks $p $p.units.ownerMount.id 0 }),
+    @('well','a second mark of the other Horse','*The loaded ownerMount has the mark 2 times, not 1: it was saved with 1*',{ param($p) & $marks $p $p.units.ownerMount.id 2 }),
+    @('well','a mark that the load took from the other Horse','*The loaded ownerMount has the mark 0 times, not 1: it was saved with 1*',{ param($p) & $marks $p $p.units.ownerMount.id 0 }),
+    @('dead','an older save whose other Horse gets no mark','*The loaded ownerMount has the mark 0 times, not 1: it was saved with 0*',{ param($p, $f) & $marks $p $p.units.ownerMount.id 0; foreach ($u in 'riderMount','ownerMount') { (Row $f 'save').result.lives.$u.resurrectOnRest = 0 } }),
+    @('well','another name of the other Horse after the load','*ownerMount over the load changed its name*',{ param($p) (Row $p 'loaded').result.life.ownerMount.name = 'x' }),
     @('dead','the save of another run','*did not begin from the save it is named for*',{ param($p, $f, $q) $q.cavalierCold.producerRunId = 'cav08-plan-recovery-horse-deadsave-02' }),
     @('dead','a save without a rank','*rank before the save or after its load is not recorded*',{ param($p, $f) $f.actors.rider.PSObject.Properties.Remove('ranks') }))) {
     $x = Again $case[0] $case[3]; Check ($x.pair -clike $case[2]) "refused over a save: $($case[1])$(if ($x.pair -cnotlike $case[2]) { " - said: $($x.pair)" })"
 }
+# A save that a build without the repair wrote, with today's plan: read whole, and begun from, its two Horses get their mark by the load.
+$x = New-Whole 'recovery-horse-deadsave' 'cav08-plan-recovery-horse-deadsave-04'; $p = $x.game.cavalierIsolatedCold.combatFixture.plan; foreach ($u in 'riderMount','ownerMount') { & $marks $p $p.units.$u.id 0 }; $why = Reason { Assert-KmcRecoveryWriter $x.request $x.game }; Check (-not $why) "the writer of a save from before the repair, without a mark on either Horse, is read whole$(if ($why) { " - said: $why" })"
+$x = Again 'dead' { param($p, $f) foreach ($u in 'riderMount','ownerMount') { & $marks $f $f.units.$u.id 0 } }; Check (-not $x.whole -and -not $x.pair) "and the retraining that begins from it is right$(if ($x.whole -or $x.pair) { " - said: $($x.whole) $($x.pair)" })"
 foreach ($case in @(@('a rider who gained levels here','*is not the one the loaded save held*',{ param($p) $p.actors.rider.levels = @(1,2,3) }), @('a rider who was hired here','*is not the one the loaded save held*',{ param($p) $p.actors.rider.PSObject.Properties.Remove('saved') }))) {
     $x = Again 'dead' $case[2]; Check ($x.whole -clike $case[1]) "the whole run over a save is refused: $($case[0])$(if ($x.whole -cnotlike $case[1]) { " - said: $($x.whole)" })"
 }

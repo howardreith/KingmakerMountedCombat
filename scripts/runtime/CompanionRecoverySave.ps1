@@ -67,10 +67,12 @@ function Assert-KmcRecoveryInputPair($Request, $Run, $From) {
     $save = @($From.steps | Where-Object { [string]$_.do -ceq 'save' }); if ($save.Count -ne 1) { throw 'The earlier run wrote no one save.' }
     $was = $save[0].result; $then = Get-RecoveryBefore $(if (Get-KmcPlanField $Run 'plan') { $Run } else { [pscustomobject]@{ plan = (ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)); steps = $Run.steps; units = $Run.units; life = $Run.life } }) 'gendarme'
     if ([string]$then.units.rider.id -cne [string]$was.saved.riderId -or [string]$then.units.riderMount.id -cne [string]$was.saved.mountId) { throw 'The plan began with another pair than the save holds.' }
-    foreach ($unit in 'rider','riderMount') {
+    # The pair, and the other companion that the same save carries.
+    Assert-KmcRecoveryMarks $was.lives $then
+    foreach ($unit in 'rider','riderMount','ownerMount') {
         $one = Get-RecoveryLife $was.lives $unit 'The earlier save'; $look = Get-RecoverySeen $then 'loaded' $unit
         Assert-RecoverySameAnimal $one $look "$unit over the load"
-        foreach ($field in 'id','life','finallyDead','resurrectOnRest','level','experience','hp','damage') { if ([string](Get-KmcPlanField $one $field) -cne [string](Get-KmcPlanField $look $field)) { throw "$unit was saved with $field $(Get-KmcPlanField $one $field) and loaded with $(Get-KmcPlanField $look $field)." } }
+        foreach ($field in 'id','life','finallyDead','level','experience','hp','damage') { if ([string](Get-KmcPlanField $one $field) -cne [string](Get-KmcPlanField $look $field)) { throw "$unit was saved with $field $(Get-KmcPlanField $one $field) and loaded with $(Get-KmcPlanField $look $field)." } }
     }
     $old = @(Get-KmcPlanField $From.actors.rider 'ranks'); $new = @(Get-KmcPlanField $Run.actors.rider 'ranks'); if ($old.Count -lt 1 -or $null -eq $old[-1] -or $new.Count -ne 1 -or $null -eq $new[0]) { throw 'The rank before the save or after its load is not recorded.' }
     Assert-RecoverySameRank $old[-1] $new[0] 'The load'; Assert-RecoveryRank $then $new[0] 'rider' ([string]$was.saved.mountId) 'The loaded rider'; Assert-RecoverySameRank $new[0] (Get-KmcPlanRow $Run 'gendarme').result.rankBefore 'The time before the retraining'
@@ -185,6 +187,10 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         if ($hit.hp -ne $deal.left) { throw "The hostile's damage left $($deal.left) hit points, and the look after it finds $($hit.hp)." }
         if ($dead.hp -ne $deal.left) { throw "The companion lies with $($dead.hp) hit points, the hostile's damage left $($deal.left)." }
         if ((Get-KmcPlanField $r 'mindsReturned') -ne $true) { throw 'The pair did not have its own mind again after the second death.' }
+        # The word of the step, and what every look at the two says: the mind that each had in the loaded game before the fight is the one it has after it, to the end.
+        $again = (Get-KmcPlanRow $run 'camp-again').result; foreach ($unit in 'rider','riderMount') { $own = Get-KmcPlanField (Get-RecoverySeen $run 'loaded' $unit) 'ai'; if ($own -isnot [bool]) { throw "Nobody says what mind $unit had in the loaded game." }
+            foreach ($look in @(@('woke', (Get-RecoverySeen $run 'woke' $unit)), @('lying', (Get-RecoverySeen $run 'lying' $unit))) + @(foreach ($name in 'before','evening','after','later') { ,@("camp-again ($name)", (Get-RecoveryLife (Get-KmcPlanField $again $name) $unit "camp-again ($name)")) }) + @(@('woke-again', (Get-RecoverySeen $run 'woke-again' $unit)), @('end', (Get-RecoverySeen $run 'end' $unit)))) {
+                if ((Get-KmcPlanField $look[1] 'ai') -ne $own -or (Get-KmcPlanField $look[1] 'ai') -isnot [bool]) { throw "The mind of $unit is $(Get-KmcPlanField $look[1] 'ai') in $($look[0]), and was $own in the loaded game." } } }
         if ($r.removed -ne $true -or -not (Test-KmcPlanInteger $r.peace)) { throw 'The fight of the second death was not over.' }
         # Dead for good while the fight still stood: the game's own word, its confirmation and the look after it come before the peace, and that before the step's end.
         $fell = @((Get-RecoveryLog $run) | Where-Object { [string]$_.step -ceq 'dies' -and [string]$_.k -cin 'life','finally' }); $end = Get-RecoveryLife $r.left 'riderMount' 'The end of the second death'
@@ -215,6 +221,15 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
     if ($failures.Count) { throw ('Recovery load evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
     return $passed.ToArray()
 }
+# The mark by which a rest brings a companion back. Over a load an animal keeps the number that it has. A save from before the repair has none on any of Mounted
+# Combat's own animals, and each of those gets exactly one; a save in which one of them has it is no such save. For every run that loads a recovery save.
+function Assert-KmcRecoveryMarks($Lives, $Run) {
+    $own = '4016c7db400ab721ff125aef9e65e202','b7a14f25d3c94e0d8e6f1a2c5d90e431'; $older = -not @('riderMount','ownerMount' | Where-Object { $one = Get-KmcPlanField $Lives $_; [string](Get-KmcPlanField $one 'blueprint') -cin $own -and (Get-KmcPlanField $one 'resurrectOnRest') -ne 0 }).Count
+    foreach ($unit in 'riderMount','ownerMount') {
+        $at = Get-RecoveryLife $Lives $unit 'The save'; $is = Get-RecoverySeen $Run 'loaded' $unit
+        $due = $(if ($older -and [string]$at.blueprint -cin $own) { 1 } else { $at.resurrectOnRest }); if ($is.resurrectOnRest -ne $due) { throw "The loaded $unit has the mark $($is.resurrectOnRest) times, not ${due}: it was saved with $($at.resurrectOnRest)." }
+    }
+}
 # Against the record of the save itself: the loaded companion is the saved one, with all it is, has and wears, and as dead or alive.
 function Assert-KmcRecoveryCold($Request, $Cold, $ProducerFixture) {
     $saved = $ProducerFixture.plan.steps[-1]; $pick = $Request.bearBoarCold
@@ -226,12 +241,9 @@ function Assert-KmcRecoveryCold($Request, $Cold, $ProducerFixture) {
     $old = $(if ($made.Count) { Get-KmcPlanField $made[-1].result 'rankAfter' } elseif ($ranks) { @($ranks)[-1] }); $new = (Get-KmcPlanRow $run 'loaded').result.rank
     if ($made.Count -and $null -eq $old) { throw 'The writer does not say what rank its retraining gave.' }
     if ($null -ne $old) { Assert-RecoverySameRank $old $new 'The load' }
-    # The mark by which a rest brings a companion back. Over a load an animal keeps the number that it has. A save from before the repair has none on any of Mounted
-    # Combat's own animals, and each of those gets exactly one; a save in which one of them has it is no such save.
-    $own = '4016c7db400ab721ff125aef9e65e202','b7a14f25d3c94e0d8e6f1a2c5d90e431'; $older = -not @('riderMount','ownerMount' | Where-Object { $one = Get-KmcPlanField $saved.result.lives $_; [string](Get-KmcPlanField $one 'blueprint') -cin $own -and (Get-KmcPlanField $one 'resurrectOnRest') -ne 0 }).Count
+    Assert-KmcRecoveryMarks $saved.result.lives $run
     foreach ($unit in 'riderMount','ownerMount') {
         $at = Get-RecoveryLife $saved.result.lives $unit 'The save'; $is = Get-RecoverySeen $run 'loaded' $unit
-        $due = $(if ($older -and [string]$at.blueprint -cin $own) { 1 } else { $at.resurrectOnRest }); if ($is.resurrectOnRest -ne $due) { throw "The loaded $unit has the mark $($is.resurrectOnRest) times, not ${due}: it was saved with $($at.resurrectOnRest)." }
         Assert-RecoverySameAnimal $at $is "The loaded $unit"
         foreach ($field in 'life','conscious','dead','finallyDead','hp','damage','ai') { if ([string]$at.$field -cne [string]$is.$field) { throw "The loaded $unit has $field $($is.$field), saved was $($at.$field)." } }
     }
