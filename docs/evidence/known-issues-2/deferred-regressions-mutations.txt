@@ -1,5 +1,6 @@
-Four faults built into the mod, one at a time, on commit 63814bbc5 (KI12B), offline on the development machine, no game started, 1 January 2027.
-For each: the changed file and line, scripts/Build-Local.ps1 -Configuration Release, then the earlier tests and the new ones on that build; the source was put back each time.
+Twelve faults built into the mod, one at a time, with the tests of commit 4622ec04d (KI12B), offline on the development machine, no game started, 1 January 2027. Faults 5 to 12 are the counterexamples of the second review.
+For each: the changed file and line, scripts/Build-Local.ps1 -Configuration Release, then the tests on that build; the source was put back each time.
+Faults 5, 10, 11 and 12 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. The forms recorded here replace them.
 == Fault 1: The list of characters is compared by id instead of by object
 src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
 - if (!ReferenceEquals(one[index], other[index])) return false;
@@ -20,8 +21,8 @@ Earlier: KingmakerMountedCombat.Tests.exe: TOTAL PASS=1842 FAIL=0
 Earlier: scripts/Test-MarkerOwnershipContracts.ps1: exit 0: MARKER OWNERSHIP CONTRACT PASS=18 FAIL=0; installed-assembly and compiled-product contracts, not native gameplay evidence
 Earlier: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 19 pass, 0 fail
 New, without the cases that plant a fault of their own: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 17 pass, 2 fail
-    FAIL Overhead.BrokenLink:the link names a stray: Expected: right after the repair: at most the ability given back before the link broke is there: KMC_MountCompanionAbility, KMC_MountStateAbility
-    FAIL Overhead.BrokenLink:the pet has another master: Expected: right after the repair: at most the ability given back before the link broke is there: KMC_MountCompanionAbility, KMC_MountStateAbility
+    FAIL Overhead.BrokenLink:the link names a stray: Expected: right after the repair: only the ability given back before the link broke is there: KMC_MountCompanionAbility, KMC_MountStateAbility
+    FAIL Overhead.BrokenLink:the pet has another master: Expected: right after the repair: only the ability given back before the link broke is there: KMC_MountCompanionAbility, KMC_MountStateAbility
 
 == Fault 3: A waiting marked move counts as the one under way
 src/KingmakerMountedCombat/Integration/MountedDestinationMarkers.cs
@@ -50,3 +51,104 @@ New, without the cases that plant a fault of their own: scripts/Test-MountedInte
     FAIL Overhead.ObserverTells:in real time: Expected: the observer tells of it: 0 new line(s)
     FAIL Overhead.ObserverTells:in turns: Expected: the observer tells of it: 0 new line(s)
     FAIL Overhead.Written:with the observer: Expected: the observer saw the walk, or did not look
+
+== Fault 5: A click that fails chooses the Mount ability that is left (review 2, finding 1)
+src/KingmakerMountedCombat/Integration/MountedPatchController.cs
+- var delivery = __instance.Ability; __instance.Ability = __state;
++ var delivery = __instance.Ability; __instance.Ability = __state; var handler = Kingmaker.Game.Instance.SelectedAbilityHandler; if (handler != null && handler.Ability == null && delivery.Blueprint.name == "KMC_MountCompanionAbility") handler.SetAbility(delivery);
+DLL SHA-256 bada38a21a594a91e4f84adb14e9d1f80ce323e7e1632f6124c5e68555a1c077
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.BrokenLink:the pet has another master": FAIL: Expected: right after the repair: a click on the button chooses nothing, and not KMC_MountCompanionAbility
+
+== Fault 6: The observer spends the rider's swift action when it tells of a marker in a fight (review 2, finding 2)
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- MarkerAnomalyReportCount++;
++ MarkerAnomalyReportCount++; if (pairClass == MountedMarkerClass.InternalMoveRequestsMarker && game.Player.IsInCombat) rider.CombatState.Cooldown.SwiftAction += 6f;
+DLL SHA-256 78e123f627fdd59568a5228b37f9232f8eda882f5248145418ada24446ae054b
+Earlier: KingmakerMountedCombat.Tests.exe: TOTAL PASS=1842 FAIL=0
+Earlier: scripts/Test-MarkerOwnershipContracts.ps1: exit 0: MARKER OWNERSHIP CONTRACT PASS=18 FAIL=0; installed-assembly and compiled-product contracts, not native gameplay evidence
+Earlier: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 19 pass, 0 fail
+New, without the cases that plant a fault of their own: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 17 pass, 2 fail
+    FAIL Overhead.ObserverTells:in real time: Expected: the observer only looks: Rider.paid.<SwiftAction>k__BackingField=0 -> Rider.paid.<SwiftAction>k__BackingField=6 (1)
+    FAIL Overhead.ObserverTells:in turns: Expected: the observer only looks: Rider.paid.<SwiftAction>k__BackingField=0 -> Rider.paid.<SwiftAction>k__BackingField=6 (1)
+
+== Fault 7: The observer leaves the rider the wait after a reaction (review 2, finding 3)
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- var moving = mount.View?.MovementAgent != null && mount.View.MovementAgent.IsReallyMoving;
++ var moving = mount.View?.MovementAgent != null && mount.View.MovementAgent.IsReallyMoving; if (game.Player.IsInCombat) rider.CombatState.Cooldown.AttackOfOpportunity = 5.4f;
+DLL SHA-256 3879ce1ce5759f44aeaefd7e5648a17d6bd93f86a168b2ec598ea834ddefbb5d
+Earlier: KingmakerMountedCombat.Tests.exe: TOTAL PASS=1842 FAIL=0
+Earlier: scripts/Test-MarkerOwnershipContracts.ps1: exit 0: MARKER OWNERSHIP CONTRACT PASS=18 FAIL=0; installed-assembly and compiled-product contracts, not native gameplay evidence
+Earlier: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 19 pass, 0 fail
+New, without the cases that plant a fault of their own: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 12 pass, 7 fail
+    FAIL Overhead.MarkersInAFight:in real time: Expected: the observer only looks: Rider.paid.<AttackOfOpportunity>k__BackingField=0 -> Rider.paid.<AttackOfOpportunity>k__BackingField=5.4 (1)
+    FAIL Overhead.MarkersInAFight:in real time, stopped: Expected: the observer only looks: Rider.paid.<AttackOfOpportunity>k__BackingField=0 -> Rider.paid.<AttackOfOpportunity>k__BackingField=5.4 (1)
+    FAIL Overhead.MarkersInAFight:in turns: Expected: the observer only looks: Rider.paid.<AttackOfOpportunity>k__BackingField=0 -> Rider.paid.<AttackOfOpportunity>k__BackingField=5.4 (1)
+    FAIL Overhead.ObserverChangesNothing:as it is: Expected: the observer only looks: Rider.paid.<AttackOfOpportunity>k__BackingField=0 -> Rider.paid.<AttackOfOpportunity>k__BackingField=5.4 (1)
+    FAIL Overhead.ObserverTells:in real time: Expected: the observer only looks: Rider.paid.<AttackOfOpportunity>k__BackingField=0 -> Rider.paid.<AttackOfOpportunity>k__BackingField=5.4 (1)
+    FAIL Overhead.ObserverTells:in turns: Expected: the observer only looks: Rider.paid.<AttackOfOpportunity>k__BackingField=0 -> Rider.paid.<AttackOfOpportunity>k__BackingField=5.4 (1)
+    FAIL Overhead.Written:with the observer: Expected: the observer only looks: Rider.paid.<AttackOfOpportunity>k__BackingField=0 -> Rider.paid.<AttackOfOpportunity>k__BackingField=5.4 (1)
+
+== Fault 8: To clear a place copies the ability of slot 10 into the entry of slot 9 (review 2, finding 4)
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
+- public void ClearSlot(UnitEntityData unit, int index) {
++ public void ClearSlot(UnitEntityData unit, int index) { if (Slot(unit, 9) is MechanicActionBarSlotAbility nine && Slot(unit, 10) is MechanicActionBarSlotAbility ten) nine.Ability = ten.Ability;
+DLL SHA-256 3edd62ed63772ed6b0df7860d97d812115fbab068ee2cd89771951ef46b16a37
+Earlier: KingmakerMountedCombat.Tests.exe: TOTAL PASS=1842 FAIL=0
+Earlier: scripts/Test-MarkerOwnershipContracts.ps1: exit 0: MARKER OWNERSHIP CONTRACT PASS=18 FAIL=0; installed-assembly and compiled-product contracts, not native gameplay evidence
+Earlier: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 19 pass, 0 fail
+New, without the cases that plant a fault of their own: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 12 pass, 7 fail
+    FAIL Overhead.BrokenLink:no pet: Expected: the player's own arrangement stays, and not otherwise in 9
+    FAIL Overhead.BrokenLink:no pet, its place is taken: Expected: the player's own arrangement stays, and not otherwise in 9
+    FAIL Overhead.BrokenLink:the link names a stray: Expected: the player's own arrangement stays, and not otherwise in 9
+    FAIL Overhead.SameIds:on foot: Expected: the old two lose nothing else
+    FAIL Overhead.SameIds:on foot, a load: Expected: the old two lose nothing else
+    FAIL Overhead.SameIds:riding: Expected: the old two lose nothing else
+    FAIL Overhead.SameIds:riding, a load: Expected: the old two lose nothing else
+
+== Fault 9: The Mount / Dismount ability is hidden from the list (review 2, finding 5)
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.cs
+- mountedChargeAbility.Hidden = true;
++ mountedChargeAbility.Hidden = true; mountStateAbility.Hidden = true;
+DLL SHA-256 d43a1492a4f1255b944dcf0a40885626263afdd6bd5df70fcd25877b384fe1e8
+Earlier: KingmakerMountedCombat.Tests.exe: TOTAL PASS=1842 FAIL=0
+Earlier: scripts/Test-MarkerOwnershipContracts.ps1: exit 0: MARKER OWNERSHIP CONTRACT PASS=18 FAIL=0; installed-assembly and compiled-product contracts, not native gameplay evidence
+Earlier: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 19 pass, 0 fail
+New, without the cases that plant a fault of their own: scripts/Test-MountedInteractionBehavior.ps1 -Scenario Overhead.: 11 pass, 8 fail
+    FAIL Overhead.BrokenLink:no pet: Expected: the player finds the control, once and working: 1
+    FAIL Overhead.BrokenLink:no pet, its place is taken: Expected: the player finds the control, once and working: 1
+    FAIL Overhead.BrokenLink:the link names a stray: Expected: the player finds the control, once and working: 1
+    FAIL Overhead.BrokenLink:the pet has another master: Expected: the player finds the control, once and working: 1
+    FAIL Overhead.SameIds:on foot: Expected: in the next update: the new rider has the button once, in its place, and the pet none: 1 in 30
+    FAIL Overhead.SameIds:on foot, a load: Expected: in the next update: the new rider has the button once, in its place, and the pet none: 1 in 30
+    FAIL Overhead.SameIds:riding: Expected: in the next update: the new rider has the button once, in its place, and the pet none: 1 in 30
+    FAIL Overhead.SameIds:riding, a load: Expected: in the next update: the new rider has the button once, in its place, and the pet none: 1 in 30
+
+== Fault 10: The interrupted repair reports an error (review 2, finding 6)
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
+- logger.Info("Native mounted control fact leased: ability=" + ability.name + "; unitId=" + unit.UniqueId + ".");
++ logger.Info("Native mounted control fact leased: ability=" + ability.name + "; unitId=" + unit.UniqueId + "."); if (!ShouldLease(unit, kind)) logger.Error("The control just given back has lost its entitlement: " + ability.name + ".");
+DLL SHA-256 775f6e4bddf91a8d6abf99ece9a1f14bb0b0a85ddca2fbf17e9b73cc1c82a307
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.BrokenLink:no pet": FAIL: the game reported an error: the mod: The control just given back has lost its entitlement: KMC_MountCompanionAbility.
+
+== Fault 11: The observer tells the destination for the place of a marker that an earlier order left (review 2, finding 7)
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- At = alive ? pointer.transform.position : Vector3.zero };
++ At = !alive ? Vector3.zero : command != null && !placed ? command.Target?.Point ?? Vector3.zero : pointer.transform.position };
+DLL SHA-256 a52fab2b5ed5848b3a6b136b9b466ec76610ee3540b6a91ad7dfca21d7f48b40
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.ObserverTells:in turns": FAIL: Expected: the marker is where it was put last, and not: Mounted marker observation: InternalMoveRequestsMarker; disposition=unresolved: a move no player ordered asks for a marker; riderId=Rider; mountId=Mount; generation=1; rider={entry=False;destroyed=False;visible=False;at=none;command=none;placedForCommand=False;placementFram
+
+== Fault 12: The first marker of a ridden mount is placed six frames late (review 2, finding 8)
+src/KingmakerMountedCombat/Integration/MountedPatchController.cs
+- null, nameof(PatchMethods.PointerPlacedPostfix));
++ nameof(PatchMethods.LatePointerPrefix), nameof(PatchMethods.PointerPlacedPostfix));
+src/KingmakerMountedCombat/Integration/MountedPatchController.cs
+- internal static void PointerPlacedPostfix(UnitEntityData unit)
++ internal static bool LatePointerPrefix(Kingmaker.UI.ClickPointerManager __instance, UnityEngine.Vector3 clickEventWorldPosition, UnitEntityData unit) { if (MountedDestinationMarkers.LateDone || PatchBridge.CombatFor(unit) == null) return true; MountedDestinationMarkers.LateDone = true; MountedDestinationMarkers.LateIn = 6; MountedDestinationMarkers.Late = () => __instance.AddPointer(clickEventWorldPosition, unit); return false; } internal static void PointerPlacedPostfix(UnitEntityData unit)
+src/KingmakerMountedCombat/Integration/MountedDestinationMarkers.cs
+- internal static bool RetireRiderPointer(
++ internal static bool LateDone; internal static int LateIn; internal static Action Late; internal static bool RetireRiderPointer(
+src/KingmakerMountedCombat/Integration/MountedWorldService.cs
+- internal void UpdatePairs() {
++ internal void UpdatePairs() { if (MountedDestinationMarkers.Late != null && --MountedDestinationMarkers.LateIn < 0) { var late = MountedDestinationMarkers.Late; MountedDestinationMarkers.Late = null; late(); }
+DLL SHA-256 1a1ce38451771b340e015bfa5b6fc534a337ac44cdc2aeb7456e79d07f001d7f
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time": FAIL: Expected: Mount's marker is placed as soon as its order sets out: frame 22 at (7.0, 0.0, 0.0), and not frame 16 at (0.0, 0.0, 0.0)
