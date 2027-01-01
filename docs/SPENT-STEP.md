@@ -25,7 +25,7 @@ with 12,000 walks.
 - a new order to ride (`CanMovePairedMount`), which is then refused in its own words;
 - the preview of that order while the rider is selected, which no longer shows the step as available. The question only reads; it settles no movement;
 - the mount's own turn, which the game reads while the mount is selected (`CopyGrantedMovementToContext`, Remediation II). It is told that the step is used up. Before, a remnant of 0.0000002 m was enough for the game to keep the step cursor
-  and show a step that no order could make. The mod's own count stays exact.
+  and show a step that no order could make. The mod's own count stays exact: the value shown is not read back when the order ends, and a save holds what was charged (`FiveFoot.Remnant`).
 
 Nothing else has the tolerance. An order under way, the click on an enemy and its approach, costs, saves and ordinary moves are as before. An ordinary move needs none: it has no such floor and uses up its own remnant.
 

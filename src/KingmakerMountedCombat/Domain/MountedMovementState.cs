@@ -167,7 +167,11 @@ namespace KingmakerMountedCombat.Domain
         // (nominal metres) and by its own travel. It only reads. Remaining, Advance and RemainingAcrossOrder stay exact, so an order under way,
         // its costs and a save are unchanged. A value that is no number says nothing: false.
         public static bool StepIsSpent(float stepped, float travelled, float speed, float nominalSpeed, float stepRange) =>
-            Math.Min((stepRange - stepped) / nominalSpeed * speed, stepRange - travelled) <= NegligibleStepMetres;
+            StepMetresLeft(stepped, travelled, speed, nominalSpeed, stepRange) <= NegligibleStepMetres;
+
+        // That distance: the step ends with whichever of the two counts is full first, and a slower mover comes less far in the counted time.
+        public static float StepMetresLeft(float stepped, float travelled, float speed, float nominalSpeed, float stepRange) =>
+            Math.Min((stepRange - stepped) / nominalSpeed * speed, stepRange - travelled);
 
         private static bool Finite(float value) => value >= 0f && !float.IsNaN(value) && !float.IsInfinity(value);
     }

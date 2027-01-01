@@ -1840,6 +1840,8 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_TURN_PROPERTY */
         /* ADAPTER_TURN_FIELD */
         /* ADAPTER_COPY_TO_CONTEXT */
+        /* ADAPTER_SHOWS_SPENT */
+        /* ADAPTER_CHARGED_STEP */
         private TurnController preparingTurn;
         internal string AllocationGrantIdentity(UnitEntityData mount) => Get(mount).GrantIdentity;
         /* ADAPTER_BEGIN_GRANTED */

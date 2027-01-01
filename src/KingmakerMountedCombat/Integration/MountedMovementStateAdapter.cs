@@ -27,6 +27,8 @@ namespace KingmakerMountedCombat.Integration
             internal float MoveUsed;
             internal bool StandardUsed;
             internal MountedMovementState Movement = new MountedMovementState();
+            // The turn that was last shown this step as used up although a rounding remnant is left. What it holds then is no count.
+            internal TurnController StepShownSpentIn;
             // PR #70 R9-F3 (round 11): the last step tick's start position and its reserved physical bound, replaced by the steered displacement
             // the installed mover actually executed once it is observed (the next tick or allowance read).
             internal bool StepTickPending;
@@ -214,7 +216,8 @@ namespace KingmakerMountedCombat.Integration
             state.TimeMoved = turn.TimeMoved;
             state.TimeForced = turn.TimeMovedInForceMode;
             state.TimeStepped = turn.TimeMovedByFiveFootStep;
-            state.MetresStepped = turn.MetersMovedByFiveFootStep;
+            // A step shown as used up is not read back: the count stays what was charged.
+            if (!ShowsSpentStep(allocation, turn)) state.MetresStepped = turn.MetersMovedByFiveFootStep;
             state.StepImmune = turn.ImmuneAttackOfOpportunityOnDisengage;
             state.AiStep = (bool)AiStepField.GetValue(turn);
             state.AutoStopPending = (bool)AutoStopField.GetValue(turn);
@@ -568,10 +571,22 @@ namespace KingmakerMountedCombat.Integration
             TurnMovementProperties[2].SetValue(turn, state.TimeStepped, null);
             // With the mount selected the game asks this turn whether a step is left. A rounding remnant, which no order may use, is none; the
             // allocation itself stays exact.
-            TurnMovementProperties[3].SetValue(turn, StepIsSpent(turn.Unit) ? TurnController.MetersOfFiveFootStep : state.MetresStepped, null);
+            var spent = StepIsSpent(turn.Unit) && state.MetresStepped < TurnController.MetersOfFiveFootStep;
+            allocations[turn.Unit].StepShownSpentIn = spent ? turn : null;
+            TurnMovementProperties[3].SetValue(turn, spent ? TurnController.MetersOfFiveFootStep : state.MetresStepped, null);
             TurnMovementProperties[4].SetValue(turn, state.StepImmune, null);
             AiStepField.SetValue(turn, state.AiStep);
             AutoStopField.SetValue(turn, state.AutoStopPending);
+        }
+
+        private static bool ShowsSpentStep(Allocation allocation, TurnController turn) =>
+            ReferenceEquals(allocation.StepShownSpentIn, turn) && turn.MetersMovedByFiveFootStep == TurnController.MetersOfFiveFootStep;
+
+        // The metres of the step that were charged, also where this turn was shown a used-up one. For a save.
+        internal float ChargedStepMetres(TurnController turn)
+        {
+            Allocation allocation;
+            return turn.Unit != null && allocations.TryGetValue(turn.Unit, out allocation) && ShowsSpentStep(allocation, turn) ? allocation.Movement.MetresStepped : turn.MetersMovedByFiveFootStep;
         }
 
         // The same allocation's remaining granted movement as distance (Remaining is time; native distance = time x speed).
@@ -650,6 +665,18 @@ namespace KingmakerMountedCombat.Integration
                 allocation.StandardUsed || actor.UsedStandardAction(), actor.IsMoveActionRestricted(), step, singleMove) > 0f;
         }
 
+        // How far the actor's step can still carry it at its mover's own speed (MountedMovementState.StepMetresLeft). Without a prepared allocation or
+        // readable speeds no number. The cursor asks this: it reads and never settles a step tick.
+        internal float StepMetresLeft(UnitEntityData actor)
+        {
+            Allocation allocation;
+            if (actor == null || !allocations.TryGetValue(actor, out allocation) || !allocation.Prepared) return float.NaN;
+            float speed, nominal;
+            ReadSpeeds(actor, out speed, out nominal);
+            return !SpeedsReadable(speed, nominal, true) ? float.NaN : MountedMovementState.StepMetresLeft(allocation.Movement.MetresStepped, allocation.StepTravelAt(actor.Position),
+                speed, nominal, TurnController.MetersOfFiveFootStep);
+        }
+
         // The actor's step has nothing left but a rounding remnant (MountedMovementState.StepIsSpent). Without a prepared allocation or readable
         // speeds nothing is said. The preview asks this while the pointer moves: it reads and never settles a step tick.
         internal bool StepIsSpent(UnitEntityData actor)
@@ -661,6 +688,8 @@ namespace KingmakerMountedCombat.Integration
             return SpeedsReadable(speed, nominal, true) && MountedMovementState.StepIsSpent(allocation.Movement.MetresStepped, allocation.StepTravelAt(actor.Position),
                 speed, nominal, TurnController.MetersOfFiveFootStep);
         }
+
+        internal float MoverSpeed(UnitEntityData actor) => PhysicalSpeedOf(actor);
 
         private static PropertyInfo Property(string name) => typeof(TurnController).GetProperty(name, Flags) ??
             throw new MissingMemberException(typeof(TurnController).FullName, name);

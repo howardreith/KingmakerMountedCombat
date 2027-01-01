@@ -90,7 +90,7 @@ namespace KingmakerMountedCombat.Integration
     internal enum RelationshipState { Mounted, Dismounted }
     internal sealed class Relationship { public UnitEntityData Rider, Mount; public RelationshipState State; }
     // The rider's own running order on that enemy, as the production controller answers it.
-    internal sealed class Combat { public UnitEntityData Target; public bool RunsRiderAttackOn(UnitEntityData target) => target != null && ReferenceEquals(target, Target); }
+    internal sealed class Combat { public UnitEntityData Target; public bool RunsAttackOn(UnitEntityData actor, UnitEntityData target) => target != null && ReferenceEquals(target, Target); }
     // The test that admits a blow, and a way asked of the horse's mover: here no way is ever judged, because the horse has none (above).
     internal enum MountedPairNativeAdmissionState { Unavailable, Admitted }
     internal sealed class MountedPairSingleAttack
@@ -113,6 +113,10 @@ namespace KingmakerMountedCombat.Integration
         internal bool Current = true; internal float Speed = 8f;
         internal static void MarkStepImmune(TurnController context) { context.ImmuneAttackOfOpportunityOnDisengage = true; }
         private float PhysicalSpeedOf(UnitEntityData mount) => Speed;
+        internal float MoverSpeed(UnitEntityData mount) => Speed;
+        // The speed the step is counted at; the horse's own is the same unless a case says otherwise.
+        internal float Counted = 8f;
+        internal float StepMetresLeft(UnitEntityData mount) { var m = allocations[mount].Movement; return MountedMovementState.StepMetresLeft(m.MetresStepped, m.MetresStepTravelled, Speed, Counted, TurnController.MetersOfFiveFootStep); }
         internal bool TryReadCurrentMountTravel(UnitEntityData mount, string grant, bool paired, out float seconds, out string identity)
         {
             Allocation allocation; seconds = 0f; identity = grant;
@@ -150,6 +154,9 @@ namespace KingmakerMountedCombat.Integration
         // The rider sits nearer the enemy than the horse's own position: native asks "must it approach?" from the rider, and measures the path from the horse.
         private float saddle;
         private TurnController SelectedNativeInputContext(TurnController turn) => horseSelected ? partnerContext : turn;
+        // Asked only with a way to judge, which the horse has none of here.
+        private TurnController MovementInputContext(TurnController turn) => partnerContext;
+        private float PairedMountGrantedMetres(TurnController turn, out bool step, out bool single, out string reason, TurnController input) => throw new NotSupportedException("no way is judged here");
         private string CurrentPairedGrant(UnitEntityData rider, UnitEntityData mount) => mounted ? "pair:1" : null;
 
         private const float RiderRadius = 2.5096f, PairRadius = 2.9096f, Step = TurnController.MetersOfFiveFootStep;
@@ -370,6 +377,8 @@ namespace KingmakerMountedCombat.Integration
             Pair(p => p.Move(0.5f, step: true)).Steps(PairRadius + 1f, true, "after half a metre of the step");
             Pair(p => p.Move(1.5f, step: true)).Steps(RiderRadius + 0.6f, true, "with a little of the step left");
             Pair(p => p.partnerContext.Slow = true).Steps(PairRadius + 1f, false, "a horse too slow for a step");
+            var halved = Pair(p => p.movementState.Speed = 4f); halved.Hover(PairRadius + 1f); Check(halved.settled && !halved.HorseSteps, "a horse that moves at half the speed its step is counted at is not sent 1.4 m by a step");
+            halved.movementState.Speed = 8f; halved.Hover(PairRadius + 1f); Check(halved.settled && halved.HorseSteps, "and is, once it is as fast as counted");
             Pair(p => p.rider.Weapon.Blueprint.IsRanged = true).Steps(PairRadius + 1f, false, "an archer");
             // The way to the enemy is blocked: native keeps an older, short path. The horse needs its whole movement to find a way round.
             foreach (var distance in new[] { PairRadius + 0.4f, PairRadius + 1f, PairRadius + 2f })
@@ -482,7 +491,13 @@ namespace KingmakerMountedCombat.Integration
             float? path = 5f; others = Pair(p => p.horseSelected = true); others.turn.m_HighlightedUnit = others.enemy; others.rider.Commands.Standard = new UnitAttack();
             others.AdjustRiderCursorPath(others.turn, ref path);
             Check(path == 5f && others.RiderPathUse(others.turn.ActionsStates, 5f) == 5f, "with the horse selected native reads its own path");
-            others = Pair(); others.turn.m_HighlightedUnit = others.enemy; others.rider.Commands.Standard = new UnitCommand();
+            // The horse's own cursor: its way as native measured it, unless its step cannot carry it that far; then it is a ride.
+            others = Pair(p => p.horseSelected = true); others.partnerContext.m_HighlightedUnit = others.enemy; others.horse.Commands.Standard = new UnitAttack();
+            path = 1.5f; others.AdjustRiderCursorPath(others.partnerContext, ref path); Check(path == 1.5f, "a way within the horse's step stays what it is: " + path);
+            others.movementState.Speed = 4f; others.AdjustRiderCursorPath(others.partnerContext, ref path); Check(path > Step, "at half the counted speed the step carries 1.143 m, and a way of 1.5 m is a ride: " + path);
+            path = 0f; others.movementState.Speed = float.NaN; others.AdjustRiderCursorPath(others.partnerContext, ref path); Check(path == 0f, "in reach nobody moves, whatever is known of the speed: " + path);
+            path = 1.5f; others.AdjustRiderCursorPath(others.partnerContext, ref path); Check(path == 1.5f, "and nothing is changed by a speed that cannot be read: " + path);
+            path = 5f; others = Pair(); others.turn.m_HighlightedUnit = others.enemy; others.rider.Commands.Standard = new UnitCommand();
             others.AdjustRiderCursorPath(others.turn, ref path);
             Check(path == 5f && others.RiderPathUse(others.turn.ActionsStates, 5f) == 5f, "an ability preview is untouched");
             others.rider.Commands.Standard = new UnitAttack(); others.turn.m_HighlightedUnit = null;

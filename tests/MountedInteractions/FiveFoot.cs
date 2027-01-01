@@ -182,10 +182,12 @@ static class FiveFoot
 
     // The click on the enemy as the game takes it, and the order to its end.
     private static int struckRider, struckMount; private static float came;
-    private static void Order()
+    // With the animal selected the game's way for the cursor is the animal's own, and the order walks it as it was shown. When the mouse leaves for
+    // a window right after the click that way is gone, and the animal's is searched anew, as the pair's always is for the rider.
+    private static void Order(bool mouseLeaves = false)
     {
         int rider = Struck(table.Rider), mount = Struck(table.Mount); var metres = table.Came(table.Walker); Taken = false; var told = table.Warnings.Count;
-        Table.Input(() => { if (table.Turn.IgnoreClick()) return; Taken = true; new Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler().OnClick(enemy.View.gameObject, enemy.Position, 0); });
+        Table.Input(() => { if (table.Turn.IgnoreClick()) return; Taken = true; new Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler().OnClick(enemy.View.gameObject, enemy.Position, 0); if (mouseLeaves) Ground.MouseToWindow(); });
         table.Seconds(6);
         struckRider = Struck(table.Rider) - rider; struckMount = Struck(table.Mount) - mount; came = table.Came(table.Walker) - metres;
         Runner.Measured("the click was " + (Taken ? "taken" : "dropped") + "; then: came " + came.ToString("F3") + " m, rider " + struckRider + " blows, animal " + struckMount + "; paid: " + Budgets +
@@ -263,50 +265,141 @@ static class FiveFoot
     }
 
     [Scenario("A step was offered and the animal's way turns out longer: the order is refused before anybody moves or pays; the cursor then offers the ride, and that is what a second click makes",
-        "nothing changed", "a wall with a way around", "a wall with a way around, animal first", "a wall with a way around that is taken away again", "a wall", "a wall that is taken away again")]
+        "nothing changed", "a wall with a way around", "a wall with a way around, animal first", "a wall with a way around that is taken away again", "a wall", "a wall that is taken away again",
+        "animal: nothing changed", "animal: a wall with a way around", "animal: a wall with a way around, animal first", "animal: a wall with a way around that is taken away again", "animal: a wall", "animal: a wall that is taken away again", "animal: a wall, and the way is walked as shown")]
     static void Stale(string kind)
     {
         Meet(true, 1, kind.EndsWith("animal first"));
+        var by = Ordered(ref kind);
         var x = table.Walker.Position.x;
-        var offer = Look(table.Rider);
+        var offer = Look(by);
         table.Check(offer.Full && offer.Needed && offer.Step, "a full attack after a step is offered");
         if (kind.StartsWith("a wall with")) table.Wall(x + 0.4f, 1.5f);
         else if (kind.StartsWith("a wall")) Ground.Barrier = (from, to) => to.x > x + 0.3f ? (x + 0.3f - from.x) / (to.x - from.x) : (float?)null;
         table.Frames(1);
-        Order();
-        if (kind == "nothing changed") { table.Check(struckRider == 3 && struckMount == 2 && came > 0.9f && came < 1.1f, "the step and both full attacks"); return; }
+        var shown = kind.EndsWith("as shown");
+        Order(by == table.Mount && !shown);
+        if (kind == "nothing changed" || shown) { table.Check(struckRider == offer.Rider && struckMount == 2 && came > 0.9f && came < 1.1f, "the step and every full attack that was offered"); return; }
         table.Check(Taken && came == 0 && struckRider == 0 && struckMount == 0 && Table.Walked(table.Mount) == 0 && Table.Standard(table.Mount) == 0 && Table.Walked(table.Rider) == 0 && Table.Standard(table.Rider) == 0 &&
             Restart.Partner.MetersMovedByFiveFootStep == 0, "nobody moves, strikes or pays");
         table.Check(table.Warnings.Last().Contains(kind.StartsWith("a wall with") ? "longer than the rest" : "no way to the enemy"), "the player is told why");
         if (kind.EndsWith("again")) table.NoWall();
         // The mouse has not moved.
         table.Frames(3);
-        offer = Look(table.Rider);
+        offer = Look(by);
         Order();
         if (kind == "a wall") table.Check(came == 0 && struckRider == 0 && Table.Walked(table.Mount) == 0 && Table.Standard(table.Rider) == 0, "without a way it stays refused");
-        else if (kind.EndsWith("again")) table.Check(offer.Step && struckRider == 3 && struckMount == 2, "the step is offered and made");
+        else if (kind.EndsWith("again")) table.Check(offer.Step && struckRider == offer.Rider && struckMount == 2, "the step is offered and made");
         else table.Check(!offer.Full && !offer.Step && came > Step && struckRider == offer.Rider && struckMount == offer.Mount && Table.Walked(table.Mount) > 0 && Restart.Partner.MetersMovedByFiveFootStep == 0, "the ride is offered, made and paid");
+    }
+
+    // Who is ordered by this kind. The animal reaches farther than the pair's rider, so the enemy stands that much farther off.
+    private static UnitEntityData Ordered(ref string kind)
+    {
+        if (!kind.StartsWith("animal: ")) return table.Rider;
+        kind = kind.Substring("animal: ".Length);
+        return OfAnimal();
+    }
+    private static UnitEntityData OfAnimal() { table.Moves(enemy, enemy.Position.x + Longer(table.Mount), 0); table.Frames(2); return table.Mount; }
+
+    [Scenario("One attack after a ride is offered: when the animal cannot go that far for this order, at its mover's speed and with the limit chosen on the ground, the order is refused before anybody moves or pays",
+        "rider: nothing changed", "rider: slower after the hover", "rider: one action chosen, near enough", "rider: one action chosen, too far for it", "rider: one action chosen, and the animal has no other",
+        "animal: nothing changed", "animal: slower after the hover")]
+    static void Ridden(string kind)
+    {
+        var chosen = kind.Contains("chosen"); var last = kind.EndsWith("no other");
+        Meet(true, kind.Contains("too far") ? 20 : last ? 5 : 8);
+        if (last) { table.Mount.Descriptor.State.AddCondition(Kingmaker.UnitLogic.UnitCondition.Staggered); table.Frames(2); }
+        var by = Ordered(ref kind);
+        if (chosen)
+        {
+            Ground.OverWindow = false; Over(null); table.Frames(2);
+            for (var click = 0; click < 3 && table.Turn.CurrentMovementLimit != TurnController.MovementLimit.OneAction; click++) { Table.Input(() => Game.Instance.TurnBasedCombatController.ChangeCursorAction()); table.Frames(2); }
+            table.Check(table.Turn.CurrentMovementLimit == TurnController.MovementLimit.OneAction, "right-clicks on the ground choose one action");
+            // The game's preview of the way on the ground asks whose limit counts in every frame; the table draws none.
+            table.Check(Restart.Walks(table).CurrentMovementLimit == TurnController.MovementLimit.OneAction, "and the animal takes that choice over");
+        }
+        var offer = Look(by);
+        table.Check(offer.Needed && !offer.Full && !offer.Step, "one attack after a ride is offered: " + offer);
+        if (kind.Contains("slower")) Pace(0.2f);
+        Runner.Measured("the animal moves at " + table.Mount.View.AgentASP.MaxSpeed.ToString("F3") + " m/s, limit for its order " + Restart.Walks(table).CurrentMovementLimit + "; the game counts " + Restart.Partner.GetRemainingMovementRange(true, false).ToString("F3") + " m for it");
+        Order();
+        Runner.Measured("decision: " + Restart.LastRefusal);
+        if (kind.Contains("nothing") || kind.Contains("near")) table.Check(Taken && struckRider == offer.Rider && struckMount == offer.Mount && Table.Walked(table.Mount) > 0, "the ride is made and paid");
+        else table.Check(Taken && came == 0 && struckRider == 0 && struckMount == 0 && Table.Walked(table.Mount) == 0 && Table.Standard(table.Mount) == 0 && Table.Walked(table.Rider) == 0 && Table.Standard(table.Rider) == 0 &&
+            table.Warnings.Last().Contains("longer than the mount can go"), "nobody moves, strikes or pays, and the player is told");
+    }
+
+    // How fast the animal's mover goes, as a share of the speed the game counts its step by. A step then carries the animal that share of its length.
+    private static void Pace(float share) => table.Mount.View.AgentASP.MaxSpeedOverride = share == 1 ? (float?)null : share * table.Mount.CurrentSpeedMps;
+    private static string Carries
+    {
+        get
+        {
+            var left = Restart.StepLeft(table); float mover = table.Mount.View.AgentASP.MaxSpeed, counted = table.Mount.CurrentSpeedMps;
+            return "the animal moves at " + mover.ToString("F3") + " m/s, its step is counted at " + counted.ToString("F3") + "; of the step " + (Step - left.Key).ToString("F3") + " m are counted and " + (Step - left.Value).ToString("F3") +
+                " m walked, so it can still carry it " + (Math.Min(left.Key / counted, left.Value / mover) * mover).ToString("F3") + " m";
+        }
+    }
+
+    [Scenario("An animal that moves slower than the game counts its step: a step it cannot walk is not offered, an offer that has come to be one is refused before anybody moves or pays, and what is offered is made",
+        "rider: as fast as counted", "rider: faster", "rider: a little slower", "rider: slower", "rider: slower after the hover", "rider: slower after the hover, animal first", "rider: slower, and as fast again after the refusal",
+        "animal: as fast as counted", "animal: faster", "animal: slower", "animal: slower after the hover", "animal: slower after the hover, animal first")]
+    static void Paced(string kind)
+    {
+        Meet(true, 1.6f, kind.EndsWith("animal first"));
+        var by = kind.StartsWith("animal: ") ? OfAnimal() : table.Rider;
+        var again = kind.EndsWith("refusal"); var later = kind.Contains("after the hover") || again;
+        var share = kind.Contains("faster") ? 1.5f : kind.Contains("a little") ? 0.95f : kind.Contains("slower") ? 0.5f : 1;
+        if (!later) Pace(share);
+        var offer = Look(by);
+        if (later)
+        {
+            table.Check(offer.Step && offer.Full && offer.Needed, "a full attack after a step is offered: " + offer);
+            Runner.Measured("at the hover: " + Carries);
+            Pace(share);
+            Runner.Measured("at the click: " + Carries);
+            Order();
+            Runner.Measured("after it: " + Carries + "; decision: " + Restart.LastRefusal);
+            table.Check(Taken && came == 0 && struckRider == 0 && struckMount == 0 && Table.Walked(table.Mount) == 0 && Table.Standard(table.Mount) == 0 && Table.Walked(table.Rider) == 0 && Table.Standard(table.Rider) == 0 &&
+                Restart.Partner.MetersMovedByFiveFootStep == 0 && Restart.StepLeft(table).Key == Step && Restart.StepLeft(table).Value == Step, "nobody moves, strikes or pays");
+            table.Check(table.Warnings.Last().Contains("Mounted attack not started"), "the player is told why");
+            if (again) Pace(1);
+            table.Frames(3);
+            offer = Look(by);
+        }
+        Runner.Measured("before the click: " + Carries);
+        Order();
+        Runner.Measured("after it: " + Carries);
+        table.Check(offer.Step == (again || share > 0.9f), "a step is offered when it can be walked: " + offer);
+        table.Check(Taken && struckRider == offer.Rider && struckMount == offer.Mount, "offered " + offer.Rider + " and " + offer.Mount + ", made " + struckRider + " and " + struckMount);
+        table.Check(offer.Step ? Table.Walked(table.Mount) == (struckMount == 2 ? 3 : 0) : Table.Walked(table.Mount) > 0 && Restart.Partner.MetersMovedByFiveFootStep == 0, "a step costs no movement, a ride does: " + Budgets);
     }
 
     [Scenario("An offer that no longer holds is refused before anybody moves or pays, whatever was offered; one that still holds is made",
         "a step: the way ends 0.075 m outside the strike", "a step: the way ends 0.03 m outside the strike", "a step: nothing sees the enemy from there",
         "all attacks after a ride: nothing changed", "all attacks after a ride: a wall with a way around", "all attacks after a ride: a wall with a way around, animal first",
-        "one attack after a ride: nothing changed", "one attack after a ride: a wall with a way around", "one attack after a ride: a wall")]
+        "one attack after a ride: nothing changed", "one attack after a ride: a wall with a way around", "one attack after a ride: a wall",
+        "animal: a step: the way ends 0.075 m outside the strike", "animal: a step: the way ends 0.03 m outside the strike", "animal: a step: the way ends 0.03 m within the strike", "animal: a step: nothing sees the enemy from there",
+        "animal: one attack after a ride: nothing changed", "animal: one attack after a ride: a wall with a way around", "animal: one attack after a ride: a wall")]
     static void Kept(string kind)
     {
+        var selected = kind.StartsWith("animal: "); if (selected) kind = kind.Substring(8);
         var all = kind.StartsWith("all"); var one = kind.StartsWith("one"); var gap = all ? 2.1f : one ? 5 : 1;
         Meet(true, gap, kind.EndsWith("animal first"));
+        var by = selected ? OfAnimal() : table.Rider;
         var x = table.Walker.Position.x;
-        var offer = Look(table.Rider);
+        var offer = Look(by);
         table.Check(offer.Needed && offer.Full == !one && offer.Step == !(all || one), "what is offered: " + offer);
         var way = kind.Contains("with a way around");
-        if (kind.Contains("outside the strike")) { var ends = x + gap - (kind.Contains("0.075") ? 0.075f : 0.03f); Ground.Barrier = (from, to) => to.x > ends ? (ends - from.x) / (to.x - from.x) : (float?)null; }
+        if (kind.Contains(" the strike")) { var ends = x + gap - (kind.Contains("0.075") ? 0.075f : kind.Contains("within") ? -0.03f : 0.03f); Ground.Barrier = (from, to) => to.x > ends ? (ends - from.x) / (to.x - from.x) : (float?)null; }
         else if (kind.Contains("nothing sees")) Ground.Hidden = (from, to) => true;
         else if (way) table.Wall(x + 0.4f, 1.5f);
         else if (kind.EndsWith("a wall")) Ground.Barrier = (from, to) => to.x > x + 0.3f ? (x + 0.3f - from.x) / (to.x - from.x) : (float?)null;
         table.Frames(1);
-        Order();
-        var kept = kind.Contains("nothing changed") || kind.Contains("0.03") || one && way;
+        Order(selected);
+        // The rider's blow is admitted five centimetres beyond the reach, the animal's own only within it.
+        var kept = kind.Contains("nothing changed") || kind.Contains("0.03") && (!selected || kind.Contains("within")) || one && way;
         if (kept) table.Check(Taken && struckRider == offer.Rider && struckMount == offer.Mount, "offered " + offer.Rider + " and " + offer.Mount + ", made " + struckRider + " and " + struckMount);
         else table.Check(came == 0 && struckRider == 0 && struckMount == 0 && Table.Walked(table.Mount) == 0 && Table.Standard(table.Mount) == 0 && Table.Walked(table.Rider) == 0 && Table.Standard(table.Rider) == 0 &&
             Restart.Partner.MetersMovedByFiveFootStep == 0 && (!Taken || table.Warnings.Last().Contains("Mounted attack not started")), "nobody moves, strikes or pays, and the player is told");
@@ -392,20 +485,60 @@ static class FiveFoot
 
     // Whose way the game marks on the ground: it shows a unit's pointer for that unit's own running walk only (ClickPointerManager.Update).
     private static UnitEntityData friend;
-    // What the game's own pointer manager shows after its own update of this frame: whose pointers are visible, each where its owner is going.
+    // What the game's own pointer manager shows after its own update of this frame: whose pointers are visible. Each must have been placed by the
+    // game for the walk that its owner now has, begun or not, and still stand where that walk goes.
     private static string Pointers
     {
         get
         {
             var shown = Kingmaker.UI.ClickPointerManager.Instance.UnitMarks.Where(mark => mark.Value.IsVisible).ToArray();
-            foreach (var mark in shown)
-            {
-                var walk = Table.Orders(mark.Key).OfType<Kingmaker.UnitLogic.Commands.UnitMoveTo>().FirstOrDefault(one => one.ShowTargetMarker && !one.IsFinished);
-                table.Check(walk != null, "a pointer is shown for somebody who is not going anywhere");
-                table.Check(walk.IsStarted == false || (mark.Value.transform.localPosition - walk.Target).magnitude < 0.01f, "the pointer is at " + mark.Value.transform.localPosition + ", the walk goes to " + walk.Target);
-            }
+            foreach (var mark in shown) { var fault = Fault(mark.Key, mark.Value); table.Check(fault == null, fault); }
             return Names(shown.Select(mark => mark.Key));
         }
+    }
+    private static Kingmaker.UnitLogic.Commands.UnitMoveTo Going(UnitEntityData unit) => Table.Orders(unit).OfType<Kingmaker.UnitLogic.Commands.UnitMoveTo>().FirstOrDefault(one => one.ShowTargetMarker && !one.IsFinished);
+    // A walk of somebody whose turn it is not: it waits, and the game places its pointer at once, as for every order it is given and cannot begin
+    // (ClickGroundHandler.RunCommand, which then asks for ShowDestination).
+    private static Kingmaker.UnitLogic.Commands.UnitMoveTo SendFriend(Vector3 to)
+    {
+        var walk = new Kingmaker.UnitLogic.Commands.UnitMoveTo(to, 0.3f);
+        Table.Input(() => { friend.Commands.Run(walk); Kingmaker.Controllers.Clicks.Handlers.ClickGroundHandler.ShowDestination(friend, walk.Target, false); });
+        table.Frames(3);
+        return walk;
+    }
+    private static string Fault(UnitEntityData owner, Kingmaker.UI.ClickPointerPrefab pointer)
+    {
+        var walk = Going(owner); Restart.Placed placed;
+        if (walk == null) return "a pointer is shown for somebody who is not going anywhere";
+        if (!Restart.Placements.TryGetValue(owner, out placed) || placed.For != walk) return "the pointer shown for " + Names(new[] { owner }) + " was placed for an earlier walk, not for the one to " + walk.Target;
+        var at = pointer.transform.localPosition;
+        if ((at - placed.At).magnitude >= 0.01f) return "the pointer was placed at " + placed.At + " and is at " + at;
+        return Table.Level(at - walk.Target).magnitude < 0.01f ? null : "the pointer is at " + at + ", the walk goes to " + walk.Target;
+    }
+    // Everybody's walk that the game would mark, and its pointer: when and where it was placed, and whether it is seen.
+    private static string PointerLedger => string.Join("; ", new[] { friend, table.Mount, table.Rider }.Distinct().Select(unit =>
+    {
+        var walk = Going(unit); Restart.Placed placed; Kingmaker.UI.ClickPointerPrefab pointer;
+        var marked = Kingmaker.UI.ClickPointerManager.Instance.UnitMarks.TryGetValue(unit, out pointer);
+        return Names(new[] { unit }) + ": " + (walk == null ? "no marked walk" : "walk " + Restart.Number(walk) + " to " + walk.Target + (walk.IsStarted ? ", arrived" : "")) +
+            (!marked ? ", no pointer" : ", pointer " + (pointer.IsVisible ? "seen" : "hidden") + " at " + pointer.transform.localPosition + (Restart.Placements.TryGetValue(unit, out placed) ? ", placed for walk " + Restart.Number(placed.For) + " in frame " + placed.Frame : ", never placed"));
+    }).ToArray());
+
+    [Scenario("The check of the pointers itself: one that stands for its walk passes before the walk has arrived, a moved one and one left from an earlier walk fail", "in place", "moved", "left from an earlier walk")]
+    static void PointerCheck(string kind)
+    {
+        Meet(true, 1);
+        friend = table.Companion("Friend", -6, -6);
+        var walk = SendFriend(new Vector3(-6, 0, -30));
+        var pointer = Kingmaker.UI.ClickPointerManager.Instance.UnitMarks[friend];
+        table.Check(!walk.IsStarted && pointer.IsVisible && Fault(friend, pointer) == null, "the friend is on the way and their pointer is where they go: " + PointerLedger);
+        if (kind == "moved") pointer.transform.localPosition += new Vector3(0, 0, 3);
+        // The next walk is ordered, and the game is kept from placing its pointer; the old one stays seen, as the walk is one that is marked.
+        if (kind.StartsWith("left")) { Restart.NoPlacement = true; walk = SendFriend(new Vector3(-6, 0, -20)); Restart.NoPlacement = false; }
+        var fault = Fault(friend, pointer);
+        Runner.Measured(PointerLedger + "; the check says: " + (fault ?? "in place"));
+        table.Check(pointer.IsVisible && !walk.IsStarted && Going(friend) == walk, "the pointer is seen and the walk has not arrived");
+        table.Check(kind == "in place" ? fault == null : fault != null && fault.Contains(kind == "moved" ? "was placed at" : "earlier walk"), "the check says: " + fault);
     }
     private static string Names(System.Collections.Generic.IEnumerable<UnitEntityData> units) => string.Join(", ", units.Select(unit => unit == table.Rider ? "Rider" : unit == table.Mount ? "Animal" : unit == friend ? "Friend" : "?").OrderBy(name => name).ToArray());
     private static string Marked => string.Join(", ", Game.Instance.State.Units.Where(unit => Table.Orders(unit).OfType<Kingmaker.UnitLogic.Commands.UnitMoveTo>().Any(walk => walk.ShowTargetMarker)).Select(unit => unit == table.Rider ? "Rider" : unit == table.Mount ? "Animal" : unit == friend ? "Friend" : "?").OrderBy(name => name).ToArray());
@@ -418,8 +551,7 @@ static class FiveFoot
         var mounted = !kind.StartsWith("on foot"); var key = kind.Contains("key");
         Meet(mounted, 1);
         friend = table.Companion("Friend", -6, -6);
-        var far = new Vector3(-6, 0, -30); var walk = new Kingmaker.UnitLogic.Commands.UnitMoveTo(far, 0.3f);
-        Table.Input(() => friend.Commands.Run(walk)); table.Frames(2);
+        var far = new Vector3(-6, 0, -30); var walk = SendFriend(far);
         Ground.OverWindow = false;
         Over(null); table.Frames(3);
         var ground = table.Turn.CurrentMovementLimit;
@@ -432,9 +564,11 @@ static class FiveFoot
             Table.Input(() => { table.Check(!table.Turn.IgnoreClick(), "the click is taken"); new Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler().OnClick(enemy.View.gameObject, enemy.Position, 0); });
         }
         var during = table.Turn.CurrentMovementLimit;
+        Runner.Measured("before the order: " + PointerLedger);
         table.Frames(1);
         if (kind.Contains("on the way")) table.Until(() => table.Came(table.Walker) > 0.3f, 2, "on the way");
         var marked = Marked + "; shown: " + Pointers;
+        Runner.Measured("during it: " + PointerLedger);
         if (kind.Contains("Stop")) table.Stop();
         else if (kind.Contains("dies")) Table.Input(() => enemy.Descriptor.State.Set("LifeState", Kingmaker.UnitLogic.UnitLifeState.Dead).Set("IsFinallyDead", true));
         else if (key) Table.Input(() => Game.Instance.TurnBasedCombatController.Call("ModifyMovementLimitOff"));
@@ -446,6 +580,7 @@ static class FiveFoot
         var after = (kind.Contains("selected") ? Restart.Partner : table.Turn).CurrentMovementLimit;
         Runner.Measured("limit on the ground " + ground + ", during the order " + during + " (marked: " + marked + "), afterwards " + after + " (marked: " + Marked + "; shown: " + Pointers + "); came " + table.Came(table.Walker).ToString("F3") +
             " m, blows " + Struck(table.Rider) + "; paid: " + Budgets);
+        Runner.Measured("after it: " + PointerLedger);
         table.Check(Struck(table.Rider) == (kind.Contains("selected") ? 3 : 0), "blows as the order came to its end or not");
         // What the animal does by this order is the same whoever is looked at meanwhile: after its step all its attacks, a whole turn paid.
         if (kind.Contains("selected")) table.Check(Struck(table.Mount) == 2 && Table.Walked(table.Mount) == 3 && Table.Standard(table.Mount) == 6, "the animal made " + Struck(table.Mount) + " attacks, paid: " + Budgets);
@@ -455,8 +590,10 @@ static class FiveFoot
         if (mounted) table.Check(after == ground, "the limit on the ground is what it was");
         table.ClickGround(table.Walker.Position.x, 5); table.Frames(2);
         marked = Marked + "; shown: " + Pointers;
+        Runner.Measured("the next order on the ground, on its way: " + PointerLedger);
         table.Seconds(4);
         came = table.Came(table.Walker) - came;
+        Runner.Measured("and after it: " + PointerLedger);
         Runner.Measured("the next order on the ground (marked: " + marked + "): " + came.ToString("F3") + " m; paid: " + Budgets);
         if (stepped == 0) table.Check(came > 4.5f && Table.Walked(table.Walker) > walked, "it goes all the way and is paid");
         else table.Check(Math.Abs(came + stepped - Step) < 0.06f && Table.Walked(table.Walker) == walked, "the rest of the step, for nothing");
@@ -559,6 +696,43 @@ static class FiveFoot
         if (animal) table.Check(after.Contains("a step left: False"), "the selected animal is shown no step: " + after);
         table.Check(came > Step - 0.002f && came <= Step + 0.0005f, "a whole step: " + came);
         table.Check(table.Came(table.Mount) == came && table.Idle && Table.Walked(table.Mount) == 0, "then nobody moves, waits or pays: " + table.State());
+    }
+
+    // A step that leaves a rounding remnant: the game is shown a used-up step, and the mod's own count of what was walked stays what was charged.
+    [Scenario("The remnant of a step that is shown as used up stays in the mod's own count, through the end of the order, the mouse, a second order and a save", "the rider selected", "the animal selected")]
+    static void Remnant(string kind)
+    {
+        UnitEntityData enemy;
+        var table = Fight(true, out enemy);
+        Restart.WatchCharges();
+        var animal = kind.StartsWith("the animal"); int remnants = 0; var worst = 0f; string first = null;
+        for (var trial = 0; trial < 40; trial++)
+        {
+            table.TurnOf(enemy);
+            table.Moves(table.Mount, 1000.37f + trial * 1.713f, trial * 0.619f); table.Frames(3);
+            table.TurnOf(table.Rider);
+            table.Select(animal ? table.Mount : table.Rider); table.Frames(1);
+            var angle = trial * Math.PI / 20 + 0.1; var at = table.Mount.Position;
+            float x = at.x + 9 * (float)Math.Cos(angle), z = at.z + 9 * (float)Math.Sin(angle);
+            StepTo(table, x, z);
+            // Written down inside the tick that charged it last, before anything was shown to the game.
+            var charged = Restart.Charged; var ended = Restart.StepLeft(table); var shown = Restart.Partner.MetersMovedByFiveFootStep;
+            if (!(Step - charged.Key > 0) || shown != Step) continue;
+            remnants++;
+            Key(table, true); Key(table, false); table.Frames(3);
+            var looked = Restart.StepLeft(table); var saved = Restart.SavedSteps(table);
+            var told = Restart.LastFeedback; var came = table.Came(table.Mount);
+            StepTo(table, x + (x - at.x), z + (z - at.z));
+            var second = Restart.StepLeft(table);
+            worst = Math.Max(worst, Math.Abs(Step - ended.Key - charged.Key));
+            var line = "charged " + charged.Key.ToString("R") + " m (walked " + charged.Value.ToString("R") + "), shown to the game " + shown.ToString("R") + "; the mod's count after the order " + (Step - ended.Key).ToString("R") + ", after the mouse " + (Step - looked.Key).ToString("R") +
+                ", in a save " + saved.Key.ToString("R") + " and in its turn " + saved.Value.ToString("R") + ", after a second order " + (Step - second.Key).ToString("R") + " (" + Restart.LastFeedback + ")";
+            first = first ?? line;
+            table.Check(Restart.LastFeedback.Contains("no movement available") && table.Came(table.Mount) == came && table.Idle && Table.Walked(table.Mount) == 0 && Table.Standard(table.Mount) == 0, "a second order is refused, for nothing: " + line);
+            if (Step - ended.Key != charged.Key || Step - looked.Key != charged.Key || Step - second.Key != charged.Key || saved.Key != charged.Key || saved.Value != charged.Key) { Runner.Measured(line); table.Check(false, "the count is no longer what was charged: " + line); }
+        }
+        Runner.Measured(remnants + " of 40 steps leave a remnant by the counter and are shown as used up; the count differs from the charge by at most " + (worst * 1000).ToString("F3") + " mm; the first: " + first);
+        table.Check(remnants > 0, "a remnant was met");
     }
 
     // What the turn that the game reads for the selected one offers on the ground.

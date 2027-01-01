@@ -30,6 +30,9 @@ namespace KingmakerMountedCombat.Integration
         {
             if (activation == null && armedRider == null && armedMount == null && pendingSplitMount == null) return null;
             var snapshot = activation?.Capture();
+            var partner = NativeTurnPersistence.Capture(partnerContext);
+            // What was charged, where that turn is only shown a used-up step.
+            if (partner != null) partner.Movement.MetresStepped = movementState.ChargedStepMetres(partnerContext);
             return new SavedPairedState
             {
                 RiderId = (activation?.Principal ?? armedRider)?.UniqueId,
@@ -46,7 +49,7 @@ namespace KingmakerMountedCombat.Integration
                 Boundary = activation?.Boundary == null ||
                     ReferenceEquals(activation.Boundary, Game.Instance.TurnBasedCombatController.CurrentTurn) ? null :
                     NativeTurnPersistence.Capture(activation.Boundary),
-                Partner = NativeTurnPersistence.Capture(partnerContext),
+                Partner = partner,
                 SplitReleaseRound = splitReleaseRound, PendingSplitId = pendingSplitMount?.UniqueId,
                 PendingSplitRound = pendingSplitRound, RenewalNotBeforeTicks = pairedRenewalNotBefore
             };

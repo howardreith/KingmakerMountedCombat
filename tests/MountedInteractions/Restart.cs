@@ -11,6 +11,7 @@ using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Damage;
+using Kingmaker.UnitLogic.Commands.Base;
 using TurnBased.Controllers;
 
 // A scene in the middle of a fight takes everybody out of combat and hands them back to their enemies. The game notices the end of the
@@ -57,6 +58,7 @@ static class Restart
         see(typeof(TurnController), "End", nameof(Ending));
         see(typeof(TurnController), "Prepare", nameof(Preparing));
         see(typeof(CombatController), "HandleCombatStart", nameof(Starting));
+        see(typeof(Kingmaker.UI.ClickPointerManager), "AddPointer", nameof(Placing));
         var harmony = HarmonyInstance.Create("kmc.tests.scene");
         const BindingFlags any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         Action<MethodBase, string> replace = (native, stand) => harmony.Patch(native, new HarmonyMethod(typeof(Restart).GetMethod(stand, BindingFlags.Static | BindingFlags.NonPublic)));
@@ -86,6 +88,41 @@ static class Restart
     }
 
     internal static void Knows(UnitEntityData one, UnitEntityData other) { one.Memory.Add(other); other.Memory.Add(one); }
+
+    // Where and for which walk the game itself last placed a unit's pointer on the ground.
+    internal sealed class Placed { public UnityEngine.Vector3 At; public UnitCommand For; public int Frame; }
+    internal static readonly Dictionary<UnitEntityData, Placed> Placements = new Dictionary<UnitEntityData, Placed>();
+    internal static bool NoPlacement;
+    private static readonly List<UnitCommand> numbered = new List<UnitCommand>();
+    internal static int Number(UnitCommand command) { if (!numbered.Contains(command)) numbered.Add(command); return numbered.IndexOf(command) + 1; }
+    private static bool Placing(UnityEngine.Vector3 clickEventWorldPosition, UnitEntityData unit)
+    {
+        if (NoPlacement) return false;
+        Placements[unit] = new Placed { At = clickEventWorldPosition, For = unit.Commands.Move ?? unit.Commands.Queue.OfType<Kingmaker.UnitLogic.Commands.UnitMoveTo>().FirstOrDefault(), Frame = UnityEngine.Time.frameCount };
+        return true;
+    }
+
+    // The count of a step (the game's metres, the metres walked) as the mod held it when it last showed it to the game.
+    internal static KeyValuePair<float, float> Charged { get; private set; }
+    private static void Showing(object __instance, TurnController turn)
+    {
+        var allocations = (System.Collections.IDictionary)Read(__instance, "allocations");
+        if (turn == null || !allocations.Contains(turn.Unit)) return;
+        var movement = Read(allocations[turn.Unit], "Movement");
+        Charged = new KeyValuePair<float, float>(Number(movement, "MetresStepped"), Number(movement, "MetresStepTravelled"));
+    }
+    internal static void WatchCharges() => HarmonyInstance.Create("kmc.tests.charges").Patch(Read(Turns, "movementState").GetType().GetMethod("CopyGrantedMovementToContext", All),
+        new HarmonyMethod(typeof(Restart).GetMethod(nameof(Showing), BindingFlags.Static | BindingFlags.NonPublic)));
+    // What a save made now would hold: the mod's own count, and the metres in the animal's turn.
+    internal static KeyValuePair<float, float> SavedSteps(Table table)
+    {
+        var rows = (System.Collections.IEnumerable)Read(Turns, "movementState").GetType().GetMethod("CapturePersistence", All).Invoke(Read(Turns, "movementState"), null);
+        object Part(object of, string name) => of.GetType().GetProperty(name, All)?.GetValue(of, null) ?? Read(of, name);
+        var row = rows.Cast<object>().Single(one => (string)Part(one, "ActorId") == table.Mount.UniqueId);
+        var turn = Part(Turns.GetType().GetMethod("CaptureParticipation", All, null, Type.EmptyTypes, null).Invoke(Turns, null), "Partner");
+        return new KeyValuePair<float, float>(Number(Part(row, "Movement"), "MetresStepped"), Number(Part(turn, "Movement"), "MetresStepped"));
+    }
+    internal static string LastRefusal => Lines("refused before the mount moves").LastOrDefault() ?? "none";
 
     internal static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();
     static int Prepared => Lines("Paired activation prepared: ").Count;

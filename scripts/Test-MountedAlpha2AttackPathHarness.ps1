@@ -223,6 +223,8 @@ $members=[ordered]@{
  'ADAPTER_TURN_PROPERTY'=(ExtractExpression $adapter 'private static PropertyInfo Property(string name) =>')
  'ADAPTER_TURN_FIELD'=(ExtractExpression $adapter 'private static FieldInfo Field(string name) =>')
  'ADAPTER_COPY_TO_CONTEXT'=(Extract $adapter 'internal void CopyGrantedMovementToContext(TurnController turn)')
+ 'ADAPTER_SHOWS_SPENT'=(ExtractExpression $adapter 'private static bool ShowsSpentStep(Allocation allocation, TurnController turn) =>')
+ 'ADAPTER_CHARGED_STEP'=(Extract $adapter 'internal float ChargedStepMetres(TurnController turn)')
  'ACCEPTED_WORK_ROUTING'=(Extract $patch 'internal static class MountedAcceptedWorkRouting')
  'CONTROLLER_RETAINED_PAIR_COMMANDS'=(ExtractExpression $controller 'internal bool HasRetainedPairCommands =>')
  'INTERNAL_RUN_POSTFIX'=(Extract $patch 'internal static void InternalRunPostfix(UnitCommands __instance, UnitCommand cmd, bool fromQueue)')
