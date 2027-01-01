@@ -67,6 +67,7 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => Sprint5Fixture.BodyReady(unit) && unit.View.AgentASP != null, 30, "the rebuilt body");
             yield return PlanFrames(4);
             result["body"] = PlanRiderRig(unit);
+            if (preset != null) result["preset"] = new JObject { ["index"] = presetIndex, ["asset"] = preset, ["name"] = race.Presets.ElementAt(presetIndex).name };
         }
 
         // The injected fact was a companion feature: the game's own AddPet has made the pet. It joins the plan under its owner's name.
@@ -565,6 +566,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal readonly BootCoverWatch Boots = new BootCoverWatch(); internal int Resizing; // The plans that watch the boots only.
             // There one row for every look: step, frame, the animal's clip and its time, then the covered points and all points of the left and of the right boot.
             internal readonly JArray BootFrames = new JArray(); internal int BootFramesLost;
+            internal readonly Dictionary<string, float> StillYaw = new Dictionary<string, float>();
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
             // The left-handed riders' plans only, one row a sampled frame: step, frame, the animal's clip and its time, the rider's clip and its
@@ -577,7 +579,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
-                ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1), ["worstYaw"] = WorstYaw,
+                ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1), ["worstYaw"] = WorstYaw, ["stillYaw"] = new JObject(StillYaw.Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 1)))),
                 ["maximumDeclaredTopError"] = Math.Round(MaximumDeclaredTopError, 4), ["maximumRiderEntityDistance"] = Math.Round(MaximumRootDistance, 4),
                 ["headContacts"] = HeadContacts, ["headBoneFrames"] = HeadBoneFrames, ["minimumHeadBoneToTrunk"] = HeadBoneFrames == 0 ? (double?)null : Math.Round(MinimumHeadBone, 4), ["worstHeadBone"] = WorstHeadBone, ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["framesHeadNear"] = HeadNear, ["framesHeadUnclear"] = HeadUnclear, ["firstHeadUnclear"] = FirstHeadUnclear, ["minimumHeadGap"] = MinimumHeadGap == float.MaxValue ? (double?)null : Math.Round(MinimumHeadGap, 4), ["worstHeadGap"] = WorstHeadGap, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
@@ -627,7 +629,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var plan = (string)planDocument?["name"]; var resizing = PlanSeatSampling.EveryFrameOfAChange(plan, PlanSizeLeft(rider), PlanSizeLeft(mount));
                 float dogTime = 0f; var dogClip = PlanSeatSampling.WatchesBoots(plan) ? PlanLeadingClip(mount, out dogTime) : null;
                 var every = resizing || PlanSeatSampling.EveryFrameOfAClip(plan, dogClip);
-                if ((every || Time.frameCount % 6 == 0) && (!PlanComparesHands && !every || Time.frameCount != planSeatSampled))
+                if ((every || Time.frameCount % 6 == 0) && (!PlanComparesHands && !every && !PlanSeatSampling.OncePerFrame(plan) || Time.frameCount != planSeatSampled))
                 {
                     planSeatSampled = Time.frameCount;
                     var seat = PlanSeatGeometry(rider, mount, PlanMountSurface(mount, rider));
@@ -669,6 +671,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (seat["backTiltDegrees"] != null) watch.MaximumTiltDegrees = Math.Max(watch.MaximumTiltDegrees, (float)seat["backTiltDegrees"]);
                     // How far the back under the seat turns away from the animal's own heading: the legs turn with it, the flanks do not.
                     var yaw = seat["backForward"] is JObject ahead ? Mathf.Abs(Mathf.Atan2((float)ahead["x"], (float)ahead["z"])) * Mathf.Rad2Deg : 0f;
+                    // By step, and only while nobody moves or acts: what an idle did in one step is not hidden by a greater turn in the next.
+                    float still; if (!moving && !acting && (!watch.StillYaw.TryGetValue(step, out still) || yaw > still)) watch.StillYaw[step] = yaw;
                     if (yaw > watch.MaximumYawDegrees) { watch.MaximumYawDegrees = yaw; watch.WorstYaw = where; }
                     rearing = seat["backTiltDegrees"] != null && (float)seat["backTiltDegrees"] > 30f;
                     if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, PlanTopError((float)seat["declaredTopMinusSurface"], (float)seat["backTiltDegrees"]));

@@ -287,6 +287,8 @@ function Assert-BarebackStood($Watch, [string]$Step, [string]$Wait, [double]$Lea
     foreach ($part in 'shin','boot') { $deep = Get-KmcPlanField $Watch.meshDeepest $part; if ($null -eq $deep -or [double]$deep -gt 0.08) { throw "Before $Step the drawn $part lay $deep m under the mount's skin while it only stood ($($Watch.meshWorst.$part))." } }
     $turned = Get-KmcPlanField $Watch 'maximumBackYawDegrees'; $when = [string](Get-KmcPlanField $Watch 'worstYaw')
     if ($null -eq $turned) { throw "$Step does not say how far the trunk turned." }
+    # A newer record keeps the greatest turn of each step while nobody moved or acted: then a greater one under the pictures does not hide that of the wait.
+    $still = Get-KmcPlanField $Watch 'stillYaw'; if ($null -ne $still -and $null -ne (Get-KmcPlanField $still $Wait)) { $turned = [double](Get-KmcPlanField $still $Wait); $when = "$Wait@0" }
     # An animal without a watchful idle has no turn to show; its seat was held to the same depth above.
     if ($Least -eq 0) { return }
     if ([double]$turned -lt $Least) { throw "Not exercised: before $Step the trunk turned at most $turned degrees, so the watchful idle was not seen." }

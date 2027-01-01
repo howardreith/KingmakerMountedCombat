@@ -1121,6 +1121,7 @@
       "paths": [
         "scripts/runtime/Assert-BarebackSweep.ps1",
         "scripts/runtime/Assert-BarebackTall.ps1",
+        "scripts/runtime/Assert-RiderFit.ps1",
         "scripts/runtime/cavalier-plans/bearboar-*-halforc*",
         "scripts/runtime/cavalier-plans/bearboar-*-tall*",
         "scripts/Test-RiderFitPlans.ps1",

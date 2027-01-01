@@ -31,6 +31,12 @@ namespace KingmakerMountedCombat.Diagnostics
         // The Riding Dog looks about in its clip _alert and twists its back up to 26 degrees; half a second of that hid a boot (run 52913095104), and every sixth frame saw it twice.
         internal static bool EveryFrameOfAClip(string plan, string clip) { return plan == "dog-alert" && clip == "_alert"; }
 
+        // The seat plans of the riders nobody had seated (KI11B3): a plan may ask twice within one drawn frame, as one step ends and the next begins, and such a look is no second look.
+        internal static bool OncePerFrame(string plan)
+        {
+            return plan == "bearboar-wolf-tall" || plan == "bearboar-leopard-tall" || plan != null && plan.StartsWith("bearboar-", StringComparison.Ordinal) && plan.EndsWith("-halforc", StringComparison.Ordinal);
+        }
+
         internal const string Measured = "measured back", Standing = "standing place", Dog = "saddle of the Riding Dog", Horse = "saddle of the Horse";
 
         // A measured back has always been asked itself. The older fixed seats are judged from the animal's standing place in every plan but these two,

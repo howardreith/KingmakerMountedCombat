@@ -1,0 +1,37 @@
+param($Run)
+# The riders nobody had seated (KI11B3, docs/evidence/known-issues-2/rider-fit.md): bearboar-*-halforc, bearboar-wolf-tall and bearboar-leopard-tall. Read after the shared reader of
+# the plan, which judges each seat: that every seat carries exactly the body the plan had made, by race, sex, hand and preset; that one companion and the pair of the last Mount
+# order are looked at throughout, and that this companion is the one released; and, in the sweeps, that the seat was still sound for two seconds after it had settled for two.
+$races = @{ halforc = 'HalfOrcRace'; elf = 'ElfRace'; human = 'HumanRace' }
+$body = $null; $pair = $null; $pet = $null; $skeleton = $null; $seats = 0
+foreach ($step in @($Run.plan.steps)) {
+    $id = [string]$step.id
+    if ($null -ne (Get-KmcPlanField $step 'body')) {
+        $part = ([string]$step.body).Split(':'); $made = (Get-KmcPlanRow $Run $id).result; $preset = Get-KmcPlanField $made 'preset'
+        if ($part.Count -lt 3 -or $part[2] -cne '0' -or $null -eq $preset -or [int]$preset.index -ne 0 -or [string]::IsNullOrEmpty([string]$preset.name)) { throw "$id did not make the first body of its race and sex." }
+        $body = @{ race = $races[$part[0]]; gender = $part[1]; mirror = $part[-1] -ceq 'left'; preset = [string]$preset.name }; $skeleton = $null
+    }
+    elseif ($step.do -ceq 'mount') {
+        $pair = Get-KmcPlanField (Get-KmcPlanRow $Run $id).result 'pair'
+        if ($null -eq $pair -or [string]$pair.rider -cne [string]$Run.units.rider.id -or [string]::IsNullOrEmpty([string]$pair.mount) -or [string]::IsNullOrEmpty([string]$pair.id)) { throw "$id attached another pair." }
+        if ($null -eq $pet) { $pet = [string]$pair.mount } elseif ([string]$pair.mount -cne $pet) { throw "$id mounted $($pair.mount), not the companion $pet." }
+    }
+    elseif ($step.do -ceq 'observe') {
+        $row = Get-BarebackSeat $Run $id; $rig = $row.rig; $seats++
+        if ([string]$rig.race -cne $body.race -or [string]$rig.gender -cne $body.gender -or [bool]$rig.mirror -ne $body.mirror -or [string]$rig.preset -cne $body.preset) { throw "$id seats $($rig.race) $($rig.gender) $($rig.preset), mirror $($rig.mirror), not the body that was made: $($body.race) $($body.gender) $($body.preset), mirror $($body.mirror)." }
+        if ($null -eq $skeleton) { $skeleton = [string]$rig.skeleton } elseif ([string]$rig.skeleton -cne $skeleton) { throw "$id seats the skeleton $($rig.skeleton), before it was $skeleton." }
+        if ([string]$row.companion.id -cne $pet) { throw "$id rides $($row.companion.id), not the companion $pet." }
+        $now = Get-KmcPlanField $row 'pair'; if ($null -eq $now -or [string]$now.id -cne [string]$pair.id -or [int]$now.generation -ne [int]$pair.generation) { throw "$id looks at another pair than the one that mounted." }
+        if (-not $id.StartsWith('seat-', [StringComparison]::Ordinal)) { continue }
+        # The way into the pose was watched by itself: of it the animal's head counts, as everywhere. Then two seconds in which nobody moves or acts.
+        $key = $id.Substring(5); $still = (Get-KmcPlanRow $Run "still-$key").result
+        if ($null -ne (Get-KmcPlanField $still 'before')) { Assert-BarebackHeadClear $still.before "still-$key" $false }
+        $watch = (Get-KmcPlanRow $Run $id).result.sinceLast; if ($null -eq $watch) { throw "$id was measured on no frame after settling." }
+        Assert-BarebackWatch $Run $id 5 0
+        if ([int]$watch.acting -ne 0) { throw "Before $id somebody still acted in $($watch.acting) frames after the seat should have settled." }
+        if ([int]$watch.meshFrames -ne [int]$watch.frames) { throw "Before $id the drawn rider was measured in $($watch.meshFrames) of $($watch.frames) frames." }
+        Assert-BarebackStood $watch $id "still-$key" 0
+    }
+}
+if ($seats -lt 5) { throw "Only $seats seats were looked at." }
+if ([string](Get-KmcPlanRow $Run 'release').result.released -cne $pet) { throw "The plan released $((Get-KmcPlanRow $Run 'release').result.released), not its companion $pet." }

@@ -49,7 +49,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners with" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses traced fades of left refuse target seatless" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item meanwhile" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
-            { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
+            { "wait", "for unit fact caster condition present count event within since fresh" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "shortcut", "actor" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
         };
@@ -2084,6 +2084,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private IEnumerator PlanAwait(Game game, JObject step, UnitEntityData unit, JObject result)
         {
+            // The watch of the seat begins anew with this wait; what it saw until now stands in this step's own row.
+            if ((bool?)step["fresh"] == true) { result["before"] = planSeatWatch?.Report(); planSeatWatch = null; }
             var within = (double?)step["within"] ?? 40;
             var present = (bool?)step["present"] != false;
             var count = (double?)step["count"] ?? 1;
