@@ -1924,7 +1924,7 @@ static class Barding
             foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)) field.SetValue(item, field.GetValue(kind));
     });
 
-    [Scenario("Of a suit whose place has changed a campaign gets one, whatever a review build left behind", "Stagrunner: a new campaign", "Stagrunner: taken at the former place", "Stagrunner: left lying at the former place", "Stagrunner: left there, and the new place is seen first", "Stagrunner: taken at the new place, and the former place remembers", "Stagrunner: two at once", "Stagrunner: the container is in a part of the place", "Stagrunner: first draft, taken at the former place", "Stagrunner: first draft, left lying at the former place", "Stagrunner: first draft, put back at the former place", "Stagrunner: first draft, and the story is done with that place", "Stagrunner: first draft, sold since, and the story is done with that place", "Stagrunner: first draft, left somewhere else", "Stagrunner: first draft, left on the ground by the new place", "Stagrunner: first draft, made better by Craft Magic Items", "Stagrunner: first draft, made better and sold", "Stagrunner: first draft, sold to a merchant with goods of his own", "Stagrunner: laid twice by a later draft, saved beside it", "Stagrunner: something else has its identity for a name", "Stagrunner: another place cannot be read", "The Last Outrider: a new campaign", "The Last Outrider: taken at the former place", "The Last Outrider: left lying at the former place", "The Last Outrider: left there, and the new place is seen first", "The Last Outrider: taken at the new place, and the former place remembers", "The Last Outrider: two at once", "The Last Outrider: the container is in a part of the place", "The Last Outrider: first draft, taken at the former place", "The Last Outrider: first draft, left lying at the former place", "The Last Outrider: first draft, put back at the former place", "The Last Outrider: first draft, and the story is done with that place", "The Last Outrider: first draft, sold since, and the story is done with that place", "The Last Outrider: first draft, left somewhere else", "The Last Outrider: first draft, left on the ground by the new place", "The Last Outrider: first draft, made better by Craft Magic Items", "The Last Outrider: first draft, made better and sold", "The Last Outrider: laid twice by a later draft, saved beside it", "The Last Outrider: laid twice and taken twice, one put back")]
+    [Scenario("Of a suit whose place has changed a campaign gets one, whatever a review build left behind", "Stagrunner: a new campaign", "Stagrunner: taken at the former place", "Stagrunner: left lying at the former place", "Stagrunner: left there, and the new place is seen first", "Stagrunner: taken at the new place, and the former place remembers", "Stagrunner: two at once", "Stagrunner: the container is in a part of the place", "Stagrunner: first draft, taken at the former place", "Stagrunner: first draft, left lying at the former place", "Stagrunner: first draft, put back at the former place", "Stagrunner: first draft, and the story is done with that place", "Stagrunner: first draft, sold since, and the story is done with that place", "Stagrunner: first draft, left somewhere else", "Stagrunner: first draft, left on the ground by the new place", "Stagrunner: first draft, made better by Craft Magic Items", "Stagrunner: first draft, made better and sold", "Stagrunner: first draft, made better and sold, and the game loaded since", "Stagrunner: first draft, sold to a merchant with goods of his own", "Stagrunner: laid twice by a later draft, saved beside it", "Stagrunner: something else has its identity for a name", "Stagrunner: another place cannot be read", "The Last Outrider: a new campaign", "The Last Outrider: taken at the former place", "The Last Outrider: left lying at the former place", "The Last Outrider: left there, and the new place is seen first", "The Last Outrider: taken at the new place, and the former place remembers", "The Last Outrider: two at once", "The Last Outrider: the container is in a part of the place", "The Last Outrider: first draft, taken at the former place", "The Last Outrider: first draft, left lying at the former place", "The Last Outrider: first draft, put back at the former place", "The Last Outrider: first draft, and the story is done with that place", "The Last Outrider: first draft, sold since, and the story is done with that place", "The Last Outrider: first draft, left somewhere else", "The Last Outrider: first draft, left on the ground by the new place", "The Last Outrider: first draft, made better by Craft Magic Items", "The Last Outrider: first draft, made better and sold", "The Last Outrider: laid twice by a later draft, saved beside it", "The Last Outrider: laid twice and taken twice, one put back")]
     static void Moved(string how)
     {
         var name = how.Substring(0, how.IndexOf(':')); how = how.Substring(name.Length + 2);
@@ -1981,10 +1981,12 @@ static class Barding
                 {
                     // Nothing is kept of the former place, no note and no file: only the suit itself is there to tell.
                     game.Player.GameTime = TimeSpan.FromDays(40); draft(true); made.Clear(); visited[place.Lists[old].Area].RemoveAt(1); var suit = bags.Items.Last(item => item.Blueprint == place.Suit); var ours = 1;
-                    if (how.Contains("sold")) { bags.Remove(suit); ours = 0; game.Player.SharedVendorTables.GetTable(place.Post.Smithy).Add(place.Suit, 1); }
+                    if (how.EndsWith("sold since, and the story is done with that place")) { bags.Remove(suit); ours = 0; game.Player.SharedVendorTables.GetTable(place.Post.Smithy).Add(place.Suit, 1); }
                     if (how.Contains("made better"))
                     {
                         var better = Better(place.Post.Stable, place.Suit); bags.Remove(suit); ours = 0; if (how.Contains("sold")) game.Player.SharedVendorTables.GetTable(place.Post.Smithy).Add(better, 1); else bags.Add(better, 1);
+                        // Loaded: no table is open yet, and only the saved rows tell.
+                        if (how.Contains("loaded since")) { game.Player.SharedVendorTables.PreSave(); ((System.Collections.IDictionary)game.Player.SharedVendorTables.Get("m_Dictionary")).Clear(); }
                     }
                     if (how.Contains("ground")) { var dropped = new LootData(new Kingmaker.Blueprints.Loot.LootEntry[0]); bags.Transfer(suit, dropped.Loot); ours = 0; ground = dropped; }
                     if (how.Contains("goods of his own")) { var bokken = place.Post.Stable.World.Person("Bokken", 0, 0, true); var wares = bokken.Descriptor.Ensure<Kingmaker.UnitLogic.Parts.UnitPartVendor>().Inventory; bags.Transfer(suit, wares); ours = 0; stands = bokken; }
@@ -2073,6 +2075,25 @@ static class Barding
             game.Player.Inventory.Transfer(stable.Suit(Leather), vendor.Inventory); var said = string.Join("; ", stable.Guarded); Check(said.StartsWith("the goods of ") && said.Contains("buy it back") && said.Contains(" holds "), "what he bought: " + said);
         }
         finally { foreach (var item in vendor.Inventory.Items.ToArray()) vendor.Inventory.Remove(item); game.State.Set("LoadedAreaState", before); place.Post.Offer(false); }
+    }
+
+    // As Craft Magic Items keeps it: an effect on the one who works, and in it a list with both pieces.
+    private sealed class Work { public ItemEntity UpgradeItem, ResultItem; public Kingmaker.Blueprints.Items.BlueprintItem ItemBlueprint; }
+    private sealed class Timer : Kingmaker.UnitLogic.Buffs.Components.BuffLogic { public System.Collections.Generic.List<Work> CraftingProjects = new System.Collections.Generic.List<Work>(); }
+
+    [Scenario("The removal check names a suit that somebody is still working on with Craft Magic Items", "the piece it began with", "the piece it is to become", "its kind alone", "something else")]
+    static void RememberedWork(string what)
+    {
+        var stable = new Stable(); var smith = stable.Owner("Smith"); var suit = stable.Suit(Leather); GameWorld.Game.Player.Inventory.Remove(suit); var work = new Work();
+        var timer = (Timer)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Timer)); timer.CraftingProjects = new System.Collections.Generic.List<Work> { work };
+        var effect = smith.Descriptor.Buffs.AddBuff(stable.World.Blueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>("timer of the craft", buff => buff.Stacking = Kingmaker.UnitLogic.Buffs.Blueprints.StackingType.Replace), smith, null); effect.Components.Add(timer);
+        try
+        {
+            Same(0, stable.Guarded.Length, "nothing in work");
+            if (what == "the piece it began with") work.UpgradeItem = suit; else if (what == "the piece it is to become") work.ResultItem = Better(stable, (BlueprintItemArmor)suit.Blueprint).CreateEntity(); else if (what == "its kind alone") work.ItemBlueprint = suit.Blueprint; else work.UpgradeItem = stable.World.Find<BlueprintItemArmor>(Wares)?.CreateEntity();
+            var said = string.Join("; ", stable.Guarded); Check(what == "something else" ? said == "" : said.StartsWith("character ") && said.Contains("is still working on ") && said.Contains("finish or cancel"), "what is in work: " + said);
+        }
+        finally { effect.Components.Remove(timer); smith.Descriptor.Buffs.RemoveFact(effect); }
     }
 
     [Scenario("The removal check names a suit in something of this place that is not seen any more")]

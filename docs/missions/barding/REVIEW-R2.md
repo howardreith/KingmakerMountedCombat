@@ -93,6 +93,17 @@ Codex read `1b544697`: ready for guarded games, not for the draft. "Before" is t
 | The growth of a small rider's animal | The reader did not ask for the very frame of the change, nor that both bodies and the saddle change in it, and nobody watched the way back | It asks for all of it, and the way back is watched like the way there | accepted | refused |
 | The ledger | A criterion could rest on a game that does not ask its question; an honest "unknown" was refused; "read again" could name no commit | Each criterion of the game names its own plans; the other two are put right | accepted | refused |
 
+### And its sixth reading
+
+Codex read `22082a89`: ready for guarded games, not for the draft. "Before" is that build.
+
+| Finding | What it was | What was done | Before | After |
+|---|---|---|---|---|
+| A suit somebody is still working on | Craft Magic Items saves the piece it began with and the one it is to become with the one who works, also after the first was sold. The check before a removal did not look there; the scan of the finished save would have refused it | The check names the worker and the piece, and says to finish or cancel it. It only reads what the other mod keeps | 3 of 4 fail | 4 of 4 pass |
+| Bokken, once the party has left | The box spoke of an old chest only | It speaks of a merchant like him as well | read in the code | read in the code |
+| The growth of a small rider's animal | Another pair on the way back, bodies that stay small, a way back in the frames of the way there, a watch that ends too early and a later look without armor were all accepted | All refused. The watch now holds a whole growth | accepted | refused |
+| The ledger | Claims without a game could rest on any test, the old places on games alone, and the games of removing the mod could not be named | Each names the test that asks its question; those games count | accepted | refused |
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise

@@ -410,7 +410,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal UnitEntityData Unit, Rider; internal readonly JObject Seen = new JObject(); internal float Next; internal int Looks, Missed;
             // How far the trace was read, where it stood when the watch began, and the swings that were looked at, by their numbers in it.
             internal int Read, From; internal readonly JArray Blows = new JArray(); internal readonly BardingLasting Always = new BardingLasting(); internal readonly Dictionary<string, BardingLasting> By = new Dictionary<string, BardingLasting>();
-            // The first drawn frames in which somebody rides, up to 240, as the camera is about to draw them, after everything that changes a view: the frame, its time, how wide the back of the armor that is seen is
+            // The first drawn frames in which somebody rides, up to 240 (900 if the watch began in the saddle, where a whole growth has to fit in), as the camera is about to draw them, after everything that changes a view: the frame, its time, how wide the back of the armor that is seen is
             // open (-1 when none is seen), and how many other animals' armors are seen. An armor is made beside the game, so a closed one could lie across the rider's legs in just these frames.
             // And the last drawn frame before the ride, so that nobody takes a later stretch for its beginning.
             private readonly JArray first = new JArray(); private UnitEntityData[] others; private int frame, before = -1; private string fault; private Camera.CameraCallback drawn;
@@ -418,7 +418,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 others = beside; drawn = camera =>
                 {
-                    if (camera != Camera.main || Time.frameCount == frame || first.Count >= 240 || fault != null) return; frame = Time.frameCount;
+                    if (camera != Camera.main || Time.frameCount == frame || first.Count >= (before == -1 ? 900 : 240) || fault != null) return; frame = Time.frameCount;
                     try
                     {
                         if (!ridden()) { if (first.Count == 0) before = frame; return; } Func<BardingBinding, bool> seen = part => part != null && part.Renderer != null && part.Renderer.enabled && part.Renderer.gameObject.activeInHierarchy;

@@ -206,7 +206,7 @@ namespace KingmakerMountedCombat.Integration
             return "This campaign still uses KMC content (" + string.Join("; ", shown) + (references.Count > shown.Length ? "; and " + (references.Count - shown.Length) + " more, listed in the mod log" : "") +
                 "). " + (references.All(reference => reference.Contains("] remembers ")) ? "Whether a save with it can be opened without KMC is not known, so keep KMC installed for this campaign." :
                 "A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign.") +
-                (references.Any(reference => reference.Contains("] remembers ")) ? " An older version of KMC let a chest go on naming the suit of barding it once had. Go to that place once more and leave it again: then it does not any longer, unless you laid a suit into it yourself." : "");
+                (references.Any(reference => reference.Contains("] remembers ")) ? " An older version of KMC let a chest go on naming the suit of barding it once had. Go to that place once more and leave it again: then it does not any longer, unless you laid a suit into it yourself. If you sold one to a merchant there who has goods of his own, like Bokken, buy it back and sell it to a merchant like Oleg." : "");
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -281,9 +281,26 @@ namespace KingmakerMountedCombat.Integration
                     if (IsBarding(item?.Blueprint))
                         yield return place.Key + " holds " + item.Name + (item.Wielder?.Unit == null ? "" : ", worn by " + item.Wielder.Unit.CharacterName);
             }
+            foreach (var unit in LoadedUnits(game).Concat(BardingSites.Things(game).OfType<UnitEntityData>()).Distinct()) foreach (var work in Unfinished(unit)) yield return work;
             // What a merchant still offers is left out of the cleanup save (BardingMerchantMemory); only a stock that cannot be read is in the way.
             if (!BardingMerchantMemory.Readable(player.SharedVendorTables)) yield return "merchant stock [merchants] could not be read";
             foreach (var place in BardingSites.References(game)) yield return place;
+        }
+
+        // Craft Magic Items keeps what somebody is working on in an effect on them, the piece it began with and the one it is to become, and saves both, also after the first was sold. Read, never touched, and known by its
+        // shape: a list CraftingProjects, and in it things of the game.
+        private static IEnumerable<string> Unfinished(UnitEntityData unit)
+        {
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            foreach (var part in (unit.Descriptor?.Buffs?.RawFacts ?? Enumerable.Empty<Kingmaker.Blueprints.Facts.Fact>()).Where(fact => fact?.Components != null).SelectMany(fact => fact.Components))
+            {
+                if (!(part?.GetType().GetField("CraftingProjects", fields)?.GetValue(part) is System.Collections.IEnumerable projects)) continue;
+                foreach (var project in projects)
+                {
+                    var suit = project?.GetType().GetFields(fields).Select(field => field.GetValue(project)).Select(value => value as BlueprintItem ?? (value as Kingmaker.Items.ItemEntity)?.Blueprint).FirstOrDefault(IsBarding);
+                    if (suit != null) yield return "character " + unit.CharacterName + " [" + unit.UniqueId + "] is still working on " + suit.Name + " with Craft Magic Items (finish or cancel that first)";
+                }
+            }
         }
 
         private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.Names(item.AssetGuid);
