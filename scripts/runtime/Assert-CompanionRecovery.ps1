@@ -944,7 +944,7 @@ function Assert-RecoveryWhole($Run) {
         if ($Look.conscious -ne ([string]$Look.life -ceq 'Conscious') -or $Look.dead -ne ([string]$Look.life -ceq 'Dead') -or ($Look.finallyDead -eq $true -and $Look.dead -ne $true)) { throw "$Where contradicts itself: $($Look.life), conscious $($Look.conscious), dead $($Look.dead), finally dead $($Look.finallyDead)." }
         if ($Look.hp + $Look.damage -ne $Look.maxHp) { throw "$Where has $($Look.hp) hit points and $($Look.damage) damage of $($Look.maxHp)." }
         # A creature that a spell has just called up is still appearing: for those two seconds the game lets it neither act nor move, and nobody controls it.
-        $appears = $null -eq $Look.master -and -not $Look.party -and @($Look.buffs) -ccontains '6179bbe7a7b4b674c813dedbca121799' -and @($Look.conditions) -ccontains 'CantAct' -and @($Look.conditions) -ccontains 'CantMove'
+        $appears = $has['buffs'] -and $null -eq $Look.master -and -not $Look.party -and @($Look.buffs) -ccontains '6179bbe7a7b4b674c813dedbca121799' -and @($Look.conditions) -ccontains 'CantAct' -and @($Look.conditions) -ccontains 'CantMove'
         if ($Look.listed -eq $true -and $Look.conscious -eq $true -and $Look.controllable -ne $true -and -not $appears) { throw "$Where is up and nobody controls it." }
         if ($null -ne $Look.master -and $null -ne $Look.pet) { throw "$Where is somebody's companion and has one." }
         if ($Look.forceKill -ne $false -or $Look.nonLethal -ne 0 -or $Look.negativeLevels -ne 0 -or $Look.inGame -ne $true) { throw "$Where was changed by something that no plan does: killed by force $($Look.forceKill), $($Look.nonLethal) nonlethal damage, $($Look.negativeLevels) negative levels, in the game $($Look.inGame)." }
