@@ -135,6 +135,8 @@ static class Ground
         foreach (var showing in new[] { "HandleAttackCommandRun", "HandleAttackCommandEnd", "HandleEquipmentSlotUpdated" }) Replace(harmony, typeof(UnitEntityView).GetMethod(showing), nameof(Nothing));
         foreach (var drawing in new[] { "UpdateVisualPath", "UpdateActionStatesFromPath", "ClearPath", "CommitRealPath" }) Replace(harmony, typeof(PathVisualizer).GetMethod(drawing), nameof(Nothing));
         Replace(harmony, typeof(TurnBased.Controllers.CombatController).GetMethod("UpdateNavigationGridTags", BindingFlags.Instance | BindingFlags.NonPublic), nameof(Nothing));
+        // Who asks for a way and waits for it has it at once: only telling the one who asked takes a frame here.
+        Replace(harmony, typeof(AstarPath).GetMethod("WaitForPath", new[] { typeof(Path) }), nameof(Nothing));
         Replace(harmony, typeof(AstarPath).GetMethod("UpdateGraphs", new[] { typeof(GraphUpdateObject) }), nameof(Nothing));
         Replace(harmony, typeof(FreePlaceSelector).GetMethod("UpdateNavmeshArea", BindingFlags.Static | BindingFlags.NonPublic), nameof(Nothing));
         Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmesh"), nameof(ToTheBarrier));
@@ -719,6 +721,7 @@ sealed class GameWorld
         else Game.DefaultPointerController.Tick();
         if (Ground.InputFailure != null) throw Ground.InputFailure is CheckFailed ? Ground.InputFailure : new InvalidOperationException("The input failed.", Ground.InputFailure);
         mod.OnUpdate(mod, FrameSeconds);
+        UnityStandIn.Message(markers, "Update");
         // The rider hangs below the mount, so what is found below each of them is found twice.
         foreach (var message in new[] { "Update", "LateUpdate" })
             foreach (var behaviour in Game.State.Units.ToArray().SelectMany(unit => UnityStandIn.EnabledBehaviours(unit.View.gameObject)).Distinct().ToArray())

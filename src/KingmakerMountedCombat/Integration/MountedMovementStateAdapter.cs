@@ -566,7 +566,9 @@ namespace KingmakerMountedCombat.Integration
             TurnMovementProperties[0].SetValue(turn, state.TimeMoved, null);
             TurnMovementProperties[1].SetValue(turn, state.TimeForced, null);
             TurnMovementProperties[2].SetValue(turn, state.TimeStepped, null);
-            TurnMovementProperties[3].SetValue(turn, state.MetresStepped, null);
+            // With the mount selected the game asks this turn whether a step is left. A rounding remnant, which no order may use, is none; the
+            // allocation itself stays exact.
+            TurnMovementProperties[3].SetValue(turn, StepIsSpent(turn.Unit) ? TurnController.MetersOfFiveFootStep : state.MetresStepped, null);
             TurnMovementProperties[4].SetValue(turn, state.StepImmune, null);
             AiStepField.SetValue(turn, state.AiStep);
             AutoStopField.SetValue(turn, state.AutoStopPending);

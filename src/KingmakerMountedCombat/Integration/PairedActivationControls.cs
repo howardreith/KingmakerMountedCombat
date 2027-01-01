@@ -249,7 +249,7 @@ namespace KingmakerMountedCombat.Integration
         {
             try
             {
-                var full = PairedMovementInputPolicy.PartnerFullAttackDefault(ReferenceEquals(SelectedNativeInputContext(native), partnerContext),
+                var full = PairedMovementInputPolicy.PartnerFullAttackDefault(ReferenceEquals(SelectedNativeInputContext(native), partnerContext) && (int)NativeSmartCursorIndex.GetValue(partnerContext) >= 0,
                     (bool)NativeSmartCursorManual.GetValue(partnerContext), mount.HasFullRoundAction() || mount.PreparedSpellCombat(),
                     UnitAttack.EstimateFullAttacks(mount));
                 if (!full.HasValue) return;
