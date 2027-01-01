@@ -1,0 +1,37 @@
+The cases that #172 left without a test (KI12B) on this branch, offline on the development machine, no game started, 1 January 2027: scripts/Test-DeferredRegressions.ps1.
+The same cases on released main are in deferred-regressions-main.txt.
+Scenarios of revision be31bb4f6fd2bbe5fc4797542b4e15ab4b9a2918, 0 file(s) changed since
+Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78)
+PASS Overhead.SameIds:on foot - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
+PASS Overhead.SameIds:on foot, a load - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
+PASS Overhead.SameIds:riding - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
+PASS Overhead.SameIds:riding, a load - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
+PASS Overhead.SameIdsFault:a departure that is missed - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:a roster compared by ids - A fault in following replaced units is noticed
+PASS Overhead.SameIdsFault:an end nobody hears of - A fault in following replaced units is noticed
+Mounted interaction behaviour: 7 passed, 0 failed, 9 s.
+Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78)
+PASS Overhead.BrokenLink:no pet - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
+PASS Overhead.BrokenLink:no pet, its place is taken - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
+PASS Overhead.BrokenLink:the link names a stranger - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
+PASS Overhead.BrokenLink:the pet has another master - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
+PASS Overhead.BrokenLinkFault:the master is not asked - A fault in repairing the bar is noticed
+PASS Overhead.BrokenLinkFault:the wrong place is cleared - A fault in repairing the bar is noticed
+Mounted interaction behaviour: 6 passed, 0 failed, 7 s.
+Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78)
+PASS Overhead.MarkersInAFight:in real time - In a fight the pair has one marker, for its own order and as long as that lasts; the others keep theirs
+PASS Overhead.MarkersInAFight:in real time, stopped - In a fight the pair has one marker, for its own order and as long as that lasts; the others keep theirs
+PASS Overhead.MarkersInAFight:in turns - In a fight the pair has one marker, for its own order and as long as that lasts; the others keep theirs
+PASS Overhead.MarkersInAFightFault:another one's marker goes, too - A fault in the markers of a fight is noticed
+PASS Overhead.MarkersInAFightFault:the rider gets a marker, too - A fault in the markers of a fight is noticed
+PASS Overhead.MarkerWaits:it gets its turn - A marked move waits behind an unmarked one: its marker comes with it, belongs to it and goes once
+PASS Overhead.MarkerWaits:it is taken back on its way - A marked move waits behind an unmarked one: its marker comes with it, belongs to it and goes once
+PASS Overhead.MarkerWaits:it is taken back while it waits - A marked move waits behind an unmarked one: its marker comes with it, belongs to it and goes once
+PASS Overhead.MarkerWaitsFault:a placement is not written down - A fault in telling whose marker it is is noticed
+PASS Overhead.MarkerWaitsFault:the waiting move is taken for the one under way - A fault in telling whose marker it is is noticed
+Mounted interaction behaviour: 10 passed, 0 failed, 7 s.
+Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78)
+PASS Overhead.ObserverChangesNothing:an observer that meddles - The observer changes neither the order of a fight nor what it costs
+PASS Overhead.ObserverChangesNothing:as it is - The observer changes neither the order of a fight nor what it costs
+Mounted interaction behaviour: 2 passed, 0 failed, 8 s.
+PASS=25 FAIL=0

@@ -2,7 +2,7 @@
 
 Release 0.3.8 (#172) made the mod do less while nothing changes. Four situations were left without a test. They now have one each, in `tests/MountedInteractions/Deferred.cs`. The scenarios run the mod's built DLL inside the game's own code, offline: the real action bar slots, the real order queue, the game's own marker table. **No game was started for this, and the mod's code is not changed.**
 
-**Result: no fault was found.** Released main (`c24da019`, DLL SHA-256 `30690a92…1a1c16`) passes all 25 cases, planted faults included, and so does this branch. These were missing tests, not hidden defects.
+**Result: no fault was found.** Released main (`c24da019`, DLL SHA-256 `30690a92…1a1c16`) passes all 25 cases, planted faults included ([record](deferred-regressions-main.txt)), and so does this branch ([record](deferred-regressions-now.txt)). These were missing tests, not hidden defects.
 
 | ID | What is played | What must hold |
 | --- | --- | --- |
