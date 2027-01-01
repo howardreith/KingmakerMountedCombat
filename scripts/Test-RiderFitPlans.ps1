@@ -50,7 +50,7 @@ function New-Run($Plan, [string]$PetUnit, [string]$Profile, [string]$Strikes) {
         if ($step.do -ceq 'mount') { $generation++; $row.result.pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation; rider = 'owner'; mount = $pet } }
         if ($step.do -ceq 'observe') {
             $race = @{ halforc = 'HalfOrcRace'; elf = 'ElfRace'; human = 'HumanRace' }[$body[0]]
-            $row.result.seat = [pscustomobject]@{ profile = $Profile; seat = [pscustomobject]@{ riderMesh = [pscustomobject]@{ unweightedLegs = 0; unreadSkins = 0; lostMountSkins = 0 } }; companion = [pscustomobject]@{ unit = $PetUnit; id = $pet; blueprint = $PetUnit }; pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation }
+            $row.result.seat = [pscustomobject]@{ profile = $Profile; seat = [pscustomobject]@{ riderMesh = [pscustomobject]@{ unweightedLegs = 0; unreadSkins = 0; lostMountSkins = 0; shinPoints = @(210, 205); bootPoints = @(310, 308) } }; companion = [pscustomobject]@{ unit = $PetUnit; id = $pet; blueprint = $PetUnit }; pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation }
                 rig = [pscustomobject]@{ race = $race; gender = $body[1]; mirror = [bool]($body[-1] -ceq 'left'); preset = "$($body[0]) first"; skeleton = $body[1] + $race; armor = $plate } }
         }
         $rows += [pscustomobject]$row
@@ -93,6 +93,17 @@ foreach ($answer in $answers) {
         Judge "$key" (Read-Run (New-Run $plan $unit $profile '') 'Assert-BarebackSweep.ps1' $species $unit $profile) 6 ''
         Check (@([IO.File]::ReadAllLines((Join-Path $plans "bearboar-$key-halforc.assert.ps1")))[-1] -ceq ". (Join-Path `$PSScriptRoot '../Assert-RiderFit.ps1') `$Run") "$key is bound to its bodies, its companion and its pairs"
         $still = @($plan.steps | Where-Object { [string]$_.id -cmatch '^(settle|still)-' }); Check ($still.Count -eq 12 -and @($still | Where-Object { $_.for -cne 'seconds' -or $_.count -ne 2 }).Count -eq 0 -and @($still | Where-Object { (Get-KmcPlanField $_ 'fresh') -eq $true }).Count -eq 6) "$key lets each seat settle for two seconds and watches it for two more"
+        if ($key -ceq 'elk') {
+            # Antlers are followed in every frame, on the way into the pose as in the seconds that judge the seat.
+            foreach ($case in @('on the way into the pose', 'before', 'still-elf-female-0'), @('while the seat was watched', 'sinceLast', 'seat-elf-female-0')) {
+                $r = New-Run $plan $unit $profile ''; $watch = (Get-KmcPlanRow $r $case[2]).result.($case[1]); $watch.headFrames = 100; $watch.headBoneFrames = 40; $watch.minimumHeadBoneToTrunk = 0.9
+                Judge "antlers that were not measured in forty frames $($case[0])" (Read-Run $r 'Assert-BarebackSweep.ps1' $species $unit $profile) 6 'the antlers were measured on 100 of 140 frames'
+            }
+        }
+        if ($key -ceq 'monitorlizard') { # Its head is followed by the bones alone.
+            $r = New-Run $plan $unit $profile ''; $watch = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $watch.headFrames = 0; $watch.headBoneFrames = 140; $watch.minimumHeadBoneToTrunk = 0.9
+            Judge 'an animal without antlers whose head is followed by its bones' (Read-Run $r 'Assert-BarebackSweep.ps1' $species $unit $profile) 6 ''
+        }
         if ($key -cne 'dog') { continue }
         $bad = { param([string]$Name, [string]$Refusal, [scriptblock]$Change) $r = New-Run $plan $unit $profile ''; . $Change; Judge $Name (Read-Run $r 'Assert-BarebackSweep.ps1' $species $unit $profile) 6 $Refusal }
         & $bad 'a Half-Elf instead of an Elf' 'not the body that was made' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.rig.race = 'HalfElfRace' }
@@ -107,6 +118,10 @@ foreach ($answer in $answers) {
         & $bad 'a cover of a leg without bone weights at the look itself' 'did not measure the drawn rider whole: unweightedLegs 1' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.riderMesh.unweightedLegs = 1 }
         & $bad 'an unread skin of the animal' 'did not measure the drawn rider whole: lostMountSkins 1' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.riderMesh.lostMountSkins = 1 }
         & $bad 'a look that does not say what was read' 'did not measure the drawn rider whole: unreadSkins' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.riderMesh.PSObject.Properties.Remove('unreadSkins') }
+        foreach ($part in 'shinPoints','bootPoints') { foreach ($side in 0, 1) {
+            & $bad "no $part on one side ($side)" "did not measure both legs: $part" { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.riderMesh.$part[$side] = 0 } } }
+        & $bad 'whole shins without a boot' 'did not measure both legs: bootPoints 0 and 0' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.riderMesh.bootPoints = @(0, 0) }
+        & $bad 'a look that does not count its boots' 'did not measure both legs: bootPoints' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.riderMesh.PSObject.Properties.Remove('bootPoints') }
         & $bad 'a settled seat that nobody watched' 'was measured on' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast = $null }
         & $bad 'a fault while the seat was watched' 'no live surface' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.fault = 'no live surface' }
         & $bad 'a drawn rider that could not be measured' 'the drawn rider was measured' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.meshFault = 'no rider mesh' }

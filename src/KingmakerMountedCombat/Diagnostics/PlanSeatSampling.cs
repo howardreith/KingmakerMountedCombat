@@ -41,12 +41,15 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool JudgedStill(string plan, string step) { return OncePerFrame(plan) && step != null && (step == "stand" || step.StartsWith("still-", StringComparison.Ordinal)); }
 
         // Whether the drawn rider of one look was measured whole, by the rules a single observation is held to (Assert-BarebackMesh): the merged body on its own bones, every mesh told apart by
-        // its bones, no skin of either unread, and both legs drawn below the knee. Null if so, else what was missing.
-        internal static string Unmeasured(bool skinned, double? farthest, int byNearest, int unweighted, int unread, int lost, int left, int right)
+        // its bones, no skin of either unread, and both legs drawn below the knee, a shin and a boot on each side: without points of its own a part is zero deep, which is no finding.
+        // Shins and boots: the points on the left and on the right. Null if the rider was whole, else what was missing.
+        internal static string Unmeasured(bool skinned, double? farthest, int byNearest, int unweighted, int unread, int lost, int[] shins, int[] boots)
         {
             if (!skinned || farthest == null || farthest > 0.02) return "the drawn body was not the merged one";
             if (byNearest != 0) return byNearest + " drawn meshes had no bone weights";
             if (unweighted + unread + lost != 0) return unweighted + " covers of a leg without bone weights, " + unread + " unread skins of the rider and " + lost + " of the mount";
+            if (shins[0] < 1 || shins[1] < 1 || boots[0] < 1 || boots[1] < 1) return shins[0] + " and " + shins[1] + " points were drawn on the shins, " + boots[0] + " and " + boots[1] + " on the boots";
+            int left = shins[0] + boots[0], right = shins[1] + boots[1];
             return left < 60 || right < 60 || Math.Abs(left - right) > 0.25 * Math.Max(left, right) ? left + " and " + right + " points were drawn below the knees" : null;
         }
 

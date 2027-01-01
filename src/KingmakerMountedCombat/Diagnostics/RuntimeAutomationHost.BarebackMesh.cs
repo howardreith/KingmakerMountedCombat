@@ -252,8 +252,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 int vertices = 0, meshes = 0, unreadable = 0, byNearest = 0, skinsUnread = 0, legsUnweighted = 0;
                 var byBone = new Dictionary<string, float>();
                 // How thick this body's own legs are drawn: every vertex of a leg class by its distance from that bone's line (world metres).
-                // Drawn points below each knee, left and right: a leg the game left on another bone counts none on its side.
-                var below = new int[2];
+                // Drawn points below each knee, left and right: a leg the game left on another bone counts none on its side. Shin and boot apart as well: a whole shin
+                // must not stand for a boot of which nothing was measured.
+                var below = new int[2]; var shinPoints = new int[2]; var bootPoints = new int[2];
                 var thickness = new Dictionary<string, List<float>> { { "thigh", new List<float>() }, { "shin", new List<float>() }, { "boot", new List<float>() } };
                 Func<Transform, string> classOf = moved =>
                 {
@@ -289,7 +290,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             var part0 = classOf(movers[index]);
                             if (boots != null && part0 == "boot") boots[movers[index].IsChildOf(feet[0]) ? 0 : 1].Add(new[] { point.x, point.y, point.z });
                             if (part0 == "shin" || part0 == "boot")
-                                for (var side = 0; side < 2; side++) if (movers[index].IsChildOf(knees[side])) below[side]++;
+                                for (var side = 0; side < 2; side++) if (movers[index].IsChildOf(knees[side])) { below[side]++; (part0 == "shin" ? shinPoints : bootPoints)[side]++; }
                             if (part0 != "upper")
                                 thickness[part0].Add(scale * Math.Min(
                                     part0 == "thigh" ? PlanSegmentDistance(point, hipAt[0], kneeAt[0]) : part0 == "shin" ? PlanSegmentDistance(point, kneeAt[0], footAt[0]) : PlanSegmentDistance(point, footAt[0], toeAt[0]),
@@ -405,7 +406,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     result["otherHand"] = new JObject { ["clip"] = clip, ["clipTime"] = Math.Round(clipTime, 3), ["middle"] = Math.Round(middle, 4), ["whole"] = byNearest == 0 && bodySkinned && skinsUnread == 0 && mountSkinsLost == 0 && legsUnweighted == 0, ["skinsUnread"] = skinsUnread, ["mountSkinsLost"] = mountSkinsLost, ["legsUnweighted"] = legsUnweighted,
                         ["shin"] = Math.Round(otherHand["shin"], 4), ["boot"] = Math.Round(otherHand["boot"], 4), ["samePlaceShin"] = Math.Round(samePlace["shin"], 4), ["samePlaceBoot"] = Math.Round(samePlace["boot"], 4), ["legs"] = PlanLegPlaces(rider, mount) };
                 }
-                result["pointsBelowKnee"] = new JArray(below[0], below[1]);
+                result["pointsBelowKnee"] = new JArray(below[0], below[1]); result["shinPoints"] = new JArray(shinPoints[0], shinPoints[1]); result["bootPoints"] = new JArray(bootPoints[0], bootPoints[1]);
                 result["legThickness"] = new JObject(thickness.Select(entry =>
                 {
                     var sorted = entry.Value.OrderBy(value => value).ToArray();

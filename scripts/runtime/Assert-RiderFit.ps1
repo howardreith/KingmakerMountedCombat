@@ -27,6 +27,8 @@ foreach ($step in @($Run.plan.steps)) {
         # Every skin of both and every cover of a leg was read, or the depths of this look are not the whole rider's.
         $mesh = Get-KmcPlanField $row.seat 'riderMesh'
         foreach ($name in 'unweightedLegs','unreadSkins','lostMountSkins') { $count = Get-KmcPlanField $mesh $name; if (-not (Test-KmcPlanInteger $count) -or $count -ne 0) { throw "$id did not measure the drawn rider whole: $name $count." } }
+        # A shin and a boot on each side had points of their own: a part without any is reported as zero deep.
+        foreach ($name in 'shinPoints','bootPoints') { $count = @(Get-KmcPlanField $mesh $name); if ($count.Count -ne 2 -or @($count | Where-Object { -not (Test-KmcPlanInteger $_) -or $_ -lt 1 }).Count) { throw "$id did not measure both legs: $name $($count -join ' and ')." } }
         # Two seconds or a minute and a half in which nobody moves or acts: measured in every frame, and in none of them did somebody act.
         $stands = $id.StartsWith('seat-', [StringComparison]::Ordinal)
         if ($stands -or $id -ceq 'stood') {
@@ -35,9 +37,9 @@ foreach ($step in @($Run.plan.steps)) {
             if ([int]$watch.meshFrames -ne [int]$watch.frames) { throw "Before $id the drawn rider was measured in $($watch.meshFrames) of $($watch.frames) frames." }
         }
         if (-not $stands) { continue }
-        # The way into the pose was watched by itself: of it the animal's head counts, as everywhere. Then two seconds in which nobody moves or acts.
+        # The way into the pose was watched by itself: of it the animal's head counts, as everywhere, and of an Elk its antlers in every frame. Then two seconds in which nobody moves or acts.
         $key = $id.Substring(5); $still = (Get-KmcPlanRow $Run "still-$key").result
-        if ($null -ne (Get-KmcPlanField $still 'before')) { Assert-BarebackHeadClear $still.before "still-$key" $false }
+        if ($null -ne (Get-KmcPlanField $still 'before')) { Assert-BarebackHeadClear $still.before "still-$key" ([string](Get-KmcPlanField $row.companion 'blueprint') -ceq '8e43d402ca1a2ad44ac9d2c9fe99f32c') }
         Assert-BarebackWatch $Run $id 5 0
         Assert-BarebackStood $watch $id "still-$key" 0
     }
