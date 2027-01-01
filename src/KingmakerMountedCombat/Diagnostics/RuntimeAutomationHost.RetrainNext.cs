@@ -82,7 +82,8 @@ namespace KingmakerMountedCombat.Diagnostics
             EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler =>
             {
                 if (!ReferenceEquals(handler, ui)) { handler.HandleLevelUpStart(actor.Descriptor); return; }
-                if (ui.LevelUpController != null || ui.IsShow) return;
+                // Somebody else's, also one that was closed again before the window's own turn.
+                if (ui.LevelUpController != null || ui.IsShow || openings.Count != before) return;
                 try { handler.HandleLevelUpStart(actor.Descriptor); whole = true; }
                 finally { made = openings.At(before); if (made != null) HoldBuilder(ui, made, actor.Descriptor); }
             });

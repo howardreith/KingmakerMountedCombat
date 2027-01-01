@@ -100,6 +100,10 @@ Try-Run 'a Smilodon granted by the Cavalier' 'not from the Druid''s own choice' 
 # KI10A3: the bars.
 Try-Run 'a second rider who never had a button' 'had no Mount button that the other dog could replace' { foreach ($b in (Row 'drag').before, (Row 'drag').bars, (Row 'to-smilodon').bars, (Row 'drag-again').before, (Row 'drag-again').bars, (Row 'level').bars) { $b.'u-second' = @($b.'u-second' | Where-Object { $_.id -cne $mount }) }; (Row 'other-dog').button = @(-1, 1) }
 Try-Run 'a retraining that found the button elsewhere' 'to-smilodon found the Mount button at 4' { (Row 'to-smilodon').button = @(4, 1) }
+Try-Run 'a new button that stood elsewhere first' 'to-smilodon showed the new Mount button at 5 for a moment' { (Row 'to-smilodon').button = @(12, 5) }
+Try-Run 'another dog whose button stood elsewhere first' 'other-dog showed the new Mount button at 5 for a moment' { (Row 'other-dog').button = @(1, 5) }
+Try-Run 'a new button that stood elsewhere while the window was closed' 'to-smilodon showed the new Mount button at 5 for a moment' { (Row 'to-smilodon').nextLevels[0].filled.button = 5 }
+Try-Run 'a new button never looked for' 'to-smilodon showed the new Mount button at' { (Row 'to-smilodon').nextLevels[0].filled.button = $null }
 Try-Run 'a level that lost an ordinary ability' 'level changed the bar of u-rider at 0' { $b = (Row 'level').bars; $b.'u-rider' = @($b.'u-rider' | Where-Object { $_.index -ne 0 }) }
 Try-Run 'an ability that could not be read on a cleared bar' 'could not read the ability' { $b = (Row 'save').barsAtSave; $b.'u-second' = @($b.'u-second') + (ConvertFrom-Json (ConvertTo-Json @{ index = 1; kind = 'MechanicActionBarSlotAbility'; unit = 'u-second'; id = $mount; bad = $true; fault = 'NullReferenceException' })) }
 Try-Run 'an unread ability whose name is lost as well' 'could not read the ability' { $b = (Row 'off').bars; $b.'u-second' = @($b.'u-second') + (ConvertFrom-Json (ConvertTo-Json @{ index = 1; kind = 'MechanicActionBarSlotAbility'; unit = 'u-second'; id = $null; bad = $true; fault = 'NullReferenceException' })) }

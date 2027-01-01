@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using Harmony12;
 using Kingmaker.UI.LevelUp;
+using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Class.LevelUp;
+using Newtonsoft.Json.Linq;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
@@ -12,29 +15,25 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed class RetrainOpenings : IDisposable
     {
         private const string HarmonyId = "kmc.diagnostics.retrain-openings";
+        private const BindingFlags Members = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private static RetrainOpenings active;
         private readonly HarmonyInstance harmony = HarmonyInstance.Create(HarmonyId);
         private readonly CharacterBuildController window;
         private readonly List<LevelUpController> made = new List<LevelUpController>();
-        private int entered;
 
         internal RetrainOpenings(CharacterBuildController window)
         {
             if (active != null) throw new InvalidOperationException("The level window is observed already");
-            const BindingFlags members = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            MethodInfo open = typeof(CharacterBuildController).GetMethod("HandleLevelUpStart", members), start = typeof(LevelUpController).GetMethod("Start", members);
-            if (open == null || start == null) throw new MissingMethodException("The level window's opening differs");
+            var open = typeof(CharacterBuildController).GetMethod("HandleLevelUpStart", Members);
+            if (open == null) throw new MissingMethodException("The level window's opening differs");
             this.window = window;
             active = this;
-            try
-            {
-                harmony.Patch(open, new HarmonyMethod(typeof(RetrainOpenings).GetMethod(nameof(Entering), members)));
-                harmony.Patch(start, null, new HarmonyMethod(typeof(RetrainOpenings).GetMethod(nameof(Started), members)));
-            }
+            try { harmony.Patch(open, null, null, new HarmonyMethod(typeof(RetrainOpenings).GetMethod(nameof(Observed), Members))); }
             catch { Dispose(); throw; }
         }
 
         internal int Count => made.Count;
+
         // The level that opening made, or null if it made none.
         internal LevelUpController At(int index) => index < made.Count ? made[index] : null;
 
@@ -46,14 +45,37 @@ namespace KingmakerMountedCombat.Diagnostics
             return one;
         }
 
-        // Only what the window itself starts: a level made elsewhere (the gamepad's screens, a companion levelled at once) is not in it.
-        private static void Entering(CharacterBuildController __instance) { if (active != null && ReferenceEquals(__instance, active.window)) active.entered++; }
-
-        private static void Started(bool instantCommit, LevelUpController __result)
+        // The window's own handler makes the level by one call. That call alone is observed, and before the window shows itself and calls its listeners: an opening that
+        // the handler refuses, and a level made elsewhere (the gamepad's screens, a companion levelled at once), are not in it.
+        private static IEnumerable<CodeInstruction> Observed(IEnumerable<CodeInstruction> code)
         {
-            if (active == null || active.entered == 0 || instantCommit) return;
-            active.entered--;
-            active.made.Add(__result);
+            var start = typeof(LevelUpController).GetMethod("Start", Members); var calls = 0;
+            foreach (var each in code)
+            {
+                if (start != null && Equals(each.operand, start))
+                {
+                    calls++;
+                    var window = new CodeInstruction(OpCodes.Ldarg_0) { labels = new List<Label>(each.labels) };
+                    each.labels.Clear();
+                    each.opcode = OpCodes.Call;
+                    each.operand = typeof(RetrainOpenings).GetMethod(nameof(Start), Members);
+                    yield return window;
+                }
+                yield return each;
+            }
+            if (calls != 1) throw new InvalidOperationException("The level window makes its level by " + calls + " calls");
+        }
+
+        private static LevelUpController Start(UnitDescriptor unit, bool instantCommit, JToken unitJson, Action onSuccess, LevelUpState.CharBuildMode mode, CharacterBuildController window)
+        {
+            var level = LevelUpController.Start(unit, instantCommit, unitJson, onSuccess, mode);
+            Record(window, level);
+            return level;
+        }
+
+        private static void Record(CharacterBuildController window, LevelUpController level)
+        {
+            if (active != null && ReferenceEquals(window, active.window)) active.made.Add(level);
         }
 
         public void Dispose()
