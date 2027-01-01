@@ -663,6 +663,21 @@ $state.dll = 'false'; Check ((Candidate { Put-Switch 'true'; [void](Commit 'swit
 $state.commit = 'e' * 40; Check ((Candidate { Put-Switch 'true'; [void](Commit 'switch') } '') -cmatch 'not built from this commit') 'refused: a package of another commit'; $state.commit = $null
 $why = Candidate { Put-Switch 'true'; [void](Commit 'switch'); [void](In-Repo update-ref refs/remotes/origin/main HEAD) } ''; [void](In-Repo update-ref refs/remotes/origin/main main); Check ($why -cmatch 'is on main') 'refused: a candidate that is on main'
 $why = Candidate { [void](In-Repo checkout -q --detach main); [IO.File]::WriteAllText((Join-Path (Split-Path $file) 'B.cs'), 'bool OfferedInOrdinaryPlay  =  true;'); [void](Commit 'elsewhere'); [void](In-Repo update-ref refs/remotes/origin/main HEAD); [void](In-Repo checkout -q --detach main); Put-Switch 'true'; [void](Commit 'switch') } ''; [void](In-Repo update-ref refs/remotes/origin/main main); Check ($why -cmatch 'on in main') 'refused: the switch on anywhere in main'
+# Since 0.3.0 main itself offers the class: the candidate is then any commit beyond main with the same one switch, and everything else is asked as before.
+function Released([scriptblock]$Main, [scriptblock]$Beyond, [string]$Alias = '') {
+    try { return (Candidate { Put-Switch 'true'; if ($Main) { & $Main }; [void](Commit 'released'); [void](In-Repo update-ref refs/remotes/origin/main HEAD); & $Beyond } $Alias) } finally { [void](In-Repo update-ref refs/remotes/origin/main main) }
+}
+$work = { [IO.File]::WriteAllText((Join-Path $repo 'other.txt'), 'work'); [void](Commit 'work') }; $beside = Join-Path (Split-Path $file) 'B.cs'
+$why = Released $null $work; Check ($why -ceq '') ('the launcher admits a commit beyond a main that offers the class' + $(if ($why) { ': ' + $why } else { '' }))
+foreach ($case in @(
+    @('the released main itself','is on main',$null,{ }), @('a build that switches the class off again','not hold the same one switch',$null,{ Put-Switch 'false'; [void](Commit 'off') }),
+    @('a second file that sets the switch','not hold the same one switch',$null,{ [IO.File]::WriteAllText($beside, 'bool OfferedInOrdinaryPlay = false;'); [void](Commit 'beside') }),
+    @('a main whose second file sets the switch','not exactly the public switch',{ [IO.File]::WriteAllText($beside, 'bool OfferedInOrdinaryPlay = true;') },$work))) {
+    $why = Released $case[2] $case[3]; Check ($why -cmatch $case[1]) ('refused beyond a released main: ' + $case[0] + $(if ($why -cnotmatch $case[1]) { ' - said: ' + $why } else { '' }))
+}
+Check ((Released $null $work 'codex/kmc-cav-08-scenarios') -cmatch 'run alias') 'refused beyond a released main: a development branch'
+$state.dll = 'false'; Check ((Released $null $work) -cmatch 'switch off') 'refused beyond a released main: a package with the switch off'; $state.dll = 'true'
+$state.commit = 'e' * 40; Check ((Released $null $work) -cmatch 'not built from this commit') 'refused beyond a released main: a package of another commit'; $state.commit = $null
 # The producer is asked together with the candidate, as the launcher does before its ledger: two candidates, each whole in itself, do not mix.
 $script:dry = @{}
 function Dry-Admission([string]$Commit, [string]$DllHash) {

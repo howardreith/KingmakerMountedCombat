@@ -92,11 +92,25 @@ function Get-KmcPublicPackageDll([string]$PackagePath, [string]$ExpectedSha256) 
     } finally { $zip.Dispose() }
 }
 
+# Every line of a commit's source that gives the switch a value, as it stands there; with the name of its file if that is not the switch's own.
+function Get-KmcPublicSwitchLines([string]$RepoRoot, [string]$Commit) {
+    $found = (Invoke-KmcPublicGit $RepoRoot @('grep','-h','-E','OfferedInOrdinaryPlay[[:space:]]*=[^=>]',$Commit,'--',$KmcPublicSwitchFile) @(0,1)).lines
+    $else = (Invoke-KmcPublicGit $RepoRoot @('grep','-E','OfferedInOrdinaryPlay[[:space:]]*=[^=>]',$Commit,'--','src',(':(exclude)' + $KmcPublicSwitchFile)) @(0,1)).lines
+    return (@(@($found) + @($else) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd("`r") }) -join '|')
+}
+
 function Assert-KmcPublicCandidate([string]$RepoRoot, [string]$PackagePath, $Manifest, [string]$GameRoot) {
     $head = (Invoke-KmcPublicGit $RepoRoot @('rev-parse','HEAD')).lines[0]
     $branch = (Invoke-KmcPublicGit $RepoRoot @('branch','--show-current')).lines[0]
     if ([string]$Manifest.commit -cne $head -or [string]$Manifest.branch -cne $branch) { throw 'The package was not built from this commit and branch.' }
     if ($branch -cne ('codex/mounted-combat-cavalier-sprint08-' + $head.Substring(0, 8))) { throw 'A public run needs the Sprint 08 run alias of its own commit.' }
+    # Main offers the class since 0.3.0, so a candidate of today has no switch commit. Then main and the candidate each hold the one line, switched on, in its own file, and no other file sets it.
+    if ((Get-KmcPublicSwitchLines $RepoRoot 'refs/remotes/origin/main') -ceq ($KmcPublicSwitchLine -f 'true')) {
+        if ((Invoke-KmcPublicGit $RepoRoot @('merge-base','--is-ancestor','HEAD','refs/remotes/origin/main') @(0,1)).code -eq 0) { throw 'The private candidate is on main.' }
+        if ((Get-KmcPublicSwitchLines $RepoRoot 'HEAD') -cne ($KmcPublicSwitchLine -f 'true')) { throw 'Main offers the class, and this candidate does not hold the same one switch.' }
+        if (-not (Read-KmcPublicSwitch (Get-KmcPublicPackageDll $PackagePath ([string]$Manifest.dllSha256)) $GameRoot)) { throw 'The packaged DLL has its public switch off.' }
+        return
+    }
     if (@((Invoke-KmcPublicGit $RepoRoot @('rev-list','--parents','-n','1','HEAD')).lines[0] -split ' ').Count -ne 2) { throw 'The switch commit has not exactly one parent.' }
     # The commit changes the one line and nothing else.
     $changed = (Invoke-KmcPublicGit $RepoRoot @('diff','--no-ext-diff','--no-textconv','--no-renames','--raw','HEAD~1','HEAD')).lines
