@@ -183,9 +183,11 @@ namespace KingmakerMountedCombat.Diagnostics
             result["injected"] = true;
             // The product puts its button on a bar only where the game's own option fills bars; the option is the machine's, and is not changed here.
             if (!PublicBarFilling()) throw new InvalidOperationException("The game's option to fill the action bar is off: this plan needs the Mount button that is placed under it");
-            yield return PlanWait(() => PlanControlsSettled() && PlanButton(rider) >= 0, 20, "the Mount button on the bar");
+            // Two of them at any moment end the plan: a second that the next moment takes away again was there.
+            yield return PlanWait(() => PlanButton(rider) == -2 || PlanControlsSettled() && PlanButton(rider) >= 0, 20, "the Mount button on the bar");
             result["before"] = PlanBars();
             var from = PlanButton(rider); var slots = rider.UISettings.Slots; int? place = null;
+            if (from < 0) throw new InvalidOperationException(from == -2 ? "The bar shows the Mount button in more than one place" : "The Mount button left the bar");
             if (to.HasValue)
             {
                 // The declared place, or the last free one of the main bar. Always to the right of where the button stands: then a new button, which takes the first

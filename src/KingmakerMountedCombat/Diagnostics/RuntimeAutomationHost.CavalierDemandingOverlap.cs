@@ -82,8 +82,8 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             var ui = Game.Instance.UI.CharacterBuildController;
             if (ui.LevelUpController != null || ui.IsShow) return false;
-            // Another window in its place says nothing of the one that is held.
-            if (heldUi.LevelUpController != null || heldUi.IsShow) return false;
+            // Another window in its place says nothing of the one that is held. One that went with its screen is not open, whatever its fields still say.
+            if (heldUi != null && (heldUi.LevelUpController != null || heldUi.IsShow)) return false;
             // Nor of the one under which the class was withdrawn.
             if (!CavalierLevelSessions.RenewOwedRows()) return false;
             HoldBuilder(null, null, null);

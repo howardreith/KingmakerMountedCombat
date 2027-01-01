@@ -2281,7 +2281,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }, 20, "the companion after retraining");
             var pet = actor.Descriptor.Pet;
             // Read, not demanded: the plan's own reader decides what the button should have done.
-            if (RetrainNextSave(request.RunId) && (int)button[0] >= 0) { var until = Time.frameCount + 120; yield return PlanWait(() => PlanButton(actor) >= 0 || Time.frameCount >= until, 30, "a new Mount button"); }
+            if (RetrainNextSave(request.RunId) && (int)button[0] >= 0) { var until = Time.frameCount + 120; yield return PlanWait(() => PlanButton(actor) != -1 || Time.frameCount >= until, 30, "a new Mount button"); }
             button.Add(PlanButton(actor));
             if (cavalier)
             {
