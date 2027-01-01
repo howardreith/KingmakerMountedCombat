@@ -1,0 +1,87 @@
+Scenes and travel encounters with a mounted pair (KI08A) on released main, offline on the development machine, no game started, 31 December 2026.
+Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
+Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+Under a verdict: what the scenario measured.
+
+PASS Scenes.FightBeforeTheyMeet:real time
+    = in the fight: rider (1.0, 0.0, 12.0), mount (1.0, 0.0, 2.8), riding False
+PASS Scenes.FightBeforeTheyMeet:turns
+    = in the fight: rider (1.0, 0.0, 12.0), mount (1.0, 0.0, 2.3), riding False
+PASS Scenes.KeptByAScene:20 s
+    = later: rider (1.0, 0.0, 4.0), mount (1.0, 0.0, 0.0), riding False
+PASS Scenes.KeptByAScene:for good
+    = later: rider (1.0, 0.0, 4.0), mount (1.0, 0.0, 0.0), riding False
+PASS Scenes.NoWayBack:a wall
+    = later: rider (9.0, 0.0, 0.0), mount (4.7, 0.0, 0.0), riding False
+PASS Scenes.NoWayBack:a wall that opens
+    = later: rider (9.0, 0.0, 0.0), mount (1.0, 0.0, 0.0), riding False
+PASS Scenes.PairPutElsewhere:mount alone
+    = in the scene: rider (1.0, 1.6, 7.8), mount (1.0, 0.0, 8.0), riding True
+PASS Scenes.PairPutElsewhere:mount first
+    = in the scene: rider (0.0, 0.0, 8.0), mount (1.0, 0.0, 8.0), riding False
+PASS Scenes.PairPutElsewhere:rider first
+    = in the scene: rider (1.0, 0.0, 8.0), mount (1.0, 0.0, 8.0), riding False
+PASS Scenes.RiderPutElsewhere:2 m
+    = in the scene: rider (1.0, 0.0, 2.0), mount (1.0, 0.0, 0.0), riding False
+    = the rider jumps from (1.0, 0.0, 2.0) to (1.0, 1.6, -0.2)
+    = 12 s later: rider (1.0, 1.6, -0.2), mount (1.0, 0.0, 0.0), riding True
+    = jumps 1
+PASS Scenes.RiderPutElsewhere:40 m
+    = in the scene: rider (1.0, 0.0, 40.0), mount (1.0, 0.0, 0.0), riding False
+    = 12 s later: rider (1.0, 0.0, 40.0), mount (1.0, 0.0, 0.0), riding False
+    = jumps 0
+PASS Scenes.RiderPutElsewhere:8 m
+    = in the scene: rider (1.0, 0.0, 8.0), mount (1.0, 0.0, 0.0), riding False
+    = the rider jumps from (1.0, 0.0, 8.0) to (1.0, 1.6, 5.9)
+    = 12 s later: rider (1.0, 1.6, 5.9), mount (1.0, 0.0, 6.1), riding True
+    = jumps 1
+PASS Scenes.RiderPutElsewhere:8 m, later 12 m
+    = in the scene: rider (1.0, 0.0, 12.0), mount (1.0, 0.0, 0.0), riding False
+    = the rider jumps from (1.0, 0.0, 12.0) to (1.0, 1.6, 9.9)
+    = 12 s later: rider (1.0, 1.6, 9.9), mount (1.0, 0.0, 10.2), riding True
+    = jumps 1
+PASS Scenes.RiderPutElsewhere:8 m, then 12 m
+    = in the scene: rider (1.0, 0.0, 12.0), mount (1.0, 0.0, 0.0), riding False
+    = the rider jumps from (1.0, 0.0, 12.0) to (1.0, 1.6, 9.9)
+    = 12 s later: rider (1.0, 1.6, 9.9), mount (1.0, 0.0, 10.2), riding True
+    = jumps 1
+PASS Scenes.RiderPutElsewhereInAFight:real time
+    = the rider jumps from (1.0, 1.6, -0.2) to (1.0, 0.0, 8.0)
+    = the rider jumps from (1.0, 0.0, 8.0) to (1.0, 1.6, -0.2)
+    = later: rider (1.0, 1.6, -0.2), mount (1.0, 0.0, 0.0), riding True
+PASS Scenes.RiderPutElsewhereInAFight:turns
+    = the rider jumps from (1.0, 1.6, -0.2) to (1.0, 0.0, 8.0)
+    = the rider jumps from (1.0, 0.0, 8.0) to (1.0, 1.6, -0.2)
+    = later: rider (1.0, 1.6, -0.2), mount (1.0, 0.0, 0.0), riding True
+PASS Scenes.SentAwayInAFight:a scene, real time
+    = the rider jumps from (1.0, 1.6, -0.2) to (1.0, 0.0, 7.8)
+    = the order is over after 20.0000002980232 s: rider (1.0, 0.0, 7.8), mount (1.0, 0.0, 0.0), riding False
+    = the rider jumps from (1.0, 0.0, 7.8) to (1.0, 1.6, -0.2)
+    = later: rider (1.0, 1.6, -0.2), mount (1.0, 0.0, 0.0), riding True
+PASS Scenes.SentAwayInAFight:a scene, real time on foot
+    = the order is over after 2.70000004023314 s: rider (0.0, 0.0, 8.0), mount (1.0, 0.0, 0.0), riding False
+    = later: rider (0.0, 0.0, 8.0), mount (1.0, 0.0, 0.0), riding False
+PASS Scenes.SentAwayInAFight:a scene, turns
+    = the rider jumps from (1.0, 1.6, -0.2) to (1.0, 0.0, 7.8)
+    = the order is over after 20.0000002980232 s: rider (1.0, 0.0, 7.8), mount (1.0, 0.0, 0.0), riding False
+    = the rider jumps from (1.0, 0.0, 7.8) to (1.0, 1.6, -0.2)
+    = later: rider (1.0, 1.6, -0.2), mount (1.0, 0.0, 0.0), riding True
+PASS Scenes.SentAwayInAFight:no scene, real time
+    = the rider jumps from (1.0, 1.6, -0.2) to (1.0, 0.0, 7.8)
+    = the order is over after 20.0000002980232 s: rider (1.0, 0.0, 7.8), mount (1.0, 0.0, 0.0), riding False
+    = the rider jumps from (1.0, 0.0, 7.8) to (1.0, 1.6, -0.2)
+    = later: rider (1.0, 1.6, -0.2), mount (1.0, 0.0, 0.0), riding True
+PASS Scenes.SentAwayInAFight:no scene, turns
+    = the rider jumps from (1.0, 1.6, -0.2) to (1.0, 0.0, 7.8)
+    = the order is over after 20.0000002980232 s: rider (1.0, 0.0, 7.8), mount (1.0, 0.0, 0.0), riding False
+    = the rider jumps from (1.0, 0.0, 7.8) to (1.0, 1.6, -0.2)
+    = later: rider (1.0, 1.6, -0.2), mount (1.0, 0.0, 0.0), riding True
+PASS Scenes.SentAwayInPeace
+    = the rider jumps from (1.0, 1.6, -0.2) to (1.0, 0.0, 3.1)
+    = the order is over after 1.65000002458692 s: rider (1.0, 0.0, 8.0), mount (1.0, 0.0, 0.0), riding False
+
+22 passed, 0 failed.
+
+The scenes were already right: they are kept as a guard. The fault this branch repairs is in the load of an encounter's own arrival autosave. It is judged by
+scripts/Test-PostLoadViewReadinessContracts.ps1 (44 checks: 42 pass on released main, 44 here) and by the component tests TravelEncounterArrivalTests and
+DeferredArrivalSaveLoadTests. Loading such an autosave in the game was not tried.

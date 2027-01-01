@@ -316,9 +316,8 @@ play.
 
 - **Scripted command on a mounted rider during an encounter:** no handoff. The command runs on the seated rider as
   before (it can stall until the cutscene's own timeout), and the rider stays on the mount.
-- **Position writes on a seated rider alone** (`TranslocateUnit`, `CommandTeleportParty` without pets): the
-  synchronizer keeps the rider on the mount, so the scene's rider placement is not applied. When the mount is also
-  moved, the pair arrives together at the mount's placement.
+- **Position writes on a seated rider alone** (`TranslocateUnit`, `CommandTeleportParty` without pets): superseded by the
+  placement attribution of C02; see the table of 2026-12-31 below.
 - **Pair still staged when combat begins:** the pair fights unmounted in that encounter and remounts automatically
   afterwards. Re-pairing inside a running encounter would need a native participation decision, which restoration never
   manufactures.
@@ -327,6 +326,30 @@ play.
   by the event".
 - **Consecutive scripted commands on the rider separated by non-staging steps:** the pair may remount between them and
   be handed off again. Restoration still needs Default, so this does not happen inside one continuous scene mode.
+
+## Who is put where: played on 2026-12-31 (KI08A)
+
+`tests/MountedInteractions/Scenes.cs` runs the game's own `TranslocateUnit` and `CommandMoveUnit` against the whole mod,
+without the game (`scripts/Test-SceneScenarios.ps1`). No fault was found and nothing was changed for these cases.
+
+| What the scene does | During the scene | Afterwards |
+| --- | --- | --- |
+| Puts the rider 2 m away | The rider stands there on the ground; the mount waits | Seated again where the mount stands |
+| Puts the rider 8 m away, or 8 m and at once or later 12 m | The rider stands at the last place | The mount walks up and the rider is seated |
+| Puts the rider 40 m away | The rider stands there | Nobody is moved; both stay on foot, both take orders |
+| Puts rider and mount somewhere, either first | Both stand there | Seated again; the mount does not have to move |
+| Moves the mount alone | The rider stays in the saddle | Rides on |
+| Orders the rider to walk, no fight | The rider gets off and walks | The mount walks up and the rider is seated |
+| Puts the rider 8 m away in a fight | Back in the saddle at once, once | The fight goes on |
+| Orders the rider to walk in a fight | Nothing for 20 s, then as the line above | The fight goes on (C01) |
+| Then a wall between them | - | Two walks at the most, then both stay on foot; no remount later, also when the wall is gone |
+| Then a scene in the background keeps the rider | The pair waits | Released within a minute: seated again. Later: on foot |
+| Then a fight before they have met | The rider fights on foot, unmoved, in a turn the game gave | Seated again after the fight |
+
+In every line the next order of the player is carried out. Not played: the two places of the original reports in a game
+(Candlemere Tower's crossing, the First World's fog). For these there are models of the game's own steps
+(`CandlemereCrossingTests`, `FirstWorldReloadTests`), an in-place reload in a fight included; the full original sequence
+has not been run.
 
 ## Candidate identity
 

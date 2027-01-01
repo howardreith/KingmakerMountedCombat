@@ -392,6 +392,8 @@ namespace KingmakerMountedCombat.Integration
                 // The completed arrival transfer retires through its established idle path first (the mod update of a
                 // frame in which the loader was already idle may not have run yet). An unfinished transfer keeps it.
                 CompleteAreaTransitionIfReady();
+                // KI08A: likewise the end of a finished load that has no attached pair of its own to restore.
+                if (presentationPending && RestorableArchive?.Pairs?.Length == 0) RestoreLoadedPresentation();
                 RestoreRetainedIntentCore(true);
             }
             catch (Exception error)
@@ -1127,7 +1129,12 @@ namespace KingmakerMountedCombat.Integration
                 // Review R1: an arrival placement travels only with a row of the retained custody, never with a row of a
                 // transfer still in flight; the capture conversion keeps it only for the area it was observed in.
                 var rows = MountedRetainedIntentCapture.PendingRows(ToRecords(retained?.Pairs, true), ToRecords(transfer?.Pairs, false),
-                    !transferPending);
+                    !transferPending).ToArray();
+                // KI08A: in an encounter's area only a pair that rode in is saved with its arrival placement.
+                var encounterArea = game.State?.LoadedAreaState?.Encounter != null;
+                foreach (var pair in retained?.Pairs ?? new AreaPair[0])
+                    if (!MountedTravelEncounterPolicy.SavesArrivalPlacement(pair.RodeMounted && !pair.ScenePlacedInFlight, encounterArea))
+                        foreach (var row in rows) if (row.RiderId == pair.RiderId) row.Arrival = null;
                 var kind = MountedRetainedIntentCapture.Kind(retainedIntentKind, transferPending && transfer.Pairs.Length != 0,
                     transfer?.NonPhysicalDestination, transfer?.CarriedKind ?? MountedRetainedIntentKind.WorldMapTravel,
                     savingDepartureMap: transferPending && transfer.NonPhysicalDestination == MountedRetainedIntentKind.KingdomManagement &&
@@ -1155,6 +1162,24 @@ namespace KingmakerMountedCombat.Integration
         private static IEnumerable<MountedRetainedIntentPairRecord> ToRecords(IEnumerable<AreaPair> pairs, bool retainedCustody) =>
             (pairs ?? Enumerable.Empty<AreaPair>()).Select(p => MountedRetainedIntentCapture.Row(
                 p.RiderId, p.MountId, p.ProfileId, p.OwnerId, p.Generation, p.Arrival, retainedCustody));
+
+        // KI08A: a save of the encounter's own arrival proves the same as the arrival itself. The mark is only written here
+        // and spent by the same evaluation before the native combat join; the load that reads the save again marks again.
+        private void MarkLoadedTravelArrival(Game game, MountedRetainedIntentKind kind, AreaPair pair)
+        {
+            if (pair.Arrival == null) return;
+            var encounter = game.State?.LoadedAreaState?.Encounter;
+            var area = game.CurrentlyLoadedArea?.AssetGuidThreadSafe;
+            var rider = ResolveUnique(game, pair.RiderId); var mount = ResolveUnique(game, pair.MountId);
+            var present = rider != null && mount != null;
+            var stands = present && MountedRetainedIntentPolicy.StandsAtArrivalPlacement(pair.Arrival, area, true,
+                rider.Position.x, rider.Position.y, rider.Position.z, mount.Position.x, mount.Position.y, mount.Position.z);
+            var marked = MountedTravelEncounterPolicy.MarksLoadedArrival(kind, stands, encounter != null, encounter?.RestStatus != null,
+                game.Player.IsInCombat, present && rider.IsInCombat, present && mount.IsInCombat);
+            if (marked) { pair.FreshTravelTransfer = loadSequence; pair.FreshTravelAreaId = area; FreshTravelArrivalMarkCount++; freshTravelWaits = 0; }
+            TraceFreshTravelPair(pair, "loaded with its arrival placement; stands there=" + stands + "; encounter=" + (encounter != null) +
+                "; camp=" + (encounter?.RestStatus != null) + "; " + (marked ? "restores before the encounter begins" : "keeps the ordinary remount"));
+        }
 
         private static AreaPair[] ToAdoptedPairs(IEnumerable<MountedRetainedIntentPairRecord> adopted) =>
             (adopted ?? Enumerable.Empty<MountedRetainedIntentPairRecord>()).Select(p => new AreaPair { RiderId = p.RiderId,
@@ -1218,7 +1243,11 @@ namespace KingmakerMountedCombat.Integration
                 if (pairs.Length == 0) return;
                 // A kingdom save keeps the rider's provenance on return to the map. A fresh encounter still
                 // requires a separate departure from the actual world map with WorldMapTravel custody.
-                foreach (var pair in pairs) pair.RodeMounted = MountedRetainedIntentCapture.RodeMounted(record.Kind);
+                foreach (var pair in pairs)
+                {
+                    pair.RodeMounted = MountedRetainedIntentCapture.RodeMounted(record.Kind);
+                    MarkLoadedTravelArrival(game, record.Kind, pair);
+                }
                 retainedIntent = new AreaTransfer { World = new WeakReference(player), CampaignId = player.GameId, AreaId = record.AreaId,
                     Pairs = pairs, Slots = MountedRetainedIntentAdoption.Slots(record, adopted)
                         .Select(s => new SavedMountedSlot { ActorId = s.ActorId, Index = s.Index, Kind = s.Kind }).ToArray() };

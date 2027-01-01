@@ -1114,6 +1114,34 @@
       "safetyChecks": [
         "a pair is registered only while the party, the rider and the mount are all out of combat; nothing is prepared, refunded or replayed there"
       ]
+    },
+    {
+      "id": "travel-and-scenes",
+      "title": "A pair on its way: travel into an encounter, a loaded arrival, and what a scene does to rider and mount",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/MountedTravelEncounterPolicy.cs",
+        "src/KingmakerMountedCombat/Domain/MountedSceneContinuityPolicy.cs",
+        "src/KingmakerMountedCombat/Domain/MountedRetainedIntentPolicy.cs",
+        "src/KingmakerMountedCombat/Integration/MountedRetainedIntent.cs",
+        "src/KingmakerMountedCombat/Integration/MountedScenePlacementAttribution.cs",
+        "src/KingmakerMountedCombat/Integration/NativeSceneControl.cs",
+        "tests/MountedInteractions/Scenes.cs",
+        "scripts/Test-SceneScenarios.ps1"
+      ],
+      "focusedTests": [
+        "Test-SceneScenarios.ps1",
+        "Test-PostLoadViewReadinessContracts.ps1",
+        "Test-ScenePlacementAttributionContracts.ps1",
+        "Test-ContinuousDriveContracts.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": [
+        "the prefix on UnitCombatJoinController.Tick (MountedPatchController.cs)",
+        "the rider synchronizer that holds or refuses a scene's placement (RiderMovementAgent.cs)"
+      ],
+      "safetyChecks": [
+        "a pair is restored before a fight only on proof of its own arrival; without it the riders stay on foot, and nothing is prepared, granted or teleported to seat them"
+      ]
     }
   ]
 }

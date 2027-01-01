@@ -80,6 +80,25 @@ namespace KingmakerMountedCombat.Domain
                 !heldByDetachedCleanup && eligibilityRefusal == null && viewReadinessRefusal != null;
         }
 
+        // Known issues KI08A: the same arrival, loaded from a save the game wrote before the party's first step in the encounter
+        // (its own arrival autosave). What the save itself proves is enough, and nothing less is: the custody was world-map
+        // travel, the row holds the place this arrival put rider and mount (written only for a pair that rode in, see
+        // SavesArrivalPlacement), both still stand there, the loaded area is a random encounter's and not a camp's, and
+        // nobody of the party is in combat. Anything else keeps the ordinary remount, which a fight cancels.
+        public static bool MarksLoadedArrival(MountedRetainedIntentKind kind, bool standsAtArrivalPlacement, bool encounterArea,
+            bool campEncounter, bool partyInCombat, bool riderInCombat, bool mountInCombat)
+        {
+            return kind == MountedRetainedIntentKind.WorldMapTravel && standsAtArrivalPlacement && encounterArea && !campEncounter &&
+                !partyInCombat && !riderInCombat && !mountInCombat;
+        }
+
+        // The saved row has no room to say that its rider was on foot when the party left (staged by a scene, or camping).
+        // In an encounter's area such a row is saved without its arrival placement: a load then keeps it on foot in that fight.
+        public static bool SavesArrivalPlacement(bool rowRodeOntoWorldMap, bool encounterArea)
+        {
+            return rowRodeOntoWorldMap || !encounterArea;
+        }
+
         // Review R3 F2: at the encounter's own entry, a carried row that did not ride onto the world map is never attached at
         // placement (it would otherwise be restored at once when its views were already active or the party selector open).
         public static bool HoldsWalkerAtEncounterEntry(bool transferIsFreshWorldMapTravel, bool rowRodeOntoWorldMap,

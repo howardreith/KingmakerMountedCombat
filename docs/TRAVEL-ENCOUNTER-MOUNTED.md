@@ -127,7 +127,8 @@ refunds, or a save-format change (save format unchanged, schema 4).
 | Camp ambush (world map or local) | Unchanged: not marked, dismounted |
 | Scene-staging custody | Unchanged: never world-map evidence, held through the fight |
 | Replaced world | Gate refuses; the ordinary path cancels |
-| Save loaded in the encounter area (an ongoing fight, or the after-entry autosave) | No transfer, no mark; ordinary rules (see open branches) |
+| The encounter's own after-entry autosave, loaded | Since KI08A: marked from the save itself, restored before the join, as on the arrival |
+| Any other save loaded in the encounter area (an ongoing fight, a pair that has moved, a rider who was on foot) | No mark; ordinary rules |
 | A peaceful world-map exit, or an encounter whose entry leads elsewhere | Not marked; ordinary settle wait |
 | A pair already held by scene staging when another rider leaves for the world map | Not marked (provenance kept per row) |
 | The deferred after-entry autosave still running at the first Default tick | Marks wait (nobody fighting), restore at the first tick after it |
@@ -157,11 +158,16 @@ refunds, or a save-format change (save format unchanged, schema 4).
 - **Same-tick placement.** Restoration seats the rider through the established attachment; within the remainder of that
   native tick the rider's stock agent is already disabled and avoidance-leased (so a turn-based start does not block
   navigation with it), but its exact position before the next synchronizer update is unmeasured.
-- **Unresolved: the encounter's own arrival autosave.** Loading the autosave the game writes on arrival in the encounter
-  area (before the first Default tick) has no transfer and no mark: its pair restores through the ordinary path, which
-  combat still cancels, so the pair starts that fight dismounted. The evidence is deliberately per transfer and not saved;
-  covering that load needs its own design (and probably a save-format decision). Recorded as a known issue for the
-  release; the owner's playtest checks that this load is otherwise safe.
+- **Repaired (KI08A, 2026-12-31): the encounter's own arrival autosave.** Up to 0.3.10 a load of the autosave the game writes
+  on arrival in the encounter area had no transfer and no mark, so the fight cancelled the remount and the pair fought on
+  foot. The save already proves the arrival, so no format change was needed: the custody is world-map travel, the row holds
+  the place this arrival put rider and mount, both still stand there, the area is a random encounter's and not a camp's
+  (`AreaPersistentState.Encounter`, `RestStatus`), and nobody is in combat (`MarksLoadedArrival`). Then the row is marked as
+  the arrival itself marks it and spent by the same evaluation before the join, once. If one part is missing, the pair stays
+  on foot in that fight, as before. The row has no room for "this rider was on foot when the party left", so in an
+  encounter's area such a row is now saved without its arrival placement (`SavesArrivalPlacement`). An autosave written by
+  an older version works too; there a rider whom a scene had staged at departure counts as a rider, as it already does after
+  a world-map save. Offline only; loading such an autosave has not been tried in a game.
 - **Combat before the wake.** Not possible by the installed order (the wake precedes the only enrolment in the same tick).
   If native evidence ever shows otherwise, preserving the pair before native enrolment with presentation delayed is the
   branch to investigate; a timer change is not a fix for it.
@@ -250,11 +256,10 @@ diagnostic package installed, at least one pair mounted, and preferably one comp
    the departure line records whatever avoidance result native keeps for an accepted encounter.
 3. **After reloading a world-map save.** Save on the world map while riding, load that save, travel and fail the avoidance
    as in step 1. Expected: the same as step 1 (the departure line shows `custody=WorldMapTravel`).
-4. **After reloading the encounter's own arrival autosave (known limitation).** After step 1's fight has begun, load the
-   autosave the game wrote on arrival in the encounter area. Expected with this build: the pair is **not** restored before
-   the fight ("Automatic remount cancelled because combat began"); this is the unresolved issue under Open branches. Please
-   note whether anything else misbehaves: rider and Horse both present and controllable, no duplicated or missing turns,
-   nothing stuck.
+4. **After reloading the encounter's own arrival autosave.** After step 1's fight has begun, load the autosave the game wrote
+   on arrival in the encounter area. Expected since KI08A: the same as step 1, the pair starts the fight mounted (up to
+   0.3.10 it started on foot). Please note whether anything else misbehaves: rider and Horse both present and controllable,
+   no duplicated or missing turns, nothing stuck.
 5. **Established rules.** Camp on the world map and be attacked: the sleepers stay dismounted. A peaceful arrival at a
    location: the ordinary remount once play settles.
 6. Send the `UnityModManager` log. If a failed-avoidance departure says `qualified=False`, its `reason`, the selected and
