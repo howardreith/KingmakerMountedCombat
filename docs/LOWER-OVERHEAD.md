@@ -103,11 +103,37 @@ the feat that service returned before its scan. The numbers above replace it.
 
 Not measured: the Cavalier class, so a complete total is **unknown**; and anything in the game: frame times, long frames, collections, the cost of the hooks. **No statement about stutter follows from these tables.**
 
+## M2: the feat lists, 31 December 2026
+
+A change of its own, not in 0.3.8 and not in the numbers above. In every update, and at every question whether a feat is offered, the mod compares the seven feat lists with what it published. It did so by building new lists.
+Now `KmcCombatFeatPublicationSet.Refresh(true)` first walks over each list once, without a new list and without a write. If each required list holds each watched feat, no list holds a withdrawn or suspended one, and none holds an entry of the mod twice, that is the answer.
+Anything else goes the old way, which reads the lists again and is unchanged. Every entry of every list is still read in every call, so an edit inside a list is still seen in the same frame.
+
+Offline, the setting of the tables above, five trials of 500 calls after 100 warm-ups; before is main `c24da019` (DLL `30690a92`), after is this change; its bytes were first measured on its first version (DLL `4793d761`). Two reviews led to corrections of which arrays are remembered while a feat is withdrawn or suspended; with them (DLL `63525f2a`) the comparison is 0 bytes again, also with Mounted Shield withdrawn and with Mounted Archery suspended beside it. The bytes of all five trials were equal. The empty call counts 0 bytes and 0.01 µs.
+
+| One call | Before | After |
+| --- | ---: | ---: |
+| Feat lists compared | 1,896 bytes, 57 to 64 µs | **0 bytes**, 0.6 µs |
+| Whole update, peace, dismounted, without the Cavalier class | 2,760 bytes, 78 to 111 µs | 864 bytes, 19 to 20 µs |
+| Whole update, peace, mounted, without the Cavalier class | 3,461 bytes, 83 to 106 µs | 1,565 bytes, 25 µs |
+| Mounted Shield, both passes, feat and shield worn | 4,896 bytes, 118 to 128 µs | 1,104 bytes, 2.8 µs |
+
+The times are from DLL `63525f2a` against `30690a92`, four starts each in turn, on a PC without a game, build or other test (31 December, 17:36 to 17:39); each is the median of five trials, and the table gives the lowest and highest of the four. The desktop runtime, not the game's. `Overhead.FeatBudget:Horse` fails the build before on the 1,896 bytes and on nothing else, and passes the one after. In 3.6 million calls over 60,000 random sequences of edits, failed writes,
+suspensions and questions, the old and the new code left the same entries, replaced the same arrays, wrote as often, remembered the same arrays, and gave the same withdrawals, reasons and exceptions; a version with a fault put in on purpose did not (done by hand, not in this repository).
+
+**Third review, 1 January 2027:** the walk remembered the lists it had last looked at in a field of its own, and disabling the mod did not clear it. The replaced lists that it had last looked at, up to one for each feat selection that the mod adds to (21 with Call of the Wild), could stay in memory until the mod was enabled again or the game ended. Before this change a disable let go of them.
+Now a disable clears that field; nothing is added to the comparison itself. A new unit test fails on the version before (DLL `11785944`) and passes on this one (DLL `97f884ec`), on which the focused checks were run again: 0 bytes in all three settled states, selection rollback 68 of 68, archery contract 54 of 54, native shield contract 114 of 114.
+The Fast gate passed on commit `29d67200` (DLL `ab7d9e8f`, built from that commit: 1,845 unit tests and 630 interaction checks, all 20 of this document among them). The times and results before this paragraph belong to older DLLs and are not carried over.
+Known and older than this change: if another mod has replaced a required list and writing it back then fails, the disable leaves its other memory of that list (`lastSeen`) uncleared, here as on main.
+The times in the table stay those of DLL `63525f2a`.
+
+Not run in the game. **No statement about stutter follows**: that needs the frame comparison described below, and this change belongs to neither side of it.
+
 ## What still runs every update
 
 - The comparison itself: the abilities and slots of the party, the rosters and the pairs. A change is therefore seen in the next update, as
   before. After the main reading of the abilities the bar looks up its own control again where it did before; that allocates nothing.
-- The feat lists (1,896 bytes), turns (72 to 432) and saves (240 to 256). Not part of this work.
+- The feat lists (1,896 bytes; 0 since M2, see above), turns (72 to 432) and saves (240 to 256). Not part of this work.
 - Pair updates: 264 bytes without a pair, 779 to 1,147 with one, 1,555 with two. That is 24 bytes less than before each time: the list of pairs that could not be cleaned up is no longer copied while it is empty. The rest was not touched.
 - The defense service (0) and the saddle check (0 with one pair or none, up to 540 with two).
 
@@ -186,8 +212,8 @@ It stays open. This branch answers M1, M5, the shield part of M3 and the observe
 | Item | State |
 | --- | --- |
 | M1 action bar, M5 pair lookup | here |
-| M2 feat lists compared in every update | a change of its own, **after** the timing comparison above, so that this one can be judged alone: measured above; one walk per list without new arrays, looking into every array as now |
-| M3 shield passes | here, except for the two feat comparisons of a worn shield, which belong to M2 |
+| M2 feat lists compared in every update | done as a change of its own (31 December, above); apart from the timing comparison, which has it on neither side |
+| M3 shield passes | here, except for the two feat comparisons of a worn shield, which belong to M2 and went with it |
 | M3 companion progression | measured: 32 bytes, about 4 µs. No change proposed |
 | M4 defense scan | measured: 0 bytes, 3.3 µs at 660 buffs, once in thirty updates. No change proposed |
 | M6 portraits, M7 zones, M8 seat and pose, M10 mount availability | open, not measured |

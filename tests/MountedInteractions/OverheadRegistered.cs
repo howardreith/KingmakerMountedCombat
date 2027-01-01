@@ -19,6 +19,73 @@ using UnityEngine;
 // The services that need the mod's own registered blueprints, each first proven to do its work and then measured.
 static partial class Overhead
 {
+    [Scenario("An unchanged feat publication allocates nothing and still repairs changes in the same frame", "Horse")]
+    private static void FeatBudget(string animal)
+    {
+        var table = new Table(true, animal, Stock.Register);
+        table.Frames(20);
+        var world = table.World;
+        var animals = world.Service("horseCompanion");
+        var refresh = Bind(animals, "RefreshMountedArcheryPublicationReported");
+        table.Check(Stock.Unhealthy(world) == null, "registered and offered before measurement: " + Stock.Unhealthy(world));
+        var lists = Stock.FeatLists.Keys.Select(name => world.Find<BlueprintFeatureSelection>(name)).ToArray();
+        var arrays = lists.Select(list => list.AllFeatures).ToArray();
+        var entries = arrays.Select(array => array.ToArray()).ToArray();
+
+        // Only the direct, bound service call is inside the measured action.
+        var worst = Cost(animal, "companions: settled full feat verification", refresh);
+        table.Check(Stock.Unhealthy(world) == null, "still offered after measurement: " + Stock.Unhealthy(world));
+        for (var i = 0; i < lists.Length; i++)
+        {
+            var actual = lists[i].AllFeatures;
+            table.Check(ReferenceEquals(actual, arrays[i]) && actual.Length == entries[i].Length &&
+                !actual.Where((item, at) => !ReferenceEquals(item, entries[i][at])).Any(), "a settled selection retains its array and entries");
+        }
+
+        // The same delegate sees two edits with no frame advance or availability query between them.
+        var shield = (BlueprintFeature)animals.Get("mountedShieldFeature");
+        var magus = world.Find<BlueprintFeatureSelection>("MagusFeatSelection");
+        magus.AllFeatures[0] = shield;
+        var copies = 0;
+        var wanted = magus.AllFeatures.Where(item => !ReferenceEquals(item, shield) || copies++ == 0).ToArray();
+        table.Check(copies == 2, "the optional selection has a duplicate");
+        refresh();
+        table.Check(magus.AllFeatures.Length == wanted.Length &&
+            !wanted.Where((item, at) => !ReferenceEquals(item, magus.AllFeatures[at])).Any(), "the first copy and foreign order survive");
+
+        var basic = world.Find<BlueprintFeatureSelection>("BasicFeatSelection").AllFeatures;
+        var atShield = Array.FindIndex(basic, feat => ReferenceEquals(feat, shield));
+        table.Check(atShield >= 0 && !ReferenceEquals(basic[0], shield), "the required selection can lose Shield");
+        basic[atShield] = basic[0];
+        refresh();
+        var publication = animals.Get("mountedCombatPublication");
+        table.Check((bool)publication.Get("MountedShieldWithdrawn") && !(bool)publication.Get("MountedArcheryWithdrawn"),
+            "the next read in the same frame withdraws only Shield");
+        foreach (var list in lists)
+            table.Check(!list.AllFeatures.Any(item => ReferenceEquals(item, shield)), "Shield was removed everywhere");
+
+        // A withdrawn feat, and then a suspended one beside it, are settled states as well.
+        var archery = (BlueprintFeature)animals.Get("mountedArcheryFeature");
+        Action<BlueprintFeature> comesBack = feat =>
+        {
+            foreach (var list in lists) table.Check(!list.AllFeatures.Any(item => ReferenceEquals(item, feat)), feat.name + " is in no list");
+            magus.AllFeatures[0] = feat;
+            refresh();
+            table.Check(!magus.AllFeatures.Any(item => ReferenceEquals(item, feat)), feat.name + " put back in place is gone in the next call");
+        };
+        var suspend = publication.GetType().GetMethod("Suspend");
+        worst = Math.Max(worst, Cost(animal, "companions: settled, Shield withdrawn", refresh));
+        comesBack(shield);
+        table.Check(lists.Any(list => list.AllFeatures.Any(item => ReferenceEquals(item, archery))), "Archery is offered until it is suspended");
+        suspend.Invoke(publication, new[] { Enum.ToObject(suspend.GetParameters()[0].ParameterType, 0) });
+        refresh();
+        worst = Math.Max(worst, Cost(animal, "companions: settled, Shield withdrawn and Archery suspended", refresh));
+        table.Check(!(bool)publication.Get("MountedArcheryWithdrawn"), "Archery is suspended, not withdrawn");
+        comesBack(archery);
+        comesBack(shield);
+        table.Check(worst == 0, "settled full feat verification allocated up to " + worst + " bytes per call");
+    }
+
     [Scenario("The mod registers its animals and feats by itself, publishes them, and still sees a list that is changed in place", "Horse", "Mammoth")]
     private static void Registration(string animal)
     {
