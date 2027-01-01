@@ -24,7 +24,8 @@ function Beyond($Blow, $Plain, [int]$Roll, [int]$Damage, [string]$What) {
     Assert-KmcPlanEqual ([int]$Blow.part.bonus - [int]$Plain.part.bonus) $Damage "$What dealt weapon part beyond an unmarked one"
     Assert-KmcPlanEqual ($Blow.rest -join ';') ($Plain.rest -join ';') "$What other parts of the damage"
 }
-function Marks([string]$Step, [string]$Unit) { return @(Get-KmcPlanBuffs (Get-KmcPlanState $Run $Step $Unit) $mark 'riderMount').Count }
+# A step records only the units it is about, so each foe is asked at a step of its own.
+function Marks([string]$Step, [string]$Unit, [switch]$Before) { return @(Get-KmcPlanBuffs (Get-KmcPlanState $Run $Step $Unit -Before:$Before) $mark 'riderMount').Count }
 # The attack made inside another: a rule of its own whose parent is the outer one, after that one's own damage, and no order of its own.
 function Inside($Inner, $Outer, [string]$What) {
     if ($Inner.attack.id -eq $Outer.attack.id -or $Inner.roll.id -eq $Outer.roll.id -or $Inner.deal.id -eq $Outer.deal.id) { throw "$What`: the two attacks are not told apart." }
@@ -37,9 +38,9 @@ $charisma = Get-KmcPlanAbilityBonus (Get-KmcPlanState $Run 'log-start' 'riderMou
 Assert-KmcPlanTrue ($hitDice -ge 5 -and $charisma -ge 1) "The mount has $hitDice Hit Dice and a Charisma bonus of $charisma."
 $plain = Blow 'plain-b' 'riderMount' 't-b'
 Case 'KI02A-4 the mount adds its Hit Dice and its Charisma once to its own attacks on its own mark, and its rider and another foe get nothing of it' {
-    foreach ($step in 'plain-a','plain-b') { Assert-KmcPlanEqual (Marks $step 't-a') 0 "$step marks" }
+    foreach ($step in 'plain-a','rider-plain') { Assert-KmcPlanEqual (Marks $step 't-a') 0 "$step marks" }; Assert-KmcPlanEqual (Marks 'smite-a' 't-a' -Before) 0 'Before the Smite, marks'
     Beyond (Blow 'plain-a' 'riderMount' 't-a') $plain 0 0 'Before the mark'
-    Assert-KmcPlanEqual (Marks 'smite-a' 't-a') 1 'The mark'; Assert-KmcPlanEqual (Marks 'smite-a' 't-b') 0 'The other foe''s mark'
+    Assert-KmcPlanEqual (Marks 'smite-a' 't-a') 1 'The mark'; Assert-KmcPlanEqual (Marks 'off-mark' 't-b' -Before) 0 'The other foe''s mark'
     Beyond (Blow 'on-mark' 'riderMount' 't-a') $plain $charisma $hitDice 'On the mark'
     Beyond (Blow 'off-mark' 'riderMount' 't-b') $plain 0 0 'On another foe'
     Beyond (Blow 'rider-mark' 'rider' 't-a') (Blow 'rider-plain' 'rider' 't-a') 0 0 'The rider on the mark'
@@ -52,7 +53,7 @@ Case 'KI02A-4 an attack made inside a smiting attack on a foe it has not marked 
     Beyond (Blow 'after-one' 'riderMount' 't-b') $plain 0 0 'The next attack'
 }
 Case 'KI02A-4 an attack on the mark made inside an ordinary attack has its own Hit Dice and Charisma, and the ordinary one has none' {
-    Assert-KmcPlanEqual (Marks 'smite-c' 't-c') 1 'The second mark'; Assert-KmcPlanEqual (Marks 'smite-c' 't-d') 0 'The other foe''s mark'
+    Assert-KmcPlanEqual (Marks 'smite-c' 't-c') 1 'The second mark'; Assert-KmcPlanEqual (Marks 'nested-two' 't-d' -Before) 0 'The other foe''s mark'
     $outer = Blow 'nested-two' 'riderMount' 't-d'; $inner = Blow 'nested-two' 'riderMount' 't-c'
     Inside $inner $outer 'nested-two'
     Beyond $outer $plain 0 0 'The ordinary attack'

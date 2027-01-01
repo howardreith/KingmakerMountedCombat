@@ -204,7 +204,7 @@ Live installation at closeout: Mods tree empty, the same as each run's captured 
 
 ## Superseding note, 2026-12-31 (Remediation II, KI02A, known issue K06)
 
-Status: **corrected on a draft branch, not released, not run in the game.** The fault is in every release from 0.2.0 to 0.3.9.
+Status: **corrected on a draft branch, not released; seen right in one test game with Mounted Combat alone.** The fault is in every release from 0.2.0 to 0.3.9.
 
 **What was wrong.** The Hit Dice of a smiting attack were lent to the mount itself for as long as that attack lasted. A second attack that the mount
 made before the first was over (some feats and effects grant one at the moment of a hit) got them too, on any enemy, marked or not.
@@ -220,13 +220,17 @@ mark, on another enemy, by the other animal and the other way round, with and wi
 moments, each followed by the animal's next attack and another animal's own Smite. On main `c24da019b` six fail, each an inner attack on another enemy that got 7 damage too much; the other
 fourteen pass there too ([every verdict and number there](evidence/known-issues-2/smite-scenarios.txt)). `scripts/Test-DivineMountScenarios.ps1` plays them as a selected check of a gate.
 
-**In the game.** The plan `smite-nested` (`scripts/runtime/cavalier-plans/smite-nested.json`) is prepared: a Cavalier with a Horse takes eleven Paladin levels, keeps the Horse as Divine
+**In the game.** The plan `smite-nested` (`scripts/runtime/cavalier-plans/smite-nested.json`): a Cavalier with a Horse takes eleven Paladin levels, keeps the Horse as Divine
 Mount, and the Horse gets Cleaving Finish, the game's own feat for one more attack when a foe falls, and Charisma 14 (both injected and declared). It attacks before and after its Smite, makes an attack inside a smiting
 attack on an unmarked foe, and one inside an ordinary attack on its mark. Its reader binds statistics, roll, damage and parent of each attack by identity and compares the game's own
-combat log with the damage of each rule; `scripts/Test-SmiteNestedReader.ps1` shows it refusing the released fault and 25 other defects. Its runs `cav08-...` start the game with
-Mounted Combat alone, its runs `cav07-...` with the test machine's own mods, Call of the Wild among them. **Not run yet.**
+combat log with the damage of each rule; `scripts/Test-SmiteNestedReader.ps1` shows it refusing the released fault and 27 other defects. Its runs `cav08-...` start the game with
+Mounted Combat alone, its runs `cav07-...` with the test machine's own mods, Call of the Wild among them.
 
-**Not shown yet.** The game itself, its combat log, and the same beside Call of the Wild: the plan above is there to show them.
+Run 53105476730 on the old laptop, Mounted Combat alone: with 10 Hit Dice and Charisma 14 the Horse had +2 to hit and +10 damage on its marked foe, and neither on another foe, its rider on the marked foe had nothing of it, and an attack made inside
+a smiting attack on an unmarked foe had its ordinary +15 and 1d6+15. An attack on the mark made inside an ordinary attack had its own bonus, the ordinary one none. The combat log shows the same damage for every hit, and each Smite cost one use.
+The first reading refused two cases because it asked for a foe at a step that does not record it; the reader was corrected and passes the same recorded run ([every number, and what was corrected](evidence/known-issues-2/smite-in-the-game.txt)).
+
+**Not shown by that run.** The same beside Call of the Wild (its run is named with its result in the draft), and the released fault itself in a game: no run was made with an older version.
 
 ## Superseding note, 2026-11-19 (Known issues Sprint 7, U03)
 

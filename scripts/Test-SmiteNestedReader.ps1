@@ -23,7 +23,7 @@ function Add-Blow([string]$Step, [string]$By, [string]$To, [int]$Die, [string]$I
     Put @{ k = 'attack'; step = $Step; id = $a; by = $By; to = $To; roll = $r; deal = $d; parent = $Parent; order = $(if ($Parent) { 0 } else { Next }) }
 }
 $steps = @(foreach ($step in $plan.steps) {
-    $result = @{}; $before = $uses
+    $result = @{}; $before = $uses; $had = @($marked)
     switch ([string]$step.do) {
         'levelUp' { $result.second = @{ hd = $hitDice } }
         'rest' { $uses = 1 }
@@ -33,9 +33,12 @@ $steps = @(foreach ($step in $plan.steps) {
         'attack' { $inner = @{ 'nested-one' = 't-b'; 'nested-two' = 't-c' }[[string]$step.id]; Add-Blow $step.id $step.actor $step.target 3 $inner }
         'observe' { $result.log = @($pending) + , @('Somebody uses an ability.', $null); $pending = @() }
     }
-    $state = { param($Left) @(@{ unit = 'riderMount'; stats = @{ Charisma = 14 }; buffs = @(); resources = @(, @('DivineMountSmiteResource:r', $Left)) }) + @(foreach ($foe in 't-a','t-b','t-c','t-d') {
-        @{ unit = $foe; stats = @{ Charisma = 10 }; resources = @(); buffs = @(if ($marked -ccontains $foe) { @{ buff = 'DivineMountSmiteBuff:b'; caster = 'riderMount' } }) } }) }
-    @{ id = $step.id; do = $step.do; result = $result; before = (& $state $before); after = (& $state $uses) }
+    # As the game records it: a step holds only the units it is about, and an observation holds them in its result.
+    $about = @(foreach ($name in 'actor','unit','target','units') { if ($step.PSObject.Properties[$name]) { $step.$name } })
+    $state = { param($Left, $marked) @(@(@{ unit = 'riderMount'; stats = @{ Charisma = 14 }; buffs = @(); resources = @(, @('DivineMountSmiteResource:r', $Left)) }) + @(foreach ($foe in 't-a','t-b','t-c','t-d') {
+        @{ unit = $foe; stats = @{ Charisma = 10 }; resources = @(); buffs = @(if ($marked -ccontains $foe) { @{ buff = 'DivineMountSmiteBuff:b'; caster = 'riderMount' } }) } }) | Where-Object { $about -ccontains $_.unit }) }
+    if ($step.do -ceq 'observe') { $result.units = @(& $state $uses $marked); @{ id = $step.id; do = $step.do; result = $result; before = $null; after = $null }; continue }
+    @{ id = $step.id; do = $step.do; result = $result; before = @(& $state $before $had); after = @(& $state $uses $marked) }
 })
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ events = @($events); steps = $steps; plan = $plan }
 $passed = 0
@@ -70,11 +73,13 @@ Test-Smite 'an inner attack that missed' 'did not hit' { @(Rows 'nested-two' 'ro
 Test-Smite 'damage of another attack' 'does not bind one deal' { @(Rows 'on-mark' 'deal')[0].attack = 1 }
 Test-Smite 'another weapon than the comparison''s' 'On the mark weapon' { @(Rows 'on-mark' 'weapon')[0].weapon = 'Bite:b' }
 Test-Smite 'a mark that never came' 'The mark is' { @((Row 'smite-a').after | Where-Object { $_.unit -ceq 't-a' })[0].buffs = @() }
-Test-Smite 'a mark on both' 'The other foe''s mark' { @((Row 'smite-c').after | Where-Object { $_.unit -ceq 't-d' })[0].buffs = @([pscustomobject]@{ buff = 'DivineMountSmiteBuff:b'; caster = 'riderMount' }) }
-Test-Smite 'a mount without a Charisma bonus' 'a Charisma bonus of 0' { @((Row 'log-start').after | Where-Object { $_.unit -ceq 'riderMount' })[0].stats.Charisma = 10 }
+Test-Smite 'a mark on both' 'The other foe''s mark' { @((Row 'nested-two').before | Where-Object { $_.unit -ceq 't-d' })[0].buffs = @([pscustomobject]@{ buff = 'DivineMountSmiteBuff:b'; caster = 'riderMount' }) }
+Test-Smite 'the first other foe marked as well' 'The other foe''s mark' { @((Row 'off-mark').before | Where-Object { $_.unit -ceq 't-b' })[0].buffs = @([pscustomobject]@{ buff = 'DivineMountSmiteBuff:b'; caster = 'riderMount' }) }
+Test-Smite 'a mark from before the Smite' 'Before the Smite, marks' { @((Row 'smite-a').before | Where-Object { $_.unit -ceq 't-a' })[0].buffs = @([pscustomobject]@{ buff = 'DivineMountSmiteBuff:b'; caster = 'riderMount' }) }
+Test-Smite 'a mount without a Charisma bonus' 'a Charisma bonus of 0' { @((Row 'log-start').result.units | Where-Object { $_.unit -ceq 'riderMount' })[0].stats.Charisma = 10 }
 Test-Smite 'a log with another number' 'does not show' { (Row 'log-one').result.log[1][0] = (Row 'log-one').result.log[1][0] -creplace '\d+</b>', '99</b>' }
 Test-Smite 'a log without the inner hit' 'does not show' { (Row 'log-one').result.log = @(, (Row 'log-one').result.log[0]) }
 Test-Smite 'a log with one hit too many' 'lines of damage' { (Row 'log-two').result.log = @((Row 'log-two').result.log) + , @('riderMount hits Later Foe and deals 9 damage.', $null) }
 Test-Smite 'a Smite that cost nothing' 'smite-a uses' { @((Row 'smite-a').after | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
-Test-Smite 'an attack that gave a use back' 'log-one uses' { @((Row 'log-one').after | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
+Test-Smite 'an attack that gave a use back' 'log-one uses' { @((Row 'log-one').result.units | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
 Write-Output "TOTAL PASS=$passed FAIL=0"
