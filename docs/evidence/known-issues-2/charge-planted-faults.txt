@@ -1,6 +1,8 @@
-Faults planted one at a time in a throwaway copy of this branch, offline on the development machine, 1 January 2027, and what the scenarios of charge-scenarios-now.txt say of each. None of them is in any commit.
-The number is the finding of the first review that it belongs to. "Planted in the test" stands for a fault of the game's own saving. Under a fault: how many cases of the scenario pass and fail, and which fail, for what reason.
+Faults planted one at a time in a throwaway copy of this branch, offline on the development machine, 1 January 2027, and what the charge scenarios say of each. None of them is in any commit.
+The number is the finding of the review that it belongs to. "Planted in the test" stands for a fault of the game's own saving. Under a fault: how many cases of the scenario pass and fail, and which fail, for what reason.
 Three first attempts changed nothing that anybody could see and were replaced by the ones below: a notice planted where only a fight in turns passes, an interruption of the companion after its blow, and one of two guards taken off a waiting order.
+
+== After the first review, by the scenarios of commit 2b3be535ab1206b0b617ca3ee3fc1a51eabf8992
 
 1: The attack beside the rider costs nothing
     Charges.HeldOrder: 1 pass, 7 fail
@@ -117,3 +119,63 @@ Three first attempts changed nothing that anybody could see and were replaced by
         ready after 6.2 s, an Elk: +2 to hit, once: Mount charges Enemy: +4 against 10, 3d8+10 ( 0)
         ready after 6.5 s: +2 to hit, once: Mount charges Enemy: +3 against 10, 1d6+6 ( -1)
         ready after 6.55 s: +2 to hit, once: Mount charges Enemy: +3 against 10, 1d6+6 ( -1)
+
+== After the second review, by the scenarios of the commit that adds them
+
+1: The charge costs its rider a Standard action only
+    Charges.Numbers: 2 pass, 2 fail
+        Horse, turns: Rider pays the whole price once for each blow: 2 blows, Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy; Rider pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
+        Smilodon, turns: Rider pays the whole price once for each blow: 2 blows, Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy; Rider pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
+    Charges.Opening: 6 pass, 4 fail
+        a companion attacks first, turns: the rider pays the charge once: Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy
+        alone, turns: the rider pays the charge once: Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy
+        hidden, turns: the rider pays the charge once: Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy
+        invisible, turns: the rider pays the charge once: Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy
+    Charges.HeldOrder: 5 pass, 3 fail
+        one order, turns: Rider pays the whole price once for each blow: 1 blows, Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy
+        Stop, turns: Rider pays the whole price once for each blow: 1 blows, Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy
+        the last of three, turns: Rider pays the whole price once for each blow: 1 blows, Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy
+    Charges.Push: 4 pass, 2 fail
+        the animal does not reach, turns: the rider pays the charge once: Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy
+        the animal strikes too, turns: the rider pays the charge once: Rider pays Standard 6, Move 0 for UnitUseAbility on Enemy
+
+2: The animal's -2 to Armor Class has no name in the log
+    Charges.Numbers: 0 pass, 4 fail
+        Horse, real time: the -2 stands once in the log's own list, with the name of the effect:  -2,  1,  -1
+        Horse, turns: the -2 stands once in the log's own list, with the name of the effect:  -2,  1,  -1
+        Smilodon, real time: the -2 stands once in the log's own list, with the name of the effect:  -2,  0,  0
+        Smilodon, turns: the -2 stands once in the log's own list, with the name of the effect:  -2,  0,  0
+
+2: The animal's -2 to maneuver defense has no name in the log
+    Charges.Numbers: 0 pass, 4 fail
+        Horse, real time: the -2 stands once in the log's own list, with the name of the effect:  -2,  1,  -1
+        Horse, turns: the -2 stands once in the log's own list, with the name of the effect:  -2,  1,  -1
+        Smilodon, real time: the -2 stands once in the log's own list, with the name of the effect:  -2,  0,  0
+        Smilodon, turns: the -2 stands once in the log's own list, with the name of the effect:  -2,  0,  0
+
+3: The Elk's extra Strength is rounded down by itself
+    Charges.OwnPowerfulChargeCharge: 5 pass, 1 fail
+        Elk, grown to Large, turns: the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +6 against 10, 6d6+14 (ChargeBuff 2,  -1); own: Mount charges Enemy: +6 against 10, 6d6+15 ( -1, ChargeBuf
+
+4: The animal of a loaded, dismounted pair never loses the -2 (planted in the test)
+    Charges.LoadedEffect: 3 pass, 1 fail
+        dismounted, loaded: the animal: -36026.45
+
+5: The rider's strike is no blow of the charge
+    Charges.Opening: 1 pass, 9 fail
+        a companion attacks first, real time: each with a blow of the charge, on its enemy
+        a companion attacks first, turns: each with a blow of the charge, on its enemy
+        alone, real time: each with a blow of the charge, on its enemy
+        alone, turns: each with a blow of the charge, on its enemy
+        another selected too, real time: each with a blow of the charge, on its enemy
+        hidden, real time: each with a blow of the charge, on its enemy
+        hidden, turns: each with a blow of the charge, on its enemy
+        invisible, real time: each with a blow of the charge, on its enemy
+        invisible, turns: each with a blow of the charge, on its enemy
+    Charges.Push: 0 pass, 6 fail
+        Bull Rush is off, real time: and strikes once for it, with a blow of the charge
+        the animal does not reach, real time: the rider pushes the charged enemy once: 0
+        the animal does not reach, turns: the rider pushes the charged enemy once: 0
+        the animal still recovers, real time: the rider pushes the charged enemy once: 0
+        the animal strikes too, real time: the rider pushes the charged enemy once: 0
+        the animal strikes too, turns: the rider pushes the charged enemy once: 0

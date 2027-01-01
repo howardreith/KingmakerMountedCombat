@@ -60,7 +60,7 @@ static partial class Charges
         // An attack that only begins is no strike.
         public void OnEventAboutToTrigger(RuleAttackWithWeapon rule)
         {
-            notices?.Story.Add(rule.Initiator.UniqueId + " strikes" + notices.How());
+            notices?.Story.Add(rule.Initiator.UniqueId + (rule.IsCharge ? " charges" : " strikes") + notices.How());
             Notice();
             var carrier = Carrier(rule); Given order = null;
             if (carrier != null) seen.TryGetValue(carrier, out order);
@@ -80,7 +80,9 @@ static partial class Charges
     // What the game took for each command that acted, read around the game's own payment (UpdateCooldowns of its action controller and, for what opens a fight in turns, of the unit).
     private sealed class Payment
     {
-        public UnitCommand For; public float Standard, Move, Started; public double At;
+        public UnitCommand For; public float Standard, Move, Started; public double At; public bool Turns;
+        // The game's whole price: in turns a full round is a Standard and a Move action, an attack a Standard; in real time both are six seconds from the command's start.
+        public bool Whole => Math.Abs(Standard - (Turns ? 6 : 6 - Started)) < 0.011f && Math.Abs(Move - (Turns && For is Kingmaker.UnitLogic.Commands.UnitUseAbility ? 3 : 0)) < 0.011f;
         public override string ToString() => For.Executor.UniqueId + " pays Standard " + Standard.ToString("0.##") + ", Move " + Move.ToString("0.##") + " for " + For.GetType().Name + " on " + (For.TargetUnit == null ? "nobody" : For.TargetUnit.UniqueId);
     }
     private static readonly List<Payment> payments = new List<Payment>();
@@ -92,7 +94,7 @@ static partial class Charges
         // In turns the one calls the other.
         if (--paying > 0) return;
         var cost = command.Executor.CombatState.Cooldown;
-        payments.Add(new Payment { For = command, Standard = cost.StandardAction - __state[0], Move = cost.MoveAction - __state[1], Started = command.TimeSinceStart, At = Now });
+        payments.Add(new Payment { For = command, Standard = cost.StandardAction - __state[0], Move = cost.MoveAction - __state[1], Started = command.TimeSinceStart, At = Now, Turns = TurnBased.Controllers.CombatController.IsInTurnBasedCombat() });
         Runner.Measured(payments.Last().ToString());
     }
     // What this one paid for anything.
@@ -101,18 +103,19 @@ static partial class Charges
     private static void ChargePaid(bool rider, bool animal, double since = 0)
     {
         Payment[] byRider = Paid(table.Rider).Where(one => one.At >= since).ToArray(), byAnimal = Paid(table.Mount).Where(one => one.At >= since).ToArray();
-        table.Check(byRider.Length == (rider ? 1 : 0) && byRider.All(one => one.For is Kingmaker.UnitLogic.Commands.UnitUseAbility && one.Standard > 5.5f), "the rider pays the charge " + (rider ? "once" : "not again") + ": " + string.Join("; ", byRider.Select(one => one.ToString()).ToArray()));
+        table.Check(byRider.Length == (rider ? 1 : 0) && byRider.All(one => one.For is Kingmaker.UnitLogic.Commands.UnitUseAbility && one.Whole), "the rider pays the charge " + (rider ? "once" : "not again") + ": " + string.Join("; ", byRider.Select(one => one.ToString()).ToArray()));
+        table.Check(!rider || strikes.Of(table.Rider).Count(one => one.Charge && !one.Reaction) == 1, "and strikes once for it, with a blow of the charge");
         var blows = strikes.Of(table.Mount).Where(one => !one.Reaction && one.Charge).Select(one => one.Command).ToArray();
-        table.Check(byAnimal.Length == (animal ? 1 : 0) && byAnimal.All(one => blows.Contains(one.For) && one.Standard > 0 && one.Move == 0), "the animal pays " + (animal ? "its blow once" : "nothing") + ": " + string.Join("; ", byAnimal.Select(one => one.ToString()).ToArray()));
+        table.Check(byAnimal.Length == (animal ? 1 : 0) && byAnimal.All(one => blows.Contains(one.For) && one.Whole), "the animal pays " + (animal ? "its blow once" : "nothing") + ": " + string.Join("; ", byAnimal.Select(one => one.ToString()).ToArray()));
     }
-    // Every blow that is no reaction has its one Standard: the rider's charge in the ability, each other in the command that struck. And no Standard went without a blow.
+    // Every blow that is no reaction is paid once, at the game's whole price: the rider's charge in the ability, each other in the command that struck. And nothing was paid without a blow.
     private static void EachPaid()
     {
         foreach (var unit in new[] { table.Rider, table.Mount })
         {
-            var blows = strikes.Of(unit).Where(one => !one.Reaction).ToArray(); var paid = Paid(unit).Where(one => one.Standard > 0).ToArray();
-            table.Check(paid.Length == blows.Length && blows.All(blow => paid.Count(one => blow.Charge && unit == table.Rider ? one.For is Kingmaker.UnitLogic.Commands.UnitUseAbility : one.For == blow.Command) == 1),
-                unit.UniqueId + " pays one Standard for each blow: " + blows.Length + " blows, " + string.Join("; ", paid.Select(one => one.ToString()).ToArray()));
+            var blows = strikes.Of(unit).Where(one => !one.Reaction).ToArray(); var paid = Paid(unit);
+            table.Check(paid.Length == blows.Length && paid.All(one => one.Whole) && blows.All(blow => paid.Count(one => blow.Charge && unit == table.Rider ? one.For is Kingmaker.UnitLogic.Commands.UnitUseAbility : one.For == blow.Command) == 1),
+                unit.UniqueId + " pays the whole price once for each blow: " + blows.Length + " blows, " + string.Join("; ", paid.Select(one => one.ToString()).ToArray()));
         }
     }
     // Since when the animal's blow is owed after its rider's, and the round within which it has to begin runs; 0 while none is.
@@ -244,7 +247,7 @@ static partial class Charges
 
     // The only creature the game gives it to is the grown Elk: two more dice and one and a half times its Strength more, at the first blow of its charge.
     private const string PowerfulCharge = "70206f918cecc9440925dad944760928";
-    private static Kingmaker.Items.ItemEntityWeapon Gore() => Like(table.Rider.Body.PrimaryHand.Weapon.Blueprint, "gore", type => type.Set("m_IsNatural", true).Set("m_BaseDamage", new DiceFormula(1, DiceType.D8)));
+    private static Kingmaker.Items.ItemEntityWeapon Gore(bool twoHanded = false) => Like(table.Rider.Body.PrimaryHand.Weapon.Blueprint, "gore", type => type.Set("m_IsNatural", true).Set("m_IsTwoHanded", twoHanded).Set("m_BaseDamage", new DiceFormula(1, DiceType.D8)));
     private static Kingmaker.Blueprints.Classes.BlueprintFeature Powerful(string id) => table.World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(id, made =>
     {
         made.Groups = new Kingmaker.Blueprints.Classes.FeatureGroup[0]; made.Ranks = 1;
@@ -259,8 +262,9 @@ static partial class Charges
         Begin("Elk", turns, 8);
         table.Mount.Stats.Strength.BaseValue = 18; table.Rider.Stats.Strength.BaseValue = 14;
         // Its own gore throws d8, as the game's Elk does; the Small rider's club d3.
-        Takes(table.Mount.Body.AdditionalLimbs[0], Gore());
-        if (kind.Contains("Large")) table.Mount.Descriptor.State.Size = Kingmaker.Enums.Size.Large;
+        Takes(table.Mount.Body.AdditionalLimbs[0], Gore(kind.Contains("Large")));
+        // The grown Elk as the game recorded it: Large, Strength +5, a gore that counts it one and a half times.
+        if (kind.Contains("Large")) { table.Mount.Descriptor.State.Size = Kingmaker.Enums.Size.Large; table.Mount.Stats.Strength.BaseValue = 20; }
         var feature = Powerful(PowerfulCharge);
         var has = kind.StartsWith("Elk, ") ? table.Mount : kind.StartsWith("only") ? table.Rider : null;
         has?.Descriptor.Progression.Features.AddFeature(feature);
@@ -282,7 +286,7 @@ static partial class Charges
         var own = sums.All.Last();
         table.Check(animal.Dice == own.Dice && animal.Damage == own.Damage, "the animal's strike under a rider is worth what it is in its own charge: " + animal + "; own: " + own);
         // A Large weapon's dice are scaled by the game's table once more, after the feature: there only the comparison above holds exactly.
-        table.Check(kind.Contains("Large") ? plain.Dice == new DiceFormula(2, DiceType.D6) && animal.Dice == new DiceFormula(6, DiceType.D6) && animal.Damage == plain.Damage + 6 : plain.Dice == new DiceFormula(1, DiceType.D8) && has == table.Mount ? animal.Dice == new DiceFormula(3, DiceType.D8) && animal.Damage == plain.Damage + 6 : animal.Dice == plain.Dice && animal.Damage == plain.Damage, "the feature counts for its owner only: " + animal + "; ordinary: " + plain);
+        table.Check(kind.Contains("Large") ? plain.Dice == new DiceFormula(2, DiceType.D6) && plain.Damage == 7 && animal.Dice == new DiceFormula(6, DiceType.D6) && animal.Damage == 15 : plain.Dice == new DiceFormula(1, DiceType.D8) && has == table.Mount ? animal.Dice == new DiceFormula(3, DiceType.D8) && animal.Damage == plain.Damage + 6 : animal.Dice == plain.Dice && animal.Damage == plain.Damage, "the feature counts for its owner only: " + animal + "; ordinary: " + plain);
         table.Check(riderPlain.Dice == new DiceFormula(1, DiceType.D3) && (has == table.Rider ? rider.Dice == new DiceFormula(3, DiceType.D3) : rider.Dice == riderPlain.Dice), "and the rider's strike is the rider's: " + rider + "; ordinary: " + riderPlain);
         table.Check(animal.Attack == own.Attack, "and the bonus to hit is given once: " + animal.Attack + ", own: " + own.Attack);
     }
@@ -303,8 +307,14 @@ static partial class Charges
         table.Check(met(table.Rider) == rider - 2 && met(table.Mount) == mount - 2, "both are hit more easily by 2: rider " + rider + " to " + met(table.Rider) + ", animal " + mount + " to " + met(table.Mount));
         table.Check(sheet(table.Rider) == riderSheet - 2 && sheet(table.Mount) == mountSheet, "the rider's sheet shows it, the animal's does not");
         table.Check(maneuver(table.Mount) == mountManeuver - 2, "and the animal's maneuver defense: " + mountManeuver + " to " + maneuver(table.Mount));
+        foreach (var unit in new[] { table.Rider, table.Mount }) foreach (var list in unit == table.Rider ? new[] { Lowers(unit) } : new[] { Lowers(unit), LowersManeuver(unit) })
+        {
+            Runner.Measured(unit.UniqueId + " is easier to hit (the animal also to move) by: " + string.Join(", ", list));
+            table.Check(list.Count(one => one == "ChargeBuff -2") == 1 && list.Count(one => one.EndsWith(" -2")) == 1, "the -2 stands once in the log's own list, with the name of the effect: " + string.Join(", ", list));
+        }
         table.Check(!table.Mount.Buffs.Enumerable.Any(buff => buff.Blueprint == TheEffect), "nothing is put on the animal");
         RunsOut(turns);
+        foreach (var unit in new[] { table.Rider, table.Mount }) table.Check(!Lowers(unit).Concat(LowersManeuver(unit)).Any(one => one.StartsWith("ChargeBuff")), "and no more when the effect is over");
         table.Check(met(table.Rider) == rider && met(table.Mount) == mount && sheet(table.Rider) == riderSheet && maneuver(table.Mount) == mountManeuver, "and both are as before");
         table.Attack(enemy);
         table.Until(() => sums.Of(table.Rider).Length > 1 && sums.Of(table.Mount).Length > 1, 14, "both strike again");
@@ -315,8 +325,13 @@ static partial class Charges
             table.Check(charge.Attack - charge.Flank == plain.Attack - plain.Flank + 2, unit.UniqueId + " hits better by 2 in the charge alone: " + charge + "; ordinary: " + plain);
             table.Check(charge.Named.Count(one => one == "ChargeBuff 2") == 1 && !plain.Named.Any(one => one.StartsWith("ChargeBuff")), "named once in the log's own list: " + string.Join(", ", charge.Named));
         }
+        EachPaid();
     }
 
+    // What the combat log lists for a defense: the calculation's own entries, and the modifiers the unit's Armor Class has then.
+    private static string[] Lowers(UnitEntityData unit) { var rule = new RuleCalculateAC(enemy, unit, Kingmaker.RuleSystem.AttackType.Melee); Kingmaker.RuleSystem.Rulebook.Trigger(rule); return Listed(rule.BonusSources, unit); }
+    private static string[] LowersManeuver(UnitEntityData unit) { var rule = new RuleCalculateBaseCMD(unit); Kingmaker.RuleSystem.Rulebook.Trigger(rule); return Listed(rule.BonusSources, unit); }
+    private static string[] Listed(IEnumerable<BonusSource> own, UnitEntityData unit) => (own ?? new BonusSource[0]).Select(one => one.Source?.Blueprint?.name + " " + one.Bonus).Concat(unit.Stats.AC.Modifiers.Select(one => one.Source?.Blueprint?.name + " " + one.ModValue)).ToArray();
     private static int Met(UnitEntityData unit) => Kingmaker.RuleSystem.Rulebook.Trigger(new RuleCalculateAC(enemy, unit, Kingmaker.RuleSystem.AttackType.Melee)).TargetAC;
     private static double Left => (table.Rider.Buffs.Enumerable.Single(buff => buff.Blueprint == TheEffect).EndTime - Kingmaker.Game.Instance.TimeController.GameTime).TotalSeconds;
 
@@ -650,7 +665,7 @@ static partial class Charges
             table.Check(Math.Abs(Left - left) < 0.001, "the time left is the same: " + Left + " of " + left);
         }
         // From now to the end, frame by frame, and when each is free of it.
-        double riderFree = 0, mountFree = 0;
+        double riderFree = 0, mountFree = 0, looked = Now;
         for (var end = Now + 8; Now < end; table.Frames(1))
         {
             int first = Met(table.Rider), other = Met(table.Mount);
@@ -660,7 +675,7 @@ static partial class Charges
         }
         Runner.Measured("the rider is free of the -2 after " + (riderFree - began).ToString("0.00") + " s, the animal after " + (mountFree - began).ToString("0.00") + " s; saved after " + (loads ? (6 - left).ToString("0.00") + " s" : "no time"));
         table.Check(Math.Abs(riderFree - began - 6) < 0.06, "one round for the rider, saved or not");
-        table.Check(off && loads ? mountFree - began < 6 - left + 0.06 : mountFree == riderFree, "the animal: " + (mountFree - began));
+        table.Check(mountFree > 0 && mountFree == (off && loads ? looked : riderFree), "the animal: " + (mountFree - began));
         table.Check(!Lasts && strikes.Of(table.Mount).Count(one => one.Charge) == 1, "nothing is left");
     }
 
@@ -752,6 +767,9 @@ static partial class Charges
         int rider = strikes.Of(table.Rider).Count(one => !one.Reaction), mount = strikes.Of(table.Mount).Count(one => one.Charge);
         table.Check(rider <= 1 && mount <= 1, "no strike twice: rider " + rider + ", animal " + mount + ", notices " + notices.All.Count);
         table.Check(rider == 1 && mount == 1, "both strike");
+        table.Check(pair.All(unit => strikes.Of(unit).Single(one => !one.Reaction).Charge) && strikes.All.All(one => one.By == enemy || one.On == enemy), "each with a blow of the charge, on its enemy");
+        var first = strikes.Of(companion);
+        table.Check(first.Length == (parts[0].StartsWith("a companion") ? 1 : 0) && first.All(one => !one.Charge && !one.Reaction && one.Die > 0), "the companion's own attack is thrown, once: " + first.Length);
         // The opener in its order. Who is told, and what was seen of the rider then.
         var unseenStill = parts[0] == "hidden" || parts[0] == "invisible";
         var expected = new List<string>();
@@ -763,7 +781,7 @@ static partial class Charges
         }
         else if (parts[0] == "hidden") expected.Add("seen, on the way");
         var veil = !turns && parts[0] == "invisible" ? ", unseen" : "";
-        foreach (var name in new[] { "Mount", "Rider" }) { expected.Add(name + " strikes" + veil + ", on the way"); expected.Add("told " + name + ">Enemy" + veil + ", on the way"); }
+        foreach (var name in new[] { "Mount", "Rider" }) { expected.Add(name + " charges" + veil + ", on the way"); expected.Add("told " + name + ">Enemy" + veil + ", on the way"); }
         if (veil != "") expected.Add("seen, on the way");
         table.Check(notices.Story.SequenceEqual(expected), "what happens, in its order: " + string.Join("|", notices.Story.ToArray()) + "; expected " + string.Join("|", expected.ToArray()));
         if (parts[0] == "hidden") table.Check((at - place).magnitude < 1, "seen when the ride begins: after " + (at - place).magnitude);

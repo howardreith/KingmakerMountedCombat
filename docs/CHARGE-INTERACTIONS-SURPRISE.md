@@ -115,7 +115,7 @@ rest shows, without a change of the mod:
 
 | Question | Answer |
 | --- | --- |
-| +2 to hit, -2 Armor Class | Rider and animal each once. The combat log's list names the effect for both. The rider's sheet shows the -2, the animal's does not |
+| +2 to hit, -2 Armor Class | Rider and animal each once. The combat log's lists name the effect for both, the +2 in the roll and the -2 in Armor Class, for the animal in its maneuver defense too. The rider's sheet shows the -2, the animal's does not |
 | How long the -2 lasts | As long as the rider's effect, one round. In turns it ends when the rider's next turn begins. It ends for both at once: ridden, dismounted, or taken away early, also twice |
 | How long the +2 and Powerful Charge last | They belong to the animal's one attack of the charge, not to the effect. An attack that comes 7.2 s after the charge, when the effect and the -2 are over, still has both |
 | Mod switched off | The rider's -2 is the game's and stays to its end. The animal's ends at once |
@@ -138,10 +138,10 @@ through a save and ran out.
 
 **The Elk in a game.** One game, in real time, with a grown Elk: `bearboar-elk-charge` at `722de995`, run 52999635309, OLD LAPTOP. GitHub's verdict is "unknown", because no result arrived there; the result recovered from the laptop says pass. The gore did
 6d6+15 in the charge, and the two games of the same plan before the repair had 2d6+7 there; the rider's sword had 1d8+7 in all three ([records](evidence/known-issues-2/elk-charge-in-game.txt)). That is the game's own sum: 1d8 and two more dice are
-3d8, one size larger 6d6, and 5 for Strength counts one and a half times twice. The scenarios find the same dice with a gore of 1d8 and compare them with the same gore without the feature. In turns the repair was not seen in a game.
+3d8, one size larger 6d6, and 5 for Strength counts one and a half times twice. The scenarios find the same 2d6+7 and 6d6+15 for a Large Elk with a gore of 1d8, and compare them with its own charge. In turns the repair was not seen in a game.
 
-**Not shown.** The table has no animations and no drawn path. Where the enemy goes when it is pushed is not played. That a push waits for the later blows of a Pounce is covered only by the older attack-path harness, and so is a second reaction of the animal that
-still waits when the charge ends and costs it the attack. A companion who cancels the opener is covered only by the simulated battle start of `Test-OpeningChargeCallbacks.ps1`. None of the answers in the table above was looked for in a game for this
+**Not shown.** The table has no animations and no drawn path. Where the enemy goes when it is pushed is not played. That a push waits for the later blows of a Pounce was seen in an earlier game (the bull rush row of `cav08-plan-pounce-cases-03` above) and is covered by the attack-path harness, but not by these
+scenarios. A second reaction of the animal that still waits when the charge ends and costs it the attack is covered only by that harness. A companion who cancels the opener is covered only by the simulated battle start of `Test-OpeningChargeCallbacks.ps1`. None of the answers in the table above was looked for in a game for this
 change.
 
 ## Earlier charge changes

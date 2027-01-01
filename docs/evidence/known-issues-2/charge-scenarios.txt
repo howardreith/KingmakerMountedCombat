@@ -200,6 +200,9 @@ PASS Charges.Numbers:Horse, real time - The charge's +2 to hit and -2 to Armor C
     = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = Rider charges Enemy: +2 against 10, 1d4+0 ( 0, ChargeBuff 2)
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = Rider is easier to hit (the animal also to move) by:  0,  0, ChargeBuff -2
+    = Mount is easier to hit (the animal also to move) by: ChargeBuff -2,  1,  -1
+    = Mount is easier to hit (the animal also to move) by: ChargeBuff -2,  1,  -1
     = Rider strikes Enemy: +0 against 10, 1d4+0 ( 0)
     = Rider pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = Mount strikes Enemy: +2 against 10, 1d6+4 ( -1)
@@ -210,6 +213,9 @@ PASS Charges.Numbers:Horse, turns - The charge's +2 to hit and -2 to Armor Class
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Rider charges Enemy: +4 against 10, 1d4+0 ( 0, ChargeBuff 2)
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = Rider is easier to hit (the animal also to move) by:  0,  0, ChargeBuff -2
+    = Mount is easier to hit (the animal also to move) by: ChargeBuff -2,  1,  -1
+    = Mount is easier to hit (the animal also to move) by: ChargeBuff -2,  1,  -1
     = Rider strikes Enemy: +2 against 10, 1d4+0 ( 0)
     = Rider pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Mount strikes Enemy: +4 against 10, 1d6+4 ( -1)
@@ -220,6 +226,9 @@ PASS Charges.Numbers:Smilodon, real time - The charge's +2 to hit and -2 to Armo
     = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = Rider charges Enemy: +3 against 10, 1d3+0 ( 1, ChargeBuff 2)
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = Rider is easier to hit (the animal also to move) by:  0,  1, ChargeBuff -2
+    = Mount is easier to hit (the animal also to move) by: ChargeBuff -2,  0,  0
+    = Mount is easier to hit (the animal also to move) by: ChargeBuff -2,  0,  0
     = Rider strikes Enemy: +1 against 10, 1d3+0 ( 1)
     = Rider pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = Mount strikes Enemy: +0 against 10, 1d4+0 ( 0)
@@ -230,6 +239,9 @@ PASS Charges.Numbers:Smilodon, turns - The charge's +2 to hit and -2 to Armor Cl
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Rider charges Enemy: +3 against 10, 1d3+0 ( 1, ChargeBuff 2)
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = Rider is easier to hit (the animal also to move) by:  0,  1, ChargeBuff -2
+    = Mount is easier to hit (the animal also to move) by: ChargeBuff -2,  0,  0
+    = Mount is easier to hit (the animal also to move) by: ChargeBuff -2,  0,  0
     = Rider strikes Enemy: +1 against 10, 1d3+0 ( 1)
     = Rider pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Mount strikes Enemy: +0 against 10, 1d4+0 ( 0)
@@ -241,9 +253,9 @@ PASS Charges.Opening:a companion attacks first, real time - A Mounted Charge tha
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = Companion strikes, before the ride
     = told Companion>Enemy, before the ride
-    = Mount strikes, on the way
+    = Mount charges, on the way
     = told Mount>Enemy, on the way
-    = Rider strikes, on the way
+    = Rider charges, on the way
     = told Rider>Enemy, on the way
 PASS Charges.Opening:a companion attacks first, turns - A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same
     = Rider pays Standard 0, Move 0 for UnitUseAbility on Enemy
@@ -255,17 +267,17 @@ PASS Charges.Opening:a companion attacks first, turns - A Mounted Charge that op
     = told Companion>Enemy, before the ride
     = told Rider>Enemy, before the ride
     = the enemy is surprised, before the ride, acting in the surprise round: Rider
-    = Mount strikes, on the way
+    = Mount charges, on the way
     = told Mount>Enemy, on the way
-    = Rider strikes, on the way
+    = Rider charges, on the way
     = told Rider>Enemy, on the way
 PASS Charges.Opening:alone, real time - A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same
     = Rider pays Standard 0, Move 0 for UnitUseAbility on Enemy
     = Mount pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
-    = Mount strikes, on the way
+    = Mount charges, on the way
     = told Mount>Enemy, on the way
-    = Rider strikes, on the way
+    = Rider charges, on the way
     = told Rider>Enemy, on the way
 PASS Charges.Opening:alone, turns - A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same
     = Rider pays Standard 0, Move 0 for UnitUseAbility on Enemy
@@ -274,17 +286,17 @@ PASS Charges.Opening:alone, turns - A Mounted Charge that opens the fight, with 
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = told Rider>Enemy, before the ride
     = the enemy is surprised, before the ride, acting in the surprise round: Rider
-    = Mount strikes, on the way
+    = Mount charges, on the way
     = told Mount>Enemy, on the way
-    = Rider strikes, on the way
+    = Rider charges, on the way
     = told Rider>Enemy, on the way
 PASS Charges.Opening:another selected too, real time - A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same
     = Rider pays Standard 0, Move 0 for UnitUseAbility on Enemy
     = Mount pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
-    = Mount strikes, on the way
+    = Mount charges, on the way
     = told Mount>Enemy, on the way
-    = Rider strikes, on the way
+    = Rider charges, on the way
     = told Rider>Enemy, on the way
 PASS Charges.Opening:another selected too, turns - A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same
 PASS Charges.Opening:hidden, real time - A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same
@@ -292,9 +304,9 @@ PASS Charges.Opening:hidden, real time - A Mounted Charge that opens the fight, 
     = Mount pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = seen, on the way
-    = Mount strikes, on the way
+    = Mount charges, on the way
     = told Mount>Enemy, on the way
-    = Rider strikes, on the way
+    = Rider charges, on the way
     = told Rider>Enemy, on the way
 PASS Charges.Opening:hidden, turns - A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same
     = Rider pays Standard 0, Move 0 for UnitUseAbility on Enemy
@@ -304,17 +316,17 @@ PASS Charges.Opening:hidden, turns - A Mounted Charge that opens the fight, with
     = told Rider>Enemy, unseen, before the ride
     = seen, before the ride
     = the enemy is surprised, before the ride, acting in the surprise round: Rider
-    = Mount strikes, on the way
+    = Mount charges, on the way
     = told Mount>Enemy, on the way
-    = Rider strikes, on the way
+    = Rider charges, on the way
     = told Rider>Enemy, on the way
 PASS Charges.Opening:invisible, real time - A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same
     = Rider pays Standard 0, Move 0 for UnitUseAbility on Enemy
     = Mount pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
-    = Mount strikes, unseen, on the way
+    = Mount charges, unseen, on the way
     = told Mount>Enemy, unseen, on the way
-    = Rider strikes, unseen, on the way
+    = Rider charges, unseen, on the way
     = told Rider>Enemy, unseen, on the way
     = seen, on the way
 PASS Charges.Opening:invisible, turns - A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same
@@ -325,9 +337,9 @@ PASS Charges.Opening:invisible, turns - A Mounted Charge that opens the fight, w
     = told Rider>Enemy, unseen, before the ride
     = seen, before the ride
     = the enemy is surprised, before the ride, acting in the surprise round: Rider
-    = Mount strikes, on the way
+    = Mount charges, on the way
     = told Mount>Enemy, on the way
-    = Rider strikes, on the way
+    = Rider charges, on the way
     = told Rider>Enemy, on the way
 PASS Charges.OwnPowerfulCharge:Elk without it, turns - Powerful Charge is the striker's own: the Elk that has it uses it once in its charge under a rider, as in its own; nobody gets it from somebody else
     = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
@@ -343,7 +355,7 @@ PASS Charges.OwnPowerfulCharge:Elk without it, turns - Powerful Charge is the st
 FAIL Charges.OwnPowerfulCharge:Elk, grown to Large, turns - Powerful Charge is the striker's own: the Elk that has it uses it once in its charge under a rider, as in its own; nobody gets it from somebody else
     = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
     STRIKE Mount charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.305 of weapon 0.610 and bite 1.829; bodies 0.500/1.607/0.500; seat -0.152 ahead; rider 2.564 of 1.610, animal 2.412 of 3.936; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 6.588,0.000
-    = Mount charges Enemy: +5 against 10, 2d6+4 (ChargeBuff 2,  -1)
+    = Mount charges Enemy: +6 against 10, 2d6+7 (ChargeBuff 2,  -1)
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     STRIKE Rider charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.305 of weapon 0.610 and bite 1.829; bodies 0.500/1.607/0.500; seat -0.152 ahead; rider 2.564 of 1.610, animal 2.412 of 3.936; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 6.588,0.000
     = Rider charges Enemy: +5 against 10, 1d3+3 ( 1, ChargeBuff 2)
@@ -352,11 +364,11 @@ FAIL Charges.OwnPowerfulCharge:Elk, grown to Large, turns - Powerful Charge is t
     = Rider strikes Enemy: +3 against 10, 1d3+3 ( 1)
     = Rider pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     STRIKE Mount strikes Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.305 of weapon 0.610 and bite 1.829; bodies 0.500/1.607/0.500; seat -0.152 ahead; rider 2.564 of 1.610, animal 2.412 of 3.936; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 6.588,0.000
-    = Mount strikes Enemy: +3 against 10, 2d6+4 ( -1)
+    = Mount strikes Enemy: +4 against 10, 2d6+7 ( -1)
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     STRIKE Mount charges Enemy by no command of order none, die 19, hit; gap 0.305 of weapon 0.610 and bite 1.829; bodies 0.500/1.607/0.500; seat -0.152 ahead; rider 2.564 of 1.610, animal 2.412 of 3.936; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 6.588,0.000
-    = Mount charges Enemy: +5 against 10, 6d6+10 ( -1, ChargeBuff 2)
-FAIL Expected: the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +5 against 10, 2d6+4 (ChargeBuff 2,  -1); own: Mount charges Enemy: +5 against 10, 6d6+10 ( -1, ChargeBuff 2)
+    = Mount charges Enemy: +6 against 10, 6d6+15 ( -1, ChargeBuff 2)
+FAIL Expected: the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +6 against 10, 2d6+7 (ChargeBuff 2,  -1); own: Mount charges Enemy: +6 against 10, 6d6+15 ( -1, ChargeBuff 2)
     rider (6.4, 0.6, 0.0) [], mount (6.6, 0.0, 0.0) [], used [], told []
 FAIL Charges.OwnPowerfulCharge:Elk, real time - Powerful Charge is the striker's own: the Elk that has it uses it once in its charge under a rider, as in its own; nobody gets it from somebody else
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
