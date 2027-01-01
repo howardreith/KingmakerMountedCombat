@@ -690,9 +690,7 @@ namespace KingmakerMountedCombat.Integration
             horseUnit.ComponentsArray = new BlueprintComponent[]
             {
                 CopyAddClassLevels(classLevels, "KMC_Horse_AddClassLevels"),
-                CreateOwned<AllowDyingCondition>("KMC_Horse_AllowDyingCondition"),
-                CreateOwned<AddResurrectOnRest>("KMC_Horse_AddResurrectOnRest"),
-                CreateOwned<CompanionRestMark>("KMC_Horse_RestMark")
+                CreateOwned<AllowDyingCondition>("KMC_Horse_AllowDyingCondition")
             };
 
             horseFeature = CreateOwned<BlueprintFeature>("AnimalCompanionFeatureHorse");
@@ -847,9 +845,7 @@ namespace KingmakerMountedCombat.Integration
             ridingDogUnit.ComponentsArray = new BlueprintComponent[]
             {
                 CopyAddClassLevels(dogClassLevels, "KMC_RidingDog_AddClassLevels"),
-                CreateOwned<AllowDyingCondition>("KMC_RidingDog_AllowDyingCondition"),
-                CreateOwned<AddResurrectOnRest>("KMC_RidingDog_AddResurrectOnRest"),
-                CreateOwned<CompanionRestMark>("KMC_RidingDog_RestMark")
+                CreateOwned<AllowDyingCondition>("KMC_RidingDog_AllowDyingCondition")
             };
 
             ridingDogFeature = CreateOwned<BlueprintFeature>("AnimalCompanionFeatureRidingDog");
