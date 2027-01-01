@@ -1,0 +1,87 @@
+The Casting scenarios on this branch (KI05B), offline on the development machine, no game started, 1 January 2027: scripts/Test-CastingScenarios.ps1.
+The same scenarios on released main are in casting-scenarios.txt.
+Scenarios of revision 3ef86bbb95cce425eee4e5e8cdd68a0a83873488, 0 file(s) changed since
+Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 bfdae28146afa9826a5faade75c2080c5ec15b04ae531efd94c84f550abd2d82)
+PASS Casting.Exceptions:a potion's kind of ability - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST a potion's kind of ability: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.Exceptions:a ray alone - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+PASS Casting.Exceptions:a refresh breaks off - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST a refresh breaks off: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.Exceptions:a refresh broke off before - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST a refresh broke off before: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+PASS Casting.Exceptions:a shot alone - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+PASS Casting.Exceptions:a shot in the same moment - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST a shot in the same moment: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+PASS Casting.Exceptions:a swift spell - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST a swift spell: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.Exceptions:on foot, a potion's kind of ability - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST on foot, a potion's kind of ability: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.Exceptions:on foot, a ray alone - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+PASS Casting.Exceptions:on foot, a shot alone - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+PASS Casting.Exceptions:on foot, a shot in the same moment - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST on foot, a shot in the same moment: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+PASS Casting.Exceptions:on foot, a swift spell - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST on foot, a swift spell: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.Exceptions:on foot, the enemy does not see the rider - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST on foot, the enemy does not see the rider: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.Exceptions:on foot, the enemy leaves before the check - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST on foot, the enemy leaves before the check: defensive 0, after a wound 1, cast 1, reactions Rider>Enemy Enemy>Rider, left 0, Success
+PASS Casting.Exceptions:on foot, two enemies - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST on foot, two enemies: defensive 1, after a wound 2, cast 1, reactions Enemy>Rider Other>Rider, left 0, Success
+PASS Casting.Exceptions:on foot, two enemies, the first has no reaction left - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST on foot, two enemies, the first has no reaction left: defensive 1, after a wound 1, cast 1, reactions Other>Rider, left 1, Success
+PASS Casting.Exceptions:the enemy does not see the animal - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST the enemy does not see the animal: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.Exceptions:the enemy does not see the rider - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST the enemy does not see the rider: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.Exceptions:the enemy leaves before the check - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST the enemy leaves before the check: defensive 0, after a wound 0, cast 1, reactions Mount>Enemy Enemy>Mount, left 0, Success
+PASS Casting.Exceptions:two enemies - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST two enemies: defensive 1, after a wound 2, cast 1, reactions Enemy>Rider Other>Rider, left 0, Success
+PASS Casting.Exceptions:two enemies, the first has no reaction left - Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot
+    = CAST two enemies, the first has no reaction left: defensive 1, after a wound 1, cast 1, reactions Other>Rider, left 1, Success
+PASS Casting.InReach:both, real time - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST both, real time, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST both, real time, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST both, real time, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
+PASS Casting.InReach:both, turns - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST both, turns, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST both, turns, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST both, turns, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
+PASS Casting.InReach:nobody, real time - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST nobody, real time, defends: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST nobody, real time, is struck and holds: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST nobody, real time, is struck and loses it: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.InReach:nobody, turns - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST nobody, turns, defends: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST nobody, turns, is struck and holds: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST nobody, turns, is struck and loses it: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.InReach:on foot out of reach, real time - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST on foot out of reach, real time, defends: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST on foot out of reach, real time, is struck and holds: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST on foot out of reach, real time, is struck and loses it: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+PASS Casting.InReach:on foot, real time - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST on foot, real time, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST on foot, real time, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST on foot, real time, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
+PASS Casting.InReach:on foot, turns - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST on foot, turns, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST on foot, turns, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST on foot, turns, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
+PASS Casting.InReach:only the animal, real time - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST only the animal, real time, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST only the animal, real time, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST only the animal, real time, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
+PASS Casting.InReach:only the animal, turns - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST only the animal, turns, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST only the animal, turns, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST only the animal, turns, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
+PASS Casting.InReach:only the saddle, real time - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST only the saddle, real time, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST only the saddle, real time, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST only the saddle, real time, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
+PASS Casting.InReach:only the saddle, turns - A spell cast in an enemy's reach asks for defensive casting; failing it gives the enemy one attack on the caster, and the wound asks for concentration. It is the same when the enemy reaches only the pair's animal, and as on foot; out of reach nothing is asked
+    = CAST only the saddle, turns, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST only the saddle, turns, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST only the saddle, turns, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
+Mounted interaction behaviour: 32 passed, 0 failed, 12 s.

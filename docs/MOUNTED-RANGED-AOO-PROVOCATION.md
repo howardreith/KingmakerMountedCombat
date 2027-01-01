@@ -368,7 +368,7 @@ everybody who threatens the caster. An enemy that reaches the animal but not the
 enemies are asked. The roll, its difficulty, the exemptions, each reaction and its cost, and the concentration roll after a wound stay the game's. No engagement list is written. Both call sites are bound together or neither
 (`MountedCastingProvocationSeam`); unbound, one warning is logged and casting is as before.
 
-The [scenarios](evidence/known-issues-2/casting-scenarios.txt) use the game's own cast command and rules. Released main fails six, all with an enemy at the animal only.
+The [scenarios](evidence/known-issues-2/casting-scenarios.txt) use the game's own cast command and rules. Released main fails six, all with an enemy at the animal only. [On this branch](evidence/known-issues-2/casting-scenarios-now.txt) all 32 pass.
 
 | Case | Mounted, now | On foot |
 | --- | --- | --- |
