@@ -43,6 +43,8 @@
     <Compile Include="CastingSummonResidueTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\DeclaredMemberCommandPolicy.cs"><Link>Shared\Diagnostics\DeclaredMemberCommandPolicy.cs</Link></Compile>
     <Compile Include="DeclaredMemberCommandPolicyTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\PlanTeardown.cs"><Link>Shared\Diagnostics\PlanTeardown.cs</Link></Compile>
+    <Compile Include="PlanTeardownTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\InterruptedEvidenceFinalizer.cs"><Link>Shared\Diagnostics\InterruptedEvidenceFinalizer.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\Finalize3CleanupEscModePolicy.cs"><Link>Shared\Diagnostics\Finalize3CleanupEscModePolicy.cs</Link></Compile>
     <Compile Include="InterruptedEvidenceFinalizerTests.cs" />

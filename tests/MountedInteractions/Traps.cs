@@ -6,6 +6,12 @@ using Kingmaker.View.MapObjects;
 // WORLD-02: a party on the move and an armed trap (docs/MOUNTED-INTERACTIONS.md). The same story as the native plan trap-use.
 static class Traps
 {
+    private sealed class Mouse : Kingmaker.PubSubSystem.IMouseHoverHandler
+    {
+        internal UnityEngine.GameObject On; internal int Count;
+        public void OnHoverObjectChanged(UnityEngine.GameObject from, UnityEngine.GameObject to) { On = to; Count++; }
+    }
+
     [Scenario("A walking party and a trap: only an order that somebody can carry out stops those selected; one attempt, one roll", "disarmed", "failed", AlsoOnFoot = true)]
     static void Tried(string ending)
     {
@@ -26,10 +32,18 @@ static class Traps
         var place = table.Walker.Position;
 
         // The mouse rests on it.
-        view.Highlighted = true;
+        // As the game's pointer does it when the object under it changes: the trap and everybody who listens hear of it.
+        var pointer = Kingmaker.Game.Instance.ClickEventsController;
+        var change = typeof(Kingmaker.Controllers.Clicks.PointerController).GetMethod("OnHoverChanged", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var mouse = new Mouse();
+        Kingmaker.PubSubSystem.EventBus.Subscribe(mouse);
+        change.Invoke(pointer, new object[] { null, trap.Body });
+        table.Check(mouse.On == trap.Body && mouse.Count == 1, "the game says that the mouse is on the trap");
         table.Check(new ClickMapObjectHandler().GetPriority(trap.Body, trap.Position) == 1f, "the game would take a click there");
         table.Frames(3);
-        view.Highlighted = false;
+        change.Invoke(pointer, new object[] { trap.Body, null });
+        Kingmaker.PubSubSystem.EventBus.Unsubscribe(mouse);
+        table.Check(mouse.On == null && mouse.Count == 2, "and that it has left");
         // The friend alone cannot do it.
         table.Select(friend);
         table.Frames(1);

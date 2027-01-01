@@ -19,6 +19,7 @@ namespace KingmakerMountedCombat.Tests
             CastingFixtureSlotSnapshotTests.Register(runner);
             CastingSummonResidueTests.Register(runner);
             DeclaredMemberCommandPolicyTests.Register(runner);
+            PlanTeardownTests.Register(runner);
             runner.Run("before the fix a last selected feat row stays on with nothing selected", FeatSelectorSelectionPolicyTests.BeforeTheFixALastSelectedRowStaysOnWithNothingSelected);
             runner.Run("removing a prerequisite clears the stale feat row without a callback", FeatSelectorSelectionPolicyTests.RemovingThePrerequisiteClearsTheStaleRowWithoutACallback);
             runner.Run("regaining a prerequisite allows reselection", FeatSelectorSelectionPolicyTests.RegainingThePrerequisiteAllowsReselection);
