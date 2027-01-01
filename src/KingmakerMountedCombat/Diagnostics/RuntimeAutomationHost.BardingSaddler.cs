@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints;
@@ -33,8 +34,22 @@ namespace KingmakerMountedCombat.Diagnostics
         private static T SaddlerCopy<T>(string from, string guid, string name) where T : BlueprintScriptableObject
         {
             var copy = UnityEngine.Object.Instantiate(PlanBlueprint<T>(from)); copy.name = name; copy.hideFlags = HideFlags.HideAndDontSave; copy.AssetGuid = guid; copy.ComponentsArray = new BlueprintComponent[0];
-            var library = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; if (library.ContainsKey(guid)) throw new InvalidOperationException("The identity " + guid + " is taken"); library.Add(guid, copy);
+            var library = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; if (library.ContainsKey(guid)) throw new InvalidOperationException("The identity " + guid + " is taken"); library.Add(guid, copy); saddlerMade.Add(copy);
             return copy;
+        }
+
+        // What she is made of, until the plan is over or something of it fails: then she, her talk, her table and her words are gone again.
+        private static readonly List<BlueprintScriptableObject> saddlerMade = new List<BlueprintScriptableObject>();
+        private static void SaddlerLeaves()
+        {
+            if (saddlerMade.Count == 0) return;
+            var state = Game.Instance?.State;
+            try { if (state != null) foreach (var unit in state.Units.Where(unit => unit.Blueprint != null && unit.Blueprint.AssetGuid == SaddlerUnit).ToArray()) unit.Destroy(); }
+            finally
+            {
+                var library = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; foreach (var made in saddlerMade) if (library.TryGetValue(made.AssetGuid, out var held) && ReferenceEquals(held, made)) library.Remove(made.AssetGuid);
+                saddlerMade.Clear(); var words = LocalizationManager.CurrentPack?.Strings; if (words != null) foreach (var key in words.Keys.Where(key => key.StartsWith("KMC.Prototype.Saddler.", StringComparison.Ordinal)).ToArray()) words.Remove(key);
+            }
         }
 
         private static LocalizedString SaddlerText(string key, string text) { LocalizationManager.CurrentPack.Strings["KMC.Prototype.Saddler." + key] = text; return CavalierClassService.NewText("KMC.Prototype.Saddler." + key); }
@@ -42,6 +57,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private static BlueprintUnit SaddlerPerson()
         {
             if (ResourcesLibrary.LibraryObject.BlueprintsByAssetId.TryGetValue(SaddlerUnit, out var made)) return (BlueprintUnit)made;
+            try { return SaddlerMake(); } catch { SaddlerLeaves(); throw; }
+        }
+
+        private static BlueprintUnit SaddlerMake()
+        {
             var table = SaddlerCopy<BlueprintSharedVendorTable>(SquareTable, SaddlerTable, "KMC_PrototypeSaddlerTable");
             var graph = BardingBlueprints.Retained.Last();
             table.ComponentsArray = BardingStock.Rows.Where(row => row.Table == SquareTable).Select(row => BardingMerchants.Row(graph.Items[row.Suit], row.Count, name => { var pack = ScriptableObject.CreateInstance<LootItemsPackFixed>(); pack.name = name; return pack; })).ToArray();

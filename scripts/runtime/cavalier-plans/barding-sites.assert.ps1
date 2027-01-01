@@ -22,16 +22,16 @@ function Rest($Items) { return (@($Items | Where-Object { $null -ne $_ -and $all
 function Named($Items) { return (@($Items | Where-Object { $null -ne $_ -and $all -ccontains $_.item } | ForEach-Object { "$($_.item)x$($_.count)" } | Sort-Object) -join ',') }
 # The same piece by piece.
 function Single($Items) { return (@($Items | Where-Object { $null -ne $_ -and $all -cnotcontains $_.item } | ForEach-Object { "$($_.id):$($_.item)x$($_.count)" } | Sort-Object) -join ',') }
-# The container of that place, and nothing of the mod in any other there.
-function Box($Look, $Of, [string]$What) {
-    Same $Of.area $Look.area "$What, the area"; Same $Of.box $Look.container "$What, the container"; Same $Of.list (@($Look.lists) -join ',') "$What, its lists"; Same 0 @($Look.elsewhere).Count "$What, suits elsewhere in the place"
+# The container of that place, and nothing of the mod in any other there but the one named.
+function Box($Look, $Of, [string]$What, [string]$But = '') {
+    Same $Of.area $Look.area "$What, the area"; Same $Of.box $Look.container "$What, the container"; Same $Of.list (@($Look.lists) -join ',') "$What, its lists"; Same $But (@($Look.elsewhere) -join ',') "$What, suits elsewhere in the place"
     Same $Of.locks (@($Look.locks | Where-Object { $_ } | ForEach-Object { "$($_.kind) $($_.dc)" }) -join ', ') "$What, its locks"
-    foreach ($n in @($Look.neighbours)) { if ($n.id -ceq $Of.box -or (Named $n.items)) { throw "$What`: a neighbour has a suit." } }; return $Look
+    foreach ($n in @($Look.neighbours)) { if ($n.id -ceq $Of.box -or ((Named $n.items) -and $n.id -cne $But)) { throw "$What`: a neighbour has a suit." } }; return $Look
 }
 # Whether the plan has the member in the saddle at that step.
 function Rides([string]$Id) { $on = $false; foreach ($s in $Run.plan.steps) { if ($s.id -ceq $Id) { return $on }; if ($s.do -ceq 'mount') { $on = $true } elseif ($s.do -ceq 'dismount') { $on = $false } }; throw "The plan has no $Id." }
 function Apart-From($A, $B) { return [Math]::Sqrt([Math]::Pow([double]$A[0] - [double]$B[0], 2) + [Math]::Pow([double]$A[2] - [double]$B[2], 2)) }
-function Seen([string]$Id, $Of, [string]$Suits) { $l = Box (Got $Id).before $Of $Id; Same $Suits (Named $l.items) "$Id, suits in the container"; return $l }
+function Seen([string]$Id, $Of, [string]$Suits, [string]$But = '') { $l = Box (Got $Id).before $Of $Id $But; Same $Suits (Named $l.items) "$Id, suits in the container"; return $l }
 # A member of the party opens it by the game's own click and takes the one suit by one click in the game's own window.
 function Opened([string]$Id, $Of, [bool]$Takes = $true, [switch]$Empties) {
     $r = Got $Id; $b = Box $r.before $Of "$Id, before"; $a = Box $r.after $Of "$Id, after"
@@ -101,7 +101,8 @@ Case 'before the offer no container has a suit, and what the game put there is t
 }
 Case 'from the offer on each of the four lists has one suit, once, and no former place has any' {
     $o = Got 'offer'; Same 0 @($o.before).Count 'rows before the offer'; Same (@($places | ForEach-Object { "$($_.list) $($_.suit) 1" } | Sort-Object) -join ',') (@($o.after | Sort-Object) -join ',') 'rows after it'
-    $l = Seen 'look-former' $former ''; Same (Lay-In $former) (Rest $l.items) 'the chest behind the boxes'
+    # Its new chest, in the same yard, has the one suit at that moment.
+    $l = Seen 'look-former' $former '' $fort.box; Same (Lay-In $former) (Rest $l.items) 'the chest behind the boxes'
 }
 Case 'a chest seen before the offer has the one suit beside its goods, and a player opens it and takes it' { $l = Seen 'look-fort' $fort "$($fort.suit)x1"; Same (Lay-In $fort) (Rest $l.items) 'the goods of the chest'; Took 'take-stag' $fort }
 Case 'a cart emptied before the offer has the one suit, and a rider takes it from the saddle' { $l = Seen 'look-hodag' $hodag "$($hodag.suit)x1"; Same '' (Rest $l.items) 'the rest of the emptied cart'; Same $true $l.usable 'the emptied cart can be opened'; Same $true (Got 'take-cart').mounted 'riding'; Took 'take-cart' $hodag }

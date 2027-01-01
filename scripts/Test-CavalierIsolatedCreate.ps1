@@ -49,7 +49,9 @@ try {
     $started = [DateTimeOffset]::UtcNow.AddSeconds(-2)
     $gameId = [Guid]::NewGuid().ToString(); $area = '0123456789abcdef0123456789abcdef'
     function New-BenefitRows { @([ordered]@{ fact = 'CavalierMountHorse'; feature = 'StockCompanionBenefit'; featureGuid = ('12' * 16); claimsPet = $true; claimCount = 1
-        petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }) }
+        petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }
+        # Since the barding the bond trains every mount for light armor.
+        [ordered]@{ fact = 'CavalierMountSelection'; feature = 'LightArmorProficiency'; featureGuid = '6d3728d4e9c9898458fe5e9532951132'; claimsPet = $true; claimCount = 1; petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }) }
     function New-ControlOwners([string]$Owner, [bool]$Movement = $true) {
         $state = [ordered]@{ guid = ('27' * 16); ability = 'MountStateAbility'; kind = 'MountState'; desired = $true; count = 1 }
         $facts = if ($Movement) { @([ordered]@{ guid = ('26' * 16); ability = 'MountCompanionAbility'; kind = 'MountCompanion'; desired = $true; count = 1 }, $state) } else { @($state) }
@@ -551,6 +553,10 @@ try {
         $script:coldRootPath = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime-staging\persistence-cavalier-cold-test')); Set-ColdRoot @($manualLeaf)
         $changed = New-GameResult; $changed.cavalierIsolatedCreate.benefits[0].petRank = 2; Set-ColdProducer $changed
         Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose reloaded benefits differ from the producer before its save'
+        $untrained = New-GameResult; $untrained.cavalierIsolatedCreate.benefits = @($untrained.cavalierIsolatedCreate.benefits[0]); Set-ColdProducer $untrained; $unlearned = New-ColdGameResult; $unlearned.cavalierIsolatedCold.benefits = @($unlearned.cavalierIsolatedCold.benefits[0])
+        Remove-Item -LiteralPath $coldPreserved -Force; Write-KmcJsonAtomic $coldPreserved $unlearned
+        Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose mount came back without its training for light armor'
+        Remove-Item -LiteralPath $coldPreserved -Force; Write-KmcJsonAtomic $coldPreserved (New-ColdGameResult)
         $absent = New-GameResult; $absent.cavalierIsolatedCreate.Remove('benefits'); Set-ColdProducer $absent
         Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose producer did not observe the benefits'
         Set-ColdProducer (New-GameResult)

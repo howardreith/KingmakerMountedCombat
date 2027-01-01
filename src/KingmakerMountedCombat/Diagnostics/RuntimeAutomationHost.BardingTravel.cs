@@ -37,7 +37,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["injected"] = true;
             result["from"] = game.CurrentlyLoadedArea.AssetGuid; result["to"] = enter.Area.AssetGuid; result["autoSave"] = AutoSaveMode.None.ToString();
             fixtureAdmission.Depart(enter.Area.AssetGuid);
-            preset?.SetupState();
+            if (preset != null) PlanPreset(game, preset, result);
             game.LoadArea(enter, AutoSaveMode.None);
             var quiet = 0; var since = elapsedSeconds;
             yield return PlanWait(() =>
@@ -49,6 +49,22 @@ namespace KingmakerMountedCombat.Diagnostics
             planHome = null;
             result["seconds"] = Math.Round(elapsedSeconds - since, 1); result["area"] = game.CurrentlyLoadedArea.AssetGuid;
             result["loads"] = coldIsolation.Authority.AdmittedNativeLoadRequests; result["writes"] = coldIsolation.Authority.AdmittedNativeWriteRequests;
+        }
+
+        // The game's own start of the area, without the one thing in it that is done by the game's own call for good: to complete or fail a task pays out, starts events of the kingdom and can unlock an
+        // achievement. Of those tasks only the state is written, as PlanSquareWon does.
+        private static readonly System.Reflection.FieldInfo TaskState = typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective).GetField("m_State", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        private static void PlanPreset(Game game, BlueprintAreaPreset preset, JObject result)
+        {
+            if (TaskState?.FieldType != typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState)) throw new InvalidOperationException("The game's quests changed");
+            var done = preset.FinishedQuests; var failed = preset.FailedQuests; var none = new List<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>();
+            try { preset.FinishedQuests = none; preset.FailedQuests = none; preset.SetupState(); } finally { preset.FinishedQuests = done; preset.FailedQuests = failed; }
+            var written = new JArray(); result["tasks"] = written;
+            foreach (var row in (done ?? none).Select(task => new { Task = task, State = Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Completed }).Concat((failed ?? none).Select(task => new { Task = task, State = Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Failed })).Where(row => row.Task != null))
+            {
+                var kept = game.Player.QuestBook.GetObjective(row.Task); if (kept == null) throw new InvalidOperationException("The task " + row.Task.name + " cannot be marked");
+                TaskState.SetValue(kept, row.State); written.Add(row.Task.AssetGuid + " " + row.State);
+            }
         }
 
         private static JObject SquareUnit(UnitEntityData unit, Vector3 from) => new JObject

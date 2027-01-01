@@ -27,36 +27,39 @@ namespace KingmakerMountedCombat.Integration
     {
         private static readonly FieldInfo RowItem = Field(typeof(LootItemsPackFixed), "m_Item", 0x0400686E, typeof(LootItem)), RowCount = Field(typeof(LootItemsPackFixed), "m_Count", 0x0400686F, typeof(int)),
             LootKind = Field(typeof(LootItem), "m_Type", 0x0400686B, typeof(LootItemType)), LootBlueprint = Field(typeof(LootItem), "m_Item", 0x0400686C, typeof(BlueprintItem));
-        private readonly Dictionary<BlueprintSharedVendorTable, BlueprintComponent[]> own = new Dictionary<BlueprintSharedVendorTable, BlueprintComponent[]>();
+        // The mod's rows of one table, suit by suit, for the catalog of the moment.
+        private sealed class Shelf { internal BardingGraph Graph; internal Dictionary<string, BlueprintComponent> Rows; internal int Shown; }
+        private readonly Dictionary<BlueprintSharedVendorTable, Shelf> own = new Dictionary<BlueprintSharedVendorTable, Shelf>();
         private readonly HashSet<string> reported = new HashSet<string>(StringComparer.Ordinal);
         private readonly IModLogger logger;
 
         internal BardingMerchants(IModLogger logger) { this.logger = logger; }
 
-        internal int Rows => own.Sum(table => table.Value.Length);
+        internal int Rows => own.Sum(table => table.Value.Shown);
 
         // Again and again is the same as once. A table that is missing keeps nobody else from their stock.
-        // While the mod is switched off only where the campaign has met its rows before: elsewhere nothing, so that a campaign played without the mod does not come to need it, and there they
-        // stay, because the game would take them for new ones when the mod is on again, and fill up what was bought out.
+        // While the mod is switched off a campaign has just those rows it has had before, and the same goes for suits that cannot be offered: no new ones, so that a campaign played without the mod does not
+        // come to need it, and none fewer, because the game would take them for new ones later and fill up what was bought out. The game compares both the table and every delivery with what it remembers.
         internal void Publish(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId, bool on = true)
         {
-            foreach (var rows in BardingStock.Rows.Where(row => graph.Items.ContainsKey(row.Suit)).GroupBy(row => row.Table))
+            // While a cleanup save is written the tables lack what they had: nobody may take that for a campaign that never had it.
+            if (BardingMerchantMemory.Withholding) return;
+            foreach (var rows in BardingStock.Rows.GroupBy(row => row.Table))
             {
                 try
                 {
                     if (!byId.TryGetValue(rows.Key, out var held) || !(held is BlueprintSharedVendorTable table) || table.ComponentsArray == null) throw new InvalidOperationException("the merchant's table " + rows.Key + " is missing or has another type");
-                    if (!own.TryGetValue(table, out var mine))
+                    var had = BardingMerchantMemory.Had(Game.Instance?.Player?.SharedVendorTables, table);
+                    Func<string, bool> due = suit => had == null || on && graph.Items.ContainsKey(suit) || had.Contains(BardingBlueprintIds.Guid(suit));
+                    if (!own.TryGetValue(table, out var shelf) || !ReferenceEquals(shelf.Graph, graph))
                     {
-                        mine = rows.Select(row => Row(graph.Items[row.Suit], row.Count, Create)).ToArray();
-                        own.Add(table, mine);
+                        // Of an earlier catalog nothing is left: its rows hold the suits of before.
+                        if (shelf != null) Show(table, shelf.Rows, suit => false);
+                        own[table] = shelf = new Shelf { Graph = graph, Rows = rows.Where(row => graph.Suit(row.Suit) != null).ToDictionary(row => row.Suit, row => Row(graph.Suit(row.Suit), row.Count, Create)) };
                     }
-                    if (!on && !BardingMerchantMemory.Met(Game.Instance?.Player?.SharedVendorTables, table))
-                    {
-                        if (mine.Any(row => table.ComponentsArray.Contains(row))) table.ComponentsArray = table.ComponentsArray.Where(row => !mine.Contains(row)).ToArray();
-                        continue;
-                    }
-                    if (mine.All(row => table.ComponentsArray.Contains(row))) continue;
-                    table.ComponentsArray = table.ComponentsArray.Where(row => !mine.Contains(row)).Concat(mine).ToArray();
+                    shelf.Shown = Show(table, shelf.Rows, due);
+                    foreach (var delivery in BardingStock.Deliveries.Where(delivery => delivery.Table == rows.Key && graph.Deliveries.ContainsKey(delivery.Key)))
+                        Show(graph.Deliveries[delivery.Key], graph.Rows[graph.Deliveries[delivery.Key]], due);
                 }
                 catch (Exception exception)
                 {
@@ -64,6 +67,14 @@ namespace KingmakerMountedCombat.Integration
                     if (reported.Add(message)) logger?.Error(message);
                 }
             }
+        }
+
+        // The rows that are due stand at the end, in their order; whatever else is there stays as it is.
+        private static int Show(BlueprintUnitLoot table, Dictionary<string, BlueprintComponent> rows, Func<string, bool> due)
+        {
+            var wanted = rows.Where(row => due(row.Key)).Select(row => row.Value).ToArray();
+            if (!table.ComponentsArray.Where(rows.ContainsValue).SequenceEqual(wanted)) table.ComponentsArray = table.ComponentsArray.Where(row => !rows.ContainsValue(row)).Concat(wanted).ToArray();
+            return wanted.Length;
         }
 
         // The game throws away a plain thing that was sold a week ago when its merchant is asked again, but only if no load lies in between: a save keeps no word of when it was sold.
@@ -76,7 +87,7 @@ namespace KingmakerMountedCombat.Integration
         internal void Withdraw()
         {
             foreach (var table in own)
-                if (table.Key != null && table.Key.ComponentsArray != null) table.Key.ComponentsArray = table.Key.ComponentsArray.Where(row => !table.Value.Contains(row)).ToArray();
+                if (table.Key != null && table.Key.ComponentsArray != null) table.Key.ComponentsArray = table.Key.ComponentsArray.Where(row => !table.Value.Rows.Values.Contains(row)).ToArray();
             own.Clear();
         }
 
@@ -85,7 +96,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var game = Game.Instance; var shared = game?.Player?.SharedVendorTables;
             if (shared == null || game.CurrentlyLoadedArea?.IsCapital != true || game.CurrentMode != GameModeType.Default || LoadingProcess.Instance.IsLoadingInProcess || BardingMerchantMemory.Withholding) return;
-            foreach (var delivery in BardingStock.Deliveries.Where(delivery => graph.Deliveries.ContainsKey(delivery.Key)))
+            foreach (var delivery in BardingStock.Deliveries.Where(delivery => graph.Deliveries.ContainsKey(delivery.Key) && delivery.Suits.Any(graph.Items.ContainsKey)))
             {
                 try
                 {
@@ -96,7 +107,7 @@ namespace KingmakerMountedCombat.Integration
                     // The game writes down all rows as received with a delivery: those that have not come yet would never come. After the next load both do.
                     if (BardingMerchantMemory.Behind(shared, table)) continue;
                     shared.AddLoot(table, graph.Deliveries[delivery.Key]);
-                    logger?.Info("Barding: " + delivery.Suits.Count + " suits were delivered to " + table.name + " (" + delivery.Key + ").");
+                    logger?.Info("Barding: " + delivery.Suits.Count(graph.Items.ContainsKey) + " suits were delivered to " + table.name + " (" + delivery.Key + ").");
                 }
                 catch (Exception exception)
                 {

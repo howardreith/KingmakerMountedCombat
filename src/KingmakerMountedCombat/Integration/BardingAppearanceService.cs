@@ -179,7 +179,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var place = troubles.TryGetValue(animal.View.GetInstanceID(), out var trouble) && Time.unscaledTime < trouble.Until ? null : BardingFits.Of(animal.Blueprint.AssetGuid);
             var source = place == null || Unreadable ? null : RidingDogTackService.BodyRenderer(animal.View, true);
-            if (source == null || source.sharedMaterial == null) { if (shown != null) Remove(shown); return; }
+            if (source == null || source.sharedMaterial == null) { if (shown != null) Remove(shown); if (source != null) Refuse(animal, "its coat has no surface"); return; }
             var key = new FitKey(source.sharedMesh, place, look.Style, look.Pattern, place.Opening(Saddled(animal), MountedPatchController.RiderOf(animal) != null));
             if (shown != null && !ReferenceEquals(Misfit, animal) && shown.Key.Equals(key) && shown.Renderer != null && shown.Renderer.rootBone == source.rootBone && Same(shown.Bones, source.bones)) return;
             // Still being computed: at the next look, which is soon. The armor it has stays until then, unless a rider needs room in it (MakeRoom).
@@ -317,9 +317,11 @@ namespace KingmakerMountedCombat.Integration
             var renderer = Hang(source); var binding = renderer.gameObject.AddComponent<BardingBinding>();
             binding.Bind(animal, renderer, key, source.bones); live.Add(binding);
             Dress(renderer, source, fit.Mesh, fit.Material);
-            Attachments++; troubles.Remove(animal.View.GetInstanceID());
+            Attachments++;
             // The view's own list of renderers takes it in, so fog, fading, outline and visibility treat it as part of the animal. Whoever rides stays out of that list (MountViewParts).
             animal.View.MarkRenderersAndCollidersAreUpdated();
+            // Only now has nothing failed.
+            troubles.Remove(animal.View.GetInstanceID());
         }
 
         private void Remove(BardingBinding shown)

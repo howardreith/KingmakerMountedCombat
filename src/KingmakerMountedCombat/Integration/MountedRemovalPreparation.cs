@@ -462,6 +462,12 @@ namespace KingmakerMountedCombat.Integration
                 Fail("the cleanup save could not be started (" + exception.GetType().Name + ").");
                 return false;
             }
+            // The game can turn a save down without an exception or a call back. What was left out for it goes back at once, before anything else is saved.
+            if (!saveCallback && !SaveBusy)
+            {
+                Fail("the game did not begin the cleanup save; it may not allow one right now.");
+                return false;
+            }
             return true;
         }
 

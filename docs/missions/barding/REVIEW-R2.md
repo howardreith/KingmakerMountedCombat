@@ -21,12 +21,29 @@ Reviewed head: `3fcd4b44`, with main `14d10728` (0.3.10) merged in, history inta
 | A second suit, found while testing this review's own work | The memory of a suit that was taken went at once, its row on the list only with the next place. Where the game takes a part of a place away and brings it back within one visit, the container would have been given a second one | The row goes in the same moment | 2 of 4 fail, on a build of this branch that was never pushed | 4 of 4 pass |
 | Unloading the mod | After an unload the lists of loot still held the suits, so another campaign in the same process could be given one | The unload takes this mod's rows out again, and only those; a start that failed leaves none behind | 9 of 9 fail, 5 of them by this; the other 4 ask for places the older build did not have | 9 of 9 pass |
 | The evidence | Twelve criteria were called carried by older games without a reason, one by no game at all | The reader refuses both; the ledger was written anew | accepted | refused |
-| The test of the removal | `Test-CavalierPublic.ps1`, which the ordinary gate does not run, had been failing since Sprint 05: its made-up campaign had no map objects, no merchants' tables and no places left behind, and the check before the removal now reads them | The made-up campaign has them; the check itself was not loosened | fails | @PUBLIC@ |
+| The test of the removal | `Test-CavalierPublic.ps1`, which the ordinary gate does not run, had been failing since Sprint 05: its made-up campaign had no map objects, no merchants' tables and no places left behind, and the check before the removal now reads them | The made-up campaign has them; the check itself was not loosened. `Test-CavalierCatalog.ps1` had the same gap, and the same cure; the made-up mount of `Test-CavalierIsolatedCreate.ps1` lacked its training for light armor, and has it now | fails | 1439 of 1439 pass |
+
+### What a second reader found in this review's own work
+
+Codex read commit `3256d0a8` before any game was played with it and called it not ready. "Before" is that build, "after" the repaired one, by the same new cases.
+
+| Finding | What it was | What was done | Before | After |
+|---|---|---|---|---|
+| A suit from an older draft | One that a review build had laid into a chest, or that a player had put back there, was treated as a find nobody had touched, and could be taken away or passed over | With the old visit note it counts as the player's: it stays where it is, its old place keeps its say, and the new place gives no second | 6 of 31 fail | 31 of 31 pass |
+| The player's own suit beside a find | The check before a removal excused everything in that chest along with the untouched find | It excuses the one untouched piece alone | read in the code; the new case cannot put its question to the older check | pass |
+| Later suits whose models of the game are missing | A save that already held one could not find it, and a row of an earlier, complete catalog could stay on sale | The suits stay known so that the save loads; they are not offered, and older rows go | 4 of 4 fail | 4 of 4 pass |
+| Stock while the mod is switched off | The smith could still be given a new stage | Nothing new is laid out while the mod is off or unloaded; what the campaign has already had is kept | 2 of 22 fail | 22 of 22 pass |
+| A cleanup save the game never begins | The world stayed without the finds and the stock until the next save | The request fails at once and everything is put back | read, no case of its own | read, no case of its own |
+| Drawings that failed for good | Two kinds of failure were not counted: one was tried 601 times in the case, the other was never reported | They count as failures like the others, with the same few tries and one line in the log | 2 of 9 fail | 9 of 9 pass |
+| The test host completed a quest | Travelling by a preset of the game's finished its quests with the game's own call, which can unlock achievements in Steam | The host writes only the state of a quest, and refuses every achievement while a plan is played. Two earlier games on the laptop (52684046769, 52753008707) had finished "Return to Jamandi"; neither that objective nor its quest carries an achievement in the game's data | | |
+| Three plans, and four readers | Three new plans would have been refused by the host before their first step; a right answer of the Fort's yard was refused by its reader; the first frames of a ride could have had gaps; a decision could have rested on an older host or on a plan nobody has written | The plans were corrected, and every plan's words are now compared with the host's own list; a look in the middle of a fight is a step of its own that asks no rule; the readers refuse all four | | |
+
+A library of the game replaced in the running process by one that lacks the models but keeps this mod's suits is left as it is: the game never does that, and the suits would go on working.
 
 ## When the mod can be removed
 
-`KMC_CLEANUP` is refused, with the reason in its box and in the log, while the campaign holds anything of this mod: a suit worn, in the bags, in the stash, or laid into a container by the player; the memory of a suit that an older draft build left in a container; the feat; or an area file that cannot be read.
-It becomes possible when the suits are sold, the feat is gone with a respec, and a place with such an old memory was visited once more. Not in the way are: what the merchants still offer and what they remember of it, which the clean save leaves out; a named suit that nobody has taken, which
+`KMC_CLEANUP` is refused, with the reason in its box and in the log, while the campaign holds anything of this mod: a suit worn, in the bags, in the stash, or laid into a container by the player; the memory of a suit that an older draft build left in a container; a suit that such a build laid there and nobody took, which counts as the player's; the feat; or an area file that cannot be read.
+It becomes possible when the suits are sold, the feat is gone with a respec, and a place with such an old memory was visited once more, and any suit there taken and sold. Not in the way are: what the merchants still offer and what they remember of it, which the clean save leaves out; a named suit that nobody has taken, which
 is this mod's own row and goes with it; and the visit notes, which stand in the game's own list of visited places, name nothing of this mod and mean nothing without it. What the game with and without the mod showed stands under *Played*.
 
 ## What was added

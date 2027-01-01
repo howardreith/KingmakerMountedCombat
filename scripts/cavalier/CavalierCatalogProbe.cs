@@ -76,6 +76,7 @@ public static partial class CavalierChassisProbe
     // ---- The engine boundary.
     static BlueprintRoot catalogRoot;
     static readonly List<string> catalogPets = new List<string>();
+    public static bool CatalogFolder(ref string __result) { __result = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-no-areas"); return false; }
     public static bool CatalogRoot(ref BlueprintRoot __result) { __result = catalogRoot; return false; }
     // UnityEngine.Object.Instantiate copies a component for its fact; here the copy is a managed clone with its own empty lists. Only the
     // components that grant something are copied, and the mount's: what an ability does in play has its own gates.
@@ -564,6 +565,7 @@ public static partial class CavalierChassisProbe
             var state = FormatterServices.GetUninitializedObject(typeof(Game).GetField("State", F).FieldType); Put(state, "PlayerState", player); Put(state, "Units", new Kingmaker.EntitySystem.EntityPool<UnitEntityData>()); Put(game, "State", state);
             // A loaded campaign always has these two, and the check before a removal looks through them for suits of barding.
             Put(state, "MapObjects", new Kingmaker.EntitySystem.EntityPool<Kingmaker.EntitySystem.Entities.MapObjectEntityData>()); Put(state, "SavedAreaStates", new List<Kingmaker.EntitySystem.AreaPersistentState>()); Put(player, "SharedVendorTables", new Kingmaker.UnitLogic.Parts.SharedVendorTables());
+            stub(typeof(Kingmaker.EntitySystem.Persistence.SaveManager).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash", true).GetMethod("get_Folder", F), "CatalogFolder"); // The party has left no place.
             instance.SetValue(null, game);
             catalogRoot = New<BlueprintRoot>("BlueprintRoot"); catalogRoot.Progression = Blank<ProgressionRoot>();
             catalogRoot.Progression.CharacterClasses = new[] { n.Fighter, n.Wizard }; catalogRoot.Progression.AnimalCompanion = n.Animal; catalogRoot.Progression.XPTable = Table("XPTable", level => level * 1000);

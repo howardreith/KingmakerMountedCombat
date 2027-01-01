@@ -412,7 +412,8 @@ namespace KingmakerMountedCombat.Diagnostics
             internal int Read, From; internal readonly JArray Blows = new JArray(); internal readonly BardingLasting Always = new BardingLasting(); internal readonly Dictionary<string, BardingLasting> By = new Dictionary<string, BardingLasting>();
             // The first drawn frames in which somebody rides, up to 240, as the camera is about to draw them, after everything that changes a view: the frame, its time, how wide the back of the armor that is seen is
             // open (-1 when none is seen), and how many other animals' armors are seen. An armor is made beside the game, so a closed one could lie across the rider's legs in just these frames.
-            private readonly JArray first = new JArray(); private UnitEntityData[] others; private int frame; private string fault; private Camera.CameraCallback drawn;
+            // And the last drawn frame before the ride, so that nobody takes a later stretch for its beginning.
+            private readonly JArray first = new JArray(); private UnitEntityData[] others; private int frame, before = -1; private string fault; private Camera.CameraCallback drawn;
             internal BardingRide Begin(Func<bool> ridden, UnitEntityData[] beside)
             {
                 others = beside; drawn = camera =>
@@ -420,7 +421,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (camera != Camera.main || Time.frameCount == frame || first.Count >= 240 || fault != null) return; frame = Time.frameCount;
                     try
                     {
-                        if (!ridden()) return; Func<BardingBinding, bool> seen = part => part != null && part.Renderer != null && part.Renderer.enabled && part.Renderer.gameObject.activeInHierarchy;
+                        if (!ridden()) { if (first.Count == 0) before = frame; return; } Func<BardingBinding, bool> seen = part => part != null && part.Renderer != null && part.Renderer.enabled && part.Renderer.gameObject.activeInHierarchy;
                         var marks = BardingMarks(Unit.View).Where(seen).ToArray();
                         first.Add(new JArray(frame, Math.Round(Time.unscaledTime, 3), marks.Length == 0 ? -1.0 : Math.Round(marks.Min(mark => mark.Key.Saddle), 3), others.Count(other => seen(BardingAppearanceService.On(other.View)))));
                     }
@@ -428,9 +429,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 };
                 Camera.onPreCull += drawn; return this;
             }
+            internal void Stop() { Camera.onPreCull -= drawn; }
             internal void Tell(JObject result, int to)
             {
-                Camera.onPreCull -= drawn; result["first"] = new JObject { ["due"] = Math.Round(BardingFits.Of(Unit.Blueprint.AssetGuid).Opening(false, true), 3), ["frames"] = first, ["fault"] = fault };
+                Stop(); result["first"] = new JObject { ["before"] = before, ["due"] = Math.Round(BardingFits.Of(Unit.Blueprint.AssetGuid).Opening(false, true), 3), ["frames"] = first, ["fault"] = fault };
                 foreach (var kind in By) ((JObject)Seen[kind.Key])["lasts"] = kind.Value.Told();
                 result["motion"] = Seen; var always = Always.Told(); always["looks"] = Looks; always["missed"] = Missed; always["from"] = From; always["to"] = to; always["blows"] = Blows; result["always"] = always;
             }

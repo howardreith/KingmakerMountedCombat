@@ -32,12 +32,14 @@ namespace KingmakerMountedCombat.Integration
         // While a cleanup save is written the tables lack what they had; nobody may take that for a delivery that never came.
         internal static bool Withholding { get; private set; }
 
-        // Whether this campaign has met the merchant with the mod's rows on his table. What cannot be read counts as "yes".
-        internal static bool Met(SharedVendorTables shared, BlueprintSharedVendorTable table) =>
-            shared != null && (!Readable(shared) || RowsOf(shared).Any(data => ReferenceEquals(Table?.GetValue(data), table) && (KnownOf(data)?.Keys.Any(Own) ?? false)));
+        // The mod's suits this merchant has had in this campaign, sold or not, or null if that cannot be read.
+        internal static HashSet<string> Had(SharedVendorTables shared, BlueprintSharedVendorTable table) => shared == null ? new HashSet<string>() : !Readable(shared) ? null :
+            new HashSet<string>(RowsOf(shared).Where(data => ReferenceEquals(Table?.GetValue(data), table)).SelectMany(data => KnownOf(data)?.Keys.Where(Own).Select(item => item.AssetGuid).ToArray() ?? new string[0]), StringComparer.Ordinal);
 
         // Opened in this session before the mod's rows were on it (the mod was switched on since): the game looks for new rows when a table is opened after a load, and not again.
-        internal static bool Behind(SharedVendorTables shared, BlueprintSharedVendorTable table) => Readable(shared) && OpenedOf(shared).ContainsKey(table) && !Met(shared, table);
+        // That holds for every single row: of an older campaign some may be new.
+        internal static bool Behind(SharedVendorTables shared, BlueprintSharedVendorTable table) => Readable(shared) && OpenedOf(shared).ContainsKey(table) && RowsOf(shared).Where(data => ReferenceEquals(Table?.GetValue(data), table))
+            .Any(data => SharedVendorTables.GetFixedItems(LootOf(data)).Keys.Any(item => Own(item) && KnownOf(data)?.ContainsKey(item) != true));
 
         // What the mod has on the tables, for the log and the tests.
         internal static IEnumerable<string> Held(SharedVendorTables shared)

@@ -69,9 +69,10 @@ namespace KingmakerMountedCombat.Integration
 
         private static BardingFind[] Here() { var area = Game.Instance?.State?.LoadedAreaState?.Blueprint?.AssetGuid; return area == null ? new BardingFind[0] : BardingFinds.All.Where(find => find.Area == area).ToArray(); }
 
-        // The suit as the game itself put it there, and nobody has touched it since: with the container's memory of it. (Whoever takes it takes that memory along, so one that was put back is the player's.)
+        // The suit as the game itself put it there, and nobody has touched it since: with the container's memory of it, and without the note. (Whoever takes it takes that memory along, so one that was put back is the player's.)
+        // A review build wrote the note as soon as it laid a suit there and kept the memory for good, so of a suit with both nobody can tell whether the player had it and put it back: it counts as the player's.
         private static ItemEntity Lying(LootComponent.LootPersistentData kept, BardingFind find) =>
-            Known == null || kept?.Loot == null || !(Known.GetValue(kept) is Dictionary<BlueprintItem, int> known) || !known.Any(row => row.Value > 0 && row.Key != null && row.Key.AssetGuid == BardingBlueprintIds.Guid(find.Suit)) ? null
+            Known == null || kept?.Loot == null || Noted(Game.Instance?.Player, find) || !(Known.GetValue(kept) is Dictionary<BlueprintItem, int> known) || !known.Any(row => row.Value > 0 && row.Key != null && row.Key.AssetGuid == BardingBlueprintIds.Guid(find.Suit)) ? null
                 : kept.Loot.Items.FirstOrDefault(item => item?.Blueprint != null && item.Blueprint.AssetGuid == BardingBlueprintIds.Guid(find.Suit));
 
         private static KeyValuePair<BlueprintItem, int>[] Forget(LootComponent.LootPersistentData kept, BardingFind find)
@@ -104,17 +105,22 @@ namespace KingmakerMountedCombat.Integration
         internal static Action TakeOut(out Action dispose)
         {
             var undo = new List<Action>(); var items = new List<ItemEntity>();
-            foreach (var find in Here())
+            try
             {
-                var kept = Kept(find); var item = Lying(kept, find); if (item == null) continue;
-                var place = kept.Loot.Items.IndexOf(item); var known = (Dictionary<BlueprintItem, int>)Known.GetValue(kept); var rows = Forget(kept, find); kept.Loot.Items.RemoveAt(place); items.Add(item);
-                var notes = Game.Instance.Player?.VisitedAreasData?.Where(visited => visited.Key != null && visited.Key.AssetGuid == find.Area && visited.Value != null && visited.Value.Remove(Note(find))).Select(visited => visited.Value).ToArray() ?? new List<string>[0];
-                undo.Add(() =>
+                foreach (var find in Here())
                 {
-                    if (!kept.Loot.Items.Contains(item)) kept.Loot.Items.Insert(Math.Min(place, kept.Loot.Items.Count), item);
-                    foreach (var row in rows) known[row.Key] = row.Value; foreach (var note in notes) if (!note.Contains(Note(find))) note.Add(Note(find));
-                });
+                    var kept = Kept(find); var item = Lying(kept, find); if (item == null) continue;
+                    var place = kept.Loot.Items.IndexOf(item); var known = (Dictionary<BlueprintItem, int>)Known.GetValue(kept); var rows = known.Where(row => row.Key != null && row.Key.AssetGuid == BardingBlueprintIds.Guid(find.Suit)).ToArray();
+                    undo.Add(() =>
+                    {
+                        if (!kept.Loot.Items.Contains(item)) kept.Loot.Items.Insert(Math.Min(place, kept.Loot.Items.Count), item);
+                        foreach (var row in rows) known[row.Key] = row.Value;
+                    });
+                    Forget(kept, find); kept.Loot.Items.RemoveAt(place); items.Add(item);
+                }
             }
+            // Of two places one may be done already: whoever asked has nothing in hand yet to undo it with.
+            catch { foreach (var one in undo) one(); throw; }
             dispose = () => { foreach (var item in items) item.Dispose(); };
             return () => { foreach (var one in undo) one(); };
         }
@@ -154,20 +160,21 @@ namespace KingmakerMountedCombat.Integration
         {
             this.graph = graph; library = byId; this.on = on;
             var rows = 0;
-            foreach (var find in BardingFinds.All.Where(find => graph.Items.ContainsKey(find.Suit)))
+            foreach (var find in BardingFinds.All)
             {
                 try
                 {
+                    var suit = graph.Suit(find.Suit); var guid = BardingBlueprintIds.Guid(find.Suit);
                     if (!byId.TryGetValue(find.Loot, out var held) || !(held is BlueprintLoot loot) || loot.name != find.LootName || loot.Area?.AssetGuid != find.Area || loot.Items == null)
                         throw new InvalidOperationException("the loot " + find.Loot + " is missing or another one");
-                    var suit = graph.Items[find.Suit];
-                    if (!(Had(Kept(find), find) ? !Given(Game.Instance?.Player, find, true) : on && !find.Former && !Given(Game.Instance?.Player, find, false)))
+                    // One that is not offered now (the later part of the catalog, if it could not be made) comes to no new place, and its row of before goes.
+                    if (suit == null || !(Had(Kept(find), find) ? !Given(Game.Instance?.Player, find, true) : on && graph.Items.ContainsKey(find.Suit) && !find.Former && !Given(Game.Instance?.Player, find, false)))
                     {
-                        if (loot.Items.Any(entry => IsSuit(entry, suit))) loot.Items = loot.Items.Where(entry => !IsSuit(entry, suit)).ToArray();
+                        if (loot.Items.Any(entry => IsSuit(entry, guid))) loot.Items = loot.Items.Where(entry => !IsSuit(entry, guid)).ToArray();
                         continue;
                     }
-                    if (loot.Items.Count(entry => IsSuit(entry, suit)) != 1 || !loot.Items.Any(entry => ReferenceEquals(entry?.Item, suit) && entry.Count == 1))
-                        loot.Items = loot.Items.Where(entry => !IsSuit(entry, suit)).Concat(new[] { new LootEntry { Item = suit, Count = 1 } }).ToArray();
+                    if (loot.Items.Count(entry => IsSuit(entry, guid)) != 1 || !loot.Items.Any(entry => ReferenceEquals(entry?.Item, suit) && entry.Count == 1))
+                        loot.Items = loot.Items.Where(entry => !IsSuit(entry, guid)).Concat(new[] { new LootEntry { Item = suit, Count = 1 } }).ToArray();
                     if (!find.Former) rows++;
                 }
                 catch (Exception exception)
@@ -180,7 +187,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // By identity, not by object: after the game's library was replaced the row of before holds the suit of before.
-        private static bool IsSuit(LootEntry entry, BlueprintItem suit) => entry?.Item != null && (ReferenceEquals(entry.Item, suit) || entry.Item.AssetGuid == suit.AssetGuid);
+        private static bool IsSuit(LootEntry entry, string guid) => entry?.Item != null && entry.Item.AssetGuid == guid;
 
         // ---- the check before the mod is removed
         // A container names a suit that the player laid into it, and, in a save of an older version, one it ever had until the party comes there again. First the place the party is in, then those it left: the game keeps them as files,
@@ -189,19 +196,19 @@ namespace KingmakerMountedCombat.Integration
         internal static IEnumerable<string> References(Game game)
         {
             foreach (var thing in game.State.MapObjects)
-                // One that nobody touched belongs to nobody: it is left out of the cleanup save, like what a merchant still offers.
-                if (thing?.View?.InteractionComponent is LootComponent container && container.Data is LootComponent.LootPersistentData data && !Here().Any(find => find.Container == thing.UniqueId && Lying(data, find) != null))
-                    foreach (var name in Names(data)) yield return "a container here [" + thing.UniqueId + "] " + name;
+                if (thing?.View?.InteractionComponent is LootComponent container && container.Data is LootComponent.LootPersistentData data)
+                    foreach (var name in Names(data, Here().Where(find => find.Container == thing.UniqueId).Select(find => Lying(data, find)).FirstOrDefault(item => item != null))) yield return "a container here [" + thing.UniqueId + "] " + name;
             var kept = game.State.SavedAreaStates.Where(state => state != null && state != game.State.LoadedAreaState && state.Blueprint != null)
                 .GroupBy(state => state.Blueprint.AssetGuid).ToDictionary(states => states.Key, states => states.First().GetAdditionalSceneStates().Select(scene => scene.SceneName).ToArray());
             foreach (var reference in Left(Stash?.GetValue(null, null) as string, kept)) yield return reference;
         }
 
-        internal static IEnumerable<string> Names(LootComponent.LootPersistentData data)
+        // One that nobody touched belongs to nobody: that very piece and the memory of it are left out of the cleanup save, like what a merchant still offers. Whatever else lies there counts.
+        internal static IEnumerable<string> Names(LootComponent.LootPersistentData data, ItemEntity untouched = null)
         {
-            foreach (var item in data.Loot ?? Enumerable.Empty<Kingmaker.Items.ItemEntity>()) if (IsBarding(item?.Blueprint?.AssetGuid)) yield return "holds " + item.Name;
+            foreach (var item in data.Loot ?? Enumerable.Empty<Kingmaker.Items.ItemEntity>()) if (!(untouched != null && ReferenceEquals(item, untouched)) && IsBarding(item?.Blueprint?.AssetGuid)) yield return "holds " + item.Name;
             if (Known == null) { yield return "could not be read"; yield break; }
-            foreach (var known in (Known.GetValue(data) as Dictionary<BlueprintItem, int>)?.Keys.ToArray() ?? new BlueprintItem[0]) if (IsBarding(known?.AssetGuid)) yield return "remembers " + known.Name;
+            foreach (var known in (Known.GetValue(data) as Dictionary<BlueprintItem, int>)?.Keys.ToArray() ?? new BlueprintItem[0]) if (IsBarding(known?.AssetGuid) && !(untouched != null && known.AssetGuid == untouched.Blueprint.AssetGuid)) yield return "remembers " + known.Name;
         }
 
         // Of each place the game still keeps, the parts beside its main one. The names of the files are the game's (AreaDataStash.FileName).

@@ -49,7 +49,7 @@ $script:bags = @(); $script:offered = $false; $script:here = $null; $script:new 
 function Site-Look([string]$At) {
     $p = $(if ($At -ceq 'old') { $old } else { $places[$At] })
     return Copy-Deep @{ area = $p.area; container = $p.box; name = "Box$At"; at = @(1, 0, 1); player = @(9, 0, 9); distance = 11.3; lists = @($p.list); revealed = $true; noticed = $true; usable = $true; kind = 'Chest'; unlocked = $p.ContainsKey('open'); trap = $null; locks = @(if ($At -ceq 'old') { @{ kind = 'DisableDeviceRestriction'; dc = 22 } }); items = @($p.things)
-        noted = $p.noted; had = $p.here; remembers = @(if ($p.here) { "holds $($p.name)"; "remembers $($p.name)" }); elsewhere = @(); neighbours = @(@{ id = 'near'; at = @(2, 0, 2); items = @(@{ item = $cure; count = 1; id = 9; name = 'Cure' }) }); bags = @($bags); money = 2000; foes = 3; foesNear = 0; references = @() }
+        noted = $p.noted; had = $p.here; remembers = @(if ($p.here) { "holds $($p.name)"; "remembers $($p.name)" }); elsewhere = @(if ($At -ceq 'old' -and $places.fort.here) { $places.fort.box }); neighbours = @(@{ id = 'near'; at = @(2, 0, 2); items = @(@{ item = $cure; count = 1; id = 9; name = 'Cure' }) }); bags = @($bags); money = 2000; foes = 3; foesNear = 0; references = @() }
 }
 function Go([string]$Id, [string]$At) {
     $from = $(if ($here) { $places[$here].area } else { 'c49315fe499f0e5468af6f19242499a2' }); $script:here = $At; $p = $places[$At]; $script:s += @{ id = $Id; do = 'travel'; result = @{ injected = $true; from = $from; to = $p.area; area = $p.area; autoSave = 'None'; loads = 1; writes = 0; seconds = 20.0 } }

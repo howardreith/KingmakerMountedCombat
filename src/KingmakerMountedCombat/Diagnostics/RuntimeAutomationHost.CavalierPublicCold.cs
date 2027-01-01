@@ -213,6 +213,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 into["barding"] = barding = new JObject { ["tables"] = PublicTables(game) };
                 var suit = PlanBlueprint<Kingmaker.Blueprints.Items.Armors.BlueprintItemArmor>(BardingBlueprintIds.Guid("Leather")); var money = game.Player.Money; if (money < suit.Cost) game.Player.GainMoney(suit.Cost - money);
                 trader = game.EntityCreator.SpawnUnit(PlanBlueprint<BlueprintUnit>(BardingTrader), game.Player.MainCharacter.Value.Position + UnityEngine.Vector3.right * 2f, UnityEngine.Quaternion.identity, game.State.LoadedAreaState.MainState);
+                try
+                {
                 barding["moneyBefore"] = game.Player.Money;
                 game.Vendor.BeginTrading(trader);
                 try { game.Vendor.AddForBuy(trader.VendorInventory.Items.Single(item => ReferenceEquals(item.Blueprint, suit)), 1); game.Vendor.Deal(); } finally { game.Vendor.EndTraiding(); }
@@ -221,7 +223,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.Vendor.BeginTrading(trader);
                 try { game.Vendor.AddForSell(game.Player.Inventory.Items.Single(item => ReferenceEquals(item.Blueprint, suit)), 1); game.Vendor.Deal(); } finally { game.Vendor.EndTraiding(); }
                 barding["moneySold"] = game.Player.Money; barding["bagsAfter"] = game.Player.Inventory.Items.Count(item => BardingOwn(item.Blueprint)); barding["tablesSold"] = PublicTables(game);
-                trader.Destroy();
+                }
+                finally { trader.Destroy(); }
             });
             Then("trader gone", () => trader == null || !trader.IsInState, 10);
         }

@@ -643,7 +643,7 @@ public static partial class CavalierChassisProbe
     {
         Type preparation = K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"); object removal = FormatterServices.GetUninitializedObject(preparation);
         FieldInfo placed = typeof(UnitUISettings).GetField("m_AlreadyAutomaniclyAdded", F), toggled = typeof(UnitUISettings).GetField("m_ActivatableAbilityAlreadyAutomaniclyAdded", F), memories = preparation.GetField("memories", F), title = preparation.GetField("Title", F); object shown = title.GetValue(null);
-        memories.SetValue(removal, Activator.CreateInstance(memories.FieldType)); Put(removal, "logger", Recorder());
+        memories.SetValue(removal, Activator.CreateInstance(memories.FieldType)); Put(removal, "logger", Recorder()); Put(removal, "merchants", Activator.CreateInstance(preparation.GetField("merchants", F).FieldType, true));
         var mine = CatalogGraph(graph).OfType<BlueprintAbility>().ToArray(); var toggle = CatalogGraph(graph).OfType<BlueprintActivatableAbility>().Single(t => KeyOf(t) == "Order.Paw.Ward.Toggle"); var foreign = New<BlueprintActivatableAbility>("SomebodyElsesToggle"); foreign.AssetGuid = "0000000000000000000000000000d002"; n.ById[foreign.AssetGuid] = foreign;
         var mount = New<BlueprintAbility>("MountControl"); mount.AssetGuid = (string)K("KingmakerMountedCombat.Integration.NativeMountedControlService").GetField("MountAbilityGuid", F).GetRawConstantValue(); n.ById[mount.AssetGuid] = mount;
         var unit = CatalogUnit(n.Human, "retrained"); var kept = Blank<Ability>(); Put(kept, "Blueprint", mine[0]); unit.Abilities.RawFacts.Add(kept);

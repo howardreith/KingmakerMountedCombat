@@ -34,6 +34,15 @@ namespace KingmakerMountedCombat.Diagnostics
         // The merchant's table the plan trades at: Oleg's, or in the capital the smith's.
         private string planTable = BardingTable;
 
+        // What is on a unit in the middle of a fight, read from the unit itself. No rule is asked and no merchant's table opened, for either would be part of what is being watched.
+        private IEnumerator PlanCondition(UnitEntityData unit, JObject result)
+        {
+            var on = unit.Body.Armor.MaybeArmor; result["unit"] = unit.UniqueId; result["fighting"] = unit.IsInCombat;
+            result["worn"] = on == null ? null : new JObject { ["item"] = CavalierPlanTrace.Of(on.Blueprint), ["id"] = CavalierPlanTrace.Id(on), ["marks"] = BardingMarks(on) };
+            result["gifts"] = BardingGifts(unit); result["hindered"] = BardingHindered(unit);
+            yield break;
+        }
+
         private IEnumerator PlanBarding(Game game, JObject step, UnitEntityData unit, JObject result)
         {
             var act = (string)step["act"]; var refuse = (bool?)step["refuse"] == true;

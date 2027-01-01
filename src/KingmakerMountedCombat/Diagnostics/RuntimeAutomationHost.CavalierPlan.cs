@@ -182,6 +182,7 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => planUnits.Values.All(unit => unit.Commands.Empty), 20, "an idle party");
             PlanLease(planUnits.Values.ToArray());
 
+            PlanAchievementHold.Begin();
             planTrace = new CavalierPlanTrace(CavalierPlanTrace.NativeDie, PlanName, () => Time.frameCount, PlanHeld, planUnits.Values, PlanOrderOf);
             if (fixtureAdmission.CotwComparison) planTrace.ChargeObservation = ObserveCotwCharge;
             plan["events"] = planTrace.Events;
@@ -547,6 +548,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
             // Leaving turn-based combat lets the time run: a stopped run keeps its mode until SettlePlan may return it.
             // Each of the three is put back whatever became of the ones before it.
+            try { planBardingWatch?.Stop(); planBardingWatch = null; SaddlerLeaves(); } catch (Exception error) { plan["leftBehind"] = error.GetType().Name + ": " + error.Message; }
             try { if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
             finally
             {
@@ -554,7 +556,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally
                 {
                     planTrace.Dispose();
-                    plan["diceReleased"] = planTrace.DiceReleased;
+                    plan["diceReleased"] = planTrace.DiceReleased; plan["achievementsRefused"] = PlanAchievementHold.Refused;
                 }
             }
         }

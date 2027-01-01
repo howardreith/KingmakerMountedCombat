@@ -6,6 +6,12 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/BardingLedger.ps1')
 foreach ($n in 'barding-wearers','barding-life','barding-cost','barding-trips','bearboar-bear-saveplay') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
 $studded = '1a933910cf6030989a79e3e27a467754'
+# The mod's own test host refuses a step with a word it does not know before the first one is played. Its list is read from its source, so that no plan can be sound here and refused there.
+$shapes = @{}; foreach ($m in [regex]::Matches([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs')), '\{ "(\w+)", "([A-Za-z ]*)" \}')) { $shapes[$m.Groups[1].Value] = @('id','do','dice') + @($m.Groups[2].Value -split ' ') }
+function Unknown-Words($Plan) { return @(foreach ($step in $Plan.steps) { $p = @($step.PSObject.Properties.Name); if (-not $shapes.ContainsKey([string]$step.do)) { "$($step.id): $($step.do)" } else { foreach ($n in $p) { if ($shapes[[string]$step.do] -cnotcontains $n) { "$($step.id): $n" } } } }) }
+$files = @(Get-ChildItem -LiteralPath $plans -Filter '*.json' | Where-Object { $_.Name -cne 'manifest.json' }); $strange = @(foreach ($file in $files) { $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($file.FullName)); if ($null -ne (Get-KmcPlanField $plan 'steps')) { Unknown-Words $plan | ForEach-Object { "$($file.BaseName) $_" } } })
+if ($shapes.Count -lt 30 -or $strange.Count) { throw "FAIL the host would refuse: $($strange -join '; ')" }; Pass "the test host knows every word of all $($files.Count) plans"
+$odd = ConvertFrom-Json -InputObject '{"steps":[{"id":"a","do":"square","won":true},{"id":"b","do":"square","lost":true},{"id":"c","do":"fly"}]}'; Same 'b: lost,c: fly' ((Unknown-Words $odd) -join ',') 'words nobody knows'; Pass 'and a word it does not know is found'
 # What a blow, a touch and a brilliant weapon meet, as the game's own rule says.
 $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; $k | Add-Member defense (Copy-Deep @{ blow = $k.ac; touch = $k.touch; brilliant = $k.ac - (@($k.armor) | Measure-Object -Sum).Sum }); return $k }
 function Open-Shop { foreach ($g in $L, $L, $studded, $studded) { $w.next++; $w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } } }

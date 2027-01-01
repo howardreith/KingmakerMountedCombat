@@ -17,7 +17,7 @@ $script:KmcPlanShapes = [ordered]@{
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); shortcut = @('actor'),@(); scene = @('actor'),@()
-    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at','chapter','won','trade','item','saddler','seller'); site = @('act'),@('find','unit','take','former'); measure = @('frames'),@('page','crowd')
+    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); condition = @('unit'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at','chapter','won','trade','item','saddler','seller'); site = @('act'),@('find','unit','take','former'); measure = @('frames'),@('page','crowd')
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
@@ -253,7 +253,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'barding' {
                 # A suit in the game's own windows, out of combat; the merchant stands on the lane.
-                if ([string]$step.act -cnotin @('stock','purse','shelf','buy','sell','wear','off','look','pages','ordinary','mark','away','shape','grow','raise','cancel','woken','sleep','stash','fetch','hide','show','draw') -or $turns -or ($live.Count -and -not ([string]$step.act -ceq 'look' -and $null -eq (Get-KmcPlanField $step 'marked')))) { Fail "$where needs a known act, real time and no hostile." }
+                if ([string]$step.act -cnotin @('stock','purse','shelf','buy','sell','wear','off','look','pages','ordinary','mark','away','shape','grow','raise','cancel','woken','sleep','stash','fetch','hide','show','draw') -or $turns -or $live.Count) { Fail "$where needs a known act, real time and no hostile." }
                 if (([string]$step.act -cin @('stock','buy','sell','wear','pages','mark','ordinary','stash','fetch')) -and $null -eq (Get-KmcPlanField $step 'item')) { Fail "$where names no suit." }
                 if ($null -ne (Get-KmcPlanField $step 'marked') -and ($step.marked -isnot [bool] -or [string]$step.act -cnotin @('wear','draw'))) { Fail "$where picks no suit." }
                 if ([string]$step.act -cin @('hide','show')) { if (($null -ne $hidden) -eq ([string]$step.act -ceq 'hide') -or ([string]$step.act -ceq 'show' -and $hidden -cne [string]$step.unit)) { Fail "$where hides twice, or ends no hiding." }; $hidden = $(if ([string]$step.act -ceq 'hide') { [string]$step.unit }) }

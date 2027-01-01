@@ -40,7 +40,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static bool PlanCrowdLeaves(Game game, List<UnitEntityData> crowd)
         {
-            foreach (var unit in crowd) { unit.Commands.InterruptAll(); unit.Destroy(); }
+            // One that cannot be stopped, or not destroyed at the first try, keeps none of the others here.
+            foreach (var unit in crowd) { try { unit.Commands.InterruptAll(); } catch (Exception) { } try { unit.Destroy(); } catch (Exception) { } }
             game.EntityDestroyer.Tick(); return crowd.All(unit => !unit.IsInState && !game.State.Units.Contains(unit));
         }
 

@@ -4,10 +4,12 @@ param($Run)
 . (Join-Path $PSScriptRoot '../BardingChecks.ps1')
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 function Named-In($R) { if (($R.asked -join ' ') -cnotmatch ' on (.+?) instead of ') { throw "The question was $($R.asked -join ' / ')." }; return ($Matches[1] -replace '<[^>]*>', '').Trim() }
+# The moment after the spell, in the middle of the fight: the unit's own state, and the hostile caster still there.
+function Mid([string]$Id) { $row = Get-KmcPlanRow $Run $Id; if ($row.do -cne 'condition') { throw "$Id is no look at a unit in a fight." }; Same $Run.units.((Declared $Run $Id 'unit')).id $row.result.unit "$Id, the unit"; Same $true $row.result.fighting "$Id, in the fight"; return $row.result }
 function Gifts($Look) { return (@($Look.gifts) -join ',') }
 function Held($Look) { if ($null -eq $Look.PSObject.Properties['hindered']) { throw 'Nobody looked whether it can move.' }; return (@($Look.hindered | Where-Object { $_ } | Sort-Object) -join ',') }
-$courier = 'a8655d77220e123dfc042b590a242ac2'; $like = 'c262ab8edbd96f6839b62e477abbc3bd'; $free = $KmcGiftFacts[$courier]; $rider = 'held-rider','rider-beside-courier'; $bare = (Bard 'bare').after
-Unbroken $Run @{ 'held-rider' = 'rider'; 'rider-beside-courier' = 'rider' }
+$courier = 'a8655d77220e123dfc042b590a242ac2'; $like = 'c262ab8edbd96f6839b62e477abbc3bd'; $free = $KmcGiftFacts[$courier]; $rider = @('rider-beside-courier'); $bare = (Bard 'bare').after
+Unbroken $Run @{ 'rider-beside-courier' = 'rider' }
 # One cast at one target, with one save that fails on a one.
 function Failed([string]$Id, [string]$Unit, [string]$Spell) {
     $all = @(Get-KmcPlanEvents $Run $Id 'save' @{ by = $Unit }); if ($all.Count -ne 1 -or $all[0].type -cne 'Will' -or [string]$all[0].source -cnotlike "$Spell*" -or $all[0].auto -or [int]$all[0].total - [int]$all[0].stat -ne 1 -or $all[0].passed -ne $false) { throw "$Id is not one failed Will save of $Unit against $Spell`: $(ConvertTo-Json @($all) -Compress -Depth 4)" }; return $all[0]
@@ -23,10 +25,10 @@ Case "The King's Courier has the numbers of its like, its own picture and price,
 }
 Case 'a spell that holds animals does not hold the Horse in it and holds it in the ordinary suit' {
     $one = Failed 'hold-courier' 'riderMount' 'HoldAnimal'; $two = Failed 'hold-chain' 'riderMount' 'HoldAnimal'; Same $one.dc $two.dc 'the same spell'; Same $one.stat $two.stat 'the same will'
-    Same $courier (Suit-Of (Bard 'held-courier').after) 'the suit of the first cast'; Same $like (Suit-Of (Bard 'held-chain').after) 'the suit of the second cast'
-    Same '' (Held (Bard 'held-courier').after) "the Horse in The King's Courier"; Same 'HoldAnimalBuff,Paralyzed' (Held (Bard 'held-chain').after) 'the Horse in the ordinary suit'; "    save 1 + $($one.stat) against $($one.dc), both times"
+    Same $courier (Suit-Of (Mid 'held-courier')) 'the suit of the first cast'; Same $like (Suit-Of (Mid 'held-chain')) 'the suit of the second cast'
+    Same '' (Held (Mid 'held-courier')) "the Horse in The King's Courier"; Same 'HoldAnimalBuff,Paralyzed' (Held (Mid 'held-chain')) 'the Horse in the ordinary suit'; "    save 1 + $($one.stat) against $($one.dc), both times"
 }
-Case 'its rider can be held all the same' { $null = Failed 'hold-rider' 'rider' 'HoldPerson'; Same '' (Gifts (Bard 'held-rider').after) 'the gifts of the rider'; Same 'HoldPersonBuff,Paralyzed' (Held (Bard 'held-rider').after) 'the rider' }
+Case 'its rider can be held all the same' { $null = Failed 'hold-rider' 'rider' 'HoldPerson'; Same '' (Gifts (Mid 'held-rider')) 'the gifts of the rider'; Same 'HoldPersonBuff,Paralyzed' (Held (Mid 'held-rider')) 'the rider' }
 Case 'the gift goes and comes with the suit, in the saddle too' {
     $r = Bard 'courier-again'; Offered $r "The King's Courier" 'on again'; if ($r.done -ne $true) { throw 'It did not go on again.' }; Question $r $KmcSuits[$like][0] "The King's Courier" (Named-In $r); $on = $r.after; Same (Numbers (Bard 'wear-courier').after) (Numbers $on) 'on again, the numbers'
     Same $true (Bard 'ridden').after.mounted 'riding'; Same $on.speed (Bard 'ridden').after.speed 'the speed in the saddle'; Same '' (Gifts (Bard 'rider-beside-courier').after) 'the gifts of the rider in the saddle'
