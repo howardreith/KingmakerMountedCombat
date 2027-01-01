@@ -75,7 +75,7 @@ None of these holds up a draft. The first choice of each row is what the drafts 
 | 1.4 | Mammoth saddle | Your decision | No saddle was made for the Mammoth. | Owner: a Mammoth saddle, or not. | fit |
 | 1.5 | Two Cavalier rules | Your decision | Both restrictions stay and are explained. | Owner: a ridden dog's bull rush; Blaze of Glory on foot in difficult terrain. | orders |
 | 1.6 | Four performance regression tests | No fault found | All four situations have a test now. No fault was found. | The bar and the markers were not seen on a screen. | regressions |
-| 1.7 | Further performance work | Other work | Taken over by the performance work of the same day. | See 8.1 and 8.2. | sampler, frames, feats |
+| 1.7 | Further performance work | Other work | Taken over by the performance work of the same day. | See 8.1 and 8.2. | [#212](https://github.com/howardreith/KingmakerMountedCombat/pull/212), [#213](https://github.com/howardreith/KingmakerMountedCombat/pull/213) |
 
 ### Open PRs
 
@@ -179,8 +179,8 @@ None of these holds up a draft. The first choice of each row is what the drafts 
 
 | Report | Issue | State | What came of it | What is left | Draft |
 | --- | --- | --- | --- | --- | --- |
-| 8.1 | Walking hitch | Other work | Measured by the performance work: on foot 1.04 ms a frame before #172 and 0.53 ms after, 6 and 4 collections in 120 s. | Its own report. | sampler, frames |
-| 8.2 | Remaining audit | Other work | Being worked on there. | Its own report. | feats, audit |
+| 8.1 | Walking hitch | Other work | Measured in 18 games with and without #172. The regular stops of about 0.22 s are still there. They come less often with #172, on foot every 28 s and not every 20 s. The mod itself takes 0.53 ms a frame and not 1.04. | Mounted Combat was the only mod, so the stutter beside many mods is not judged. Mounted there were more frames of 33 to 50 ms with #172, not explained. | [#212](https://github.com/howardreith/KingmakerMountedCombat/pull/212) |
+| 8.2 | Remaining audit | Other work | One check of the feat lists creates 0 bytes and not 1,896, measured without the game. The quiet cost of saves was measured: 12 to 15 millionths of a second a frame. | Not run in the game. Not measured: the length of a save, a completed charge, portraits, button checks, refused clicks and reactions. | [#213](https://github.com/howardreith/KingmakerMountedCombat/pull/213) |
 | 8.3 | Older named tests | Repaired | T06 and T07 run again. T09 says that its recording is missing. | The recording r05 is not on this machine. | [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) |
 | 8.4 | Two failures on the 0.3.8 release selection | In part | The city, toolbar and prone script runs again. The eligibility check only says that its recordings are missing. The 62 scripts are sorted by cause. | Owner: new recordings for the eligibility check, or retire it. | [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) |
 | 8.5 | Other older tooling | Repaired | The two compile errors, the attack policies and the fourteen options are repaired. A refused settlement names the changed settings. | - | [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) |
@@ -201,7 +201,7 @@ Still due: `trap-use` again ([#204](https://github.com/howardreith/KingmakerMoun
 
 ## Work that others own
 
-#71 (coordination), #174 (recovery of animals), #176 to #199 (barding) and the performance drafts of sprints 13 and 14 were not touched. The performance work reports by itself.
+#71 (coordination), #174 (recovery of animals), #176 to #199 (barding) and the performance drafts [#212](https://github.com/howardreith/KingmakerMountedCombat/pull/212) (sprint 13) and [#213](https://github.com/howardreith/KingmakerMountedCombat/pull/213) (sprint 14) were not touched. [#212](https://github.com/howardreith/KingmakerMountedCombat/pull/212) holds the measuring tool and its record and is not for merging as it is. [#213](https://github.com/howardreith/KingmakerMountedCombat/pull/213) changes the program, can be merged and reverted by itself, and was not part of the combined build above.
 
 ## Limits that stay true
 
