@@ -62,7 +62,7 @@ function Put($Record, $Steps, [int]$After, [hashtable]$Row) {
     $near = @($first) + @($Record.rows | Where-Object { $_.n -le $After }); $near = $near[-1]; $new = [ordered]@{ n = $After + 1; f = $near.f; s = $near.s; step = $near.step }; foreach ($key in $Row.Keys) { $new[$key] = $Row[$key] }
     $Record.rows = @(@($Record.rows) + [pscustomobject]$new | Sort-Object { [int]$_.n })
 }
-function Mute($Record, [string]$Step, [string[]]$Kinds, [string]$Unit) { foreach ($one in $Record.rows) { if ($one.step -ceq $Step -and $Kinds -ccontains $one.k -and (-not $Unit -or $one.unit -ceq $Unit)) { $one.k = 'night' } } }
+function Mute($Record, [string]$Step, [string[]]$Kinds, [string]$Unit) { foreach ($one in $Record.rows) { if ($one.step -ceq $Step -and $Kinds -ccontains $one.k -and (-not $Unit -or $one.unit -ceq $Unit)) { $one.k = 'muted' } } }
 function Logged($Record, [string]$Step, [string]$Kind, [string]$Unit = '') { return @($Record.rows | Where-Object { $_.step -ceq $Step -and $_.k -ceq $Kind -and (-not $Unit -or $_.unit -ceq $Unit) }) }
 function Set-Size($Run, [string]$Step, [string]$Unit, [string]$Size) { @((Row $Run $Step).result.units | Where-Object { $_.unit -ceq $Unit })[0].size = $Size }
 # The defect: the game finds no mark on this one and passes over it, in the evening and in the night.
@@ -116,7 +116,7 @@ function New-Record([string]$Name) {
     function Life([string]$Unit, [string]$State, [int]$Hp = 30) {
         $up = $State -ceq 'up'; if ($hurt.ContainsKey($Unit)) { $Hp = $hurt[$Unit] }; $pet = $Unit -clike '*Mount'; $master = $(if ($pet) { 'id-' + ($Unit -creplace 'Mount$', '') } else { $null })
         return [ordered]@{ n = $script:log.Count; isPet = $pet; party = ($Unit -cnotlike 's-*'); listed = $true; awake = $up; nonLethal = 0; constitution = 14; negativeLevels = 0; conditions = @($(if (-not $up) { 'Unconscious' }; if ($doored -ccontains $Unit) { 'DeathDoor' })); generation = $seated[($Unit -creplace 'Mount$', '')]
-            frame = $script:f; seconds = $script:t; id = (Id $Unit); ai = $true; blueprint = (Kind-Of $Unit); name = $Unit; customName = $names_[$Unit]; portrait = $null
+            frame = $script:f; seconds = $script:t; id = (Id $Unit); ai = $true; blueprint = (Kind-Of $Unit); name = $(if ($names_[$Unit]) { $names_[$Unit] } else { $Unit }); customName = $names_[$Unit]; portrait = $null
             life = $(if ($up) { 'Conscious' } else { 'Dead' }); conscious = $up; dead = -not $up; finallyDead = ($State -ceq 'gone'); deathDoor = ($doored -ccontains $Unit); resurrectOnRest = $(if ($Unit -clike 's-*') { 0 } else { 1 }); forceKill = $false
             hp = $(if ($up) { $Hp } else { -200 }); damage = $(if ($up) { 30 - $Hp } else { 230 }); maxHp = 30; attributeDamage = 0; attributeDrain = 0; controllable = $up; inGame = $true; inState = $true; hidden = $false; view = $true
             at = @(0.0, 0.0, 0.0); level = $levels[$Unit]; experience = $worth[$levels[$Unit]]; master = $master; pet = $(if (-not $pet -and $Unit -cne 'main' -and $Unit -cnotlike 's-*' -and $lost -cnotcontains "${Unit}Mount") { Id "${Unit}Mount" } else { $null }); petsOfMaster = $(if ($pet) { ,@(Id $Unit) } else { $null }); area = 'c' * 32
@@ -195,8 +195,9 @@ function New-Record([string]$Name) {
             'move' { if ($turnBased -and $script:at -ge 0) {
                     # One ground order inside the pair's turn: the animal's own move action, and nothing of its rider's.
                     $pet = [string]$step.actor + 'Mount'; $before = @((Spent ([string]$step.actor) 0 @(0.0, 0.0, 0.0)), (Spent $pet 0 @(0.0, 0.0, 0.0))); $after = @((Spent ([string]$step.actor) 4 @(0.0, 0.0, 0.0)), (Spent $pet 4 @(0.0, 0.974, 0.0)))
-                    foreach ($phase in 'start','act','end') { $paid = @{}; if ($phase -ceq 'act') { $paid.paid = @(0.0, 0.974, 0.0) }; Event 'command' ($paid + @{ unit = $pet; phase = $phase; command = 70; type = 'UnitMoveTo'; result = 'Success'; turn = @($script:round, [string]$step.actor, [double]$script:round) }) }; $result.gap = 0.1; $result.orders = 1; $result.walks = @(,@(,@(4.372, 0, 50, 31, 30))); $result.allowed = [ordered]@{ ([string]$step.actor) = @(0.0, 0.0, 0); $pet = @(0.9741, 4.948, 31) }; $script:left = @(0.0, 0.974, 0.0); break }
-                foreach ($unit in [string]$step.actor, ([string]$step.actor + 'Mount')) { $before += [ordered]@{ unit = $unit; at = @(0.0, 0.0, 0.0) }; $after += [ordered]@{ unit = $unit; at = @(7.0, 0.0, 0.0) } } }
+                    foreach ($phase in 'start','act','end') { $paid = @{}; if ($phase -ceq 'act') { $paid.paid = @(0.0, 0.974, 0.0) }; Event 'command' ($paid + @{ unit = $pet; phase = $phase; command = 70; type = 'UnitMoveTo'; result = 'Success'; turn = @($script:round, [string]$step.actor, [double]$script:round) }) }; $result.goal = @(4.1, 0.0, 0.0); $result.gap = 0.1; $result.orders = 1; $result.walks = @(,@(,@(4.372, 0, 50, 31, 30))); $result.allowed = [ordered]@{ ([string]$step.actor) = @(0.0, 0.0, 0); $pet = @(0.9741, 4.948, 31) }; $script:left = @(0.0, 0.974, 0.0); break }
+                $result.goal = @(7.05, 0.0, 0.0); $result.gap = 0.05
+                foreach ($unit in [string]$step.actor, ([string]$step.actor + 'Mount')) { $side = $(if ($unit -clike '*Mount') { 0.0 } else { 0.47 }); $before += [ordered]@{ unit = $unit; at = @(0.0, 0.0, $side) }; $after += [ordered]@{ unit = $unit; at = @(7.0, 0.0, $side) } } }
             'remove' { $script:at = -1; if (-not $permanent) { foreach ($unit in $names) { if ($lives[$unit] -ceq 'dead') { $lives[$unit] = 'up'; Event 'life' @{ unit = $unit; state = 'Conscious'; hp = 30 }; $null = Log 'life' ((Pair $unit 'up') + @{ state = 'Conscious'; was = 'Dead' }) } } } }
             'wait' {
                 if ([string]$step.for -ceq 'turn') { Until-Turn ([string]$step.unit)
@@ -414,7 +415,7 @@ foreach ($case in @(
     @('a night outside the sleep of the camp','*never slept, or not before its end*',{ param($r) (Logged $r.life 'camp' 'interval')[0].phase = 'Camp' }),
     @('a rest without its night','*gave the party 0 nights*',{ param($r) Mute $r.life 'camp' @('interval') }),
     @('a night that never came to its end','*never came to its end*',{ param($r) (Logged $r.life 'camp' 'interval')[0].done = $null }),
-    @('an evening without the game''s recovery','*its evening has not*',{ param($r) $k = (Logged $r.life 'camp' 'recover')[0]; $k.k = 'night' }),
+    @('an evening without the game''s recovery','*its evening has not*',{ param($r) $k = (Logged $r.life 'camp' 'recover')[0]; $k.k = 'muted' }),
     @('a scripted rest in the place of the camp','*is not the player''s camp*',{ param($r) (Logged $r.life 'camp' 'recover')[0].scripted = $true }),
     @('a rest outside the declared one','*rested in quiet, outside every declared rest*',{ param($r) Put $r.life $r.steps (Logged $r.life 'blow-owner' 'life' 'ownerMount')[-1].n @{ k = 'rest'; step = 'quiet'; unit = 'main'; id = 'id-main' } }),
     @('a rest without a member of the party','*main did not rest*',{ param($r) Mute $r.life 'camp' @('rest') 'main' }),
@@ -440,12 +441,18 @@ foreach ($case in @(
     @('two landings for one death','*not one landing check*',{ param($r) $x = @($r.events | Where-Object { $_.k -ceq 'skill' -and $_.step -ceq 'blow' })[0]; $r.events = @($r.events) + $x }),
     @('death settings that were not held','*declared death settings*',{ param($r) (Row $r 'settings').result.policy.effective.trueDeath = $false }),
     @('a ride of the pair that died','*is the pair that ended in again*',{ param($r) (Row $r 'horse-up').result.pair.id = (Row $r 'again').result.pair.id }),
-    @('a ride that went nowhere','*went 0 m*',{ param($r) foreach ($row in (Row $r 'horse-ride').after) { $row.at = @(0.0, 0.0, 0.0) } }),
+    @('a ride that went nowhere','*went 0 m*',{ param($r) foreach ($row in (Row $r 'horse-ride').after) { $row.at = @(0.0, 0.0, $row.at[2]) } }),
     @('no attack in the next fight','*did not attack*',{ param($r) $r.events = @($r.events | Where-Object { $_.step -cne 'hit' }) }))) {
     $why = Judge 'recovery-horse' $records['recovery-horse'] $case[2]; $hit = @($why | Where-Object { $_ -clike $case[1] })
     Check ($hit.Count -ge 1) "refused: $($case[0])$(if (!$hit.Count) { ' - said: ' + ($why -join ' || ') })"
 }
 # Whom a rest may touch, on every route that judges one: the runs that save after it, and both rests of a run that loads.
+# One more night or rest of somebody in the camp, as the log writes it: -1 right before the party's night, 0 as its last row, 1 right after it.
+$again = { param($r, [string]$kind, [string]$unit, [int]$where) $step = [string]@($r.steps | Where-Object { $_.do -ceq 'camp' })[0].id; $night = (Logged $r.life $step 'interval')[0]; $had = ConvertFrom-Json (ConvertTo-Json (Logged $r.life $step $kind $unit)[0] -Depth 9)
+    $new = @{ k = $kind; unit = $unit; id = [string]$r.units.$unit.id; is = $had.is; other = $had.other; interval = $(if ($where -eq 0) { $night.n }) }; Put $r.life $r.steps $(switch ($where) { -1 { $night.n - 1 } 0 { $night.done - 1 } 1 { $night.done } }) $new }
+# From the way home on, every look and the save itself have the animal under other names.
+$renamed = { param($r, [string]$unit, $name, $custom) $from = (Row $r 'home').f; foreach ($s in @($r.steps | Where-Object { $_.f -ge $from })) { foreach ($q in @($s.result.PSObject.Properties)) { if ($q.Name -ceq 'before' -or $q.Value -isnot [pscustomobject]) { continue }
+        $one = $(if ($q.Name -cin 'atSave','committed') { if ($unit -ceq 'riderMount') { $q.Value.mount } } else { Get-KmcPlanField $q.Value $unit }); if ($one -is [pscustomobject] -and $one.PSObject.Properties['customName']) { $one.name = $name; $one.customName = $custom } } } }
 # The summoned creature in the list with which a recovery began, lying dead and without a mark.
 $called = { param($Call) $x = ConvertFrom-Json (ConvertTo-Json @($Call.roster)[0] -Depth 9); $x.unit = 's-called'; $x.id = 'id-s-called'; $x.finallyDead = $true; $x.resurrectOnRest = 0; $x.other = $null
     $x.is.id = 'id-s-called'; $x.is.hp = -200; $x.is.damage = 230; $x.is.life = 'Dead'; $x.is.conscious = $false; $x.is.dead = $true; $x.is.finallyDead = $true; $x.is.resurrectOnRest = 0; $x.is.controllable = $false; $x.is.awake = $false; $x.is.master = $null; $x.is.pet = $null; $x.is.isPet = $false; $Call.roster = @($Call.roster) + $x }
@@ -551,6 +558,49 @@ foreach ($case in @(
     @('recovery-rise','a revival of the living','*revived somebody who was alive*',{ param($r) $row = (Logged $r.life 'camp' 'recover')[0]; Put $r.life $r.steps $row.n @{ k = 'resurrected'; unit = 'riderMount'; id = 'id-riderMount'; recovery = $row.n } }),
     @('recovery-rise','a rest between the death and the rising','*had a rest before risen*',{ param($r) Put $r.life $r.steps (Logged $r.life 'blow-second' 'life' 'secondMount')[-1].n @{ k = 'recover'; step = 'clear' } }),
     # A death in the saddle is no other death, and it ends one pair once.
+    @('recovery-bear-ridden','a second rest of the Bear right after the night','*gave riderMount a rest of its own beside the party''s night*',{ param($r) & $again $r 'rest' 'riderMount' 1 }),
+    @('recovery-bear-ridden','a rest of the Bear before the night','*gave riderMount a rest of its own beside the party''s night*',{ param($r) & $again $r 'rest' 'riderMount' -1 }),
+    @('recovery-bear-ridden','a second night of the Bear after the night','*gave riderMount a night of its own beside the party''s night*',{ param($r) & $again $r 'night' 'riderMount' 1 }),
+    @('recovery-bear-ridden','a second rest of somebody who lived','*gave main a rest of its own beside the party''s night*',{ param($r) & $again $r 'rest' 'main' 1 }),
+    @('recovery-bear-ridden','a second rest of the Bear inside the night','*riderMount did not sleep after it was brought back*',{ param($r) & $again $r 'rest' 'riderMount' 0 }),
+    @('recovery-olegs-fight','a second rest of the Riding Dog after the night at Oleg''s','*gave riderMount a rest of its own beside the party''s night*',{ param($r) & $again $r 'rest' 'riderMount' 1 }),
+    @('recovery-bear-ridden','a camp that does not say when it began','*camp does not say what time it was (gameHoursBefore)*',{ param($r) (Row $r 'camp').result.gameHoursBefore = $null }),
+    @('recovery-bear-ridden','a camp that does not say when it ended by the clock','*camp does not say what time it was (gameHoursAfter)*',{ param($r) (Row $r 'camp').result.PSObject.Properties.Remove('gameHoursAfter') }),
+    @('recovery-bear-ridden','a clock that is a text','*camp does not say what time it was (gameHoursBefore)*',{ param($r) (Row $r 'camp').result.gameHoursBefore = '10' }),
+    @('recovery-bear-ridden','rations that nobody counted afterwards','*camp does not say how many rations there were (after)*',{ param($r) (Row $r 'camp').result.rations.after = $null }),
+    @('recovery-bear-ridden','rations that nobody counted before','*camp does not say how many rations there were (before)*',{ param($r) (Row $r 'camp').result.rations.before = $null }),
+    @('recovery-bear-ridden','rations of which nobody says how many were needed','*camp does not say how many rations there were (needed)*',{ param($r) (Row $r 'camp').result.rations.needed = $null }),
+    @('recovery-bear-ridden','rations below nothing','*camp does not say how many rations there were (after)*',{ param($r) $q = (Row $r 'camp').result.rations; $q.before = 5; $q.after = -1 }),
+    @('recovery-bear-ridden','a morning without its time','*The end of camp has no ''seconds'' of riderMount*',{ param($r) (Row $r 'camp').result.after.riderMount.seconds = $null }),
+    @('recovery-bear-ridden','a look six seconds later without its time','*has no ''seconds'' of riderMount*',{ param($r) (Row $r 'camp').result.later.riderMount.seconds = $null }),
+    @('recovery-olegs-fight','a rest at Olegs without its clock','*does not say what time it was (gameHoursBefore)*',{ param($r) @($r.steps | Where-Object { $_.do -ceq 'camp' })[0].result.gameHoursBefore = $null }),
+    @('recovery-next-fight','a closed camp without its clock','*closed does not say what time it was (gameHoursBefore)*',{ param($r) (Row $r 'closed').result.gameHoursBefore = $null }),
+    @('recovery-next-fight','a closed camp whose end has no clock','*closed does not say what time it was (gameHoursAfter)*',{ param($r) (Row $r 'closed').result.gameHoursAfter = $null }),
+    @('recovery-next-fight','a closed camp whose rations nobody counted','*closed does not say how many rations there were (before)*',{ param($r) $q = (Row $r 'closed').result.rations; $q.before = $null; $q.after = $null }),
+    @('recovery-next-fight','a closed camp that ends before it began','*closed cost rations or a night*',{ param($r) (Row $r 'closed').result.gameHoursAfter = 9.9 }),
+    @('recovery-bear-ridden','a rider left behind by the Bear','*After first-ride rider and the animal stand 4.9* m apart*',{ param($r) @((Row $r 'first-ride').after | Where-Object { $_.unit -ceq 'rider' })[0].at = @(2.1, 0.0, 0.47) }),
+    @('recovery-bear-ridden','a rider whose place after the ride is not known','*first-ride does not say where rider was*',{ param($r) @((Row $r 'first-ride').after | Where-Object { $_.unit -ceq 'rider' })[0].at = @(7.0, 0.0, $null) }),
+    @('recovery-bear-ridden','a Bear whose place before the ride is not known','*first-ride does not say where riderMount was*',{ param($r) @((Row $r 'first-ride').before | Where-Object { $_.unit -ceq 'riderMount' })[0].at = $null }),
+    @('recovery-bear-ridden','a ride without a place to go to','*first-ride does not say where it was to go, or how near it came*',{ param($r) (Row $r 'first-ride').result.goal = $null }),
+    @('recovery-bear-ridden','a ride that does not say how near it came','*first-ride does not say where it was to go, or how near it came*',{ param($r) (Row $r 'first-ride').result.gap = $null }),
+    @('recovery-bear-ridden','a ride past its place','*animal ended 3 m from the place of first-ride, which has 0.05 m*',{ param($r) (Row $r 'first-ride').result.goal = @(10.0, 0.0, 0.0) }),
+    @('recovery-next-fight','a turn of an unknown round','*began a turn that was not the one of*',{ param($r) $q = @($r.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.step -clike 'horse-*' })[-1]; $q.turn[0] = $null }),
+    @('recovery-bear-ridden','a step that does not say when it began','*does not lie after the step before it*',{ param($r) (Row $r 'quiet').f = $null }),
+    @('recovery-horse-deadsave','a Horse that loses its name on the way home, and the save agrees','*riderMount at home changed its name*',{ param($r) & $renamed $r 'riderMount' 'Horse' $null }),
+    @('recovery-horse-deadsave','a Horse that loses its name on the way home, by every look together','*riderMount*has the name Bramble in*and Horse in*',{ param($r) & $renamed $r 'riderMount' 'Horse' $null }),
+    @('recovery-horse-deadsave','a Horse of another portrait at home, and the save agrees','*riderMount at home changed its portrait*',{ param($r) (Row $r 'arrived').result.life.riderMount.portrait = 'x'; (Row $r 'save').result.lives.riderMount.portrait = 'x' }),
+    @('recovery-horse-deadsave','another animal renamed beside the Horse','*ownerMount*has the name * in*and Other in*',{ param($r) & $renamed $r 'ownerMount' 'Other' 'Other' }),
+    @('recovery-ridingdog-deadsave','a Riding Dog that loses its name on the way home, and the save agrees','*riderMount at home changed its name*',{ param($r) & $renamed $r 'riderMount' 'Horse' $null }),
+    @('recovery-ridingdog-deadsave','a Riding Dog that loses its name on the way home, by every look together','*riderMount*has the name Bramble in*and Horse in*',{ param($r) & $renamed $r 'riderMount' 'Horse' $null }),
+    @('recovery-ridingdog-deadsave','a Riding Dog of another portrait at home, and the save agrees','*riderMount at home changed its portrait*',{ param($r) (Row $r 'arrived').result.life.riderMount.portrait = 'x'; (Row $r 'save').result.lives.riderMount.portrait = 'x' }),
+    @('recovery-ridingdog-deadsave','another animal renamed beside the Riding Dog','*ownerMount*has the name * in*and Other in*',{ param($r) & $renamed $r 'ownerMount' 'Other' 'Other' }),
+    @('recovery-bear-ridden','a recovery that does not say whether somebody in it was awake','*in the ended of row * has no value for awake*',{ param($r) foreach ($one in (Logged $r.life 'camp' 'recover')[0].ended) { $one.is.awake = $null } }),
+    @('recovery-bear-ridden','a recovery that does not say how hurt one of it was','*in the roster of row * has no value for damage*',{ param($r) @((Logged $r.life 'camp' 'recover')[0].roster | Where-Object { $_.unit -ceq 'main' })[0].is.damage = $null }),
+    @('recovery-bear-ridden','a revival that does not say whether the animal stands in the world','*row * has no value for inState, view*',{ param($r) $l = (Logged $r.life 'camp' 'try' 'riderMount')[0].left; $l.inState = $null; $l.view = $null }),
+    @('recovery-bear-ridden','a look with a text for a number','*has no value for constitution*',{ param($r) (Logged $r.life 'camp' 'rest' 'main')[0].is.constitution = '16' }),
+    @('recovery-bear-ridden','an event without its number','*is not in order*',{ param($r) @($r.events | Where-Object { $_.k -ceq 'deal' })[0].n = $null }),
+    @('recovery-bear-ridden','two events of one number','*is not in order*',{ param($r) $q = @($r.events); $q[-1].n = $q[-2].n }),
+    @('recovery-bear-ridden','a damage that does not say whether it was dealt','*does not say whether it was dealt*',{ param($r) @($r.events | Where-Object { $_.k -ceq 'deal' })[0].fake = $null }),
     @('recovery-bear-ridden','a Bear that died with nobody on it, by its plan','*blow is no death of a ridden animal: nobody was on riderMount*',{ param($r) @($r.plan.steps | Where-Object { $_.id -ceq 'blow' })[0].PSObject.Properties.Remove('unseats') }),
     @('recovery-bear-ridden','a Bear whose rider got off before the blow','*rider did not stay on riderMount*',{ param($r) $s = @($r.plan.steps | Where-Object { $_.id -ceq 'saddled' })[0]; $s.do = 'dismount'; $s | Add-Member actor 'rider' }),
     @('recovery-bear-ridden','a Boar that no look finds under its rider','*No look finds second in the saddle of secondMount*',{ param($r) (Row $r 'saddled').result.life.secondMount.generation = $null }),
@@ -642,7 +692,7 @@ foreach ($case in @(
     @('recovery-former-summon','a Horse that the driver sent away','*lose did not leave the dead animal in the world*',{ param($r) (Row $r 'lose').result.stays = $false }),
     @('recovery-former-summon','a summoned creature that nobody controls though it has long appeared','*summoned of call is up and nobody controls it*',{ param($r) (Row $r 'call').result.summoned.buffs = @() }),
     @('recovery-former-summon','an appearing creature that could act, and nobody controls it','*summoned of call is up and nobody controls it*',{ param($r) (Row $r 'call').result.summoned.conditions = @('Unlootable') }),
-    @('recovery-former-summon','an appearing creature of which nothing says whether it is in the party','*summoned of call is up and nobody controls it*',{ param($r) (Row $r 'call').result.summoned.party = $null }),
+    @('recovery-former-summon','an appearing creature of which nothing says whether it is in the party','*summoned of call has no value for party*',{ param($r) (Row $r 'call').result.summoned.party = $null }),
     @('recovery-former-summon','a recovery that began with the summoned creature and does not say how it ended','*shows s-called 1 time(s) as it began and 0 as it ended*',{ param($r) & $called (Logged $r.life 'camp' 'recover')[0] }),
     @('recovery-former-summon','a recovery that ended with a summoned creature it did not begin with','*shows s-called 0 time(s) as it began and 1 as it ended*',{ param($r) $c = (Logged $r.life 'camp' 'recover')[0]; & $called $c; $c.ended = @($c.ended) + @($c.roster)[-1]; $c.roster = @($c.roster | Where-Object { $_.unit -cne 's-called' }) }),
     @('recovery-former-summon','a recovery that lists the summoned creature twice','*shows s-called 2 time(s) as it began and 2 as it ended*',{ param($r) $c = (Logged $r.life 'camp' 'recover')[0]; & $called $c; $one = @($c.roster)[-1]; $c.roster = @($c.roster) + $one; $c.ended = @($c.ended) + $one + $one }),
@@ -1235,6 +1285,9 @@ foreach ($case in @(
     @('recovery-horse-deadsave','a distance that is a text','*together says that they stood*',{ param($b) (Row $b 'follow').result.together.after[2] = '2.4' }),
     @('recovery-horse-deadsave','a companion far away with the distance of one that is near','*together says that they stood 2.4 m apart, and their places are 23.05 m apart*',{ param($b) (Row $b 'follow').result.together.after[1] = @(22.0, 0.0, 9.0) }),
     @('recovery-horse-deadsave','a stale distance where the second walk begins','*together says that they stood 7.5 m apart, and their places are 6 m apart*',{ param($b) (Row $b 'follow').result.together.before[1] = @(3.0, 0.0, 0.0) }),
+    @('recovery-horse-deadsave','a companion of another portrait after its last ride','*riderMount at the end changed its portrait*',{ param($b) (Row $b 'end').result.life.riderMount.portrait = 'x' }),
+    @('recovery-horse-deadsave','the other companion of another portrait at the end','*ownerMount at the end changed its portrait*',{ param($b) (Row $b 'end').result.life.ownerMount.portrait = 'x' }),
+    @('recovery-horse-deadsave','a load of whose failures nothing is known','*recorded a failed or unfinished load*',{ param($b) $b.restoration.nativeLoadFailures = $null }),
     @('recovery-horse-deadsave','an owner sent nowhere that is known','*alone does not say where it was to go*',{ param($b) (Row $b 'follow').result.goal = $null }),
     @('recovery-horse-deadsave','a walk of both without a place to go to','*together does not say where it was to go*',{ param($b) (Row $b 'follow').result.together.PSObject.Properties.Remove('goal') }),
     @('recovery-horse-deadsave','a place to go to with an unknown number','*together does not say where it was to go*',{ param($b) (Row $b 'follow').result.together.goal = @(0.5, 0.0, $null) }),

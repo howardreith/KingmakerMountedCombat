@@ -117,7 +117,7 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         if ($b.finished -ne $true -or $b.admitted -ne $true -or $b.loads -ne 1 -or $b.writes -ne 0) { throw 'The run is not one admitted load without a write, or did not reach its end.' }
         if ((@($run.steps | ForEach-Object { [string]$_.id + ':' + [string]$_.do }) -join ',') -cne (@($run.plan.steps | ForEach-Object { $_.id + ':' + $_.do }) -join ',')) { throw 'The run did not take its declared steps in order.' }
         $frame = 0; foreach ($row in $run.steps) { $end = Get-KmcPlanField (Get-KmcPlanField $row 'done') 'f'; if ($row.f -lt $frame -or -not (Test-KmcPlanInteger $end) -or $end -lt $row.f) { throw 'The steps are out of order.' }; $frame = $end }
-        foreach ($name in 'restoration','restorationAfter') { if ([int]$b.$name.nativeLoadFailures -ne 0 -or $b.$name.loadInFlight -ne $false) { throw "The product recorded a failed or unfinished load ($name)." } }
+        foreach ($name in 'restoration','restorationAfter') { if (-not (Test-KmcPlanInteger $b.$name.nativeLoadFailures) -or $b.$name.nativeLoadFailures -ne 0 -or $b.$name.loadInFlight -ne $false) { throw "The product recorded a failed or unfinished load ($name)." } }
         Assert-RecoveryPolicy $run 'settings' $true $false; if ($b.recovery.policy.restored -ne $true) { throw 'The death settings were not returned.' }
         if ($b.recovery.released -ne $true -or $b.life.released -ne $true -or $null -ne (Get-KmcPlanField $b 'custodyLost')) { throw 'The watch over the lives was not taken back, or the run lost its custody.' }
     }
@@ -144,7 +144,6 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         $was = Get-RecoverySeen $run 'loaded' 'riderMount'; $is = Get-RecoverySeen $run 'woke' 'riderMount'
         Assert-RecoveryAlive $run $is 'riderMount' 'The companion after the first rest'; Assert-RecoverySameAnimal $was $is 'The companion after the first rest'
     }
-    function Test-RecoveryNumber($Value) { return (Test-KmcPlanNumber $Value) -and -not [double]::IsNaN([double]$Value) -and -not [double]::IsInfinity([double]$Value) }
     # Two ground orders on foot. The game sends no companion after its owner: ordered alone, the owner leaves it behind, with no order of its own. Ordered together, both go.
     Step 'it goes with its owner' {
         $f = (Get-KmcPlanRow $run 'follow').result; $both = Get-KmcPlanField $f 'together'
@@ -197,6 +196,7 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         Assert-RecoverySameAnimal (Get-RecoverySeen $run 'loaded' 'riderMount') (Get-RecoverySeen $run 'woke-again' 'riderMount') 'The companion after the second rest'
         Assert-RecoveryAlive $run (Get-RecoverySeen $run 'end' 'riderMount') 'riderMount' 'The companion at the end'
         $rank = (Get-KmcPlanRow $run 'end').result.rank; Assert-RecoveryRank $run $rank 'rider' ([string]$pick.mountId) 'The end'; Assert-RecoveryGrades (Get-RecoverySeen $run 'end' 'rider') (Get-RecoverySeen $run 'end' 'riderMount') 'The pair at the end'; Assert-RecoverySameRank (Get-KmcPlanRow $run 'loaded').result.rank $rank 'The time in the loaded game'; Assert-RecoverySettled $rank (Get-RecoverySeen $run 'end' 'riderMount') 'The companion at the end'
+        foreach ($unit in 'riderMount','ownerMount') { Assert-RecoverySameAnimal (Get-RecoverySeen $run 'loaded' $unit) (Get-RecoverySeen $run 'end' $unit) "$unit at the end" }
     }
     Step 'ridden after each rest' {
         $pairs = @(foreach ($name in 'up','up-again') { $r = (Get-KmcPlanRow $run $name).result; Assert-KmcPlanMountRecord $r.pair ([string]$pick.riderId) ([string]$pick.mountId); if ($r.held -ne $true) { throw "The ride of $name did not last." }; [string]$r.pair.id })
