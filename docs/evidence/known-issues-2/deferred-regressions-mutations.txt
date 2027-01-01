@@ -1,6 +1,6 @@
-Twelve faults built into the mod, one at a time, with the tests of commit 4622ec04d (KI12B), offline on the development machine, no game started, 1 January 2027. Faults 5 to 12 are the counterexamples of the second review.
+Sixteen faults built into the mod, one at a time, with the tests of commit 4622ec04d (faults 1 to 12) and of commit adf4f8cd5 (faults 13 to 16) (KI12B), offline on the development machine, no game started, 1 January 2027. Faults 5 to 12 are the counterexamples of the second review, faults 13 to 16 those of the third.
 For each: the changed file and line, scripts/Build-Local.ps1 -Configuration Release, then the tests on that build; the source was put back each time.
-Faults 5, 10, 11 and 12 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. The forms recorded here replace them.
+Faults 5 and 10 to 16 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. A first form of fault 14 held back the whole event of setting out, and the earlier check of the time noticed it, not the one that was corrected. The forms recorded here replace them.
 == Fault 1: The list of characters is compared by id instead of by object
 src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
 - if (!ReferenceEquals(one[index], other[index])) return false;
@@ -152,3 +152,34 @@ src/KingmakerMountedCombat/Integration/MountedWorldService.cs
 + internal void UpdatePairs() { if (MountedDestinationMarkers.Late != null && --MountedDestinationMarkers.LateIn < 0) { var late = MountedDestinationMarkers.Late; MountedDestinationMarkers.Late = null; late(); }
 DLL SHA-256 1a1ce38451771b340e015bfa5b6fc534a337ac44cdc2aeb7456e79d07f001d7f
 New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time": FAIL: Expected: Mount's marker is placed as soon as its order sets out: frame 22 at (7.0, 0.0, 0.0), and not frame 16 at (0.0, 0.0, 0.0)
+
+== Fault 13: To give back the saved places copies slot 10 into slot 9 (review 3, finding 1)
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
+- toolbar.SeedFromRows(PlacementRows(bindings), loadedWorld);
++ toolbar.SeedFromRows(PlacementRows(bindings), loadedWorld); foreach (var unit in CollectCandidateUnits().ToArray()) if (bindings.Any(row => row.ActorId == unit.UniqueId) && unit.UISettings.Slots != null && unit.UISettings.Slots.Length > 10) unit.UISettings.SetSlot(unit.UISettings.Slots[10], 9);
+DLL SHA-256 e6fcc78000aa7efa2a926d448e35b2ef93bf453497936db4420fb563458d4435
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIds:on foot, a load": FAIL: Expected: after the saved places are given back: the player's own arrangement stays, and not otherwise in 9
+== Fault 14: The first order of a ridden mount asks for its marker only six frames after it has set out (review 3, finding 2)
+src/KingmakerMountedCombat/Integration/MountedPatchController.cs
+- if (!ChargeAdmissionPrefix(__instance, cmd, fromQueue ? MountedChargeRequestRoute.QueuePromotion : MountedChargeRequestRoute.Run)) return false;
++ if (!ChargeAdmissionPrefix(__instance, cmd, fromQueue ? MountedChargeRequestRoute.QueuePromotion : MountedChargeRequestRoute.Run)) return false; if (!MountedDestinationMarkers.LateDone && cmd is UnitMoveTo first && first.ShowTargetMarker && PatchBridge.CombatFor(__instance) != null) { MountedDestinationMarkers.LateDone = true; MountedDestinationMarkers.LateIn = 6; first.ShowTargetMarker = false; MountedDestinationMarkers.Late = () => { first.ShowTargetMarker = true; typeof(UnitEntityView).GetMethod("OnMovementStarted", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic).Invoke(first.Executor.View, new object[] { first.Target, false }); }; }
+src/KingmakerMountedCombat/Integration/MountedDestinationMarkers.cs
+- internal static bool RetireRiderPointer(
++ internal static bool LateDone; internal static int LateIn; internal static Action Late; internal static bool RetireRiderPointer(
+src/KingmakerMountedCombat/Integration/MountedWorldService.cs
+- internal void UpdatePairs() {
++ internal void UpdatePairs() { if (MountedDestinationMarkers.Late != null && --MountedDestinationMarkers.LateIn < 0) { var late = MountedDestinationMarkers.Late; MountedDestinationMarkers.Late = null; late(); }
+DLL SHA-256 dd84e8527b55c7b3c3a25df43049ca2b76cb5569b1a0d1d2cde750ff911ab7f4
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time": FAIL: Expected: Mount's marker is due before its order's first step, in frame 16
+== Fault 15: A click that fails takes the Mount ability that is left (review 3, finding 3)
+src/KingmakerMountedCombat/Integration/MountedPatchController.cs
+- var delivery = __instance.Ability; __instance.Ability = __state;
++ var delivery = __instance.Ability; __instance.Ability = __state; if (Kingmaker.Game.Instance.SelectedAbilityHandler?.Ability == null && delivery.Blueprint.name == "KMC_MountCompanionAbility") __instance.Unit.Descriptor.Abilities.RemoveFact(delivery.Blueprint);
+DLL SHA-256 842567cee554303d73ce299e34be8c2ae974305362e6a9b22126409c1a02980b
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.BrokenLink:no pet": FAIL: Expected: right after the repair: the click leaves the mod's abilities as they are, and not
+== Fault 16: The observer dims the marker that it looks at (review 3, finding 4)
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- At = alive ? pointer.transform.position : Vector3.zero };
++ At = alive ? pointer.transform.position : Vector3.zero }; if (alive && pointer.IsVisible) pointer.SetVisible(true, 0.5f);
+DLL SHA-256 3acc37033c2ee34612719459c2f264af25da6fbd6a6dfd14ca81e0b2f528fc10
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time": FAIL: Expected: the observer only looks: Mount.marker=True/True 1 7,0,0 -> Mount.marker=True/True 0.5 7,0,0 (1)
