@@ -1126,14 +1126,20 @@
         "src/KingmakerMountedCombat/Integration/RangerCompanionOptions.cs",
         "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs",
         "tests/Chunk7Diagnostics/RangerAdmissionProbe.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.MountedCombatFeat.cs",
         "tests/Chunk7Diagnostics/RangerSelectionContractTemplate.cs",
+        "tests/MountedInteractions/RangerList.cs",
+        "tests/MountedInteractions/Stock.cs",
+        "scripts/Test-RangerListRegistration.ps1",
         "scripts/Test-RangerCompanionAdmission.ps1",
         "scripts/chunk7/Test-Chunk7RangerSelectionContract.ps1"
       ],
       "focusedTests": [
+        "Test-RangerListRegistration.ps1",
         "Test-RangerCompanionAdmission.ps1",
         "chunk7/Test-Chunk7RangerSelectionContract.ps1",
         "Test-CavalierWithdrawalContracts.ps1",
+        "Test-CavalierBond.ps1",
         "Test-CavalierPublic.ps1",
         "Test-MountedShieldSelectionRollback.ps1"
       ],

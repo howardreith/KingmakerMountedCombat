@@ -894,8 +894,8 @@ namespace KingmakerMountedCombat.Integration
         // appended value (ApplyRangerSelection and TryRestoreRangerSelection accept exactly these). Nothing is written.
         private bool RangerTransitionPossible(out string error)
         {
+            if (rangerRefusal != null) return UnleasedRangerListAllows(selectionDesired, out error);
             error = null;
-            if (rangerRefusal != null) return true;
             if (rangerSelection == null || selectionLease == null) { error = "The exact Ranger selection lease is unavailable."; return false; }
             var current = rangerSelection.AllFeatures;
             if (selectionLease.MatchesOriginal(current) || selectionLease.MatchesAppended(current)) return true;
@@ -905,10 +905,23 @@ namespace KingmakerMountedCombat.Integration
             return false;
         }
 
-        private bool ApplyRangerSelection(out string error)
+        // The Ranger's list had nothing that could be added to when this registered, so there is nothing to put in or take out. Another mod may
+        // since have copied options into it from a list that offers the Riding Dog: withdrawn, Mounted Combat would leave a Ranger an animal
+        // without its rules. The list is not written; the withdrawal is refused, as for a leased list that changed.
+        private bool UnleasedRangerListAllows(bool desired, out string error)
         {
             error = null;
-            if (rangerRefusal != null) return true;
+            var own = desired ? null : rangerSelection?.AllFeatures?.FirstOrDefault(option =>
+                !ReferenceEquals(option, null) && ownedObjects.Any(item => ReferenceEquals(item, option)));
+            if (ReferenceEquals(own, null)) return true;
+            error = "The Ranger companion list offers " + own.AssetGuid + ", which another mod copied into it after registration; Mounted Combat cannot take it out without overwriting that list.";
+            return false;
+        }
+
+        private bool ApplyRangerSelection(out string error)
+        {
+            if (rangerRefusal != null) return UnleasedRangerListAllows(selectionDesired, out error);
+            error = null;
             if (rangerSelection == null || selectionLease == null)
             {
                 error = "The exact Ranger selection lease is unavailable.";
@@ -965,8 +978,8 @@ namespace KingmakerMountedCombat.Integration
 
         private bool TryRestoreRangerSelection(out string error)
         {
+            if (rangerRefusal != null) return UnleasedRangerListAllows(false, out error);
             error = null;
-            if (rangerRefusal != null) return true;
             BlueprintFeature[] restored;
             string leaseError;
             if (!selectionLease.TryRestore(rangerSelection.AllFeatures, out restored, out leaseError))
