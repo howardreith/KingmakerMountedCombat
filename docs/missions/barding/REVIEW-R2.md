@@ -131,6 +131,19 @@ Codex read `3b919d32`: ready for guarded games, not for the draft, for the first
 | The two games of a removal | They could come from two different cleaned saves | The second names the first, which is part of the same claim and the same build | accepted (Codex) | refused |
 | The tiers in a fight | The reader took the sheet's word for the armor class, never asked the check before a removal, and took the animal's name from the question itself | It asks the game's own rule against a blow, a touch and a brilliant weapon, and that check, at every step; the animal is the Horse | accepted (Codex) | refused; 55 steps of the real game of run 53112892000 agree with the check |
 
+### And its ninth reading
+
+Codex read `e5ea1ee7`: ready for guarded games, not for the draft, for the first row. It looked once over the whole change against main and found nothing else that an ordinary campaign could meet. "Before" is that build.
+
+| What | Before | Now | Before the change | After |
+|---|---|---|---|---|
+| A bonded item made better | Craft Magic Items keeps the better form of a wizard's bonded item in an effect on the wizard. Once the work on it was finished the box advised a respec without a word, and a respec loses it. This needs no barding | The box names the character and the item, says it cannot be kept through a respec or a dismissal, and that whoever wants it keeps that character and this mod. It is no reason against the removal itself | fails | passes |
+| Whatever else a mod keeps in an effect | Nothing was said | Every advice to respec ends with the word to keep a save from before it, since a respec takes every effect of that character away | 3 of 3 fail | 3 of 3 pass |
+| Two halves of two removals | A removal could count as proven by the first game of one attempt and the second game of another | The second game counts only beside the whole first game whose save it opened | accepted | refused |
+| "Another armor" in an earlier test | The test laid nothing at all into the effect, so it could not fail | It lays a real armor of the game's own kind there | passed for nothing | passes |
+
+Two notes stay as they are. At 400 frames a second the camera of the test would run out of room and refuse a sound game; the game asks for 90. And six frames at the end of a camera's record could be cut out by hand without the reader seeing it.
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise

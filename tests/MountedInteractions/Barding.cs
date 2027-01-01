@@ -2090,26 +2090,38 @@ static class Barding
         try
         {
             Same(0, stable.Guarded.Length, "nothing in work");
-            if (what == "the piece it began with") work.UpgradeItem = suit; else if (what == "the piece it is to become") work.ResultItem = Better(stable, (BlueprintItemArmor)suit.Blueprint).CreateEntity(); else if (what == "its kind alone") work.ItemBlueprint = suit.Blueprint; else work.UpgradeItem = stable.World.Find<BlueprintItemArmor>(Wares)?.CreateEntity();
+            if (what == "the piece it began with") work.UpgradeItem = suit; else if (what == "the piece it is to become") work.ResultItem = Better(stable, (BlueprintItemArmor)suit.Blueprint).CreateEntity(); else if (what == "its kind alone") work.ItemBlueprint = suit.Blueprint; else work.UpgradeItem = Foreign(stable);
             var said = string.Join("; ", stable.Guarded); Check(what == "something else" ? said == "" : said.StartsWith("character ") && said.Contains("is still working on ") && said.Contains("finish or cancel"), "what is in work: " + said);
         }
         finally { effect.Components.Remove(timer); smith.Descriptor.Buffs.RemoveFact(effect); }
     }
 
-    [Scenario("The box never sends anybody into a respec over work with Craft Magic Items, whatever it is on", "a wand and a feat", "a wand alone", "a suit to sell", "nothing in work")]
+    // An armor of the game's own kind, none of ours.
+    private static ItemEntityArmor Foreign(Stable stable)
+    {
+        var blueprint = UnityEngine.ScriptableObject.CreateInstance<BlueprintItemArmor>().Set("m_Type", stable.NativeTypes[0]).Set("m_Enchantments", new Kingmaker.Blueprints.Items.Ecnchantments.BlueprintEquipmentEnchantment[0]); blueprint.AssetGuid = Guid.NewGuid().ToString("N");
+        return new ItemEntityArmor(blueprint);
+    }
+
+    private sealed class Bond : Kingmaker.UnitLogic.Buffs.Components.BuffLogic { public ItemEntity ownerItem, everyoneElseItem; }
+
+    [Scenario("The box never sends anybody into a respec over work with Craft Magic Items, whatever it is on", "a wand and a feat", "a wand alone", "a suit to sell", "nothing in work", "a better bonded item", "a bonded item as it was", "a better bonded item and a suit to sell")]
     static void RememberedCraft(string what)
     {
-        var stable = new Stable(); var smith = stable.Owner("Smith"); var timer = (Timer)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Timer)); timer.CraftingProjects = new System.Collections.Generic.List<Work>(); if (what != "nothing in work") timer.CraftingProjects.Add(new Work());
+        var stable = new Stable(); var smith = stable.Owner("Smith"); var timer = (Timer)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Timer)); timer.CraftingProjects = new System.Collections.Generic.List<Work>(); if (what != "nothing in work" && !what.Contains("bonded")) timer.CraftingProjects.Add(new Work());
         var effect = smith.Descriptor.Buffs.AddBuff(stable.World.Blueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>("timer of the craft", buff => buff.Stacking = Kingmaker.UnitLogic.Buffs.Blueprints.StackingType.Replace), smith, null); effect.Components.Add(timer);
+        var bond = (Bond)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Bond)); if (what.Contains("bonded")) { bond.ownerItem = Foreign(stable); bond.everyoneElseItem = what == "a bonded item as it was" ? bond.ownerItem : Foreign(stable); effect.Components.Add(bond); }
         try
         {
             Same(0, stable.Guarded.Length, "work on other things is not in the way"); if (what == "a wand alone") return;
-            var check = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.MountedRemovalPreparation"); var found = new[] { what == "a suit to sell" ? "party inventory [inventory] holds Leather Barding" : "character Smith [1] has the KMC Mounted Combat feat" }.ToList();
+            var check = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.MountedRemovalPreparation"); var found = new[] { what.Contains("a suit to sell") ? "party inventory [inventory] holds Leather Barding" : "character Smith [1] has the KMC Mounted Combat feat" }.ToList();
             // The build before this one had the one without the campaign alone.
             var said = (string)(check.GetMethod("Advice", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) == null ? check.Call("ReferenceReason", found) : check.Call("Advice", GameWorld.Game, found));
             var warned = said.IndexOf("Finish or cancel it first", StringComparison.Ordinal); Check(what == "a wand and a feat" ? warned > 0 && warned < said.IndexOf("remove or respec", StringComparison.Ordinal) && said.StartsWith("Do not respec or dismiss ") : warned < 0, "the advice: " + said);
+            var kept = said.IndexOf("through a respec", StringComparison.Ordinal); Check(what == "a better bonded item" ? kept > 0 && kept < said.IndexOf("remove or respec", StringComparison.Ordinal) : kept < 0, "the bonded item: " + said);
+            Check(said.Contains("Keep a save from before any respec") == said.Contains("remove or respec"), "whoever is advised to respec is told of other mods: " + said);
         }
-        finally { effect.Components.Remove(timer); smith.Descriptor.Buffs.RemoveFact(effect); }
+        finally { effect.Components.Remove(timer); effect.Components.Remove(bond); smith.Descriptor.Buffs.RemoveFact(effect); }
     }
 
     private sealed class Vestment : Kingmaker.UnitLogic.Buffs.Components.BuffLogic { [Newtonsoft.Json.JsonProperty] private ItemEntity armor; [Newtonsoft.Json.JsonProperty] private Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment mark; private ItemEntity aside; public void Hold(ItemEntity suit, object by, bool saved) { if (by != null) mark = (Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment)by; else if (saved) armor = suit; else aside = suit; } }
@@ -2124,7 +2136,7 @@ static class Barding
         try
         {
             Same(0, stable.Guarded.Length, "nothing is left");
-            if (what == "an effect with the armor") part.Hold(suit, null, true); else if (what == "an effect that does not save it") part.Hold(suit, null, false); else if (what == "another armor") part.Hold(stable.World.Find<BlueprintItemArmor>(Wares)?.CreateEntity(), null, true);
+            if (what == "an effect with the armor") part.Hold(suit, null, true); else if (what == "an effect that does not save it") part.Hold(suit, null, false); else if (what == "another armor") part.Hold(Foreign(stable), null, true);
             else if (what == "an effect with its enchantment") { var mark = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment)); mark.Set("Owner", suit); part.Hold(null, mark, true); }
             else if (what == "the action bar") unit.UISettings.Slots = new Kingmaker.UI.UnitSettings.MechanicActionBarSlot[] { new Kingmaker.UI.UnitSettings.MechanicActionBarSlotEmpty(), new Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility { Ability = fact.Data, Unit = owner } };
             else if (what == "automatic use") owner.Set("m_AutoUseAbility", fact.Data); else if (what == "a held touch") { touch.StickyTouch = fact.Data; unit.Abilities.RawFacts.Add(touch); }

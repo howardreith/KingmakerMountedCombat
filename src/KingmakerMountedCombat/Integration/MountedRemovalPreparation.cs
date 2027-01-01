@@ -220,11 +220,15 @@ namespace KingmakerMountedCombat.Integration
                 (references.Any(remembers) ? " An older version of KMC let a chest go on naming the suit of barding it once had. Go to that place once more and leave it again: then it does not any longer, unless a suit lies there, which that version or you left. Take that one and sell it to a merchant like Oleg. If you sold one to a merchant there who has goods of his own, like Bokken, buy it back and sell it to a merchant like Oleg." : "");
         }
 
-        // A respec takes every effect away and with it all unfinished work of Craft Magic Items, whatever it is on: the game makes the effect anew without it. Work on other things is no reason against removing KMC, but nobody may be sent into losing it.
+        // A respec takes every effect away, and with it whatever another mod keeps there: the game makes the effect anew without it. Of Craft Magic Items that is all unfinished work, whatever it is on, and the better form of a bonded item, which is
+        // nowhere else once it is taken off. None of it is a reason against removing KMC, but nobody may be sent into losing it unawares.
         internal static string Advice(Game game, List<string> references)
         {
-            var reason = ReferenceReason(references); var busy = LoadedUnits(game).Where(unit => Projects(unit).Any()).Select(unit => unit.CharacterName).Distinct().ToArray();
-            return busy.Length == 0 || !reason.Contains("remove or respec") ? reason : "Do not respec or dismiss " + string.Join(", ", busy) + " yet: unfinished work with Craft Magic Items, on anything, would be lost with what was paid for it. Finish or cancel it first. " + reason;
+            var reason = ReferenceReason(references); if (!reason.Contains("remove or respec")) return reason;
+            var units = LoadedUnits(game).ToArray(); var busy = units.Where(unit => Projects(unit).Any()).Select(unit => unit.CharacterName).Distinct().ToArray(); var bonds = units.SelectMany(unit => Bonds(unit).Select(item => unit.CharacterName + " (" + item + ")")).Distinct().ToArray();
+            return (busy.Length == 0 ? "" : "Do not respec or dismiss " + string.Join(", ", busy) + " yet: unfinished work with Craft Magic Items, on anything, would be lost with what was paid for it. Finish or cancel it first. ") +
+                (bonds.Length == 0 ? "" : "Nor can a bonded item that was made better with Craft Magic Items be kept through a respec or a dismissal: " + string.Join(", ", bonds) + ". Who wants to keep it keeps that character, and KMC, as they are. ") +
+                reason + " Keep a save from before any respec: it takes away every effect of that character, and with it whatever another mod keeps there.";
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -318,12 +322,24 @@ namespace KingmakerMountedCombat.Integration
 
         private const BindingFlags AnyField = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
+        private static IEnumerable<GameLogicComponent> Parts(UnitEntityData unit) => (unit.Descriptor?.Buffs?.RawFacts ?? Enumerable.Empty<Kingmaker.Blueprints.Facts.Fact>()).Where(fact => fact?.Components != null).SelectMany(fact => fact.Components).Where(part => part != null);
+
+        // The better form of a bonded item, which only its owner has: Craft Magic Items keeps it in an effect beside the one that everybody else sees.
+        internal static IEnumerable<string> Bonds(UnitEntityData unit)
+        {
+            foreach (var part in Parts(unit))
+            {
+                Func<string, Kingmaker.Items.ItemEntity> kept = name => part.GetType().GetField(name, AnyField)?.GetValue(part) as Kingmaker.Items.ItemEntity; var own = kept("ownerItem"); var others = kept("everyoneElseItem");
+                if (own != null && others != null && !ReferenceEquals(own, others)) yield return own.Blueprint?.Name ?? "a bonded item";
+            }
+        }
+
         // Everything somebody is working on, barding or not.
         internal static IEnumerable<object> Projects(UnitEntityData unit)
         {
-            foreach (var part in (unit.Descriptor?.Buffs?.RawFacts ?? Enumerable.Empty<Kingmaker.Blueprints.Facts.Fact>()).Where(fact => fact?.Components != null).SelectMany(fact => fact.Components))
+            foreach (var part in Parts(unit))
             {
-                if (!(part?.GetType().GetField("CraftingProjects", AnyField)?.GetValue(part) is System.Collections.IEnumerable projects)) continue;
+                if (!(part.GetType().GetField("CraftingProjects", AnyField)?.GetValue(part) is System.Collections.IEnumerable projects)) continue;
                 foreach (var project in projects) if (project != null) yield return project;
             }
         }
