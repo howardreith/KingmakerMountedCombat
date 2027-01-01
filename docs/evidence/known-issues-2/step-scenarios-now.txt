@@ -1,0 +1,332 @@
+scripts/Test-FiveFootScenarios.ps1 on this branch (KI06A, review round 1), offline, in the game's own rules; no game was started.
+"Before" is what the game's turn holds after its own hover: the attack mode, the walker's limit and both budgets. The blows are counted by their rolls. "Marked" names every unit whose running walk the game marks on the ground.
+
+PASS FiveFoot.Changed:the enemy comes near
+    = Rider: promised full True, rider 3, mount 2, came 0.2539999, walker paid 3/6, rider paid 3/6 rider (1.0, 1.6, 0.0) [], mount (1.3, 0.0, 0.0) [], used [], told []
+    = taken True
+PASS FiveFoot.Changed:the enemy goes a step farther
+    = Rider: promised full True, rider 0, mount 0, came 0, walker paid 0/0, rider paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken False
+PASS FiveFoot.Changed:the enemy goes far
+    = Rider: promised full True, rider 0, mount 0, came 0, walker paid 0/0, rider paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken False
+PASS FiveFoot.ChangedOnFoot:a wall
+    = Rider: promised full True, rider 3, mount 0, came 1.05, walker paid 3/6, rider paid 3/6 rider (1.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken True
+PASS FiveFoot.ChangedOnFoot:a wall with a way around
+    = Rider: promised full True, rider 3, mount 0, came 1.05, walker paid 3/6, rider paid 3/6 rider (1.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken True
+PASS FiveFoot.ChangedOnFoot:the enemy comes near
+    = Rider: promised full True, rider 3, mount 0, came 0.3048, walker paid 3/6, rider paid 3/6 rider (0.3, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken True
+PASS FiveFoot.ChangedOnFoot:the enemy goes a step farther
+    = Rider: promised full True, rider 0, mount 0, came 0, walker paid 0/0, rider paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken False
+PASS FiveFoot.ChangedOnFoot:the enemy goes far
+    = Rider: promised full True, rider 0, mount 0, came 0, walker paid 0/0, rider paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken False
+PASS FiveFoot.ChosenStep:mounted
+PASS FiveFoot.ChosenStep:on foot
+PASS FiveFoot.Cursor:from the ground over somebody during the attack
+    = limit over the enemy FiveFootStep, then TwoActions, rider 1 0/6, mount 1 0/6
+    = taken True came 5 walker paid 1 rider (1.0, 1.6, 4.8) [], mount (1.0, 0.0, 5.0) [], used [], told []
+PASS FiveFoot.Cursor:over somebody else during the attack
+    = limit over the enemy FiveFootStep, then TwoActions, rider 1 0/6, mount 1 0/6
+    = taken True came 5 walker paid 1 rider (1.0, 1.6, 4.8) [], mount (1.0, 0.0, 5.0) [], used [], told []
+PASS FiveFoot.Cursor:straight back to the ground
+    = limit over the enemy FiveFootStep, then TwoActions, rider 1 0/6, mount 1 0/6
+    = taken True came 5 walker paid 1 rider (1.0, 1.6, 4.8) [], mount (1.0, 0.0, 5.0) [], used [], told []
+PASS FiveFoot.CursorOnFoot:from the ground over somebody during the attack
+    = limit over the enemy FiveFootStep, then FiveFootStep, rider 1 0/6, mount 0 0/0
+    = taken True came 2.286 walker paid 0 rider (0.0, 0.0, 2.3) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.CursorOnFoot:over somebody else during the attack
+    = limit over the enemy FiveFootStep, then TwoActions, rider 1 0/6, mount 0 0/0
+    = taken True came 5 walker paid 1.649999 rider (0.0, 0.0, 5.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.CursorOnFoot:straight back to the ground
+    = limit over the enemy FiveFootStep, then TwoActions, rider 1 0/6, mount 0 0/0
+    = taken True came 5 walker paid 1.649999 rider (0.0, 0.0, 5.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Dismounted:a pair
+    = before: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = back over the ground: the limit is TwoActions; rider 0.00/6, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the next order on the ground: 5.000 m; rider 0.00/6, animal 1.00/0 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Dismounted:dismounted in this turn
+    = before: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = back over the ground: the limit is FiveFootStep; rider 0.00/6, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the next order on the ground: 2.286 m; rider 0.00/6, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Dismounted:never mounted
+    = before: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = back over the ground: the limit is FiveFootStep; rider 0.00/6, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the next order on the ground: 2.286 m; rider 0.00/6, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Edge:1.6
+    = Rider: promised full True, rider 3, mount 2, came 1.778, walker paid 3/6, rider paid 3/6 rider (2.6, 1.6, 0.0) [], mount (2.8, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Edge:1.9
+    = Rider: promised full True, rider 3, mount 1, came 2.032, walker paid 3/6, rider paid 3/6 rider (2.8, 1.6, 0.0) [], mount (3.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Edge:2.1
+    = Rider: promised full True, rider 3, mount 1, came 2.286, walker paid 3/6, rider paid 3/6 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Edge:2.25
+    = Rider: promised full False, rider 1, mount 1, came 2.286, walker paid 3/6, rider paid 0/6 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Edge:2.35
+    = Rider: promised full False, rider 1, mount 1, came 2.539999, walker paid 3/6, rider paid 0/6 rider (3.3, 1.6, 0.0) [], mount (3.5, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Far:0
+    = 0 m out, 60 steps: left open 54, at most 0.023 mm by the counter and 0.025 mm by the places, for a move 0.007 mm; the next order: refused 60, begun and ended without a move 0, moved 0 (at most 0.000 mm)
+PASS FiveFoot.Far:1000
+    = 1000 m out, 60 steps: left open 54, at most 0.349 mm by the counter and 0.408 mm by the places, for a move 0.086 mm; the next order: refused 60, begun and ended without a move 0, moved 0 (at most 0.000 mm)
+PASS FiveFoot.Far:1500
+    = 1500 m out, 60 steps: left open 52, at most 0.349 mm by the counter and 0.408 mm by the places, for a move 0.086 mm; the next order: refused 60, begun and ended without a move 0, moved 0 (at most 0.000 mm)
+PASS FiveFoot.Far:2000
+    = 2000 m out, 60 steps: left open 55, at most 0.664 mm by the counter and 0.879 mm by the places, for a move 0.040 mm; the next order: refused 60, begun and ended without a move 0, moved 0 (at most 0.000 mm)
+PASS FiveFoot.Far:3000
+    = 3000 m out, 60 steps: left open 58, at most 0.664 mm by the counter and 0.879 mm by the places, for a move 0.046 mm; the next order: refused 60, begun and ended without a move 0, moved 0 (at most 0.000 mm)
+PASS FiveFoot.Far:4000
+    = 4000 m out, 60 steps: left open 57, at most 0.664 mm by the counter and 1.331 mm by the places, for a move 0.046 mm; the next order: refused 60, begun and ended without a move 0, moved 0 (at most 0.000 mm)
+PASS FiveFoot.Far:500
+    = 500 m out, 60 steps: left open 60, at most 0.202 mm by the counter and 0.269 mm by the places, for a move 0.059 mm; the next order: refused 60, begun and ended without a move 0, moved 0 (at most 0.000 mm)
+PASS FiveFoot.Far:6000
+    = 6000 m out, 60 steps: left open 56, at most 1.037 mm by the counter and 2.055 mm by the places, for a move 0.095 mm; the next order: refused 60, begun and ended without a move 0, moved 0 (at most 0.000 mm)
+PASS FiveFoot.Far:8000
+    = 8000 m out, 60 steps: left open 56, at most 1.037 mm by the counter and 2.055 mm by the places, for a move 0.095 mm; the next order: refused 60, begun and ended without a move 0, moved 0 (at most 0.000 mm)
+PASS FiveFoot.Offered:animal: a ride away
+    = before: the cursor offers one attack after a ride: rider 0, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 5.050 m, rider 0 blows, animal 1; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:animal: a ride away, animal first
+    = before: the cursor offers one attack after a ride: rider 0, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 5.050 m, rider 0 blows, animal 1; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:animal: a step away
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.050 m, rider 0 blows, animal 2; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:animal: a step away, animal first
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.050 m, rider 0 blows, animal 2; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:animal: after a ride
+    = before: the cursor offers one attack from here: rider 0, animal 1; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 1.60/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 1; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:animal: after a ride, animal first
+    = before: the cursor offers one attack from here: rider 0, animal 1; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 1.60/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 1; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:animal: after a step
+    = before: the cursor offers a full attack from here: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 2; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:animal: after a step, animal first
+    = before: the cursor offers a full attack from here: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 2; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:animal: at the edge of a step
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.650 m, rider 0 blows, animal 2; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:animal: at the edge of a step, animal first
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.650 m, rider 0 blows, animal 2; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:animal: in reach
+    = before: the cursor offers a full attack from here: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 2; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:animal: in reach, animal first
+    = before: the cursor offers a full attack from here: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 2; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:rider: a ride away
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 5.080 m, rider 1 blows, animal 1; paid: rider 0.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:rider: a ride away, animal first
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 5.080 m, rider 1 blows, animal 1; paid: rider 0.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:rider: a step away
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.016 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:rider: a step away, animal first
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.016 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:rider: after a ride
+    = before: the cursor offers one attack from here: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 1.60/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 1 blows, animal 1; paid: rider 0.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:rider: after a ride, animal first
+    = before: the cursor offers one attack from here: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 1.60/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 1 blows, animal 1; paid: rider 0.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:rider: after a step
+    = before: the cursor offers a full attack from here: rider 3, animal 2; limit shown FiveFootStep, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:rider: after a step, animal first
+    = before: the cursor offers a full attack from here: rider 3, animal 2; limit shown FiveFootStep, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:rider: at the edge of a step
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.778 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:rider: at the edge of a step, animal first
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.778 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Offered:rider: in reach
+    = before: the cursor offers a full attack from here: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:rider: in reach, animal first
+    = before: the cursor offers a full attack from here: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Offered:rider: just beyond the shown step
+    = before: the cursor offers a full attack after a ride: rider 3, animal 1; limit shown FiveFootStep, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 2.286 m, rider 3 blows, animal 1; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.OfferedAgain:at once
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.016 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+    = before: the cursor offers one attack from here: rider 0, animal 0; limit shown FiveFootStep, walker's TwoActions; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.OfferedAgain:at once, animal first
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.016 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+    = before: the cursor offers one attack from here: rider 0, animal 0; limit shown FiveFootStep, walker's TwoActions; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.OfferedAgain:on foot, on the way
+    = before: the cursor offers a full attack after a step: rider 3, animal 0; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = before: the cursor offers a full attack after a step: rider 3, animal 0; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.457 m of 2.286
+    = the click was taken; then: came 0.593 m, rider 3 blows, animal 0; paid: rider 3.00/6, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = before: the cursor offers one attack from here: rider 0, animal 0; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 3.00/6, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.OfferedAgain:on the way
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.508 m of 2.286
+    = the click was taken; then: came 0.508 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+    = before: the cursor offers one attack from here: rider 0, animal 0; limit shown FiveFootStep, walker's TwoActions; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.OnFoot:around a corner
+    = taken True came 2.04389 step 2.1336 rider (1.4, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.OnFoot:blocked
+    = taken True came 1 step 1.0668 rider (1.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.OnFoot:short
+    = taken True came 1.4 step 1.3716 rider (1.4, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.OnFoot:short, its start twice
+    = taken True came 1.4 step 1.6764 rider (1.4, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.OnFoot:too far
+    = taken True came 2.286 step 2.286 rider (2.3, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.OnFoot:whole
+    = taken True came 2.2 step 2.286 rider (2.2, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.OnFoot:whole, its start twice
+    = taken True came 1.981209 step 2.286 rider (2.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Promise:a short step away
+    = Rider: promised full True, rider 3, mount 2, came 1.016, walker paid 3/6, rider paid 3/6 rider (1.8, 1.6, 0.0) [], mount (2.0, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 3, mount 2, came 1.016, walker paid 3/6, rider paid 3/6 rider (1.8, 1.6, 0.0) [], mount (2.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Promise:after a ride
+    = Rider: promised full False, rider 1, mount 1, came 7.999998, walker paid 3/6, rider paid 0/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 1, mount 1, came 7.999998, walker paid 3/6, rider paid 0/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Promise:after a ride, a step away
+    = Rider: promised full False, rider 1, mount 1, came 9.015997, walker paid 3/6, rider paid 0/6 rider (1.8, 1.6, 0.0) [], mount (2.0, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 1, mount 1, came 9.015997, walker paid 3/6, rider paid 0/6 rider (1.8, 1.6, 0.0) [], mount (2.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Promise:after a step
+    = Rider: promised full True, rider 3, mount 2, came 1, walker paid 3/6, rider paid 3/6 rider (0.8, 1.6, 1.1) [], mount (1.0, 0.0, 1.0) [], used [], told []
+    = Mount: promised full False, rider 3, mount 2, came 1, walker paid 3/6, rider paid 3/6 rider (0.8, 1.6, 1.1) [], mount (1.0, 0.0, 1.0) [], used [], told []
+PASS FiveFoot.Promise:far away
+    = Rider: promised full False, rider 1, mount 1, came 8.128001, walker paid 3/6, rider paid 0/6 rider (8.9, 1.6, 0.0) [], mount (9.1, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 1, mount 1, came 8.128001, walker paid 3/6, rider paid 0/6 rider (8.9, 1.6, 0.0) [], mount (9.1, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Promise:farther than a step
+    = Rider: promised full False, rider 1, mount 1, came 2.793999, walker paid 3/6, rider paid 0/6 rider (3.6, 1.6, 0.0) [], mount (3.8, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 1, mount 1, came 2.793999, walker paid 3/6, rider paid 0/6 rider (3.6, 1.6, 0.0) [], mount (3.8, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Promise:in reach
+    = Rider: promised full True, rider 3, mount 2, came 0, walker paid 3/6, rider paid 3/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 3, mount 2, came 0, walker paid 3/6, rider paid 3/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Promise:nearly a whole step away
+    = Rider: promised full True, rider 3, mount 1, came 2.286, walker paid 3/6, rider paid 3/6 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 3, mount 1, came 2.286, walker paid 3/6, rider paid 3/6 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.PromiseOnFoot:a short step away
+    = Rider: promised full True, rider 3, mount 0, came 1.05, walker paid 3/6, rider paid 3/6 rider (1.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.PromiseOnFoot:far away
+    = Rider: promised full False, rider 1, mount 0, came 8.05, walker paid 3/6, rider paid 3/6 rider (8.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.PromiseOnFoot:farther than a step
+    = Rider: promised full False, rider 1, mount 0, came 2.65, walker paid 3/6, rider paid 3/6 rider (2.7, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.PromiseOnFoot:in reach
+    = Rider: promised full True, rider 3, mount 0, came 0, walker paid 3/6, rider paid 3/6 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.PromiseOnFoot:nearly a whole step away
+    = Rider: promised full True, rider 3, mount 0, came 2.15, walker paid 3/6, rider paid 3/6 rider (2.2, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Recovered:on foot, Stop at once
+    = limit on the ground TwoActions, during the order FiveFootStep (marked: Friend), afterwards FiveFootStep (marked: Friend); came 0.152 m, blows 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.152 m of 2.286
+    = the next order on the ground (marked: Friend, Rider): 2.134 m; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Recovered:on foot, Stop on the way
+    = limit on the ground TwoActions, during the order FiveFootStep (marked: Friend), afterwards FiveFootStep (marked: Friend); came 0.457 m, blows 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.457 m of 2.286
+    = the next order on the ground (marked: Friend, Rider): 1.829 m; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Recovered:on foot, the enemy dies on the way
+    = limit on the ground TwoActions, during the order FiveFootStep (marked: Friend), afterwards FiveFootStep (marked: Friend); came 0.457 m, blows 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.457 m of 2.286
+    = the next order on the ground (marked: Friend, Rider): 1.829 m; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Recovered:on foot, the step key is released on the way
+    = limit on the ground TwoActions, during the order TwoActions (marked: Friend, Rider), afterwards TwoActions (marked: Friend); came 2.200 m, blows 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = the next order on the ground (marked: Friend): 0.000 m; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Recovered:Stop at once
+    = limit on the ground TwoActions, during the order FiveFootStep (marked: Friend), afterwards TwoActions (marked: Friend); came 0.000 m, blows 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the next order on the ground (marked: Animal, Friend): 5.000 m; paid: rider 0.00/0, animal 1.00/0 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Recovered:Stop on the way
+    = limit on the ground TwoActions, during the order FiveFootStep (marked: Friend), afterwards TwoActions (marked: Friend); came 0.508 m, blows 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.508 m of 2.286
+    = the next order on the ground (marked: Animal, Friend): 1.778 m; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Recovered:the enemy dies at once
+    = limit on the ground TwoActions, during the order FiveFootStep (marked: Friend), afterwards TwoActions (marked: Friend); came 0.254 m, blows 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.254 m of 2.286
+    = the next order on the ground (marked: Animal, Friend): 2.032 m; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Recovered:the enemy dies on the way
+    = limit on the ground TwoActions, during the order FiveFootStep (marked: Friend), afterwards TwoActions (marked: Friend); came 0.762 m, blows 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.762 m of 2.286
+    = the next order on the ground (marked: Animal, Friend): 1.524 m; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Recovered:the other of the pair is selected on the way
+    = limit on the ground TwoActions, during the order FiveFootStep (marked: Friend), afterwards TwoActions (marked: Friend); came 1.016 m, blows 3; paid: rider 3.00/6, animal 0.00/6 (move/standard paid), step used 2.286 m of 2.286
+    = the next order on the ground (marked: Friend): 0.000 m; paid: rider 3.00/6, animal 0.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Recovered:the step key is released on the way
+    = limit on the ground TwoActions, during the order TwoActions (marked: Animal, Friend), afterwards TwoActions (marked: Friend); came 2.200 m, blows 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = the next order on the ground (marked: Friend): 0.000 m; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Spent:the animal selected
+    = the animal selected: came 2.286 then 0, taken True
+PASS FiveFoot.Spent:the animal selected, 3000 m out
+    = the animal selected, 3000 m out: came 2.285156 then 0, taken True
+PASS FiveFoot.Spent:the rider selected
+    = the rider selected: came 2.286 then 0, taken True
+PASS FiveFoot.Spent:the rider selected, 3000 m out
+    = the rider selected, 3000 m out: came 2.285156 then 0, taken True
+PASS FiveFoot.Spent:the rider selected, 500 m out
+    = the rider selected, 500 m out: came 2.28598 then 0, taken True
+PASS FiveFoot.Spent:the rider selected, 9000 m out
+    = the rider selected, 9000 m out: came 2.285156 then 0, taken True
+PASS FiveFoot.Stale:a wall
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286; told: Mounted attack not started: the mount has no way to the enemy.
+    = before: the cursor offers a full attack after a ride: rider 3, animal 1; limit shown FiveFootStep, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was dropped; then: came 0.000 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Stale:a wall that is taken away again
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286; told: Mounted attack not started: the mount has no way to the enemy.
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.016 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Stale:a wall with a way around
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286; told: Mounted attack not started: the way to the enemy is longer than the rest of the mount's step.
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 4.410 m, rider 1 blows, animal 1; paid: rider 0.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Stale:a wall with a way around, animal first
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286; told: Mounted attack not started: the way to the enemy is longer than the rest of the mount's step.
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 4.410 m, rider 1 blows, animal 1; paid: rider 0.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+PASS FiveFoot.Stale:nothing changed
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 1.016 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.Stopped:on foot
+PASS FiveFoot.Stopped:the animal selected
+PASS FiveFoot.Stopped:the rider selected
+PASS FiveFoot.Walks:around a corner
+    = taken True came 2.048022 step 0 rider (2.2, 1.6, 0.0) [], mount (2.4, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Walks:blocked
+    = taken True came 1.002106 step 0 rider (1.8, 1.6, -0.1) [], mount (2.0, 0.0, -0.1) [], used [], told []
+PASS FiveFoot.Walks:short
+    = taken True came 1.4 step 0 rider (2.2, 1.6, 0.0) [], mount (2.4, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Walks:short, its start twice
+    = taken True came 1.4 step 0 rider (2.2, 1.6, 0.0) [], mount (2.4, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Walks:too far
+    = taken True came 2.286 step 0 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Walks:whole
+    = taken True came 2.2 step 0 rider (3.0, 1.6, 0.0) [], mount (3.2, 0.0, 0.0) [], used [], told []
+PASS FiveFoot.Walks:whole, its start twice
+    = taken True came 2.032396 step 0 rider (2.8, 1.6, 0.0) [], mount (3.0, 0.0, 0.0) [], used [], told []
+
+113 passed, 0 failed.
+
+The version reviewed in round 1 (26e72e3e5) with the same scenarios: 105 passed, 8 failed. The failures:
+FAIL FiveFoot.Dismounted:dismounted in this turn
+    because: expected the game's own limit, a step
+FAIL FiveFoot.OfferedAgain:at once
+    because: expected the same is offered again
+FAIL FiveFoot.OfferedAgain:at once, animal first
+    because: expected the same is offered again
+FAIL FiveFoot.OfferedAgain:on the way
+    because: expected the same is offered again
+FAIL FiveFoot.Stale:a wall
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Stale:a wall that is taken away again
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Stale:a wall with a way around
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Stale:a wall with a way around, animal first
+    because: expected nobody moves, strikes or pays

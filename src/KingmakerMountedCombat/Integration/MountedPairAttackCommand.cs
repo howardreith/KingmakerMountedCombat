@@ -555,6 +555,10 @@ namespace KingmakerMountedCombat.Integration
         // mount's movement, driven here from native TickApproaching (MountedAttackApproachPrefix). Native alone starts the
         // command; the delegated move is the same single movement owner the started approach uses and adopts at start.
         internal Func<bool> PreStartMovementForbidden;
+        // The mount's way turned out longer than the step the cursor promised (MountedPairTurnParticipant.TakeStepRefusal): true ends the order.
+        internal Func<bool> StepRefused;
+        // Asked when this order has ended, whoever ended it: an order that paid for no blow gives its shown actions back.
+        internal Action<UnitEntityData> Ended;
         // One line when native has planned this order's attack (which rule allowed or refused the full attack); null for the mount's.
         internal Func<UnitAttack, string> DescribeNativePlan;
         // Review R4-F2, PR-1 round 11 (R10-F1, R10-F2): set for an automatic order only. The controller's one current admission decision
@@ -2233,6 +2237,8 @@ namespace KingmakerMountedCombat.Integration
                 // Review of 2ae4cc8b (finding 2): the terminal is delivered even if the native end throws.
                 try { base.OnEnded(raiseEvent); }
                 finally { ReportTerminalOnce(); }
+                try { Ended?.Invoke(actionActor); }
+                catch (Exception exception) { TryLogException("Mounted attack actions were not shown again", exception); }
             }
         }
 
@@ -2347,6 +2353,13 @@ namespace KingmakerMountedCombat.Integration
         {
             // PR-1 review R4-F4: no carrier is issued, adopted or replaced for a superseded unreleased generation.
             if (!chargeMode && EndIfSupersededBeforeDelivery()) return;
+            if (!chargeMode && StepRefused != null && StepRefused())
+            {
+                if (!transaction.IsTerminal) transaction.Cancel("The mount's way is longer than the step the cursor promised.");
+                RecordEndCause(MountedAttackEndCause.Cancelled, "the promised step does not reach the target");
+                Interrupt();
+                return;
+            }
             if (carrierDeferred && delegatedMove == null)
             {
                 TickDeferredCarrier();

@@ -83,8 +83,11 @@ namespace KingmakerMountedCombat.Integration
     using UnityEngine;
     using KingmakerMountedCombat.Domain;
     internal sealed class Logger { public List<string> Lines = new List<string>(); public void Info(string line) => Lines.Add(line); }
-    internal sealed class Activation { public UnitEntityData Principal, Partner; public TurnController Boundary; }
-    internal sealed class Relationship { public UnitEntityData Rider, Mount; }
+    internal sealed class Activation { public UnitEntityData Principal, Partner; public TurnController Boundary; public bool Split; }
+    internal enum RelationshipState { Mounted, Dismounted }
+    internal sealed class Relationship { public UnitEntityData Rider, Mount; public RelationshipState State; }
+    // The rider's own running order on that enemy, as the production controller answers it.
+    internal sealed class Combat { public UnitEntityData Target; public bool RunsRiderAttackOn(UnitEntityData target) => target != null && ReferenceEquals(target, Target); }
     // The production reader over the production movement state; the allocation lookup and the tick are stand-ins (TickDelegated calls Settle,
     // Advance and Begin in this order, checked by scripts/Test-MountedRiderFullAttack.ps1).
     internal sealed partial class MountedMovementStateAdapter
@@ -125,6 +128,7 @@ namespace KingmakerMountedCombat.Integration
         private static MethodInfo ResolveMethod(Type type, string name, int token, Type[] parameters) => type.GetMethod(name, parameters);
         private bool PairedLifecycleEnabled = true;
         private Activation activation; private Relationship relationship; private TurnController partnerContext;
+        private readonly Combat combat = new Combat();
         private MountedMovementStateAdapter movementState = new MountedMovementStateAdapter(); private Logger logger = new Logger();
         private bool horseSelected, hooks = true, mounted = true, strike;
         // The rider sits nearer the enemy than the horse's own position: native asks "must it approach?" from the rider, and measures the path from the horse.

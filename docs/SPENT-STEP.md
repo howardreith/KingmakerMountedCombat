@@ -27,7 +27,8 @@ with 12,000 walks.
 
 Nothing else has the tolerance. An order under way, the click on an enemy and its approach, costs, saves and ordinary moves are as before. An ordinary move needs none: it has no such floor and uses up its own remnant.
 
-Farther out the positions are coarser. Measured later: none up to 2000 m, 3 to 9 % of the steps at 4000 m ([details](STEP-PREVIEW-AND-EXECUTION.md)). There the old message could still come. Whether an area of the game reaches that far was not checked.
+Farther out the positions are coarser: two neighbouring values are 0.12 mm apart at 1500 m and 0.49 mm at 8000 m, more than the 0.1 mm of this rule. No distance is claimed at which the old message becomes impossible or possible. What was
+sampled, and how to repeat it, is in [the step's preview](STEP-PREVIEW-AND-EXECUTION.md#rounding-far-from-the-middle-of-a-map). Whether an area of the game reaches that far was not checked.
 
 ## Check
 

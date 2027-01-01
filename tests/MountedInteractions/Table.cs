@@ -113,6 +113,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         World.Join(Mount);
         if (mounted) GetOn();
         EventBus.Subscribe(this);
+        Ground.IsRiddenBy = (rider, mount) => rider == Rider && mount == Mount && Riding;
         Select(Rider);
         Frames(2);
     }

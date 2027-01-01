@@ -553,9 +553,20 @@ static class Restart
         throw new MissingFieldException(field);
     }
     static void Write(object to, string field, object value) => to.GetType().GetField(field, All).SetValue(to, value);
+    // The turn whose limit the walker obeys, as the game asks for it.
+    internal static TurnController Walks(Table table) => table.Riding ? (TurnController)Turns.GetType().GetMethod("PairedMovementContext", All).Invoke(Turns, new object[] { table.Turn }) : table.Turn;
     static object Turns => ((System.Collections.IEnumerable)Read(Bridge("UnifiedTurn"), "participants")).Cast<object>().First();
     static object Pair => Read(Turns, "activation");
-    static TurnController Partner => (TurnController)Read(Turns, "partnerContext");
+    internal static TurnController Partner => (TurnController)Read(Turns, "partnerContext");
+    // What is left of the animal's step by the game's counter and by the way it has really come, as the product keeps both.
+    internal static KeyValuePair<float, float> StepLeft(Table table)
+    {
+        var allocation = ((System.Collections.IDictionary)Read(Read(Turns, "movementState"), "allocations"))[table.Mount];
+        var movement = allocation.GetType().GetProperty("Movement", All)?.GetValue(allocation, null) ?? Read(allocation, "Movement");
+        return new KeyValuePair<float, float>(TurnController.MetersOfFiveFootStep - Number(movement, "MetresStepped"), TurnController.MetersOfFiveFootStep - Number(movement, "MetresStepTravelled"));
+    }
+    internal static string LastFeedback => "" + Bridge("Combat").GetType().GetProperty("LastFeedback", All).GetValue(Bridge("Combat"), null);
+    static float Number(object from, string name) => (float)(from.GetType().GetProperty(name, All)?.GetValue(from, null) ?? Read(from, name));
     static string Queue() => ("" + Bridge("Combat").GetType().GetMethod("CaptureChargeNativeBoundaries", All).Invoke(Bridge("Combat"), null)).Replace("\r\n", "");
     // What is held back, in its order.
     static string HeldBack()
