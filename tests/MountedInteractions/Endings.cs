@@ -31,7 +31,7 @@ static class Endings
         Harmony12.HarmonyInstance.Create("kmc.tests.endings").Patch(typeof(Kingmaker.View.UnitEntityView).GetMethod("HandleUnitLifeStateChanged"),
             new Harmony12.HarmonyMethod(typeof(Endings).GetMethod(nameof(Unseen), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)));
     }
-    private static void Tell(string what) => Runner.Trace(what + ": walker " + table.Walker.Position + ", rider paid " + Table.Standard(table.Rider) + "/" + Table.Walked(table.Rider) + ", mount " + Table.Standard(table.Mount) + "/" + Table.Walked(table.Mount) + ", blows " + (rolls == null ? "" : string.Join(" ", rolls.All.ToArray())) + ", " + table.State());
+    private static void Tell(string what) => Runner.Measured(what + ": walker " + table.Walker.Position + ", rider paid " + Table.Standard(table.Rider) + "/" + Table.Walked(table.Rider) + ", mount " + Table.Standard(table.Mount) + "/" + Table.Walked(table.Mount) + ", blows " + (rolls == null ? "" : string.Join(" ", rolls.All.ToArray())) + ", " + table.State());
 
     // ---- KI07B1: the way in a turn, and who makes a check ----
 
