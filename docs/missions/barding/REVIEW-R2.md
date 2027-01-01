@@ -137,12 +137,23 @@ Codex read `e5ea1ee7`: ready for guarded games, not for the draft, for the first
 
 | What | Before | Now | Before the change | After |
 |---|---|---|---|---|
-| A bonded item made better | Craft Magic Items keeps the better form of a wizard's bonded item in an effect on the wizard. Once the work on it was finished the box advised a respec without a word, and a respec loses it. This needs no barding | The box names the character and the item, says it cannot be kept through a respec or a dismissal, and that whoever wants it keeps that character and this mod. It is no reason against the removal itself | fails | passes |
+| A bonded item made better | Craft Magic Items keeps the better form of a wizard's bonded item in an effect on the wizard. Once the work on it was finished the box advised a respec without a word, and a respec loses it. This needs no barding | The box names the character and the item, and says what a respec or a dismissal would cost. It is no reason against the removal itself | fails | passes |
 | Whatever else a mod keeps in an effect | Nothing was said | Every advice to respec ends with the word to keep a save from before it, since a respec takes every effect of that character away | 3 of 3 fail | 3 of 3 pass |
 | Two halves of two removals | A removal could count as proven by the first game of one attempt and the second game of another | The second game counts only beside the whole first game whose save it opened | accepted | refused |
 | "Another armor" in an earlier test | The test laid nothing at all into the effect, so it could not fail | It lays a real armor of the game's own kind there | passed for nothing | passes |
 
 Two notes stay as they are. At 400 frames a second the camera of the test would run out of room and refuse a sound game; the game asks for 90. And six frames at the end of a camera's record could be cut out by hand without the reader seeing it.
+
+### And its tenth reading
+
+Codex read `ed901477`: ready for guarded games, not for the draft. What the ninth reading had led to said too much in one place and too little in another. "Before" is that build.
+
+| What | Before | Now | Before the change | After |
+|---|---|---|---|---|
+| A bonded item whose work is not finished | It counted as unfinished work alone: finish it, said the box, and nothing of what a respec after that would cost | The item is named while the work lasts, and that it can be lost even once it is finished. Cancelling gives back what was paid | fails | passes |
+| A bonded item of somebody else | Whoever wanted to keep it was told to keep this mod, though only another character had to respec | The box says that the item is safe while its owner stays as they are; to keep this mod is only for an owner who has to respec | fails | passes |
+| "Cannot be kept through a respec" | Not always so: one that lay in the bags when its work was finished stays there | "Can be lost" | read in the code | read in the code |
+| "Takes every effect away" | The game makes some of them anew; what is gone is what another mod had stored in them | The box says just that | read in the game's code | read in the code |
 
 ### Blood on a saddle
 

@@ -2105,20 +2105,20 @@ static class Barding
 
     private sealed class Bond : Kingmaker.UnitLogic.Buffs.Components.BuffLogic { public ItemEntity ownerItem, everyoneElseItem; }
 
-    [Scenario("The box never sends anybody into a respec over work with Craft Magic Items, whatever it is on", "a wand and a feat", "a wand alone", "a suit to sell", "nothing in work", "a better bonded item", "a bonded item as it was", "a better bonded item and a suit to sell")]
+    [Scenario("The box never sends anybody into a respec over work with Craft Magic Items, whatever it is on", "a wand and a feat", "a wand alone", "a suit to sell", "nothing in work", "a better bonded item", "a bonded item as it was", "a better bonded item and a suit to sell", "a bonded item in the making", "a wand and a bonded item as it was")]
     static void RememberedCraft(string what)
     {
-        var stable = new Stable(); var smith = stable.Owner("Smith"); var timer = (Timer)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Timer)); timer.CraftingProjects = new System.Collections.Generic.List<Work>(); if (what != "nothing in work" && !what.Contains("bonded")) timer.CraftingProjects.Add(new Work());
+        var stable = new Stable(); var smith = stable.Owner("Smith"); var timer = (Timer)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Timer)); timer.CraftingProjects = new System.Collections.Generic.List<Work>(); if (what.Contains("a wand") || what == "a suit to sell" || what == "a bonded item in the making") timer.CraftingProjects.Add(new Work());
         var effect = smith.Descriptor.Buffs.AddBuff(stable.World.Blueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>("timer of the craft", buff => buff.Stacking = Kingmaker.UnitLogic.Buffs.Blueprints.StackingType.Replace), smith, null); effect.Components.Add(timer);
-        var bond = (Bond)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Bond)); if (what.Contains("bonded")) { bond.ownerItem = Foreign(stable); bond.everyoneElseItem = what == "a bonded item as it was" ? bond.ownerItem : Foreign(stable); effect.Components.Add(bond); }
+        var bond = (Bond)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Bond)); if (what.Contains("bonded")) { bond.ownerItem = Foreign(stable); bond.everyoneElseItem = what.Contains("better") ? Foreign(stable) : bond.ownerItem; if (what.Contains("in the making")) timer.CraftingProjects[0].UpgradeItem = bond.ownerItem; effect.Components.Add(bond); }
         try
         {
             Same(0, stable.Guarded.Length, "work on other things is not in the way"); if (what == "a wand alone") return;
             var check = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.MountedRemovalPreparation"); var found = new[] { what.Contains("a suit to sell") ? "party inventory [inventory] holds Leather Barding" : "character Smith [1] has the KMC Mounted Combat feat" }.ToList();
             // The build before this one had the one without the campaign alone.
             var said = (string)(check.GetMethod("Advice", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) == null ? check.Call("ReferenceReason", found) : check.Call("Advice", GameWorld.Game, found));
-            var warned = said.IndexOf("Finish or cancel it first", StringComparison.Ordinal); Check(what == "a wand and a feat" ? warned > 0 && warned < said.IndexOf("remove or respec", StringComparison.Ordinal) && said.StartsWith("Do not respec or dismiss ") : warned < 0, "the advice: " + said);
-            var kept = said.IndexOf("through a respec", StringComparison.Ordinal); Check(what == "a better bonded item" ? kept > 0 && kept < said.IndexOf("remove or respec", StringComparison.Ordinal) : kept < 0, "the bonded item: " + said);
+            var warned = said.IndexOf("Finish or cancel it first", StringComparison.Ordinal); Check(what.Contains("a wand") || what.Contains("in the making") ? warned > 0 && warned < said.IndexOf("remove or respec", StringComparison.Ordinal) && said.StartsWith("Do not respec or dismiss ") : warned < 0, "the advice: " + said);
+            var kept = said.IndexOf("better form of a bonded item", StringComparison.Ordinal); Check(what == "a better bonded item" || what.Contains("in the making") ? kept >= 0 && said.Contains("safe while its owner stays") && kept < said.IndexOf("remove or respec", StringComparison.Ordinal) : kept < 0, "the bonded item: " + said);
             Check(said.Contains("Keep a save from before any respec") == said.Contains("remove or respec"), "whoever is advised to respec is told of other mods: " + said);
         }
         finally { effect.Components.Remove(timer); effect.Components.Remove(bond); smith.Descriptor.Buffs.RemoveFact(effect); }

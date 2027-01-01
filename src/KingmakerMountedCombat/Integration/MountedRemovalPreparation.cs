@@ -220,15 +220,15 @@ namespace KingmakerMountedCombat.Integration
                 (references.Any(remembers) ? " An older version of KMC let a chest go on naming the suit of barding it once had. Go to that place once more and leave it again: then it does not any longer, unless a suit lies there, which that version or you left. Take that one and sell it to a merchant like Oleg. If you sold one to a merchant there who has goods of his own, like Bokken, buy it back and sell it to a merchant like Oleg." : "");
         }
 
-        // A respec takes every effect away, and with it whatever another mod keeps there: the game makes the effect anew without it. Of Craft Magic Items that is all unfinished work, whatever it is on, and the better form of a bonded item, which is
-        // nowhere else once it is taken off. None of it is a reason against removing KMC, but nobody may be sent into losing it unawares.
+        // A respec takes every effect away, and with it whatever another mod keeps there: the game makes the effect anew without it. Of Craft Magic Items that is all unfinished work, whatever it is on, and as a rule the better form of a bonded item, which is
+        // nowhere else once it is taken off; while the work on it lasts the two forms are still one. None of it is a reason against removing KMC, but nobody may be sent into losing it unawares.
         internal static string Advice(Game game, List<string> references)
         {
             var reason = ReferenceReason(references); if (!reason.Contains("remove or respec")) return reason;
-            var units = LoadedUnits(game).ToArray(); var busy = units.Where(unit => Projects(unit).Any()).Select(unit => unit.CharacterName).Distinct().ToArray(); var bonds = units.SelectMany(unit => Bonds(unit).Select(item => unit.CharacterName + " (" + item + ")")).Distinct().ToArray();
-            return (busy.Length == 0 ? "" : "Do not respec or dismiss " + string.Join(", ", busy) + " yet: unfinished work with Craft Magic Items, on anything, would be lost with what was paid for it. Finish or cancel it first. ") +
-                (bonds.Length == 0 ? "" : "Nor can a bonded item that was made better with Craft Magic Items be kept through a respec or a dismissal: " + string.Join(", ", bonds) + ". Who wants to keep it keeps that character, and KMC, as they are. ") +
-                reason + " Keep a save from before any respec: it takes away every effect of that character, and with it whatever another mod keeps there.";
+            var units = LoadedUnits(game).ToArray(); var busy = units.Where(unit => Projects(unit).Any()).Select(unit => unit.CharacterName).Distinct().ToArray(); var bonds = units.SelectMany(unit => Bonds(unit, units).Select(item => unit.CharacterName + " (" + item + ")")).Distinct().ToArray();
+            return (busy.Length == 0 ? "" : "Do not respec or dismiss " + string.Join(", ", busy) + " yet: unfinished work with Craft Magic Items, on anything, would be lost with what was paid for it. Finish or cancel it first (to cancel it gives back what was paid). ") +
+                (bonds.Length == 0 ? "" : "The better form of a bonded item, also of one whose work is finished only later, can be lost when its owner is respecced or dismissed: " + string.Join(", ", bonds) + ". It is safe while its owner stays as they are. Only if that owner is the one to respec, and the item is to be kept, keep KMC installed. ") +
+                reason + " Keep a save from before any respec: the game takes away every effect of that character or makes it anew, and what another mod had stored in one can be gone.";
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -325,12 +325,13 @@ namespace KingmakerMountedCombat.Integration
         private static IEnumerable<GameLogicComponent> Parts(UnitEntityData unit) => (unit.Descriptor?.Buffs?.RawFacts ?? Enumerable.Empty<Kingmaker.Blueprints.Facts.Fact>()).Where(fact => fact?.Components != null).SelectMany(fact => fact.Components).Where(part => part != null);
 
         // The better form of a bonded item, which only its owner has: Craft Magic Items keeps it in an effect beside the one that everybody else sees.
-        internal static IEnumerable<string> Bonds(UnitEntityData unit)
+        internal static IEnumerable<string> Bonds(UnitEntityData unit, UnitEntityData[] units)
         {
             foreach (var part in Parts(unit))
             {
                 Func<string, Kingmaker.Items.ItemEntity> kept = name => part.GetType().GetField(name, AnyField)?.GetValue(part) as Kingmaker.Items.ItemEntity; var own = kept("ownerItem"); var others = kept("everyoneElseItem");
-                if (own != null && others != null && !ReferenceEquals(own, others)) yield return own.Blueprint?.Name ?? "a bonded item";
+                if (own == null) continue;
+                var better = others != null && !ReferenceEquals(own, others) || units.SelectMany(Projects).Any(work => ReferenceEquals(work.GetType().GetField("UpgradeItem", AnyField)?.GetValue(work), own)); if (better) yield return own.Blueprint?.Name ?? "a bonded item";
             }
         }
 

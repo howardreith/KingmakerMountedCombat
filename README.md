@@ -168,7 +168,7 @@ A suit you sold to a merchant with goods of his own, like Bokken, does: buy it b
 So does what a sold suit left behind: work on it with Craft Magic Items that is not finished (finish or cancel it first), a spell
 laid on it that still lasts, or an ability it gave that is still on an action bar, set for automatic use or held as a touch. The message names each.
 If you use Better Vendors and marked barding as trash, take the mark off before you remove the mod: Better Vendors keeps it in its own settings, which this mod does not touch.
-Where a respec is the way out, finish or cancel **all** unfinished work of that character with Craft Magic Items first, whatever it is on: a respec loses it with what was paid for it. A bonded item made better with Craft Magic Items cannot be kept through a respec at all. Keep a save from before: a respec takes away whatever another mod keeps in an effect of that character.
+Where a respec is the way out, finish or cancel **all** unfinished work of that character with Craft Magic Items first, whatever it is on: a respec loses it with what was paid for it. Cancelling it gives the money back. The better form of a bonded item can also be lost when its owner is respecced or dismissed, even once the work on it is finished; it is safe while its owner stays as they are. Keep a save from before any respec: what another mod had stored in an effect of that character can be gone.
 The other saves of that campaign still hold them. So a save from before you had barding is the only sure way back, and only a clean save that the
 mod itself has checked (`KMC_CLEANUP`, "Prepared") shows that a campaign can go without the mod.
 
