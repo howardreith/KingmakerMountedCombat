@@ -1,5 +1,5 @@
 The SaveWaits scenarios on this branch, offline on the development machine, no game was started, 1 January 2027.
-Commit 891b567bf6184d28ba1cbd582e20d5f59f61dd0d; what follows it is evidence only. DLL SHA-256 4cbbebd8b8c6e1b0169aea2dd431dd8b0b3f8853566d61b297bda2fb83128812.
+Commit 891b567bf6184d28ba1cbd582e20d5f59f61dd0d; what follows it is evidence and documents only. DLL SHA-256 4cbbebd8b8c6e1b0169aea2dd431dd8b0b3f8853566d61b297bda2fb83128812.
 The same scenarios on released main are in save-wait-scenarios.txt, on the first version of this branch in save-wait-scenarios-round1.txt.
 
 PASS SaveWaits.Charge:a charge - Outside a fight a save waits: a Mounted Charge is refused, costs nothing and can be ordered again once the save has had its turn; a ride goes on and the save waits no longer for it

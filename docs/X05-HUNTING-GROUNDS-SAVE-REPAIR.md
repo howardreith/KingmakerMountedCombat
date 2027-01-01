@@ -76,8 +76,8 @@ archive that was written after such a repair; a battle that overtakes a save; th
 |---|---|---|
 | Queued behind other loading | Nothing | Its turn; or the game drops the queue: "ended before its turn" |
 | Waiting (asked again at every step of the game's loading queue; the first answer after 30 seconds from its turn that is still "no" refuses it) | The start of new orders of everybody, except as below; the game runs, also from a pause (only while a pair comes apart because of its size does a pause stay) | Everything has settled; or a refusal by name: a battle, a menu, dialog, cutscene or loading screen, another world, the 30 seconds, a fault |
-| Admitted, for the rest of that tick | The same orders | The writer's first step, which reads everything again |
-| Begun, until the game has read the state of the world | As in the row below | The reading. A battle that begins before it still refuses the save |
+| Admitted, for the rest of that tick | The same orders | The writer's first step, which asks again whether a battle has begun or a charge is being cleaned up |
+| Begun, until the game has read the state of the world | As in the row below | The reading, before which everything is asked once more: an order, spell or projectile that came in between, or a battle, still refuses the save |
 | Writing, from then on | Mounted Combat's own changes to pairs and controls; the game itself stands still | The game's archive worker has ended. Nothing overtakes or stops it any more, a battle neither |
 | Refused | Nothing. The old archive and its place in the list stay, the "saving" notice goes, what was queued behind runs | Ask again: a refused request never comes back by itself |
 | Written | Nothing | |
