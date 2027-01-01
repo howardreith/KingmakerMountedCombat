@@ -411,7 +411,8 @@ namespace KingmakerMountedCombat.Integration
             private static readonly FieldInfo suppressedKinds = Suppression("m_SpellDescriptors"), suppressedSchools = Suppression("m_SpellSchools"), suppressedBuffs = Suppression("m_Buffs");
             private static FieldInfo Suppression(string list) => typeof(UnitPartBuffSuppress).GetField(list, BindingFlags.Instance | BindingFlags.NonPublic);
 
-            // Call of the Wild gives Unbreakable Heart and its like a part of its own, with the same three lists, and asks it before the game's. It is
+            // Call of the Wild gives effects that hold others down (Intellect Fortress) a part of its own, with the same three lists, and asks it before the
+            // game's. Its Unbreakable Heart is none of them: it clears fears once, when it is cast, and holds nothing down. The part is
             // looked for by its name among the recipient's parts: no dependency on that mod.
             private const string WildSuppression = "CallOfTheWild.BuffMechanics.UnitPartBuffSuppressSaved";
             private static readonly FieldInfo partsOfUnit = typeof(UnitDescriptor).GetField("m_Parts", BindingFlags.Instance | BindingFlags.NonPublic),
@@ -679,9 +680,8 @@ namespace KingmakerMountedCombat.Integration
             MountedShieldService.Current?.SettleMount(ally);
             var ac = ally.Stats.AC;
             foreach (var modifier in ac.Modifiers) if (Owns(modifier)) return;
-            var added = CavalierLionRules.LiegeAdds(bonus, BestOther(ac));
-            if (added <= 0) return;
-            var given = ac.AddModifier(added, this, ModifierDescriptor.Shield);
+            // Nothing to add is put there too, as 0: it marks the ally as covered for the settlement.
+            var given = ac.AddModifier(CavalierLionRules.LiegeAdds(bonus, BestOther(ac)), this, ModifierDescriptor.Shield);
             evt.AddTemporaryModifier(given);
             given.StackMode = ModifiableValue.StackMode.ForceStack;
             ac.UpdateValue();
@@ -700,29 +700,44 @@ namespace KingmakerMountedCombat.Integration
         // spell combat). They tell of it as a bonus source; a shield taken by anything else is not guessed at.
         private const string WildShieldless = "CallOfTheWild.NewMechanics.RemoveShieldACBonus";
         private const string WildSkirnir = "CallOfTheWild.Archetypes.Skirnir+RemoveShieldACIfHasShield";
-        private static bool Stripped(RuleCalculateAC evt)
+        private static bool TakesShield(BonusSource source)
         {
-            foreach (var source in evt.BonusSources)
-                if (source.Bonus < 0 && source.Source?.Blueprint?.ComponentsArray != null)
-                    foreach (var component in source.Source.Blueprint.ComponentsArray)
-                    {
-                        var name = component?.GetType().FullName;
-                        if (name == WildShieldless || name == WildSkirnir) return true;
-                    }
+            if (source.Bonus >= 0 || source.Source?.Blueprint?.ComponentsArray == null) return false;
+            foreach (var component in source.Source.Blueprint.ComponentsArray)
+            {
+                var name = component?.GetType().FullName;
+                if (name == WildShieldless || name == WildSkirnir) return true;
+            }
             return false;
         }
 
-        // Settled once the calculation is done, then the attack log's own entry, as for the dodge bonus.
+        // Settled once the calculation is done. Where nothing took the shield, what the bonus adds beyond the best other one of this attack counts and is
+        // the attack log's entry. Where the shield is gone, the bonus counted for nothing: it has no entry, and the loss is listed without it. A
+        // covered ally loses its shield once: where several of these effects meet, the attack resolves as with one of them alone.
         public void OnEventDidTrigger(RuleCalculateAC evt)
         {
             if (evt?.Target?.Stats?.AC == null) return;
             var given = evt.Target.Stats.AC.Modifiers.FirstOrDefault(modifier => Owns(modifier) && ReferenceEquals(modifier.Source, Fact));
             if (given == null) return;
             var energy = evt.BrilliantEnergy != null;
-            var correction = CavalierLionRules.LiegeCorrection(given.ModValue, CavalierLionRules.LiegeShieldBonus, BestOther(evt.Target.Stats.AC), Stripped(evt), energy);
-            if (correction != 0) MountedShieldService.Adjust(evt, correction, energy);
-            var shown = given.ModValue + (energy ? 0 : correction);
-            if (shown != 0) evt.BonusSources.Add(new BonusSource(shown, Fact));
+            var sources = evt.BonusSources;
+            var taken = sources.Where(TakesShield).Select(source => -source.Bonus).ToArray();
+            if (taken.Length == 0 && !energy)
+            {
+                var adds = CavalierLionRules.LiegeAdds(CavalierLionRules.LiegeShieldBonus, BestOther(evt.Target.Stats.AC));
+                MountedShieldService.Adjust(evt, adds - given.ModValue, 0);
+                if (adds != 0) sources.Add(new BonusSource(adds, Fact));
+                return;
+            }
+            MountedShieldService.Adjust(evt, CavalierLionRules.ShieldGivenBack(taken, energy), energy ? given.ModValue : 0);
+            var stays = energy ? 0 : taken.Max();
+            for (var index = sources.Count - 1; index >= 0; index--)
+            {
+                if (!TakesShield(sources[index])) continue;
+                if (stays == 0 || stays != -sources[index].Bonus) { sources.RemoveAt(index); continue; }
+                sources[index] = new BonusSource(given.ModValue - stays, sources[index].Source);
+                stays = 0;
+            }
         }
 
         internal const string ComponentName = "$KMC_Cavalier_Lion_Liege";

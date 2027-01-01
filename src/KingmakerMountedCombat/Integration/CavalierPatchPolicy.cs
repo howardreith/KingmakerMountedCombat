@@ -21,7 +21,7 @@ namespace KingmakerMountedCombat.Integration
         // Steal Glory's own answer, and the native one it stands for.
         internal const string StealGlory = "Steal Glory";
         // An attack taken on himself: the ordinary attack, the attack of opportunity, and the rend after it.
-        internal const string LiegeRedirect = "Shield of the Liege";
+        internal const string LiegeRedirect = "Redirect Attack";
 
         private static readonly List<string> Missing = new List<string>();
         private static readonly Dictionary<string, string> Groups = new Dictionary<string, string>();
