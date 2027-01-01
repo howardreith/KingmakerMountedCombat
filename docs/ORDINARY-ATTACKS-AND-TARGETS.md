@@ -1,7 +1,7 @@
 # Ordinary attacks: the target, who acts and the roll
 
 Remediation II, KI06B, 31 December 2026. Unreleased. **Checked offline in the game's own rules only; no game was started.** An arrow's flight is stood in for: it lands at once.
-Scenarios: `tests/MountedInteractions/Archery.cs`, run by `scripts/Test-ArcheryScenarios.ps1`, with the [verdicts on released main](evidence/known-issues-2/archery-scenarios.txt): 4 of 67 fail there, all for the fault below.
+Scenarios: `tests/MountedInteractions/Archery.cs`, run by `scripts/Test-ArcheryScenarios.ps1`, with the [verdicts on released main](evidence/known-issues-2/archery-scenarios.txt): 4 of 67 fail there, all for the fault below. [On this branch](evidence/known-issues-2/archery-scenarios-now.txt) all 67 pass.
 
 ## Repaired: the rest of an attack on an enemy that has just been knocked out
 
