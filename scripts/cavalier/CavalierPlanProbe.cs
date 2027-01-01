@@ -121,12 +121,24 @@ public static class CavalierPlanProbe
             Check(settle() && manager.SelectedUnits.SequenceEqual(returned) && (bool)((JObject)Get(host, "plan"))["reselected"], "an early end returns the selection the plan found, and records it");
             Check(((JObject)Get(host, "plan"))["selectionGone"] == null, "a selection that is all there names nobody as gone");
             MethodInfo here = typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("IsInState", F).GetGetMethod(true), stands = typeof(CavalierPlanProbe).GetMethod("Stands", F); harmony.Patch(here, null, new Harmony12.HarmonyMethod(stands), null);
-            UnitEntityData old = Unit("id-old"); Set(host, "planSelection", new[] { rider, old, other }); manager.SelectedUnits.Remove(other);
+            UnitEntityData old = Unit("id-old"); Set(host, "planReplaced", new HashSet<string> { "id-old" }); Set(host, "planSelection", new[] { rider, old, other }); manager.SelectedUnits.Remove(other);
             Check(settle() && manager.SelectedUnits.SequenceEqual(returned) && string.Join(",", ((JObject)Get(host, "plan"))["selectionGone"].Select(id => (string)id)) == "id-old", "a companion that the retraining took out of the game is left out of the returned selection, and named");
+            Set(host, "planReplaced", null); manager.SelectedUnits.Remove(other);
+            Check(!settle() && manager.SelectedUnits.SequenceEqual(returned) && ((JObject)Get(host, "plan"))["selectionGone"].Select(id => (string)id).SequenceEqual(new[] { "id-old" }), "somebody gone whom no retraining replaced leaves the end unsettled: the others are selected again, and he is named");
             old.HoldingState = scene; ((JObject)Get(host, "plan")).Remove("selectionGone"); manager.SelectedUnits.Remove(other);
             Check(!settle() && ((JObject)Get(host, "plan"))["selectionGone"] == null, "a companion still in the game must be selected again");
-            Set(host, "planSelection", new[] { rider, other }); harmony.Unpatch(here, stands);
             harmony.Patch(type.GetMethod("LionRideLive", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("LionLiveProbe", F)), null, null);
+            foreach (bool leaves in new[] { false, true })
+            {
+                host = Blank(type); var held1 = new JObject(); Set(host, "coldFailures", new List<string>()); Set(host, "heldReturns", new Queue<KeyValuePair<string, Action>>()); Set(host, "party", new JObject(new JProperty("ride", held1)));
+                Set(request, "RunId", "cav08-lion-cold-05"); Set(request, "Scenario", "cavalier-own-cold"); Set(host, "request", request); heldNow = lionScope = true; dialogNow = false;
+                manager.SelectedUnits.Clear(); manager.SelectedUnits.AddRange(new[] { rider, other }); var scope = (IEnumerator)type.GetMethod("LionSelection", F).Invoke(host, new object[] { Inner(new List<string>()), held1 }); scope.MoveNext();
+                manager.SelectedUnits.Remove(other); if (leaves) other.HoldingState = null; returned = leaves ? new[] { rider } : new[] { rider, other };
+                string why = null; try { ((IDisposable)scope).Dispose(); } catch (Exception error) { why = error.Message; }
+                Check((bool)held1["reselected"] == !leaves && manager.SelectedUnits.SequenceEqual(returned) && (leaves ? why != null && why.Contains("out of the game: id-other") && (string)held1["lost"][0] == "id-other" : why == null && held1["lost"] == null),
+                    "a Lion selection " + (leaves ? "that lost somebody is not restored, and names him" : "that is all there is restored") + ": " + why);
+            }
+            other.HoldingState = scene; returned = new[] { rider, other }; manager.SelectedUnits.Clear(); manager.SelectedUnits.AddRange(returned); harmony.Unpatch(here, stands);
             foreach (string stop in new[] { "phase", "isolation", "dialog", "clear" })
             {
                 host = Blank(type);

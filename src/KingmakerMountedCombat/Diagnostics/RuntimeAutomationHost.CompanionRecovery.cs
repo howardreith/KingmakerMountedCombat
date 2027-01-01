@@ -434,15 +434,32 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => elapsedSeconds - since >= 3, 10, "the ride");
             up["held"] = PlanMounted(rider);
             var registry = relationship.World.Registry; var owner = registry.FindActive(rider); var down = off();
-            yield return PlanDismount(rider, down);
-            yield return PlanWait(() => PlanControlsSettled() && planUnits.Values.All(unit => !unit.IsInState || unit.Commands.Empty), 30, "the pair on foot");
-            // The mod lets a pair go in an update of its own, once nothing of it is owed: how long that takes after the dismount, and what still held it then.
+            // The mod lets a pair go in an update of its own, once nothing of it is owed. Seen in every frame from the click on.
             Func<int> owned = () => registry.Owners.Length + registry.EarlierWorldCleanupOwners.Length;
-            var at = PlanFrame(); since = elapsedSeconds;
-            var gone = new JObject { ["owned"] = owned(), ["state"] = owner.State.ToString(), ["owes"] = owner.RetainsObligations(), ["prepared"] = !owner.Boundary.Runtime.NoPreparedPairResidue };
-            down["letGo"] = gone;
-            yield return PlanWait(() => owned() == 0, 10, "the pair to be let go");
-            gone["frames"] = PlanFrame() - at; gone["seconds"] = Math.Round(elapsedSeconds - since, 3);
+            var watch = RecoveryLetGo(() => !PlanMounted(rider) && owner.Boundary.State == RelationshipState.Unmounted, owned, PlanFrame, () => elapsedSeconds, down,
+                () => new JObject { ["state"] = owner.State.ToString(), ["owes"] = owner.RetainsObligations(), ["prepared"] = !owner.Boundary.Runtime.NoPreparedPairResidue });
+            yield return PlanDismount(rider, down, watch);
+            yield return PlanWait(() => { watch(); return PlanControlsSettled() && planUnits.Values.All(unit => !unit.IsInState || unit.Commands.Empty); }, 30, "the pair on foot");
+            down["letGo"]["settled"] = PlanFrame();
+            yield return PlanWait(() => { watch(); return down["letGo"]["free"] != null; }, 10, "the pair to be let go");
+        }
+
+        // The first frame in which nobody rides any more, with what the mod still held then, and the first one in which it holds nothing.
+        private static Action RecoveryLetGo(Func<bool> down, Func<int> owned, Func<int> frame, Func<double> seconds, JObject result, Func<JObject> about)
+        {
+            var from = 0d;
+            return () =>
+            {
+                var gone = (JObject)result["letGo"];
+                if (gone == null)
+                {
+                    if (!down()) return;
+                    from = seconds(); gone = about();
+                    gone["off"] = frame(); gone["owned"] = owned(); result["letGo"] = gone;
+                }
+                if (gone["free"] != null || owned() != 0) return;
+                gone["free"] = frame(); gone["frames"] = (int)gone["free"] - (int)gone["off"]; gone["seconds"] = Math.Round(seconds() - from, 3);
+            };
         }
 
         // ---- the area

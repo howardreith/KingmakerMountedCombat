@@ -112,7 +112,7 @@ public static class CompanionRecoveryProbe
         try
         {
             instance.SetValue(null, game);
-            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "minds", () => Minds() }, { "pause", () => Pauses(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) }, { "follow", () => Follow(game) }, { "native recovery", () => Native(game) }, { "rest mark", () => Mark(game) } })
+            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "minds", () => Minds() }, { "pause", () => Pauses(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) }, { "letting go", () => LettingGo() }, { "follow", () => Follow(game) }, { "native recovery", () => Native(game) }, { "rest mark", () => Mark(game) } })
                 try { part.Value(); } catch (Exception error) { Check(false, "the part '" + part.Key + "' ended: " + error); }
         }
         finally { harmony.UnpatchAll(Id); instance.SetValue(null, held); }
@@ -458,6 +458,21 @@ public static class CompanionRecoveryProbe
     public static bool Surface(UnityEngine.Vector3 point, ref UnityEngine.Vector3 __result) { __result = point; return false; }
     public static bool SelectOne(bool single) { if (single) chosen.Clear(); chosen.Add(cast[single ? 0 : 1]); return false; }
     public static bool Reselect(ref bool __result) { reselected++; chosen.Clear(); chosen.AddRange(new[] { cast[0], cast[2] }); __result = true; return false; }
+    // ---- the moment the mod lets a pair go: counted from the first frame in which nobody rides, also while the controls still settle
+    static void LettingGo()
+    {
+        // The frame in which nobody rides any more, the frame in which the registry is empty, what the receipt must say.
+        foreach (var one in new[] { new[] { 3, 3, 0, 0 }, new[] { 3, 4, 1, 1 }, new[] { 3, 9, 1, 6 }, new[] { 3, 99, 1, -1 } })
+        {
+            int now = 0; var row = new JObject(); var watch = (Action)hostType.GetMethod("RecoveryLetGo", F).Invoke(null, new object[] { (Func<bool>)(() => now >= one[0]), (Func<int>)(() => now >= one[1] ? 0 : 1), (Func<int>)(() => 100 + now), (Func<double>)(() => now * .25), row, (Func<JObject>)(() => new JObject(new JProperty("state", "s" + now))) });
+            bool early = false; for (; now < 12; now++) { watch(); early |= now < one[0] && row["letGo"] != null; }
+            var gone = (JObject)row["letGo"]; bool free = one[3] >= 0;
+            Check(!early && (int)gone["off"] == 103 && (string)gone["state"] == "s3" && (int)gone["owned"] == one[2] && (free ? (int)gone["free"] == 100 + one[1] && (int)gone["frames"] == one[3] && (double)gone["seconds"] == one[3] * .25 : gone["free"] == null && gone["seconds"] == null),
+                "a pair let go " + (free ? one[3] + " frame(s) after nobody rides" : "never") + " is written down so: " + gone.ToString(Newtonsoft.Json.Formatting.None));
+        }
+    }
+    public static void Stands(Kingmaker.EntitySystem.EntityDataBase __instance, ref bool __result) { __result = __instance.HoldingState != null; }   // the game's own rule, over Stage's answer
+    public static bool SelectMany() { chosen.Clear(); chosen.Add(cast[0]); if (cast[2].HoldingState != null) chosen.Add(cast[2]); return false; }
     static void Follow(Game game)
     {
         Type manager = typeof(Kingmaker.UI.Selection.SelectionManager), obstacles = typeof(Kingmaker.View.ObstacleAnalyzer); var shown = manager.GetProperty("Instance"); object held = shown.GetValue(null, null);
@@ -486,6 +501,17 @@ public static class CompanionRecoveryProbe
                 if (stop != "dialog") continue;
                 dialog = false; Check((bool)Call(host, "ReturnHeld") && (bool)Call(host, "ReturnHeld") && reselected == 1 && chosen.Count == 2 && (bool)result["reselected"] && failures.Count == 1, "once the dialog is gone the selection goes back once, and the failure stays: " + said);
             }
+            // The product's own return of the selection, with everybody there and with somebody gone from the game while the two walked.
+            harmony.Unpatch(hostType.GetMethod("PlanReselect", F), Harmony12.HarmonyPatchType.All, Id); var many = manager.GetMethod("MultiSelect", F, null, new[] { typeof(IEnumerable<Kingmaker.View.UnitEntityView>), typeof(bool) }, null); Stub(many, "SelectMany");
+            var scene = Blank<Kingmaker.EntitySystem.SceneEntitiesState>(); MethodInfo here = typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("IsInState", F).GetGetMethod(true), stands = typeof(CompanionRecoveryProbe).GetMethod("Stands", F); harmony.Patch(here, null, new Harmony12.HarmonyMethod(stands), null);
+            foreach (bool leaves in new[] { false, true })
+            {
+                object host = Host(game, true); Set(host, "heldReturns", Activator.CreateInstance(hostType.GetField("heldReturns", F).FieldType)); var result = new JObject(); foreach (var unit in cast) unit.HoldingState = scene; chosen.Clear(); chosen.AddRange(new[] { cast[0], cast[2] });
+                foreach (var unit in cast) Set(unit, "Commands", new UnitCommands(unit));
+                string why = Drive(host, Flat(game, host, true, (IEnumerator)Call(host, "RecoveryColdFollow", cast[0], cast[1], result)), i => { if (i == 4 && leaves) cast[2].HoldingState = null; return true; });
+                Check((bool)result["reselected"] == !leaves && chosen.Count == (leaves ? 1 : 2) && (leaves ? why != null && why.Contains("out of the game: id-owner") && (string)result["lost"][0] == "id-owner" : why == null && result["lost"] == null), "a walk " + (leaves ? "during which a selected bystander leaves the game fails, and names him" : "returns the whole selection by the product's own way") + ": " + why);
+            }
+            harmony.Unpatch(many, Harmony12.HarmonyPatchType.All, Id); harmony.Unpatch(here, stands);
         }
         finally { Down(); dialog = false; shown.GetSetMethod(true).Invoke(null, new object[] { held }); harmony.Unpatch(hostType.GetMethod("PlanReselect", F), Harmony12.HarmonyPatchType.All, Id); }
     }

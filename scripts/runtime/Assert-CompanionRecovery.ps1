@@ -944,7 +944,7 @@ function Assert-RecoveryWhole($Run) {
         if ($Look.conscious -ne ([string]$Look.life -ceq 'Conscious') -or $Look.dead -ne ([string]$Look.life -ceq 'Dead') -or ($Look.finallyDead -eq $true -and $Look.dead -ne $true)) { throw "$Where contradicts itself: $($Look.life), conscious $($Look.conscious), dead $($Look.dead), finally dead $($Look.finallyDead)." }
         if ($Look.hp + $Look.damage -ne $Look.maxHp) { throw "$Where has $($Look.hp) hit points and $($Look.damage) damage of $($Look.maxHp)." }
         # A creature that a spell has just called up is still appearing: for those two seconds the game lets it neither act nor move, and nobody controls it.
-        $appears = $has['buffs'] -and $null -eq $Look.master -and -not $Look.party -and @($Look.buffs) -ccontains '6179bbe7a7b4b674c813dedbca121799' -and @($Look.conditions) -ccontains 'CantAct' -and @($Look.conditions) -ccontains 'CantMove'
+        $appears = $has['buffs'] -and $null -eq $Look.master -and $Look.party -is [bool] -and -not $Look.party -and @($Look.buffs) -ccontains '6179bbe7a7b4b674c813dedbca121799' -and @($Look.conditions) -ccontains 'CantAct' -and @($Look.conditions) -ccontains 'CantMove'
         if ($Look.listed -eq $true -and $Look.conscious -eq $true -and $Look.controllable -ne $true -and -not $appears) { throw "$Where is up and nobody controls it." }
         if ($null -ne $Look.master -and $null -ne $Look.pet) { throw "$Where is somebody's companion and has one." }
         if ($Look.forceKill -ne $false -or $Look.nonLethal -ne 0 -or $Look.negativeLevels -ne 0 -or $Look.inGame -ne $true) { throw "$Where was changed by something that no plan does: killed by force $($Look.forceKill), $($Look.nonLethal) nonlethal damage, $($Look.negativeLevels) negative levels, in the game $($Look.inGame)." }
@@ -1119,7 +1119,11 @@ function Assert-RecoverySummoned($Run, [string]$Cast, [string]$Death, [string]$C
     $log = Get-RecoveryLog $Run; $from = (Get-KmcPlanRow $Run $Camp).result.from
     $fell = @($log | Where-Object { [string]$_.k -ceq 'life' -and [string](Get-KmcPlanField $_ 'id') -ceq $id -and [string]$_.state -ceq 'Dead' }); if ($fell.Count -ne 1 -or [string]$fell[0].step -cne $Death) { throw "The record of the lives has $($fell.Count) deaths of $Unit." }
     foreach ($one in $fell + @($log | Where-Object { [string]$_.k -ceq 'finally' -and [string](Get-KmcPlanField $_ 'id') -ceq $id })) { if ([string]$one.step -cne $Death -or $one.f -gt $dead.frame -or $one.is.hp -ne $dead.hp) { throw "The game's word of the death of $Unit (row $($one.n)) is not of the death that $Death confirmed." } }
-    foreach ($one in @(Select-RecoveryRows $log 'recover' '' $from)) { foreach ($asked in @($one.roster | Where-Object { [string]$_.id -ceq $id })) { if ($asked.resurrectOnRest -ne 0) { throw "$Camp found a mark on $Unit." } }
+    foreach ($one in @(Select-RecoveryRows $log 'recover' '' $from)) {
+        # Whom a call finds, it shows once as it begins and once as it ends; the game may pass the creature over, and then it is in neither list.
+        $in = @($one.roster | Where-Object { [string]$_.id -ceq $id }).Count; $out = @(Get-KmcPlanField $one 'ended' | Where-Object { [string](Get-KmcPlanField $_ 'id') -ceq $id }).Count
+        if ($in -gt 1 -or $in -ne $out) { throw "A recovery of $Camp (row $($one.n)) shows $Unit $in time(s) as it began and $out as it ended." }
+        foreach ($asked in @($one.roster | Where-Object { [string]$_.id -ceq $id })) { if ($asked.resurrectOnRest -ne 0) { throw "$Camp found a mark on $Unit." } }
         # The recovery wakes without an event: what it left of the creature stands in the call's own end.
         foreach ($end in @(@($one.roster) + @(Get-KmcPlanField $one 'ended') | Where-Object { [string](Get-KmcPlanField $_ 'id') -ceq $id })) { $is = Get-KmcPlanField $end 'is'; if ($is -isnot [pscustomobject] -or $end.finallyDead -ne $true -or $is.finallyDead -ne $true -or $is.conscious -ne $false -or $is.hp -ne $dead.hp) { throw "$Unit is up after its death: in the recovery of row $($one.n)." } } }
     # Nothing of the rest is for it, also not for one moment before the game takes it away: from its death to the end of the run.

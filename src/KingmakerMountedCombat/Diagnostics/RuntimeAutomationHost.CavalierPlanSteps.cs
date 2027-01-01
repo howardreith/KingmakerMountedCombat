@@ -796,14 +796,16 @@ namespace KingmakerMountedCombat.Diagnostics
         // dialog is open or the run has lost its custody (ReturnWhenClear). A selection that had to wait is a failure, also if it goes back later.
         private IEnumerator HeldSelection(IEnumerator orders, JObject use, string what)
         {
-            planSelection = SelectionManager.Instance.SelectedUnits.ToArray();
+            planSelection = SelectionManager.Instance.SelectedUnits.ToArray(); planLost = new string[0];
             try { yield return orders; }
             finally
             {
                 use["reselected"] = false;
                 ReturnWhenClear(what, () =>
                 {
-                    if (!PlanReselect()) throw new InvalidOperationException(what + " was not restored");
+                    var whole = PlanReselect();
+                    if (planLost.Length != 0) use["lost"] = new JArray(planLost);
+                    if (!whole) throw new InvalidOperationException(what + " was not restored" + (planLost.Length == 0 ? "" : ": out of the game: " + string.Join(", ", planLost)));
                     use["reselected"] = true;
                 });
                 if (!(bool)use["reselected"]) coldFailures.Add(what + " stopped before restoration");
@@ -1201,13 +1203,13 @@ namespace KingmakerMountedCombat.Diagnostics
             if ((bool)result["mounted"]) throw new InvalidOperationException("The order mounted a companion of the wrong size");
         }
 
-        private IEnumerator PlanDismount(UnitEntityData rider, JObject result)
+        private IEnumerator PlanDismount(UnitEntityData rider, JObject result, Action watch = null)
         {
             var boundary = relationship.World.Registry.FindActive(rider)?.Boundary;
             if (boundary == null) throw new InvalidOperationException("Nobody rides: there is nothing to dismount from");
             yield return PlanWait(() => rider.Commands.Empty && nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider).IsEnabled, 30, "the dismount control");
             if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.DismountAbility, rider)) throw new InvalidOperationException("The native dismount click was refused");
-            yield return PlanWait(() => !PlanMounted(rider) && boundary.State == RelationshipState.Unmounted && !nativeControls.HasUnsettledShellFor(boundary) && rider.Commands.Empty, 30, "the dismounted pair");
+            yield return PlanWait(() => { watch?.Invoke(); return !PlanMounted(rider) && boundary.State == RelationshipState.Unmounted && !nativeControls.HasUnsettledShellFor(boundary) && rider.Commands.Empty; }, 30, "the dismounted pair");
             result["dismounted"] = true;
         }
 
@@ -2310,6 +2312,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["sheet"] = PlanSheet(actor, graph);
             if (commits != null) result["rankAfter"] = PlanRank(actor);
             result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
+            if (!ReferenceEquals(old, pet)) (planReplaced ?? (planReplaced = new HashSet<string>())).Add(old.UniqueId);
             yield return PlanWait(PlanIdle, 20, "an idle party");
             PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }

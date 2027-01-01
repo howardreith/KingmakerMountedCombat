@@ -34,6 +34,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private NativeModeTransitionProbe planMode;
         private Phase3dHorseScenarioTranche.NativeAutomaticEndProbe planAutoEnd;
         private UnitEntityData[] planSelection;
+        private HashSet<string> planReplaced;   // the companions that a retraining of this run took out of the game
+        private string[] planLost;
         private int planAiReasserted;
         private bool planDismounting;
 
@@ -470,11 +472,14 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool PlanReselect()
         {
             var manager = SelectionManager.Instance;
-            // The native retraining takes the old companion out of the game: nobody can select it again. The record names whoever is gone.
-            var back = planSelection.Where(unit => unit.IsInState).ToArray();
-            if (back.Length != planSelection.Length) plan["selectionGone"] = new JArray(planSelection.Except(back).Select(unit => unit.UniqueId));
+            // The native retraining takes the old companion out of the game: nobody can select it again, and the record names it. Anybody else who is
+            // gone leaves the selection unrestored: the others are selected again, and planLost keeps who is missing.
+            var gone = planSelection.Where(unit => !unit.IsInState).ToArray();
+            planLost = gone.Where(unit => planReplaced?.Contains(unit.UniqueId) != true).Select(unit => unit.UniqueId).ToArray();
+            if (gone.Length != 0 && plan != null) plan["selectionGone"] = new JArray(gone.Select(unit => unit.UniqueId));
+            var back = planSelection.Except(gone).ToArray();
             if (!manager.SelectedUnits.SequenceEqual(back)) manager.MultiSelect(back.Select(unit => unit.View), false);
-            return manager.SelectedUnits.SequenceEqual(back);
+            return planLost.Length == 0 && manager.SelectedUnits.SequenceEqual(back);
         }
 
         // The game's texture quality is one engine value: High 0, Medium 1, Low 2 (its own graphics settings set the same). It is never written

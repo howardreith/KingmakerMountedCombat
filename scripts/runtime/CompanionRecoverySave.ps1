@@ -144,6 +144,7 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         $was = Get-RecoverySeen $run 'loaded' 'riderMount'; $is = Get-RecoverySeen $run 'woke' 'riderMount'
         Assert-RecoveryAlive $run $is 'riderMount' 'The companion after the first rest'; Assert-RecoverySameAnimal $was $is 'The companion after the first rest'
     }
+    function Test-RecoveryNumber($Value) { return (Test-KmcPlanNumber $Value) -and -not [double]::IsNaN([double]$Value) -and -not [double]::IsInfinity([double]$Value) }
     # Two ground orders on foot. The game sends no companion after its owner: ordered alone, the owner leaves it behind, with no order of its own. Ordered together, both go.
     Step 'it goes with its owner' {
         $f = (Get-KmcPlanRow $run 'follow').result; $both = Get-KmcPlanField $f 'together'
@@ -152,6 +153,11 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         foreach ($walk in @(@($f, 'rider', 'alone'), @($both, 'rider,riderMount', 'together'))) {
             $one = $walk[0]; $was = @(Get-KmcPlanField $one 'before'); $is = @(Get-KmcPlanField $one 'after'); $orders = @(Get-KmcPlanField $one 'orders')
             if ((@(Get-KmcPlanField $one 'selected') -join ',') -cne $walk[1] -or $was.Count -ne 3 -or $is.Count -ne 3) { throw "The walk $($walk[2]) was not ordered to $($walk[1])." }
+            foreach ($end in $was, $is) {
+                foreach ($k in 0,1) { if ($end[$k] -isnot [array] -or $end[$k].Count -ne 3 -or @($end[$k] | Where-Object { -not (Test-RecoveryNumber $_) }).Count) { throw "The walk $($walk[2]) does not say where both stood." } }
+                $gap = [Math]::Sqrt([Math]::Pow($end[0][0] - $end[1][0], 2) + [Math]::Pow($end[0][2] - $end[1][2], 2))
+                if (-not (Test-RecoveryNumber $end[2]) -or [Math]::Abs($gap - $end[2]) -gt 0.011) { throw "The walk $($walk[2]) says that they stood $($end[2]) m apart, and their places are $([Math]::Round($gap, 2)) m apart." }
+            }
             $way = @(foreach ($k in 0,1) { [Math]::Sqrt([Math]::Pow([double]$is[$k][0] - [double]$was[$k][0], 2) + [Math]::Pow([double]$is[$k][2] - [double]$was[$k][2], 2)) })
             $said = "The owner went $([Math]::Round($way[0], 1)) m and the companion $([Math]::Round($way[1], 1)) m, and they stand $($is[2]) m apart $($walk[2]) (its own orders: $($orders -join ', '))."
             if ($walk[2] -ceq 'alone') { if ($f.ai -ne $true -or $way[0] -lt 7 -or $way[1] -gt 0.5 -or $orders.Count) { throw $said } }
@@ -190,8 +196,9 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         $pairs = @(foreach ($name in 'up','up-again') { $r = (Get-KmcPlanRow $run $name).result; Assert-KmcPlanMountRecord $r.pair ([string]$pick.riderId) ([string]$pick.mountId); if ($r.held -ne $true) { throw "The ride of $name did not last." }; [string]$r.pair.id })
         if ($pairs[0] -ceq $pairs[1]) { throw 'The second ride is the pair that died.' }
         foreach ($name in 'off','off-again') { $down = (Get-KmcPlanRow $run $name).result; if ($down.dismounted -ne $true) { throw "Nobody got off in $name." }
-            # The mod lets the pair go by itself, in a moment: at most the one pair was left, and a second later nothing.
-            $gone = Get-KmcPlanField $down 'letGo'; if ($gone -isnot [pscustomobject] -or @('owned','frames','seconds' | Where-Object { $null -eq (Get-KmcPlanField $gone $_) }).Count) { throw "Nothing says when the pair of $name was let go." }
+            # The mod lets the pair go by itself, in a moment: at most the one pair was left in the first frame in which nobody rode, and a second later nothing.
+            $gone = Get-KmcPlanField $down 'letGo'; if ($gone -isnot [pscustomobject] -or @('owned','frames','off','free','settled' | Where-Object { -not (Test-KmcPlanInteger (Get-KmcPlanField $gone $_)) }).Count -or -not (Test-RecoveryNumber (Get-KmcPlanField $gone 'seconds'))) { throw "Nothing says when the pair of $name was let go." }
+            $own = Get-KmcPlanRow $run $name; if ($gone.off -lt $own.f -or $gone.free -lt $gone.off -or $gone.settled -lt $gone.off -or $gone.free -gt $own.done.f -or $gone.settled -gt $own.done.f -or $gone.frames -ne $gone.free - $gone.off) { throw "The times of $name contradict each other: off $($gone.off), free $($gone.free), settled $($gone.settled), $($gone.frames) frames, in a step from $($own.f) to $($own.done.f)." }
             if ($gone.owned -notin 0, 1 -or $gone.frames -lt $gone.owned -or ($gone.owned -eq 0 -and $gone.frames -ne 0) -or $gone.seconds -lt 0 -or $gone.seconds -gt 1) { throw "The pair of $name was not let go at once: $($gone.owned) left, $($gone.frames) frames, $($gone.seconds) s." } }
     }
     Step 'the end as the run wrote it down' {
