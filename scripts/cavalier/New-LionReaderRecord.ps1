@@ -5,12 +5,12 @@ param([Parameter(Mandatory)][string]$Budget, [string]$Out = 'docs/evidence/known
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-function Git([string[]]$Words) { $said = @(& git -C $repo @Words); if ($LASTEXITCODE -ne 0) { throw ('git ' + ($Words -join ' ')) }; return $said }
-$commit = (Git @('rev-parse', 'HEAD'))[0]
-$changed = @(Git @('status', '--porcelain', '--untracked-files=all'))
+function Read-Git([string[]]$Words) { $said = @(& git -C $repo @Words); if ($LASTEXITCODE -ne 0) { throw ('git ' + ($Words -join ' ')) }; return $said }
+$commit = (Read-Git @('rev-parse', 'HEAD'))[0]
+$changed = @(Read-Git @('status', '--porcelain', '--untracked-files=all'))
 if ($changed.Count) { throw ('The record is for a commit, and this worktree has changes: ' + ($changed -join '; ')) }
 $product = Get-Item -LiteralPath (Join-Path $repo 'bin/Release/KingmakerMountedCombat.dll')
-$committed = [DateTimeOffset]::Parse((Git @('log', '-1', '--format=%cI'))[0]).UtcDateTime
+$committed = [DateTimeOffset]::Parse((Read-Git @('log', '-1', '--format=%cI'))[0]).UtcDateTime
 if ($product.LastWriteTimeUtc -lt $committed) { throw 'The mod was built before this commit. Build first.' }
 $hash = { param($path) (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() }
 $started = [DateTime]::UtcNow; $clock = [Diagnostics.Stopwatch]::StartNew()
