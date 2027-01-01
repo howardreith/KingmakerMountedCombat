@@ -1,65 +1,148 @@
 The FiveFoot scenarios: a five-foot step and an attack, promised and made on released main, offline on the development machine, no game started, 31 December 2026.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
 Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+Under a verdict: what the scenario measured.
 
 PASS FiveFoot.Changed:a wall
-FAIL FiveFoot.Changed:a wall with a way around   because: expected the rider strikes
+    = Rider: promised full True, rider 0, mount 0, came 0.3, walker paid 0/0, rider paid 0/0 rider (1.1, 1.6, 0.0) [], mount (1.3, 0.0, 0.0) [], used [], told []
+    = taken True
+FAIL FiveFoot.Changed:a wall with a way around
+    = Rider: promised full True, rider 0, mount 0, came 2.285994, walker paid 0/0, rider paid 0/0 rider (1.3, 1.6, 2.0) [], mount (1.4, 0.0, 2.3) [], used [], told []
+    = taken True
+    because: expected the rider strikes
 PASS FiveFoot.Changed:the enemy comes near
+    = Rider: promised full True, rider 3, mount 2, came 0.2539999, walker paid 3/6, rider paid 3/6 rider (1.0, 1.6, 0.0) [], mount (1.3, 0.0, 0.0) [], used [], told []
+    = taken True
 PASS FiveFoot.Changed:the enemy goes a step farther
+    = Rider: promised full True, rider 0, mount 0, came 0, walker paid 0/0, rider paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken False
 PASS FiveFoot.Changed:the enemy goes far
+    = Rider: promised full True, rider 0, mount 0, came 0, walker paid 0/0, rider paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken False
 PASS FiveFoot.ChangedOnFoot:a wall
+    = Rider: promised full True, rider 3, mount 0, came 1.05, walker paid 3/6, rider paid 3/6 rider (1.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken True
 PASS FiveFoot.ChangedOnFoot:a wall with a way around
+    = Rider: promised full True, rider 3, mount 0, came 1.05, walker paid 3/6, rider paid 3/6 rider (1.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken True
 PASS FiveFoot.ChangedOnFoot:the enemy comes near
+    = Rider: promised full True, rider 3, mount 0, came 0.3048, walker paid 3/6, rider paid 3/6 rider (0.3, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken True
 PASS FiveFoot.ChangedOnFoot:the enemy goes a step farther
+    = Rider: promised full True, rider 0, mount 0, came 0, walker paid 0/0, rider paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken False
 PASS FiveFoot.ChangedOnFoot:the enemy goes far
+    = Rider: promised full True, rider 0, mount 0, came 0, walker paid 0/0, rider paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = taken False
 PASS FiveFoot.ChosenStep:mounted
 PASS FiveFoot.ChosenStep:on foot
-FAIL FiveFoot.Cursor:from the ground over somebody during the attack   because: expected the ride goes all the way: 2.286 m
+FAIL FiveFoot.Cursor:from the ground over somebody during the attack
+    = limit over the enemy FiveFootStep, then FiveFootStep, rider 1 0/6, mount 1 0/6
+    = taken True came 2.286 walker paid 0 rider (1.0, 1.6, 2.1) [], mount (1.0, 0.0, 2.3) [], used [], told []
+    because: expected the ride goes all the way: 2.286 m
 PASS FiveFoot.Cursor:over somebody else during the attack
+    = limit over the enemy FiveFootStep, then TwoActions, rider 1 0/6, mount 1 0/6
+    = taken True came 5 walker paid 1 rider (1.0, 1.6, 4.8) [], mount (1.0, 0.0, 5.0) [], used [], told []
 PASS FiveFoot.Cursor:straight back to the ground
+    = limit over the enemy FiveFootStep, then TwoActions, rider 1 0/6, mount 1 0/6
+    = taken True came 5 walker paid 1 rider (1.0, 1.6, 4.8) [], mount (1.0, 0.0, 5.0) [], used [], told []
 PASS FiveFoot.CursorOnFoot:from the ground over somebody during the attack
+    = limit over the enemy FiveFootStep, then FiveFootStep, rider 1 0/6, mount 0 0/0
+    = taken True came 2.286 walker paid 0 rider (0.0, 0.0, 2.3) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.CursorOnFoot:over somebody else during the attack
+    = limit over the enemy FiveFootStep, then TwoActions, rider 1 0/6, mount 0 0/0
+    = taken True came 5 walker paid 1.649999 rider (0.0, 0.0, 5.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.CursorOnFoot:straight back to the ground
+    = limit over the enemy FiveFootStep, then TwoActions, rider 1 0/6, mount 0 0/0
+    = taken True came 5 walker paid 1.649999 rider (0.0, 0.0, 5.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Edge:1.6
+    = Rider: promised full True, rider 3, mount 2, came 1.778, walker paid 3/6, rider paid 3/6 rider (2.6, 1.6, 0.0) [], mount (2.8, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Edge:1.9
+    = Rider: promised full True, rider 3, mount 1, came 2.032, walker paid 3/6, rider paid 3/6 rider (2.8, 1.6, 0.0) [], mount (3.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Edge:2.1
+    = Rider: promised full True, rider 3, mount 1, came 2.286, walker paid 3/6, rider paid 3/6 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Edge:2.25
+    = Rider: promised full False, rider 1, mount 1, came 2.286, walker paid 3/6, rider paid 0/6 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Edge:2.35
+    = Rider: promised full False, rider 1, mount 1, came 2.539999, walker paid 3/6, rider paid 0/6 rider (3.3, 1.6, 0.0) [], mount (3.5, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.OnFoot:around a corner
+    = taken True came 2.04389 step 2.1336 rider (1.4, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.OnFoot:blocked
+    = taken True came 1 step 1.0668 rider (1.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.OnFoot:short
+    = taken True came 1.4 step 1.3716 rider (1.4, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.OnFoot:short, its start twice
+    = taken True came 1.4 step 1.6764 rider (1.4, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.OnFoot:too far
+    = taken True came 2.286 step 2.286 rider (2.3, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.OnFoot:whole
+    = taken True came 2.2 step 2.286 rider (2.2, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.OnFoot:whole, its start twice
+    = taken True came 1.981209 step 2.286 rider (2.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Promise:a short step away
+    = Rider: promised full True, rider 3, mount 2, came 1.016, walker paid 3/6, rider paid 3/6 rider (1.8, 1.6, 0.0) [], mount (2.0, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 3, mount 2, came 1.016, walker paid 3/6, rider paid 3/6 rider (1.8, 1.6, 0.0) [], mount (2.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Promise:after a ride
+    = Rider: promised full False, rider 1, mount 1, came 7.999998, walker paid 3/6, rider paid 0/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 1, mount 1, came 7.999998, walker paid 3/6, rider paid 0/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Promise:after a ride, a step away
+    = Rider: promised full False, rider 1, mount 1, came 9.015997, walker paid 3/6, rider paid 0/6 rider (1.8, 1.6, 0.0) [], mount (2.0, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 1, mount 1, came 9.015997, walker paid 3/6, rider paid 0/6 rider (1.8, 1.6, 0.0) [], mount (2.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Promise:after a step
+    = Rider: promised full True, rider 3, mount 2, came 1, walker paid 3/6, rider paid 3/6 rider (0.8, 1.6, 1.1) [], mount (1.0, 0.0, 1.0) [], used [], told []
+    = Mount: promised full False, rider 3, mount 2, came 1, walker paid 3/6, rider paid 3/6 rider (0.8, 1.6, 1.1) [], mount (1.0, 0.0, 1.0) [], used [], told []
 PASS FiveFoot.Promise:far away
+    = Rider: promised full False, rider 1, mount 1, came 8.128001, walker paid 3/6, rider paid 0/6 rider (8.9, 1.6, 0.0) [], mount (9.1, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 1, mount 1, came 8.128001, walker paid 3/6, rider paid 0/6 rider (8.9, 1.6, 0.0) [], mount (9.1, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Promise:farther than a step
+    = Rider: promised full False, rider 1, mount 1, came 2.793999, walker paid 3/6, rider paid 0/6 rider (3.6, 1.6, 0.0) [], mount (3.8, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 1, mount 1, came 2.793999, walker paid 3/6, rider paid 0/6 rider (3.6, 1.6, 0.0) [], mount (3.8, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Promise:in reach
+    = Rider: promised full True, rider 3, mount 2, came 0, walker paid 3/6, rider paid 3/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 3, mount 2, came 0, walker paid 3/6, rider paid 3/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Promise:nearly a whole step away
+    = Rider: promised full True, rider 3, mount 1, came 2.286, walker paid 3/6, rider paid 3/6 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
+    = Mount: promised full False, rider 3, mount 1, came 2.286, walker paid 3/6, rider paid 3/6 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.PromiseOnFoot:a short step away
+    = Rider: promised full True, rider 3, mount 0, came 1.05, walker paid 3/6, rider paid 3/6 rider (1.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.PromiseOnFoot:far away
+    = Rider: promised full False, rider 1, mount 0, came 8.05, walker paid 3/6, rider paid 3/6 rider (8.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.PromiseOnFoot:farther than a step
+    = Rider: promised full False, rider 1, mount 0, came 2.65, walker paid 3/6, rider paid 3/6 rider (2.7, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.PromiseOnFoot:in reach
+    = Rider: promised full True, rider 3, mount 0, came 0, walker paid 3/6, rider paid 3/6 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.PromiseOnFoot:nearly a whole step away
+    = Rider: promised full True, rider 3, mount 0, came 2.15, walker paid 3/6, rider paid 3/6 rider (2.2, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Spent:the animal selected
+    = the animal selected: came 2.286 then 0, taken True
 PASS FiveFoot.Spent:the animal selected, 3000 m out
+    = the animal selected, 3000 m out: came 2.285156 then 0, taken True
 PASS FiveFoot.Spent:the rider selected
+    = the rider selected: came 2.286 then 0, taken True
 PASS FiveFoot.Spent:the rider selected, 3000 m out
+    = the rider selected, 3000 m out: came 2.285156 then 0, taken True
 PASS FiveFoot.Spent:the rider selected, 500 m out
+    = the rider selected, 500 m out: came 2.28598 then 0, taken True
 PASS FiveFoot.Spent:the rider selected, 9000 m out
+    = the rider selected, 9000 m out: came 2.285156 then 0, taken True
 PASS FiveFoot.Stopped:on foot
 PASS FiveFoot.Stopped:the animal selected
 PASS FiveFoot.Stopped:the rider selected
 PASS FiveFoot.Walks:around a corner
+    = taken True came 2.048022 step 0 rider (2.2, 1.6, 0.0) [], mount (2.4, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Walks:blocked
+    = taken True came 1.002106 step 0 rider (1.8, 1.6, -0.1) [], mount (2.0, 0.0, -0.1) [], used [], told []
 PASS FiveFoot.Walks:short
-FAIL FiveFoot.Walks:short, its start twice   because: expected short, its start twice: the step is 1.4 m, not 0
+    = taken True came 1.4 step 0 rider (2.2, 1.6, 0.0) [], mount (2.4, 0.0, 0.0) [], used [], told []
+FAIL FiveFoot.Walks:short, its start twice
+    = taken True came 0 step 0 rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    because: expected short, its start twice: the step is 1.4 m, not 0
 PASS FiveFoot.Walks:too far
+    = taken True came 2.286 step 0 rider (3.1, 1.6, 0.0) [], mount (3.3, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Walks:whole
-FAIL FiveFoot.Walks:whole, its start twice   because: expected it goes on: 0 m
+    = taken True came 2.2 step 0 rider (3.0, 1.6, 0.0) [], mount (3.2, 0.0, 0.0) [], used [], told []
+FAIL FiveFoot.Walks:whole, its start twice
+    = taken True came 0 step 0 rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    because: expected it goes on: 0 m
 
-Mounted interaction behaviour: 55 passed, 4 failed, 39 s.
+55 passed, 4 failed.

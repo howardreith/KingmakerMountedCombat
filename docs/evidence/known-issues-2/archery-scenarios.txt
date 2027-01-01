@@ -1,73 +1,194 @@
 The Archery scenarios: ordinary attacks of a mounted archer, on released main, offline on the development machine, no game started, 31 December 2026.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
 Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+Under a verdict: what the scenario measured.
 
 PASS Archery.Down:bow, dead
+    = mounted, bow, dead: taken False, rider's rolls 0, arrows 0, bites 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Down:bow, prone
+    = mounted, bow, prone: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Down:bow, standing
+    = mounted, bow, standing: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Down:bow, unconscious
+    = mounted, bow, unconscious: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Down:club, dead
+    = mounted, club, dead: taken False, rider's rolls 0, arrows 0, bites 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Down:club, prone
+    = mounted, club, prone: taken True, rider's rolls 3, arrows 0, bites 1, walked 0, rider paid 3/6, mount paid 0/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Down:club, standing
+    = mounted, club, standing: taken True, rider's rolls 3, arrows 0, bites 1, walked 0, rider paid 3/6, mount paid 0/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Down:club, unconscious
+    = mounted, club, unconscious: taken True, rider's rolls 3, arrows 0, bites 1, walked 0, rider paid 3/6, mount paid 0/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownInRealTime:bow, dead
+    = mounted, real time, bow, dead: taken True, rider's rolls 0, arrows 0, bites 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownInRealTime:bow, prone
+    = mounted, real time, bow, prone: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownInRealTime:bow, standing
+    = mounted, real time, bow, standing: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownInRealTime:bow, unconscious
+    = mounted, real time, bow, unconscious: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownInRealTime:club, dead
+    = mounted, real time, club, dead: taken True, rider's rolls 0, arrows 0, bites 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownInRealTime:club, prone
+    = mounted, real time, club, prone: taken True, rider's rolls 3, arrows 0, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
 PASS Archery.DownInRealTime:club, standing
+    = mounted, real time, club, standing: taken True, rider's rolls 3, arrows 0, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
 PASS Archery.DownInRealTime:club, unconscious
+    = mounted, real time, club, unconscious: taken True, rider's rolls 3, arrows 0, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
 PASS Archery.DownOnFoot:bow, dead
+    = on foot, bow, dead: taken False, rider's rolls 0, arrows 0, bites 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownOnFoot:bow, prone
+    = on foot, bow, prone: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownOnFoot:bow, standing
+    = on foot, bow, standing: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownOnFoot:bow, unconscious
+    = on foot, bow, unconscious: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownOnFoot:club, dead
+    = on foot, club, dead: taken False, rider's rolls 0, arrows 0, bites 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownOnFoot:club, prone
+    = on foot, club, prone: taken True, rider's rolls 3, arrows 0, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownOnFoot:club, standing
+    = on foot, club, standing: taken True, rider's rolls 3, arrows 0, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.DownOnFoot:club, unconscious
+    = on foot, club, unconscious: taken True, rider's rolls 3, arrows 0, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Falls:mounted, dead
+    = mounted, dead: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Falls:mounted, dead, real time
+    = mounted, dead, real time: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Falls:mounted, prone
+    = mounted, prone: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Falls:mounted, prone, real time
-FAIL Archery.Falls:mounted, unconscious   because: expected attacks made: 1
-FAIL Archery.Falls:mounted, unconscious, real time   because: expected attacks made: 1
+    = mounted, prone, real time: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+FAIL Archery.Falls:mounted, unconscious
+    = mounted, unconscious: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    because: expected attacks made: 1
+FAIL Archery.Falls:mounted, unconscious, real time
+    = mounted, unconscious, real time: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    because: expected attacks made: 1
 PASS Archery.Falls:on foot, dead
+    = on foot, dead: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Falls:on foot, prone
+    = on foot, prone: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Falls:on foot, unconscious
+    = on foot, unconscious: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.FallsBeside:bow, another near
+    = bow, another near: taken True, rider's rolls 3, arrows 1, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.FallsBeside:bow, another near, on foot
-FAIL Archery.FallsBeside:club, nobody else   because: expected all attacks are made: 1
+    = bow, another near, on foot: taken True, rider's rolls 3, arrows 1, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+FAIL Archery.FallsBeside:club, nobody else
+    = club, nobody else: taken True, rider's rolls 1, arrows 0, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    because: expected all attacks are made: 1
 PASS Archery.FallsBeside:club, nobody else, on foot
-FAIL Archery.FallsBeside:the animal's bites, nobody else   because: expected all attacks are made: 1
+    = club, nobody else, on foot: taken True, rider's rolls 3, arrows 0, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+FAIL Archery.FallsBeside:the animal's bites, nobody else
+    = the animal's bites, nobody else: taken True, rider's rolls 3, arrows 3, bites 1, walked 0, rider paid 3/6, mount paid 3/6 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    because: expected all attacks are made: 1
 PASS Archery.Interrupted:mounted
+    = stunned: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = afterwards: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Interrupted:mounted, real time
+    = stunned: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 0/2.949997, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = afterwards: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 0/0.9499992, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Interrupted:on foot
+    = stunned: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 0.1000017/3.099993, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = afterwards: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 0/2.999992, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Leaves:mounted
+    = mounted: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Leaves:mounted, real time
+    = mounted, real time: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Leaves:on foot
+    = on foot: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Moved:bow, 2 s, real time
+    = bow, 2 s, real time (1.998524 s, 0): taken True, rider's rolls 3, arrows 3, bites 0, walked 10.1525, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 10.2) [], mount (1.0, 0.0, 10.2) [], used [], told []
+    = roll: total 11, penalty 0, sources
+    = roll: total 6, penalty 5, sources
+    = roll: total 1, penalty 10, sources
 PASS Archery.Moved:bow, 3 s
+    = bow, 3 s (3 s, 2.999998): taken True, rider's rolls 3, arrows 3, bites 0, walked 15.24, rider paid 3/6, mount paid 2.999998/0 rider (0.8, 1.6, 15.2) [], mount (1.0, 0.0, 15.2) [], used [], told []
+    = roll: total 11, penalty 0, sources
+    = roll: total 6, penalty 5, sources
+    = roll: total 1, penalty 10, sources
 PASS Archery.Moved:bow, 3 s, floor
+    = bow, 3 s, floor (3 s, 2.999998): taken True, rider's rolls 3, arrows 3, bites 0, walked 15.24, rider paid 3/6, mount paid 2.999998/0 rider (0.8, 1.6, 15.2) [], mount (1.0, 0.0, 15.2) [], used [], told []
+    = roll: total 11, penalty 0, sources
+    = roll: total 6, penalty 5, sources
+    = roll: total 1, penalty 10, sources
 PASS Archery.Moved:bow, 3.2 s
+    = bow, 3.2 s (3.2 s, 3.2): taken True, rider's rolls 3, arrows 3, bites 0, walked 16.256, rider paid 3/6, mount paid 3.2/0 rider (0.8, 1.6, 16.3) [], mount (1.0, 0.0, 16.3) [], used [], told []
+    = roll: total 11, penalty 0, sources
+    = roll: total 6, penalty 5, sources
+    = roll: total 1, penalty 10, sources
 PASS Archery.Moved:bow, 3.35 s
+    = bow, 3.35 s (3.35 s, 3.35): taken True, rider's rolls 3, arrows 3, bites 0, walked 17.018, rider paid 3/6, mount paid 3.35/0 rider (0.8, 1.6, 17.0) [], mount (1.0, 0.0, 17.0) [], used [], told []
+    = roll: total 7, penalty 0, sources -4
+    = roll: total 2, penalty 5, sources -4
+    = roll: total -3, penalty 10, sources -4
 PASS Archery.Moved:bow, 5 s
+    = bow, 5 s (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (0.8, 1.6, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
+    = roll: total 7, penalty 0, sources -4
+    = roll: total 2, penalty 5, sources -4
+    = roll: total -3, penalty 10, sources -4
 PASS Archery.Moved:bow, 5 s, feat
+    = bow, 5 s, feat (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (0.8, 1.6, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
+    = roll: total 9, penalty 0, sources -2
+    = roll: total 4, penalty 5, sources -2
+    = roll: total -1, penalty 10, sources -2
 PASS Archery.Moved:bow, 5 s, feat, floor
+    = bow, 5 s, feat, floor (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (0.8, 1.6, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
+    = roll: total 9, penalty 0, sources -2
+    = roll: total 4, penalty 5, sources -2
+    = roll: total -1, penalty 10, sources -2
 PASS Archery.Moved:bow, 5 s, feat, real time
+    = bow, 5 s, feat, real time (4.998523 s, 0): taken True, rider's rolls 3, arrows 3, bites 0, walked 25.3925, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
+    = roll: total 9, penalty 0, sources -2
+    = roll: total 6, penalty 5, sources
+    = roll: total 1, penalty 10, sources
 PASS Archery.Moved:bow, 5 s, floor
+    = bow, 5 s, floor (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (0.8, 1.6, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
+    = roll: total 9, penalty 0, sources -4
+    = roll: total 4, penalty 5, sources -4
+    = roll: total -1, penalty 10, sources -4
 PASS Archery.Moved:bow, 5 s, real time
+    = bow, 5 s, real time (4.998523 s, 0): taken True, rider's rolls 3, arrows 3, bites 0, walked 25.3925, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
+    = roll: total 7, penalty 0, sources -4
+    = roll: total 6, penalty 5, sources
+    = roll: total 1, penalty 10, sources
 PASS Archery.Moved:club, 5 s
+    = club, 5 s (5 s, 5.000003): taken True, rider's rolls 1, arrows 0, bites 0, walked 25.4, rider paid 0/6, mount paid 5.000003/0 rider (0.8, 1.6, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
+    = roll: total 11, penalty 0, sources
 PASS Archery.Moved:crossbow, 5 s
+    = crossbow, 5 s (5 s, 5.000003): taken True, rider's rolls 3, arrows 3, bites 0, walked 25.4, rider paid 3/6, mount paid 5.000003/0 rider (0.8, 1.6, 25.4) [], mount (1.0, 0.0, 25.4) [], used [], told []
+    = roll: total 7, penalty 0, sources -4
+    = roll: total 2, penalty 5, sources -4
+    = roll: total -3, penalty 10, sources -4
 PASS Archery.Recovers:bow, enemy far
+    = before the rider is ready: taken True, rider's rolls 0, arrows 0, bites 0, walked 0, rider paid 0/0.4500018, mount paid 0/0 rider (0.8, 1.6, 0.0) [MountedPairAttackCommand], mount (1.0, 0.0, 0.0) [], used [], told []
+    = after: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 0/0.4499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Recovers:bow, enemy near
+    = before the rider is ready: taken True, rider's rolls 0, arrows 0, bites 1, walked 0, rider paid 0/0.4500018, mount paid 0/3.449997 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = after: taken True, rider's rolls 3, arrows 3, bites 1, walked 0, rider paid 0/0.4999991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
 PASS Archery.Recovers:club, enemy near
+    = before the rider is ready: taken True, rider's rolls 0, arrows 0, bites 1, walked 0, rider paid 0/0.4500018, mount paid 0/3.449997 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = after: taken True, rider's rolls 3, arrows 0, bites 1, walked 0, rider paid 0/0.4999991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
 PASS Archery.Sight:hidden
+    = hidden: taken True, rider's rolls 3, arrows 3, bites 0, walked 5.588001, rider paid 3/6, mount paid 1.1/0 rider (6.4, 1.6, 0.0) [], mount (6.6, 0.0, 0.0) [], used [], told []
 PASS Archery.Sight:hidden, on foot
+    = hidden, on foot: taken True, rider's rolls 0, arrows 0, bites 0, walked 0, rider paid 0/0, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Sight:seen again
+    = seen again: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Archery.Swaps:mounted
+    = mounted: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = rolls bow, bow, bow
 PASS Archery.Swaps:mounted, real time
+    = mounted, real time: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 0/0.4499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = rolls bow
+    = a new order: taken True, rider's rolls 4, arrows 1, bites 0, walked 0, rider paid 0/0.3499991, mount paid 0/0 rider (0.8, 1.6, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
 PASS Archery.Swaps:on foot
+    = on foot: taken True, rider's rolls 3, arrows 3, bites 0, walked 0, rider paid 3/6, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = rolls bow, bow, bow
 PASS Archery.Swaps:on foot, real time
+    = on foot, real time: taken True, rider's rolls 1, arrows 1, bites 0, walked 0, rider paid 0/0.4499953, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = rolls bow
+    = a new order: taken True, rider's rolls 4, arrows 1, bites 0, walked 0, rider paid 0/0.3499953, mount paid 0/0 rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
 
-Mounted interaction behaviour: 63 passed, 4 failed, 40 s.
+63 passed, 4 failed.

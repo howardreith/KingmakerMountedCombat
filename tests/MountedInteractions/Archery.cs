@@ -144,7 +144,7 @@ static class Archery
         table.Frames(1);
     }
 
-    private static void Tell(string what) => Runner.Trace(what + ": taken " + taken + ", rider's rolls " + By(table.Rider) + ", arrows " + Flown + ", bites " + By(table.Mount) + ", walked " + table.Came(table.Walker) +
+    private static void Tell(string what) => Runner.Measured(what + ": taken " + taken + ", rider's rolls " + By(table.Rider) + ", arrows " + Flown + ", bites " + By(table.Mount) + ", walked " + table.Came(table.Walker) +
         ", rider paid " + Table.Walked(table.Rider) + "/" + Table.Standard(table.Rider) + ", mount paid " + Table.Walked(table.Mount) + "/" + Table.Standard(table.Mount) + " " + table.State());
 
     // ---- KI06B1: whom an order may be aimed at ----
@@ -293,7 +293,7 @@ static class Archery
         if (turns) Table.Input(() => table.Rider.Body.CurrentHandEquipmentSetIndex = 1);
         table.Seconds(4.5);
         Tell(how);
-        Runner.Trace("rolls " + string.Join(", ", shots.By(table.Rider).Select(roll => roll.Weapon.Blueprint.name).ToArray()));
+        Runner.Measured("rolls " + string.Join(", ", shots.By(table.Rider).Select(roll => roll.Weapon.Blueprint.name).ToArray()));
         table.Check(table.Rider.Body.PrimaryHand.Weapon.Blueprint.name == plain.name, "the club is in hand");
         table.Check(By(table.Rider) == (turns ? 3 : 1) && Flown == By(table.Rider) && shots.By(table.Rider).All(roll => roll.Weapon.Blueprint.IsRanged), "shots " + By(table.Rider) + ", arrows " + Flown);
         table.Check(table.Came(table.Walker) == 0 && By(table.Mount) == 0, "nobody rides or bites");
@@ -340,7 +340,7 @@ static class Archery
         {
             var bonus = roll.AttackBonusRule;
             var sources = (bonus.BonusSources ?? new List<BonusSource>()).Where(source => source.Bonus < 0).ToList();
-            Runner.Trace("roll: total " + roll.AttackBonus + ", penalty " + bonus.AttackBonusPenalty + ", sources " + string.Join("|", sources.Select(source => source.Bonus + "").ToArray()));
+            Runner.Measured("roll: total " + roll.AttackBonus + ", penalty " + bonus.AttackBonusPenalty + ", sources " + string.Join("|", sources.Select(source => source.Bonus + "").ToArray()));
             // Without turns the ride counts for six seconds, which end during the round.
             if (!turns && roll != rolls[0] && sources.Count == 0) due = 0;
             table.Check(sources.Sum(source => source.Bonus) == due && sources.Count == (due == 0 ? 0 : 1), "the roll carries " + due + " once");

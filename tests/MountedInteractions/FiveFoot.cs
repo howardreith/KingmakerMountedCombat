@@ -62,7 +62,7 @@ static class FiveFoot
         var far = x0 + (kind.StartsWith("whole") ? 2.2f : kind == "too far" ? 6 : 1.4f);
         if (kind == "around a corner") { Ground.Barrier = (from, to) => (from.x < x0 + 0.7f) != (to.x < x0 + 0.7f) && Math.Abs(from.z) + Math.Abs(to.z) < 0.5f ? 0.6f : (float?)null; Ground.Around = new Vector3(x0 + 0.7f, 0, 0.6f); }
         if (kind == "blocked") Ground.Barrier = (from, to) => to.x > x0 + 1 ? (x0 + 1 - from.x) / (to.x - from.x) : (float?)null;
-        Runner.Trace("taken " + StepTo(table, far, 0) + " came " + table.Came(table.Walker) + " step " + table.Turn.MetersMovedByFiveFootStep + " " + table.State());
+        Runner.Measured("taken " + StepTo(table, far, 0) + " came " + table.Came(table.Walker) + " step " + table.Turn.MetersMovedByFiveFootStep + " " + table.State());
         // The game spends a tick of the step on standing still and part of another on coming up to speed, on foot and mounted.
         if (kind == "whole, its start twice") { table.Check(table.Came(table.Walker) > far - x0 - 0.35f && table.Idle, "it goes on: " + table.Came(table.Walker) + " m"); return; }
         Stepped(table, kind == "too far" ? Step : kind == "blocked" ? 1 : kind == "around a corner" ? table.Came(table.Walker) : far - x0, kind);
@@ -136,7 +136,7 @@ static class FiveFoot
         }
         else table.Click(foe);
         table.Seconds(6);
-        Runner.Trace(by.UniqueId + ": promised full " + promised + ", rider " + Struck(table.Rider) + ", mount " + Struck(table.Mount) + ", came " + table.Came(table.Walker) + ", walker paid " + Table.Walked(table.Walker) +
+        Runner.Measured(by.UniqueId + ": promised full " + promised + ", rider " + Struck(table.Rider) + ", mount " + Struck(table.Mount) + ", came " + table.Came(table.Walker) + ", walker paid " + Table.Walked(table.Walker) +
             "/" + Table.Standard(table.Walker) + ", rider paid " + Table.Walked(table.Rider) + "/" + Table.Standard(table.Rider) + " " + table.State());
         return promised;
     }
@@ -178,7 +178,7 @@ static class FiveFoot
             else table.Wall(x + 0.4f, 1.5f);
             table.Frames(1);
         });
-        Runner.Trace("taken " + Taken);
+        Runner.Measured("taken " + Taken);
         var walked = table.Came(table.Walker); var struck = Struck(table.Rider);
         table.Check(promised, "a full attack was promised");
         table.Check(struck == 0 || struck == (walked <= Step + 0.3f ? 3 : 1), "after " + walked + " m the rider strikes " + struck + " times");
@@ -222,10 +222,10 @@ static class FiveFoot
         Table.Input(() => table.Check(!table.Rider.Commands.Empty, "the order still runs"));
         Over(null);
         table.Seconds(5);
-        Runner.Trace("limit over the enemy " + during + ", then " + table.Turn.CurrentMovementLimit + ", rider " + Struck(table.Rider) + " " + Table.Walked(table.Rider) + "/" + Table.Standard(table.Rider) + ", mount " + Struck(table.Mount) + " " + Table.Walked(table.Mount) + "/" + Table.Standard(table.Mount));
+        Runner.Measured("limit over the enemy " + during + ", then " + table.Turn.CurrentMovementLimit + ", rider " + Struck(table.Rider) + " " + Table.Walked(table.Rider) + "/" + Table.Standard(table.Rider) + ", mount " + Struck(table.Mount) + " " + Table.Walked(table.Mount) + "/" + Table.Standard(table.Mount));
         var taken = table.ClickGround(table.Walker.Position.x, 5);
         table.Seconds(4);
-        Runner.Trace("taken " + taken() + " came " + table.Came(table.Walker) + " walker paid " + Table.Walked(table.Walker) + " " + table.State());
+        Runner.Measured("taken " + taken() + " came " + table.Came(table.Walker) + " walker paid " + Table.Walked(table.Walker) + " " + table.State());
         // On foot the game takes the attacked enemy's step for the player's choice here. A right-click changes it.
         if (!mounted && kind.StartsWith("from the ground")) table.Check(Math.Abs(table.Came(table.Walker) - Step) < 0.01f, "the game's own limit: " + table.Came(table.Walker) + " m");
         else table.Check(table.Came(table.Walker) > 4.5f && Table.Walked(table.Walker) > 0, "the ride goes all the way: " + table.Came(table.Walker) + " m");
@@ -295,7 +295,7 @@ static class FiveFoot
         if (kind.StartsWith("the animal")) table.Select(table.Mount);
         table.Frames(1);
         var taken = StepTo(table, x + 18, 0);
-        Runner.Trace(kind + ": came " + came + " then " + (table.Came(table.Mount) - came) + ", taken " + taken);
+        Runner.Measured(kind + ": came " + came + " then " + (table.Came(table.Mount) - came) + ", taken " + taken);
         table.Check(came > Step - 0.002f && came <= Step + 0.0005f, "a whole step: " + came);
         table.Check(table.Came(table.Mount) == came && table.Idle && Table.Walked(table.Mount) == 0, "then nobody moves, waits or pays: " + table.State());
     }
