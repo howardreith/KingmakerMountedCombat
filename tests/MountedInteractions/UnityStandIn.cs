@@ -187,8 +187,17 @@ public static class UnityStandIn
     [Native("UnityEngine.Object::Internal_CloneSingle")]
     public static Object Clone(Object source)
     {
-        var copy = (Object)typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(source, null);
+        Func<Object, Object> twin = one => (Object)typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(one, null);
+        var copy = twin(source);
         Of(copy).Name = GetName(source);
+        // A prefab's own scripts come along; its children would have to be added here.
+        if (source is GameObject prefab)
+            foreach (var script in ComponentsOf(prefab).Skip(1))
+            {
+                var own = (Component)twin(script);
+                Of(own).Owner = (GameObject)copy;
+                ComponentsOf((GameObject)copy).Add(own);
+            }
         return copy;
     }
 
