@@ -196,15 +196,17 @@ static class FiveFoot
     }
 
     [Scenario("What is offered to the one who is ordered is what both make, whoever of the two is selected and whoever of them rolled the higher initiative",
-        "rider: in reach", "rider: a step away", "rider: at the edge of a step", "rider: just beyond the shown step", "rider: a ride away", "rider: after a step", "rider: after a ride",
-        "animal: in reach", "animal: a step away", "animal: at the edge of a step", "animal: a ride away", "animal: after a step", "animal: after a ride",
+        "rider: in reach", "rider: a step away", "rider: at the edge of a step", "rider: just beyond the shown step", "rider: just beyond the shown step, the way's start twice", "rider: a ride away", "rider: after a step", "rider: after a ride",
+        "animal: in reach", "animal: a step away", "animal: at the edge of a step", "animal: a ride away", "animal: after a step", "animal: after a ride", "animal: a tenth of a step left, 10 cm to go", "animal: a tenth of a step left, 10 cm to go, the way's start twice",
         "rider: in reach, animal first", "rider: a step away, animal first", "rider: at the edge of a step, animal first", "rider: a ride away, animal first", "rider: after a step, animal first", "rider: after a ride, animal first",
         "animal: in reach, animal first", "animal: a step away, animal first", "animal: at the edge of a step, animal first", "animal: a ride away, animal first", "animal: after a step, animal first", "animal: after a ride, animal first")]
     static void Offered(string kind)
     {
-        Meet(true, kind.Contains("a step away") ? 1 : kind.Contains("the edge") ? 1.6f : kind.Contains("just beyond") ? 2.1f : kind.Contains("ride away") ? 5 : -0.3f, kind.EndsWith("animal first"));
-        var by = kind.StartsWith("rider") ? table.Rider : table.Mount; var x = table.Walker.Position.x;
-        if (by == table.Mount && !kind.Contains("after")) { table.Moves(enemy, enemy.Position.x + Longer(by), 0); table.Frames(2); }
+        Meet(true, kind.Contains("a step away") ? 1 : kind.Contains("the edge") ? 1.6f : kind.Contains("just beyond") ? 2.1f : kind.Contains("ride away") ? 5 : kind.Contains("10 cm") ? 0.1f : -0.3f, kind.EndsWith("animal first"));
+        var by = kind.StartsWith("rider") ? table.Rider : table.Mount; var x = table.Walker.Position.x; var tenth = kind.Contains("a tenth");
+        if (tenth) { Key(table, true); StepTo(table, x, 2.032f); Key(table, false); table.Moves(enemy, enemy.Position.x + Longer(by), table.Walker.Position.z); table.Frames(2); Runner.Measured("of the step " + (Step - Restart.Partner.MetersMovedByFiveFootStep).ToString("F3") + " m are left"); }
+        Ground.StartTwice = kind.Contains("start twice");
+        if (by == table.Mount && !kind.Contains("after") && !tenth) { table.Moves(enemy, enemy.Position.x + Longer(by), 0); table.Frames(2); }
         if (kind.Contains("after a step")) { Key(table, true); StepTo(table, x, 2.2f); Key(table, false); table.Moves(enemy, enemy.Position.x, 2.2f); table.Frames(2); }
         else if (kind.Contains("after a ride")) { table.WalkByMap(x, 4); table.Seconds(2); table.WalkByMap(x, 0); table.Seconds(2); }
         var offer = Look(by); var step = Restart.Partner.MetersMovedByFiveFootStep;
@@ -305,7 +307,7 @@ static class FiveFoot
     [Scenario("One attack after a ride is offered: when the animal cannot go that far for this order, at its mover's speed and with the limit chosen on the ground, the order is refused before anybody moves or pays",
         "rider: nothing changed", "rider: slower after the hover", "rider: one action chosen, near enough", "rider: one action chosen, too far for it", "rider: one action chosen, and the animal has no other",
         "animal: nothing changed", "animal: slower after the hover", "animal: at half speed after the hover, its attack would go for the way", "animal: at 0.55 of the speed after the hover, one Move is enough",
-        "animal: at 0.53 of the speed after the hover, the way's start twice", "animal: at 0.55 of the speed after the hover, the way's start twice, enough", "rider: at 0.27 of the speed after the hover, the way's start twice, enough",
+        "animal: at 0.53 of the speed after the hover, the way's start twice, enough", "animal: at half speed after the hover, the way's start twice", "rider: at 0.27 of the speed after the hover, the way's start twice, enough",
         "animal: half a second ridden before, enough", "animal: half a second ridden before, a save loaded, enough",
         "animal: half a second ridden before, half speed after the hover", "animal: half a second ridden before, a save loaded, half speed after the hover")]
     static void Ridden(string kind)
@@ -343,21 +345,22 @@ static class FiveFoot
     }
 
     [Scenario("An enemy farther off than one Move: who rides or walks there has paid with the Standard action and does not strike, mounted as on foot; the rider, who paid nothing, strikes",
-        "on foot: one and a third Moves", "animal: just within one Move", "animal: just within one Move, 60 frames a second", "animal: just within one Move, 33 ms a frame", "animal: just within one Move, 15 frames a second", "animal: just beyond one Move", "animal: one and a third Moves", "animal: one and a third Moves, animal first", "rider: one and a third Moves", "rider: one and a third Moves, animal first")]
+        "on foot: one and a third Moves", "animal: just within one Move", "animal: just within one Move, 60 frames a second", "animal: just within one Move, 33 ms a frame", "animal: just within one Move, 15 frames a second", "animal: just within one Move, the way's start twice", "animal: just within one Move, the way's start twice, 33 ms a frame", "animal: just beyond one Move", "animal: one and a third Moves", "animal: one and a third Moves, animal first", "rider: one and a third Moves", "rider: one and a third Moves, animal first")]
     static void Farther(string kind)
     {
         var walks = kind.StartsWith("on foot"); var within = kind.Contains("within");
         GameWorld.FrameSeconds = kind.Contains("33 ms") ? 0.033f : kind.Contains("60 frames") ? 1 / 60f : kind.Contains("15 frames") ? 1 / 15f : 0.05f;
         Meet(!walks, walks ? 12 : within ? 15.1f : kind.Contains("beyond") ? 15.4f : 20, kind.EndsWith("animal first"));
         var by = kind.StartsWith("animal") ? OfAnimal() : table.Rider;
+        Ground.StartTwice = kind.Contains("start twice");
         Look(by);
         Order();
         Runner.Measured("decision: " + Restart.LastRefusal);
         table.Check(Taken && (within ? Table.Walked(table.Walker) <= 3 : Table.Walked(table.Walker) > 3), "the one who walks comes there, and that takes " + (within ? "one Move" : "more than one Move"));
         table.Check(struckRider == (kind.StartsWith("rider") ? 1 : 0) && struckMount == (within ? 1 : 0), "blows: rider " + struckRider + ", animal " + struckMount);
-        table.Check(Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position) <= Reach + Longer(by) + 0.06f, "the one who is ordered stands in reach: " + Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position).ToString("F3") + " m of " + (Reach + Longer(by)).ToString("F3"));
+        table.Check(Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position) <= Reach + Longer(by) + 0.005f, "the one who is ordered stands in reach: " + Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position).ToString("F3") + " m of " + (Reach + Longer(by)).ToString("F3"));
         // By the game's own question: who rode or walked too far has no Standard action; the rider, who sat, keeps it for whatever comes next, unless the rider struck.
-        table.Check(table.Mount.HasStandardAction() == (walks || kind.StartsWith("rider") && Table.Walked(table.Mount) <= 3) && (walks || table.Rider.HasStandardAction() == !kind.StartsWith("rider")), "who has a Standard action left: animal " + table.Mount.HasStandardAction() + ", rider " + table.Rider.HasStandardAction());
+        table.Check(table.Mount.HasStandardAction() == (walks || kind.StartsWith("rider") && Table.Walked(table.Mount) <= 3) && table.Rider.HasStandardAction() == (!walks && !kind.StartsWith("rider")), "who has a Standard action left: animal " + table.Mount.HasStandardAction() + ", rider " + table.Rider.HasStandardAction());
         table.Check(Table.Standard(table.Mount) == (within ? 6 : 0) && Table.Standard(table.Rider) == (kind.StartsWith("rider") ? 6 : 0), "who strikes pays with the Standard action, nobody else");
     }
 
@@ -375,7 +378,7 @@ static class FiveFoot
 
     [Scenario("An animal that moves slower than the game counts its step: a step it cannot walk is not offered, an offer that has come to be one is refused before anybody moves or pays, and what is offered is made",
         "rider: as fast as counted", "rider: faster", "rider: a little slower", "rider: slower", "rider: slower after the hover", "rider: slower after the hover, animal first", "rider: slower, and as fast again after the refusal", "rider: at 0.675 of the speed after the hover, 7 mm too few", "rider: at 0.680 of the speed after the hover, 4 mm to spare",
-        "rider: the way's start twice, at 0.70 of the speed after the hover", "rider: the way's start twice, at 0.80 of the speed after the hover, 7 cm to spare",
+        "rider: the way's start twice, at 0.675 of the speed after the hover, 7 mm too few", "rider: the way's start twice, at 0.680 of the speed after the hover, 4 mm to spare",
         "animal: as fast as counted", "animal: faster", "animal: slower", "animal: slower after the hover", "animal: slower after the hover, animal first")]
     static void Paced(string kind)
     {
@@ -383,7 +386,7 @@ static class FiveFoot
         Ground.StartTwice = kind.Contains("start twice");
         var by = kind.StartsWith("animal: ") ? OfAnimal() : table.Rider;
         var again = kind.EndsWith("refusal"); var spare = kind.EndsWith("to spare"); var later = !spare && kind.Contains("after the hover") || again;
-        var share = kind.Contains("faster") ? 1.5f : kind.Contains("a little") ? 0.95f : kind.Contains("0.675") ? 0.675f : kind.Contains("0.680") ? 0.68f : kind.Contains("0.70") ? 0.7f : kind.Contains("0.80") ? 0.8f : kind.Contains("slower") ? 0.5f : 1;
+        var share = kind.Contains("faster") ? 1.5f : kind.Contains("a little") ? 0.95f : kind.Contains("0.675") ? 0.675f : kind.Contains("0.680") ? 0.68f : kind.Contains("slower") ? 0.5f : 1;
         if (!later && !spare) Pace(share);
         var offer = Look(by);
         if (spare) { Runner.Measured("at the hover: " + Carries); Pace(share); }
@@ -742,6 +745,7 @@ static class FiveFoot
         Restart.FillGroundPreview(table);
         var rider = table.Turn.ActionsStates.FiveFootStep.CanUse; var animal = Restart.Partner.ActionsStates.FiveFootStep.CanUse;
         Runner.Measured("a step: the rider's own turn " + table.Turn.HasFiveFootStep() + ", shown to the animal " + animal + ", came " + table.Came(table.Mount));
+        table.Check(Restart.ShownForTheAnimal(table.Turn.ActionsStates.FiveFootStep) == Restart.Partner.ActionsStates.FiveFootStep, "the panel's place for the step shows the animal's own");
         table.Check(table.Turn.HasFiveFootStep() && animal == !kind.EndsWith("used up"), "the animal's preview follows the animal");
     }
 

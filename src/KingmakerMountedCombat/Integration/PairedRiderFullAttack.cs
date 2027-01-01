@@ -233,13 +233,6 @@ namespace KingmakerMountedCombat.Integration
             return probe;
         }
 
-        // A way may name the place it starts from twice. The game's first tick then only turns the mover to nowhere, and the next ones bring its
-        // heading in by halves (UnitMovementAgent.TickMovement): in all the mount comes as much less far as it goes in one frame.
-        private float MetresLostAtStart(System.Collections.Generic.List<UnityEngine.Vector3> way) =>
-            way.Count > 2 && GeometryUtils.MechanicsDistance(way[0], way[1]) < PairedAttackClickProbe.StepMinimumDisplacementMetres &&
-            GeometryUtils.MechanicsDistance(relationship.Mount.Position, way[1]) < PairedAttackClickProbe.StepMinimumDisplacementMetres
-                ? Kingmaker.Game.Instance.TimeController.DeltaTime * movementState.MoverSpeed(relationship.Mount) : 0f;
-
         // How much of the way the mount walks until the one who is ordered can strike, by the very test that admits the blow: distance from both, and sight.
         // Endless when it never can. The test is asked every five centimetres, from where the enemy first comes near enough,
         // and between the last place that fails it and the first that passes it down to a hundredth of a millimetre, less than which no tick moves the mount.
@@ -247,7 +240,7 @@ namespace KingmakerMountedCombat.Integration
         {
             const float Every = 0.05f;
             var probe = StrikeProbe(by, target);
-            var metres = MetresLostAtStart(way); var from = relationship.Mount.Position;
+            var metres = 0f; var from = relationship.Mount.Position;
             var reach = probe.PairApproachRadius + MountedCombatSpatialPolicy.RangeTolerance;
             for (var next = 0; next < way.Count; next++)
             {

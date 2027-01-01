@@ -91,7 +91,7 @@ $members=[ordered]@{
  'ADAPTER_ALLOCATION'=((ExtractRegion $adapter '        private sealed class Allocation' '        private readonly ActorAllocationLifetime') +
   (ExtractRegion ([IO.File]::ReadAllText((Join-Path $integration 'MountedMovementStateAdapter.MountMetres.cs'))) '        internal sealed class MoveTravelRecord' '        // Ordinary movement and the step in'))
  'ADAPTER_GET'=(Extract $adapter 'private Allocation Get(UnitEntityData mount)')
- 'ADAPTER_TICK'=(Extract $adapter 'internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime)')
+ 'ADAPTER_TICK'=(Extract $adapter 'internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime, UnitEntityData attacker = null)')
  'ADAPTER_STEP_ENDPOINT'=(ExtractRegion $adapter '        // PR #70 round 16 (R13-F5, R15-F1, R15-F2): the step-executable duration' '        // The agent''s own speed (MaxSpeed), contained')
  'ADAPTER_ORDER'=(Extract $adapter 'internal float RemainingOrderMetres(UnitEntityData actor, bool step, bool singleMove, out bool stepCounterBinds)')
  'ADAPTER_STEP_SPENT'=(Extract $adapter 'internal bool StepIsSpent(UnitEntityData actor)')

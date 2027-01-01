@@ -6,7 +6,7 @@ Scenarios: `tests/MountedInteractions/FiveFoot.cs`, run by `scripts/Test-FiveFoo
 ## Seven faults, repaired
 
 **1. A step that never began.** When the next point of the path is exactly where the mount stands, for example because the search names its start twice, the game's first tick moves nobody and goes on to the next point. The mod's bound of a
-step looked for movement in that tick, found none and ended the step at 0 m. It now grants the shortest tick there. The game still spends part of the step on coming up to speed, on foot as well: 2.0 m instead of 2.2 m for a nearly whole step.
+step looked for movement in that tick, found none and ended the step at 0 m. It now grants the shortest tick there, which costs next to nothing. The game still spends part of such a step on coming up to speed, on foot as well: 2.0 m instead of 2.2 m for a nearly whole step on the ground. A step to an ordered attack no longer loses that (third fault).
 
 **2. A step cursor that stayed after an attack.** During the rider's attack the limit in place is the attacked enemy's, often a step. If the pointer went to the ground, then across somebody, and back to the ground, the game kept that limit as
 the player's choice, and the next ride ended after 2.3 m. This was known from reading; it is now reproduced. The game does the same on foot. It is repaired for the rider of a pair only: while the rider's order runs, the ground choice made before it
@@ -24,9 +24,9 @@ on a way of 1.55 m without a blow. Such an order is now refused before the first
 action") and with a mount that has one action only. Nothing is added to what the order gets: a mount at 0.675 of its speed comes 1.543 m, 7 mm less than the 1.55 m to the blow, and is refused; at 0.680 it has 4 mm to spare and strikes.
 
 The same holds for the animal's own attack, with the animal selected. Its blow is judged by its own reach, without the 5 cm that the rider's has. It normally walks the very way the cursor showed, as a character on foot does, so a wall that appears in
-between does not change that way. If the way has to be searched again, for example because the mouse went to a window after the click, the new way is judged, and one that is too long is refused. For a blow of its own after a ride the animal may use one Move and no more, because the second takes the Standard action that the blow needs (seventh fault). The refusal then says that the mount would have no action left to attack. Two things could still cost it that action on the way. The game lends the last few centimetres of a way a
-whole frame; a frame that would end beyond the first Move now ends with it. And on a way that names its start twice the mount stands still for one frame and then needs as much as another to come up to speed. The first is no longer charged for an ordered ride, as for a step; the second is
-added to the way before it is compared, for a step too. The check also holds after a load in the middle of a turn, when what was ridden before is worked out from its time and from the speed of the moment.
+between does not change that way. If the way has to be searched again, for example because the mouse went to a window after the click, the new way is judged, and one that is too long is refused. For a blow of its own after a ride the animal may use one Move and no more, because the second takes the Standard action that the blow needs (seventh fault). The refusal then says that the mount would have no action left to attack. The end of the way could still cost it that action. The game lends the last few centimetres of a way a
+whole frame; a frame that would end beyond the first Move now ends with it. A way that names its start twice used to cost a ride up to two frames: one standing still, and as much again to come up to speed. On the way to an ordered attack, step or ride, the mount now goes straight on to the next point, as the game's own mover does in two of its modes, and walks the same way as with the start named once.
+The check also holds after a load in the middle of a turn, when what was ridden before is worked out from its time and from the speed of the moment.
 
 **4. A full attack that was no longer offered.** When the rider's attack was stopped before its first blow, nothing was paid, yet the cursor offered one attack at most for the rest of the turn. The game marks an attack as used when its order starts.
 The pair's order starts with the approach; that of a character on foot starts later. Found while the third fault was repaired; released main has it, and the game on foot has not. The marks are now worked out again from what was really paid. They are only
@@ -44,7 +44,7 @@ has paid nothing for the way. Within one Move, and in real time, nothing changes
 
 ## Promise and result
 
-The cursor's promise was compared with both outcomes in 25 cases: the rider or the animal selected, each of them first in the initiative; in reach, a step away, at the end of a step, a ride away, after a step and after a ride. In each case the rolls of
+The cursor's promise was compared with both outcomes in 28 cases: the rider or the animal selected, each of them first in the initiative; in reach, a step away, at the end of a step, a ride away, after a step and after a ride. In each case the rolls of
 the one who was ordered are those the cursor offered, and the pair's other half strikes as this table says. Step, ride and payment agree too. With the animal selected it strikes alone, and its own reach counts.
 
 | Before the click, the rider selected | Rider | Animal with two natural attacks |
@@ -55,7 +55,7 @@ the one who was ordered are those the cursor offered, and the pair's other half 
 | Farther, or after a ride, within one Move of the animal | one attack | one |
 | A ride of more than one Move | one attack | none |
 
-A click whose shown way no longer leads into reach, because the enemy moved away, is dropped. Nobody moves or pays. A way that changes after the click's promise is refused (third fault).
+A click whose shown way no longer leads into reach, because the enemy moved away, is dropped. Nobody moves or pays. A way that changes after the click's promise is refused if the order cannot carry the pair along it (third fault); one that it can is ridden.
 
 **The third row stays.** The path on the ground is drawn to the rider's own reach, which is shorter than the pair's. In the last 0.4 m or so that path is longer than a step although the pair's way is not, so the animal rides and loses its second
 attack. A step could be offered there only against the game's own cursor, which would show the enemy as out of range. A step ordered on the ground first, and the attack after it, keeps both. Whether that is worth it is an owner decision.

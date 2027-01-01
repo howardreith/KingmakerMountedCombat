@@ -132,6 +132,8 @@ static class Restart
     // The pair's ground preview with the rider selected: the game's path writes what it predicts into the rider's turn, and the mod into the animal's.
     internal static void FillGroundPreview(Table table) =>
         Turns.GetType().GetMethod("FillPairedMountStates", All).Invoke(Turns, new object[] { Kingmaker.TurnBasedMode.PathVisualizer.Instance, table.Turn.ActionsStates });
+    internal static Kingmaker.TurnBasedMode.Controllers.CombatAction ShownForTheAnimal(Kingmaker.TurnBasedMode.Controllers.CombatAction slot) =>
+        (Kingmaker.TurnBasedMode.Controllers.CombatAction)Turns.GetType().GetMethod("PairedSlotAction", All).Invoke(Turns, new object[] { slot });
     internal static string LastRefusal => Lines("refused before the mount moves").LastOrDefault() ?? "none";
 
     static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();

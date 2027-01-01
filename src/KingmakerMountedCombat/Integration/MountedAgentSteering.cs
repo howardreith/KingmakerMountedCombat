@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Reflection;
+using Kingmaker.Utility;
 using Kingmaker.View;
 using UnityEngine;
 
@@ -28,8 +29,26 @@ namespace KingmakerMountedCombat.Integration
         // PR-2 round 24 (R22-F2, R23-F1): the installed direction-rule facts (TickMovement IL_00bd-00e1 and IL_0280-02a9).
         private static readonly FieldInfo FirstTickField = Field(typeof(UnitMovementAgent), "m_FirstTick", 0x040011AD, typeof(bool));
         private static readonly FieldInfo Velocity = Field(typeof(UnitMovementAgent).BaseType, "m_Velocity", 0x040011D1, typeof(Vector3));
+        private static readonly MethodInfo SetWaypoint = Method("SetWaypoint", 0x060018BA);
         private static readonly PropertyInfo MaxSpeed = typeof(UnitMovementAgent).GetProperty("MaxSpeed",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        private static MethodInfo Method(string name, int token)
+        {
+            var method = typeof(UnitMovementAgent).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly, null, new[] { typeof(int) }, null);
+            return method != null && method.MetadataToken == token && method.ReturnType == typeof(void) ? method : null;
+        }
+
+        // A way may name the place it starts from twice. The installed first tick then turns the mover to nowhere and stands still for a whole frame,
+        // and the next ones bring the heading back in by halves; all of it is charged. For a mount on its way to an ordered attack that is movement
+        // the offer counted on. So its mover goes on to the next point before the first tick, as TickMovement itself does in force mode; the first
+        // tick is then the one of the same way with the place named once. Nothing else of the mover is touched; without the exact method nothing is.
+        internal static void PassRepeatedStart(UnitMovementAgent agent, Vector3 at)
+        {
+            List<Vector3> path; int next; Vector2 waypoint;
+            if (SetWaypoint == null || !TryRead(agent, out path, out next, out waypoint) || next != 1) return;
+            while (next < path.Count - 1 && Vector2.Distance(path[next].To2D(), at.To2D()) <= 0.0001f) SetWaypoint.Invoke(agent, new object[] { ++next });
+        }
 
         private static FieldInfo Field(System.Type owner, string name, int token, System.Type type)
         {

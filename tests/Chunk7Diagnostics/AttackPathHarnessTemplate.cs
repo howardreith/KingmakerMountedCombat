@@ -1611,6 +1611,8 @@ namespace KingmakerMountedCombat.Integration
             return path != null;
         }
         internal static float PhysicalSpeed(Kingmaker.View.UnitMovementAgent agent) => agent == null ? float.NaN : agent.MaxSpeed;
+        // Played on the game's own mover in tests/MountedInteractions/FiveFoot.cs; no movement of this harness names an attacker.
+        internal static void PassRepeatedStart(Kingmaker.View.UnitMovementAgent agent, UnityEngine.Vector3 at) { }
         // Round 22 (R20-F1): makes the steering read fail (as a contained failed read of the installed fields does).
         internal static bool SteeringUnreadable;
         // Round 24: the direction-rule facts (the production reader: MountedAgentSteering.TryReadDirectionFacts); DirectionFactsUnreadable fails it.

@@ -281,6 +281,7 @@ namespace KingmakerMountedCombat.Integration
             var nominalUsed = NominalForMode(physicalSpeed, nominalSpeed, stepMode);
             allocation.SettleStepTravel(mount.Position);
             allocation.MoveTravel.Settle(mount.Position);
+            if (attacker != null) MountedAgentSteering.PassRepeatedStart(mount.View?.AgentASP, mount.Position);
             speedScopeActor = mount; speedScopePhysical = physicalSpeed; speedScopeNominal = nominalSpeed;
             try
             {
@@ -380,10 +381,6 @@ namespace KingmakerMountedCombat.Integration
                 deltaTime = 0f;
                 return "mountMove=speed-unreadable;tick=" + tick.ToString("R");
             }
-            // A way may name the place it starts from twice. The first tick then moves nobody, and a whole frame of a ride to an enemy would be
-            // charged for standing still, which can be the frame the blow needs. As for a step, the shortest tick is granted there.
-            if (!stepMode && !gatedTick && attacker != null && deltaTime > 0f && PassesItsPoint(mount, steering, physicalSpeed, deltaTime))
-                deltaTime = Math.Min(deltaTime, PairedAttackClickProbe.StepMarginMetres / physicalSpeed);
             var cooldown = mount.CombatState.Cooldown;
             var before = cooldown.MoveAction;
             // Within a prepared allocation native time passing must not turn an
@@ -538,15 +535,6 @@ namespace KingmakerMountedCombat.Integration
                 Kingmaker.Utility.GeometryUtils.MechanicsDistance(position, selected.Stop).ToString("R") + ";evaluated=" + evaluated + (affordableEnd ? ";affordableEnd" : "") +
                 ";rule=" + rule + (zeroTurn ? ";zeroCombatAngular(searched=" + found.ToString("R") + ";forwardCollinear=" + aligned + ")" : "") + ";result=" + (established ? "Bounded" : "Unestablished") + ")";
             return established ? StepBound.Bounded : StepBound.Unestablished;
-        }
-
-        // Whether the shortest tick would only go on to the next point of the way, because this one is where the mount stands.
-        private static bool PassesItsPoint(UnitEntityData mount, MountedSteeringFacts steering, float speed, float permitted)
-        {
-            List<Vector3> path; int cursor; Vector2 waypoint;
-            if (!(speed > 0f) || !steering.Readable || steering.ForceMode || !MountedAgentSteering.TryRead(mount.View?.AgentASP, out path, out cursor, out waypoint) || path == null || path.Count == 0) return false;
-            return PairedAttackClickProbe.OnlyPassesItsPoint(PairedAttackClickProbe.SimulateTick(path, cursor, mount.Position, new Vector2(steering.HeadingX, steering.HeadingZ), speed, steering.AgentSpeed,
-                steering.CombatAngularSpeed, Math.Min(permitted, PairedAttackClickProbe.StepMarginMetres / speed), PairedAttackClickProbe.RuleOf(steering), waypoint), mount.Position);
         }
 
         // Round 22 (R20-F1): the explicit result of the step bound (StepExecutableTick).
