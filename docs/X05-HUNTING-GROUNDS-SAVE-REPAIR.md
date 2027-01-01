@@ -98,10 +98,12 @@ archive that was written after such a repair; a battle that overtakes a save; th
 
 These priorities are unchanged. They need a new save only where the table says "ask again".
 
-**Corrected here.** Released main fails each of these; the rest passed there too:
+**Corrected here:**
 
-- **An attack that fails after the game has taken it.** An error at that moment was answered with "failed closed", but the blow was struck and paid all the same, without an owner. In section 5 this was only read from source, as a
-  way to hold saves for ever; now the refusal withdraws the order ([verdicts](evidence/known-issues-2/save-wait-scenarios.txt)). The endless wait itself was not reproduced: the offline game has no attack animation to stop in.
+- **An attack that fails after the game has taken it.** An error at that moment was answered with "failed closed". On released main, in turns, the blow was struck and paid all the same, without an owner. In real time nobody struck and nobody paid within the four
+  seconds watched, but the order stayed behind and a save would wait for it. Now the refusal withdraws the order, and it does so before and without any report: when the log failed a second time, the first version of this correction kept the
+  order and gave it again at the next update ([main](evidence/known-issues-2/save-wait-scenarios.txt), [the first version](evidence/known-issues-2/save-wait-scenarios-round1.txt), [now](evidence/known-issues-2/save-wait-scenarios-now.txt)).
+  In section 5 this was only read from source, as a way to hold saves for ever. The endless wait itself was not reproduced: the offline game has no attack animation to stop in.
 - **Unloading Mounted Combat** while one of its saves waits, is written or is queued is refused with the reason. Before, a queued one would have failed inside the game's queue. Reached only through the mod manager's reload button.
 - **An extra pause.** The game can pause when a spell is interrupted, if the player wants that. For the spell of a dead caster that a save ends, the game is no longer asked. Only that one question is left out: no pause is ever taken back,
   so the player's own, one that a battle brings and one that another spell asks for all stay.

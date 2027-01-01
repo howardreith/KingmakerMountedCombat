@@ -148,7 +148,8 @@ static class SaveWaits
 
     static int Hooks => HarmonyInstance.Create("kmc.tests.count").GetPatchedMethods().Count(method => { var info = HarmonyInstance.Create("kmc.tests.count").GetPatchInfo(method); return info.Prefixes.Concat(info.Postfixes).Concat(info.Transpilers).Any(one => one.owner.Contains("KingmakerMountedCombat") || one.patch.DeclaringType.Assembly.GetName().Name == "KingmakerMountedCombat"); });
 
-    [Scenario("The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once both have ended it unloads", "waiting and queued")]
+    [Scenario("The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once none is left it unloads",
+        "waiting and queued", "queued behind the game's own loading")]
     static void Unload(string kind)
     {
         var table = new Table(); NoSound();
@@ -158,16 +159,30 @@ static class SaveWaits
         System.Func<object> root = () => main.GetField("root", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
         var before = root(); var hooks = Hooks;
         table.Check(before != null && hooks > 50, "the mod is loaded: " + hooks);
-        var busy = new Lasting(friend);
-        Save first = new Save(table, "first"), second = new Save(table, "second");
-        Ticks(table, 3);
-        table.Check(first.Waits && !first.Written && !second.Waits && !second.Over, "the first save waits, the second stands behind it");
         System.Action refused = () =>
         {
             table.Check(!entry.OnUnload(entry), "the unload is refused");
             table.Check(ErrorLog.Errors.RemoveAll(line => line.Contains("A save is still waiting")) > 0, "and says why");
             table.Check(ReferenceEquals(root(), before) && Hooks == hooks && table.Riding, "the mod, its hooks and the pair are still there: " + Hooks);
         };
+        if (kind != "waiting and queued")
+        {
+            var loads = true;
+            System.Collections.Generic.IEnumerator<object> own() { while (loads) yield return null; }
+            Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.StartLoadingProcess(own(), null, Kingmaker.EntitySystem.Persistence.LoadingProcessTag.Save);
+            var behind = new Save(table, "behind"); Ticks(table, 3);
+            table.Check(!behind.Waits && !behind.Over && !behind.Written, "the save stands behind the game's own loading");
+            refused();
+            loads = false; for (var frame = 0; frame < 30 && !behind.Over; frame++) Ticks(table, 1);
+            table.Check(behind.Written && behind.Over, "the save had its turn: " + behind.Why);
+            Ticks(table, 3);
+            table.Check(entry.OnUnload(entry) && root() == null && Hooks == 0, "now it unloads, and nothing of it is left: " + Hooks);
+            return;
+        }
+        var busy = new Lasting(friend);
+        Save first = new Save(table, "first"), second = new Save(table, "second");
+        Ticks(table, 3);
+        table.Check(first.Waits && !first.Written && !second.Waits && !second.Over, "the first save waits, the second stands behind it");
         refused();
         Ticks(table, 3);
         table.Check(first.Waits && !second.Over, "both saves go on as before");

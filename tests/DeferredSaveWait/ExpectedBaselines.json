@@ -133,6 +133,8 @@
     "fd80fb12466a205851e94cd142f22f6aa0d7eed2": {
       "what": "v0.2.24 and main before the X05 repair",
       "failed": [
+        "stranded: a save whose own writer fails is a fault, not a drop, before the controls are held",
+        "stranded: a save whose own writer fails is a fault, not a drop, after the controls are held, and the cleanup fails with it",
         "wait: combat that begins while exploration saves wait frees orders at once and retires every one of them",
         "wait: the step on which the last blocker settles as combat begins retires the save",
         "wait: a queued exploration save activated in combat retires although nothing blocks it",
@@ -228,6 +230,8 @@
     "a32664d2fd9028d4de4733ae348c8d2178887ccc": {
       "what": "first X05 repair",
       "failed": [
+        "stranded: a save whose own writer fails is a fault, not a drop, before the controls are held",
+        "stranded: a save whose own writer fails is a fault, not a drop, after the controls are held, and the cleanup fails with it",
         "wait: a size dismount preserves combat pause while a later projectile still gets game time",
         "wait: a combat save still queued when its battle ends never holds or enters the next one; peace seen by the save ahead",
         "wait: a combat save still queued when its battle ends never holds or enters the next one; peace reported by the end of combat",
@@ -311,6 +315,8 @@
     "af4108c6d7116d011b439f2575fdfc4426721784": {
       "what": "head reviewed in Pro review R1 of PR #121",
       "failed": [
+        "stranded: a save whose own writer fails is a fault, not a drop, before the controls are held",
+        "stranded: a save whose own writer fails is a fault, not a drop, after the controls are held, and the cleanup fails with it",
         "wait: a size dismount preserves combat pause while a later projectile still gets game time",
         "wait: a save that released orders for combat cannot write when peace returns before its next tick",
         "wait: an overtaken save cannot restore its command hold between combat end and queue tick",
@@ -390,6 +396,9 @@
     "91a0b098b7dfaf35b08d14fae39a3504640557a1": {
       "what": "head reviewed in review round 2 of PR #200",
       "failed": [
+        "wait: a save asked for from an open window that cannot wait there says so, and asks to close it",
+        "stranded: ending a dead caster's spell asks for no pause, and every other pause stays",
+        "stranded: the guard of the unload sees a save that waits, writes or stands in the queue, and nothing else",
         "stranded: a save dropped while or after it is written is told by what its worker did, first=True, still writing=False, written",
         "stranded: a save dropped while or after it is written is told by what its worker did, first=True, still writing=False, fault",
         "stranded: a save dropped while or after it is written is told by what its worker did, first=True, still writing=False, lost",
