@@ -347,6 +347,8 @@ namespace KingmakerMountedCombat.Domain
             if (!desired)
             {
                 foreach (var keys in restoreKeys) keys.Clear();
+                // Nothing is compared until the next publication, which may be never: the arrays of the last comparison are let go.
+                Array.Clear(looked, 0, looked.Length);
             }
             string error = null;
             foreach (var pair in arrays)

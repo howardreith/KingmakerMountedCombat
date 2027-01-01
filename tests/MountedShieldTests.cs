@@ -30,6 +30,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("kmc publication: a feat that did not register is never offered and the other optional feat is unaffected", PartialRegistration);
             runner.Run("kmc publication: a settled full comparison reads every list in every call and writes none", SettledComparison);
             runner.Run("kmc publication: every loss is found before the first write, and a failed write is tried again", LossesBeforeWrites);
+            runner.Run("kmc publication: a disable lets go of every array that was compared, a replaced one included", DisableReleasesArrays);
             runner.Run("mounted shield contract: the donor contract diagnostics name Mounted Shield; Mounted Archery's text is unchanged", ContractDiagnostics);
             runner.Run("mounted shield ledger: one rider is reconciled alone at the mount's AC read or its equipment change (review finding 2)", ReconcileOneRider);
             runner.Run("kmc publication: the per-frame full refresh withdraws an in-place required edit before any selection (review finding 3)", InPlaceRequiredEditWithdrawsWithinAFrame);
@@ -505,6 +506,36 @@ namespace KingmakerMountedCombat.Tests
             failing.FailWrites = false;
             TestRunner.True(!failing.Set.MountedShieldAvailable() && failing.Arrays.Keys.All(key => !failing.Has(key, failing.MountedShield)), "The next question removes it from the lists that were left.");
             failing.AssertCoherent("after a failed write");
+        }
+
+        private static void DisableReleasesArrays()
+        {
+            foreach (var closed in new[] { false, true })
+            {
+                var lists = new Lists();
+                lists.Set.Apply(true, key => key);
+                var old = ComparedArrays(lists, closed);
+                lists.Set.Apply(false, key => key);
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                TestRunner.True(old.All(pair => !pair.Value.IsAlive), "Still held after the disable: " + string.Join(",", old.Where(pair => pair.Value.IsAlive).Select(pair => pair.Key).ToArray()));
+                TestRunner.True(lists.Arrays.Keys.All(key => lists.Count(key, lists.MountedCombat) == 0 && !lists.Has(key, lists.MountedArchery) && !lists.Has(key, lists.MountedShield)), "No KMC entry stays in a list.");
+                // The next enable compares again, from the arrays as they are then.
+                lists.Set.Apply(true, key => key);
+                TestRunner.True(!lists.Set.Refresh(true) && lists.Set.MountedArcheryAvailable() && lists.Arrays.Keys.All(key => lists.Count(key, lists.MountedCombat) == 1), "Enabled again, every list offers Mounted Combat once.");
+                GC.KeepAlive(lists);
+            }
+        }
+
+        // In a method of its own, so that no local of the test keeps an array alive. The last comparison sees every published array;
+        // then another mod replaces one of them, and nothing is compared before the disable.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static Dictionary<string, WeakReference> ComparedArrays(Lists lists, bool closed)
+        {
+            if (closed) lists.Set.Suspend(KmcOptionalCombatFeat.MountedShield);
+            TestRunner.True(!lists.Set.Refresh(true), "The lists are settled.");
+            var old = lists.Arrays.ToDictionary(pair => pair.Key, pair => new WeakReference(pair.Value));
+            lists.Arrays["ordinary"] = lists.Arrays["ordinary"].Concat(new[] { new object() }).ToArray();
+            return old;
         }
 
         private static void ShieldWithdrawalIsolated()
