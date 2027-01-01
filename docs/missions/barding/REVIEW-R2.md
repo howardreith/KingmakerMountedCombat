@@ -169,6 +169,10 @@ Codex read `3fa3302a`: ready for guarded games, not for the draft. "Before" is t
 
 Codex read `547e70e1`: ready for guarded games; both findings of the eleventh reading repaired. One sentence of the box, older than that commit, was still untrue: a suit that was sold "has to" be bought back to finish the work on it. Craft Magic Items goes on with a spare of the same kind if the party has one, so buying the first back could cost 75 gold for nothing. It now says "may have to".
 
+### And its thirteenth reading
+
+Of `e27f08a9`: ready for live runs and for the draft. Two things to mend, both in the launcher's reading of the Cavalier's switch: an assignment split over two lines passed unseen, and a git set to print line numbers was read wrongly. `8a7dd89c` reads whole files instead; cases for both are in `Test-CavalierPublic.ps1`.
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise
@@ -209,6 +213,13 @@ is this mod's own row and goes with it; and the visit notes, which stand in the 
 
 One game failed by its own plan and stays recorded as failed (laptop, run 53112892000, 3bf898b7, `barding-tiers-light`). The names of the two tier plans were not on the list of plans that run with this mod alone, so the whole mod set was loaded and Call of the Wild uncovered the game's own slot, which the reader rightly did not
 take for this mod's list; and as nobody mounted, the trace of events was empty. All thirteen light designs were bought, worn and sold back for the written prices in it, through the game's own slot. The names are on the list now, the plans mount once, and `Test-CrowdedAttackPlans.ps1` asks every barding plan for its mod set.
+
+`barding-sites` (laptop, run 53168307963, 2d54731e) was played to its end, and its reader refused it in four checks. All four were the reader's own: it asked that every find be identified in the bags, which the game decides by a roll of a member with a rank in Knowledge (Arcana); it asked for the word Success at the end of a walk, where the
+game says Interrupt when the walk ends more than 0.3 m from its spot (here 0.53 m, beside the goods); and it did not know the ledge at the entry of the Flintrock Grassland, from which only the story takes the party down. The reader is right about these now, and asks in return that each walk begin at the one entry of its place. It accepts
+the same evidence. The run stays recorded as failed, and a fresh one is to carry the criteria. What the ledge means for The Last Outrider is in [the places](SPRINT-05-LOOT.md) and is the owner's to decide.
+
+`barding-cost` failed twice, on the laptop (53149457892, 2d54731e) and on DATA (`cav08-plan-barding-cost-03`, 8a7dd89c): both times the plan ran out of its 480 seconds, because it counts frames and those were longer that day, with and without the suits alike. Its six standing windows are half as long now and its limits are the same
+([the cost](SPRINT-06-PLAYABLE.md)).
 
 @PLAYED@
 
