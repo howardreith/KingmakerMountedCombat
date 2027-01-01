@@ -1,3 +1,6 @@
+SUPERSEDED on 31 December 2026 by rider-threat-by-order.txt, and kept as it was written. Its "9 mismatches" are explained there. It counted single swings, mixed Pounces with
+plain charges, named no run, and was wrong in saying that no run under size spells was counted.
+
 Whom a seated rider threatens at the moment of their own strike, from game runs already on record
 =================================================================================================
 Read on 31 December 2026 from the strike records of the automation runs kept on DATA; no game was started for it.

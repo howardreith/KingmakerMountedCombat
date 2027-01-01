@@ -1132,7 +1132,7 @@
         "Test-ChargeBuffContracts.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-plan bearboar-bear-charges: eight charges, at least one ending in the last 5 cm beyond the animal's ordinary reach, each with one strike of the rider and one of the Bear; read by Test-KmcPlanAllowance, which Test-ChargeReachReader.ps1 checks",
+        "cavalier-plan bearboar-bear-charges: eight charges, at least one ending in the last 5 cm beyond the animal's ordinary reach, each with one strike of the rider and one of the Bear; its reader is checked by Test-ChargeReachReader.ps1",
         "cavalier-plan bearboar-bear-charge, -boar-, -dog-, -wolf-, -elk-, -smilodon-, -leopard- and -monitorlizard-charge: one charge each, with the seat through it, and Pounce where the grown cat has it; they do not reach for the last 5 cm"
       ],
       "neighbors": [
