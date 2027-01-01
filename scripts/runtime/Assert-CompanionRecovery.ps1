@@ -302,6 +302,12 @@ function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead, [switch]$Late
         if ($slept.Count -ne 1 -and -not $fallen.Contains($unit)) { throw "$unit did not rest in $Camp ($($slept.Count) nights)." }
         if (-not $fallen.Contains($unit)) { $was = Get-RecoveryLife $r.before $unit "The start of $Camp"; if ($was.conscious -ne $true -or $was.dead -ne $false) { throw "$unit is $($was.life) at the start of $Camp, which nothing in the plan declares." } }
     }
+    # And nobody had more or less than that one: the game's healing of it, then its one word of it, and whoever was brought back was back before both. In every recorded
+    # rest, in the field and at Oleg's, it is so for each that slept; the dead that stayed dead have neither.
+    $own = [ordered]@{}; foreach ($one in $log) { if ([string]$one.step -ceq $Camp -and [string]$one.k -cin 'night','rest') { $who = [string](Get-KmcPlanField $one 'id'); $own[$who] = @($own[$who] | Where-Object { $null -ne $_ }) + @($one) } }
+    foreach ($who in @($own.Keys)) { $its = @($own[$who]); $name = [string](Get-KmcPlanField $its[0] 'unit'); $way = @($its | ForEach-Object { [string]$_.k }) -join ', '
+        if ($way -cne 'night, rest') { throw "$Camp gave $(if ($name) { $name } else { 'a stranger' }) not one night with its one rest, but: $way." }
+        $up = @($log | Where-Object { [string]$_.step -ceq $Camp -and [string]$_.k -ceq 'resurrected' -and [string](Get-KmcPlanField $_ 'id') -ceq $who -and $_.n -gt $its[0].n }); if ($up.Count) { throw "$name had its night in $Camp before it was brought back (row $($up[0].n))." } }
     if ($null -ne (Get-KmcPlanField $r 'autosave') -and $r.autosave.restored -ne $true) { throw "$Camp did not return the autosave setting." }
     foreach ($unit in @($fallen.Keys)) {
         $life = Get-RecoveryLife $r.before $unit "The start of $Camp"
@@ -413,20 +419,25 @@ function Assert-RecoveryRidden($Run, [string]$Mount, [string]$Move, [string]$Dis
     $pair = (Get-KmcPlanRow $Run $Mount).result.pair
     Assert-KmcPlanMountRecord $pair ([string]$Run.units.$Rider.id) ([string]$Run.units.($Rider + 'Mount').id)
     foreach ($earlier in @($Run.steps | Where-Object { [string]$_.do -ceq 'mount' -and [string]$_.id -cne $Mount -and [int]$_.f -lt (Get-KmcPlanRow $Run $Mount).f })) { if ([string]$earlier.result.pair.id -ceq [string]$pair.id) { throw "$Mount is the pair that ended in $($earlier.id)." } }
-    $moved = Get-KmcPlanRow $Run $Move; $ends = @{}
+    [void](Assert-RecoveryWent $Run $Move $Rider 2)
+    if ((Get-KmcPlanRow $Run $Dismount).result.dismounted -ne $true) { throw "$Rider did not get off in $Dismount." }
+}
+# A ride by one order to a place: both went, together and there. Gives back how far the animal is from where it stood.
+function Assert-RecoveryWent($Run, [string]$Move, [string]$Rider, [double]$Least) {
+    $moved = Get-KmcPlanRow $Run $Move; $ends = @{}; $far = 0.0
     foreach ($unit in $Rider, ($Rider + 'Mount')) {
         $from = @($moved.before | Where-Object { [string]$_.unit -ceq $unit }); $to = @($moved.after | Where-Object { [string]$_.unit -ceq $unit })
         if ($from.Count -ne 1 -or $to.Count -ne 1) { throw "$Move does not say where $unit was." }
         if (-not (Test-RecoveryPlace $from[0].at) -or -not (Test-RecoveryPlace $to[0].at)) { throw "$Move does not say where $unit was." }; $ends[$unit] = $to[0].at
-        $way = Get-RecoveryApart $to[0].at $from[0].at
-        if (-not ($way -ge 2)) { throw "$unit went $([Math]::Round($way, 2)) m in $Move." }
+        $way = Get-RecoveryApart $to[0].at $from[0].at; $far = $way
+        if (-not ($way -ge $Least)) { throw "$unit went $([Math]::Round($way, 2)) m in $Move." }
     }
     # They went together and to the place of the order: the animal stands within the driver's metre of it, and the rider over the animal. In every played ride the
     # two ended less than half a metre apart; 0.7 m is the measure of the ride in turns too (TurnWalkChecks.ps1).
     $goal = Get-KmcPlanField $moved.result 'goal'; $gap = Get-KmcPlanField $moved.result 'gap'; if (-not (Test-RecoveryPlace $goal) -or -not (Test-RecoveryNumber $gap)) { throw "$Move does not say where it was to go, or how near it came." }
     $short = Get-RecoveryApart $ends[$Rider + 'Mount'] $goal; if ($short -ge 1 -or [Math]::Abs($short - $gap) -gt 0.1) { throw "${Rider}'s animal ended $([Math]::Round($short, 2)) m from the place of $Move, which has $([Math]::Round($gap, 2)) m." }
     $apart = Get-RecoveryApart $ends[$Rider] $ends[$Rider + 'Mount']; if ($apart -gt 0.7) { throw "After $Move $Rider and the animal stand $([Math]::Round($apart, 2)) m apart." }
-    if ((Get-KmcPlanRow $Run $Dismount).result.dismounted -ne $true) { throw "$Rider did not get off in $Dismount." }
+    return $far
 }
 # The next fight: an ordinary attack of the pair on a hostile in combat.
 function Assert-RecoveryFought($Run, [string]$Step, [string]$Rider, [string]$Target) {
@@ -601,7 +612,10 @@ function Assert-RecoveryRideCost($Run, [string]$Step, [string]$Rider) {
     $row = Get-KmcPlanRow $Run $Step; $may = Get-KmcPlanField $row.result 'allowed'; $its = @(Get-KmcPlanField $may ($Rider + 'Mount') | Where-Object { $null -ne $_ }); $his = @(Get-KmcPlanField $may $Rider | Where-Object { $null -ne $_ })
     if ($its.Count -ne 3 -or $his.Count -ne 3 -or @($its + $his | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Step does not say how long the game let $Rider's pair walk." }
     $walks = $(if ($row.result.PSObject.Properties['walks']) { ,$row.result.walks }); $way = 0.0; if ($walks -isnot [array] -or $walks.Count -ne 1 -or $walks[0] -isnot [array]) { throw "$Step does not hold the one walk of its order." }; foreach ($part in $walks[0]) { $way += [double]$part[0] }
-    if ([double]$its[0] -le 0 -or [double]$its[0] -gt 3.01 -or [double]$its[2] -lt 1 -or $way -lt 1 -or $way -gt [double]$its[1] + 0.35) { throw "The game let ${Rider}'s animal walk $($its[0]) s in $Step, worth $($its[1]) m, and it went $([Math]::Round($way, 2)) m." }
+    if ([double]$its[0] -le 0 -or [double]$its[0] -gt 3.01 -or [double]$its[2] -lt 1 -or $way -lt 1 -or $way -gt [double]$its[1] + 0.2) { throw "The game let ${Rider}'s animal walk $($its[0]) s in $Step, worth $($its[1]) m, and it went $([Math]::Round($way, 2)) m." }
+    # The way was measured frame by frame, so it cannot be shorter than the straight line between where the animal stood and where it stands: nothing of the ride
+    # was left out of what was measured, and so nothing of it was free. What is paid may miss one frame of its walk (0.17 m at 30 frames a second).
+    $far = Assert-RecoveryWent $Run $Step $Rider 1; if ($far -gt $way + 0.1) { throw "${Rider}'s animal stands $([Math]::Round($far, 2)) m from where $Step began, and only $([Math]::Round($way, 2)) m of way were measured." }
     if (@($his | Where-Object { [double]$_ -ne 0 }).Count) { throw "$Step let $Rider walk too, $($his[0]) s." }
     if ([Math]::Abs($cost - [double]$its[0]) -ge 0.02) { throw "$Step cost ${Rider}'s animal $([Math]::Round($cost, 3)) of its move action for $($its[0]) s that the game let it walk." }
     Assert-RecoverySpent $Run $Step $Rider @(0, 0, 0); Assert-RecoverySpent $Run $Step ($Rider + 'Mount') @(0, $cost, 0)
@@ -969,6 +983,8 @@ function Assert-RecoveryWhole($Run) {
         # There, and with a value: of each of these the driver writes a number or a yes or no in every look.
         $empty = @(foreach ($field in $script:RecoveryNumbers) { $its = $has[$field]; if ($null -ne $its -and $its.Value -isnot [int] -and $its.Value -isnot [long]) { $field } }; foreach ($field in $script:RecoveryAnswers) { $its = $has[$field]; if ($null -ne $its -and $its.Value -isnot [bool]) { $field } })
         if ($empty.Count) { throw "$Where has no value for $($empty -join ', ')." }
+        # An empty list says that there is nothing; a list that is not there says nothing.
+        $bare = @(foreach ($field in 'conditions','buffs','features','equipment') { $its = $has[$field]; if ($null -ne $its -and $its.Value -isnot [array]) { $field } }); if ($bare.Count) { throw "$Where has no list of $($bare -join ', ')." }
         if ($Name -and $names[$id] -cne $Name) { throw "$Where shows $id under the name of $Name." }
         # A retraining that gives none leaves the name to the companion that a later step gives: the one of the end.
         if ($Name -and $Step -and $line.ContainsKey($Name)) { $due = @($line[$Name] | Where-Object { $_.step -le $Step })[-1].id; if (-not $due) { $due = [string]$Run.units.$Name.id } } else { $due = $id }
@@ -1043,7 +1059,18 @@ function Assert-RecoveryWhole($Run) {
                 $gave = @(for ($k = $grade.step + 1; $k -le $one.step; $k++) { $s = $Run.steps[$k - 1]; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0]; if ([string]$s.do -ceq 'levelUp' -and [string]$want.actor -ceq ($one.name -creplace 'Mount$', '')) { $s.id } })
                 if (-not $gave.Count -and $grade.level -ne 0) { throw "$($one.name) has $($grade.now) in $($grade.where) and $now in $($one.where), and no step gave it a level." } }
             $grade = [pscustomobject]@{ now = $now; where = $one.where; step = $one.step; level = $l.level } } }
-    Assert-RecoveryEvents $Run
+    Assert-RecoveryEvents $Run; Assert-RecoveryRaised $Run
+}
+# Who was called back to life, over the whole run: in a camp, inside one of the game's own recoveries of the dead (whom is said by Assert-RecoveryOnlyDead); and the
+# one who is retrained, alive, once, by the game's own retraining. Nothing else in any recorded run does it, a companion that gets up after a fight included.
+function Assert-RecoveryRaised($Run) {
+    $log = Get-RecoveryLog $Run; $tried = @{}
+    foreach ($one in $log) { if ([string]$one.k -cnotin 'try','resurrected') { continue }
+        $unit = [string](Get-KmcPlanField $one 'unit'); $in = Get-KmcPlanField $one 'recovery'; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$one.step }); $do = $(if ($want.Count -eq 1) { [string]$want[0].do })
+        if ($do -ceq 'camp' -and @($log | Where-Object { [string]$_.k -ceq 'recover' -and $null -ne $in -and $_.n -eq $in -and [string]$_.step -ceq [string]$one.step -and $one.n -gt $_.n -and $one.n -le $_.done }).Count -eq 1) { continue }
+        if ($do -ceq 'retrain' -and $null -eq $in -and $unit -ceq [string]$want[0].actor -and [string](Get-KmcPlanField $one 'id') -ceq [string]$Run.units.$unit.id -and $one.is.conscious -eq $true -and $one.is.finallyDead -eq $false) {
+            $before = [string]$tried[[string]$one.step]; $tried[[string]$one.step] = $before + [string]$one.k; if ($tried[[string]$one.step] -cin 'try','tryresurrected') { continue } }
+        throw "Somebody was called back to life outside the game's rest: '$($one.k)' of $(if ($unit) { $unit } else { 'a stranger' }) in $($one.step) (row $($one.n))." }
 }
 # What the engine reported, in its order: every event has its number and its frame, none goes back, and every damage says whether it was dealt or only asked about.
 function Assert-RecoveryEvents($Run) {

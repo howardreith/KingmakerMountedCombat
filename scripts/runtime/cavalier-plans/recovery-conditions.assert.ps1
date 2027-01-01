@@ -3,6 +3,7 @@ param($Run)
 $curse = 'caae9592917719a41b601b678a8e6ddf'; $tired = 'e6f2fc5d73d88064583cb828801212f4'; $carries = 'd97e60ae53bb37742beb787678cb9552'
 # Which of the plan's three ailments one look shows: the whole answer, so that one too many counts like one missing.
 function Assert-RecoveryAils($Life, [string[]]$Want, [string]$What) {
+    $list = $Life.PSObject.Properties['buffs']; if ($null -eq $list -or $list.Value -isnot [array]) { throw "$What has no list of what it carries." }
     $has = @($curse, $tired, $carries | Where-Object { @(Get-KmcPlanField $Life 'buffs') -ccontains $_ }); $names = @{ $curse = 'the curse'; $tired = 'fatigue'; $carries = 'the carried disease' }
     if (($has -join ',') -cne (@($curse, $tired, $carries | Where-Object { $Want -ccontains $_ }) -join ',')) { throw "$What has $(if ($has.Count) { @($has | ForEach-Object { $names[$_] }) -join ', ' } else { 'none of the ailments' }), not $(if ($Want.Count) { @($Want | ForEach-Object { $names[$_] }) -join ', ' } else { 'none of the ailments' })." }
 }
@@ -20,6 +21,7 @@ Case 'the Horse comes back with what the stock Dog comes back with' {
     $r = (Get-KmcPlanRow $Run 'camp').result
     foreach ($unit in 'secondMount','riderMount') {
         Assert-RecoveryBack $Run 'camp' $unit; Assert-RecoveryAsBefore $Run 'alive' 'woke' $unit
+        Assert-RecoveryAils (Get-RecoveryLife $r.before $unit "$unit as the camp began") @($carries) "$unit as the camp began"
         foreach ($look in 'evening','after','later') { Assert-RecoveryAils (Get-RecoveryLife $r.$look $unit "$unit ($look)") @($carries) "$unit ($look)" }
         Assert-RecoveryAils (Get-RecoverySeen $Run 'woke' $unit) @($carries) "$unit after the rest"
     }
@@ -27,7 +29,10 @@ Case 'the Horse comes back with what the stock Dog comes back with' {
 # The game's rest takes negative effects from every animal companion, whatever the difficulty, and from a person only with the option for it, which is off here
 # (UnitRestExtension.CanHealNegativeEffects).
 Case 'the living lose their fatigue, the animal its curse too and the person not' {
+    $r = (Get-KmcPlanRow $Run 'camp').result; $rule = Get-KmcPlanField (Get-KmcPlanField $r 'difficulty') 'removeNegativeEffectsOnRest'
+    if ($rule -isnot [bool] -or $rule) { throw "The camp began with the option that a rest frees people of negative effects, or does not say ('$rule')." }
     foreach ($unit in 'ownerMount','main') {
+        Assert-RecoveryAils (Get-RecoveryLife $r.before $unit "$unit as the camp began") @($curse, $tired) "$unit as the camp began"
         $keeps = @($(if ($unit -ceq 'main') { $curse }))
         Assert-RecoveryAils (Get-RecoverySeen $Run 'lying' $unit) @($curse, $tired) "$unit before the rest"
         foreach ($look in 'woke','end') { $life = Get-RecoverySeen $Run $look $unit; Assert-RecoveryAils $life $keeps "$unit ($look)"; if ($life.dead -ne $false -or $life.conscious -ne $true) { throw "$unit ($look) is $($life.life)." } }
