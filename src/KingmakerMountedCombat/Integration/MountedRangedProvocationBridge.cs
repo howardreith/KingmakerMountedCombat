@@ -510,6 +510,8 @@ namespace KingmakerMountedCombat.Integration
 
         // Called by the cast site right after native's own ProvokeAttackOfOpportunity(unit), so only for a cast native itself found to provoke.
         // A cast that native's queue does not hold now (another mod kept it out) is none, whatever queues the same rider later.
+        // Known limit: native's queue holds a unit once. Was the rider in it before the cast, for getting up for example, then a cast
+        // that another mod kept out cannot be told from one native accepted; it is taken for a cast, so that a real one is not lost.
         internal void ObserveNativeCastProvocation(UnitCombatEngagementController controller, UnitEntityData unit)
         {
             try

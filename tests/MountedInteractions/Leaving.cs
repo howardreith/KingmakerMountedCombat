@@ -75,7 +75,7 @@ static class Leaving
 
     // Combat Reflexes, made of the same parts as the shipped feat, with the same values (docs/evidence/known-issues-2/combat-reflexes-contract.txt): Dexterity's
     // bonus is added to the unit's own number of reactions a round, again when Dexterity changes, and it may react before its first turn.
-    private static void Reflexes(UnitEntityData unit)
+    internal static void Reflexes(UnitEntityData unit)
     {
         var feat = table.World.Find<Kingmaker.Blueprints.Classes.BlueprintFeature>("0f8939ae6f220984e8fb568abbdfba95") ?? table.World.Shipped<Kingmaker.Blueprints.Classes.BlueprintFeature>("0f8939ae6f220984e8fb568abbdfba95", "CombatReflexes", made =>
         {

@@ -22,11 +22,11 @@ using UnityEngine;
 // opportunity, the concentration roll after a wound, and what is paid.
 static class Casting
 {
-    // How many reactions each enemy has before a cast: more than it may use, so that one asked twice would strike twice.
+    // How many reactions each enemy has a round, by Combat Reflexes as in Leaving: more than it may use, so that one asked twice would strike twice.
     private const int Reactions = 3;
-    private sealed class Watch : IGlobalSubscriber, IGlobalRulebookHandler<RuleCheckCastingDefensively>, IGlobalRulebookHandler<RuleCheckConcentration>, IGlobalRulebookHandler<RuleCastSpell>, IGlobalRulebookHandler<RuleAttackRoll>
+    private sealed class Watch : IGlobalSubscriber, IGlobalRulebookHandler<RuleCheckCastingDefensively>, IGlobalRulebookHandler<RuleCheckConcentration>, IGlobalRulebookHandler<RuleCastSpell>, IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleAttackWithWeapon>
     {
-        public int Defensive, Wounded, Cast; public bool Defends, Holds = true; public Action OnDefensive = () => { }; public readonly List<string> Rolls = new List<string>();
+        public int Defensive, Wounded, Cast, Attacks; public bool Defends, Holds = true; public Action OnDefensive = () => { }; public readonly List<string> Rolls = new List<string>();
         private static void Roll(object rule, bool well) => rule.Set("Concentration", well ? 1000 : -1000);
         public void OnEventAboutToTrigger(RuleCheckCastingDefensively rule) { }
         public void OnEventDidTrigger(RuleCheckCastingDefensively rule) { Defensive++; Roll(rule, Defends); OnDefensive(); }
@@ -37,13 +37,17 @@ static class Casting
         public void OnEventAboutToTrigger(RuleAttackRoll rule) { if (rule.Initiator.UniqueId != "Rider") rule.AutoHit = true; }
         public void OnEventDidTrigger(RuleAttackRoll rule) { Rolls.Add(rule.Initiator.UniqueId + ">" + rule.Target.UniqueId + " " + rule.AttackType + " " + rule.Result); }
         public void OnEventDidTrigger(RuleCastSpell rule) { Cast++; }
+        public void OnEventAboutToTrigger(RuleAttackWithWeapon rule) { }
+        public void OnEventDidTrigger(RuleAttackWithWeapon rule) { if (rule.Initiator.UniqueId == "Rider" && rule.AttackRoll != null && rule.AttackRoll.AttackType == AttackType.Ranged && rule.AttackRoll.RuleAttackWithWeapon == rule) Attacks++; }
     }
     private static Table table => Leaving.table;
     private static UnitEntityData enemy => Leaving.enemy;
     private static Watch watch;
 
+    private static bool rides, inTurns;
     private static void Begin(bool mounted, bool turns)
     {
+        rides = mounted; inTurns = turns;
         Leaving.Begin(mounted, turns, false);
         var concentration = new Kingmaker.Controllers.UnitConcentrationController(); EventBus.Subscribe(concentration);
         var mode = table.World.Get("mode"); var all = ((Kingmaker.Controllers.IController[])mode.Get("m_Controllers")).ToList();
@@ -55,7 +59,7 @@ static class Casting
         Game.Instance.Set("CombatEngagementController", all.OfType<UnitCombatEngagementController>().Single());
         watch = new Watch(); EventBus.Subscribe(watch);
         Patch(typeof(UnitCombatState).GetMethod("AttackOfOpportunity"), null, nameof(Asks));
-        table.Rider.Stats.HitPoints.BaseValue = 100000;
+        table.Rider.Stats.HitPoints.BaseValue = enemy.Stats.HitPoints.BaseValue = 100000; Leaving.Reflexes(enemy);
         if (turns) { table.TurnOf(enemy); table.TurnOf(table.Rider); }
     }
     private static AbilityData Spell(string name, AbilityType type = AbilityType.Spell)
@@ -84,11 +88,13 @@ static class Casting
         ray.Blueprint.ComponentsArray = new Kingmaker.Blueprints.BlueprintComponent[] { touch };
         return ray;
     }
-    // Every time the game asks somebody to react to the rider, and its answer.
-    private static readonly List<string> asked = new List<string>();
+    // Every time the game asks somebody to react to the rider, and its answer; for each that reacts also what it has left at once and how long the game's own wait for new reactions still is.
+    private static readonly List<string> asked = new List<string>(), spent = new List<string>();
     private static void Asks(UnitCombatState __instance, UnitEntityData target, bool simulate, bool __result)
     {
-        if (!simulate && target == table.Rider) asked.Add(__instance.Unit.UniqueId + (__result ? " strikes" : " does not"));
+        if (simulate || target != table.Rider) return;
+        asked.Add(__instance.Unit.UniqueId + (__result ? " strikes" : " does not"));
+        if (__result) spent.Add(__instance.Unit.UniqueId + " " + __instance.AttackOfOpportunityCount + " left, " + __instance.Cooldown.AttackOfOpportunity.ToString("0.00") + " s");
     }
     // Cast on oneself, so that nothing is a roll against the enemy. Its gesture lasts three seconds here.
     private static UnitUseAbility Cast(AbilityData spell, Action onTheWay = null, UnitEntityData at = null)
@@ -105,23 +111,31 @@ static class Casting
     private static readonly List<UnitEntityData> others = new List<UnitEntityData>();
     private static void Ready()
     {
-        watch.Defensive = watch.Wounded = watch.Cast = 0; watch.Rolls.Clear(); asked.Clear(); Leaving.reactions.All.Clear();
-        foreach (var unit in new[] { table.Rider, table.Mount, enemy }.Concat(others)) unit.CombatState.AttackOfOpportunityCount = Reactions;
-        foreach (var unit in new[] { table.Rider, table.Mount }) { var paid = unit.CombatState.Cooldown; paid.StandardAction = paid.MoveAction = paid.SwiftAction = 0; }
-        slotsBefore = Slots; cost = costAfter = "nothing";
+        // Nothing is assigned here: in real time everybody waits until the game has given the reactions and the actions back, in turns each gets them at its own next turn.
+        Func<bool> ready = () => foes.All(unit => Left(unit) == Reactions + " of " + Reactions + ", 0.00 s") && Actions(table.Rider) == Idle && (!rides || Actions(table.Mount) == Idle);
+        if (inTurns) { table.Turn.ForceToEnd(); table.TurnOf(enemy); table.TurnOf(table.Rider); }
+        else table.Until(ready, 12, "everybody has its reactions and actions again");
+        table.Check(ready(), "each enemy may react " + Reactions + " times a round and has all of them, and rider and animal have their actions: " + string.Join("; ", foes.Select(unit => unit.UniqueId + " " + Left(unit)).ToArray()) + "; " + Actions(table.Rider) + "; " + Actions(table.Mount));
+        watch.Defensive = watch.Wounded = watch.Cast = 0; watch.Attacks = 0; watch.Rolls.Clear(); asked.Clear(); spent.Clear(); Leaving.reactions.All.Clear();
+        slotsBefore = Slots; cost = costAfter = null;
     }
-    // What the cast has cost when it is over and a moment later: the slot, and the standard, move and swift action of rider and animal, in seconds.
+    private const string Idle = "0.00/0.00/0.00";
+    private static IEnumerable<UnitEntityData> foes => new[] { enemy }.Concat(others);
+    private static string Left(UnitEntityData unit) => unit.CombatState.AttackOfOpportunityCount + " of " + unit.CombatState.AttackOfOpportunityPerRound + ", " + unit.CombatState.Cooldown.AttackOfOpportunity.ToString("0.00") + " s";
+    // What the cast has cost when it is over and a moment later: the slot, and the standard, move and swift action of the rider and of the animal it rides, in seconds.
     private static int slotsBefore;
     private static string cost, costAfter;
-    private static string Cost() => (slotsBefore - Slots) + " slot(s), rider " + Actions(table.Rider) + ", animal " + Actions(table.Mount);
+    private static string Cost() => (slotsBefore - Slots) + " slot(s), rider " + Actions(table.Rider) + (rides ? ", animal " + Actions(table.Mount) : "");
     private static string Actions(UnitEntityData unit) { var paid = unit.CombatState.Cooldown; return string.Join("/", new[] { paid.StandardAction, paid.MoveAction, paid.SwiftAction }.Select(one => one.ToString("0.00")).ToArray()); }
     private static string Seen() => "defensive " + watch.Defensive + ", after a wound " + watch.Wounded + ", cast " + watch.Cast + ", reactions " + string.Join(" ", Leaving.reactions.All.ToArray()) +
-        ", left " + enemy.CombatState.AttackOfOpportunityCount + ", asked [" + string.Join("; ", asked.ToArray()) + "], rolls [" + string.Join("; ", watch.Rolls.ToArray()) + "], paid " + cost + (costAfter == cost ? "" : ", then " + costAfter);
+        ", asked [" + string.Join("; ", asked.ToArray()) + "], spent [" + string.Join("; ", spent.ToArray()) + "], now [" + string.Join("; ", foes.Select(unit => unit.UniqueId + " " + Left(unit)).ToArray()) + "], rolls [" + string.Join("; ", watch.Rolls.ToArray()) + "]" +
+        // Only a cast is measured for what it costs.
+        (cost == null ? "" : ", paid " + cost + (costAfter == cost ? "" : ", then " + costAfter));
     // The very same for a rider and for the caster on foot. In turns a spell that is lost costs its action too; in real time the game charges the action when the spell is cast, and the six
     // seconds have run since it began. A slot is gone either way, once.
     private static void Costs(bool turns, bool lost, string when)
     {
-        var due = "1 slot(s), rider " + (turns ? "6.00" : lost ? "0.00" : "2.90") + "/0.00/0.00, animal 0.00/0.00/0.00";
+        var due = "1 slot(s), rider " + (turns ? "6.00" : lost ? "0.00" : "2.90") + "/0.00/0.00" + (rides ? ", animal " + Idle : "");
         table.Check(cost == due, when + ": it costs " + due + ": " + Seen());
         table.Check(costAfter == (turns || lost ? due : due.Replace("2.90", "2.85")), when + ": and nothing more a moment later: " + Seen());
     }
@@ -132,8 +146,18 @@ static class Casting
         var strikes = due.Where(one => one.EndsWith(" strikes")).Select(one => one.Split(' ')[0]).ToArray();
         table.Check(watch.Rolls.Where(one => one.Contains(">Rider")).SequenceEqual(strikes.Select(one => one + ">Rider Melee Hit")), when + ": one finished roll for each that strikes: " + Seen());
         table.Check(Leaving.reactions.All.SequenceEqual(strikes.Select(one => one + ">Rider")), when + ": one reaction each: " + Seen());
-        foreach (var unit in new[] { enemy }.Concat(others)) table.Check(unit.CombatState.AttackOfOpportunityCount == Reactions - strikes.Count(one => one == unit.UniqueId), when + ": " + unit.UniqueId + " has " + unit.CombatState.AttackOfOpportunityCount + " reactions left: " + Seen());
+        foreach (var unit in foes)
+        {
+            var count = strikes.Count(one => one == unit.UniqueId); var wait = unit.CombatState.Cooldown.AttackOfOpportunity;
+            table.Check(unit.CombatState.AttackOfOpportunityCount == Reactions - count && unit.CombatState.AttackOfOpportunityPerRound == Reactions, when + ": " + unit.UniqueId + " has " + Left(unit) + ": " + Seen());
+            // The game's wait of 5.4 seconds begins with the first reaction out of the full number, runs on through the next, and does not begin for one that did not react. Within one turn no time passes.
+            var paid = spent.Where(one => one.StartsWith(unit.UniqueId + " ")).ToArray();
+            table.Check(paid.Length == count && (count == 0 ? wait == 0 : paid[0] == unit.UniqueId + " " + (Reactions - 1) + " left, 5.40 s" && wait > 0 && wait <= 5.4f), when + ": its wait for new reactions: " + Seen());
+            for (var next = 1; next < paid.Length; next++) table.Check(paid[next].StartsWith(unit.UniqueId + " " + (Reactions - 1 - next) + " left, ") && inTurns == (paid[next] == unit.UniqueId + " " + (Reactions - 1 - next) + " left, 5.40 s"), when + ": the next one does not begin it anew: " + Seen());
+        }
     }
+    // One arrow, and it was the game's own attack that rolled for it.
+    private static void Arrow(string when, int due) => table.Check(watch.Rolls.Count(one => one.StartsWith("Rider>Enemy Ranged ")) == due && watch.Attacks == due, when + ": " + due + " arrow(s), each the one roll of a weapon's attack: " + Seen());
 
     // Where the enemy stands: behind the animal its body is nearer than the saddle, ahead of it the saddle.
     private static void Place(string where)
@@ -160,19 +184,16 @@ static class Casting
         var spell = Spell("spell");
         foreach (var dice in new[] { "defends", "is struck and holds", "is struck and loses it" })
         {
-            if (turns && dice != "defends") Again();
             watch.Defends = dice == "defends"; watch.Holds = dice != "is struck and loses it";
             var cast = Cast(spell); Runner.Measured("CAST " + kind + ", " + dice + ": " + Seen() + ", " + cast.Result);
             table.Check(watch.Defensive == due, dice + ": defensive casting is asked " + due + " time(s): " + Seen());
             var struck = watch.Defends ? 0 : due;
             table.Check(Leaving.reactions.Of(enemy, table.Rider) == struck && Leaving.reactions.All.Count == struck, dice + ": attacks on the caster: " + Seen());
-            table.Check(enemy.CombatState.AttackOfOpportunityCount == Reactions - struck, dice + ": and paid: " + Seen());
             table.Check(watch.Wounded == struck, dice + ": the wound asks for concentration: " + Seen());
             table.Check(watch.Cast == (struck == 1 && !watch.Holds ? 0 : 1), dice + ": the spell: " + Seen());
             Costs(turns, struck == 1 && !watch.Holds, dice); Asked(dice, struck == 1 ? new[] { "Enemy strikes" } : new string[0]);
         }
     }
-    private static void Again() { table.Turn.ForceToEnd(); table.TurnOf(enemy); table.TurnOf(table.Rider); }
 
     [Scenario("A bow shot, a ray and a spell that is no ray, from the same place: each provokes whoever threatens the rider at the saddle or at the animal, a ray once by its cast and once more by its roll as on foot, but not that second time an enemy at the animal only",
         "both, real time", "both, turns", "only the saddle, real time", "only the saddle, turns", "only the animal, real time", "only the animal, turns", "nobody, real time", "nobody, turns", "on foot, real time", "on foot, turns", "on foot out of reach, real time",
@@ -192,11 +213,10 @@ static class Casting
         var animal = !kind.Contains("unseen") && kind.StartsWith("only the animal");
         int threat = saddle || animal ? 1 : 0, roll = saddle ? 1 : 0;
         Func<int, string[]> strikes = count => Enumerable.Repeat("Enemy strikes", count).ToArray();
-        Ready(); Shoots(false); table.Frames(30); Runner.Measured("SHOT " + kind + ": " + Seen()); Asked("a shot", strikes(threat));
+        Ready(); Shoots(false); table.Frames(30); Runner.Measured("SHOT " + kind + ": " + Seen()); Arrow("a shot", 1); Asked("a shot", strikes(threat));
         var ray = Ray(); var rays = book; var spell = Spell("no ray"); var spells = book;
         foreach (var dice in new[] { "defended", "struck", "struck and lost" }) foreach (var one in new[] { ray, spell })
         {
-            if (turns) Again();
             book = one == ray ? rays : spells; watch.Defends = dice == "defended"; watch.Holds = dice != "struck and lost";
             var cast = Cast(one, null, enemy); var what = (one == ray ? "a ray, " : "a spell, ") + dice; Runner.Measured("CAST " + kind + ", " + what + ": " + Seen() + ", " + cast.Result);
             table.Check(saddle == (enemy.CombatState.IsEngage(table.Rider)) , what + ": the enemy still stands as before");
@@ -207,13 +227,13 @@ static class Casting
         }
     }
 
-    [Scenario("Three enemies, the first of which cannot react: all are asked once, those the game itself counts first and in its own order, then those at the animal; an arrow in the same moment asks nobody twice, a ray's roll asks those at the saddle again",
+    [Scenario("Three enemies, the first of which a condition keeps from reacting, with all its reactions left: all are asked once, those the game itself counts first and in its own order, then those at the animal; an arrow in the same moment asks nobody twice, a ray's roll asks those at the saddle again",
         "a spell", "a spell and an arrow", "a ray", "the first at the animal, a spell", "the first at the animal, a spell and an arrow", "on foot, a spell", "on foot, a spell and an arrow", "on foot, a ray")]
     private static void Three(string kind)
     {
         var foot = kind.StartsWith("on foot, "); var firstAtAnimal = kind.StartsWith("the first at the animal");
         Begin(!foot, false);
-        var second = Leaving.Another("Second", enemy, enemy.Position + new Vector3(0, 0, 6)); var third = Leaving.Another("Third", enemy, enemy.Position + new Vector3(0, 0, -6)); others.Add(second); others.Add(third);
+        var second = Leaving.Another("Second", enemy, enemy.Position + new Vector3(0, 0, 6)); var third = Leaving.Another("Third", enemy, enemy.Position + new Vector3(0, 0, -6)); others.Add(second); others.Add(third); Leaving.Reflexes(second); Leaving.Reflexes(third);
         if (!foot) { table.Mount.Orientation = 90; table.Mount.View.transform.rotation = Quaternion.Euler(0, 90, 0); table.Frames(3); }
         Action<UnitEntityData, float> atSaddle = (unit, aside) => Leaving.Stand(unit, table.Rider.Position + Quaternion.Euler(0, aside, 0) * new Vector3(Leaving.Reach(unit, table.Rider) - 0.3f, 0, 0));
         // One after the other, so that the game's own order is known.
@@ -226,28 +246,32 @@ static class Casting
         enemy.Descriptor.State.AddCondition(UnitCondition.DisableAttacksOfOpportunity);
         watch.Defends = false; watch.Holds = true; var ray = kind.EndsWith("a ray"); var one = ray ? Ray() : Spell("spell");
         if (kind.EndsWith("an arrow")) watch.OnDefensive = () => Shoots(false);
-        var cast = Cast(one, null, ray ? enemy : null); Runner.Measured("CAST " + kind + ": " + Seen() + ", left " + string.Join(", ", new[] { enemy, second, third }.Select(unit => unit.UniqueId + " " + unit.CombatState.AttackOfOpportunityCount).ToArray()) + ", " + cast.Result);
+        var cast = Cast(one, null, ray ? enemy : null); Runner.Measured("CAST " + kind + ": " + Seen() + ", " + cast.Result);
         // The game's own first, whoever came first; on foot all are its own.
         var due = firstAtAnimal ? new[] { "Second strikes", "Enemy does not", "Third strikes" } : new[] { "Enemy does not", "Second strikes", "Third strikes" };
         if (ray) due = due.Concat(foot ? due : due.Take(2)).ToArray();
-        Asked(kind, due); Costs(false, false, kind);
+        Arrow(kind, kind.EndsWith("an arrow") ? 1 : 0); Asked(kind, due); Costs(false, false, kind);
         table.Check(watch.Defensive == 1 && watch.Wounded == 2 && watch.Cast == 1, "one defensive roll, two wounds: " + Seen());
     }
 
     private static bool vetoes, vetoed;
     private static bool Vetoes(UnitEntityData unit) { if (!vetoes) return true; vetoes = false; vetoed = true; return false; }
 
-    [Scenario("Another mod keeps a cast out of the game's queue, and the rider gets up in the same moment: an enemy at the animal only, who has no part in that, does not strike", "at the animal")]
+    // The game's queue holds a unit once, whatever put it there. If the rider is in it already, a cast that another mod then keeps out looks exactly like one that the game accepted: the last two
+    // cases differ in nothing that can be read afterwards. The mod takes both for a cast, so that the legitimate one is not lost; no installed mod does this.
+    [Scenario("Another mod keeps a cast out of the game's queue, and the rider gets up in the same moment: an enemy at the animal only, who has no part in the getting up, does not strike if that comes second. If it comes first, the cast that was kept out cannot be told from one that was not, and the enemy strikes once (named in the document)",
+        "kept out, then gets up", "gets up, then kept out", "gets up, then a cast that is not kept out")]
     private static void KeptOut(string kind)
     {
         Begin(true, false); Place("only the animal"); var spell = Spell("spell"); var got = 0;
         var controller = Game.Instance.CombatEngagementController; Patch(typeof(UnitCombatEngagementController).GetMethod("ProvokeAttackOfOpportunity"), nameof(Vetoes));
         // Before the next tick, in which the queue is read.
-        watch.OnDefensive = () => vetoes = true;
-        table.Watch = () => { if (!vetoed) return; vetoed = false; got++; controller.HandleUnitWillGetUp(table.Rider); };
-        Cast(spell); Runner.Measured("CAST kept out: " + Seen());
-        table.Check(got == 1, "the other mod kept the cast out once: " + got);
-        Asked("kept out");
+        var first = kind.StartsWith("gets up"); var keeps = !kind.EndsWith("is not kept out");
+        watch.OnDefensive = () => { if (first) controller.HandleUnitWillGetUp(table.Rider); vetoes = keeps; };
+        table.Watch = () => { if (!vetoed) return; vetoed = false; got++; if (!first) controller.HandleUnitWillGetUp(table.Rider); };
+        Cast(spell); Runner.Measured("CAST " + kind + ": " + Seen());
+        table.Check(got == (keeps ? 1 : 0), "the other mod kept the cast out " + got + " time(s)");
+        Asked(kind, first ? new[] { "Enemy strikes" } : new string[0]);
     }
 
     [Scenario("Counterstrike, a reaction to a cast that was defended: the game asks those it counts at the saddle. An enemy at the animal only is left out, which the mod does not change (named as open in the document)",
@@ -284,35 +308,33 @@ static class Casting
         table.Mount.Orientation = 90; table.Mount.View.transform.rotation = Quaternion.Euler(0, 90, 0);
         Leaving.Stand(unit, table.Mount.Position + Quaternion.Euler(0, aside, 0) * new Vector3(0.2f - Leaving.Reach(unit, table.Mount), 0, 0));
     }
-    // An arrow, or a ray: the roll as the game makes it, with a weapon's attack behind it or without.
+    // An arrow: the game's own attack with a weapon, which makes its roll itself. A ray's roll has no weapon's attack behind it in the game either (AbilityDeliverTouch).
     private static void Shoots(bool ray)
     {
         var bow = Leaving.Like(table.Rider.Body.PrimaryHand.Weapon.Blueprint, "missile", type => type.Set("m_AttackType", ray ? AttackType.RangedTouch : AttackType.Ranged));
-        var roll = new RuleAttackRoll(table.Rider, enemy, bow, 0);
-        if (!ray) roll.RuleAttackWithWeapon = new RuleAttackWithWeapon(table.Rider, enemy, bow, 0);
-        Rulebook.Trigger(roll);
+        if (ray) Rulebook.Trigger(new RuleAttackRoll(table.Rider, enemy, bow, 0)); else Rulebook.Trigger(new RuleAttackWithWeapon(table.Rider, enemy, bow, 0));
     }
 
     [Scenario("Beside an enemy that reaches only the animal the game's own exceptions hold, each enemy strikes once, and a shot in the same moment adds nothing; in brackets where this differs from the caster on foot",
-        "a potion's kind of ability", "a swift spell", "the enemy does not see the rider", "the enemy does not see the animal", "two enemies", "two enemies, the first has no reaction left", "a shot in the same moment",
-        "a shot alone", "a ray alone", "the enemy leaves before the check", "a refresh breaks off", "a refresh broke off before",
-        "on foot, a potion's kind of ability", "on foot, a swift spell", "on foot, the enemy does not see the rider", "on foot, two enemies", "on foot, two enemies, the first has no reaction left", "on foot, a shot in the same moment",
-        "on foot, a shot alone", "on foot, a ray alone", "on foot, the enemy leaves before the check")]
+        "a supernatural ability", "a swift spell", "the enemy does not see the rider", "the enemy does not see the animal", "two enemies", "two enemies, a condition keeps the first from reacting", "a shot in the same moment",
+        "a shot alone", "a ray's roll alone", "the enemy leaves before the check", "a refresh breaks off", "a refresh broke off before",
+        "on foot, a supernatural ability", "on foot, a swift spell", "on foot, the enemy does not see the rider", "on foot, two enemies", "on foot, two enemies, a condition keeps the first from reacting", "on foot, a shot in the same moment",
+        "on foot, a shot alone", "on foot, a ray's roll alone", "on foot, the enemy leaves before the check")]
     private static void Exceptions(string kind)
     {
         var foot = kind.StartsWith("on foot, "); if (foot) kind = kind.Substring(9);
         Patch(typeof(UnitEntityData).GetMethod("HasLOS", new[] { typeof(UnitEntityData) }), nameof(Sees));
         Begin(!foot, false);
         var second = kind.StartsWith("two") ? Leaving.Another("Other", enemy, enemy.Position + new Vector3(0, 0, 6)) : null;
-        if (second != null) { Behind(!foot, second, 50); others.Add(second); }
+        if (second != null) { Behind(!foot, second, 50); others.Add(second); Leaving.Reflexes(second); }
         if (kind.Contains("see the rider")) hidden.Add("Enemy>Rider");
         if (kind.Contains("see the animal")) hidden.Add("Enemy>Mount");
         Behind(!foot, enemy); table.Frames(4);
         table.Check(foot || !enemy.CombatState.IsEngage(table.Rider), "the enemy does not reach the saddle");
         int asked = 1, struck = 1, wounded = 1;
-        if (kind.Contains("kind of") || kind.Contains("swift") || kind.Contains("does not see") || kind.Contains("leaves")) asked = struck = wounded = 0;
+        if (kind.Contains("supernatural") || kind.Contains("swift") || kind.Contains("does not see") || kind.Contains("leaves")) asked = struck = wounded = 0;
         if (kind == "two enemies") struck = wounded = 2;
-        var spell = Spell("spell", kind.Contains("kind of") ? AbilityType.Supernatural : AbilityType.Spell);
+        var spell = Spell("spell", kind.Contains("supernatural") ? AbilityType.Supernatural : AbilityType.Spell);
         if (kind.Contains("swift")) spell.Blueprint.ActionType = UnitCommand.CommandType.Swift;
         watch.Defends = false; watch.Holds = true;
         if (kind.EndsWith("alone"))
@@ -321,7 +343,8 @@ static class Casting
             var ray = kind.StartsWith("a ray"); Shoots(ray); table.Frames(30);
             // On foot a ray provokes once more when it is rolled. Mounted it provokes by its cast alone: no second chance is added for it.
             var due = ray && !foot ? 0 : 1;
-            table.Check(Leaving.reactions.Of(enemy, table.Rider) == due && Leaving.reactions.All.Count == due, "attacks on the shooter: " + string.Join(" ", Leaving.reactions.All.ToArray()));
+            Runner.Measured("SHOT " + (foot ? "on foot, " : "") + kind + ": " + Seen()); Arrow(kind, ray ? 0 : 1); Asked(kind, Enumerable.Repeat("Enemy strikes", due).ToArray());
+            table.Check(watch.Rolls.Count(one => one.StartsWith("Rider>Enemy RangedTouch ")) == (ray ? 1 : 0), "the ray's own roll: " + Seen());
             return;
         }
         if (kind.Contains("same moment")) watch.OnDefensive = () => Shoots(false);
@@ -332,7 +355,7 @@ static class Casting
         }
         var cast = Cast(spell, () =>
         {
-            if (kind.Contains("first has no")) enemy.Descriptor.State.AddCondition(UnitCondition.DisableAttacksOfOpportunity);
+            if (kind.Contains("keeps the first")) enemy.Descriptor.State.AddCondition(UnitCondition.DisableAttacksOfOpportunity);
             if (kind.Contains("leaves")) { Leaving.Stand(enemy, enemy.Position + new Vector3(-6, 0, 0)); }
             if (kind != "a refresh breaks off") return;
             Patch(typeof(UnitCombatEngagementController).GetMethod("TickUnit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic), nameof(Breaks));
@@ -346,7 +369,8 @@ static class Casting
         if (kind.Contains("leaves")) return;
         var blows = Leaving.reactions.All;
         table.Check(blows.Count == struck && blows.Distinct().Count() == struck && blows.All(one => one.EndsWith(">Rider")), "each enemy strikes the caster once at most: " + Seen());
-        if (kind.Contains("first has no")) table.Check(Leaving.reactions.Of(second) == 1 && enemy.CombatState.AttackOfOpportunityCount == Reactions && second.CombatState.AttackOfOpportunityCount == Reactions - 1, "only the other one strikes: " + Seen());
+        // Two enemies stand alike; the game asks the one it has counted first.
+        Asked(kind, struck == 0 ? new string[0] : second == null ? new[] { "Enemy strikes" } : new[] { kind.Contains("keeps the first") ? "Enemy does not" : "Enemy strikes", "Other strikes" }); Arrow(kind, kind.Contains("same moment") ? 1 : 0);
         table.Check(watch.Wounded == wounded && watch.Cast == 1, "wounds and the cast: " + Seen());
         table.Check(kind.Contains("swift") || Table.Standard(table.Rider) > 0, "the cast is paid");
         table.Check(Table.Standard(table.Mount) == 0, "by the rider alone");
