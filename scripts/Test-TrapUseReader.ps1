@@ -34,13 +34,14 @@ foreach ($step in 'foot','riding','walked','held','stopped') {
     $refused = New-Stage 'refused' 134 @(5.3,6.1,6.3) @(5.1,6.0,6.1) $mounted; $refused.seen = 1; $refused.clicked = $false; $refused.order = 0
     $click = New-Stage 'click' 138 @(5.1,6.0,6.1) @(8.4,5.8,0) $mounted; $click.clicked = $true; $click.walksClicked = @(0, 0, $walks[2]); $click.walksAfter = @(0,0,0); $click.endFrame = 380
     $stages = @($walk, $hover, $refused, $click); $attempts = @(@{ by = 'second'; what = 'no skill'; frame = 134 }, @{ by = 'second'; what = 'no skill'; frame = 138 })
+    if ($mounted) { $click.inputs[1].after = @($false, $false, $true) }
     $click.friendStrayed = 0.2; $last = $click; $act = 200
     if ($off) {
         $click.order = Add-Order $step 'rider' 'UnitInteractWithObject' 'Interrupt' 160; $click.pending = $click.order; $click.calledOff = 160; $click.interrupted = @(6.2, 0.0, 0.0); $click.strayed = $(if ($step -ceq 'walked') { 6.1 } else { 0.3 }); Add-Way $step $click 160 $false
         $click.to[0] = @($(if ($step -ceq 'walked') { 0.1 } else { 6.5 }), 0.0, 0.0)
         if ($step -ceq 'walked') { $click.ride = @{ order = (Add-Order $step 'riderMount' 'UnitMoveTo' 'Success' 290 289); to = @(0.0, 0.0, 0.0); asked = @(0.0, 0.0, 0.0) } }
         $click.calledOffBy = @('rider'); $click.carrying = @{ move = $click.approaches[0].move; order = $click.order; finished = $false; installed = $true; moving = $true; closed = 1.05 }
-        $click.inputs[1].after = @($false, $false, $true); $click.inputs += @((New-Input 'select rider' @($true,$false,$true) @($true,$false,$true)), (New-Input 'call off' @($true,$false,$true) @($false,$false,$true)))
+        $click.inputs += @((New-Input 'select rider' @($true,$false,$true) @($true,$false,$true)), (New-Input 'call off' @($true,$false,$true) @($false,$false,$true)))
         $last = New-Stage 'again' 400 @($click.to[0][0],5.8,0) @(8.4,5.8,0) $mounted; $last.clicked = $true; $last.walksClicked = @(0,0,0); $last.endFrame = 620; $last.walks = @(0,0,0); $last.walksAfter = @(0,0,0); $last.friendStrayed = 0.2; foreach ($one in $last.inputs) { $one.before = @($false,$false,$false); $one.after = @($false,$false,$false) }; $stages += $last; $act = 460
         $attempts += @{ by = 'second'; what = 'no skill'; frame = 400 }
     }
@@ -90,6 +91,9 @@ Test-Trap 'a disarmed trap, after which the game cut the movement of the hand sh
 Test-Trap 'the same on foot' '' { @(Orders 'foot' 'rider' | Where-Object { $_.phase -ceq 'end' -and $_.type -ceq 'UnitInteractWithObject' })[0].result = 'Interrupt' }
 Test-Trap 'an order cut short after a bare failure' 'the rider''s order went' { Fail 'riding'; @(Orders 'riding' 'rider' | Where-Object { $_.phase -ceq 'end' })[0].result = 'Interrupt' }
 Test-Trap 'an act without a success' 'the rider''s order went' { @(Orders 'riding' 'rider' | Where-Object { $_.phase -ceq 'act' })[0].result = 'None' }
+Test-Trap 'a mount that went on moving without a way' 'the mount went on moving after the click' { (Stage 'riding' 'click').inputs[1].after = @($true, $false, $true) }
+Test-Trap 'a mount called off later that had gone on moving' 'the mount went on moving after the click' { (Stage 'held' 'click').inputs[1].after = @($true, $false, $true) }
+Test-Trap 'a mount already on its way to the trap when the click returns' '' { $c = Stage 'riding' 'click'; $c.walksClicked = @([int]$c.approaches[0].move, 0, [int]$c.walksClicked[2]); $c.inputs[1].after = @($true, $false, $true) }
 Test-Trap 'an act that failed' 'the rider''s order went' { @(Orders 'riding' 'rider' | Where-Object { $_.phase -ceq 'act' })[0].result = 'Fail' }
 Test-Trap 'a pair that stood on the trap' 'stood on the trap' { (Attempt 'riding').mover = @(10.0, 0.0, 0.0) }
 Test-Trap 'an attempt without a roll' '0 skill roll(s)' { $run.events = @($run.events | Where-Object { $_.k -cne 'skill' -or $_.step -cne 'riding' }) }

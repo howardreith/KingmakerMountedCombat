@@ -150,6 +150,10 @@ function Assert-Stopped([string]$Step) {
         $still = [int]@($click.walksClicked)[$unit[1]]; $ways = @(@($click.approaches) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_.move })
         if ($still -ne 0 -and -not ($unit[1] -eq 0 -and $ways -contains $still)) { throw "In $Step $($unit[0]) was still on a walk ($still) right after the click." }
     }
+    # The game's stop has two parts, the order and the movement itself: a mount that no longer has any way stands when the click returns.
+    if ($mine -ceq 'riderMount' -and $ways -notcontains [int]@($click.walksClicked)[0]) {
+        $row = @(@($click.inputs) | Where-Object { [string]$_.what -ceq 'click' }); if ($row.Count -ne 1 -or @($row[0].after)[0] -ne $false) { throw "In $Step the mount went on moving after the click had ended its walk." }
+    }
     # The farthest the friend ever was from where the click stopped them, and where they stood at the end.
     $far = @((Get-KmcPlanRow $Run $Step).result.stages | Where-Object { [string]$_.what -cin @('click','again') } | ForEach-Object { [double]$_.friendStrayed }) + (Get-Gap $click.from[1] (Get-Stage $Step $(if ($Step -cin @('foot','riding')) { 'click' } else { 'again' })).to[1])
     if (@($far | Where-Object { $_ -gt 0.75 }).Count) { throw "In $Step the friend went on." }
