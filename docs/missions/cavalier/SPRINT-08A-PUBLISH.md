@@ -147,9 +147,10 @@ to the gate. The product itself refuses the offer while an order has no module.
 - **Lion and Cockatrice** now name their level 1 entry as Sword, Shroud and Paw do: "Challenge: Order of the ...".
 - **One selection for both paths.** The reserved identity says Gendarme; its comment now says that the base path uses it too.
 - **No class because of one lost patch.** A Cavalier without, say, Danger Ward's reroll could be played, but not honestly offered.
-- **Known display limit.** A fighter/cavalier who takes Armor Focus twice, at the same class level, sees the first armor type in both class
-  tabs. The game files the second step of such a feat under the feat's own shared selection. Any two native classes with the fighter's feats
-  do the same. Both feats work. A remedy would need a replacement for every such feat, or a patch of the class tabs.
+- **Two Armor Focus feats at the same class level.** The game files the second step of such a feat under the feat's own shared selection, so
+  both class tabs show the first armor type; any two native classes with the fighter's feats do the same. Both feats always worked. Repaired for
+  characters with a Cavalier level (KI10A2, `CavalierClassTabs`): of the picks filed there, a tab takes the one whose learned feat names that
+  class as its source, as the game itself does for feats with a parameter. Other characters see what the game shows.
 - **The 30 second wait** applies also when another mod drops the class from the list, so two mods never fight over it every frame.
 
 ## Deliberate breaks

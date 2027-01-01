@@ -1,13 +1,30 @@
-After a retraining (KI10A), offline on the development machine, no game started, 31 December 2026.
+After a retraining, and the choices of a level (KI10A), offline on the development machine, 31 December 2026 and 1 January 2027. No game started.
 
-Released main c24da019bf86d30ce720c542eb220b54a1e83ce2 has neither of the two repairs, so the new checks cannot run on it: scripts/Test-CavalierBond.ps1 stops at the
-changed repair of the link, and the toolbar has no AfterRetraining. What main does was seen in games and is recorded in docs/CURRENT-KNOWN-ISSUES.md under release 0.3.7:
-Cavalier barred at the next level until the window is closed, and a Mount button that has to be put back by hand.
+Released main c24da019bf86d30ce720c542eb220b54a1e83ce2 has none of these repairs. What it does was seen in games and is recorded in docs/CURRENT-KNOWN-ISSUES.md
+under release 0.3.7: Cavalier barred at the next level until the window is closed, and a Mount button that has to be put back by hand.
 
 On this branch:
-  Test-CavalierBond.ps1            491 checks pass, among them the link that is right before the game opens the next level
-  Test-RetrainNextReader.ps1       15 checks pass (the reader of the plan retrain-next on made-up runs)
-  Test-ToolbarLifecycleMutations   31 checks pass, each mutation is found
-  component tests                  1844 pass (MountedControlPlacementIntentTests: the button after a retraining)
+  Test-CavalierBond.ps1              537 checks of the bond pass: the link that is right before the game opens the next level, for any companion that can go on growing, one that
+                                     cannot be ridden among them; no link for another rank, a companion that cannot grow, one of somebody else, or while a save is written
+  Test-CavalierSword.ps1              29 and 168 pass: the second list shows every weapon as blocked while none can be taken, as free after Back; the ordinary feat's list as before
+  Test-CavalierCatalog.ps1           279 pass: two Armor Focus feats at level 6 of fighter and Cavalier, in both orders. The game alone shows the first one in both tabs (control);
+                                     with the repair each tab shows its own. A fighter without a Cavalier level sees what the game shows.
+                                     A chooser that ignores prerequisites beside the withdrawn Mounted Shield: see KI10A4 below.
+  Test-CavalierSupreme.ps1            80 and 46 pass: either new patch made impossible by another mod leaves out its own group only
+  Test-SaveRetrainReader.ps1          47 pass: the readers of the plan bearboar-smilodon-saveretrain and of its load accept a sound record and name 46 spoiled or foreign ones,
+                                     among them a stale Mount button, two of them, one cast by somebody else, and a bar that changed over the load
+  Test-ToolbarLifecycleMutations     59 mutations, each found by its named check
+  component tests                   1844 pass (MountedControlPlacementIntentTests: the same companion keeps the place, another one starts fresh, off stays off, an occupied place)
 
-Not run in a game: the plan retrain-next. The level-up window itself needs a person.
+KI10A4, with the game's own level-up controller and choices. Another mod takes Mounted Shield off a list that has to offer it:
+  the game's own lists                          refuse it at once; that first question already takes it off every list the mod publishes to
+  a chooser that ignores prerequisites,
+    on a list the mod publishes to              gives it until the next question or the next frame, then no more
+  the same chooser with a list of its own       goes on giving it: the other mod's list is not changed. The feat has no effect in that session.
+  the Paladin's, Ranger's and Gendarme's
+    other choices                               the same before and after
+
+Not shown here:
+  the plan bearboar-smilodon-saveretrain and its load have not run in a game yet
+  a save with a Paw from an older version: none is available on either machine, so this check stays incomplete
+  a character retrained while in reserve, and the window under a hand on the mouse

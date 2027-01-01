@@ -249,7 +249,7 @@ Chosen adaptations are in [SPRINT-08A-PLAYER-NOTES.md](SPRINT-08A-PLAYER-NOTES.m
   range and pace of a mounted charge through difficult terrain; on foot the game still refuses to start a charge from such ground. With a Charisma modifier of 0 or 1 it
   is gone in turn-based combat before he can charge.
 - **Tactician and Banner.** Targeted dispelling cannot remove either. A feat added by a cheat or another mod during a share can reach the companion later than usual.
-- **Feats.** A character who takes the same Armor Focus choice at the same level of two classes sees the first pick in both class tabs. Both feats work.
+- **Feats.** A character who takes the same Armor Focus choice at the same level of two classes saw the first pick in both class tabs. Both feats work; the display is repaired for characters with a Cavalier level (KI10A2).
 - **Saves on the earlier builds.** Sprint 02 invalidated a loaded mark in code. Its [native checkpoint](SPRINT-02A-ACCEPTANCE.md) already had zero marks before saving. That run did not observe a running mark through reload. Later positive permission queries also left the actual write and cold load open. The present build keeps a mark over a save and a load, in a fight and before one. If the target or the caster is no longer there after the load, the mark ends, the use stays spent and the mod log says so.
 - **The mod switched off or a patch lost.** If another mod or a game version changes what the class needs, the class is not offered and some abilities of existing
   Cavaliers may do nothing. The mod log names the cause.

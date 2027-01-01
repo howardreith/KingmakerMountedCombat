@@ -330,14 +330,14 @@ public static partial class CavalierChassisProbe
         n.CombatPick.ComponentsArray = new BlueprintComponent[0]; n.CombatPick.Groups = new FeatureGroup[0]; n.CombatPick.Ranks = 1;
     }
     // One committed level of a class, taking the first legal option of every choice except the order.
-    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order, BlueprintArchetype archetype = null, bool asBuilder = false)
+    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order, BlueprintArchetype archetype = null, bool asBuilder = false, BlueprintFeature[] picks = null)
     {
         var controller = CatalogLevel(unit, LevelUpState.CharBuildMode.LevelUp);
         if (!controller.SelectClass(taken, false)) throw new InvalidOperationException("refused " + names[taken]);
         if (archetype != null && unit.Progression.GetClassLevel(taken) == 1 && !controller.AddArchetype(archetype)) throw new InvalidOperationException("refused " + names[archetype]);
         controller.ApplyClassMechanics();
         for (FeatureSelectionState open; (open = controller.State.Selections.FirstOrDefault(s => !s.Selected && s.CanSelectAnything(controller.State, unit))) != null;)
-            if (!controller.SelectFeature(open, (asBuilder && !Title(open).StartsWith("Mount") ? open.Selection.Items.OrderBy(i => i.Feature.AssetGuid, StringComparer.Ordinal) : open.Selection.Items).First(i => open.Selection.CanSelect(unit, controller.State, open, i) && (Title(open) != "Order" || Shown(i.Feature) == order)))) throw new InvalidOperationException("stuck at " + Title(open));
+            if (!controller.SelectFeature(open, (asBuilder && !Title(open).StartsWith("Mount") ? open.Selection.Items.OrderBy(i => i.Feature.AssetGuid, StringComparer.Ordinal) : open.Selection.Items).OrderBy(i => picks != null && picks.Contains(i.Feature) ? 0 : 1).First(i => open.Selection.CanSelect(unit, controller.State, open, i) && (Title(open) != "Order" || Shown(i.Feature) == order)))) throw new InvalidOperationException("stuck at " + Title(open));
     }
 
     static void CatalogPreviews(Natives n, object graph)
@@ -414,6 +414,92 @@ public static partial class CavalierChassisProbe
             }
         return shown;
     }
+    // KI10A4: a feat chooser that ignores prerequisites, beside the withdrawal of Mounted Shield. The publication, the feat's own availability check, the level-up
+    // controller and its choices are the real ones; the lists are made for the comparison. asked: the game asks one of its own lists before the mod looks. Three moments: the feat is offered everywhere; another mod has taken it off a
+    // list that has to offer it and the mod has not looked yet; the mod has looked.
+    sealed class FeatList { public string Name; public BlueprintFeatureSelection Selection; public override string ToString() { return Name; } }
+    static void CatalogLooseChooser(Natives n, BlueprintCharacterClass c, object graph, bool asked)
+    {
+        Type check = K("KingmakerMountedCombat.Integration.MountedShieldAvailabilityPrerequisite"); FieldInfo available = check.GetField("Available", F); object heldCheck = available.GetValue(null); var heldPick = n.CombatPick.AllFeatures;
+        Func<string, BlueprintFeature> feat = name => { var made = New<BlueprintFeature>(name); made.Ranks = 1; made.Groups = heldPick[0].Groups; made.ComponentsArray = new BlueprintComponent[0]; return made; };
+        BlueprintFeature combat = feat("ProbeMountedCombat"), archery = feat("ProbeMountedArchery"), shield = feat("ProbeMountedShield"), toughness = feat("ProbeToughness"), dodge = feat("ProbeDodge"), weapon = feat("ProbeWeaponBond"), steed = feat("ProbeMountBond");
+        var needs = (Kingmaker.Blueprints.Classes.Prerequisites.Prerequisite)NewNative(check, "ProbeAvailable"); needs.Group = Kingmaker.Blueprints.Classes.Prerequisites.Prerequisite.GroupType.All; shield.ComponentsArray = new BlueprintComponent[] { needs };
+        Func<string, bool, BlueprintFeature[], FeatList> list = (name, ignores, items) => { var made = New<BlueprintFeatureSelection>(name); made.Ranks = 1; made.Groups = new FeatureGroup[0]; made.ComponentsArray = new BlueprintComponent[0]; made.IgnorePrerequisites = ignores; made.AllFeatures = items; made.Features = items; return new FeatList { Name = name, Selection = made }; };
+        FeatList basic = list("the Paladin's feat of a level", false, new[] { toughness, dodge }), fighter = new FeatList { Name = "the Gendarme's bonus feat", Selection = n.CombatPick }, loose = list("another mod's chooser on a published list", true, new[] { toughness, dodge });
+        FeatList bond = list("the Paladin's divine bond", false, new[] { weapon, steed }), animals = list("the Ranger's companion", false, n.Stock.Values.Select(x => x.Donor).ToArray());
+        Type set = K("KingmakerMountedCombat.Domain.KmcCombatFeatPublicationSet`2").MakeGenericType(typeof(FeatList), typeof(BlueprintFeature));
+        object published = set.GetConstructors().Single(x => x.GetParameters().Length == 7).Invoke(new object[] { new[] { basic, fighter, loose }, new[] { basic, fighter }, combat, archery, shield,
+            (Func<FeatList, BlueprintFeature[]>)(key => key.Selection.AllFeatures), (Action<FeatList, BlueprintFeature[]>)((key, value) => key.Selection.AllFeatures = value) });
+        try
+        {
+            available.SetValue(null, (Func<bool>)(() => (bool)InvokeOn(published, "MountedShieldAvailable")));
+            string drift = (string)InvokeOn(published, "Apply", true, (Func<FeatList, string>)(key => key.Name));
+            // The other mod's own list, copied while the feat stood in it. Mounted Combat never wrote to it and does not know it.
+            FeatList copied = list("another mod's own copy of the list", true, basic.Selection.AllFeatures.ToArray());
+            var all = new[] { basic, fighter, loose, copied, bond, animals }; int person = 0;
+            // What one list lets a fresh character take, by the game's question, and whether taking Mounted Shield from it is accepted and learned.
+            Func<FeatList, string> offers = key =>
+            {
+                var unit = CatalogUnit(n.Human, "loose-" + person++); var controller = CatalogLevel(unit, LevelUpState.CharBuildMode.LevelUp); var step = controller.State.AddSelection(null, null, key.Selection, 1);
+                string may = string.Join("+", key.Selection.AllFeatures.Where(x => key.Selection.CanSelect(unit, controller.State, step, x)).Select(Shown).ToArray());
+                bool taken = controller.SelectFeature(step, shield); bool learned = unit.Progression.Features.HasFact(shield);
+                if (taken != learned) throw new InvalidOperationException("taken but not learned from " + key.Name);
+                return may + (taken ? " [taken]" : "");
+            };
+            Func<Dictionary<string, string>> look = () => all.ToDictionary(key => key.Name, offers);
+            Func<string, string> without = text => string.Join("+", text.Replace(" [taken]", "").Split('+').Where(x => x != Shown(shield)).ToArray()); Func<Dictionary<string, string>, FeatList, bool> gives = (state, key) => state[key.Name].EndsWith(" [taken]");
+            var before = look();
+            basic.Selection.AllFeatures = basic.Selection.AllFeatures.Where(x => !ReferenceEquals(x, shield)).ToArray();   // another mod's rewrite
+            // Nobody has asked yet: first the choosers that ignore prerequisites, then the game's own lists.
+            var loosely = new[] { loose, copied }.ToDictionary(key => key.Name, offers); bool withdrew = !asked && (bool)InvokeOn(published, "Refresh", false); var after = look(); bool quiet = !(bool)InvokeOn(published, "Refresh", true);
+            Check(drift == null && new[] { basic, fighter, loose, copied }.All(key => gives(before, key)) && !gives(before, bond) && !gives(before, animals), "KI10A4 before: every feat list gives Mounted Shield, the Paladin's bond and the Ranger's companions do not");
+            Check(gives(loosely, loose) && gives(loosely, copied),
+                "KI10A4 between the other mod's change and the next look: a chooser that ignores prerequisites still gives the feat (that mod's limit, one frame at most on a list the mod publishes to)");
+            Check((asked || withdrew) && quiet && !gives(after, basic) && !gives(after, fighter) && !gives(after, loose) && !fighter.Selection.AllFeatures.Contains(shield) && !loose.Selection.AllFeatures.Contains(shield),
+                "KI10A4 " + (asked ? "the game's own lists are asked first: they refuse at once, and that very question takes the feat off every list the mod publishes to" : "the mod's look of the next frame takes the feat off every list it publishes to, before anybody asks") + ", the other chooser's among them");
+            Check(gives(after, copied) && copied.Selection.AllFeatures.Count(x => ReferenceEquals(x, shield)) == 1 && !(bool)InvokeOn(published, "MountedShieldAvailable"),
+                "KI10A4 the other mod's own copy is left as it is: it can still give the feat, whose rule is off for this session");
+            Check(all.All(key => without(before[key.Name]) == without(after[key.Name]) && without(before[key.Name]).Length > 0),
+                "KI10A4 every other choice of the Paladin, the Ranger and the Gendarme is the same before and after: " + without(after[bond.Name]) + " / " + without(after[animals.Name]).Split('+').Length + " companions / " + without(after[fighter.Name]).Split('+').Length + " combat feats");
+            // A real Gendarme's first bonus feat is taken as ever while the feat is withdrawn.
+            var knight = CatalogUnit(n.Human, "loose-gendarme"); CatalogAdvance(knight, c, "Order of the Lion", (BlueprintArchetype)Get(graph, "Gendarme"));
+            Check(knight.Progression.GetClassLevel(c) == 1 && !knight.Progression.Features.HasFact(shield), "KI10A4 a Gendarme's level is completed while Mounted Shield is withdrawn");
+        }
+        finally { InvokeOn(published, "Apply", false, (Func<FeatList, string>)(key => key.Name)); n.CombatPick.AllFeatures = heldPick; available.SetValue(null, heldCheck); }
+    }
+    // Armor Focus taken at level 6 of both classes with different armor: its second step is filed under one list that both classes share.
+    static void CatalogArmorTabs(Natives n, object graph, BlueprintCharacterClass c, BlueprintFeatureSelection own)
+    {
+        BlueprintFeature[] held = n.CombatPick.AllFeatures, heldOwn = own.AllFeatures;
+        var types = new[] { "Light", "Medium", "Heavy" }.Select(type => { var feat = New<BlueprintFeature>("ArmorFocus" + type); feat.Ranks = 1; feat.Groups = held[0].Groups; return feat; }).ToArray();
+        var focus = New<BlueprintFeatureSelection>("ArmorFocusSelection"); focus.Ranks = 2; focus.Groups = held[0].Groups; focus.AllFeatures = types; focus.Features = types;
+        var native = typeof(UIUtilityUnit).GetMethod("TryGetSelected", F); var ours = Harmony12.HarmonyInstance.Create("probe.cavalier.tabs");
+        Func<UnitDescriptor, BlueprintCharacterClass, string> tab = (unit, of) => string.Join(",", types.Select(Shown).Intersect(CatalogTab(unit, of, 6)).ToArray());
+        Type challenge = K("KingmakerMountedCombat.Integration.CavalierChallengeService"); object session = new object();
+        try
+        {
+            Invoke(challenge, "Start", (Action<string>)(text => reported.Add(text)), typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph }), (Func<object>)(() => session), (Func<IEnumerable<UnitEntityData>>)(() => new UnitEntityData[0]), (Action<Kingmaker.UnitLogic.Buffs.Buff>)(buff => { }));
+            n.CombatPick.AllFeatures = own.AllFeatures = held.Concat(new BlueprintFeature[] { focus }).ToArray();
+            foreach (bool knightFirst in new[] { false, true })
+            {
+                var unit = CatalogUnit(n.Human, "armor-tabs-" + knightFirst); var other = CatalogUnit(n.Human, "armor-control-" + knightFirst);
+                for (int i = 0; i < 5; i++) { CatalogAdvance(unit, n.Fighter, null); CatalogAdvance(unit, c, "Order of the Lion"); CatalogAdvance(other, n.Fighter, null); }
+                BlueprintFeature fighters = types[2], cavaliers = types[0];
+                foreach (bool knight in new[] { knightFirst, !knightFirst }) CatalogAdvance(unit, knight ? c : n.Fighter, "Order of the Lion", picks: new[] { focus, knight ? cavaliers : fighters });
+                CatalogAdvance(other, n.Fighter, null, picks: new[] { focus, types[1] });
+                string first = Shown(knightFirst ? cavaliers : fighters);
+                string nativeFighter = tab(unit, n.Fighter), nativeCavalier = tab(unit, c), nativeOther = tab(other, n.Fighter);
+                string facts = string.Join(",", unit.Progression.Features.RawFacts.Where(f => types.Contains(f.Blueprint)).Select(f => Shown((BlueprintFeature)f.Blueprint)).ToArray()); string state = CatalogState(unit);
+                ours.Patch(native, null, new Harmony12.HarmonyMethod(K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod("CavalierTabFeat", F)), null);
+                string fighter = tab(unit, n.Fighter), cavalier = tab(unit, c), again = tab(unit, n.Fighter), alone = tab(other, n.Fighter);
+                ours.UnpatchAll("probe.cavalier.tabs");
+                Check(nativeFighter == first && nativeCavalier == first, "KI10A2 control, the game alone: both class tabs show the feat that was taken first (" + nativeFighter + " / " + nativeCavalier + ")");
+                Check(fighter == Shown(fighters) && cavalier == Shown(cavaliers) && again == fighter && facts.Split(',').Length == 2, "KI10A2 Armor Focus at level 6 of both classes, " + (knightFirst ? "Cavalier" : "fighter") + " first: each tab shows its own armor, as learned (" + fighter + " / " + cavalier + "; facts " + facts + ")");
+                Check(alone == nativeOther && alone == Shown(types[1]) && CatalogState(unit) == state, "KI10A2 a fighter without a Cavalier level sees what the game shows, and looking changes nothing (" + alone + ")");
+            }
+        }
+        finally { ours.UnpatchAll("probe.cavalier.tabs"); Invoke(challenge, "Stop", new object[] { null }); n.CombatPick.AllFeatures = held; own.AllFeatures = heldOwn; }
+    }
     static void CatalogTabs(Natives n, object graph)
     {
         var c = (BlueprintCharacterClass)Get(graph, "Class"); var own = (BlueprintFeatureSelection)Get(graph, "CombatSelection"); var unit = CatalogUnit(n.Human, "tabs");
@@ -422,6 +508,7 @@ public static partial class CavalierChassisProbe
         List<string> fighter = CatalogTab(unit, n.Fighter, 6), cavalier = CatalogTab(unit, c, 6);
         Check(!ReferenceEquals(fighterPick, cavalierPick) && fighter.Contains(Shown(fighterPick)) && !fighter.Contains(Shown(cavalierPick)) && cavalier.Contains(Shown(cavalierPick)) && !cavalier.Contains(Shown(fighterPick)),
             "C08A-1 a fighter 6/cavalier 6: each class tab shows its own level 6 feat (" + string.Join(", ", fighter.ToArray()) + " / " + string.Join(", ", cavalier.ToArray()) + ")");
+        CatalogArmorTabs(n, graph, c, own); CatalogLooseChooser(n, c, graph, true); CatalogLooseChooser(n, c, graph, false);
         Func<BlueprintFeature, bool> same = feat =>
         {
             var fresh = CatalogUnit(n.Human, "legal"); var state = new LevelUpState(fresh, LevelUpState.CharBuildMode.LevelUp);

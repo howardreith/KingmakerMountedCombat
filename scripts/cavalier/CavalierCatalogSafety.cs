@@ -52,7 +52,9 @@ public static partial class CavalierChassisProbe
             new CatalogPatch { Type = typeof(SelectClass), Name = "Check", Token = 0x060028DB, Parameters = state, Postfix = "CavalierClassAdmission" },
             new CatalogPatch { Type = typeof(CharacterBuildController), Name = "SetClass", Token = 0x060039CA, Parameters = new[] { typeof(BlueprintCharacterClass) }, Prefix = "CavalierClassRowPrefix" },
             new CatalogPatch { Type = typeof(CharGenClassPhaseVM), Name = "OnSelectorClassChanged", Token = 0x0600698B, Parameters = new[] { typeof(BlueprintCharacterClass) }, Prefix = "CavalierClassPadRowPrefix" },
-            new CatalogPatch { Type = typeof(BoonLogicPartyBuff), Name = "GetCharacterClass", Token = 0x060084EE, Parameters = new[] { typeof(int) }, Transpiler = "CavalierClassBoonTranspiler" }
+            new CatalogPatch { Type = typeof(BoonLogicPartyBuff), Name = "GetCharacterClass", Token = 0x060084EE, Parameters = new[] { typeof(int) }, Transpiler = "CavalierClassBoonTranspiler" },
+            new CatalogPatch { Group = "bonus mounted feat", Type = typeof(FeatureSelectionViewState), Name = "RefreshCanSelectState", Token = 0x0600282D, Parameters = new[] { typeof(FeatureSelectionState), typeof(Kingmaker.Blueprints.Classes.Selection.IFeatureSelection), typeof(Kingmaker.Blueprints.Classes.Selection.IFeatureSelectionItem), levelUp }, Postfix = "CavalierBonusFeatRow" },
+            new CatalogPatch { Type = typeof(Kingmaker.UI.Common.UIUtilityUnit), Name = "TryGetSelected", Token = 0x0600435B, Parameters = new[] { typeof(Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection), typeof(UnitDescriptor), typeof(int), typeof(BlueprintProgression), typeof(List<Kingmaker.UI.Common.UIUtilityUnit.FeatureSelectionInfo>) }, Postfix = "CavalierTabFeat" }
         };
     }
     static void CatalogInstall(object controller, CatalogPatch patch, int token)

@@ -697,9 +697,10 @@ namespace KingmakerMountedCombat.Domain
 
         // Native Player.RespecCompanion gave the character a new sheet and emptied his whole bar (UnitUISettings.CleanupSlots); its own autofill
         // places an ability only once in a character's life. Called in that same frame, when the record still says where the player kept the
-        // control. Kept on the bar: it is owed back to its slot, whichever companion he has now. Where something else stands there, or he has no
-        // companion yet, he gets the one automatic placement again. Taken off the bar by the player: it stays off. A bar that still holds the
-        // control was not emptied, and nothing is done.
+        // control. Kept on the bar, and the same companion (or its link only missing at this moment): it is owed back to its slot. Another companion
+        // starts fresh, as after any replacement (0.2.14): the old place is not handed on, and with something else in that place or no companion yet it is
+        // the same; he gets the one automatic placement again. Taken off the bar by the player: it stays off. A bar that still holds the control
+        // was not emptied, and nothing is done.
         public void AfterRetraining(TUnit unit)
         {
             Housekeeping();
@@ -710,9 +711,11 @@ namespace KingmakerMountedCombat.Domain
             var slot = kept.Slot;
             var link = host.PetLink(unit);
             var count = host.SlotCount(unit);
+            var same = string.IsNullOrEmpty(link) ? host.ControlDesired(unit) : string.Equals(kept.PetId, link, StringComparison.Ordinal);
+            var companion = kept.PetId;
             records.Forget(id);
-            if (string.IsNullOrEmpty(link) || count > 0 && (slot >= count || host.ReadSlot(unit, slot) != MountedToolbarSlot.Empty)) return;
-            var owed = records.Create(id, link);
+            if (!same || count > 0 && (slot >= count || host.ReadSlot(unit, slot) != MountedToolbarSlot.Empty)) return;
+            var owed = records.Create(id, companion);
             owed.Observed = true;
             owed.Slot = slot;
             owed.Pending = true;

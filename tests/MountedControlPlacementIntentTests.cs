@@ -2655,14 +2655,16 @@ namespace KingmakerMountedCombat.Tests
                 Update(game);
                 Retrain(game, rider, other ? "pet-new" : "pet-A");
                 Update(game); Update(game);
-                Equal(new[] { 9 }, Live(game, rider), note + ": back in its slot");
+                // The same companion: the player's own place. Another one starts fresh (0.2.14), with the game's one automatic placement.
+                var place = other ? 0 : 9;
+                Equal(new[] { place }, Live(game, rider), note + (other ? ": placed as at first, the old place is not handed on" : ": back in its slot"));
                 Equal(new[] { 0 }, Live(game, second), note + ": the other rider keeps his");
                 var file = Save(game);
-                ExpectRows(file.Rows, "A", new[] { 9 }, 1, note + ": saved so");
+                ExpectRows(file.Rows, "A", new[] { place }, 1, note + ": saved so");
                 Load(game, file);
-                Equal(new[] { 9 }, Controls(Find(game, "A")), note + ": loaded so");
+                Equal(new[] { place }, Controls(Find(game, "A")), note + ": loaded so");
                 rider = Find(game, "A");
-                rider.Bar[9] = null;
+                rider.Bar[place] = null;
                 Update(game);
                 Retrain(game, rider, "pet-third");
                 Update(game); Update(game);
@@ -2691,27 +2693,57 @@ namespace KingmakerMountedCombat.Tests
                 game.Toolbar.AfterRetraining(rider.Pet); game.Toolbar.AfterRetraining(null);
                 Equal(new[] { 9 }, Live(game, rider), "neither a pet nor nobody changes it");
             }
+            foreach (var returns in new[] { true, false })
+            {
+                // The link is only missing when the retraining ends: the control is still wanted.
+                var note = returns ? "the same companion is found again" : "another companion is found";
+                var game = new Game();
+                var rider = Arranged(game, "A", 9);
+                Retrain(game, rider, "pet-A", told: false);
+                rider.PetLink = null;
+                game.Toolbar.AfterRetraining(rider);
+                rider.PetLink = returns ? "pet-A" : "pet-B";
+                Update(game); Update(game);
+                Equal(returns ? new[] { 9 } : new int[0], Controls(rider), note);
+            }
+            {
+                // The player has switched the game's own placement off: another companion gets no button by itself, and none in the old place.
+                var game = new Game();
+                var rider = Arranged(game, "A", 9);
+                game.Autofill = false;
+                Retrain(game, rider, "pet-new");
+                Update(game); Update(game);
+                Equal(new int[0], Controls(rider), "another companion, no automatic placement");
+                var same = new Game();
+                rider = Arranged(same, "A", 9);
+                same.Autofill = false;
+                Retrain(same, rider, "pet-A");
+                Update(same); Update(same);
+                Equal(new[] { 9 }, Live(same, rider), "the same companion, the player's place without any automatic placement");
+            }
+            foreach (var other in new[] { true, false })
             {
                 // Retrained while waiting outside the party.
                 var game = new Game();
                 var rider = Arranged(game, "A", 9);
                 game.Party.Remove(rider); game.Remote.Add(rider);
                 Update(game);
-                Retrain(game, rider, "pet-new");
+                Retrain(game, rider, other ? "pet-new" : "pet-A");
                 Update(game);
                 Equal(new int[0], Controls(rider), "waiting outside the party he has no control");
                 game.Remote.Remove(rider); game.Party.Add(rider);
                 Update(game); Update(game);
-                Equal(new[] { 9 }, Live(game, rider), "back in the party he has it where he kept it");
+                Equal(new[] { other ? 0 : 9 }, Live(game, rider), "back in the party, " + (other ? "placed as at first" : "where he kept it"));
             }
         }
 
         private static void RetrainingOccupiedOrAlone()
         {
+            foreach (var now in new[] { "pet-new", "pet-A" })
             {
                 var game = new Game();
                 var rider = Arranged(game, "A", 9);
-                Retrain(game, rider, "pet-new", autofilled: 9);
+                Retrain(game, rider, now, autofilled: 9);
                 var feat = rider.Bar[9];
                 Update(game); Update(game);
                 TestRunner.True(ReferenceEquals(rider.Bar[9], feat), "What the game had placed there was overwritten.");

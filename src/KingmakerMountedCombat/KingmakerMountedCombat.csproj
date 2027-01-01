@@ -351,6 +351,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarSave.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarCold.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.ResizeBoundaries.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.RetrainNext.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingChallenge.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs" />
     <Compile Include="Diagnostics\ExpectedAttackDispatchLedger.cs" />
@@ -782,6 +783,7 @@
     <Compile Include="Integration\CavalierChargeEffects.cs" />
     <Compile Include="Integration\CavalierMightyCharge.cs" />
     <Compile Include="Integration\CavalierOrderBlueprints.cs" />
+    <Compile Include="Integration\CavalierClassTabs.cs" />
     <Compile Include="Integration\CavalierCombatSelection.cs" />
     <Compile Include="Integration\CavalierPatchPolicy.cs" />
     <Compile Include="Integration\CavalierOrderBonusFeat.cs" />
