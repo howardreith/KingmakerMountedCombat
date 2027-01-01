@@ -1,0 +1,116 @@
+The same scenarios on the build that review round 3 judged (commit bfbb9dd7251dae7cd786b10e39c33a1c9634b79f of this branch), offline, no game was started.
+DLL SHA-256 55a3de5372e93a413f46a3aaf45991085bf308d5a87a67fa949d8f8df6cc2068. Only the scenarios that failed are shown. They are repaired in the commit that adds this file; see step-scenarios-now.txt.
+
+FAIL FiveFoot.Kept:animal: a step: nothing sees the enemy from there
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 2.286 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    because: expected nobody moves, strikes or pays, and the player is told
+FAIL FiveFoot.Kept:animal: a step: the way ends 0.03 m outside the strike
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.970 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 1.016 m of 2.286
+    because: expected nobody moves, strikes or pays, and the player is told
+FAIL FiveFoot.Kept:animal: a step: the way ends 0.075 m outside the strike
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.925 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 1.016 m of 2.286
+    because: expected nobody moves, strikes or pays, and the player is told
+FAIL FiveFoot.Kept:animal: one attack after a ride: a wall
+    = before: the cursor offers one attack after a ride: rider 0, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.300 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.05/0 (move/standard paid), step used 0.000 m of 2.286
+    because: expected nobody moves, strikes or pays, and the player is told
+FAIL FiveFoot.Paced:animal: slower
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = before the click: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 1.143 m
+    = the click was taken; then: came 1.143 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = after it: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 2.286 m are counted and 1.143 m walked, so it can still carry it 0.000 m
+    because: expected a step is offered when it can be walked: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep
+FAIL FiveFoot.Paced:animal: slower after the hover
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = at the hover: the animal moves at 5.080 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 2.286 m
+    = at the click: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 1.143 m
+    = the click was taken; then: came 1.143 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = after it: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 2.286 m are counted and 1.143 m walked, so it can still carry it 0.000 m; decision: none
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Paced:animal: slower after the hover, animal first
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = at the hover: the animal moves at 5.080 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 2.286 m
+    = at the click: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 1.143 m
+    = the click was taken; then: came 1.143 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = after it: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 2.286 m are counted and 1.143 m walked, so it can still carry it 0.000 m; decision: none
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Paced:rider: slower
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = before the click: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 1.143 m
+    = the click was taken; then: came 1.143 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = after it: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 2.286 m are counted and 1.143 m walked, so it can still carry it 0.000 m
+    because: expected a step is offered when it can be walked: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep
+FAIL FiveFoot.Paced:rider: slower after the hover
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = at the hover: the animal moves at 5.080 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 2.286 m
+    = at the click: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 1.143 m
+    = the click was taken; then: came 1.143 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = after it: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 2.286 m are counted and 1.143 m walked, so it can still carry it 0.000 m; decision: none
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Paced:rider: slower after the hover, animal first
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = at the hover: the animal moves at 5.080 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 2.286 m
+    = at the click: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 1.143 m
+    = the click was taken; then: came 1.143 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = after it: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 2.286 m are counted and 1.143 m walked, so it can still carry it 0.000 m; decision: none
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Paced:rider: slower, and as fast again after the refusal
+    = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = at the hover: the animal moves at 5.080 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 2.286 m
+    = at the click: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 0.000 m are counted and 0.000 m walked, so it can still carry it 1.143 m
+    = the click was taken; then: came 1.143 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    = after it: the animal moves at 2.540 m/s, its step is counted at 5.080; of the step 2.286 m are counted and 1.143 m walked, so it can still carry it 0.000 m; decision: none
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Remnant:the animal selected
+    = charged 2.28584862 m (walked 2.28595543), shown to the game 2.286; the mod's count after the order 2.286, after the mouse 2.286, in a save 2.286 and in its turn 2.286, after a second order 2.286 (The mount has no movement available in this paired activation.)
+    because: expected the count is no longer what was charged: charged 2.28584862 m (walked 2.28595543), shown to the game 2.286; the mod's count after the order 2.286, after the mouse 2.286, in a save 2.286 and in its turn 2.286, after a second order 2.286 (The mount has no movement available in this paired activation.)
+FAIL FiveFoot.Remnant:the rider selected
+    = charged 2.28584862 m (walked 2.28595543), shown to the game 2.286; the mod's count after the order 2.286, after the mouse 2.286, in a save 2.286 and in its turn 2.286, after a second order 2.286 (The mount has no movement available in this paired activation.)
+    because: expected the count is no longer what was charged: charged 2.28584862 m (walked 2.28595543), shown to the game 2.286; the mod's count after the order 2.286, after the mouse 2.286, in a save 2.286 and in its turn 2.286, after a second order 2.286 (The mount has no movement available in this paired activation.)
+FAIL FiveFoot.Ridden:animal: slower after the hover
+    = before: the cursor offers one attack after a ride: rider 0, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the animal moves at 1.016 m/s, limit for its order TwoActions; the game counts 30.480 m for it
+    = the click was taken; then: came 5.994 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 5.90/0 (move/standard paid), step used 0.000 m of 2.286
+    because: expected no order is left
+FAIL FiveFoot.Ridden:rider: one action chosen, and the animal has no other
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's OneAction; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the animal moves at 2.540 m/s, limit for its order OneAction; the game counts 7.620 m for it
+    = the click was taken; then: came 0.127 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.05/0 (move/standard paid), step used 0.000 m of 2.286
+    = decision: none
+    because: expected nobody moves, strikes or pays, and the player is told
+FAIL FiveFoot.Ridden:rider: one action chosen, too far for it
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's OneAction; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the animal moves at 5.080 m/s, limit for its order OneAction; the game counts 30.480 m for it
+    = the click was taken; then: came 15.240 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 3.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = decision: none
+    because: expected nobody moves, strikes or pays, and the player is told
+FAIL FiveFoot.Ridden:rider: slower after the hover
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the animal moves at 1.016 m/s, limit for its order TwoActions; the game counts 30.480 m for it
+    = the click was taken; then: came 5.994 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 5.90/0 (move/standard paid), step used 0.000 m of 2.286
+    because: expected no order is left
+FAIL FiveFoot.Stale:animal: a wall
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.300 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.254 m of 2.286
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Stale:animal: a wall that is taken away again
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.300 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.254 m of 2.286
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Stale:animal: a wall with a way around
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 2.286 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Stale:animal: a wall with a way around that is taken away again
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 2.286 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    because: expected nobody moves, strikes or pays
+FAIL FiveFoot.Stale:animal: a wall with a way around, animal first
+    = before: the cursor offers a full attack after a step: rider 0, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 2.286 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 2.286 m of 2.286
+    because: expected nobody moves, strikes or pays
+
+139 passed, 22 failed.

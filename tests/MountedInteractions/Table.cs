@@ -803,7 +803,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public bool Idle => !Orders(Rider).Any() && !Orders(Mount).Any() && Ground.Answers.Count == 0 && still;
     private bool still = true;
     public static IEnumerable<UnitCommand> Orders(UnitEntityData unit) => unit.Commands.Raw.Where(command => command != null && !command.IsFinished).Concat(unit.Commands.Queue);
-    private static Vector3 Level(Vector3 v) => new Vector3(v.x, 0, v.z);
+    internal static Vector3 Level(Vector3 v) => new Vector3(v.x, 0, v.z);
     private static string Names(UnitEntityData unit) => string.Join(", ", Orders(unit).Select(order => order.GetType().Name + (order.IsStarted ? "*" : "")).ToArray());
 
     public string State() => "rider " + Rider.Position + " [" + Names(Rider) + "], mount " + Mount.Position + " [" + Names(Mount) +

@@ -194,6 +194,9 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!MountedMovementState.StepIsSpent(2.285895f, .1f, 9f, 9f, Step), "Equal speeds took a real distance away.");
             TestRunner.True(MountedMovementState.StepIsSpent(2.285895f, .1f, .6f, 9f, Step), "Less than 0.01 mm of real way admitted a new order.");
             TestRunner.True(!MountedMovementState.StepIsSpent(1f, float.NaN, 5f, 5f, Step), "An unreadable travel was called spent.");
+            // What a step can still carry: at half the counted speed half of it, and never more than what is left of the way itself.
+            TestRunner.True(System.Math.Abs(MountedMovementState.StepMetresLeft(0f, 0f, 2.5f, 5f, Step) - Step / 2f) < 1e-6f, "A slower mover was given a whole step.");
+            TestRunner.True(MountedMovementState.StepMetresLeft(0f, 0f, 7.5f, 5f, Step) == Step && System.Math.Abs(MountedMovementState.StepMetresLeft(.5f, 1f, 5f, 5f, Step) - (Step - 1f)) < 1e-6f, "More than the way itself was left of a step.");
             // An order under way is not cut short: the remnant is still there for it, and it is charged exactly.
             var running = Stepped(walked, walked);
             var left = running.Remaining(Speed, Step, 3f, true, false, true, false);

@@ -27,17 +27,18 @@ namespace KingmakerMountedCombat.Integration
         private UnitEntityData riderStepTarget;
         private object riderStepTurn;
         private float riderNativePath = float.PositiveInfinity;
-        // What the cursor last offered for the rider's attack on an enemy out of reach: all its attacks or one, by a step or a ride, and how far
-        // the mount had gone by then. And the last way judged for it.
-        private UnitEntityData riderOfferTarget;
-        private object riderOfferTurn;
-        private bool riderOfferFull, riderOfferStep;
-        private float riderOfferTravelled;
-        private object riderOfferWay;
-        private bool riderOfferUnkept;
-        private float riderOfferNeeded, riderOfferLeft;
-        // A way found longer than the cursor's, and where the mount and that enemy stood then.
-        private UnitEntityData riderKnownTarget;
+        // What the cursor last offered the selected one of the pair, the rider or the mount, for its attack on an enemy out of reach: all its
+        // attacks or one, by a step or a ride, and how far the mount had gone by then. And the last way judged for it.
+        private UnitEntityData offerBy, offerTarget;
+        private object offerTurn;
+        private TurnController offerContext;
+        private bool offerFull, offerStep;
+        private float offerTravelled, offerTimeMoved;
+        private object offerWay;
+        private bool offerUnkept;
+        private float offerNeeded, offerLeft;
+        // A way found longer than the cursor's, whose attack it was for, and where the mount and that enemy stood then.
+        private UnitEntityData riderKnownBy, riderKnownTarget;
         private UnityEngine.Vector3 riderKnownFrom, riderKnownAt;
         private float riderKnownWay;
 
@@ -64,6 +65,11 @@ namespace KingmakerMountedCombat.Integration
             ReferenceEquals(context, activation.Boundary) && ReferenceEquals(SelectedNativeInputContext(context), context) &&
             NativeHighlightedUnit.GetValue(context) != null && IsPairedMeleeRider(context.Unit) && PredictedStandard(context) is UnitAttack;
 
+        // The mount is selected and the mouse rests on an enemy it would attack. Native works out that cursor in the mount's own context.
+        private bool IsMountAttackInput(TurnController context) => PairedLifecycleEnabled && activation != null && context != null && partnerContext != null &&
+            ReferenceEquals(context, partnerContext) && ReferenceEquals(SelectedNativeInputContext(activation.Boundary), context) && ReferenceEquals(context.Unit, relationship.Mount) &&
+            CurrentPairedGrant(relationship.Rider, relationship.Mount) != null && NativeHighlightedUnit.GetValue(context) != null && PredictedStandard(context) is UnitAttack;
+
         private static UnitCommand PredictedStandard(TurnController context) =>
             context.Unit?.Commands?.GetCommand(UnitCommand.CommandType.Standard);
 
@@ -71,6 +77,16 @@ namespace KingmakerMountedCombat.Integration
         internal void AdjustRiderCursorPath(TurnController context, ref float? pathLength)
         {
             riderNativePath = float.PositiveInfinity;
+            if (pathLength.HasValue && IsMountAttackInput(context))
+            {
+                MeasureKnownWay(context);
+                riderNativePath = Math.Max(pathLength.Value, KnownWay(context));
+                // Native offers the mount a step for every way up to the length of a whole one. A way that its step cannot carry it is a ride; from
+                // where it reaches the enemy (native's own hundredth of a metre) there is none.
+                pathLength = riderNativePath >= 0.01f && riderNativePath > movementState.StepMetresLeft(context.Unit)
+                    ? Math.Max(riderNativePath, TurnController.MetersOfFiveFootStep + 0.01f) : riderNativePath;
+                return;
+            }
             if (!pathLength.HasValue || !IsRiderAttackInput(context)) return;
             MeasureKnownWay(context);
             riderNativePath = Math.Max(pathLength.Value, KnownWay(context));
@@ -94,13 +110,19 @@ namespace KingmakerMountedCombat.Integration
         // then drawn with the limit the mount will use.
         internal void ResolveRiderStep(TurnController context)
         {
-            if (activation == null || context == null || !ReferenceEquals(context, activation.Boundary)) return;
+            if (activation == null || context == null) return;
+            if (ReferenceEquals(context, partnerContext))
+            {
+                NoteOffer(context, (TurnController.MovementLimit)NativeMovementLimit.GetValue(context) == TurnController.MovementLimit.FiveFootStep, IsMountAttackInput(context));
+                return;
+            }
+            if (!ReferenceEquals(context, activation.Boundary)) return;
             var steps = IsRiderAttackInput(context) && MountedRiderFullAttackPolicy.StepsUpToAttack(
                 (int)NativeSmartCursorIndex.GetValue(context) >= 0 &&
                     (TurnController.MovementLimit)NativeMovementLimit.GetValue(context) == TurnController.MovementLimit.FiveFootStep,
-                partnerContext.HasFiveFootStep(), NativePathReaches(context), riderNativePath, partnerContext.GetRemainingFiveFootStepRange());
+                partnerContext.HasFiveFootStep(), NativePathReaches(context), riderNativePath, movementState.StepMetresLeft(partnerContext.Unit));
             var target = steps ? NativeHighlightedUnit.GetValue(context) as UnitEntityData : null;
-            NoteRiderOffer(context, steps);
+            NoteOffer(context, steps, IsRiderAttackInput(context));
             if (ReferenceEquals(target, riderStepTarget) && ReferenceEquals(context, riderStepTurn)) return;
             riderStepTarget = target; riderStepTurn = context;
             NativeNeedNewPredictions.SetValue(context, true);
@@ -115,100 +137,103 @@ namespace KingmakerMountedCombat.Integration
             partnerContext.HasFiveFootStep() && (ReferenceEquals(NativeHighlightedUnit.GetValue(context), riderStepTarget) ||
                 ReferenceEquals(PredictedStandard(context)?.TargetUnit, riderStepTarget));
 
-        // Noted at every new prediction, until the rider's order on that enemy runs. Nothing is noted for an enemy in reach: nobody has to move.
-        private void NoteRiderOffer(TurnController context, bool steps)
+        // Noted at every new prediction, until the order on that enemy runs. Nothing is noted for an enemy in reach: nobody has to move.
+        private void NoteOffer(TurnController context, bool steps, bool attack)
         {
-            if (riderOfferTarget != null && ReferenceEquals(context, riderOfferTurn) && combat != null && combat.RunsRiderAttackOn(riderOfferTarget)) return;
-            riderOfferTarget = null; riderOfferTurn = context; riderOfferWay = null; riderOfferUnkept = false;
+            if (offerTarget != null && ReferenceEquals(activation.Boundary, offerTurn) && combat != null && combat.RunsAttackOn(offerBy, offerTarget)) return;
+            offerTarget = null; offerTurn = activation.Boundary; offerContext = context; offerWay = null; offerUnkept = false;
             float travelled, lastTick;
-            if (!IsRiderAttackInput(context) || riderNativePath <= 0f || !TryReadMountTravel(out travelled, out lastTick)) return;
-            riderOfferTarget = NativeHighlightedUnit.GetValue(context) as UnitEntityData;
-            riderOfferFull = (int)NativeSmartCursorIndex.GetValue(context) >= 0 && Convert.ToInt32(NativeAttackMode.GetValue(context)) == 1;
-            riderOfferStep = steps; riderOfferTravelled = travelled;
+            if (!attack || riderNativePath <= 0f || !TryReadMountTravel(out travelled, out lastTick)) return;
+            offerBy = context.Unit;
+            offerTarget = NativeHighlightedUnit.GetValue(context) as UnitEntityData;
+            offerFull = (int)NativeSmartCursorIndex.GetValue(context) >= 0 && Convert.ToInt32(NativeAttackMode.GetValue(context)) == 1;
+            offerStep = steps; offerTravelled = travelled; offerTimeMoved = partnerContext.TimeMoved;
             // One attack after a ride is promised only where the cursor's way ends in reach and the mount can go that far in this turn.
-            if (!steps && !riderOfferFull && !(NativePathReaches(context) && riderNativePath <= partnerContext.GetRemainingMovementRange(true, false))) riderOfferTarget = null;
+            if (!steps && !offerFull && !(NativePathReaches(context) && riderNativePath <= partnerContext.GetRemainingMovementRange(true, false))) offerTarget = null;
         }
 
         // The way the mount was really given, asked before it takes the first tick towards the enemy that the cursor made an offer for. The offer
-        // holds if the pair comes to strike on that way within what is left of the step; for all the rider's attacks after a ride, within the
-        // travel after which native still allows them; for one attack, within the mount's movement in this turn. If not, the mount stands still,
-        // nothing is spent, and the order ends at its next tick (TakeStepRefusal). Only for the rider's own attack on that enemy.
-        private bool HoldsUnkeptOffer(TurnController context)
+        // holds if the pair comes to strike on that way within what the mount may really walk for it: the allowance that this very tick is charged
+        // against, in metres at the speed of its mover, with the limit of the order (PairedMountGrantedMetres). That is the rest of the step, or for
+        // one attack after a ride the movement of this turn; for all the rider's attacks after a ride no more than the travel after which native
+        // still allows them. If not, the mount stands still, nothing is spent, and the order ends at its next tick (TakeStepRefusal). Only for the
+        // attack of the one the offer was made to, on that enemy. Until something is charged the allowance is read anew: the speed can change.
+        private bool HoldsUnkeptOffer(TurnController context, float tick)
         {
-            if (partnerContext == null || riderOfferTarget == null || !ReferenceEquals(context, riderOfferTurn) ||
-                combat == null || !combat.RunsRiderAttackOn(riderOfferTarget)) return false;
+            if (partnerContext == null || offerTarget == null || !ReferenceEquals(context, offerTurn) ||
+                combat == null || !combat.RunsAttackOn(offerBy, offerTarget)) return false;
             // What the mount will take. A step only while the limit is the offer's: a player who holds the key for a step has chosen anew.
             var steps = (TurnController.MovementLimit)NativeMovementLimit.GetValue(partnerContext) == TurnController.MovementLimit.FiveFootStep;
-            if (steps && (!riderOfferStep || (bool)NativeModifyCurrent.GetValue(partnerContext))) return false;
+            if (steps && (!offerStep || (bool)NativeModifyCurrent.GetValue(partnerContext))) return false;
             float travelled, lastTick;
-            if (!TryReadMountTravel(out travelled, out lastTick) || travelled != riderOfferTravelled) return false;
+            if (partnerContext.TimeMoved != offerTimeMoved || !TryReadMountTravel(out travelled, out lastTick) || travelled != offerTravelled) return false;
             var way = relationship.Mount?.View?.AgentASP?.Path;
-            if (way?.vectorPath != null && !ReferenceEquals(way, riderOfferWay))
-            {
-                riderOfferWay = way;
-                riderOfferLeft = steps ? partnerContext.GetRemainingFiveFootStepRange() :
-                    riderOfferFull ? Math.Max(0f, TurnController.MetersOfFiveFootStep - travelled) : partnerContext.GetRemainingMovementRange(true, false);
-                var needed = MetresToStrike(way.vectorPath, riderOfferTarget);
-                riderOfferUnkept = MountedRiderFullAttackPolicy.WayOutrunsStep(needed, riderOfferLeft);
-                if (riderOfferUnkept) riderOfferNeeded = needed;
-            }
-            return riderOfferUnkept;
+            if (way?.vectorPath == null) return offerUnkept;
+            bool step, single; string grant;
+            var left = PairedMountGrantedMetres(context, out step, out single, out grant, MovementInputContext(context));
+            // Of a restricted move only the first tick is granted. Who cannot move at all is not asked to keep a way.
+            if (grant == "single-move-first-tick") left = Math.Min(left, tick * movementState.MoverSpeed(relationship.Mount));
+            else if (grant != "granted" && grant != "mount-movement-spent") return offerUnkept;
+            if (offerFull && !steps && ReferenceEquals(offerBy, relationship.Rider)) left = Math.Min(left, Math.Max(0f, TurnController.MetersOfFiveFootStep - travelled));
+            if (!ReferenceEquals(way, offerWay)) { offerWay = way; offerNeeded = MetresToStrike(way.vectorPath, offerBy, offerTarget); }
+            offerLeft = left;
+            return offerUnkept = MountedRiderFullAttackPolicy.WayOutrunsStep(offerNeeded, left);
         }
 
         // Asked by that order at its next tick: what to tell the player, or null. The cursor is worked out anew. It remembers that the mount's
         // way from here differs from the one the cursor sees, and now offers the ride and its one attack; a second click is taken.
         internal string TakeStepRefusal()
         {
-            if (!riderOfferUnkept) return null;
-            riderOfferUnkept = false;
-            var open = !float.IsInfinity(riderOfferNeeded);
+            if (!offerUnkept) return null;
+            offerUnkept = false;
+            var open = !float.IsInfinity(offerNeeded);
             if (open)
             {
-                riderKnownWay = riderOfferNeeded; riderKnownTarget = riderOfferTarget;
-                riderKnownFrom = relationship.Mount.Position; riderKnownAt = riderOfferTarget.Position;
+                riderKnownWay = offerNeeded; riderKnownBy = offerBy; riderKnownTarget = offerTarget;
+                riderKnownFrom = relationship.Mount.Position; riderKnownAt = offerTarget.Position;
             }
-            if (riderOfferTurn is TurnController turn) NativeNeedNewPredictions.SetValue(turn, true);
-            logger.Info("Mounted rider attack refused before the mount moves: target=" + riderOfferTarget.UniqueId + "; offered=" + (riderOfferFull ? "full" : "single") +
-                (riderOfferStep ? " after a step" : " after a ride") + "; way=" + (open ? Metres(riderOfferNeeded) : "none") + "; allowed=" + Metres(riderOfferLeft) + ".");
+            if (offerContext != null) NativeNeedNewPredictions.SetValue(offerContext, true);
+            logger.Info("Mounted attack refused before the mount moves: by=" + offerBy.UniqueId + "; target=" + offerTarget.UniqueId + "; offered=" + (offerFull ? "full" : "single") +
+                (offerStep ? " after a step" : " after a ride") + "; way=" + (open ? Metres(offerNeeded) : "none") + "; allowed=" + Metres(offerLeft) + ".");
             return !open ? "Mounted attack not started: the mount has no way to the enemy." :
-                riderOfferStep ? "Mounted attack not started: the way to the enemy is longer than the rest of the mount's step." :
-                riderOfferFull ? "Mounted attack not started: the way to the enemy is too long for a full attack." :
+                offerStep ? "Mounted attack not started: the way to the enemy is longer than the rest of the mount's step." :
+                offerFull ? "Mounted attack not started: the way to the enemy is too long for a full attack." :
                 "Mounted attack not started: the way to the enemy is longer than the mount can go in this turn.";
         }
 
         // The longer way to this enemy, if one was found from here.
-        private float KnownWay(TurnController context) => riderKnownTarget != null && ReferenceEquals(NativeHighlightedUnit.GetValue(context), riderKnownTarget) ? riderKnownWay : 0f;
+        private float KnownWay(TurnController context) => riderKnownTarget != null && ReferenceEquals(context.Unit, riderKnownBy) && ReferenceEquals(NativeHighlightedUnit.GetValue(context), riderKnownTarget) ? riderKnownWay : 0f;
 
         // That both stand where they stood does not say that the way is still the same. So the mount's way is asked for again at each new
         // prediction for that enemy, as native asks for the cursor's, and what was known is replaced or, with nothing in the way, forgotten.
         private void MeasureKnownWay(TurnController context)
         {
-            if (riderKnownTarget == null || !ReferenceEquals(NativeHighlightedUnit.GetValue(context), riderKnownTarget)) return;
+            if (riderKnownTarget == null || !ReferenceEquals(context.Unit, riderKnownBy) || !ReferenceEquals(NativeHighlightedUnit.GetValue(context), riderKnownTarget)) return;
             var agent = relationship.Mount?.View?.AgentASP;
             if (agent == null || GeometryUtils.MechanicsDistance(relationship.Mount.Position, riderKnownFrom) >= 0.01f ||
                 GeometryUtils.MechanicsDistance(riderKnownTarget.Position, riderKnownAt) >= 0.01f) { riderKnownTarget = null; return; }
             System.Collections.Generic.List<UnityEngine.Vector3> points;
-            var found = PairedAttackClickProbe.Query(agent, riderKnownTarget.Position, StrikeProbe(riderKnownTarget).DelegatedMoveApproachRadius,
+            var found = PairedAttackClickProbe.Query(agent, riderKnownTarget.Position, StrikeProbe(riderKnownBy, riderKnownTarget).DelegatedMoveApproachRadius,
                 MountedCombatSpatialPolicy.DelegatedPointMoveRequiresLineOfSight, 0, out points);
             // The mover is busy with a request of its own: what is known stands until the next prediction.
             if (found == PairedAttackClickProbe.PathOutcome.None) return;
-            var needed = points == null || points.Count == 0 ? float.PositiveInfinity : MetresToStrike(points, riderKnownTarget);
+            var needed = points == null || points.Count == 0 ? float.PositiveInfinity : MetresToStrike(points, riderKnownBy, riderKnownTarget);
             if (float.IsInfinity(needed)) riderKnownTarget = null; else riderKnownWay = needed;
         }
 
-        private MountedPairSingleAttack StrikeProbe(UnitEntityData target)
+        private MountedPairSingleAttack StrikeProbe(UnitEntityData by, UnitEntityData target)
         {
-            var probe = new MountedPairSingleAttack(target, relationship.Rider, relationship.Mount, true, false);
-            probe.Init(relationship.Rider);
+            var probe = new MountedPairSingleAttack(target, relationship.Rider, relationship.Mount, ReferenceEquals(by, relationship.Rider), false);
+            probe.Init(by);
             return probe;
         }
 
-        // How much of the way the mount walks until the rider can strike, by the very test that admits the blow: distance from both, and sight.
+        // How much of the way the mount walks until the one who is ordered can strike, by the very test that admits the blow: distance from both, and sight.
         // Endless when it never can. The test is asked every five centimetres, from where the enemy first comes near enough.
-        private float MetresToStrike(System.Collections.Generic.List<UnityEngine.Vector3> way, UnitEntityData target)
+        private float MetresToStrike(System.Collections.Generic.List<UnityEngine.Vector3> way, UnitEntityData by, UnitEntityData target)
         {
             const float Every = 0.05f;
-            var probe = StrikeProbe(target);
+            var probe = StrikeProbe(by, target);
             var metres = 0f; var from = relationship.Mount.Position;
             var reach = probe.PairApproachRadius + MountedCombatSpatialPolicy.RangeTolerance;
             for (var next = 0; next < way.Count; next++)
