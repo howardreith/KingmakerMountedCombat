@@ -1,0 +1,68 @@
+{
+  "run": "kmtest-53089973414",
+  "machine": "OLD LAPTOP",
+  "mods": "that machine's own active mods, Call of the Wild and Buff Planner among them, the same in both games",
+  "commit": "31f6f6c10725db1c6e68d26ab3617d29303666e5",
+  "dllSha256": "90b0606d903f3d6555209b67d0a5b1690cbdb71d05ffa7407ad66f6491cb59e3",
+  "dllMvid": "fda9bab0-baae-4396-8463-b2b49961df9f",
+  "gameVersion": "2.1.7b",
+  "modLoader": "0.33.3.0",
+  "fixture": "a campaign made in this run, in a save folder of its own; no existing save was opened",
+  "create": {
+    "scenario": "cavalier-isolated-create",
+    "status": "PASS",
+    "processId": 36616,
+    "startedUtc": "2027-01-01T05:34:20Z",
+    "completedUtc": "2027-01-01T05:36:12Z",
+    "saveRequests": 2,
+    "loadRequests": 0,
+    "assertionsPassed": 12,
+    "assertionsFailed": 0,
+    "archives": [
+      {
+        "name": "Auto_1.zks",
+        "length": 557428,
+        "sha256": "3b73407f88585f921164fdaecf22cefd6fe5a5ebce524641401e8fe25bb89273"
+      },
+      {
+        "name": "Manual_1_KMC_CAV.zks",
+        "length": 578891,
+        "sha256": "5732d67496df4e6e5057a7480a72d85755e6660516e6f5782747f98f4720af31"
+      }
+    ],
+    "unexpectedFiles": [],
+    "area": "c49315fe499f0e5468af6f19242499a2"
+  },
+  "cold": {
+    "scenario": "cavalier-isolated-cold",
+    "status": "PASS",
+    "processId": 36452,
+    "startedUtc": "2027-01-01T05:38:23Z",
+    "completedUtc": "2027-01-01T05:40:08Z",
+    "saveRequests": 0,
+    "loadRequests": 1,
+    "assertionsPassed": 7,
+    "assertionsFailed": 0,
+    "loaded": "Manual_1_KMC_CAV.zks",
+    "loadedSha256": "5732d67496df4e6e5057a7480a72d85755e6660516e6f5782747f98f4720af31",
+    "area": "c49315fe499f0e5468af6f19242499a2",
+    "sameRider": true,
+    "sameAnimal": true,
+    "mountControls": 2,
+    "duplicateControls": 0
+  },
+  "restoration": {
+    "verified": true,
+    "modsRestored": true,
+    "saveProtectionPassed": true,
+    "installedFilesBefore": "4C60C0219C11D95570C09186F20D7E7E67E6148EF51D15BF9072C629BD866350",
+    "installedFilesAfter": "4C60C0219C11D95570C09186F20D7E7E67E6148EF51D15BF9072C629BD866350"
+  },
+  "notShown": [
+    "the autosave was written but not loaded",
+    "no attack was under way, so no save had to wait",
+    "no save was refused or dropped",
+    "no travel, no fight",
+    "the two reported places"
+  ]
+}
