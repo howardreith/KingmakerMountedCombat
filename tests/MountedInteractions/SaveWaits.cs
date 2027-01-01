@@ -10,8 +10,8 @@ static class SaveWaits
 {
     static bool fails, fallen;
     static int lasts;
-    static System.Action atFault;
-    static void Fails(string message) { if (fails && message.Contains("Mounted combat command accepted")) { fails = false; atFault?.Invoke(); fallen = lasts != 0; throw new System.IO.IOException("the log fails"); } Fallen(); }
+    static System.Action atFault; static string whose;
+    static void Fails(string message) { if (fails && message.Contains("Mounted combat command accepted") && message.Contains(whose)) { fails = false; atFault?.Invoke(); fallen = lasts != 0; throw new System.IO.IOException("the log fails"); } Fallen(); }
     // The log stays down: every further line fails too, the report of the refusal among them.
     static void Fallen() { if (fallen) throw new System.IO.IOException("the log fails"); }
 
@@ -23,7 +23,7 @@ static class SaveWaits
     }
 
     [Scenario("An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it",
-        "in real time", "in turns", "in real time, and the refusal cannot be reported either", "in turns, and the refusal cannot be reported either", "in real time, and a reaction is under way", "in turns, and a reaction is under way")]
+        "in real time", "in turns", "in real time, and the refusal cannot be reported either", "in turns, and the refusal cannot be reported either", "in real time, beside a reaction", "in turns, beside a reaction", "in real time, and the order is the mount's")]
     static void RefusedOrder(string kind)
     {
         var table = Restart.Ready(kind.StartsWith("in turns"), out var enemy, out var rolls);
@@ -33,28 +33,38 @@ static class SaveWaits
         harmony.Patch(log.GetMethod("Info"), by(nameof(Fails)));
         foreach (var line in new[] { "Warning", "Error", "Exception" }) harmony.Patch(log.GetMethod(line), by(nameof(Fallen)));
         fails = true; lasts = kind.Contains("reported") ? 1 : 0;
+        // In real time the rider strikes first and the mount after that: only the mount's order fails then.
+        var mounts = kind.Contains("mount"); var actor = mounts ? table.Mount : table.Rider; whose = mounts ? "action=MountPrimaryNatural" : ""; if (mounts) Bite(table);
+        UnitCommand refused = null; int struck = 0, others = 0; System.Func<System.Collections.Generic.IEnumerable<UnitCommand>> held = () => actor.Commands.Raw.Concat(actor.Commands.Queue);
         // The game's own reaction, paid and begun at the very moment the order fails.
         UnitCommand reaction = null; var fights = table.Rider.CombatState; if (fights.AttackOfOpportunityCount < 1) fights.AttackOfOpportunityCount = 1; fights.Cooldown.Initiative = 0; var left = fights.AttackOfOpportunityCount; var beside = kind.Contains("reaction"); var begun = false;
-        atFault = !beside ? (System.Action)null : () => { if (fights.AttackOfOpportunity(enemy)) reaction = Table.Orders(table.Rider).Single(one => one is Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity); begun = reaction?.IsFinished == false && rolls.All.Count == 0; };
+        atFault = () =>
+        {
+            refused = held().Single(one => one != null && !one.IsFinished); struck = rolls.Of(table.Rider, enemy); others = Table.Orders(mounts ? table.Rider : table.Mount).Count();
+            if (!beside) return;
+            if (fights.AttackOfOpportunity(enemy)) reaction = Table.Orders(table.Rider).Single(one => one is Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity); begun = reaction?.IsFinished == false && rolls.All.Count == 0;
+        };
         try { table.Attack(enemy); } catch (System.Exception error) when (error.ToString().Contains("the log fails")) { Runner.Trace("the click itself fails with the log"); }
-        try { table.Frames(1); } catch (System.Exception error) when (error.ToString().Contains("the log fails")) { Runner.Trace("the update itself fails with the log"); }
+        for (var frame = 0; frame == 0 || mounts && fails && frame < 900; frame++)
+            try { table.Frames(1); } catch (System.Exception error) when (error.ToString().Contains("the log fails")) { Runner.Trace("the update itself fails with the log"); }
         table.Check(!fails, "the order was taken by the game before it failed");
         fallen = false; atFault = null;
         var kept = table.World.Service("combat").Get("stockIntentTarget") != null;
-        Runner.Trace("seen: a reaction beside it was begun: " + begun + ", paid: " + (left - fights.AttackOfOpportunityCount) + ", and is now: " + (reaction == null ? "none" : reaction.IsFinished ? "" + reaction.Result : "under way"));
-        table.Check(begun == beside && left - fights.AttackOfOpportunityCount == (beside ? 1 : 0), "the reaction was paid and under way, and had not struck, when the order failed");
+        Runner.Trace("seen: the order of " + actor.UniqueId + " failed, others under way " + others + "; a reaction beside it was given: " + begun + ", paid: " + (left - fights.AttackOfOpportunityCount) + ", and is now: " + (reaction == null ? "none" : reaction.IsFinished ? "" + reaction.Result : "under way"));
+        table.Check(begun == beside && left - fights.AttackOfOpportunityCount == (beside ? 1 : 0), "the reaction was given and paid, and had not struck, when the order failed");
         table.Frames(2);
         ErrorLog.Errors.RemoveAll(line => line.Contains("the log fails"));
         table.Seconds(4);
         // All of it is told before any of it is judged.
-        var reactions = rolls.All.Count(roll => roll == "Rider>Enemy aoo"); int blows = rolls.Of(table.Rider, enemy), orders = Table.Orders(table.Rider).Count(); var paid = Table.Standard(table.Rider); var holds = Holds(table.Rider, table.Mount);
-        Runner.Trace("seen: the refused order kept to be given again: " + kept + "; in the 4 seconds after: blows " + blows + ", standard action paid " + (paid > 0) + ", reactions landed " + reactions + "; at their end: orders left " + orders + ", a save would wait " + holds);
+        var reactions = rolls.All.Count(roll => roll == "Rider>Enemy aoo"); int blows = rolls.Of(actor, enemy), more = rolls.Of(table.Rider, enemy) - struck, orders = held().Count(one => ReferenceEquals(one, refused)) + Table.Orders(actor).Count(); var paid = Table.Standard(actor); var holds = Holds(table.Rider, table.Mount);
+        Runner.Trace("seen: the refused order kept to be given again: " + kept + "; in the 4 seconds after: blows of it " + blows + (mounts ? ", new ones of the rider " + more : "") + ", standard action paid " + (paid > 0) + ", reactions landed " + reactions + "; at their end: orders left " + orders + ", a save would wait " + holds);
         table.Check(!kept, "the refused order is not kept to be given again");
-        table.Check(blows == 0 && paid == 0, "nobody strikes and nothing is paid");
+        table.Check(blows == 0 && paid == 0 && more == 0, "nobody strikes and nothing is paid");
+        table.Check(others == 0 && refused.IsFinished && refused.Result == UnitCommand.ResultType.Interrupt, "that very order was ended: " + refused.Result);
         table.Check(orders == 0 && !holds, "nothing is left to do, and no save waits");
         table.Check(reactions == (beside ? 1 : 0) && (!beside || reaction.IsFinished && reaction.Result == UnitCommand.ResultType.Success), "a reaction of its own lands once: " + reactions);
         table.Attack(enemy);
-        table.Until(() => rolls.Of(table.Rider, enemy) > 0, 6, "the next order strikes");
+        table.Until(() => rolls.Of(table.Rider, enemy) > struck, 9, "the next order strikes");
         table.Check(Table.Standard(table.Rider) > 0, "and is paid");
     }
 
@@ -73,18 +83,18 @@ static class SaveWaits
         // The table has no pictures of spells.
         HarmonyInstance.Create("kmc.tests.deadcaster").Patch(typeof(Kingmaker.UnitLogic.Commands.UnitUseAbility).GetMethod("SpawnInterruptFx", BindingFlags.Instance | BindingFlags.NonPublic), new HarmonyMethod(typeof(SaveWaits).GetMethod(nameof(NoPicture), BindingFlags.Static | BindingFlags.NonPublic)));
         Kingmaker.PubSubSystem.EventBus.Subscribe(new Kingmaker.Controllers.AutoPauseController());
-        Kingmaker.UnitLogic.Commands.UnitUseAbility casting(UnitEntityData unit)
+        Kingmaker.UnitLogic.Commands.UnitUseAbility casting(UnitEntityData unit, bool dead)
         {
             var spell = new Kingmaker.UnitLogic.Commands.UnitUseAbility(help, table.Rider);
             unit.View.Set("HandsEquipment", new Kingmaker.View.Equipment.UnitViewHandsEquipment(unit, null));
             spell.Init(unit); spell.Set("IsStarted", true).Set("IsActed", true);
             unit.Commands.Raw[(int)spell.Type] = spell;
-            unit.Descriptor.State.LifeState = Kingmaker.UnitLogic.UnitLifeState.Dead;
+            if (dead) unit.Descriptor.State.LifeState = Kingmaker.UnitLogic.UnitLifeState.Dead;
             return spell;
         }
-        var left = casting(caster); var other = casting(living);
+        var left = casting(caster, true); var other = casting(living, false);
         caster.Descriptor.State.IsFinallyDead = true;
-        table.Check(left.IsRunning && !Holds(caster) && Holds(living), "the dead caster's spell still runs and holds no save, the other one does");
+        table.Check(living.Descriptor.State.IsConscious && !living.Descriptor.State.IsDead && left.IsRunning && other.IsRunning && !Holds(caster) && Holds(living), "the dead caster's spell still runs and holds no save, the other one does");
         if (kind == "the player had paused") Game.Instance.IsPaused = true;
         var ends = new OnEnd { Of = left, Then = () =>
         {
@@ -127,9 +137,13 @@ static class SaveWaits
     sealed class Save
     {
         public bool Began; readonly System.Collections.IEnumerator operation;
-        public Save(Table table, string name)
+        // The slot as it was before: a file of this run only.
+        readonly string slot = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(SaveWaits).Assembly.Location), System.Guid.NewGuid().ToString("N") + ".zks");
+        public bool SlotUntouched => System.IO.File.ReadAllText(slot) == "earlier";
+        public Save(Table table, string name, Kingmaker.EntitySystem.Persistence.SaveInfo.SaveType type = Kingmaker.EntitySystem.Persistence.SaveInfo.SaveType.Quick)
         {
-            var info = new Kingmaker.EntitySystem.Persistence.SaveInfo { Name = name, Type = Kingmaker.EntitySystem.Persistence.SaveInfo.SaveType.Quick };
+            System.IO.File.WriteAllText(slot, "earlier");
+            var info = new Kingmaker.EntitySystem.Persistence.SaveInfo { Name = name, FolderName = slot, Type = type };
             var service = table.World.Service("persistence");
             operation = (System.Collections.IEnumerator)service.GetType().GetMethod("WrapSaveRoutine", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(service, new object[] { Write(() => Began = true), info });
             Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.StartLoadingProcess(operation, null, Kingmaker.EntitySystem.Persistence.LoadingProcessTag.Save);
@@ -162,7 +176,7 @@ static class SaveWaits
     static int Hooks => HarmonyInstance.Create("kmc.tests.count").GetPatchedMethods().Count(method => { var info = HarmonyInstance.Create("kmc.tests.count").GetPatchInfo(method); return info.Prefixes.Concat(info.Postfixes).Concat(info.Transpilers).Any(one => one.owner.Contains("KingmakerMountedCombat") || one.patch.DeclaringType.Assembly.GetName().Name == "KingmakerMountedCombat"); });
 
     [Scenario("The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once none is left it unloads",
-        "waiting, written and queued", "queued behind the game's own loading")]
+        "waiting, written and queued", "queued behind the game's own loading", "queued behind the game's own loading, the mod switched off")]
     static void Unload(string kind)
     {
         var table = new Table(); NoSound();
@@ -170,7 +184,8 @@ static class SaveWaits
         var entry = (UnityModManagerNet.UnityModManager.ModEntry)table.World.Get("mod");
         var main = System.AppDomain.CurrentDomain.GetAssemblies().Select(one => one.GetType("KingmakerMountedCombat.Main")).First(one => one != null);
         System.Func<object> root = () => main.GetField("root", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-        var before = root(); var hooks = Hooks;
+        var off = kind.EndsWith("switched off"); if (off) { table.SwitchOff(); table.Frames(2); }
+        var before = root(); var hooks = Hooks; var rides = table.Riding;
         table.Check(before != null && hooks > 50, "the mod is loaded: " + hooks);
         var writing = false;
         System.Action refused = () =>
@@ -181,7 +196,7 @@ static class SaveWaits
             Runner.Trace("seen: a writer is under way: " + writing + "; refusals counted: " + counted + "; called settled: " + table.World.Service("persistence").Get("LastTeardownDrainSettled"));
             table.Check((!writing || writes && counted == 1) && false.Equals(table.World.Service("persistence").Get("LastTeardownDrainSettled")), "a refusal during the writing is counted once, and none is called settled");
             table.Check(ErrorLog.Errors.RemoveAll(line => line.Contains("A save is still waiting")) > 0, "and says why");
-            table.Check(ReferenceEquals(root(), before) && Hooks == hooks && table.Riding, "the mod, its hooks and the pair are still there: " + Hooks);
+            table.Check(ReferenceEquals(root(), before) && Hooks == hooks && table.Riding == rides && rides != off && (bool)before.Get("IsEnabled") != off, "the mod, its hooks and the pair are still there: " + Hooks);
         };
         if (kind != "waiting, written and queued")
         {
@@ -219,8 +234,48 @@ static class SaveWaits
         table.Check(root() == null && Hooks == 0, "and nothing of it is left: " + Hooks);
     }
 
+    // What the player reads in the end, and the slot of before.
+    static void Told(Table table, Save save, string why)
+    {
+        var told = table.Warnings.Where(line => line.StartsWith("Save did not")).ToList();
+        Runner.Trace("seen: the player is told: " + string.Join(" | ", told.ToArray()));
+        table.Check(told.Count == 1 && told[0].StartsWith("Save did not complete; the previous complete save is unchanged. " + why) && save.SlotUntouched, "the player is told once what became of the slot, and why");
+    }
+
+    [Scenario("A manual save from an open window, while something is under way: the player is told that the slot is unchanged and to close the window and save again; then its writer begins")]
+    static void Window()
+    {
+        var table = new Table(); NoSound();
+        var busy = new Lasting(table.Companion("Friend", 6, 0)); var type = Kingmaker.EntitySystem.Persistence.SaveInfo.SaveType.Manual;
+        var modes = (System.Collections.Generic.Stack<Kingmaker.GameModes.GameMode>)Game.Instance.Get("m_GameModes");
+        // While the window is open no controller runs; the game works on its loading queue only.
+        modes.Push(new Kingmaker.GameModes.GameMode(Kingmaker.GameModes.GameModeType.FullScreenUi, new Kingmaker.Controllers.IController[0]));
+        table.Check(Game.Instance.CurrentMode == Kingmaker.GameModes.GameModeType.FullScreenUi, "a window is open");
+        var save = new Save(table, "slot", type);
+        for (var frame = 0; frame < 5 && !save.Over; frame++) UnityStandIn.Message(Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance, "Update");
+        table.Check(save.Over && !save.Began, "the save is refused at once");
+        Told(table, save, "Save was not written: it cannot wait for ");
+        table.Check(table.Warnings.Single(line => line.StartsWith("Save did not")).EndsWith(" while this window is open. Close it and save again."), "and what to do");
+        modes.Pop(); busy.Over(); Ticks(table, 3);
+        table.Check(!save.Began, "it does not come back by itself");
+        var again = new Save(table, "slot", type);
+        for (var frame = 0; frame < 30 && !again.Over; frame++) Ticks(table, 1);
+        table.Check(again.Began, "asked for again, its writer begins");
+    }
+
     static bool Unseen() => false;
     static T Part<T>(System.Action<T> fill) where T : Kingmaker.Blueprints.BlueprintComponent { var part = UnityEngine.ScriptableObject.CreateInstance<T>(); fill(part); return part; }
+
+    // The animal's one bite: the rider's club, but natural.
+    static void Bite(Table table)
+    {
+        var club = table.Rider.Body.PrimaryHand.Weapon.Blueprint;
+        var type = UnityEngine.Object.Instantiate(club.Type); type.name = "bite"; type.Set("m_IsNatural", true);
+        var bite = UnityEngine.Object.Instantiate(club); bite.name = "bite"; bite.Set("m_Type", type);
+        var limb = new Kingmaker.Items.Slots.WeaponSlot(table.Mount.Descriptor);
+        table.Mount.Body.AdditionalLimbs.Clear(); table.Mount.Body.AdditionalLimbs.Add(limb);
+        limb.InsertItem(new Kingmaker.Items.ItemEntityWeapon(bite));
+    }
 
     // Nobody fights yet, and the enemy knows nothing. The Charge effect is the game's own as it ships; without it the mod offers no Mounted Charge.
     static Table Quiet(float away, out UnitEntityData enemy, out Restart.Rolls rolls)
@@ -243,13 +298,7 @@ static class SaveWaits
         enemy = table.World.Enemy("Enemy", table.Mount.Position.x + away, 0);
         Restart.Meet(table, enemy, out rolls);
         table.World.Arm(enemy);
-        // The animal's one bite: the rider's club, but natural.
-        var club = table.Rider.Body.PrimaryHand.Weapon.Blueprint;
-        var type = UnityEngine.Object.Instantiate(club.Type); type.name = "bite"; type.Set("m_IsNatural", true);
-        var bite = UnityEngine.Object.Instantiate(club); bite.name = "bite"; bite.Set("m_Type", type);
-        var limb = new Kingmaker.Items.Slots.WeaponSlot(table.Mount.Descriptor);
-        table.Mount.Body.AdditionalLimbs.Clear(); table.Mount.Body.AdditionalLimbs.Add(limb);
-        limb.InsertItem(new Kingmaker.Items.ItemEntityWeapon(bite));
+        Bite(table);
         foreach (var unit in new[] { table.Rider, table.Mount }) { enemy.Memory.Remove(unit); unit.Memory.Remove(enemy); unit.Memory.Add(enemy); }
         // The rider knows the game's own Charge: without it the mod opens no fight with one.
         table.Rider.Descriptor.Abilities.AddFact(table.World.Blueprint<Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbility>("c78506dd0e14f7c45a599990e4e65038", made =>
@@ -318,6 +367,7 @@ static class SaveWaits
         if (attack)
         {
             table.Check(save.Over && !save.Began && save.Why.Contains("combat began"), "the save is refused and says why: " + save.Why);
+            Told(table, save, "Save was not written: combat began while it waited for ");
             for (var frame = 0; frame < 400 && rolls.Of(table.Rider, enemy) == 0; frame++) Ticks(table, 1);
             table.Check(rolls.Of(table.Rider, enemy) >= 1, "the attack strikes");
             busy.Over(); Ticks(table, 60);

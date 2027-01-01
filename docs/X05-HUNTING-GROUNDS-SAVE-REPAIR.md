@@ -70,21 +70,22 @@ archive that was written after such a repair; a battle that overtakes a save; th
 
 ## Superseding note, 2026-12-31 (Remediation II, KI03B)
 
-**The life of one save request.** Every request ends once: in one of the rows from "Refused" on, or dropped by the game with its whole queue. A request that had to wait, was refused, failed or was dropped leaves a line with its name; one that was admitted at once has no line about waiting, only the one that says it was written.
+**The life of one save request.** Every request ends once: in one of the rows from "Refused" on, or dropped by the game with its whole queue. In the log each request has a line when it is asked for, one when its turn has come and, if it was written, one that says so. With the mod switched on, a wait, a refusal and a drop by the game are named too; one that had nothing to wait for has no line about waiting. With the mod switched off, a save that the game drops before its turn leaves only the first line.
 
 | Step | What holds | What ends it |
 |---|---|---|
 | Queued behind other loading | Nothing | Its turn; or the game drops the queue: "ended before its turn" |
-| Waiting (at most 30 seconds, counted from its turn) | The start of new orders of everybody, except as below; the game runs, also from a pause | Everything has settled; or a refusal by name: a battle, a menu, dialog, cutscene or loading screen, another world, the 30 seconds, a fault |
+| Waiting (asked again at every step of the game's loading queue; the first answer after 30 seconds from its turn that is still "no" refuses it) | The start of new orders of everybody, except as below; the game runs, also from a pause | Everything has settled; or a refusal by name: a battle, a menu, dialog, cutscene or loading screen, another world, the 30 seconds, a fault |
 | Admitted, for the rest of that tick | The same orders | The writer's first step, which reads everything again |
-| Writing | Mounted Combat's own changes to pairs and controls; the game itself stands still | The game's archive worker has ended. Nothing overtakes or stops it any more, a battle neither |
+| Begun, until the game has read the state of the world | As in the row below | The reading. A battle that begins before it still refuses the save |
+| Writing, from then on | Mounted Combat's own changes to pairs and controls; the game itself stands still | The game's archive worker has ended. Nothing overtakes or stops it any more, a battle neither |
 | Refused | Nothing. The old archive and its place in the list stay, the "saving" notice goes, what was queued behind runs | Ask again: a refused request never comes back by itself |
 | Written | Nothing | |
 | Written, and a later step failed | Nothing | Said as such: the new archive is complete and has taken the place of the old one |
 | Not written although begun | Nothing | Said as such. The old archive is looked for: the message says that it is unchanged, or that it is no longer in place, or that there was none |
 | Not confirmed | Nothing | It cannot be proved that this request's archive is there. "Check this save slot before relying on it": the old one may be gone |
 
-**Orders while a save waits outside combat.** The rules of the rows are played with the mod's own methods over a modelled engine. Help for a friend, an attack on an enemy, a ride and a Mounted Charge are also played with the real build through the game's own start of an order:
+**Orders while a save waits outside combat.** The rules of the rows are played with the mod's own methods over a modelled engine. Help for a friend, an attack on an enemy, a ride and a Mounted Charge are also played with the real build through the game's own start of an order; there the save is followed until its writer begins, and no archive is made:
 
 | Order | Starts | The save |
 |---|---|---|
@@ -94,7 +95,7 @@ archive that was written after such a repair; a battle that overtakes a save; th
 | Healing, also at a place; a channel or burst around the caster, a harmful one too; anything aimed at a friend, a neutral unit or oneself; a scene's attack between others | Waits | Written |
 | Walking or riding, also the way to a target | At once: the game walks before it starts an order, and only the start is held | Written, and waits for no walk |
 | A reaction, or the touch of a spell already cast | At once | Waits for it and is written. In the very tick that admits a save: refused, the reaction stays and lands once, ask again |
-| Mounted Charge | Refused, as before | Written |
+| Mounted Charge | Refused, as before | Goes on waiting, and its writer begins. A finished archive was not tried for this row |
 
 These priorities are unchanged. They need a new save only where the table says "ask again".
 
