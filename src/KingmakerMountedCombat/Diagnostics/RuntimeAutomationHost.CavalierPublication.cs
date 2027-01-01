@@ -286,11 +286,15 @@ namespace KingmakerMountedCombat.Diagnostics
             catch (Exception) { }
         }
 
+        // Only in a run that records frames: the same two questions, asked in every frame without an exception as the answer.
+        internal static RecordedLocks RecordedLocks;
+
         // The launcher is still in its launch phase: it holds runtime-state/cavalier-publication-live.lock open with write access
         // from just before the game starts and closes it the moment it enters settlement (closing cannot fail, unlike an evidence
         // write). Opening the file without sharing write access therefore fails exactly while the launcher holds it. Read only.
         internal static bool LaunchPhaseHeld(string evidenceRoot)
         {
+            if (RecordedLocks != null) return RecordedLocks.Launch(evidenceRoot);
             try
             {
                 var evidenceParent = Path.GetDirectoryName(Path.GetFullPath(evidenceRoot ?? "").TrimEnd(Path.DirectorySeparatorChar));
@@ -317,6 +321,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // The launcher's transaction lock still exists and is still held exclusively (read only).
         internal static bool LockStillHeld(string evidenceRoot)
         {
+            if (RecordedLocks != null) return RecordedLocks.Transaction(evidenceRoot);
             try
             {
                 var evidenceParent = Path.GetDirectoryName(Path.GetFullPath(evidenceRoot ?? "").TrimEnd(Path.DirectorySeparatorChar));

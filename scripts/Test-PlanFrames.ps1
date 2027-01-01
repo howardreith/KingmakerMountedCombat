@@ -45,9 +45,9 @@ public sealed class KmcFakeFrames : RealProxy {
         return new ReturnMessage(value, args, args.Length, call.LogicalCallContext, call); }
 }
 public static class KmcFramePlayer {
-    public static int Custody(System.Action<int, string> look, System.Func<string, bool> held, string[] paths, string gate, int frames)
+    public static int Custody(System.Action<int, string> look, System.Func<string, bool> launch, System.Func<string, bool> held, string[] paths, string root, int frames)
     {
-        int n = 0; for (int i = 0; i < frames; i++) { if (held(gate)) n++; for (int k = 0; k < paths.Length; k++) look(k, paths[k]); } return n;
+        int n = 0; for (int i = 0; i < frames; i++) { if (launch(root) && held(root) && held(root)) n++; for (int k = 0; k < paths.Length; k++) look(k, paths[k]); } return n;
     }
     const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
     public static object Make(Type recorder, KmcFakeFrames world) { return recorder.GetConstructors(F)[0].Invoke(new[] { world.GetTransparentProxy() }); }
@@ -167,20 +167,40 @@ try {
     $writer = [IO.File]::Open($two, 'Open', 'Write', 'Read'); try { Check ($null -ne (Reason { Ask })) 'a file that somebody is writing ends the check, as before' } finally { $writer.Dispose() }
 
     # The lock of the launcher: held is only what nobody else may open at this moment.
-    $lock = Join-Path $folder 'active.lock'; function Held([string]$At = $lock) { return [bool]$files.GetMethod('HeldByAnother', $any).Invoke($null, @($At)) }
+    $lock = Join-Path $folder 'active.lock'; function Held([string]$At = $lock, [bool]$BesideAWriter = $true) { return [bool]$files.GetMethod('HeldByAnother', $any).Invoke($null, @($At, $BesideAWriter)) }
     Check (-not (Held)) 'a lock that is not there is not held'
     $holder = [IO.File]::Open($lock, 'Create', 'ReadWrite', 'None'); try { Check ((Held) -and (Held)) 'a lock that the launcher keeps for itself is held' } finally { $holder.Dispose() }
     Check (-not (Held)) 'a lock file left behind is not held'
     $holder = [IO.File]::Open($lock, 'Open', 'Read', 'ReadWrite'); try { Check (-not (Held)) 'a lock file that others may open is not held' } finally { $holder.Dispose() }
     New-Item -ItemType Directory -Path "$lock.d" | Out-Null; Check (-not (Held "$lock.d")) 'something that refuses for another reason is not held'
-    # One thousand frames of custody, four files and the lock, leave no garbage.
+    # The launch phase: held while the launcher may write, whatever it lets others do, and no longer when it only reads.
+    $holder = [IO.File]::Open($lock, 'Open', 'ReadWrite', 'ReadWrite'); try { Check ((Held $lock $false) -and -not (Held)) 'a file that somebody may write is held as a launch phase, not as a lock' } finally { $holder.Dispose() }
+    $holder = [IO.File]::Open($lock, 'Open', 'Read', 'Read'); try { Check (-not (Held $lock $false)) 'a file that is only read is no launch phase' } finally { $holder.Dispose() }
+    Check (-not (Held $lock $false) -and -not (Held "$lock.none" $false)) 'nor is one that was let go or is not there'
+    # The same answers as the two questions of every other run, in each state of the launcher.
+    $lab = Join-Path $folder 'lab'; $root = Join-Path $lab 'runtime-evidence\run-01'; [void](New-Item -ItemType Directory -Path $root, (Join-Path $lab 'runtime-state') -Force); $live = Join-Path $lab 'runtime-state\cavalier-publication-live.lock'; $gate = Join-Path $lab 'runtime-state\active-transaction.lock'
+    $locks = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RecordedLocks', $true); $asked = [Activator]::CreateInstance($locks, $true); $host0 = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost', $true); $switch = $host0.GetField('RecordedLocks', $any); $odd = @()
+    function Both([string]$At) { $plain = "$($host0.GetMethod('LaunchPhaseHeld', $any).Invoke($null, @($At))) $($host0.GetMethod('LockStillHeld', $any).Invoke($null, @($At)))"; $switch.SetValue($null, $asked); try { $fast = "$($host0.GetMethod('LaunchPhaseHeld', $any).Invoke($null, @($At))) $($host0.GetMethod('LockStillHeld', $any).Invoke($null, @($At)))" } finally { $switch.SetValue($null, $null) }; return "$plain / $fast" }
+    Check ($null -eq $switch.GetValue($null)) 'a run that records no frames asks for its locks as before'
+    if ((Both $root) -cne 'False False / False False') { $odd += 'neither file' }
+    $a = [IO.File]::Open($live, 'Create', 'ReadWrite', 'Read'); $b = [IO.File]::Open($gate, 'Create', 'ReadWrite', 'None')
+    try { if ((Both $root) -cne 'True True / True True') { $odd += 'both held' }; $a.Dispose(); if ((Both $root) -cne 'False True / False True') { $odd += 'settlement' }; $b.Dispose(); if ((Both $root) -cne 'False False / False False') { $odd += 'both let go' } } finally { $a.Dispose(); $b.Dispose() }
+    $a = [IO.File]::Open($live, 'Open', 'ReadWrite', 'Read'); $b = [IO.File]::Open($gate, 'Open', 'ReadWrite', 'None'); try { foreach ($other in (Join-Path $folder 'elsewhere\runtime-evidence\run-01'), 'C:\', '') { if ((Both $other) -cne 'False False / False False') { $odd += "another root '$other'" } }; if ((Both $root) -cne 'True True / True True') { $odd += 'back again' } } finally { $a.Dispose(); $b.Dispose() }
+    Check ($odd.Count -eq 0) ('a recorded run gets the same answers about both locks as any other run' + $(if ($odd.Count) { ': not ' + ($odd -join ', ') }))
+    # The names of the files of custody follow the run and both roots.
+    $named = [Activator]::CreateInstance($kmc.GetType('KingmakerMountedCombat.Diagnostics.CustodyNames', $true), $true); function Names([string]$Evidence, [string]$Saves, [string]$Run) { [void]$named.GetType().GetMethod('For', $any).Invoke($named, @($Evidence, $Saves, $Run)); return @('State','Launch','Pinned','Owner' | ForEach-Object { ([string]$named.GetType().GetProperty($_, $any).GetValue($named)).Substring($lab.Length + 1) }) -join ' ' }
+    $saves = Join-Path $lab 'saves\one\root'; $first = 'runtime-state\run-transactions\run-01.json runtime-evidence\run-01\orchestration.json runtime-evidence\run-01\runtime-request.json saves\one\owner.json'
+    Check ((Names $root $saves 'run-01') -ceq $first -and (Names $root $saves 'run-01') -ceq $first -and (Names $root (Join-Path $lab 'saves\two\root') 'run-01') -ceq $first.Replace('one', 'two')) 'the files of custody are named after the run and its save root'
+    Check ((Reason { Names $root $saves 'run-02' }) -like '*Missing transaction lock*' -and (Reason { Names $root $saves 'run-02' }) -like '*Missing transaction lock*') 'another run at the same place is refused, every time'
+    Check ((Names (Join-Path $lab 'runtime-evidence\run-02') $saves 'run-02') -ceq $first.Replace('run-01', 'run-02') -and (Reason { Names (Join-Path $lab 'other\run-02') $saves 'run-02' }) -like '*Missing transaction lock*') 'and another run at its own place has its own files'
+    # One thousand frames of custody, four files and both locks as the plan and the admission ask for them, leave no garbage.
     $four = [Activator]::CreateInstance($files, $any, $null, @(4, 1), $null); $paths = [string[]]@(0..3 | ForEach-Object { $at = Join-Path $folder "custody-$_.json"; [IO.File]::WriteAllText($at, ('{"n":"' + ('z' * (3000 * ($_ + 1))) + '"}')); $at })
-    $holder = [IO.File]::Open($lock, 'Open', 'ReadWrite', 'None')
+    $holder = [IO.File]::Open($gate, 'Open', 'ReadWrite', 'None'); $launching = [IO.File]::Open($live, 'Open', 'ReadWrite', 'Read'); $switch.SetValue($null, $asked)
     try {
-        $lookAt = [Delegate]::CreateDelegate([Action[int,string]], $four, $files.GetMethod('Look', $any)); $isHeld = [Delegate]::CreateDelegate([Func[string,bool]], $files.GetMethod('HeldByAnother', $any))
-        [KmcFramePlayer]::Custody($lookAt, $isHeld, $paths, $lock, 10); [GC]::Collect(); $was = [AppDomain]::CurrentDomain.MonitoringTotalAllocatedMemorySize
-        $locked = [KmcFramePlayer]::Custody($lookAt, $isHeld, $paths, $lock, 1000); [GC]::Collect(); $made = [AppDomain]::CurrentDomain.MonitoringTotalAllocatedMemorySize - $was
-    } finally { $holder.Dispose() }
+        $lookAt = [Delegate]::CreateDelegate([Action[int,string]], $four, $files.GetMethod('Look', $any)); $isHeld = [Delegate]::CreateDelegate([Func[string,bool]], $host0.GetMethod('LockStillHeld', $any)); $isLive = [Delegate]::CreateDelegate([Func[string,bool]], $host0.GetMethod('LaunchPhaseHeld', $any))
+        [KmcFramePlayer]::Custody($lookAt, $isLive, $isHeld, $paths, $root, 10); [GC]::Collect(); $was = [AppDomain]::CurrentDomain.MonitoringTotalAllocatedMemorySize
+        $locked = [KmcFramePlayer]::Custody($lookAt, $isLive, $isHeld, $paths, $root, 1000); [GC]::Collect(); $made = [AppDomain]::CurrentDomain.MonitoringTotalAllocatedMemorySize - $was
+    } finally { $switch.SetValue($null, $null); $holder.Dispose(); $launching.Dispose() }
     Check ($locked -eq 1000 -and $made -lt 100000) "1,000 frames of custody leave no garbage of their own ($made bytes with the test's own calls)"
 
     # ---- the readers, on one sound recording of each workload and on spoiled ones
@@ -202,10 +222,10 @@ try {
         $selection = Get-KmcCavalierPlanSelection "cav08-plan-$Name-01"; $plan = ConvertFrom-Json -InputObject $selection.text; $work = [string]@($plan.steps | Where-Object { $_.do -ceq 'record' })[0].workload; $mounted = $Name -cin 'frames-mounted','frames-fight','frames-stack'
         $id = @{ run = "cav08-plan-$Name-01"; token = ('a' * 64); commit = ('b' * 40); dll = ('c' * 64); mvid = '00000000-0000-0000-0000-000000000001'; plan = $selection.sha256; workload = $work }
         $party = @('owner','ownerMount','main','rider','riderMount'); $moved = [ordered]@{}; foreach ($u in $party) { $moved[$u] = $(if ($work -ceq 'walk') { @(380.0, 0.3) } else { @(0.0, 120.0) }) }
-        $conditions = @{ area = 'x'; screen = @(1280, 720, 60, 'Windowed'); frameCap = -1; vSync = 0; quality = 3; textures = 0; background = $true; fixedDelta = 0.02; machine = 'm'; mods = @('KingmakerMountedCombat 0.3.7'); units = 9; pets = @('rider:riderMount:Medium'); actors = @('rider:aa:3'); buffs = @('rider:0:')
+        $conditions = @{ area = 'x'; screen = @(1280, 720, 60, 'Windowed'); frameCap = -1; vSync = 0; quality = 3; textures = 0; background = $true; fixedDelta = 0.02; machine = 'm'; mods = @(@{ id = 'KingmakerMountedCombat'; version = '0.3.7' }); units = 9; pets = @('owner:ownerMount:Medium','ownerMount:none:Large','main:none:Medium','rider:riderMount:Medium','riderMount:none:Large'); actors = @($party | ForEach-Object { "${_}:$('a' * 32):3" }); buffs = @($party | ForEach-Object { "${_}:0:" })
             cavalier = @{ state = 'Registered'; privatelyPublished = $false; ordinaryOffer = $true; offered = $false; rotation = 9; stockOffered = 9; patches = $null; refusal = $null } }
         $legs = @(if ($work -ceq 'walk') { foreach ($i in 0..24) { @{ f = 6000 + $i * 200; armed = $i -gt 4; took = @($party | Where-Object { -not $mounted -or $_ -cne 'rider' }); short = @(@(0.2) * (5 - [int]$mounted)); aside = @(@(0.1) * (5 - [int]$mounted)); commands = @(1..(5 - [int]$mounted) | ForEach-Object { 5000 + $i * 10 + $_ }); by = @($party | Where-Object { -not $mounted -or $_ -cne 'rider' }); others = 0; seconds = 6.0; gap = 3.0 } } })
-        $result = @{ workload = $work; party = $party; selected = $party; pair = $(if ($mounted) { @('rider','riderMount') } else { $null }); arena = @(@(0,0,0), @(11,0,0)); order = @('t-long', 1); places = @(@{ owner = @(1,0,0); main = @(2,0,0) }, @{ owner = @(23,0,0); main = @(22,0,0) }); route = @(@(0,0,0), @(24,0,0), 24.0); conditions = $conditions; conditionsAfter = $conditions; warmup = 30.01; reselected = 0; legs = $legs; moved = $moved; pairTicks = 3.0
+        $result = @{ workload = $work; party = $party; selected = $party; pair = $(if ($mounted) { @('rider','riderMount') } else { $null }); arena = @(@(0,0,0), @(11,0,0)); order = @('t-long', 1); places = @(foreach ($x in 0, 20) { $p = [ordered]@{}; $n = 0; foreach ($u in $party) { $n++; $p[$u] = @(($x + $n), 0, 0) }; $p }); route = @(@(0,0,0), @(24,0,0), 24.0); conditions = $conditions; conditionsAfter = $conditions; warmup = 30.01; reselected = 0; legs = $legs; moved = $moved; pairTicks = 3.0
             camera = @{ at = @(1,2,3); turn = 0.0; zoom = 30.0; drift = 0.0; turned = 0.0; zoomed = 0.0; shaken = 0.0; shaking = 0; lens = @(1,5,3) }; file = @{ name = 'cavalier-frames.csv'; bytes = 0; sha256 = ''; rows = 4000 } }
         $n = 0; $events = @(if ($work -ceq 'fight') { foreach ($i in -5..24) { foreach ($by in 'rider','riderMount') { $n++; @{ n = $n; f = 7080 + $i * 160; k = 'attack'; step = 'window'; by = $by; to = 't-long'; opportunity = $false; order = 1000 + $n; t = 100.0 + $i * 6 } } } }
             if ($work -ceq 'fight') { foreach ($k in 1..60) { @{ n = 100 + $k; f = 7000; k = 'command'; step = 'window'; unit = @('riderMount','rider')[$k % 2]; phase = 'act'; to = 't-long'; type = 'MountedPairAttackCommand'; command = 1000 + $k; t = 100.0 } } }
@@ -226,7 +246,9 @@ try {
     }
     function Cell([string[]]$Text, [int]$Row, [string]$Column, [string]$Value) { $cells = $Text[$Row + 2] -split ','; $cells[[Array]::IndexOf(($script:KmcFrameColumns -split ','), $Column)] = $Value; $Text[$Row + 2] = $cells -join ','; return $Text }
     foreach ($name in 'frames-idle','frames-foot','frames-mounted','frames-fight','frames-stack') { Test-Frames $name 'a sound recording' '' }
-    Test-Frames 'frames-stack' 'a second mod beside the one that was to be alone' 'without another mod' { param($run, $r) foreach ($c in $r.conditions, $r.conditionsAfter) { $c.mods = @($c.mods) + 'Other 2.0' } }
+    Test-Frames 'frames-stack' 'a second mod beside the one that was to be alone' 'without another mod' { param($run, $r) foreach ($c in $r.conditions, $r.conditionsAfter) { $c.mods = @($c.mods) + [pscustomobject]@{ id = 'Other'; version = '2.0' } } }
+    foreach ($c in @('actors', "rider:$('a' * 32):3", 'rider::3'), @('actors', "rider:$('a' * 32):3", "rider:$('a' * 32)"), @('pets', 'rider:riderMount:Medium', 'rider:stranger:Medium'), @('buffs', 'rider:0:', 'rider:2:aa')) { Test-Frames 'frames-stack' "$($c[0]) that tell '$($c[2])'" "The $($c[0]) tell" ([scriptblock]::Create("param(`$run, `$r) `$r.conditionsAfter.$($c[0]) = @(`$r.conditionsAfter.$($c[0]) | ForEach-Object { if (`$_ -ceq '$($c[1])') { '$($c[2])' } else { `$_ } })")) }
+    foreach ($field in 'actors','pets','buffs') { foreach ($at in 'conditions','conditionsAfter') { Test-Frames 'frames-stack' "$field without the main character in the $at" 'each of the party once' ([scriptblock]::Create("param(`$run, `$r) `$r.$at.$field = @(`$r.$at.$field | Where-Object { `$_ -cnotlike 'main:*' })")) } }
     $foot = 'frames-foot'
     foreach ($key in 'transactionToken','commit','dllSha256','dllMvid') { Test-Frames $foot "a file of another $key" 'belongs to another' { param($run) $run.request.$key = 'f' * 40 } }
     Test-Frames $foot 'a file of another runId' 'identity does not match' { param($run) $run.request.runId = 'f' * 40 }
@@ -287,6 +309,9 @@ try {
     Test-Frames $foot 'a command carried out by another member of the party' "was carried out by 'main'" { param($run, $r) $r.legs[3].by[0] = 'main' }
     Test-Frames $foot 'a command carried out by nobody of the plan' "was carried out by ''" { param($run, $r) $r.legs[3].by[1] = $null }
     Test-Frames $foot 'two who changed their commands' 'by the command of' { param($run) $e = @($run.events | Where-Object { $_.k -ceq 'command' }); $one = $e[5].command; $e[5].command = $e[6].command; $e[6].command = $one }
+    Test-Frames $foot 'a known command carried out by a stranger' "'stranger' walked at frame" { param($run) @($run.events | Where-Object { $_.k -ceq 'command' })[5].unit = 'stranger' }
+    Test-Frames $foot 'a known command told of nobody' "'' walked at frame" { param($run) @($run.events | Where-Object { $_.k -ceq 'command' })[5].unit = $null }
+    Test-Frames $foot 'a stranger with a command of their own' '' { param($run) $e = @($run.events | Where-Object { $_.k -ceq 'command' })[5]; $more = ConvertFrom-Json (ConvertTo-Json $e); $more.unit = 'stranger'; $more.command = 99999; $run.events = @($run.events) + $more }
     Test-Frames $foot 'one command told for two' 'is told twice' { param($run, $r) $r.legs[3].commands[1] = $r.legs[3].commands[0] }
     Test-Frames $foot 'one command told again in a later order' 'is told twice' { param($run, $r) $r.legs[4].commands[0] = $r.legs[3].commands[0] }
     Test-Frames 'frames-mounted' 'a mount''s command carried out by the rider' "was carried out by 'rider'" { param($run, $r) $k = [Array]::IndexOf(@($r.legs[3].took), 'riderMount'); $r.legs[3].by[$k] = 'rider' }
@@ -369,7 +394,7 @@ try {
     Matched 'one build on both sides' 'the same commit' { param($s) foreach ($e in $s) { foreach ($k in 'commit','dll','mvid') { $e.file.Identity[$k] = 'x' } }; $s }
     Matched 'another plan' 'another plan' { param($s) $s[2].file.Identity['plan'] = 'x'; $s }
     Matched 'another frame cap' 'another frameCap' { param($s) $s[3].row.result.conditions.frameCap = 60; $s }
-    Matched 'other mods' 'another mods' { param($s) $s[1].row.result.conditions.mods = @('Other 1.0'); $s }
+    Matched 'other mods' 'another mods' { param($s) $s[1].row.result.conditions.mods = @([pscustomobject]@{ id = 'Other'; version = '1.0' }); $s }
     Matched 'another mod loader' 'another ummSha256' { param($s) $s[1].platform.ummSha256 = 'v'; $s }
     Matched 'another camera' 'another route or view' { param($s) $s[1].row.result.camera.at[0] = 1.5; $s }
     Matched 'another route' 'another route or view' { param($s) $s[1].row.result.route[1][2] = 3.0; $s }
@@ -378,28 +403,36 @@ try {
     Matched 'two walks without a lane' '' { param($s) foreach ($e in $s) { $e.row.result.arena = $null }; $s }
     Matched 'another lane' 'another route or view' { param($s) $s[1].row.result.arena[1][0] = 9; $s }
     Matched 'another place in the formation' 'another route or view' { param($s) $s[1].row.result.places[1].main[2] = 2; $s }
+    Matched 'a mount sent to another place because its rider is selected too' 'another route or view' { param($s) $s[0].row.result.selected = @('owner','ownerMount','main','riderMount'); $s[1].row.result.places[1].rider[2] = 3; $s }
+    Matched 'the rider selected in one run and the mount in the other, with one place' '' { param($s) $s[0].row.result.selected = @('owner','ownerMount','main','riderMount'); foreach ($end in 0, 1) { $s[0].row.result.places[$end].riderMount = $s[0].row.result.places[$end].rider; $s[0].row.result.places[$end].PSObject.Properties.Remove('rider'); $s[1].row.result.places[$end].PSObject.Properties.Remove('riderMount') }; $s[1].row.result.selected = @('owner','ownerMount','main','rider'); $s }
+    Matched 'a walker whose place is not told' 'where main 1 was sent' { param($s) $s[1].row.result.places[1].PSObject.Properties.Remove('main'); $s }
     Matched 'another actor' 'another actors' { param($s) $s[1].row.result.conditions.actors = @('rider:aa:4'); $s }
     Matched 'another pair' 'another pair' { param($s) $s[1].row.result.pair = @('second','secondMount'); $s }
 
     # ---- one build by itself and beside the machine's mods
+    function Mods { return ,@($args | ForEach-Object { $id, $version = $_ -split ' '; [pscustomobject]@{ id = $id; version = $version } }) }
     function Stacked([string]$What, [string]$Refusal, [scriptblock]$Change) {
         $six = @(0..5 | ForEach-Object { $e = New-Entry $_; $full = $_ -in 1, 2, 5; $e.file.Identity['run'] = "cav0$(8 - [int]$full)-plan-frames-stack-0$(@(1, 1, 2, 2, 3, 3)[$_])"; foreach ($k in 'commit','dll','mvid') { $e.file.Identity[$k] = 'x' }
-            if ($full) { $e.row.result.conditions.mods = @('CallOfTheWild 1.0', 'KingmakerMountedCombat 0.3.7', 'Other 2.0') }; $e })
+            if ($full) { $e.row.result.conditions.mods = (Mods 'CallOfTheWild 1.0' 'KingmakerMountedCombat 0.3.7' 'Other 2.0') }; $e })
         $six = @(& $Change $six); $said = Reason { Assert-KmcFramesMatched $six -Stack }
         Check $(if ($Refusal) { [string]$said -clike "*$Refusal*" } else { $null -eq $said }) ("beside other mods: $What" + $(if ($Refusal) { ' is refused' } else { ' is taken' }) + $(if ($said -and !($Refusal -and [string]$said -clike "*$Refusal*")) { " (said: $said)" })) }
     Stacked 'A B B A A B of one build' '' { param($s) $s }
-    Stacked 'B A A B, which begins with the full list' '' { param($s) $n = $s[1], $s[0], $s[3], $s[2]; for ($i = 0; $i -lt 4; $i++) { $n[$i].started = ([DateTimeOffset]'2026-12-31T10:00:00Z').AddMinutes(10 * $i); $n[$i].ended = $n[$i].started.AddMinutes(5) }; $n }
+    Stacked 'B A A B B A, which begins with the full list' '' { param($s) $n = $s[1], $s[0], $s[3], $s[2], $s[5], $s[4]; for ($i = 0; $i -lt 6; $i++) { $n[$i].started = ([DateTimeOffset]'2026-12-31T10:00:00Z').AddMinutes(10 * $i); $n[$i].ended = $n[$i].started.AddMinutes(5) }; $n }
     Stacked 'A B A B, whose order never turns' 'in turning pairs' { param($s) $s[0], $s[1], $s[3], $s[2] }
     Stacked 'two runs of one side' 'in turning pairs' { param($s) $s[0], $s[3] }
+    Stacked 'the two trial runs' 'runs 01 to 03' { param($s) foreach ($i in 0, 1) { $s[$i].file.Identity['run'] = $s[$i].file.Identity['run'] -replace '01\z', '04' }; $s[0..1] }
+    Stacked 'a trial run in place of a measured one' 'runs 01 to 03' { param($s) $s[5].file.Identity['run'] = 'cav07-plan-frames-stack-04'; $s }
+    Stacked 'two pairs of three' 'runs 01 to 03' { param($s) $s[0..3] }
     Stacked 'a run of another plan' 'belongs to no side' { param($s) $s[1].file.Identity['run'] = 'cav08-plan-frames-mounted-02'; $s }
     Stacked 'another build on one side' 'another dll' { param($s) $s[1].file.Identity['dll'] = 'y'; $s }
-    Stacked 'a mod beside the one that was to be alone' 'without another mod' { param($s) $s[3].row.result.conditions.mods = @('KingmakerMountedCombat 0.3.7', 'Other 2.0'); $s }
-    Stacked 'a full side without mods' 'had none' { param($s) $s[1].row.result.conditions.mods = @('KingmakerMountedCombat 0.3.7'); $s }
-    Stacked 'a list without Mounted Combat' 'does not list' { param($s) $s[1].row.result.conditions.mods = @('CallOfTheWild 1.0', 'Other 2.0'); $s }
-    Stacked 'a mod listed twice' 'does not list' { param($s) $s[1].row.result.conditions.mods = @('KingmakerMountedCombat 0.3.7', 'Other 2.0', 'Other 2.1'); $s }
-    Stacked 'another version of one mod' 'ran beside other mods' { param($s) $s[2].row.result.conditions.mods[2] = 'Other 2.1'; $s }
+    Stacked 'a mod beside the one that was to be alone' 'without another mod' { param($s) $s[3].row.result.conditions.mods = Mods 'KingmakerMountedCombat 0.3.7' 'Other 2.0'; $s }
+    Stacked 'a mod without a version' 'without its name or version' { param($s) $s[1].row.result.conditions.mods[2].version = ''; $s }
+    Stacked 'a full side without mods' 'had none' { param($s) $s[1].row.result.conditions.mods = Mods 'KingmakerMountedCombat 0.3.7'; $s }
+    Stacked 'a list without Mounted Combat' 'does not list' { param($s) $s[1].row.result.conditions.mods = Mods 'CallOfTheWild 1.0' 'Other 2.0'; $s }
+    Stacked 'a mod listed twice' 'does not list' { param($s) $s[1].row.result.conditions.mods = Mods 'KingmakerMountedCombat 0.3.7' 'Other 2.0' 'Other 2.1'; $s }
+    Stacked 'another version of one mod' 'ran beside other mods' { param($s) $s[2].row.result.conditions.mods[2].version = '2.1'; $s }
     Stacked 'the same mods in another order' 'or in another order' { param($s) $m = $s[2].row.result.conditions.mods; $s[2].row.result.conditions.mods = @($m[2], $m[1], $m[0]); $s }
-    Stacked 'another Mounted Combat on the full side' 'another Mounted Combat' { param($s) foreach ($i in 1, 2, 5) { $s[$i].row.result.conditions.mods[1] = 'KingmakerMountedCombat 0.3.8' }; $s }
+    Stacked 'another Mounted Combat on the full side' 'another Mounted Combat' { param($s) foreach ($i in 1, 2, 5) { $s[$i].row.result.conditions.mods[1].version = '0.3.8' }; $s }
     Stacked 'another size of the mount' 'another pets' { param($s) $s[1].row.result.conditions.pets = @('rider:riderMount:Large'); $s }
     Stacked 'another actor' 'another actors' { param($s) $s[1].row.result.conditions.actors = @('rider:aa:4'); $s }
     Stacked 'another frame cap' 'another frameCap' { param($s) $s[1].row.result.conditions.frameCap = 60; $s }
@@ -445,7 +478,9 @@ try {
     foreach ($id in 'cav08-plan-frames-stack-01','cav07-plan-frames-stack-01') {
         if (-not (Test-KmcPlanFoundation $id 'cav08-minimal-horse-02' $pin) -or (Test-KmcPlanFoundation $id 'cav02-foundation-horse-01' $oldPin) -or (Test-KmcPlanFoundation $id 'cav08-minimal-horse-02' $oldPin)) { $wrong += "$id source" }
         $full = $id -clike 'cav07-*'; if ((Test-KmcFullStackRun $id) -ne $full -or (Test-KmcOrdinaryRun $id) -eq $full -or (Get-KmcBesideMod $id)) { $wrong += "$id side" }
-        foreach ($base in $true, $false) { foreach ($more in $true, $false) { $said = Reason { if ((Test-KmcOrdinaryProfile $id 'cavalier-plan' $base $more) -eq $full) { throw 'wrong profile' } }; if (($null -eq $said) -ne (-not $more -and $base -ne $full)) { $wrong += "$id $base $more" } } }
+        foreach ($base in $true, $false) { foreach ($more in $true, $false) { $good = -not $more -and $base -ne $full
+            # A profile that fits gives its answer; every other one has to be refused by the guard itself and not by the answer.
+            if ($good) { if ((Test-KmcOrdinaryProfile $id 'cavalier-plan' $base $more) -ne (-not $full)) { $wrong += "$id $base $more answer" } } elseif ($null -eq (Reason { Test-KmcOrdinaryProfile $id 'cavalier-plan' $base $more })) { $wrong += "$id $base $more" } } }
         if ($null -eq (Reason { Test-KmcOrdinaryProfile $id 'cavalier-isolated-cold' (-not $full) $false })) { $wrong += "$id scenario" } }
     Check ($wrong.Count -eq 0) ('the two sides share one save and each takes its own profile only' + $(if ($wrong.Count) { ': not ' + ($wrong -join ', ') }))
     $one = Get-KmcCavalierPlanSelection 'cav08-plan-frames-stack-01'; $two = Get-KmcCavalierPlanSelection 'cav07-plan-frames-stack-01'; $walk = ConvertFrom-Json (Get-KmcCavalierPlanSelection 'cav08-plan-frames-mounted-01').text; $stack = ConvertFrom-Json $one.text

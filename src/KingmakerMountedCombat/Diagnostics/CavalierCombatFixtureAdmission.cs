@@ -19,7 +19,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly RuntimeSaveAuthorization saves;
         private readonly CavalierClassGraph graph;
         private readonly JudgedFiles frames;
-        private string rootOfNames, savesOfNames, lockPath, statePath, launchPath, pinnedPath, ownerPath;
+        private CustodyNames names;
         internal readonly UnitEntityData Rider, Horse;
         internal string RunId => request.RunId;
         internal UnitEntityData SecondRider { get; private set; }
@@ -101,7 +101,7 @@ namespace KingmakerMountedCombat.Diagnostics
             this.graph = graph;
             Rider = rider;
             Horse = horse;
-            frames = RuntimeRequest.FrameRun(RunId) ? new JudgedFiles(4, 8) : null;
+            if (RuntimeRequest.FrameRun(RunId)) { frames = new JudgedFiles(4, 8); RuntimeAutomationHost.RecordedLocks = new RecordedLocks(); }
             AssertLive();
         }
 
@@ -127,31 +127,22 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Load identity mismatch");
 
             // A recorded run makes these names once and again only when what they are made from has changed; the lock itself is asked every time.
-            if (frames == null || !string.Equals(rootOfNames, request.EvidenceRoot, StringComparison.Ordinal) || !string.Equals(savesOfNames, isolation.Authority.Root, StringComparison.Ordinal))
-            {
-                var evidence = new DirectoryInfo(Path.GetFullPath(request.EvidenceRoot));
-                if (evidence.Name != RunId || evidence.Parent?.Name != "runtime-evidence") throw new InvalidOperationException("Missing transaction lock");
-                var stateRoot = Path.Combine(evidence.Parent.Parent.FullName, "runtime-state");
-                lockPath = Path.Combine(stateRoot, "active-transaction.lock"); statePath = Path.Combine(stateRoot, "run-transactions", RunId + ".json");
-                launchPath = Path.Combine(evidence.FullName, "orchestration.json"); pinnedPath = Path.Combine(evidence.FullName, "runtime-request.json");
-                ownerPath = Path.Combine(Directory.GetParent(isolation.Authority.Root).FullName, "owner.json");
-                rootOfNames = request.EvidenceRoot; savesOfNames = isolation.Authority.Root;
-            }
-            if (!(frames != null ? JudgedFiles.HeldByAnother(lockPath) : RuntimeAutomationHost.LockStillHeld(request.EvidenceRoot)))
-                throw new InvalidOperationException("Missing transaction lock");
+            if (frames == null || names == null) names = new CustodyNames();
+            names.For(request.EvidenceRoot, isolation.Authority.Root, RunId);
+            if (!RuntimeAutomationHost.LockStillHeld(request.EvidenceRoot)) throw new InvalidOperationException("Missing transaction lock");
             // This check runs in every frame of a plan, and parsing these files makes more garbage than the whole game. While frames are measured they are read
             // as often and as completely, but parsed again only when a byte or anything else that they are compared with has changed.
             if (frames != null)
             {
-                frames.Look(0, statePath); frames.Look(1, launchPath); frames.Look(2, pinnedPath); frames.Look(3, ownerPath);
+                frames.Look(0, names.State); frames.Look(1, names.Launch); frames.Look(2, names.Pinned); frames.Look(3, names.Owner);
                 frames.Rest(0, request.TransactionToken); frames.Rest(1, request.Scenario); frames.Rest(2, request.Commit); frames.Rest(3, request.DllSha256);
                 frames.Rest(4, isolation.Authority.Root); frames.Rest(5, source.ProducerRunId); frames.Rest(6, source.Manual.Sha256); frames.Rest(7, RunId);
                 if (frames.Stands) return;
             }
-            var state = JObject.Parse(frames?.Text(0) ?? File.ReadAllText(statePath));
-            var launch = JObject.Parse(frames?.Text(1) ?? File.ReadAllText(launchPath));
-            var pinned = JObject.Parse(frames?.Text(2) ?? File.ReadAllText(pinnedPath));
-            var owner = JObject.Parse(frames?.Text(3) ?? File.ReadAllText(ownerPath));
+            var state = JObject.Parse(frames?.Text(0) ?? File.ReadAllText(names.State));
+            var launch = JObject.Parse(frames?.Text(1) ?? File.ReadAllText(names.Launch));
+            var pinned = JObject.Parse(frames?.Text(2) ?? File.ReadAllText(names.Pinned));
+            var owner = JObject.Parse(frames?.Text(3) ?? File.ReadAllText(names.Owner));
             var operations = owner["declaredOperations"] as JArray;
             int pid;
             using (var process = Process.GetCurrentProcess()) pid = process.Id;

@@ -258,7 +258,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["screen"] = new JArray(Screen.width, Screen.height, Screen.currentResolution.refreshRate, Screen.fullScreenMode.ToString()),
                 ["frameCap"] = Application.targetFrameRate, ["vSync"] = QualitySettings.vSyncCount, ["quality"] = QualitySettings.GetQualityLevel(), ["textures"] = QualitySettings.masterTextureLimit,
                 ["background"] = Application.runInBackground, ["fixedDelta"] = Time.fixedDeltaTime, ["machine"] = SystemInfo.processorType + "; " + SystemInfo.graphicsDeviceName + "; " + SystemInfo.systemMemorySize,
-                ["mods"] = new JArray(UnityModManagerNet.UnityModManager.modEntries.Where(mod => mod.Active).Select(mod => (object)(mod.Info.Id + " " + mod.Info.Version)).ToArray()),
+                ["mods"] = new JArray(UnityModManagerNet.UnityModManager.modEntries.Where(mod => mod.Active).Select(mod => (object)new JObject { ["id"] = mod.Info.Id, ["version"] = mod.Info.Version }).ToArray()),
                 ["units"] = game.State.Units.Count(unit => unit.IsInGame), ["pets"] = new JArray(party.Select(unit => (object)(PlanName(unit) + ":" + (PlanName(unit.Descriptor.Pet) ?? "none") + ":" + unit.Descriptor.State.Size)).ToArray()),
                 ["actors"] = new JArray(party.Select(unit => (object)(PlanName(unit) + ":" + unit.Blueprint.AssetGuid + ":" + unit.Descriptor.Progression.CharacterLevel)).ToArray()),
                 ["buffs"] = new JArray(party.Select(unit => (object)(PlanName(unit) + ":" + unit.Buffs.Enumerable.Count() + ":" + string.Join("+", unit.Buffs.Enumerable.Select(buff => buff.Blueprint.AssetGuid).OrderBy(id => id, StringComparer.Ordinal).ToArray()))).ToArray()),
