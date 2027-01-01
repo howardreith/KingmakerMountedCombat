@@ -229,6 +229,6 @@
     { "name": "mammoth-rear-large", "sha256": "7cf51054e62aac8143729e2940254f92fc9831ac4135b65569404e01dda0ff58", "runs": ["cav07-plan-mammoth-rear-large-01", "cav07-plan-mammoth-rear-large-02", "cav07-plan-mammoth-rear-large-03", "cav07-plan-mammoth-rear-large-04"] },
     { "name": "pounce-late", "sha256": "b0e2e01fe1153c97c577c258bc18bda875c0124875a4d2ba3a56d3a3b7911aef", "runs": ["cav08-plan-pounce-late-01", "cav08-plan-pounce-late-02", "cav08-plan-pounce-late-03", "cav08-plan-pounce-late-04"] },
     { "name": "pounce-cases", "sha256": "9a6d06036e7d26a8387a3885ab338ad7e669c40c93ea94c01977f6fb2546e4fd", "runs": ["cav08-plan-pounce-cases-01", "cav08-plan-pounce-cases-02", "cav08-plan-pounce-cases-03", "cav08-plan-pounce-cases-04"] },
-    { "name": "trap-use", "sha256": "857fea501fad5347397f2d4fb5175b82c7b4ae0912deb9cfa083e3ed5ba341a7", "runs": ["cav08-plan-trap-use-01", "cav08-plan-trap-use-02", "cav08-plan-trap-use-03", "cav08-plan-trap-use-04"] }
+    { "name": "trap-use", "sha256": "9c78857b93cb56742b90d008eb5a2cdea764230396ff0b513e9930e1fefb465c", "runs": ["cav08-plan-trap-use-01", "cav08-plan-trap-use-02", "cav08-plan-trap-use-03", "cav08-plan-trap-use-04"] }
   ]
 }

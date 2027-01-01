@@ -92,14 +92,20 @@ those of the selected under way before the click, unchanged by mouse and refused
 The game reports the start of a walk only on arrival, and nothing but the end of one that is cut short; Mounted Combat lets the mount's way to the trap go without any end event. So the step
 watches the live moves themselves (`PlanWayWatch`): that each of the three really moves when a stage begins, when the mount's way first appears and when it is found over, and that nobody
 is on any way at the attempt. The scenario `Traps.Observed` shows the same order of events offline, with that observer.
+The step starts only when all three are really on their way at the same time with at least 2.5 m left, on ways that it has compared with each other and with the goals that the game's own
+formation would give the two. The game stops those selected within the click itself: the reader wants both walks gone when the click returns, one stop that reached the mount
+(`TrapGroupStopForwardCount`) and no travel that the order had to end afterwards. Where the mover stood at the attempt is measured apart from the order, whose goal Mounted Combat may move:
+nearer than before, outside the trap's ground, and within a quarter of a metre of it by the game's own question. An order that disarmed the trap may end interrupted, because the game cuts the
+rest of the hand's movement short once the trap is gone (`Traps.OwnEnd`); any other may not. The ride, which calls the attempt off, has to arrive at its own goal by the game's word.
 It wants the game's own word that the mouse came onto the trap and left it, one way of the mount to the trap for each order, and one roll of the rider's Trickery with
-a die that the game threw for it, whose sum decides what the trap then does. A bare failure is as good as a success.
+the only die that the game threw for it, no other check of Trickery and no other order for a thing in the whole run; the sum decides what the trap then does. A bare failure is as good as a success.
 
 **Not shown in the game.** The plan was started once, on OLD LAPTOP on 31 December 2026: run 53058632290, `cav08-plan-trap-use-04`, commit `054f7c97`, verdict of the
 runner `test-failed`. It ended in the plan's own preparation ("No free way beside the lane"), before a trap was laid, so nothing was clicked and nothing rolled. The runner recorded its
 restoration as verified: installed mods equal before and after (902 files), all saves equal, turn-based setting and loader settings put back. No recovery was needed and no hold is left.
 The digests and the identities are in `docs/evidence/known-issues-2/trap-run-04.txt`, made by a script from the run's own records.
 That run came before the independent review of the plan's code; the assignment asks for the review first. The step now looks for free ground along the whole lane and names whatever is in the way.
+A second independent review (1 January 2027, of `340c4a5d`) stopped the next run with nine findings on the plan, its reader and its cleanup; they are corrected, and the plan goes to that review again before it is played.
 
 What is missing is one run of the reviewed plan, the second of the two attempts allowed for it: OLD LAPTOP, Mounted Combat as the only mod, `cav08-plan-trap-use`. Until then the four conditions rest on the offline table, and
 WORLD-02 stays open. Also after a pass it is a trap that a test laid; a trap in a saved area needs a save from in front of one, and there is none.

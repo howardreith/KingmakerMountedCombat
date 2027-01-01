@@ -343,6 +343,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanUse.cs" />
     <Compile Include="Diagnostics\PlanTeardown.cs" />
+    <Compile Include="Diagnostics\PlanTrapWatch.cs" />
     <Compile Include="Diagnostics\PlanWayWatch.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanTrap.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanWindow.cs" />
