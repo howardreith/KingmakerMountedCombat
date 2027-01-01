@@ -39,17 +39,17 @@ handoff; they are now named. Three more compared with words or limits that had b
 
 ## Before and after
 
-`Test-RepairedHarnesses.ps1` now runs 50 scripts. For each it asks for that script's own closing line with its full number of checks and no failure; an exit code alone is not enough.
+`Test-RepairedHarnesses.ps1` now runs 51 scripts, the settlement and recovery test of K07 among them, whose checks it prints one by one. For each it asks for that script's own closing line with its full number of checks and no failure; an exit code alone is not enough.
 It first tries its own rules on 26 made-up closing lines: an empty output, a shorter count, a failure behind exit code 0 and a missing recording behind exit code 0 are all refused.
 The loader script may report more or fewer checks, because that depends on which loaders a machine has; its 17 checks that need none are the least it must make.
 Scripts that use the built mod get the configuration that was chosen: with `-Configuration Debug` and no Debug build, those that read it fail and name `bin\Debug`; with the build they pass.
 
 | | Pass | Fail | No recording |
 |---|---|---|---|
-| This branch | 48 | 0 | 2 |
+| This branch | 49 | 0 | 2 |
 
 On released main, the first version of the list (29 scripts) ended with 3 passes and 26 others. These 26 were not one kind: 23 stopped before their last check, most of them at a compile
-error; `Test-Chunk7NativeBootstrapEvidence.ps1` ended well but with one check fewer than it has now, because its list was one option too short; and the two that need a recording stopped with
+error; `Test-Chunk7NativeBootstrapEvidence.ps1` ended well with 132 checks, asking for a list one option too short; it has 135 now, three more wrong lists among them; and the two that need a recording stopped with
 an error in place of saying so. The three that passed are the scripts of T04, T05 and T08: `Test-ChargeOwnershipContracts.ps1`, `Test-Chunk7SixPairNativeOwnership.ps1`,
 `Test-Chunk7SixPairArchiveAdapter.ps1`. They are kept in the list so that they stay repaired.
 
@@ -70,10 +70,10 @@ These end with exit code 2 and the words `MISSING INPUT`. They never count as a 
 - **T09**, `Test-Finalize2UpgradeReaders.ps1`: 92 checks pass, then the last section asks for the run `20261105-finalize-f2-r05`. It is not on this machine.
 - `Test-Chunk6aEligibilityEvidence.ps1` asks for five recorded runs, `c6a-envelope-a-obstruction` among them. They are absent too. This is a separate gap from T09.
 
-## The older count of 62 (on 0.3.6)
+## The older count of 62 (the survey of 0.3.8)
 
-This is another list than the 242 scripts above: [the survey of 0.3.8](../lower-overhead/INDEX.md) ran 339 scripts on 0.3.6, chosen differently. Its names and logs were found again on this PC, in the
-folder of that work. 65 failed at first; three were only too slow for the limit and passed later (`CavalierPublic`, `CavalierVerdict`, `MmrTbApproachFocused`). The other 62 by name, `Test-` and `Chunk7`
+This is another list than the 242 scripts above: [the survey of 0.3.8](../lower-overhead/INDEX.md) ran 339 scripts on the branch of that
+release, chosen differently, and those that failed there once more on 0.3.6. Its names and logs were found again on this PC, in the folder of that work. 65 failed at first; three were only too slow for the limit and passed later (`CavalierPublic`, `CavalierVerdict`, `MmrTbApproachFocused`). The other 62 by name, `Test-` and `Chunk7`
 left out. Each was run once on this branch, and again after a repair.
 
 **Run to their end and pass now: 31.**
@@ -87,20 +87,24 @@ left out. Each was run once on this branch, and again after a repair.
 
 **Removed: 1.** `CityAreaAdapterBaseline` only compared compile errors.
 
-**Ask for a recorded run that is not on this machine: 21.** `Chunk6aEligibilityEvidence`, `Chunk6aImmutableReplay`, `Chunk6aOwnershipEvidence`, `FullTbDismountTurn`, `NativeGroundEnvelope`, `NativeGroundResources`,
+**Ask for a recorded run that is not on this machine: 20.** `Chunk6aEligibilityEvidence`, `Chunk6aImmutableReplay`, `Chunk6aOwnershipEvidence`, `FullTbDismountTurn`, `NativeGroundEnvelope`, `NativeGroundResources`,
 `Finalize2ConsumerEnumeration`, `Finalize2UpgradeReaders`, `Finalize4DungeonReloadDeclaration`, `FinalizeF1Finish`, `FinalizeF1RequestBranch`, `FinalizeF2RequestBranch`, `FinalizeF3RequestBranch`,
-`StockMammothFixtureWiring`, `CapitalArrivalEvidence` (162 checks pass, 3 lack their run), `NormalPlayerControl`, `OwnedPairsDto`, `RegisteredDisableContracts`, `SixPairExitReader`, `SixPairFixture`,
+`StockMammothFixtureWiring`, `CapitalArrivalEvidence` (162 checks pass, 3 lack their run), `NormalPlayerControl`, `OwnedPairsDto`, `SixPairExitReader`, `SixPairFixture`,
 `SixPairMountedPersistence`.
+
+**Asks for a frozen build that is not on this machine: 1.** `RegisteredDisableContracts` needs no recording. It reads the package manifest of `0.1.0-chunk7b-preview.43`
+(`…-c7b-world43-diagnostic.zip.manifest.json`) and accepts only the DLL of that package, by its SHA-256, in `bin/Release`. Neither the manifest nor that DLL is here, so what it would say cannot be seen.
 
 **Ask for a helper script of an earlier lab that is not on this machine: 2.** `FinalizeF1EvidencePublication`, `Phase3fContracts`.
 
 **Called without what they need: 6.** `AssemblyContracts` wants its target; with `-Target Kingmaker` it passes, as in Candidate. `WorkingActorGraphPartial`, `WorkingActorGraphStructure`, `OwnerSeedAreaConnection`,
 `RegisteredDisableAdapter` and `SmallFixtureInstalledProbe` get their folder or file from other scripts.
 
-**A caller of 102 others: 1.** `NativeDiagnostics` stops at its first child that fails. That was `AssistedColdAuthority`, and behind it
-`AssistedColdWiring`. Both are repaired, and so are 14 more of its children; each was run by itself. The whole collection is no check for an ordinary change, and it was not run to its end.
+**A caller of 189 others: 1.** `NativeDiagnostics` stops at its first child that fails. That was `AssistedColdAuthority`, and behind it
+`AssistedColdWiring`. Both are repaired, and so are 14 more of its children; each was run by itself. The number is that of the
+different scripts its source names; the whole collection is no check for an ordinary change, and it was not run to its end.
 
-So the 62 were 60 scripts of their own and two callers that failed because of others. Of the 60, 31 had a fault of their own, all repaired or removed; the other 29 lack a recording, a helper or an argument.
+So the 62 were 60 scripts of their own and two callers that failed because of others. Of the 60, 31 had a fault of their own, all repaired or removed; the other 29 lack a recording, a frozen build, a helper or an argument.
 
 ## Failures that are not faults, in the newer list
 

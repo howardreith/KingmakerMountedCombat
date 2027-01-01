@@ -110,6 +110,9 @@ function Test-InterruptedSettlement {
         $review.runId='cav02-foundation-horse-02'; Reject {Recover $review.found $snap.token} 'only the screen settings'
         $review.runId=$run; $sound=$review.snapshot; $review.snapshot='0'*64; Reject {Recover $review.found $snap.token} 'only the screen settings'
         $review.snapshot=$sound; Reject {Recover $review.found ('1'*64)} 'no matching completed transaction'
+        # The values are the ones found, and their hash is given rightly; only the review was written for others. Everything else would admit this recovery.
+        $sound=$review.found; $review.found='2'*64; Reject {Recover $sound $snap.token} 'only the screen settings'
+        $review.found=$sound; Check ((Get-KmcPersistencePlayerPrefs) -ceq $interrupted) 'a review of other values admits nothing and writes nothing'
         # The values changed after the review: the reviewed hash no longer fits, and a fresh hash does not fit the review.
         $key.SetValue($width,1280,$number); $key.Flush(); $stale=Get-KmcPersistencePlayerPrefs
         Reject {Recover $review.found $snap.token} 'changed after the restoration review'
