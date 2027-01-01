@@ -23,6 +23,12 @@ namespace KingmakerMountedCombat.Domain
             // Nobody walked out of anybody's reach.
             return targetSeated ? !targetCarried : !targetMoved;
         }
+
+        // The mount stands and turns, and the target moves in the same moment; afterwards the target is out of reach. Whichever of the
+        // two is taken first, the target's own step has to cross the edge of the reach, or it did not leave:
+        // step first, seat where it was: stepStaysInReach, the target would still be in reach after its step;
+        // turn first: turnAlreadyLostIt, the target was out of reach before it stepped.
+        public static bool OnlyTheSeatLeft(bool attackerSeated, bool stepStaysInReach, bool turnAlreadyLostIt) => attackerSeated && stepStaysInReach && turnAlreadyLostIt;
     }
 
     // Where each unit stood at the last engagement check. HasMotionThisTick cannot answer this: UnitMoveController stamps
@@ -64,6 +70,15 @@ namespace KingmakerMountedCombat.Domain
         {
             last.Clear();
             next.Clear();
+        }
+
+        // Where the unit stood at the last check; false when it was not there.
+        public bool Was(TUnit unit, out float x, out float y, out float z)
+        {
+            var before = default(Place);
+            var known = unit != null && last.TryGetValue(unit, out before);
+            x = before.X; y = before.Y; z = before.Z;
+            return known;
         }
 
         // Whether the unit moved since the last check; null when it was not there.

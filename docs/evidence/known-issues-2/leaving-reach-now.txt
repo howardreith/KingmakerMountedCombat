@@ -1,0 +1,258 @@
+scripts/Test-LeavingScenarios.ps1 on this branch (KI05A, review round 2), offline, in the game's own rules; no game was started.
+The single cases print, for every loss of reach, the places before and after the deciding update, the reactions of those concerned before and after as the game gave them, each attack with hit or miss, and what the mod refused and why.
+The sweeps of 32 places print totals only and hand the reactions out themselves. The pair that rides off prints attacks and payments, not the places. "reactions left=0" in a refusal marks a control whose reaction was already spent.
+
+PASS Leaving.InTheUpdateOfATurn:circles
+    = reactions before: Rider 1 of 1, Mount 1 of 1, Enemy 1 of 1
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.234, -0.405), the foe from (2.928, 0.000) to (2.927, -0.030); apart before 1.460, after the turn alone 1.741, after the step alone 1.460, after both 1.734; its own step crossed the edge: no; the game's own movement: moved
+    = reactions afterwards: Rider 1 of 1
+    = the mod's log: No attack of opportunity for leaving reach: attacker=Rider (seated, mount moved=False); target=Enemy (moved=True); only the attacker's seat turned away from it; reactions left=1.
+PASS Leaving.InTheUpdateOfATurn:comes nearer
+    = reactions before: Rider 1 of 1, Mount 1 of 1, Enemy 1 of 1
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.234, -0.405), the foe from (2.928, 0.000) to (2.898, 0.000); apart before 1.460, after the turn alone 1.741, after the step alone 1.430, after both 1.712; its own step crossed the edge: no; the game's own movement: moved
+    = reactions afterwards: Rider 1 of 1
+    = the mod's log: No attack of opportunity for leaving reach: attacker=Rider (seated, mount moved=False); target=Enemy (moved=True); only the attacker's seat turned away from it; reactions left=1.
+PASS Leaving.InTheUpdateOfATurn:crosses the edge at a flat angle
+    = reactions before: Rider 1 of 1, Mount 1 of 1, Enemy 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.440, -0.160), the foe from (3.036, 0.000) to (3.056, 0.100); apart before 1.568, after the turn alone 1.604, after the step alone 1.591, after both 1.637; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.InTheUpdateOfATurn:stands
+    = reactions before: Rider 1 of 1, Mount 1 of 1, Enemy 1 of 1
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.234, -0.405), the foe from (2.928, 0.000) to (2.928, 0.000); apart before 1.460, after the turn alone 1.741, after the step alone 1.460, after both 1.741; its own step crossed the edge: no; the game's own movement: stood
+    = reactions afterwards: Rider 1 of 1
+    = the mod's log: No attack of opportunity for leaving reach: attacker=Rider (seated, mount moved=False); target=Enemy (moved=False); reactions left=1.
+PASS Leaving.InTheUpdateOfATurn:steps out a little and stops
+    = reactions before: Rider 1 of 1, Mount 1 of 1, Enemy 1 of 1
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.234, -0.405), the foe from (2.928, 0.000) to (2.958, 0.000); apart before 1.460, after the turn alone 1.741, after the step alone 1.490, after both 1.771; its own step crossed the edge: no; the game's own movement: moved
+    = reactions afterwards: Rider 1 of 1
+    = the mod's log: No attack of opportunity for leaving reach: attacker=Rider (seated, mount moved=False); target=Enemy (moved=True); only the attacker's seat turned away from it; reactions left=1.
+PASS Leaving.InTheUpdateOfATurn:walks away, no turn
+    = reactions before: Rider 1 of 1, Mount 1 of 1, Enemy 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (3.028, 0.000) to (3.128, 0.000); apart before 1.560, after the turn alone 1.560, after the step alone 1.660, after both 1.660; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.Leaves:mounted, real time
+    = reactions before: Enemy 1 of 1, Rider 1 of 1, Mount 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (2.978, 0.000) to (3.078, 0.000); apart before 1.510, after the turn alone 1.510, after the step alone 1.610, after both 1.610; its own step crossed the edge: yes; the game's own movement: moved
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: miss
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.178, 0.000) to (4.278, 0.000); apart before 3.178, after the turn alone 3.178, after the step alone 3.278, after both 3.278; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1, Mount 0 of 1
+PASS Leaving.Leaves:mounted, real time, reflexes
+    = reactions before: Enemy 1 of 1, Rider 3 of 3, Mount 3 of 3
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (2.978, 0.000) to (3.078, 0.000); apart before 1.510, after the turn alone 1.510, after the step alone 1.610, after both 1.610; its own step crossed the edge: yes; the game's own movement: moved
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: miss
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.178, 0.000) to (4.278, 0.000); apart before 3.178, after the turn alone 3.178, after the step alone 3.278, after both 3.278; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 2 of 3, Mount 2 of 3
+PASS Leaving.Leaves:mounted, real time, spear
+    = reactions before: Enemy 1 of 1, Rider 1 of 1, Mount 1 of 1
+    = reaction Rider>Enemy
+    = reaction Mount>Enemy
+    = its attack, Rider on Enemy: miss
+    = its attack, Mount on Enemy: miss
+    = Rider loses Enemy from its reach of 2.829 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (4.197, 0.000) to (4.297, 0.000); apart before 2.729, after the turn alone 2.729, after the step alone 2.829, after both 2.829; its own step crossed the edge: yes; the game's own movement: moved
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.197, 0.000) to (4.297, 0.000); apart before 3.197, after the turn alone 3.197, after the step alone 3.297, after both 3.297; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1, Mount 0 of 1
+PASS Leaving.Leaves:mounted, turns
+    = reactions before: Enemy 1 of 1, Rider 1 of 1, Mount 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (2.978, 0.000) to (3.078, 0.000); apart before 1.510, after the turn alone 1.510, after the step alone 1.610, after both 1.610; its own step crossed the edge: yes; the game's own movement: moved
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: miss
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.178, 0.000) to (4.278, 0.000); apart before 3.178, after the turn alone 3.178, after the step alone 3.278, after both 3.278; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1, Mount 0 of 1
+PASS Leaving.Leaves:mounted, turns, reflexes
+    = reactions before: Enemy 1 of 1, Rider 3 of 3, Mount 3 of 3
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (2.978, 0.000) to (3.078, 0.000); apart before 1.510, after the turn alone 1.510, after the step alone 1.610, after both 1.610; its own step crossed the edge: yes; the game's own movement: moved
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: miss
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.178, 0.000) to (4.278, 0.000); apart before 3.178, after the turn alone 3.178, after the step alone 3.278, after both 3.278; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 2 of 3, Mount 2 of 3
+PASS Leaving.Leaves:mounted, turns, spear
+    = reactions before: Enemy 1 of 1, Rider 1 of 1, Mount 1 of 1
+    = reaction Rider>Enemy
+    = reaction Mount>Enemy
+    = its attack, Rider on Enemy: miss
+    = its attack, Mount on Enemy: miss
+    = Rider loses Enemy from its reach of 2.829 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (4.197, 0.000) to (4.297, 0.000); apart before 2.729, after the turn alone 2.729, after the step alone 2.829, after both 2.829; its own step crossed the edge: yes; the game's own movement: moved
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.197, 0.000) to (4.297, 0.000); apart before 3.197, after the turn alone 3.197, after the step alone 3.297, after both 3.297; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1, Mount 0 of 1
+PASS Leaving.Leaves:on foot, real time
+    = reactions before: Enemy 1 of 1, Rider 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (0.000, 0.000) to (0.000, 0.000), the foe from (1.510, 0.000) to (1.610, 0.000); apart before 1.510, after the turn alone 1.510, after the step alone 1.610, after both 1.610; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1
+PASS Leaving.Leaves:on foot, real time, spear
+    = reactions before: Enemy 1 of 1, Rider 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 2.829 m: from (0.000, 0.000) to (0.000, 0.000), the foe from (2.729, 0.000) to (2.829, 0.000); apart before 2.729, after the turn alone 2.729, after the step alone 2.829, after both 2.829; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1
+PASS Leaving.Leaves:on foot, turns
+    = reactions before: Enemy 1 of 1, Rider 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (0.000, 0.000) to (0.000, 0.000), the foe from (1.510, 0.000) to (1.610, 0.000); apart before 1.510, after the turn alone 1.510, after the step alone 1.610, after both 1.610; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1
+PASS Leaving.Leaves:on foot, turns, spear
+    = reactions before: Enemy 1 of 1, Rider 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 2.829 m: from (0.000, 0.000) to (0.000, 0.000), the foe from (2.729, 0.000) to (2.829, 0.000); apart before 2.729, after the turn alone 2.729, after the step alone 2.829, after both 2.829; its own step crossed the edge: yes; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1
+PASS Leaving.Others:another pair
+    = reactions before: Rider 1 of 1, Second 1 of 1, Enemy 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.234, -0.405), the foe from (3.028, 0.000) to (3.088, 0.000); apart before 1.560, after the turn alone 1.839, after the step alone 1.620, after both 1.897; its own step crossed the edge: yes; the game's own movement: moved
+    = Second loses Enemy from its reach of 1.610 m: from (4.621, -0.405) to (5.089, -0.405), the foe from (3.088, 0.000) to (3.148, 0.000); apart before 1.586, after the turn alone 2.042, after the step alone 1.528, after both 1.983; its own step crossed the edge: no; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1, Second 1 of 1
+    = the mod's log: No attack of opportunity for leaving reach: attacker=Second (seated, mount moved=False); target=Enemy (moved=True); only the attacker's seat turned away from it; reactions left=1.
+PASS Leaving.Others:one reaction
+    = reactions before: Rider 1 of 1, Enemy 1 of 1, Other 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.234, -0.405), the foe from (3.028, 0.000) to (3.128, 0.000); apart before 1.560, after the turn alone 1.839, after the step alone 1.660, after both 1.936; its own step crossed the edge: yes; the game's own movement: moved
+    = Rider loses Other from its reach of 1.610 m: from (1.234, -0.405) to (0.766, -0.405), the foe from (2.791, -0.768) to (2.764, -0.756); apart before 1.599, after the turn alone 2.057, after the step alone 1.569, after both 2.028; its own step crossed the edge: no; the game's own movement: moved
+    = reactions afterwards: Rider 0 of 1
+    = the mod's log: No attack of opportunity for leaving reach: attacker=Rider (seated, mount moved=False); target=Other (moved=True); only the attacker's seat turned away from it; reactions left=0.
+PASS Leaving.Others:reflexes
+    = reactions before: Rider 3 of 3, Enemy 1 of 1, Other 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.234, -0.405), the foe from (3.028, 0.000) to (3.128, 0.000); apart before 1.560, after the turn alone 1.839, after the step alone 1.660, after both 1.936; its own step crossed the edge: yes; the game's own movement: moved
+    = Rider loses Other from its reach of 1.610 m: from (1.234, -0.405) to (0.766, -0.405), the foe from (2.791, -0.768) to (2.764, -0.756); apart before 1.599, after the turn alone 2.057, after the step alone 1.569, after both 2.028; its own step crossed the edge: no; the game's own movement: moved
+    = reactions afterwards: Rider 2 of 3
+    = the mod's log: No attack of opportunity for leaving reach: attacker=Rider (seated, mount moved=False); target=Other (moved=True); only the attacker's seat turned away from it; reactions left=2.
+PASS Leaving.Retreats:club, real time
+    = reactions before: Enemy 1 of 1, Rider 1 of 1, Mount 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: hit
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (2.940, 0.000) to (3.092, 0.000); apart before 1.472, after the turn alone 1.472, after the step alone 1.624, after both 1.624; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: hit
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.159, 0.000) to (4.312, 0.000); apart before 3.159, after the turn alone 3.159, after the step alone 3.312, after both 3.312; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reactions right after it had left them all: Rider 0 of 1, Mount 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.Retreats:club, turns
+    = reactions before: Enemy 1 of 1, Rider 1 of 1, Mount 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (3.062, 0.000) to (3.214, 0.000); apart before 1.594, after the turn alone 1.594, after the step alone 1.746, after both 1.746; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: miss
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.129, 0.000) to (4.281, 0.000); apart before 3.129, after the turn alone 3.129, after the step alone 3.281, after both 3.281; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reactions right after it had left them all: Rider 0 of 1, Mount 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.Retreats:on foot, club, real time
+    = reactions before: Enemy 1 of 1, Rider 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: hit
+    = Rider loses Enemy from its reach of 1.610 m: from (0.000, 0.000) to (0.000, 0.000), the foe from (1.513, 0.000) to (1.620, 0.000); apart before 1.513, after the turn alone 1.513, after the step alone 1.620, after both 1.620; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reactions right after it had left them all: Rider 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.Retreats:on foot, club, turns
+    = reactions before: Enemy 1 of 1, Rider 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 1.610 m: from (0.000, 0.000) to (0.000, 0.000), the foe from (1.605, 0.000) to (1.757, 0.000); apart before 1.605, after the turn alone 1.605, after the step alone 1.757, after both 1.757; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reactions right after it had left them all: Rider 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.Retreats:on foot, spear, real time
+    = reactions before: Enemy 1 of 1, Rider 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: hit
+    = Rider loses Enemy from its reach of 2.829 m: from (0.000, 0.000) to (0.000, 0.000), the foe from (2.702, 0.000) to (2.854, 0.000); apart before 2.702, after the turn alone 2.702, after the step alone 2.854, after both 2.854; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reactions right after it had left them all: Rider 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.Retreats:on foot, spear, turns
+    = reactions before: Enemy 1 of 1, Rider 1 of 1
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 2.829 m: from (0.000, 0.000) to (0.000, 0.000), the foe from (2.824, 0.000) to (2.976, 0.000); apart before 2.824, after the turn alone 2.824, after the step alone 2.976, after both 2.976; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reactions right after it had left them all: Rider 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.Retreats:spear, real time
+    = reactions before: Enemy 1 of 1, Rider 1 of 1, Mount 1 of 1
+    = reaction Rider>Enemy
+    = reaction Mount>Enemy
+    = its attack, Rider on Enemy: hit
+    = its attack, Mount on Enemy: hit
+    = Rider loses Enemy from its reach of 2.829 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (4.159, 0.000) to (4.312, 0.000); apart before 2.691, after the turn alone 2.691, after the step alone 2.844, after both 2.844; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.159, 0.000) to (4.312, 0.000); apart before 3.159, after the turn alone 3.159, after the step alone 3.312, after both 3.312; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reactions right after it had left them all: Rider 0 of 1, Mount 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.Retreats:spear, real time, the animal turns
+    = reactions before: Enemy 1 of 1, Rider 1 of 1, Mount 1 of 1
+    = reaction Rider>Enemy
+    = reaction Mount>Enemy
+    = its attack, Rider on Enemy: hit
+    = its attack, Mount on Enemy: hit
+    = Rider loses Enemy from its reach of 2.829 m: from (1.461, -0.081) to (1.440, -0.160), the foe from (4.159, 0.000) to (4.312, 0.000); apart before 2.700, after the turn alone 2.724, after the step alone 2.852, after both 2.876; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.159, 0.000) to (4.312, 0.000); apart before 3.159, after the turn alone 3.159, after the step alone 3.312, after both 3.312; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reactions right after it had left them all: Rider 0 of 1, Mount 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.Retreats:spear, turns
+    = reactions before: Enemy 1 of 1, Rider 1 of 1, Mount 1 of 1
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: hit
+    = Mount loses Enemy from its reach of 3.229 m: from (1.000, 0.000) to (1.000, 0.000), the foe from (4.129, 0.000) to (4.281, 0.000); apart before 3.129, after the turn alone 3.129, after the step alone 3.281, after both 3.281; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = Rider loses Enemy from its reach of 2.829 m: from (1.468, 0.000) to (1.468, 0.000), the foe from (4.281, 0.000) to (4.434, 0.000); apart before 2.813, after the turn alone 2.813, after the step alone 2.966, after both 2.966; its own step crossed the edge: yes; the game's own movement: moved, under an order to walk
+    = reactions right after it had left them all: Rider 0 of 1, Mount 0 of 1
+    = the mod's log: no attack was refused
+PASS Leaving.RidesOff:one reaction, real time
+    = reactions before: Rider 1 of 1, Enemy 1 of 1, Mount 1 of 1
+    = reaction Enemy>Rider
+    = its attack, Enemy on Rider: miss
+    = reactions afterwards: Enemy 0 of 1
+PASS Leaving.RidesOff:one reaction, turns
+    = reactions before: Rider 1 of 1, Enemy 1 of 1, Mount 1 of 1
+    = reaction Enemy>Rider
+    = its attack, Enemy on Rider: hit
+    = reactions afterwards: Enemy 0 of 1
+PASS Leaving.RidesOff:reflexes, real time
+    = reactions before: Rider 1 of 1, Enemy 3 of 3, Mount 1 of 1
+    = reaction Enemy>Rider
+    = its attack, Enemy on Rider: miss
+    = reactions afterwards: Enemy 2 of 3
+PASS Leaving.RidesOff:reflexes, turns
+    = reactions before: Rider 1 of 1, Enemy 3 of 3, Mount 1 of 1
+    = reaction Enemy>Rider
+    = its attack, Enemy on Rider: hit
+    = reaction Enemy>Mount
+    = its attack, Enemy on Mount: miss
+    = reactions afterwards: Enemy 1 of 3
+PASS Leaving.TurnsOnTheSpot:circles
+    = 32 cases of speed and place: the rider lost the reach in 29, in 0 of them by the foe's own step; it was given 0 attacks of opportunity, and 0 cases are wrong
+PASS Leaving.TurnsOnTheSpot:circles, spear
+    = 32 cases of speed and place: the rider lost the reach in 29, in 0 of them by the foe's own step; it was given 0 attacks of opportunity, and 0 cases are wrong
+PASS Leaving.TurnsOnTheSpot:comes nearer
+    = 32 cases of speed and place: the rider lost the reach in 23, in 0 of them by the foe's own step; it was given 0 attacks of opportunity, and 0 cases are wrong
+PASS Leaving.TurnsOnTheSpot:comes nearer, spear
+    = 32 cases of speed and place: the rider lost the reach in 22, in 0 of them by the foe's own step; it was given 0 attacks of opportunity, and 0 cases are wrong
+PASS Leaving.TurnsOnTheSpot:stands
+    = 32 cases of speed and place: the rider lost the reach in 30, in 0 of them by the foe's own step; it was given 0 attacks of opportunity, and 0 cases are wrong
+PASS Leaving.TurnsOnTheSpot:stands, spear
+    = 32 cases of speed and place: the rider lost the reach in 30, in 0 of them by the foe's own step; it was given 0 attacks of opportunity, and 0 cases are wrong
+PASS Leaving.TurnsOnTheSpot:walks away
+    = 32 cases of speed and place: the rider lost the reach in 32, in 22 of them by the foe's own step; it was given 22 attacks of opportunity, and 0 cases are wrong
+PASS Leaving.TurnsOnTheSpot:walks away, spear
+    = 32 cases of speed and place: the rider lost the reach in 32, in 22 of them by the foe's own step; it was given 22 attacks of opportunity, and 0 cases are wrong
+
+40 passed, 0 failed.

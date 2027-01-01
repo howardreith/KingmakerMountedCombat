@@ -494,6 +494,9 @@ namespace Kingmaker.EntitySystem.Entities
         public bool IsEngage(UnitEntityData enemy) => Kingmaker.Controllers.Combat.UnitCombatEngagementController.IsEngage(this, enemy);
         public bool IsReach(UnitEntityData enemy, WeaponSlotFacade hand) =>
             DistanceTo(enemy) < View.Corpulence + enemy.View.Corpulence + hand.Weapon.AttackRange.Meters && HasLOS(enemy);
+        // Installed UnitEngagementExtension.IsReach(unit, enemy, hand, point): the same for the enemy at another point.
+        public bool IsReach(UnitEntityData enemy, WeaponSlotFacade hand, UnityEngine.Vector3 point) =>
+            Kingmaker.Utility.GeometryUtils.MechanicsDistance(Position, point) < View.Corpulence + enemy.View.Corpulence + hand.Weapon.AttackRange.Meters && HasLOS(enemy);
         public float DistanceTo(UnitEntityData other) => Kingmaker.Utility.GeometryUtils.MechanicsDistance(Position, other.Position);
         // PR #70 R1-F6 (round 7): the native facts the movement hook and command eligibility read (the agent's unit view is this unit here).
         public UnitEntityData EntityData => this;
@@ -8009,6 +8012,10 @@ namespace Harness
                 new[] { "the foe walks away after a tick that threw", "on", "rider>foe" },
                 new[] { "the foe walks away", "on", "rider>foe" },
                 new[] { "the foe walks away while the mount turns", "on", "rider>foe" },
+                new[] { "the foe comes nearer while the mount turns, installed game", "off", "rider>foe" },
+                new[] { "the foe comes nearer while the mount turns", "on", "" },
+                new[] { "the foe passes while the mount turns", "on", "" },
+                new[] { "just mounted, the foe comes nearer while the mount turns", "on", "rider>foe" },
                 // The rider did not move, so the pushed foe gets none; the installed game gives it one.
                 new[] { "the foe is pushed away", "on", "rider>foe" },
                 new[] { "on foot, set back without a step of its own", "on", "rider>foe,foe>rider" },
@@ -8052,6 +8059,8 @@ namespace Harness
                     }
                     if (kase.StartsWith("the pair rides away") && !kase.EndsWith("later")) { horse.Position = new Vector3(-0.4f, 0f, 0f); horse.HasMotionThisTick = true; rider.Position = new Vector3(0f, 0f, 0f); }
                     if (kase.StartsWith("the foe walks away")) { foe.Position = new Vector3(foe.Position.x + 0.4f, 0f, 0f); foe.HasMotionThisTick = true; }
+                    if (kase.StartsWith("the foe comes nearer")) { foe.Position = new Vector3(foe.Position.x - 0.1f, 0f, 0f); foe.HasMotionThisTick = true; }
+                    if (kase.StartsWith("the foe passes")) { foe.Position = new Vector3(foe.Position.x, 0f, 0.1f); foe.HasMotionThisTick = true; }
                     if (kase == "the foe is pushed away") foe.Position = new Vector3(foe.Position.x + 0.4f, 0f, 0f);
                     if (fails) { rider.Position = new Vector3(0f, 0f, 0f); MountedPatchController.LeavingFault = true; }
                     t.Engagement.Tick();

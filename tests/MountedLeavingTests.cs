@@ -19,6 +19,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("leaving reach (modelled ticks): a pushed foe counts as moved though it has no native motion", PushedFoe);
             runner.Run("leaving reach (modelled ticks): the seat's last step after the mount stopped is still the ride; one check later it is not", SeatArrivesLater);
             runner.Run("leaving reach (modelled ticks): a five-foot step and a push that does not provoke expose the rider no more than the mount, up to the seat's last step; the next ordinary step does", StepsAndPushes);
+            runner.Run("leaving reach: a foe in reach of where the seat was leaves only by walking away from the animal; no other step, no circle and nobody on foot", OnlyTheSeat);
             runner.Run("leaving reach: a unit not seen at the last check is unknown, and Forget and a missed check make it so", UnknownUnits);
         }
 
@@ -126,8 +127,37 @@ namespace KingmakerMountedCombat.Tests
             }
         }
 
+        private static void OnlyTheSeat()
+        {
+            for (var bits = 0; bits < 8; bits++)
+                TestRunner.Equal(bits == 7, MountedLeavingPolicy.OnlyTheSeatLeft((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0), "facts " + bits);
+            // The seat of a Horse, 0.468 m ahead of its middle, and a reach of 2.829 m. The foe starts ahead and steps while the animal turns.
+            // turned by 60 degrees, 15 cm within reach, 3 cm outwards: the turn had lost it already, and from the old seat it is still in reach.
+            TestRunner.True(SeatOnly(60, 3.147f, 0f, 0.03f, 0f), "a small step outwards during a wide turn");
+            TestRunner.True(SeatOnly(60, 3.147f, 0f, 0f, 0f), "a foe that stands");
+            TestRunner.True(SeatOnly(60, 3.147f, 0f, -0.03f, 0f), "a foe that comes nearer");
+            // turned by 20 degrees, 9 mm within the new seat's reach, past the animal more than away from it: it crosses that edge itself.
+            TestRunner.True(!SeatOnly(20, 3.255f, 0f, 0.02f, 0.1f), "a flat step over the edge the turn had left");
+            // A step that leaves the old reach too is the foe's own, however far the animal turned.
+            TestRunner.True(!SeatOnly(60, 3.147f, 0f, 0.2f, 0f), "a long step outwards during a wide turn");
+            TestRunner.True(!SeatOnly(0, 3.247f, 0f, 0.1f, 0f), "no turn at all");
+        }
+
+        private static bool SeatOnly(double turned, float x, float z, float stepX, float stepZ)
+        {
+            const float ahead = 0.468f, reach = 2.829f;
+            float seatX = ahead * (float)System.Math.Cos(turned * System.Math.PI / 180), seatZ = -ahead * (float)System.Math.Sin(turned * System.Math.PI / 180);
+            System.Func<float, float, float, float, bool> within = (sx, sz, px, pz) => System.Math.Sqrt((px - sx) * (px - sx) + (pz - sz) * (pz - sz)) < reach;
+            TestRunner.True(within(ahead, 0f, x, z) && !within(seatX, seatZ, x + stepX, z + stepZ), "the case begins in reach and ends out of it");
+            return MountedLeavingPolicy.OnlyTheSeatLeft(true, within(ahead, 0f, x + stepX, z + stepZ), !within(seatX, seatZ, x, z));
+        }
+
         private static void UnknownUnits()
         {
+            float x, y, z; var seen = new MountedMotionRecord<Unit>(); var somebody = new Unit();
+            TestRunner.True(!seen.Was(somebody, out x, out y, out z) && !seen.Was(null, out x, out y, out z), "nobody seen yet");
+            seen.Begin(); seen.Note(somebody, 1f, 2f, 3f); seen.End();
+            TestRunner.True(seen.Was(somebody, out x, out y, out z) && x == 1f && y == 2f && z == 3f, "where it was seen");
             var places = new MountedMotionRecord<Unit>(); var one = new Unit(); var two = new Unit();
             TestRunner.True(places.Moved(one, 0f, 0f, 0f) == null, "unknown units, check 1"); TestRunner.True(places.Carried(null, 0f, 0f, 0f) == null, "unknown units, check 2");
             places.Begin(); places.Note(one, 0f, 0f, 0f); places.Note(two, 0f, 0f, 0f); places.Note(null, 0f, 0f, 0f); places.End();

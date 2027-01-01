@@ -1,0 +1,15 @@
+Combat Reflexes as it is shipped, read on 1 January 2027 from the installed game on the development PC (2.1.7b, Unity 2018.4.10f1). Read only; no game was started and no game file is copied here.
+Source: Kingmaker_Data/sharedassets1.assets, 212953824 bytes, serialized format 17. The fields are read from the objects' own bytes in the order in which the installed Assembly-CSharp declares them.
+
+Feat CombatReflexes, 0f8939ae6f220984e8fb568abbdfba95: object 81920, 308 bytes, SHA-256 9f49e4ef290a3d881685b7595f168ab814c67cb8891fdea14c305631b64252c2. It has four parts:
+
+1. DerivativeStatBonus (9d3ad965-8372-4b5f-b931-6090031c21a4): BaseStat 2 = Dexterity, DerivativeStat 18 = AttackOfOpportunityCount, Descriptor 30 = Feat.
+   Its OnTurnOn adds Dexterity's bonus to the unit's AttackOfOpportunityCount, if the bonus is above zero. That stat is the number the game gives back to the unit.
+2. RecalculateOnStatChange (2a7d0eca-a8c6-406e-bab0-b8dbdf4ae641): Stat 2 = Dexterity. Works part 1 out again when Dexterity changes.
+3. AddCondition (e5c5ac85-43be-463c-ad43-611e83c90892): Condition 39 = AttackOfOpportunityBeforeInitiative.
+   UnitCombatState asks for it only for a unit that may not act in the fight yet: with it, such a unit may make attacks of opportunity before its first turn.
+4. RecommendationStatMiminum (2c4268b3-4841-458d-831d-5a75bf8e1b7d): Stat 2 = Dexterity, minimum 12. A hint for the level-up window, no rule of the fight.
+
+So an actor has the larger allowance when it has the feat and a Dexterity bonus above zero; nothing else in the feat asks who may react, or when a reaction is paid.
+The test feat in tests/MountedInteractions/Leaving.cs (Reflexes) has parts 1 to 3 with these values, on units with Dexterity 14: 1 + 2 = 3 reactions a round. The matched control has Dexterity 14 as well when it is named so, and not the feat.
+What the game then does with the number (giving back, first reaction, spending) is its own code in the offline table. The results are in leaving-reach-now.txt.
