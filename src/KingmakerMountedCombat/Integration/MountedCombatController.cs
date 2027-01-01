@@ -3801,18 +3801,12 @@ namespace KingmakerMountedCombat.Integration
             // Retire repetition now; the owned child's actual terminal lifecycle decides success versus expected invalidation. Released
             // projectiles and native AoOs survive.
             if (RetireOrderIfTargetInvalid(targetValid)) return;
-            // A paused click records intent without dispatching, spending or changing selection.
-            // Admission is not a gameplay tick. Native commands accept orders in ordinary Pause;
-            // only the native controller may start/tick the current actor after it can advance.
-            if (Game.Instance == null || !MountedGameModePolicy.CanQueueMountedAction(Game.Instance.CurrentMode.ToString()))
-            {
-                return;
-            }
             var riderAction = ResolveRiderPrimaryAction();
             var ranged = !stockIntent.MountActor && riderAction == MountedCombatActionKind.RiderRanged;
             // Without turns an order outlives its attacks, and the rider may take another weapon between two of them. One accepted for a bow
             // never becomes a ride into melee (nor one for a sword a shot): it ends here as soon as that is seen, whoever is busy, and the next
             // click says what is wanted now. An attack that has begun is left to the game; one still riding or waiting ends with the order.
+            // The inventory changes weapons too, while nothing may be dispatched: the change is seen there as well, before that question.
             // What a charge still owes the mount does not depend on the rider's hands.
             if (!turnBased && !stockIntent.MountActor && !IsChargeFollowThroughOrder &&
                 retainedOrder.WeaponKindChanged(stockIntent.Generation, riderAction == MountedCombatActionKind.RiderRanged))
@@ -3822,6 +3816,23 @@ namespace KingmakerMountedCombat.Integration
                 ClearStockAttackIntent(rearmed, true);
                 if (begun?.NativeSequenceStarted != true) RetireOrderWrapper(begun, rearmed);
                 return;
+            }
+            // A paused click records intent without dispatching, spending or changing selection.
+            // Admission is not a gameplay tick. Native commands accept orders in ordinary Pause;
+            // only the native controller may start/tick the current actor after it can advance.
+            if (Game.Instance == null || !MountedGameModePolicy.CanQueueMountedAction(Game.Instance.CurrentMode.ToString()))
+            {
+                return;
+            }
+            // An animal stunned or thrown down between the order's command and its start does not start it: the game lets that command wait until
+            // the animal can act again. The archer does not wait with it. Only the order's own command, not begun and not paid, is taken back.
+            if (ranged && !turnBased && !stockIntent.Automatic && !stockIntent.MountActor && !IsChargeFollowThroughOrder &&
+                stockIntentCommand != null && !stockIntentCommand.IsStarted && stockIntentCommand.Action == MountedCombatActionKind.MountPrimaryNatural &&
+                !mount.Descriptor.State.CanAct)
+            {
+                var waiting = stockIntentCommand;
+                stockIntentCommand = null;
+                RetireOrderWrapper(waiting, "the mount can no longer begin its attack");
             }
             // Under a native Hold or a completed player move neither actor approaches, so the mount joins only from
             // where it stands: exactly the ranged rule.
@@ -4779,7 +4790,8 @@ namespace KingmakerMountedCombat.Integration
                 var killer = orderHandoff.Killer(generation);
                 if (!MountedOrderHandoffPolicy.MayCarry(relationship.State == RelationshipState.Mounted && rider != null && mount != null && fallen != null,
                         HasStockAttackIntent && !stockIntent.Automatic, retainedOrder.IsCurrent(generation) && retainedOrder.Melee,
-                        chargeOwner != null || ResolveRiderPrimaryAction() == MountedCombatActionKind.RiderRanged, retainedOrder.Superseded(generation),
+                        chargeOwner != null || !IsChargeFollowThroughOrder && ResolveRiderPrimaryAction() == MountedCombatActionKind.RiderRanged,
+                        retainedOrder.Superseded(generation),
                         targetDown, killer.HasValue))
                     return false;
                 var killerMount = killer.Value;

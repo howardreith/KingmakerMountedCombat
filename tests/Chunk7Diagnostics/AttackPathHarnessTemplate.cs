@@ -6721,16 +6721,17 @@ namespace Harness
         private static void ChargeFollowThrough()
         {
             foreach (var turnBased in new[] { true, false })
-            foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "target 4 cm beyond the horse's reach", "horse spent", "horse spent, the rider takes a bow",
+            foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, B in reach, the rider takes a bow", "target fell, nobody in reach", "target out of the horse's reach", "target 4 cm beyond the horse's reach", "horse spent", "horse spent, the rider takes a bow",
+                "horse spent, the target falls", "horse spent, the rider takes a bow, the target falls", "horse spent, 4 cm beyond its reach, the rider takes a bow",
                 "horse never ready", "newer player order", "party AI released the charge", "charge replaced by a brain command", "charge cancelled", "Stop before the hand-over",
                 "save released the charge", "strike not delivered", "rider's turn ended", "separate turns", "rider's reaction waits", "player's order waits",
                 "rider's reaction runs", "player's order runs", "player's order in the slot", "mount's reaction waits" })
             {
-                if (turnBased ? kase == "horse never ready" || kase == "horse spent, the rider takes a bow" : kase == "rider's turn ended" || kase == "separate turns") continue;
-                var world = NewWorld(new Vector3(0f, 0f, 0f), kase == "target out of the horse's reach" ? new Vector3(HorseReach + 0.06f, 0f, 0f) : kase == "target 4 cm beyond the horse's reach" ? new Vector3(HorseReach + 0.04f, 0f, 0f) : new Vector3(1.5f, 0f, 0f), null, turnBased);
+                if (turnBased ? kase == "horse never ready" || kase.StartsWith("horse spent, ") : kase == "rider's turn ended" || kase == "separate turns") continue;
+                var world = NewWorld(new Vector3(0f, 0f, 0f), kase == "target out of the horse's reach" ? new Vector3(HorseReach + 0.06f, 0f, 0f) : kase == "target 4 cm beyond the horse's reach" || kase.Contains("4 cm beyond its reach") ? new Vector3(HorseReach + 0.04f, 0f, 0f) : new Vector3(1.5f, 0f, 0f), null, turnBased);
                 world.Rider.WeaponRange = 3.0f; world.Rider.AttackCount = 1;
                 world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
-                var b = kase == "target fell, B in reach" ? HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 1.5f)) : null;
+                var b = kase.StartsWith("target fell, B in reach") || kase.EndsWith(", the target falls") ? HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 1.5f)) : null;
                 var controller = Controller7(world, turnBased);
                 if (turnBased) Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn.Status = TurnBased.Controllers.TurnController.TurnStatus.Acting;
                 var wrappers = RecordHorseWrappers(world);
@@ -6740,6 +6741,8 @@ namespace Harness
                 var riderActs = UnitAttack.Acts(world.Rider);
                 if (kase.StartsWith("horse spent") || kase == "horse never ready") world.Horse.HasStandard = false;
                 if (kase.StartsWith("target fell")) Fall(world.Target);
+                Action bow = () => { controller.RiderPrimaryAction = MountedCombatActionKind.RiderRanged; world.Rider.FirstWeapon.Blueprint.IsRanged = true; world.Rider.WeaponRange = 10f; };
+                if (kase.StartsWith("target fell") && kase.EndsWith("takes a bow")) bow();
                 var start = world.Horse.Position;
                 // The usual order: the game queues the reaction behind the landed strike and promotes it, and that promotion releases the
                 // charge. The reaction then runs in the rider's own slot while the mount is given its attack.
@@ -6795,9 +6798,10 @@ namespace Harness
                 };
                 drive(4);
                 // The charge owes the horse its attack whatever the rider holds by the time it can make it.
-                if (kase == "horse spent, the rider takes a bow") { controller.RiderPrimaryAction = MountedCombatActionKind.RiderRanged; world.Rider.FirstWeapon.Blueprint.IsRanged = true; world.Rider.WeaponRange = 10f; }
+                if (kase.Contains("the rider takes a bow")) bow();
                 drive(4);
                 var waited = wrappers.Count == 0 && controller.HasStockAttackIntent && controller.Log.Count(line => line.StartsWith("Mounted charge summary")) == 0;
+                if (kase.EndsWith(", the target falls")) Fall(world.Target);
                 if (kase.StartsWith("horse spent") && !turnBased) { world.Horse.HasStandard = true; world.Ready[world.Horse] = true; drive(8); }
                 if (kase == "horse never ready") { Kingmaker.Game.Instance.TimeController.GameTime += TimeSpan.FromSeconds(6.6); drive(2); }
                 if (kase == "rider's reaction runs")

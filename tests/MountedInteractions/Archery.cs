@@ -584,18 +584,19 @@ static partial class Archery
         SeenThrough(true);
     }
 
-    [Scenario("Real time: the animal is stunned while the archer recovers, before it is sent, while it winds up or after its first bite: the archer's order goes on, and what the animal lost is not made up for; able again, it attacks anew",
-        "before it is sent", "while it winds up", "after the first bite")]
+    [Scenario("Real time: the animal is stunned or thrown down while the archer recovers, before it is sent, before it begins, while it winds up or after its first bite: the archer's order goes on, and what the animal lost is not made up for; able again, it attacks anew",
+        "before it is sent", "sent, before it begins", "sent, and thrown down before it begins", "while it winds up", "after the first bite")]
     static void AnimalStunned(string kind)
     {
-        var before = kind.StartsWith("before"); var bitten = kind.StartsWith("after") ? 1 : 0;
+        var before = kind.StartsWith("before"); var sent = kind.StartsWith("sent"); var down = kind.Contains("thrown down"); var bitten = kind.StartsWith("after") ? 1 : 0;
         Meet("mounted, real time", 1.4f);
         MustRecover(table.Rider, 3);
         var state = table.Mount.Descriptor.State;
         if (before) state.AddCondition(UnitCondition.Stunned);
-        Aim();
+        // All in the one frame: the click, the animal sent, and stunned before its command begins. The game then lets that command wait.
+        Aim(() => { if (!sent) return; table.Check(Sent(table.Mount) == 1 && books[table.Mount].Begun.Count == 0, "the animal has been sent and has not begun"); if (down) Lies(table.Mount, "prone"); else state.AddCondition(UnitCondition.Stunned); });
         var order = Order;
-        if (!before)
+        if (!before && !sent)
         {
             table.Until(() => Begun(table.Mount) && By(table.Mount) == bitten, 4, "the animal strikes");
             table.Frames(3);
@@ -607,7 +608,8 @@ static partial class Archery
         table.Check(Ordered && Order == order && Sent(table.Mount) == (before ? 0 : 1) && By(table.Mount) == bitten, "it comes of the same order, and the animal stays out of it: " + Sent(table.Mount) + ", " + By(table.Mount));
         Lawful(table.Rider, 1, Shooting, "the rider");
         Lawful(table.Mount, bitten, 1, "the animal");
-        Table.Input(() => state.RemoveCondition(UnitCondition.Stunned));
+        if (before || sent) Untouched(table.Mount);
+        Table.Input(() => { if (down) { state.Prone.Set("Active", false); state.RemoveCondition(UnitCondition.Prone); } else state.RemoveCondition(UnitCondition.Stunned); });
         table.Until(() => By(table.Mount) == bitten + Biting, 9, "the animal attacks again");
         Lawful(table.Mount, bitten + 1, Biting, "the animal");
         SeenThrough(true);
@@ -747,10 +749,11 @@ static partial class Archery
     private static string Fist => "fist";
 
     [Scenario("Real time: the other weapon while the animal's own attack is under way: the order ends at once, putting the first weapon back does not bring it back, and the animal ends by itself what it has begun",
-        "bow", "club", "bow, the archer recovers", "bow, and back", "club, and back", "bow, and back, the archer recovers", "bow, before the first bite", "bow, and back, before the first bite")]
+        "bow", "club", "bow, the archer recovers", "bow, and back", "club, and back", "bow, and back, the archer recovers", "bow, before the first bite", "bow, and back, before the first bite",
+        "bow, and back, in the inventory", "club, and back, in the inventory", "bow, and back, the archer recovers, in the inventory", "bow, and back, in a pause")]
     static void SwapsWhileItBites(string kind)
     {
-        var first = kind.Split(',')[0]; var back = kind.Contains("and back"); var recovers = kind.EndsWith("recovers");
+        var first = kind.Split(',')[0]; var back = kind.Contains("and back"); var recovers = kind.Contains("recovers");
         var windup = kind.EndsWith("first bite"); recovers |= windup;
         Meet("mounted, real time", 1.4f, first);
         SecondSet(first == "bow" ? "club" : "bow");
@@ -762,12 +765,18 @@ static partial class Archery
         table.Check(By(table.Mount) == (windup ? 0 : 1), "so far it has bitten " + By(table.Mount) + " time(s)");
         var attack = table.Mount.Commands.Standard; var rolls = By(table.Rider); var sent = Sent(table.Mount);
         table.Check(Ordered && attack != null && attack.IsRunning && rolls == (recovers ? 0 : Shooting) && !Table.Orders(table.Rider).Any(), "the animal is in the middle of its attack and the rider does nothing");
+        // In the inventory and in a pause time stands still, and both changes are made before it goes on.
+        if (kind.EndsWith("inventory")) Table.Input(() => table.World.Window = true);
+        if (kind.EndsWith("pause")) table.Pause(true);
+        table.Frames(1);
         Table.Input(() => Presses(1));
         table.Frames(2);
         table.Check(InHand == (first == "bow" ? plain.name : "bow"), "the other weapon is in hand");
         table.Check(!Ordered, "the order is over at once");
         table.Check(attack.IsRunning && ReferenceEquals(table.Mount.Commands.Standard, attack), "the animal goes on with what it has begun");
         if (back) { Table.Input(() => Presses(0)); table.Frames(2); table.Check(InHand == first && !Ordered, "the first weapon is back in hand, and the order is not"); }
+        if (kind.EndsWith("inventory")) Table.Input(() => table.World.Window = false);
+        if (kind.EndsWith("pause")) table.Pause(false);
         table.Until(() => attack.IsFinished, 9, "the animal's attack ends");
         table.Check(attack.Result == UnitCommand.ResultType.Success && By(table.Mount) == Biting, "by itself and whole: " + attack.Result + ", " + By(table.Mount));
         SeenThrough(false, recovers ? 0 : 1);
@@ -776,7 +785,7 @@ static partial class Archery
     }
 
     [Scenario("Real time: the other weapon while the pair still rides to the enemy: the ride ends with the order, whoever of the two was to strike, and putting the first weapon back changes nothing",
-        "the rider was to strike", "the rider was to strike, and back", "the animal was to strike", "the animal was to strike, and back")]
+        "the rider was to strike", "the rider was to strike, and back", "the animal was to strike", "the animal was to strike, and back", "the rider was to strike, and back, in the inventory", "the animal was to strike, and back, in the inventory")]
     static void SwapsOnTheWay(string kind)
     {
         var animal = kind.StartsWith("the animal");
@@ -790,11 +799,14 @@ static partial class Archery
         int riders = By(table.Rider), animals = By(table.Mount);
         Runner.Measured("on the way: " + table.State() + "; " + Pair.Get("LastStockAttackObservation"));
         table.Check(Ordered && Table.Orders(animal ? table.Mount : table.Rider).Count(one => one is Kingmaker.UnitLogic.Commands.UnitAttack) == 1 && !Table.Orders(animal ? table.Rider : table.Mount).Any(one => one is Kingmaker.UnitLogic.Commands.UnitAttack), "the one who was to strike holds the order");
+        var window = kind.EndsWith("inventory");
+        if (window) { Table.Input(() => table.World.Window = true); table.Frames(1); }
         Table.Input(() => Presses(1));
         table.Frames(3);
         table.Check(!Ordered && !Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "the ride is over with the order: " + table.State());
         from = table.Came(table.Mount);
-        if (kind.EndsWith("and back")) Table.Input(() => Presses(0));
+        if (kind.Contains("and back")) Table.Input(() => Presses(0));
+        if (window) { table.Frames(2); Table.Input(() => table.World.Window = false); }
         SeenThrough(false, animal ? 1 : 0);
         table.Check(By(table.Rider) == riders && By(table.Mount) == animals && table.Came(table.Mount) < from + 0.3f, "nobody strikes, shoots or rides on: " + (table.Came(table.Mount) - from));
     }
@@ -875,12 +887,15 @@ static partial class Archery
         table.Check(Ordered && Order == order, "it is one order");
         var second = shots.By(table.Rider).Skip(Shooting).ToList();
         Runner.Measured("the second attack: " + Kinds(second));
-        table.Check(second.Count >= Shooting && second.Where((roll, index) => index == 0).All(roll => roll.Weapon.Blueprint.name == InHand), "with what is in the hand");
-        Lawful(table.Rider, 2, second.Count, "the rider");
+        // One more than before, by the other hand, after the first of the three.
+        var routine = Shooting + 1;
+        table.Check(Kinds(second) == (kind.Contains("crossbow") ? "Club, LightCrossbow, Club, Club" : "Club, Club, Club, Club"), "three with the club and one with the other hand: " + Kinds(second));
+        table.Check(second.Select(roll => ReferenceEquals(roll.Weapon, hands.SecondaryHand.Weapon)).SequenceEqual(new[] { false, true, false, false }), "the second of them is the other hand's");
+        Lawful(table.Rider, 2, routine, "the rider");
         table.Stop();
         table.Seconds(8);
-        table.Check(By(table.Rider) == Shooting + second.Count, "and stops when told");
-        Lawful(table.Rider, 2, second.Count, "the rider");
+        table.Check(By(table.Rider) == Shooting + routine, "and stops when told");
+        Lawful(table.Rider, 2, routine, "the rider");
         Lawful(table.Mount, -1, Biting, "the animal");
         Over();
     }
@@ -928,6 +943,11 @@ static partial class Archery
         }
         if (part.Contains("real time") && part[0] == "bow" && seconds > 4) table.Check(shots.By(table.Rider).Select(roll => roll.AttackBonusRule.BonusSources?.Count(source => source.Bonus < 0) ?? 0).Distinct().Count() == 2, "the six seconds end during this attack: the first shot has it, the last one not");
         Lawful(table.Rider, 1, Shooting, "the rider");
+        // The animal has paid for its way and for nothing else. Only without turns, beside the enemy and after the rider, does it strike too.
+        var strikes = !turns && part[0] == "club";
+        Lawful(table.Mount, strikes ? -1 : 0, strikes ? Biting : 0, "the animal");
+        var spent = Spent.Of(table.Mount); var way = turns ? travelled.Sum(step => step.Value) : 0;
+        table.Check(Math.Abs(spent.Move - way) < 0.01f && spent.Swift == 0 && (strikes || spent.Standard == 0 && By(table.Mount) == 0), "the animal has spent " + spent + " for a way of " + way + " s, and struck " + By(table.Mount) + " time(s)");
         if (turns) return;
         table.Stop(); table.Frames(2);
         SeenThrough(false);

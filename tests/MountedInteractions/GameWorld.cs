@@ -703,6 +703,18 @@ sealed class GameWorld
         return point;
     }
 
+    // A window over the whole screen, such as the inventory: time stands still, and only what is done in the window goes on.
+    public bool Window
+    {
+        get { return Game.CurrentMode == GameModeType.FullScreenUi; }
+        set
+        {
+            var modes = (Stack<GameMode>)Game.Get("m_GameModes");
+            if (value == Window) return;
+            if (value) modes.Push(new GameMode(GameModeType.FullScreenUi, new IController[0])); else modes.Pop();
+        }
+    }
+
     // ---- Time ----
 
     // One frame: Unity's clock, the answers of last frame's path searches, the game's controllers, the mod's update and the
@@ -717,7 +729,7 @@ sealed class GameWorld
         var loading = LoadingProcess.Instance.IsLoadingInProcess;
         if (loading) UnityStandIn.Message(LoadingProcess.Instance, "Update");
         // The controllers of a pause take input, but move nobody and act for nobody.
-        else if (!Game.IsPaused) mode.Tick();
+        else if (!Game.IsPaused && !Window) mode.Tick();
         else Game.DefaultPointerController.Tick();
         if (Ground.InputFailure != null) throw Ground.InputFailure is CheckFailed ? Ground.InputFailure : new InvalidOperationException("The input failed.", Ground.InputFailure);
         mod.OnUpdate(mod, FrameSeconds);
