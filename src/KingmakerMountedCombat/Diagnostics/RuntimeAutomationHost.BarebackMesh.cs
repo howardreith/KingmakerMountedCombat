@@ -381,7 +381,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     for (var index = 0; index < drawnBody.Length; index += step) { var at = drawnBody[index]; farthest = Math.Max(farthest, baked.Min(value => (value - at).sqrMagnitude)); }
                 result["bodyCheck"] = new JObject { ["skinned"] = bodySkinned, ["points"] = drawnBody?.Length ?? 0, ["merged"] = expected, ["baked"] = baked.Count,
                     ["farthestFromBaked"] = bodySkinned && baked.Count != 0 ? new JValue(Math.Round(Math.Sqrt(farthest), 4)) : JValue.CreateNull() };
-                result["meshes"] = meshes; result["vertices"] = vertices; result["unreadable"] = unreadable; result["byNearest"] = byNearest;
+                result["meshes"] = meshes; result["vertices"] = vertices; result["unreadable"] = unreadable; result["byNearest"] = byNearest; result["unweightedLegs"] = legsUnweighted; result["unreadSkins"] = skinsUnread; result["lostMountSkins"] = mountSkinsLost;
                 result["byBone"] = new JObject(byBone.OrderByDescending(entry => entry.Value).Take(8).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4))));
                 // The bake is believed only when it puts drawn vertices where the rider's own bones are (world metres).
                 result["bakeCheck"] = new JObject { ["nearestToHead"] = PlanMeasure((float)Math.Sqrt(nearHead) * scale), ["nearestToKnee"] = PlanMeasure((float)Math.Sqrt(nearKnee) * scale),

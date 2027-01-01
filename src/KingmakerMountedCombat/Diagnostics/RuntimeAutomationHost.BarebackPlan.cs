@@ -685,7 +685,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, PlanTopError((float)seat["declaredTopMinusSurface"], (float)seat["backTiltDegrees"]));
                     watch.MaximumRootDistance = Math.Max(watch.MaximumRootDistance, (PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude);
                     var drawn = seat["riderMesh"] as JObject; var whole = drawn == null || drawn["fault"] != null || !PlanSeatSampling.OncePerFrame(plan) ? null : PlanSeatSampling.Unmeasured(
-                        (bool)drawn["bodyCheck"]["skinned"], (double?)drawn["bodyCheck"]["farthestFromBaked"], (int)drawn["byNearest"], (int)drawn["pointsBelowKnee"][0], (int)drawn["pointsBelowKnee"][1]);
+                        (bool)drawn["bodyCheck"]["skinned"], (double?)drawn["bodyCheck"]["farthestFromBaked"], (int)drawn["byNearest"], (int)drawn["unweightedLegs"], (int)drawn["unreadSkins"], (int)drawn["lostMountSkins"], (int)drawn["pointsBelowKnee"][0], (int)drawn["pointsBelowKnee"][1]);
                     if (drawn == null || drawn["fault"] != null) { if (watch.MeshFault == null) watch.MeshFault = (string)drawn?["fault"] ?? "no rider mesh"; }
                     else if (whole != null) { if (watch.MeshFault == null) watch.MeshFault = whole + " at " + where; }
                     else

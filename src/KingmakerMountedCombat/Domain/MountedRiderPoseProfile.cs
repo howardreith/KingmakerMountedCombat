@@ -485,7 +485,7 @@ namespace KingmakerMountedCombat.Domain
         private static float Hanging(float growth)
         {
             var way = Math.Max(0f, Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand))));
-            return way * (1f + way * (1f - way));
+            return way * (2f - way);
         }
         // By how much a leg turns with the back. One that hangs from the hip does not: a back that dips and rolls turns to and fro with that, and the leg would swing under a still hip.
         public static float LegTurn(float growth, float turn) => turn * (1f - Hanging(growth));
