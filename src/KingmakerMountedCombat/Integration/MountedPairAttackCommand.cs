@@ -1416,6 +1416,9 @@ namespace KingmakerMountedCombat.Integration
         // accepted player work. Checked at start, before release and during windup, so an installed wrapper stops too.
         internal Func<bool> RetainedOrderSupersededCheck;
 
+        // This command may not ride and found its target out of reach when it was about to start: no strike, no carrier, nothing paid.
+        internal bool EndedOutOfReachWithoutApproach { get; private set; }
+
         private bool EndIfSupersededBeforeDelivery()
         {
             if (StrikeReleased || RetainedOrderSupersededCheck == null || !RetainedOrderSupersededCheck()) return false;
@@ -1647,6 +1650,7 @@ namespace KingmakerMountedCombat.Integration
                     // follow-through whose target left its reach) settles here: no carrier, no strike, no fault.
                     if (!transaction.IsTerminal) transaction.Cancel("The strike is out of reach and this order has no approach authority.");
                     RecordEndCause(MountedAttackEndCause.Cancelled, "out of reach without approach authority");
+                    EndedOutOfReachWithoutApproach = true;
                     Interrupt();
                     return;
                 }

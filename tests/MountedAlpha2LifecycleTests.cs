@@ -526,6 +526,37 @@ namespace KingmakerMountedCombat.Tests
             changed.MountMayFollow = true;
             TestRunner.Equal(MountedOrderTerminalDisposition.RiderEndedForHorse, MountedRetainedOrderLedger.DecideTerminal(changed), "An interrupted first windup lost the paired horse's recheck.");            changed = refusedRider; changed.TurnBased = false;
             TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "The turn-based refusal rule changed a real-time terminal.");
+
+            // KI06B2: without turns the animal of a shooting rider found the enemy gone from its reach. The rider's order goes on.
+            var missed = new MountedOrderTerminalFacts { OwnedByOrder = true, OrderCurrent = true, EndedWithoutExecution = true, RangedOrder = true, MountLostItsOpportunity = true };
+            TestRunner.Equal(MountedOrderTerminalDisposition.Keep, MountedRetainedOrderLedger.DecideTerminal(missed), "The animal's lost chance ended the rider's order to shoot.");
+            changed = missed; changed.TurnBased = true;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "The rule changed an order in turns.");
+            changed = missed; changed.RangedOrder = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "An order to strike was kept for the animal's lost chance.");
+            changed = missed; changed.MountLostItsOpportunity = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "Another end without a strike kept the order.");
+            changed = missed; changed.OrderCurrent = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "An old order was kept for the animal's lost chance.");
+            changed = missed; changed.AutomaticOrder = true;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "An automatic order was kept for the animal's lost chance.");
+            changed = missed; changed.MountActorOrder = true;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "The animal's own order was kept after its lost chance.");
+            changed = missed; changed.RiderAttackCommand = true;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "The rider's own failed attack counted as the animal's.");
+            changed = missed; changed.TargetInvalid = true;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "An order on an invalid target was kept.");
+            changed = missed; changed.OwnedByOrder = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.NotOrdersCommand, MountedRetainedOrderLedger.DecideTerminal(changed), "Somebody else's command counted as the order's.");
+
+            // KI06B2: a player's order holds for the kind of weapon it was accepted with.
+            var armed = new MountedRetainedOrderLedger(); armed.Begin(40, false, false);
+            TestRunner.True(armed.WeaponKindChanged(40, false) && !armed.WeaponKindChanged(40, true), "An order to shoot was not told from one to strike.");
+            TestRunner.True(!armed.WeaponKindChanged(39, false), "An older order was judged by the present one's weapon.");
+            armed.Begin(41, false, true);
+            TestRunner.True(armed.WeaponKindChanged(41, true) && !armed.WeaponKindChanged(41, false), "An order to strike was not told from one to shoot.");
+            armed.Begin(42, true, false);
+            TestRunner.True(!armed.WeaponKindChanged(42, false), "An automatic order, which its brain renews, was judged as the player's.");
         }
 
         // PR-1 review R1-F10: the production selection seam (NativeAttackTieBreak.Choose) with native's weights.

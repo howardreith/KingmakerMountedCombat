@@ -82,6 +82,9 @@ namespace KingmakerMountedCombat.Domain
         // or the legacy unified turn). With separate turns it never can, so the rider's refusal is answered at its own terminal.
         public bool MountMayFollow;
         public bool RiderAttackCommand, CapabilityIsCause, TargetInvalid;
+        // The order is the rider's with a bow, and its animal was sent to an enemy that was out of its reach when it could strike: it may not
+        // ride for such an order, so it ended without a strike.
+        public bool RangedOrder, MountLostItsOpportunity;
         // Delivery evidence of the ending wrapper: its own OnAction ran, an attack rule was raised, or attacks completed.
         // Native IsActed is NOT delivery: UnitCommand.ForceFinish sets it without calling OnAction (review R1-F3).
         public bool Delivered, AttackRuleObserved;
@@ -378,6 +381,11 @@ namespace KingmakerMountedCombat.Domain
         {
             if (!facts.OwnedByOrder) return MountedOrderTerminalDisposition.NotOrdersCommand;
             if (facts.RetainsIntent) return MountedOrderTerminalDisposition.Keep;
+            // Without turns the rider goes on shooting for as long as the player's order stands. What the animal alone has missed is no
+            // reason to end that; it is sent again only to a strike it can make (PlanStockDispatch). In turns the order ends as before.
+            if (facts.MountLostItsOpportunity && facts.RangedOrder && facts.OrderCurrent && !facts.TurnBased && !facts.AutomaticOrder &&
+                !facts.MountActorOrder && !facts.RiderAttackCommand && !facts.TargetInvalid)
+                return MountedOrderTerminalDisposition.Keep;
             if (facts.TurnBased && !facts.AutomaticOrder && !facts.MountActorOrder && facts.RiderAttackCommand && facts.CapabilityIsCause &&
                 !facts.Delivered && !facts.AttackRuleObserved && facts.CompletedAttacks == 0 && !facts.TargetInvalid && facts.OrderCurrent)
                 // Codex review R2-G1: where the horse cannot follow, the same evidenced rider-only refusal is answered now, once, whatever
@@ -414,6 +422,10 @@ namespace KingmakerMountedCombat.Domain
         public int CompetingCount => competingCount;
 
         public bool IsCurrent(long generation) => generation >= 0 && generation == Generation;
+
+        // A player's order to shoot is not an order to ride up and strike, nor the other way round: once the weapon in hand is of the other
+        // kind the order has nothing left to ask for. Another weapon of the same kind carries on. An automatic order is the brain's to renew.
+        public bool WeaponKindChanged(long generation, bool rangedNow) => IsCurrent(generation) && !Automatic && Melee == rangedNow;
 
         public void Begin(long generation, bool automatic, bool melee)
         {

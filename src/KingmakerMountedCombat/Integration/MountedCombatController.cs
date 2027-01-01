@@ -3810,6 +3810,14 @@ namespace KingmakerMountedCombat.Integration
             }
             var riderAction = ResolveRiderPrimaryAction();
             var ranged = !stockIntent.MountActor && riderAction == MountedCombatActionKind.RiderRanged;
+            // Without turns an order outlives its attacks, and the rider may take another weapon between two of them. One accepted for a bow
+            // never becomes a ride into melee (nor one for a sword a shot): it ends here, and the next click says what is wanted now.
+            if (!turnBased && !HasActiveCommand && !stockIntent.MountActor &&
+                retainedOrder.WeaponKindChanged(stockIntent.Generation, riderAction == MountedCombatActionKind.RiderRanged))
+            {
+                ClearStockAttackIntent("the rider's weapon is no longer of the order's kind", true);
+                return;
+            }
             // Under a native Hold or a completed player move neither actor approaches, so the mount joins only from
             // where it stands: exactly the ranged rule.
             var automaticOrigin = stockIntent.Automatic;
@@ -3974,6 +3982,10 @@ namespace KingmakerMountedCombat.Integration
             // having a Standard cannot make a rider's bow usable or turn a fresh rider order into a horse chase.
             // Once either actor has attacked, preserve the existing real-time alternation.
             var mountInRange = IsMountAlreadyInPrimaryRange(target);
+            Func<bool> mountStrikeAdmissible = () => FollowThroughStrikeAdmissibleNow(target);
+            // For a shooting rider the animal strikes only from where it stands. That reading is approximate; the strike's own admission
+            // decides, as in turns, so the animal is never sent, again and again, to a strike that ends at its start.
+            if (mountInRange && ranged && !turnBased && mountEligible && !HasActiveCommand) mountInRange = mountStrikeAdmissible();
             var firstRiderOrder = !stockIntent.MountActor && !stockIntent.HasDispatched;
             var mountReadyToDispatch = mountEligible &&
                 (mountInRange || stockIntent.MountActor || !firstRiderOrder && !ranged && !stationary);
@@ -4017,7 +4029,7 @@ namespace KingmakerMountedCombat.Integration
                 MountAddressable = turnBased && mount != null && unifiedTurn.CanAddressActor(mount, dispatchTurn),
                 Superseded = retainedOrder.Superseded(orderGeneration),
                 PreferMount = stockIntent.PreferMount,
-                MountInReach = () => FollowThroughStrikeAdmissibleNow(target)
+                MountInReach = mountStrikeAdmissible
             });
             if (carried)
             {
@@ -5036,6 +5048,8 @@ namespace KingmakerMountedCombat.Integration
                 RiderAttackCommand = command.Action == MountedCombatActionKind.RiderMelee || command.Action == MountedCombatActionKind.RiderRanged,
                 CapabilityIsCause = capabilityIsCause,
                 TargetInvalid = cause == MountedAttackEndCause.TargetInvalid,
+                RangedOrder = retainedOrder.IsCurrent(generation) && !retainedOrder.Melee,
+                MountLostItsOpportunity = command.Action == MountedCombatActionKind.MountPrimaryNatural && command.EndedOutOfReachWithoutApproach,
                 Delivered = command.StrikeReleased,
                 AttackRuleObserved = attackRuleObserved,
                 CompletedAttacks = completedAttacks
