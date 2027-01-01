@@ -14,7 +14,7 @@ public sealed class KmcFrameRow
     public bool Collection;
     // Microseconds: the recorder itself, each measured part with what it calls, and all parts without what they call, which overlap nowhere.
     public double RecorderUs, KmcUs, MeasuredMs, UnmeasuredMs;
-    public double[] PartUs;
+    public double[] PartUs, AloneUs;
 }
 
 public sealed class KmcFrameRecord
@@ -26,11 +26,12 @@ public sealed class KmcFrameRecord
     public readonly KmcFrameRow[] Rows;
     public readonly bool Known;
     public readonly double Seconds;
+    public readonly long CollectionsCounted;      // what the counter rose by; two in one frame are two here and one frame
     private readonly long frequency;
 
     public KmcFrameRecord(KmcFrameFile file, string[] parts)
     {
-        Parts = parts; frequency = file.Frequency; Known = file.Collections() != "unknown"; Rows = new KmcFrameRow[file.Rows];
+        Parts = parts; frequency = file.Frequency; Known = file.Collections() != "unknown"; CollectionsCounted = file.CloseGc - file.Column("gc")[0]; Rows = new KmcFrameRow[file.Rows];
         double[] each = file.Intervals(); var collected = file.Collected(); double perUs = file.Frequency / 1e6, perMs = file.Frequency / 1e3;
         long[] start = file.Column("start"), frame = file.Column("frame"), delta = file.Column("delta_us"), heap = file.Column("heap"), own = file.Column("own"), update = file.Column("update_in"), host = file.Column("host_in");
         long[] state = file.Column("state"), moving = file.Column("moving"), moved = file.Column("moved_mm"), residual = file.Column("residual_mm"), orders = file.Column("orders");
@@ -44,7 +45,10 @@ public sealed class KmcFrameRecord
             if (last >= 0) { row.SinceFrames = i - last; row.SinceMs = (start[i] - lastEnd) / perMs; }
             row.State = state[i]; row.Moving = moving[i]; row.MovedMm = moved[i]; row.ResidualMm = residual[i]; row.Orders = orders[i];
             row.RecorderUs = own[i] / perUs; row.KmcUs = (update[i] - host[i]) / perUs; row.PartUs = inside.Select(part => part[i] / perUs).ToArray();
+            row.AloneUs = alone.Select(part => part[i] / perUs).ToArray();
             row.MeasuredMs = (alone.Sum(part => part[i]) + own[i]) / perMs; row.UnmeasuredMs = row.Ms - row.MeasuredMs;
+            // The parts without what they call lie one after another inside the frame: together they cannot be longer than it.
+            if (row.UnmeasuredMs < 0) throw new ArgumentException("Frame " + row.Frame + " is " + row.Ms + " ms long, but its parts take " + row.MeasuredMs + " ms.");
             Rows[i] = row;
             if (collected[i]) { last = i; lastEnd = row.End; }
         }
@@ -53,13 +57,15 @@ public sealed class KmcFrameRecord
 
     public double PartUs(KmcFrameRow row, string part) { return row.PartUs[Array.IndexOf(Parts, part)]; }
     public KmcFrameRow[] Over(double limit) { return Rows.Where(row => row.Ms > limit).ToArray(); }
+    // The one part that took more than 100 ms of this frame by itself, without the measured parts that it called; or nothing.
+    public string LongPart(KmcFrameRow row) { for (var p = 0; p < Parts.Length; p++) if (row.AloneUs[p] > 100000) return Parts[p]; return ""; }
     public KmcFrameRow[] Collections() { return Rows.Where(row => row.Collection).ToArray(); }
     public KmcFrameRow[] SecondStops() { return Rows.Where(row => row.Ms > 100 && !row.Collection && row.SinceFrames >= 1 && row.SinceFrames <= Soon).ToArray(); }
     // Where Unity's number and the stopwatch put a frame on different sides of a limit.
     public KmcFrameRow[] Split(double limit) { return Rows.Where(row => (row.Ms > limit) != (row.UnityMs > limit)).ToArray(); }
 
-    // The rows of this length that hold a collection or not.
-    public KmcFrameRow[] Within(double above, double upTo, bool collection) { return Rows.Where(row => row.Ms > above && row.Ms <= upTo && row.Collection == collection).ToArray(); }
+    // The rows of this length that hold a collection or not; none where that is not known.
+    public KmcFrameRow[] Within(double above, double upTo, bool collection) { return Rows.Where(row => Known && row.Ms > above && row.Ms <= upTo && row.Collection == collection).ToArray(); }
     // The median in milliseconds of one part, or of kmc, unmeasured or whole, over these rows.
     public object MedianMs(KmcFrameRow[] rows, string part)
     {
@@ -74,7 +80,19 @@ public sealed class KmcFrameRecord
         return most;
     }
 
-    // For each collection, how many frames after it the heap reads no higher: what is made there is not seen.
+    // How many of these rows lie in groups of three or more, one group after another, each with all its starts within so many seconds.
+    public int Grouped(KmcFrameRow[] rows, double seconds, out int groups)
+    {
+        groups = 0; var inside = 0;
+        for (var from = 0; from < rows.Length; )
+        {
+            var to = from; while (to + 1 < rows.Length && (rows[to + 1].Start - rows[from].Start) / (double)frequency <= seconds) to++;
+            if (to - from >= 2) { groups++; inside += to - from + 1; from = to + 1; } else from++;
+        }
+        return inside;
+    }
+
+    // For each collection, how many frames after it pass before the heap reading first rises by 16 KB or more in one frame.
     public int[] Blind()
     {
         return Collections().Select(gc => { var i = gc.Index + 1; while (i < Rows.Length && Rows[i].HeapChange < 16384) i++; return i - gc.Index - 1; }).ToArray();
@@ -106,7 +124,7 @@ public sealed class KmcFrameRecord
         all["seconds"] = Seconds; all["frames"] = Rows.Length; all["median_ms"] = Median(sorted); all["p95_ms"] = Rank(sorted, .95); all["p99_ms"] = Rank(sorted, .99); all["longest_ms"] = longest.Ms; all["longest_frame"] = longest.Frame;
         foreach (var limit in Limits) { var over = Over(limit); var name = "over" + (int)limit; all[name] = over.Length; all[name + "_per_min"] = over.Length / (Seconds / 60); all[name + "_with_collection"] = Known ? (object)over.Count(row => row.Collection) : null; }
         all["from33to50"] = Over(Limits[0]).Length - Over(Limits[1]).Length;
-        all["collection_frames"] = Known ? (object)gc.Length : null; all["collection_frame_ms_median"] = Median(gc.Select(row => row.Ms)); all["second_stops"] = Known ? (object)SecondStops().Length : null;
+        all["collections"] = Known ? (object)CollectionsCounted : null; all["collection_frames"] = Known ? (object)gc.Length : null; all["collection_frame_ms_median"] = Median(gc.Select(row => row.Ms)); all["second_stops"] = Known ? (object)SecondStops().Length : null;
         // From the end of one frame with a collection to the end of the next; the heap from the first look after one to the last look before the next.
         var between = gc.Skip(1).Select((row, i) => new { Seconds = row.EndS - gc[i].EndS, Mb = (row.HeapStart - gc[i].HeapStart - gc[i].HeapChange) / 1048576.0 }).ToArray();
         all["seconds_between_median"] = Median(between.Select(x => x.Seconds)); all["heap_before_collection_mb_median"] = Median(gc.Select(row => row.HeapStart / 1048576.0));

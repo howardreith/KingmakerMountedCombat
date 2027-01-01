@@ -10,7 +10,8 @@ $folder = Join-Path ([IO.Path]::GetTempPath()) ('kmc-frame-record-' + [guid]::Ne
 try {
     # Frames as (ticks of the stopwatch, microseconds of Unity, a collection in it), ten million ticks a second.
     function New-File([string]$Path, [object[]]$Frames, [hashtable]$Id, [int]$State = 0) {
-        $at = 5000000L; $gc = 3; $heap = 400000000L; $n = $Frames.Count; $spans = (@(foreach ($s in $script:KmcFrameSpans) { switch -CaseSensitive ($s) { 'update' { '1,30000,10000' } 'host' { '1,9000,4000' } 'custody' { '1,4000,4000' } 'riderPose' { '1,500,500' } default { '1,50,50' } } }) -join ',')
+        $at = 5000000L; $gc = 3; $heap = 400000000L; $n = $Frames.Count; $outside = 'riderSync','riderPose','hookMove','hookAnimation','hookPointer','hookEngagement'; $within = 8050 + 10000 + 50 * ($script:KmcFrameSpans.Count - $outside.Count - 4)
+        $spans = (@(foreach ($s in $script:KmcFrameSpans) { switch -CaseSensitive ($s) { 'update' { "1,$within,10000" } 'host' { '1,8050,4000' } 'custody' { '1,4000,4000' } 'riderPose' { '1,500,500' } default { '1,50,50' } } }) -join ',')
         $text = New-Object Text.StringBuilder; [void]$text.Append("# kmc-frames 1 $(@(foreach ($k in 'run','token','commit','dll','mvid','plan','workload') { "$k=$($Id[$k])" }) -join ' ') frequency=10000000 rows=$n`n$($script:KmcFrameColumns)`n")
         for ($i = 0; $i -lt $n; $i++) { $f = $Frames[$i]; [void]$text.Append("$i,$(7000 + $i),$at,$($f[1]),$gc,$heap,$State,0,0,-1,0,40,$spans`n"); $at += $f[0]; if ($f[2]) { $gc++; $heap = 300000000L } else { $heap += 102400 } }
         [void]$text.Append("close,$(7000 + $n),$at,$gc,$heap,$n`n"); [IO.File]::WriteAllText($Path, $text.ToString()); return [KmcFrameFile]::Read($Path, $script:KmcFrameColumns, $script:KmcFrameBound)
@@ -45,12 +46,27 @@ try {
     Check ($e.second_stops -eq 0 -and $end.Rows[5].SinceFrames -eq 5) 'a stop five frames later is no second stop'
     Check ([Math]::Abs($e.seconds_between_median - 0.36) -lt 1e-9) 'the time between two collections runs from the end of one frame to the end of the other, on the stopwatch'
     Check ([Math]::Abs($r.Rows[0].MeasuredMs - (40 + 10000 + 4000 + 4000 + 500 + 50 * ($script:KmcFrameSpans.Count - 4)) / 10000) -lt 1e-9 -and [Math]::Abs($r.Rows[0].MeasuredMs + $r.Rows[0].UnmeasuredMs - 30) -lt 1e-9) 'a part inside another one is counted once, and the rest is told as not measured'
-    Check ($r.Rows[0].KmcUs -eq 2100) 'the KMC update is the update without the host of the test'
+    function Part([string]$Name, [long]$Ticks, [object[]]$Of = $frames) { $lines = [IO.File]::ReadAllLines((Join-Path $folder 'limits.csv')); $at = [Array]::IndexOf(($script:KmcFrameColumns -split ','), $Name + '_in'); $c = $lines[2 + 7] -split ','; $c[$at] = [string]$Ticks; $c[$at + 1] = [string]$Ticks; $lines[2 + 7] = $c -join ','; $to = Join-Path $folder 'part.csv'; [IO.File]::WriteAllText($to, (($lines -join "`n") + "`n")); return Get-KmcFrameRecord ([KmcFrameFile]::Read($to, $script:KmcFrameColumns, $script:KmcFrameBound)) }
+    Refused 'a frame shorter than its parts together' 'but its parts take' { Part 'hookAnimation' 999000 }
+    Check ((Part 'hookAnimation' 970000).LongPart((Part 'hookAnimation' 970000).Rows[7]) -ceq '') 'a part of 97 ms is no long part'
+    $whole = @($frames | ForEach-Object { ,@($_[0], $_[1], $_[2]) }); $whole[7] = @(2300000, 230000, 1); $null = New-File (Join-Path $folder 'limits.csv') $whole $id; $held = Part 'hookMove' 2000000
+    Check ($held.LongPart($held.Rows[7]) -ceq 'hookMove' -and $held.LongPart($held.Rows[6]) -ceq '' -and $held.PartUs($held.Rows[7], 'hookAnimation') -eq 5) 'the part that held more than 100 ms by itself is named, and nothing is laid to a part that did not'
+    $null = New-File (Join-Path $folder 'limits.csv') $frames $id
+    Check ($r.Rows[0].KmcUs -eq 1000 + 5 * ($script:KmcFrameSpans.Count - 10)) 'the KMC update is the update without the host of the test'
     $line = Get-KmcRecordLine $entry $r.Rows[11]; Check ($line.ms -eq 120 -and $line.unity_ms -eq 110 -and $line.over100 -and $line.frames_since_collection -eq 4 -and $null -eq $line.rider_off_mm) 'one line of the list'
-    $near = @(Get-KmcRecordAround $entry @{ 7009L = @('command:start') }); Check ((@($near | ForEach-Object { $_.offset }) -join ',') -ceq '-2,-1,0,1,2,3,4' -and @($near | Where-Object { $_.is_second_stop }).Count -eq 1 -and $near[4].trace -ceq 'command:start') 'the frames around a collection end with the window'
+    $near = @(Get-KmcRecordAround $entry @{ 7009L = @('command:start') }); Check ((@($near | ForEach-Object { $_.offset }) -join ',') -ceq '-2,-1,0,1,2,3,4' -and (@($near | Where-Object { $_.is_second_stop } | ForEach-Object { $_.offset }) -join ',') -ceq '2,4' -and $near[4].trace -ceq 'command:start') 'the frames around a collection end with the window, and both stops after one collection are told'
     Check ([KmcFrameRecord]::Line(@(1.5, $true, $null, 'a,b', 'say "x"', 33.3001, 7L)) -ceq '1.5,1,,"a,b","say ""x""",33.3001,7') 'numbers and text of a CSV'
     $one = Join-Path $folder 'one.csv'; Write-KmcRecordCsv @([ordered]@{ a = 1; b = 2 }) $one; Refused 'writing over an older file' 'exists' { Write-KmcRecordCsv @([ordered]@{ a = 1 }) $one }
     Refused 'a table whose lines differ' 'different fields' { Write-KmcRecordCsv @([ordered]@{ a = 1 }, [ordered]@{ b = 1 }) (Join-Path $folder 'two.csv') }
+
+    $close = Get-KmcFrameRecord (New-File (Join-Path $folder 'close.csv') (@(,@(300000, 30000, 0)) + @(1..3 | ForEach-Object { ,@(400000, 40000, 0) }) + ,@(30000000, 3000000, 0) + @(1..2 | ForEach-Object { ,@(400000, 40000, 0) }) + ,@(30000000, 3000000, 0) + @(1..4 | ForEach-Object { ,@(400000, 40000, 0) })) $id); $mid = $close.Within(33.3, 50, $false); $n = 0
+    Check ($mid.Length -eq 9 -and $close.Densest($mid, 2) -eq 4 -and $close.Grouped($mid, 2, [ref]$n) -eq 7 -and $n -eq 2) 'frames close together: the most in one stretch, and all that stand in groups of three or more'
+    # Two collections in one frame are two collections in one frame.
+    $double = New-File (Join-Path $folder 'double.csv') $frames $id; $lines = [IO.File]::ReadAllLines((Join-Path $folder 'double.csv')); foreach ($i in 8..11) { $c = $lines[2 + $i] -split ','; $c[4] = '5'; $lines[2 + $i] = $c -join ',' }; $c = $lines[-1] -split ','; $c[3] = '5'; $lines[-1] = $c -join ','; [IO.File]::WriteAllText((Join-Path $folder 'double.csv'), (($lines -join "`n") + "`n"))
+    $double = [KmcFrameFile]::Read((Join-Path $folder 'double.csv'), $script:KmcFrameColumns, $script:KmcFrameBound); $d = (Get-KmcFrameRecord $double).Numbers(); Check ($d.collections -eq 2 -and $d.collection_frames -eq 1 -and (Measure-KmcFrames $double).collections -eq 2) 'two collections in one frame are counted as two, in one frame'
+    # A counter that never moves while the heap shrinks: nothing is called free of a collection.
+    $lines = [IO.File]::ReadAllLines((Join-Path $folder 'limits.csv')); foreach ($i in 0..11) { $c = $lines[2 + $i] -split ','; $c[4] = '3'; $lines[2 + $i] = $c -join ',' }; $c = $lines[-1] -split ','; $c[3] = '3'; $lines[-1] = $c -join ','; [IO.File]::WriteAllText((Join-Path $folder 'blind.csv'), (($lines -join "`n") + "`n"))
+    $blind = Get-KmcFrameRecord ([KmcFrameFile]::Read((Join-Path $folder 'blind.csv'), $script:KmcFrameColumns, $script:KmcFrameBound)); $b = $blind.Numbers(); Check (-not $blind.Known -and $null -eq $b.collections -and $null -eq $b.collection_frames -and $null -eq $b.second_stops -and $blind.Within(0, 1000, $false).Length -eq 0) 'where collections are unknown, no frame is called free of one'
 
     # ---- a series of six
     $judged = @(foreach ($i in 0..5) { $side = @('A','B')[$i % 2]; $run = "run-$i"; [void](New-Item -ItemType Directory -Path (Join-Path $folder $run)); $path = Join-Path $folder "$run/cavalier-frames.csv"
@@ -70,20 +86,104 @@ try {
     Series 'another longest frame than the reader''s' 'the reader has' { param($s) $s[0].numbers.max_ms = 110; $s }
     Series 'runs of another workload' 'not of mounted' { param($s) $s } 'mounted'
     Series 'no such name' 'There is no series' { param($s) $s } 'swim'
+    function Spoiled([string]$What, [string]$Text, [hashtable]$Id, [int]$State = 0, [int]$RidingFrom = -1) { $names = $script:KmcFrameColumns; $most = $script:KmcFrameBound; Series $What $Text { param($s) $to = Join-Path $folder 'run-8'; if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse }; [void](New-Item -ItemType Directory -Path $to); $mine = @{ run = 'run-8'; token = 't8'; commit = 'cB'; dll = 'dB'; mvid = 'mB'; plan = 'p'; workload = 'walk' }; foreach ($k in $Id.Keys) { $mine[$k] = $Id[$k] }
+            $at = Join-Path $to 'cavalier-frames.csv'; $f = New-File $at ($frames + ,@(300008, 30000, 0)) $mine; if ($RidingFrom -ge 0) { $lines = [IO.File]::ReadAllLines($at); foreach ($i in $RidingFrom..11) { $c = $lines[2 + $i] -split ','; $c[6] = '32'; $lines[2 + $i] = $c -join ',' }; [IO.File]::WriteAllText($at, (($lines -join "`n") + "`n")); $f = [KmcFrameFile]::Read($at, $names, $most) }
+            $s[5].run = 'run-8'; $s[5].numbers = Measure-KmcFrames $f; $s[5].frameFile = (Get-FileHash -LiteralPath $at).Hash.ToLowerInvariant(); $s }.GetNewClosure() }
+    Spoiled 'another plan on one side' 'another plan than the first run' @{ plan = 'q' }
+    Spoiled 'the transaction of another run' 'the transaction of another run' @{ token = 't3' }
+    Spoiled 'a walk that was mounted for part of it' 'mounted for part of it' @{} 0 6
+
+    # ---- the whole record, its launch log, and the evidence of one run
+    $four = @(Read-KmcRecordSeries 'foot' ([pscustomobject]@{ runs = $judged }) $folder)
+    function Copied { return @($four | ForEach-Object { $_ | Select-Object * }) }
+    Check ($null -eq (Reason { Assert-KmcRecordWhole (Copied) })) 'a record of two builds is taken'
+    Refused 'an idle pair of other builds' 'another build than side A' { $r6 = Copied; $r6[4].dll = 'x'; Assert-KmcRecordWhole $r6 }
+    Refused 'one transaction in two series' 'twice' { $r6 = Copied; $r6[4].token = $r6[0].token; Assert-KmcRecordWhole $r6 }
+    function Logged { return @($four | ForEach-Object { [pscustomobject]@{ 'Unique approved run ID' = $_.run; 'Instrumented SHA' = $_.commit; 'DLL SHA256' = $_.dll; 'MVID' = $_.mvid; 'Plan hash' = $_.plan } }) }
+    Check ($null -eq (Reason { Assert-KmcRecordLaunches $four (Logged) })) 'a launch log of exactly these runs is taken'
+    Refused 'a log with an unrelated launch in place of one' 'does not name exactly' { $l = Logged; $l[2].'Unique approved run ID' = 'other'; Assert-KmcRecordLaunches $four $l }
+    Refused 'a log that names one run twice' 'does not name exactly' { $l = Logged; $l[2].'Unique approved run ID' = $l[1].'Unique approved run ID'; Assert-KmcRecordLaunches $four $l }
+    Refused 'a log with another build' 'another dll' { $l = Logged; $l[2].'DLL SHA256' = 'x'; Assert-KmcRecordLaunches $four $l }
+    function Save([string]$Name, $Value) { [IO.File]::WriteAllText((Join-Path $folder "$Name"), (ConvertTo-Json -Depth 12 -InputObject $Value)) }
+    function HashOf([string]$Name) { return (Get-FileHash -LiteralPath (Join-Path $folder $Name) -Algorithm SHA256).Hash.ToLowerInvariant() }
+    function New-Evidence($E) {
+        $same = @{ runId = $E.run; scenario = 'cavalier-plan'; branch = 'b'; commit = $E.commit; productVersion = '1'; dllSha256 = $E.dll; dllMvid = $E.mvid; transactionToken = $E.token }
+        Save "$($E.run)/runtime-request.json" ($same + @{ cavalierPlan = @{ sha256 = $E.plan } }); Save "$($E.run)/runtime-artifacts.json" @{ runId = $E.run; artifacts = @(@{ relativePath = 'cavalier-frames.csv'; sha256 = $E.frameFile }) }
+        Save "$($E.run)/runtime-game-result.json" ($same + @{ status = 'PASS'; cavalierIsolatedCold = @{ combatFixture = @{ plan = @{ steps = @(@{ id = 'window'; result = @{ file = @{ sha256 = $E.frameFile } } }); events = @(@{ f = 7001; k = 'command'; step = 'window' }) } } } }); Seal $E $same }
+    function Seal($E, $Same = $null) { if ($null -eq $Same) { $Same = @{}; $q = ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $folder "$($E.run)/runtime-request.json"))); foreach ($k in 'runId','scenario','branch','commit','productVersion','dllSha256','dllMvid','transactionToken') { $Same[$k] = $q.$k } }
+        Save "$($E.run)/runtime-result.json" ($Same + @{ status = 'PASS'; errors = @(); modsRestored = $true; saveProtectionPassed = $true; gameResultSha256 = (HashOf "$($E.run)/runtime-game-result.json"); startedAtUtc = '2026-12-31T03:17:13Z'; completedAtUtc = '2026-12-31T03:21:43Z' })
+        Save "$($E.run)/cavalier-frames-finished.json" ([ordered]@{ schemaVersion = 1; runId = $E.run; transactionToken = $E.token; resultSha256 = (HashOf "$($E.run)/runtime-result.json"); gameResultSha256 = (HashOf "$($E.run)/runtime-game-result.json"); artifactsSha256 = (HashOf "$($E.run)/runtime-artifacts.json"); completedAtUtc = 'x' }) }
+    foreach ($e in $four[0], $four[2]) { New-Evidence $e }; $mine = $four[0]; $at = Join-Path $folder $mine.run; $other = Join-Path $folder $four[2].run
+    $read = Read-KmcRecordEvidence $mine $at; Check ($read.events.Count -eq 1 -and $read.hash.game_result -ceq (HashOf "$($mine.run)/runtime-game-result.json") -and $read.verdict.status -ceq 'PASS') 'the evidence of a run that belongs together is taken'
+    function Evidence([string]$What, [string]$Text, [scriptblock]$Change) { New-Evidence $mine; & $Change; Refused "evidence with $What" $Text { Read-KmcRecordEvidence $mine $at } }
+    Evidence 'the game result of another run' 'belongs to another' { Copy-Item -LiteralPath (Join-Path $other 'runtime-game-result.json') -Destination $at -Force }
+    Evidence 'a game result changed after the verdict' 'another game result' { $p = Join-Path $at 'runtime-game-result.json'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p) + ' ') }
+    Evidence 'the verdict of another run' 'belongs to another' { Copy-Item -LiteralPath (Join-Path $other 'runtime-result.json') -Destination $at -Force }
+    Evidence 'the receipt of another run' 'belongs to another' { Copy-Item -LiteralPath (Join-Path $other 'cavalier-frames-finished.json') -Destination $at -Force }
+    Evidence 'the list of artifacts of another run' 'belongs to another' { Copy-Item -LiteralPath (Join-Path $other 'runtime-artifacts.json') -Destination $at -Force }
+    Evidence 'the request of another run' 'belongs to another' { Copy-Item -LiteralPath (Join-Path $other 'runtime-request.json') -Destination $at -Force }
+    Evidence 'no receipt' 'has no cavalier-frames-finished.json' { Remove-Item -LiteralPath (Join-Path $at 'cavalier-frames-finished.json') }
+    Evidence 'a game result that names other frames' 'does not name these frames' { $p = Join-Path $at 'runtime-game-result.json'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace($mine.frameFile, ('e' * 64))); Seal $mine }
+    Evidence 'a list that names other frames' 'does not name these frames' { $p = Join-Path $at 'runtime-artifacts.json'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace($mine.frameFile, ('e' * 64))); Seal $mine }
 
     # ---- the published records: every count, rate and longest frame of the summary against the list beside it
-    function Contradictions([string]$At, [string]$Count) {
+    function Contradictions([string]$At) {
         $culture = [Globalization.CultureInfo]::InvariantCulture; $lists = @{}; foreach ($line in Import-Csv -LiteralPath (Join-Path $At 'long-frames.csv')) { $key = $line.workload + $line.label; if (-not $lists.ContainsKey($key)) { $lists[$key] = New-Object Collections.ArrayList }; [void]$lists[$key].Add($line) }
         $counts = 0; $longest = 0; $other = 0; $all = 0; $listed = 0
-        foreach ($run in Import-Csv -LiteralPath (Join-Path $At 'runs.csv')) { if ($run.workload -ceq 'idle') { continue }; $all++; $mine = $lists[$run.workload + $run.label]; $listed += $mine.Count; $seconds = [double]::Parse($run.seconds, $culture); $ms = @($mine | ForEach-Object { [double]::Parse($_.ms, $culture) })
+        foreach ($run in Import-Csv -LiteralPath (Join-Path $At 'runs.csv')) { $all++; $mine = $lists[$run.workload + $run.label]; $listed += $mine.Count; $seconds = [double]::Parse($run.seconds, $culture); $ms = @($mine | ForEach-Object { [double]::Parse($_.ms, $culture) })
             if ([int][Math]::Round([double]::Parse($run.over33_per_min, $culture) * $seconds / 60) -ne $mine.Count) { $counts++ }; if ([Math]::Abs([double]::Parse($run.longest_ms, $culture) - ($ms | Measure-Object -Maximum).Maximum) -gt 0.05) { $longest++ }
-            foreach ($limit in 50, 100) { if ([int][Math]::Round([double]::Parse($run."over${limit}_per_min", $culture) * $seconds / 60) -ne @($ms | Where-Object { $_ -gt $limit }).Count) { $other++ } }
-            if ($Count) { if ($run.$Count -ne $mine.Count -or @($ms | Where-Object { $_ -le 33.3 }).Count -or $run.collection_frames -ne @($mine | Where-Object { $_.collection -eq '1' }).Count -or $run.second_stops -ne @($mine | Where-Object { $_.over100 -eq '1' -and $_.collection -eq '0' }).Count) { $other++ }
-                for ($i = 0; $i -lt $mine.Count; $i++) { if ([Math]::Abs(([long]$mine[$i].end_ticks - [long]$mine[$i].start_ticks) / 10000.0 - $ms[$i]) -gt 1e-9) { $other++ } } } }
+            foreach ($limit in 50, 100) { if ([int][Math]::Round([double]::Parse($run."over${limit}_per_min", $culture) * $seconds / 60) -ne @($ms | Where-Object { $_ -gt $limit }).Count) { $other++ } } }
         return "$all runs, $listed frames, $counts counts, $longest longest, $other other" }
+    # Every table of the corrected record against the others: each fact is taken from the list of frames and looked for wherever it is told. Gives every place that says otherwise.
+    function Disagreements([string]$At) {
+        $culture = [Globalization.CultureInfo]::InvariantCulture; function Num([string]$Text) { return [double]::Parse($Text, $culture) }
+        $runs = @(Import-Csv -LiteralPath (Join-Path $At 'runs.csv')); $long = @(Import-Csv -LiteralPath (Join-Path $At 'long-frames.csv')); $near = @(Import-Csv -LiteralPath (Join-Path $At 'around-collections.csv')); $old = @(Import-Csv -LiteralPath (Join-Path $At 'reconciliation.csv')); $src = @(Import-Csv -LiteralPath (Join-Path $At 'sources.csv')); $cases = @(Import-Csv -LiteralPath (Join-Path $At 'cases.csv')); $page = [IO.File]::ReadAllLines((Join-Path $At 'TABLES.md'))
+        $want = @(foreach ($w in 'foot','mounted','fight') { foreach ($l in 'A1','B1','A2','B2','A3','B3') { "$w $l" } }) + 'idle A1','idle B1'; if ((@($runs | ForEach-Object { $_.workload + ' ' + $_.label }) -join ',') -cne ($want -join ',')) { 'the runs'; return }
+        if ((@($src | ForEach-Object { $_.workload + ' ' + $_.label }) -join ',') -cne ($want -join ',')) { 'the sources' }; if ((@($old | ForEach-Object { $_.workload + ' ' + $_.label }) -join ',') -cne (@($want[0..17]) -join ',')) { 'the reconciliation' }
+        $byRun = @{}; foreach ($line in $long) { if (-not $byRun.ContainsKey($line.run)) { $byRun[$line.run] = New-Object Collections.ArrayList }; [void]$byRun[$line.run].Add($line) }; $nearOf = @{}; foreach ($line in $near) { if (-not $nearOf.ContainsKey($line.run)) { $nearOf[$line.run] = New-Object Collections.ArrayList }; [void]$nearOf[$line.run].Add($line) }
+        $fields = @($long[0].PSObject.Properties.Name)
+        for ($k = 0; $k -lt $runs.Count; $k++) { $run = $runs[$k]; $name = $want[$k]; $mine = @($byRun[$run.run]); $around = @($nearOf[$run.run]); $s = Num $run.seconds; $top = 0.0; $n50 = 0; $n100 = 0; $g33 = 0; $g50 = 0; $g100 = 0; $gc = 0; $stop = 0; $where = ''
+            foreach ($f in $mine) { $ms = Num $f.ms; if ([Math]::Abs(([long]$f.end_ticks - [long]$f.start_ticks) / 10000.0 - $ms) -gt 1e-9 -or $ms -le 33.3) { "$name frame $($f.frame) length" }; if (($f.over50 -eq '1') -ne ($ms -gt 50) -or ($f.over100 -eq '1') -ne ($ms -gt 100)) { "$name frame $($f.frame) limits" }
+                if ($ms -gt $top) { $top = $ms; $where = $f.frame }; $has = $f.collection -eq '1'; if ($has) { $g33++ }; if ($ms -gt 50) { $n50++; if ($has) { $g50++ } }; if ($ms -gt 100) { $n100++; if ($has) { $g100++ } elseif ($f.frames_since_collection -and [int]$f.frames_since_collection -le 4) { $stop++ } }
+                if ([Math]::Abs((Num $f.measured_ms) + (Num $f.unmeasured_ms) - $ms) -gt 2e-6 -or (Num $f.unmeasured_ms) -lt 0) { "$name frame $($f.frame) parts" } }
+            foreach ($pair in @('over33', $mine.Count), @('over50', $n50), @('over100', $n100), @('from33to50', ($mine.Count - $n50)), @('over33_with_collection', $g33), @('over50_with_collection', $g50), @('over100_with_collection', $g100), @('second_stops', $stop), @('longest_frame', $where)) { if ($run.($pair[0]) -cne [string]$pair[1]) { "$name $($pair[0])" } }
+            if ((Num $run.longest_ms) -ne $top) { "$name longest_ms" }; foreach ($pair in @('over33', $mine.Count), @('over50', $n50), @('over100', $n100)) { if ([Math]::Abs((Num $run.($pair[0] + '_per_min')) - $pair[1] * 60 / $s) -gt 1e-5) { "$name $($pair[0]) a minute" } }
+            # Around the collections: each of them once, the same lines as in the list, and the second stops at their distance.
+            $at0 = @($around | Where-Object { $_.offset -eq '0' }); if ($at0.Count -ne [int]$run.collection_frames -or @($at0 | Where-Object { $_.collection -ne '1' -or $_.frame -cne $_.collection_frame }).Count) { "$name collections" }; $listed = @{}; foreach ($f in $mine) { $listed[$f.frame] = $f }
+            foreach ($f in $around) { if ([long]$f.frame -ne [long]$f.collection_frame + [long]$f.offset) { "$name offset of $($f.frame)" }; if ((Num $f.ms) -gt 33.3) { if (-not $listed.ContainsKey($f.frame)) { "$name $($f.frame) is not listed" } else { foreach ($field in $fields) { if ($f.$field -cne $listed[$f.frame].$field) { "$name $($f.frame) $field" } } } } }
+            $told = @($around | Where-Object { $_.is_second_stop -eq '1' }); if ($told.Count -ne $stop -or @($told | Where-Object { $_.offset -cne $_.frames_since_collection -or $_.second_stop_followed -ne '1' -or $_.over100 -ne '1' -or $_.collection -ne '0' }).Count) { "$name second stops around" }
+            if ($src[$k].run -cne $run.run -or $src[$k].frame_file_sha256 -cne $run.frame_file_sha256 -or $src[$k].commit -cne $run.commit) { "$name source" }
+            if ($k -lt 18) { $c = $old[$k]; if ($c.run -cne $run.run -or $c.corrected_over33 -cne $run.over33 -or (Num $c.corrected_longest_ms) -ne $top -or [int]$c.listed_over33 - [int]$c.listed_but_not_over + [int]$c.over_but_not_listed -ne [int]$c.corrected_over33) { "$name reconciliation" } } }
+        # The page and the cases tell the same numbers.
+        $show = { param($value, $digits) (Num $value).ToString("N$digits", $culture) }; $part = ''
+        $rows = @{ 'Median frame, ms' = @('median_ms', 2); '95th percentile, ms' = @('p95_ms', 2); '99th percentile, ms' = @('p99_ms', 2); 'Longest, ms' = @('longest_ms', 1); 'Frames over 33.3 ms' = @('over33', 0); 'Frames from 33.3 to 50 ms' = @('from33to50', 0); 'Frames over 50 ms' = @('over50', 0); 'Frames over 100 ms' = @('over100', 0); 'of these, with a collection' = @('over100_with_collection', 0); 'Second stops' = @('second_stops', 0); 'Over 33.3 ms, a minute' = @('over33_per_min', 1); 'Over 50 ms, a minute' = @('over50_per_min', 1); 'Collections counted' = @('collections', 0); 'Frames with a collection' = @('collection_frames', 0) }; $seen = 0
+        foreach ($line in $page) { if ($line -clike '## *') { $part = @{ '## On foot' = 'foot'; '## Mounted' = 'mounted'; '## Fight in real time' = 'fight'; '## Idle controls, one launch each' = 'idle' }[$line] }; if (-not $part -or $line -cnotlike '| *') { continue }
+            $cells = @($line.Trim('|').Split('|') | ForEach-Object { $_.Trim() }); if (-not $rows.ContainsKey($cells[0])) { continue }; $seen++; $of = @($runs | Where-Object { $_.workload -ceq $part }); $r = $rows[$cells[0]]
+            for ($i = 0; $i -lt $of.Count; $i++) { if ($cells[$i + 1] -cne (& $show $of[$i].($r[0]) $r[1])) { "the page, $part $($of[$i].label), $($cells[0])" } } }
+        if ($seen -ne 4 * $rows.Count) { "the page has $seen of $(4 * $rows.Count) rows" }
+        foreach ($case in $cases) { foreach ($side in 'A','B') { $of = @($runs | Where-Object { $_.workload -ceq $case.workload -and $_.label[0] -ceq $side }); foreach ($pair in @('frames over 33.3 ms in each run', 'over33'), @('over 50', 'over50'), @('over 100', 'over100'), @('with a collection', 'collection_frames'), @('second stops', 'second_stops')) { if (-not $case.$side.Contains("$($pair[0]): $(@($of | ForEach-Object { $_.($pair[1]) }) -join ', ');")) { "case $($case.id) $side $($pair[1])" } } } }
+        if ((@($cases | ForEach-Object { $_.id + $_.workload }) -join ',') -cne 'C02idle,C03foot,C04mounted,C05fight') { 'the cases' } }
     $published = Join-Path $PSScriptRoot '../docs/evidence/performance-172'
-    $first = Contradictions $published ''; Check ($first -clike '18 runs, 2143 frames, 15 counts, 16 longest, *') "the first record stands as it was published, with its faults: $first"
-    $second = Contradictions (Join-Path $published 'corrected') 'over33'; Check ($second -ceq '18 runs, 2167 frames, 0 counts, 0 longest, 0 other') "the corrected record does not contradict itself: $second"
+    $first = Contradictions $published; Check ($first -ceq '18 runs, 2143 frames, 15 counts, 16 longest, 2 other') "the first record stands as it was published, with its faults: $first"
+    $mine = Join-Path $published 'corrected'; $found = @(Disagreements $mine); $all = @(Import-Csv -LiteralPath (Join-Path $mine 'long-frames.csv') | Where-Object { $_.workload -cne 'idle' }).Count
+    Check ($found.Count -eq 0 -and $all -eq 2167) "the corrected record says the same everywhere, $all frames in the 18 runs$(if ($found.Count) { ': not ' + (@($found | Select-Object -First 6) -join '; ') })"
+    # And the check finds a record that does not: one cell or line changed in a copy each time.
+    $copy = Join-Path $folder 'corrected'
+    function Changed([string]$What, [string]$Expected, [string]$File, [scriptblock]$Change) { if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse }; Copy-Item -LiteralPath $mine -Destination $copy -Recurse; $path = Join-Path $copy $File
+        if ($File -clike '*.csv') { $rows = @(Import-Csv -LiteralPath $path); $rows = @(& $Change $rows); Remove-Item -LiteralPath $path; Write-KmcRecordCsv $rows $path } else { [IO.File]::WriteAllText($path, (& $Change ([IO.File]::ReadAllText($path)))) }; $said = @(Disagreements $copy); Check (@($said | Where-Object { $_ -clike "*$Expected*" }).Count -gt 0) "a record with $What is found out$(if (-not $said.Count) { ' (nothing said)' })" }
+    Changed 'no frames over 50 ms in one run' 'foot A1 over50' 'runs.csv' { param($r) $r[0].over50 = '0'; $r }
+    Changed 'no frames over 100 ms in one run' 'foot A1 over100' 'runs.csv' { param($r) $r[0].over100 = '0'; $r }
+    Changed 'a longest frame 0.04 ms off' 'longest_ms' 'runs.csv' { param($r) $r[0].longest_ms = '275.902'; $r }
+    Changed 'another rate' 'a minute' 'runs.csv' { param($r) $r[0].over50_per_min = '7.2'; $r }
+    Changed 'a second stop five frames after its collection' 'second_stops' 'long-frames.csv' { param($r) $x = @($r | Where-Object { $_.over100 -eq '1' -and $_.collection -eq '0' })[0]; $x.frames_since_collection = '5'; $r }
+    Changed 'no idle controls' 'the runs' 'runs.csv' { param($r) $r | Where-Object { $_.workload -cne 'idle' } }
+    Changed 'one frame left out of the list' 'over33' 'long-frames.csv' { param($r) $r | Select-Object -Skip 1 }
+    Changed 'another frame near a collection' 'around' 'around-collections.csv' { param($r) @($r | Where-Object { $_.is_second_stop -eq '1' })[0].is_second_stop = '0'; $r }
+    Changed 'another heap near a collection' 'heap_change_kb' 'around-collections.csv' { param($r) @($r | Where-Object { $_.offset -eq '0' })[0].heap_change_kb = '1'; $r }
+    Changed 'another number in the reconciliation' 'reconciliation' 'reconciliation.csv' { param($r) $r[3].corrected_over33 = '1'; $r }
+    Changed 'another number in a case' 'case C04' 'cases.csv' { param($r) $r[2].a = $r[2].a.Replace('over 50: ', 'over 50: 1'); $r }
+    Changed 'another number on the page' 'the page' 'TABLES.md' { param($t) $t.Replace('| Frames over 33.3 ms | 267 |', '| Frames over 33.3 ms | 266 |') }
+    Changed 'another frame file in its sources' 'source' 'sources.csv' { param($r) $r[5].frame_file_sha256 = 'f' * 64; $r }
     $lines = @(Import-Csv -LiteralPath (Join-Path $published 'corrected/sources.csv')); Check (@($lines | Where-Object { $_.kmtest_verdict -ceq 'unknown' -and $_.recovered_from_laptop -ceq 'pass' -and $_.workload -ceq 'foot' }).Count -eq 6 -and @($lines | Where-Object { $_.kmtest_verdict -ceq 'pass' -and $_.recovered_from_laptop -ceq '' }).Count -eq 12 -and $lines.Count -eq 20) 'six verdicts stay unknown and recovered, twelve are direct passes, two are the idle controls'
 }
 finally { Remove-Item -LiteralPath $folder -Recurse -Force }

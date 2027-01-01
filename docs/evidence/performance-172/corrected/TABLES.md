@@ -18,6 +18,7 @@ Written by `scripts/runtime/Write-FrameRecord.ps1` from the frame files; not edi
 | Second stops | 0 | 0 | 2 | 1 | 3 | 0 | 2 | 0 |
 | Over 33.3 ms, a minute | 133.5 | 10.5 | 8.5 | 7.5 | 16.5 | 7.5 | 16.5 | 7.5 |
 | Over 50 ms, a minute | 7.0 | 2.0 | 4.5 | 2.5 | 5.0 | 2.0 | 5.0 | 2.0 |
+| Collections counted | 6 | 4 | 6 | 4 | 6 | 4 | 6 | 4 |
 | Frames with a collection | 6 | 4 | 6 | 4 | 6 | 4 | 6 | 4 |
 | Seconds between two, median | 20.3 | 27.8 | 20.5 | 27.7 | 20.4 | 27.8 | 20.4 | 27.8 |
 | Length of a whole frame with a collection, median ms | 233 | 223 | 221 | 224 | 221 | 223 | 221 | 223 |
@@ -45,6 +46,7 @@ Written by `scripts/runtime/Write-FrameRecord.ps1` from the frame files; not edi
 | Second stops | 1 | 0 | 1 | 0 | 1 | 0 | 1 | 0 |
 | Over 33.3 ms, a minute | 10.5 | 18.0 | 8.0 | 22.5 | 10.0 | 12.0 | 10.0 | 18.0 |
 | Over 50 ms, a minute | 4.0 | 2.0 | 4.0 | 2.0 | 3.0 | 3.0 | 4.0 | 2.0 |
+| Collections counted | 6 | 4 | 6 | 4 | 5 | 5 | 6 | 4 |
 | Frames with a collection | 6 | 4 | 6 | 4 | 5 | 5 | 6 | 4 |
 | Seconds between two, median | 19.8 | 27.0 | 19.7 | 27.0 | 22.5 | 24.9 | 19.8 | 27.0 |
 | Length of a whole frame with a collection, median ms | 226 | 227 | 222 | 219 | 223 | 212 | 223 | 219 |
@@ -72,6 +74,7 @@ Written by `scripts/runtime/Write-FrameRecord.ps1` from the frame files; not edi
 | Second stops | 2 | 2 | 3 | 3 | 3 | 2 | 3 | 2 |
 | Over 33.3 ms, a minute | 134.5 | 131.5 | 144.0 | 116.5 | 169.5 | 122.5 | 144.0 | 122.5 |
 | Over 50 ms, a minute | 6.5 | 5.0 | 7.5 | 6.5 | 8.0 | 5.5 | 7.5 | 5.5 |
+| Collections counted | 11 | 8 | 11 | 8 | 11 | 8 | 11 | 8 |
 | Frames with a collection | 11 | 8 | 11 | 8 | 11 | 8 | 11 | 8 |
 | Seconds between two, median | 11.2 | 14.8 | 11.4 | 14.8 | 11.4 | 14.8 | 11.4 | 14.8 |
 | Length of a whole frame with a collection, median ms | 231 | 231 | 233 | 231 | 229 | 231 | 231 | 231 |
@@ -99,6 +102,7 @@ Written by `scripts/runtime/Write-FrameRecord.ps1` from the frame files; not edi
 | Second stops | 1 | 0 |
 | Over 33.3 ms, a minute | 41.0 | 61.0 |
 | Over 50 ms, a minute | 5.5 | 4.0 |
+| Collections counted | 10 | 8 |
 | Frames with a collection | 10 | 8 |
 | Seconds between two, median | 11.8 | 15.1 |
 | Length of a whole frame with a collection, median ms | 222 | 224 |
@@ -134,6 +138,22 @@ Written by `scripts/runtime/Write-FrameRecord.ps1` from the frame files; not edi
 | fight B3 | 245 | 246 | 245 | 37 | 36 | 456.237, 456.2, 456.2366 |
 | All | 2167 | 2143 | 2167 | 280 | 304 | |
 
+## The other numbers of the first summary
+
+Each against the corrected one, to the digits in which the first was given.
+
+| First summary | Corrected | Runs that differ | Greatest difference |
+|---|---|---|---|
+| `seconds_between` | `seconds_between_median` | 10 | 0.0026 |
+| `fill_mb_per_s` | `heap_growth_mb_per_s_median` | 2 | 0.0005 |
+| `collection_frames_ms` | `collection_frame_ms_median` | 18 | 1.1175 |
+| `controls_median_us` | `controls_us_median` | 2 | 0.0500 |
+| `feats_median_us` | `feats_us_median` | 3 | 0.0500 |
+| `cavalier_median_us` | `cavalier_us_median` | 2 | 0.0500 |
+| `stockCheck_median_us` | `stockCheck_us_median` | 2 | 0.0500 |
+
+No run differs in: `median_ms`, `p95_ms`, `p99_ms`, `longest_ms`, `over33_per_min`, `over50_per_min`, `over100_per_min`, `collections`, `heap_limit_mb`, `room_mb`, `garbage_kb_per_frame`, `stops_after_collection`, `mod_mean_us`, `mod_median_us`, `recorder_us`, `custody_us`, `trace_us`, `controls_mean_us`, `shield_mean_us`, `shield_median_us`, `companions_mean_us`, `companions_median_us`, `feats_mean_us`, `cavalier_mean_us`, `stockCheck_mean_us`, `persistence_mean_us`, `persistence_median_us`, `pairs_mean_us`, `pairs_median_us`, `turn_mean_us`, `turn_median_us`, `observer_mean_us`, `observer_median_us`, `saddles_mean_us`, `saddles_median_us`, `riderSync_mean_us`, `riderSync_median_us`, `riderPose_mean_us`, `riderPose_median_us`, `hookMove_mean_us`, `hookMove_median_us`, `hookAnimation_mean_us`, `hookAnimation_median_us`, `hookPointer_mean_us`, `hookPointer_median_us`, `hookEngagement_mean_us`, `hookEngagement_median_us`.
+
 ## Around the collections of the 18 runs
 
 Median of each frame, counted from the one with the collection; milliseconds.
@@ -150,13 +170,13 @@ Median of each frame, counted from the one with the collection; milliseconds.
 | 5 | 27.7 | 23.2 | 2.67 | 0.61 | 25.8 | 21.4 | 3.45 | 0.86 |
 
 24 second stops after 117 collections: 19 two frames after it, 5 three frames after it.
-In them: length 322.8 to 469.6 ms, all measured parts together 2.54 to 3.95 ms, KMC update 0.27 to 0.75 ms, heap change 0 to 0 KB.
+24 collections were followed by one. In them: length 322.8 to 469.6 ms, all measured parts together 2.54 to 3.95 ms, KMC update 0.27 to 0.75 ms, heap change 0 to 0 KB.
 
-## Where the collections began
+## What held the long part of a frame with a collection
 
-The measured part that holds more than 100 ms of the frame with the collection; the test parts are no part of ordinary play.
+Frames with a collection by the one measured part that took more than 100 ms of them by itself, without the measured parts that it called. This tells where the time was spent, not what asked for the memory.
 
-| Series | Side | Collections | custody check of the test | trace of the test | KMC update | KMC hooks outside the update | not measured |
+| Series | Side | Such frames | custody check of the test | trace of the test | a part of the KMC update | a KMC hook outside the update | no measured part |
 |---|---|---|---|---|---|---|---|
 | foot | A | 18 | 9 | 1 | 4 | 1 | 3 |
 | foot | B | 12 | 5 | 0 | 0 | 0 | 7 |
@@ -167,31 +187,39 @@ The measured part that holds more than 100 ms of the frame with the collection; 
 | idle | A | 10 | 1 | 0 | 0 | 0 | 9 |
 | idle | B | 8 | 4 | 0 | 0 | 0 | 4 |
 
+The same by whether a second stop followed, in the 18 runs:
+
+| Series | Followed by a second stop | of these, no measured part held it | Not followed | of these, no measured part held it |
+|---|---|---|---|---|
+| foot | 6 | 2 | 24 | 8 |
+| mounted | 3 | 1 | 27 | 7 |
+| fight | 15 | 13 | 42 | 22 |
+
 ## The custody check in frames from 33.3 to 50 ms without a collection
 
 Medians in milliseconds; the other frames are those up to 33.3 ms without a collection.
 
-| Run | Such frames | custody there | custody elsewhere | KMC update there | KMC update elsewhere | not measured there | not measured elsewhere | most of them within 2 s |
-|---|---|---|---|---|---|---|---|---|
-| foot A1 | 253 | 5.47 | 3.15 | 1.48 | 0.97 | 30.1 | 21.4 | 50 |
-| foot B1 | 17 | 5.77 | 3.26 | 0.54 | 0.50 | 27.7 | 21.5 | 4 |
-| foot A2 | 8 | 4.88 | 3.11 | 1.00 | 0.96 | 29.0 | 21.4 | 3 |
-| foot B2 | 10 | 7.41 | 3.31 | 0.71 | 0.51 | 27.3 | 21.3 | 4 |
-| foot A3 | 23 | 6.60 | 3.13 | 1.15 | 0.96 | 26.6 | 21.3 | 12 |
-| foot B3 | 11 | 6.34 | 3.31 | 0.69 | 0.51 | 27.6 | 21.3 | 5 |
-| mounted A1 | 13 | 6.11 | 3.08 | 1.20 | 1.11 | 26.1 | 21.3 | 3 |
-| mounted B1 | 32 | 5.54 | 3.91 | 0.86 | 0.71 | 27.6 | 20.9 | 6 |
-| mounted A2 | 8 | 7.07 | 3.07 | 1.14 | 1.09 | 26.0 | 21.3 | 3 |
-| mounted B2 | 41 | 5.56 | 3.28 | 0.98 | 0.66 | 29.4 | 21.3 | 24 |
-| mounted A3 | 14 | 5.69 | 3.10 | 1.44 | 1.09 | 27.7 | 21.3 | 4 |
-| mounted B3 | 18 | 6.25 | 3.33 | 0.84 | 0.68 | 27.2 | 21.1 | 4 |
-| fight A1 | 256 | 4.38 | 4.03 | 1.20 | 0.91 | 28.5 | 25.0 | 17 |
-| fight B1 | 253 | 4.64 | 4.12 | 0.72 | 0.58 | 28.9 | 25.1 | 14 |
-| fight A2 | 273 | 4.42 | 4.02 | 1.19 | 0.87 | 28.4 | 25.1 | 18 |
-| fight B2 | 220 | 4.56 | 4.09 | 0.71 | 0.57 | 28.8 | 25.0 | 23 |
-| fight A3 | 323 | 4.44 | 4.06 | 1.16 | 0.87 | 28.6 | 25.1 | 19 |
-| fight B3 | 234 | 4.67 | 4.09 | 0.70 | 0.58 | 28.9 | 25.0 | 27 |
-| idle A1 | 71 | 5.30 | 4.12 | 1.12 | 0.85 | 27.8 | 23.6 | 8 |
-| idle B1 | 114 | 5.27 | 4.15 | 0.54 | 0.43 | 28.9 | 23.8 | 38 |
+| Run | Such frames | custody there | custody elsewhere | KMC update there | KMC update elsewhere | not measured there | not measured elsewhere | most of them in any 2 s | in groups of three or more within 2 s |
+|---|---|---|---|---|---|---|---|---|---|
+| foot A1 | 253 | 5.47 | 3.15 | 1.48 | 0.97 | 30.1 | 21.4 | 50 | 246 in 11 |
+| foot B1 | 17 | 5.77 | 3.26 | 0.54 | 0.50 | 27.7 | 21.5 | 4 | 7 in 2 |
+| foot A2 | 8 | 4.88 | 3.11 | 1.00 | 0.96 | 29.0 | 21.4 | 3 | 3 in 1 |
+| foot B2 | 10 | 7.41 | 3.31 | 0.71 | 0.51 | 27.3 | 21.3 | 4 | 4 in 1 |
+| foot A3 | 23 | 6.60 | 3.13 | 1.15 | 0.96 | 26.6 | 21.3 | 12 | 12 in 1 |
+| foot B3 | 11 | 6.34 | 3.31 | 0.69 | 0.51 | 27.6 | 21.3 | 5 | 5 in 1 |
+| mounted A1 | 13 | 6.11 | 3.08 | 1.20 | 1.11 | 26.1 | 21.3 | 3 | 3 in 1 |
+| mounted B1 | 32 | 5.54 | 3.91 | 0.86 | 0.71 | 27.6 | 20.9 | 6 | 16 in 4 |
+| mounted A2 | 8 | 7.07 | 3.07 | 1.14 | 1.09 | 26.0 | 21.3 | 3 | 3 in 1 |
+| mounted B2 | 41 | 5.56 | 3.28 | 0.98 | 0.66 | 29.4 | 21.3 | 24 | 34 in 4 |
+| mounted A3 | 14 | 5.69 | 3.10 | 1.44 | 1.09 | 27.7 | 21.3 | 4 | 7 in 2 |
+| mounted B3 | 18 | 6.25 | 3.33 | 0.84 | 0.68 | 27.2 | 21.1 | 4 | 4 in 1 |
+| fight A1 | 256 | 4.38 | 4.03 | 1.20 | 0.91 | 28.5 | 25.0 | 17 | 247 in 45 |
+| fight B1 | 253 | 4.64 | 4.12 | 0.72 | 0.58 | 28.9 | 25.1 | 14 | 249 in 47 |
+| fight A2 | 273 | 4.42 | 4.02 | 1.19 | 0.87 | 28.4 | 25.1 | 18 | 263 in 42 |
+| fight B2 | 220 | 4.56 | 4.09 | 0.71 | 0.57 | 28.8 | 25.0 | 23 | 207 in 38 |
+| fight A3 | 323 | 4.44 | 4.06 | 1.16 | 0.87 | 28.6 | 25.1 | 19 | 321 in 49 |
+| fight B3 | 234 | 4.67 | 4.09 | 0.70 | 0.58 | 28.9 | 25.0 | 27 | 224 in 41 |
+| idle A1 | 71 | 5.30 | 4.12 | 1.12 | 0.85 | 27.8 | 23.6 | 8 | 47 in 12 |
+| idle B1 | 114 | 5.27 | 4.15 | 0.54 | 0.43 | 28.9 | 23.8 | 38 | 90 in 10 |
 
-After a collection the heap reading hardly rises (less than 16 KB a frame) for 6 to 33 frames, the idle controls included. What is made in them is missing from the two estimates of heap growth.
+After a frame with a collection, 6 to 33 frames pass before the heap reading first rises by 16 KB or more in one frame, the idle controls included. Smaller rises in between are counted. Whether more was made in those frames than the reading shows is not known.

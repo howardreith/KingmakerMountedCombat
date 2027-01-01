@@ -1,6 +1,7 @@
 # The record of a comparison of recorded windows, from one list of frames per run (KmcFrameRecord.cs). Used by Write-FrameRecord.ps1. Starts no game.
 # Compiled together, before Frames.ps1 would compile the first of them alone.
 if (-not ('KmcFrameFile' -as [type])) { Add-Type -ReferencedAssemblies 'System.Core' -Path (Join-Path $PSScriptRoot 'cavalier-plans/KmcFrameFile.cs'), (Join-Path $PSScriptRoot 'KmcFrameRecord.cs') }
+. (Join-Path $PSScriptRoot 'CavalierPlan.ps1')
 . (Join-Path $PSScriptRoot 'cavalier-plans/Frames.ps1')
 if (-not ('KmcFrameRecord' -as [type])) { throw 'Frames.ps1 was loaded before FrameRecord.ps1: use a new PowerShell.' }
 $script:KmcRecordLabels = @{ foot = 'A1,B1,A2,B2,A3,B3'; mounted = 'A1,B1,A2,B2,A3,B3'; fight = 'A1,B1,A2,B2,A3,B3'; idle = 'A1,B1' }
@@ -14,23 +15,55 @@ function Get-KmcFrameRecord($File) { return New-Object KmcFrameRecord -ArgumentL
 function Read-KmcRecordSeries([string]$Workload, $Judged, [string]$EvidenceRoot) {
     if (-not $script:KmcRecordLabels.ContainsKey($Workload)) { throw "There is no series $Workload." }
     $runs = @($Judged.runs); $labels = @($runs | ForEach-Object { $_.label }) -join ','; if ($labels -cne $script:KmcRecordLabels[$Workload]) { throw "The series $Workload holds the runs $labels, not $($script:KmcRecordLabels[$Workload])." }
-    $seen = @{}; $sides = @{}
+    $seen = @{}; $sides = @{}; $tokens = @{}; $like = $null
     foreach ($run in $runs) {
         if ($seen.ContainsKey([string]$run.run)) { throw "$($run.run) is in the series twice." }; $seen[[string]$run.run] = 1
         $path = Join-Path (Join-Path $EvidenceRoot $run.run) 'cavalier-frames.csv'; if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "$($run.run) has no frame file." }
         $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant(); if ($hash -cne $run.frameFile) { throw "The frame file of $($run.run) is not the one that was judged." }
         $file = [KmcFrameFile]::Read($path, $script:KmcFrameColumns, $script:KmcFrameBound); $id = $file.Identity
         foreach ($key in 'run','commit','dll','mvid') { if ($id[$key] -cne [string]$run.$key) { throw "The frame file of $($run.run) belongs to another $key." } }
+        if ($tokens.ContainsKey($id['token'])) { throw "$($run.run) has the transaction of another run." }; $tokens[$id['token']] = 1
+        if ($null -eq $like) { $like = $id }; foreach ($key in 'plan','frequency') { if ($id[$key] -cne $like[$key]) { throw "$($run.run) has another $key than the first run of its series." } }
         $side = ([string]$run.label).Substring(0, 1); $build = $id['commit'] + ' ' + $id['dll'] + ' ' + $id['mvid']
         if (-not $sides.ContainsKey($side)) { $sides[$side] = $build } elseif ($sides[$side] -cne $build) { throw "$($run.run) has another build than the first run of its side." }
-        $kind = if ($id['workload'] -cne 'walk') { $id['workload'] } elseif ($file.WithState($script:KmcFrameState.mounted) -eq $file.Rows) { 'mounted' } else { 'foot' }; if ($kind -cne $Workload) { throw "$($run.run) is a run of $kind, not of $Workload." }
+        $riding = $file.WithState($script:KmcFrameState.mounted); $kind = if ($id['workload'] -cne 'walk') { $id['workload'] } elseif ($riding -eq $file.Rows) { 'mounted' } elseif ($riding) { 'a party that was mounted for part of it' } else { 'foot' }; if ($kind -cne $Workload) { throw "$($run.run) is a run of $kind, not of $Workload." }
         $record = Get-KmcFrameRecord $file; $numbers = $record.Numbers()
         # The reader that judged the run worked these out from the same file by itself.
-        foreach ($pair in @('frames','frames'), @('seconds','seconds'), @('median_ms','median_ms'), @('p95_ms','p95_ms'), @('p99_ms','p99_ms'), @('max_ms','longest_ms'), @('gt33.3_per_min','over33_per_min'), @('gt50_per_min','over50_per_min'), @('gt100_per_min','over100_per_min'), @('gt50','over50'), @('gt50_with_gc','over50_with_collection'), @('collections','collection_frames'), @('product_us','kmc_us_mean'), @('custody_us','custody_us_mean'), @('heap_growth_kb_per_frame','heap_growth_kb_per_frame_mean')) {
+        foreach ($pair in @('frames','frames'), @('seconds','seconds'), @('median_ms','median_ms'), @('p95_ms','p95_ms'), @('p99_ms','p99_ms'), @('max_ms','longest_ms'), @('gt33.3_per_min','over33_per_min'), @('gt50_per_min','over50_per_min'), @('gt100_per_min','over100_per_min'), @('gt50','over50'), @('gt50_with_gc','over50_with_collection'), @('collections','collections'), @('product_us','kmc_us_mean'), @('custody_us','custody_us_mean'), @('heap_growth_kb_per_frame','heap_growth_kb_per_frame_mean')) {
             $there = $run.numbers.($pair[0]); $here = $numbers[$pair[1]]; if (($null -eq $there) -ne ($null -eq $here) -or [Math]::Abs([double]$there - [double]$here) -gt 1e-9 * [Math]::Max(1, [Math]::Abs([double]$here))) { throw "$($run.run): the reader has $there for $($pair[0]), the record $here." } }
-        [pscustomobject]@{ workload = $Workload; label = [string]$run.label; side = $side; run = [string]$run.run; commit = $id['commit']; dll = $id['dll']; mvid = $id['mvid']; plan = $id['plan']; frameFile = $hash; units = $run.units; buffs = (@($run.buffs) -join ' '); record = $record; numbers = $numbers }
+        [pscustomobject]@{ workload = $Workload; label = [string]$run.label; side = $side; run = [string]$run.run; commit = $id['commit']; dll = $id['dll']; mvid = $id['mvid']; plan = $id['plan']; token = $id['token']; frameFile = $hash; units = $run.units; buffs = (@($run.buffs) -join ' '); record = $record; numbers = $numbers }
     }
     if ($sides['A'] -ceq $sides['B']) { throw "Both sides of the series $Workload have the same build." }
+}
+
+# The whole record: the same two builds in every series, and no run or transaction twice.
+function Assert-KmcRecordWhole([object[]]$Entries) {
+    $builds = @{}; $seen = @{}
+    foreach ($e in $Entries) {
+        $build = $e.commit + ' ' + $e.dll + ' ' + $e.mvid; if (-not $builds.ContainsKey($e.side)) { $builds[$e.side] = $build } elseif ($builds[$e.side] -cne $build) { throw "$($e.run) has another build than side $($e.side) of the other series." }
+        foreach ($key in ('run ' + $e.run), ('token ' + $e.token), ('file ' + $e.frameFile)) { if ($seen.ContainsKey($key)) { throw "$($e.run) is in the record twice." }; $seen[$key] = 1 }
+    }
+}
+
+# The launch log names exactly the measured runs, each once and with this build and plan.
+function Assert-KmcRecordLaunches([object[]]$Measured, [object[]]$Lines) {
+    $named = @($Lines | ForEach-Object { [string]$_.'Unique approved run ID' } | Sort-Object); $want = @($Measured | ForEach-Object { $_.run } | Sort-Object)
+    if (($named -join ',') -cne ($want -join ',')) { throw "The launch log does not name exactly the measured runs: $(@(Compare-Object $want $named | ForEach-Object { $_.InputObject }) -join ', ')." }
+    foreach ($e in $Measured) { $line = @($Lines | Where-Object { $_.'Unique approved run ID' -ceq $e.run })[0]; foreach ($pair in @('Instrumented SHA','commit'), @('DLL SHA256','dll'), @('MVID','mvid'), @('Plan hash','plan')) { if ($line.($pair[0]) -cne $e.($pair[1])) { throw "The launch log names another $($pair[1]) for $($e.run)." } } }
+}
+
+# Everything that is published of a run besides its frames: request, game result, verdict, list of artifacts and receipt, each bound to the others and to these very frames.
+function Read-KmcRecordEvidence($Entry, [string]$Folder) {
+    function Json([string]$Name) { return ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $Folder $Name))) }
+    $hash = [ordered]@{}; foreach ($pair in @('request','runtime-request.json'), @('game_result','runtime-game-result.json'), @('verdict','runtime-result.json'), @('artifact_list','runtime-artifacts.json'), @('receipt','cavalier-frames-finished.json')) {
+        $path = Join-Path $Folder $pair[1]; if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "$($Entry.run) has no $($pair[1])." }; $hash[$pair[0]] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+    $request = Json 'runtime-request.json'; $game = Json 'runtime-game-result.json'; $verdict = Json 'runtime-result.json'; $list = Json 'runtime-artifacts.json'
+    foreach ($pair in @('runId','run'), @('transactionToken','token'), @('commit','commit'), @('dllSha256','dll'), @('dllMvid','mvid')) { if ([string]$request.($pair[0]) -cne [string]$Entry.($pair[1])) { throw "The request of $($Entry.run) belongs to another $($pair[0])." } }
+    if ([string]$request.cavalierPlan.sha256 -cne $Entry.plan) { throw "The request of $($Entry.run) belongs to another plan." }
+    [void](Assert-KmcFrameVerdict $request $game $verdict $hash.game_result); Assert-KmcFrameReceipt (Json 'cavalier-frames-finished.json') $request $hash.verdict $hash.game_result $hash.artifact_list
+    $mine = @($list.artifacts | Where-Object { $_.relativePath -ceq 'cavalier-frames.csv' }); if ($list.runId -cne $Entry.run -or $mine.Count -ne 1 -or $mine[0].sha256 -cne $Entry.frameFile) { throw "The list of artifacts of $($Entry.run) does not name these frames." }
+    $window = @($game.cavalierIsolatedCold.combatFixture.plan.steps | Where-Object { $_.id -ceq 'window' }); if ($window.Count -ne 1 -or $window[0].result.file.sha256 -cne $Entry.frameFile) { throw "The game result of $($Entry.run) does not name these frames." }
+    return [pscustomobject]@{ hash = $hash; verdict = $verdict; events = @($game.cavalierIsolatedCold.combatFixture.plan.events) }
 }
 
 # One published line against the recording: how many long frames the summary means, how many its list holds, and which of them the stopwatch does not confirm.
@@ -50,16 +83,17 @@ function Get-KmcRecordLine($Entry, $Row) {
     $line = [ordered]@{ workload = $Entry.workload; label = $Entry.label; run = $Entry.run; frame = $Row.Frame; start_ticks = $Row.Start; end_ticks = $Row.End; end_s = $Row.EndS; ms = $Row.Ms; unity_ms = $Row.UnityMs; over50 = $Row.Ms -gt 50; over100 = $Row.Ms -gt 100
         collection = $(if ($Entry.record.Known) { $Row.Collection } else { $null }); frames_since_collection = $(if ($Row.SinceFrames -lt 0) { $null } else { $Row.SinceFrames }); ms_since_collection = $(if ($Row.SinceFrames -lt 0) { $null } else { $Row.SinceMs }); heap_change_kb = $Row.HeapChange / 1024.0
         measured_ms = $Row.MeasuredMs; unmeasured_ms = $Row.UnmeasuredMs; kmc_us = $Row.KmcUs; recorder_us = $Row.RecorderUs }
+    $line.part_over_100ms = $Entry.record.LongPart($Row)
     foreach ($part in 'host','custody','trace','pairs','turn','riderSync','riderPose','hookMove','hookAnimation','hookPointer','hookEngagement') { $line[$part + '_us'] = $Entry.record.PartUs($Row, $part) }
     $line.walking = $Row.Moving; $line.moved_mm = $Row.MovedMm; $line.rider_off_mm = $(if ($Row.ResidualMm -lt 0) { $null } else { $Row.ResidualMm }); $line.orders = $Row.Orders; return $line
 }
 
 # The frames from two before each collection to five after it, as far as the window holds them, and whether a second stop followed. What the trace tells of a frame stands beside it.
 function Get-KmcRecordAround($Entry, [hashtable]$Told) {
-    $stops = @{}; foreach ($row in $Entry.record.SecondStops()) { $stops[$row.Index - $row.SinceFrames] = $row.Index }; $rows = $Entry.record.Rows; $n = 0
+    $stops = @{}; $after = @{}; foreach ($row in $Entry.record.SecondStops()) { $stops[$row.Index] = 1; $after[$row.Index - $row.SinceFrames] = 1 }; $rows = $Entry.record.Rows; $n = 0
     foreach ($gc in $Entry.record.Collections()) { $n++
         foreach ($at in -2..5) { $i = $gc.Index + $at; if ($i -lt 0 -or $i -ge $rows.Length) { continue }
-            $line = [ordered]@{ workload = $Entry.workload; label = $Entry.label; run = $Entry.run; collection_number = $n; collection_frame = $gc.Frame; second_stop_followed = $stops.ContainsKey($gc.Index); offset = $at; is_second_stop = ($stops.ContainsKey($gc.Index) -and $stops[$gc.Index] -eq $i) }
+            $line = [ordered]@{ workload = $Entry.workload; label = $Entry.label; run = $Entry.run; collection_number = $n; collection_frame = $gc.Frame; second_stop_followed = $after.ContainsKey($gc.Index); offset = $at; is_second_stop = ($stops.ContainsKey($i) -and $i - $rows[$i].SinceFrames -eq $gc.Index) }
             $own = Get-KmcRecordLine $Entry $rows[$i]; foreach ($key in $own.Keys) { if (-not $line.Contains($key)) { $line[$key] = $own[$key] } }
             $line.trace = $(if ($Told -and $Told.ContainsKey($rows[$i].Frame)) { $Told[$rows[$i].Frame] -join ' ' } else { '' }); [pscustomobject]$line } }
 }
