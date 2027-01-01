@@ -48,7 +48,8 @@ static class SaveWaits
         for (var frame = 0; frame == 0 || mounts && fails && frame < 900; frame++)
             try { table.Frames(1); } catch (System.Exception error) when (error.ToString().Contains("the log fails")) { Runner.Trace("the update itself fails with the log"); }
         table.Check(!fails, "the order was taken by the game before it failed");
-        fallen = false; atFault = null;
+        // What the click itself threw has been seen; the world goes on, with a log that works again.
+        fallen = false; atFault = null; if (("" + Ground.InputFailure).Contains("the log fails")) Ground.InputFailure = null;
         var kept = table.World.Service("combat").Get("stockIntentTarget") != null;
         Runner.Trace("seen: the order of " + actor.UniqueId + " failed, others under way " + others + "; a reaction beside it was given: " + begun + ", paid: " + (left - fights.AttackOfOpportunityCount) + ", and is now: " + (reaction == null ? "none" : reaction.IsFinished ? "" + reaction.Result : "under way"));
         table.Check(begun == beside && left - fights.AttackOfOpportunityCount == (beside ? 1 : 0), "the reaction was given and paid, and had not struck, when the order failed");
