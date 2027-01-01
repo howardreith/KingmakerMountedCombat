@@ -31,13 +31,15 @@ sealed class CheckFailed : Exception
 // Runs every scenario in a process of its own, several at a time: the game keeps its whole state in static fields.
 //   MountedInteractions.exe <Managed folder> <mod DLL> [filter]     all scenarios whose name contains the filter
 //   MountedInteractions.exe <Managed folder> <mod DLL> =<name>      exactly this scenario, with everything it printed
-//   MountedInteractions.exe <Managed folder> <mod DLL> --run <name> what the runner starts for each scenario
+//   MountedInteractions.exe <Managed folder> <mod DLL> --run <name> what the runner starts for each scenario, and tells to begin
 static class Runner
 {
     private static readonly string Here = AppDomain.CurrentDomain.BaseDirectory;
 
     static int Main(string[] args)
     {
+        // Whoever starts a scenario says when it may begin: once it is sure that they end together. Nobody left to say so is no beginning.
+        if (args.Length == 4 && args[2] == "--run" && !(Console.In.ReadLine() ?? "").EndsWith(Begin)) return 3;
         string managed = Path.GetFullPath(args[0]).TrimEnd('\\', '/'), modPath = Path.GetFullPath(args[1]);
         var folders = new[] { Path.Combine(Here, "unity"), Here, managed, Path.Combine(managed, "UnityModManager") };
         AppDomain.CurrentDomain.AssemblyResolve += (sender, wanted) =>
@@ -98,7 +100,7 @@ static class Runner
 
     public static void Trace(string line) => Console.WriteLine("    " + line);
 
-    private const string Passed = "SCENARIO PASSED";
+    private const string Passed = "SCENARIO PASSED", Begin = "BEGIN";
 
     private static int mayPlay;
 
@@ -168,7 +170,7 @@ static class Runner
         var start = new ProcessStartInfo(typeof(Runner).Assembly.Location, "\"" + managed + "\" \"" + modPath + "\" --run \"" + scenario.Name + "\"")
         {
             WorkingDirectory = folder,
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
         using (var family = new Family())
         using (var child = new Process { StartInfo = start })
@@ -179,6 +181,9 @@ static class Runner
             child.ErrorDataReceived += collect;
             child.Start();
             family.Add(child);
+            // If it has ended already, its exit code says so.
+            try { child.StandardInput.WriteLine(Begin); child.StandardInput.Close(); }
+            catch (IOException) { }
             child.BeginOutputReadLine();
             child.BeginErrorReadLine();
             var ended = child.WaitForExit(scenario.Seconds * 1000);
@@ -212,7 +217,7 @@ static class Runner
             if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, limits, limits.Length)) throw new System.ComponentModel.Win32Exception();
         }
 
-        // It has started nothing yet: it only begins to load. One that has already ended is no matter.
+        // It has started nothing yet: it waits for its beginning. One that has already ended is no matter.
         public void Add(Process process)
         {
             if (AssignProcessToJobObject(job, process.Handle)) return;
