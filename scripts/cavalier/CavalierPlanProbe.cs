@@ -191,8 +191,8 @@ public static class CavalierPlanProbe
     static LevelUpController Opened(UnitDescriptor unit, int next)
     {
         var made = Blank<LevelUpController>(); var state = Blank<LevelUpState>(); Set(state, "NextLevel", next); Set(made, "State", state); Set(made, "Unit", unit); Set(made, "Preview", unit); Set(builder, "LevelUpController", made); builder.Unit = unit; builder.IsShow = true;
-        // What the product's own observer writes down of the game's two calls behind every opening.
-        Type seen = K("Diagnostics.RetrainOpenings"); seen.GetMethod("Entering", F).Invoke(null, new object[] { builder }); seen.GetMethod("Started", F).Invoke(null, new object[] { false, made }); return made;
+        // What the product's own observer writes down where the window makes its level.
+        K("Diagnostics.RetrainOpenings").GetMethod("Record", F).Invoke(null, new object[] { builder, made }); return made;
     }
     static bool twice;
     // Whether the class can be taken: the step asks it of the character and of the copy, and only writes the answers down.
@@ -203,7 +203,20 @@ public static class CavalierPlanProbe
         harmony.Patch(typeof(Kingmaker.Blueprints.Classes.BlueprintCharacterClass).GetMethod("MeetsPrerequisites", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Takes", F)), null, null);
         object graph = Blank(K("Integration.CavalierClassGraph")); Set(graph, "Class", Blank<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>()); return graph;
     }
-    public static bool OpenRespec(object __instance) { Opened(Unit(retrained.UniqueId).Descriptor, 1); return false; }
+    static bool twiceAtFirst;
+    public static bool OpenRespec(object __instance) { Opened(Unit(retrained.UniqueId).Descriptor, 1); if (twiceAtFirst) Opened(Unit(retrained.UniqueId).Descriptor, 1); return false; }
+    // The window's real handler around a level that is made for it; what its showing then needs of the engine is not there, and it fails.
+    static LevelUpController handed;
+    public static bool Make(ref LevelUpController __result) { __result = handed; return false; }
+    static void Observing()
+    {
+        var harmony = Harmony12.HarmonyInstance.Create("probe.openings"); Type seen = K("Diagnostics.RetrainOpenings"); harmony.Patch(typeof(LevelUpController).GetMethod("CanLevelUp", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Due", F)), null, null); harmony.Patch(typeof(LevelUpController).GetMethod("Start", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Make", F)), null, null);
+        var window = Blank<CharacterBuildController>(); var another = Blank<CharacterBuildController>(); var unit = Unit("id-observed").Descriptor; handed = Blank<LevelUpController>(); var openings = (IDisposable)Activator.CreateInstance(seen, F, null, new object[] { window }, null);
+        Func<CharacterBuildController, bool, string> opens = (at, hides) => { at.HideInterface = hides; try { at.HandleLevelUpStart(unit); return null; } catch (Exception error) { return error.GetType().Name; } }; Func<int> count = () => (int)seen.GetProperty("Count", F).GetValue(openings, null);
+        string refused = opens(window, true); int afterRefusal = count(); LevelUpController.Start(unit); int elsewhere = count(); opens(another, false); int other = count(); string shown = opens(window, false); int opened = count();
+        Check(refused == null && afterRefusal == 0 && elsewhere == 0 && other == 0 && opened == 1 && ReferenceEquals(seen.GetMethod("At", F).Invoke(openings, new object[] { 0 }), handed) && ReferenceEquals(window.LevelUpController, handed), "of the window's own handler only the level it makes is observed, before it shows itself (" + shown + "): not a refused opening, a level made elsewhere or another window's");
+        openings.Dispose(); opens(window, false); Check(count() == 1, "after the retraining nothing is observed any more"); harmony.UnpatchAll("probe.openings");
+    }
     public static bool OpenHire(object __instance) { var unit = Unit("id-hired").Descriptor; Opened(unit, 1); Set(__instance, "Hired", unit); return false; }
     public static bool CommitLevel(object __instance, Action assertBuilder, ref bool __result)
     {
@@ -268,6 +281,13 @@ public static class CavalierPlanProbe
         // The held window stays open while another, idle one stands in its place.
         var hidden = start(0); hidden.MoveNext(); successor = builder.LevelUpController; var spare = Blank<CharacterBuildController>(); game.UI.CharacterBuildController = spare; ((IDisposable)hidden).Dispose(); bool kept = !released() && !released() && cancelled.Count == 0 && closings == 0 && ReferenceEquals(Get(running, "heldUi"), builder);
         game.UI.CharacterBuildController = builder; Check(kept && ReferenceEquals(builder.LevelUpController, successor) && released() && !open() && cancelled.Count == 1 && closings == 1, "a held window that is still open behind an idle one is not let go; back in its place it is closed as its own");
+        // The first opening, too: the run holds the window before there is a level in it.
+        twiceAtFirst = true; why = finish(start(0)); twiceAtFirst = false; other = builder.LevelUpController;
+        Check(why != null && why.Contains("successor") && commits == 0 && cancelled.Count == 0 && closings == 0 && ReferenceEquals(builder.LevelUpController, other) && !released() && cancelled.Count == 0, "a first level replaced within the call that opened it is not taken, and while it is open nothing is settled: " + why);
+        // And the last frame: the retraining does not end under a level that somebody opened behind its last commit.
+        var late = start(0); while (commits < 3 && late.MoveNext()) { } other = Opened(retrained.Descriptor, 4); bool waits = late.MoveNext() && late.MoveNext() && late.MoveNext(); ((IDisposable)late).Dispose(); bool barred = !released() && ReferenceEquals(builder.LevelUpController, other) && cancelled.Count == 0 && closings == 0;
+        Set(builder, "LevelUpController", null); builder.IsShow = false; Check(waits && barred && commits == 3 && released() && Get(running, "heldUi") == null, "a level opened in the frame after the last commit is left alone, and the retraining is settled only when it is closed");
+        late = start(0); while (commits < 3 && late.MoveNext()) { } other = Opened(retrained.Descriptor, 4); late.MoveNext(); Set(builder, "LevelUpController", null); builder.IsShow = false; Check(finish(late) == null && Get(running, "heldUi") == null && cancelled.Count == 0, "once that one is closed the retraining ends by itself");
         Closing(harmony, type, build, judged, released, () => running, value => running = value);
     }
 
@@ -284,7 +304,7 @@ public static class CavalierPlanProbe
     // what it opened, and it may open and then fail. What a listener throws the game writes down and goes on.
     public static bool Start(UnitDescriptor unit) { if (listener != "silent") { ours = Opened(unit, 2); if (listener == "within") Opened(unit, 2); if (listener == "throws") throw new InvalidOperationException("the window's own opening failed"); } return false; }
     static object ours;
-    public static void OpenAgain(Action<Kingmaker.PubSubSystem.ILevelUpInitiateUIHandler> action) { if (listener == "foreign") Opened(Unit("id-foreign").Descriptor, 2); try { action(builder); } catch (InvalidOperationException) { } if (listener == "replaced") Opened(retrained.Descriptor, 2); }
+    public static void OpenAgain(Action<Kingmaker.PubSubSystem.ILevelUpInitiateUIHandler> action) { if (listener == "foreign" || listener == "passing") Opened(Unit("id-foreign").Descriptor, 2); if (listener == "passing") { Set(builder, "LevelUpController", null); builder.IsShow = false; } try { action(builder); } catch (InvalidOperationException) { } if (listener == "replaced") Opened(retrained.Descriptor, 2); }
     static IEnumerable<Harmony12.CodeInstruction> Reopening(IEnumerable<Harmony12.CodeInstruction> code)
     {
         foreach (var each in code)
@@ -301,7 +321,7 @@ public static class CavalierPlanProbe
         Type iterator = type.GetNestedTypes(F).Single(t => t.Name.StartsWith("<PlanCloseAndReopen>d__")); harmony.Patch(iterator.GetMethod("MoveNext", F), null, null, changed);
         foreach (MethodInfo free in type.GetNestedTypes(F).Concat(new[] { type }).SelectMany(t => t.GetMethods(F)).Where(m => m.Name.StartsWith("<PlanCloseAndReopen>g__Free"))) harmony.Patch(free, null, null, changed);
         Func<bool> open = () => builder.LevelUpController != null || builder.IsShow;
-        foreach (var row in new[] { new[] { "", "" }, new[] { "stays", "" }, new[] { "throws", "" }, new[] { "", "throws" }, new[] { "", "foreign" }, new[] { "", "replaced" }, new[] { "", "within" }, new[] { "", "silent" }, new[] { "", "gap" }, new[] { "", "elsewhere" } })
+        foreach (var row in new[] { new[] { "", "" }, new[] { "stays", "" }, new[] { "throws", "" }, new[] { "", "throws" }, new[] { "", "foreign" }, new[] { "", "replaced" }, new[] { "", "within" }, new[] { "", "silent" }, new[] { "", "gap" }, new[] { "", "elsewhere" }, new[] { "", "passing" } })
         {
             answer = row[0]; listener = row[1]; filledOnce = commits = closings = 0; sticks = false; ours = null; cancelled.Clear(); retrained = Unit("id-retrained"); var animal = Unit("id-animal");
             typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F).GetSetMethod(true).Invoke(animal, new object[] { Blank<Kingmaker.EntitySystem.SceneEntitiesState>() }); object link = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_Unit", F).SetValue(link, animal); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(link, animal.UniqueId); Set(retrained.Descriptor, "m_Pet", link);
@@ -317,10 +337,10 @@ public static class CavalierPlanProbe
             };
             string why = null; try { while (steps.MoveNext()) pause(); } catch (InvalidOperationException error) { why = error.Message; } catch (TargetInvocationException error) { why = error.InnerException.Message; } finally { openings.Dispose(); }
             if (listener == "elsewhere") between = released();
-            Game.Instance.UI.CharacterBuildController = builder; object left = builder.LevelUpController; object claimed = Get(host(), "heldLevel"); string name = "the next level's window " + (row[0] + row[1] == "" ? "closes and opens again" : row[0] != "" ? "that " + (row[0] == "stays" ? "does not close" : "fails while it closes") : row[1] == "throws" ? "opens again and its own opening fails" : row[1] == "foreign" ? "is opened for somebody else before the game's own turn" : row[1] == "replaced" ? "opens again and is replaced for the same character" : row[1] == "within" ? "opens again and is replaced before its own opening returns" : row[1] == "silent" ? "does not open again" : row[1] == "gap" ? "is opened by somebody else while the companion comes" : "belongs to another screen when it is to open again");
+            Game.Instance.UI.CharacterBuildController = builder; object left = builder.LevelUpController; object claimed = Get(host(), "heldLevel"); string name = "the next level's window " + (row[0] + row[1] == "" ? "closes and opens again" : row[0] != "" ? "that " + (row[0] == "stays" ? "does not close" : "fails while it closes") : row[1] == "throws" ? "opens again and its own opening fails" : row[1] == "foreign" ? "is opened for somebody else before the game's own turn" : row[1] == "replaced" ? "opens again and is replaced for the same character" : row[1] == "within" ? "opens again and is replaced before its own opening returns" : row[1] == "silent" ? "does not open again" : row[1] == "passing" ? "is opened and closed for somebody else before the game's own turn" : row[1] == "gap" ? "is opened by somebody else while the companion comes" : "belongs to another screen when it is to open again");
             if (row[0] == "") Check(barrier, name + ": in the frames between, the run still holds the closed window");
             if (row[0] + row[1] == "") Check(why == null && taken == 1 && filledOnce == 1 && !ReferenceEquals(left, first) && ReferenceEquals(claimed, left) && into["closed"] != null, name + ": it was filled once and the run holds the new one: " + why);
-            else if (row[1] == "silent" || row[1] == "elsewhere") Check((between || row[1] == "silent") && why != null && taken == 0 && ours == null && claimed == null && released() && Get(host(), "heldUi") == null && cancelled.Count == 0 && closings == 0, name + ": nothing was taken, and the claim ends: " + why);
+            else if (row[1] == "silent" || row[1] == "elsewhere" || row[1] == "passing") Check((between || row[1] != "elsewhere") && why != null && taken == 0 && ours == null && claimed == null && released() && Get(host(), "heldUi") == null && cancelled.Count == 0 && closings == 0, name + ": nothing was taken, and the claim ends: " + why);
             else if (row[1] == "gap") { bool held = !released(); Set(builder, "LevelUpController", null); builder.IsShow = false; Check(why != null && taken == 0 && ours == null && between && held && cancelled.Count == 0 && closings == 0 && released(), name + ": it is left alone, and nothing is settled before it is closed: " + why); }
             else if (row[1] == "replaced" || row[1] == "within") Check(why != null && taken == 0 && ReferenceEquals(claimed, ours) && !ReferenceEquals(left, ours) && !released() && cancelled.Count == 0 && closings == 0 && ReferenceEquals(builder.LevelUpController, left), name + ": the newer one is neither cancelled nor closed, and nothing is settled while it is open: " + why);
             else if (row[1] == "foreign") Check(why != null && taken == 0 && ours == null && claimed == null && !released() && !released() && cancelled.Count == 0 && closings == 0 && ReferenceEquals(builder.LevelUpController, left), name + ": it is neither cancelled nor closed, and nothing is settled while it is open");
@@ -363,6 +383,14 @@ public static class CavalierPlanProbe
             bool emptied = rows.SelectorItems.Count == 0 && !rows.isInit, early = (bool)type.GetMethod("ReleaseBuilder", F).Invoke(host, null), still = rows.SelectorItems.Count == 1 && rows.isInit; Set(builder, "LevelUpController", null); builder.IsShow = false;
             bool settled = (bool)type.GetMethod("ReleaseBuilder", F).Invoke(host, null) && rows.SelectorItems.Count == 0 && !rows.isInit;
             Check(settled && (end == "replaced" ? !emptied && !early && still : emptied && early), end == "replaced" ? "the rows of somebody else's open window stay until it is closed, and are made anew then" : "after " + (end == "" ? "its end" : "lost custody") + " the window's rows are made anew at once");
+        }
+        // Withdrawn under another window that is open, and that window then replaced by the idle one the run holds: the other one's rows are still owed, and are made anew once it is closed.
+        {
+            rows.SelectorItems = new List<Kingmaker.Assets.UI.LevelUp.CharBuildSelectorItem> { null }; rows.isInit = true; object owner = Blank(type); var idle = Blank<CharacterBuildController>(); Set(idle, "m_CachedPtr", new IntPtr(1));
+            type.GetMethod("HoldBuilder", F).Invoke(owner, new object[] { idle, null, null }); object opened = Opened(retrained.Descriptor, 2); FieldInfo held = K("Integration.CavalierLevelSessions").GetField("RowsHeld", F); held.SetValue(null, type.GetMethod("ForeignBuilder", F).Invoke(owner, null));
+            bool barred = (bool)held.GetValue(null); K("Integration.CavalierLevelSessions").GetMethod("RefreshRows", F).Invoke(null, null); held.SetValue(null, false); game.UI.CharacterBuildController = idle; Func<bool> release = () => (bool)type.GetMethod("ReleaseBuilder", F).Invoke(owner, null);
+            bool waits = !release() && !release() && rows.SelectorItems.Count == 1 && rows.isInit && ReferenceEquals(builder.LevelUpController, opened); Set(builder, "LevelUpController", null); builder.IsShow = false;
+            Check(barred && waits && release() && rows.SelectorItems.Count == 0 && !rows.isInit, "a window under which the class was withdrawn keeps its rows while it is open, also behind another one, and they are made anew once it is closed"); game.UI.CharacterBuildController = builder;
         }
         System.IO.File.Delete(file); Set(builder, "m_CachedPtr", IntPtr.Zero); Set(builder, "Class", null);
     }
@@ -1092,7 +1120,7 @@ public static class CavalierPlanProbe
             stub(typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "No");
             stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits"); stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "No");
             foreach (MethodInfo log in typeof(UberDebug).GetMethods(F).Where(m => m.Name == "LogException" && m.GetParameters()[0].ParameterType == typeof(Exception) && m.GetParameters()[0].Name == "ex")) stub(log, "NativeFault");
-            Numbers(); Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Mounting(harmony, game); } catch (Exception error) { Check(false, "the mount part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Casting(); } catch (Exception error) { Check(false, "the cast part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Draining(harmony, game); } catch (Exception error) { Check(false, "the draining part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); } try { Interrupted(harmony, game); } catch (Exception error) { Check(false, "the interrupted pause part ended: " + error); }
+            Numbers(); Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Observing(); Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Mounting(harmony, game); } catch (Exception error) { Check(false, "the mount part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Casting(); } catch (Exception error) { Check(false, "the cast part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Draining(harmony, game); } catch (Exception error) { Check(false, "the draining part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); } try { Interrupted(harmony, game); } catch (Exception error) { Check(false, "the interrupted pause part ended: " + error); }
         }
         finally { harmony.UnpatchAll("kmc.test.cavalier.plan"); gameType.GetField("s_Instance", F).SetValue(null, held); }
         Console.WriteLine("  Native plan engine probe: PASS=" + passed + " FAIL=" + failed);

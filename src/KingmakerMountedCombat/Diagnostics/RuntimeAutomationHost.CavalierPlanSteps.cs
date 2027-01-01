@@ -2345,6 +2345,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var previews = new List<JObject>();
             try
             {
+                // Held from before its first level until it is closed behind the last one: a level that somebody else opens in it is never the run's, and nothing is settled under it.
+                HoldBuilder(ui, null, null);
                 openings = new RetrainOpenings(ui);
                 build.StartRespec(actor.Descriptor);
                 Take();
@@ -2365,6 +2367,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     opening = true;
                     ended = !build.CommitBuilderLevel(Require);
+                    if (ended) HoldBuilder(ui, null, null);
                     HorseCompanionAddPet.RespecObservation?.Invoke("committed", null, null);
                     if (further != null && previews.Count != 0) nextLevels.Last["previews"] = new JArray(previews.ToArray());
                     if (!ended) Take();
@@ -2379,9 +2382,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     HorseCompanionAddPet.RespecObservation?.Invoke("next-frame", null, null);
                 }
+                var closed = PlanWait(ReleaseBuilder, 20, "the closed level window after the retraining");
+                while (closed.MoveNext()) yield return null;
             }
             // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).
-            finally { openings?.Dispose(); if (ended) HoldBuilder(null, null, null); else ReleaseBuilder(); }
+            finally { openings?.Dispose(); ReleaseBuilder(); }
         }
     }
 }

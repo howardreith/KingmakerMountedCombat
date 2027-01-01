@@ -81,6 +81,9 @@ function Assert-FreshButton([string]$Step, [string]$Unit, [int]$Left) {
     $place = Get-KmcMountPlace $result.bars $Unit $Step
     if ($bar.Count -ne 14 -or $first -lt 0 -or $made[0].index -ne $first -or $place -ne $first) { throw "$Step put the new Mount button at $($made[0].index) and left it at $place; the first free place was $first." }
     if ($place -eq $Left) { throw "$Step put the new Mount button back where the old one stood." }
+    # Wherever the run saw it between, it was still to come or stood there already.
+    $seen = @(@(Get-KmcPlanField $result 'button')[1]); foreach ($window in @(Get-KmcPlanField $result 'nextLevels' | Where-Object { $null -ne $_ })) { $filled = Get-KmcPlanField $window 'filled'; if ($null -ne $filled) { $seen += Get-KmcPlanField $filled 'button' } }
+    foreach ($at in $seen) { if (-not (Test-KmcPlanInteger $at) -or ($at -ne -1 -and $at -ne $place)) { throw "$Step showed the new Mount button at $at for a moment, and it was put at $place." } }
     return $place
 }
 function Get-Drag([string]$Step, [string]$Unit) {
