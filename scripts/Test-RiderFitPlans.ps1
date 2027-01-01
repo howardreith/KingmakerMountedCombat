@@ -21,8 +21,8 @@ try {
 foreach ($name in 'Assert-BarebackSweep.ps1','Assert-BarebackTall.ps1','Assert-RiderFit.ps1') { [IO.File]::Copy((Join-Path $RepositoryRoot "scripts/runtime/$name"), (Join-Path $folder $name)) }
 # What is asked of the time between two looks is the repository's own rule, word for word.
 $tokens = $null; $errors = $null; $checks = [Management.Automation.Language.Parser]::ParseFile((Join-Path $RepositoryRoot 'scripts/runtime/BarebackSeatChecks.ps1'), [ref]$tokens, [ref]$errors)
-$own = @($checks.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -cin 'Assert-BarebackHeadClear','Assert-BarebackWatch','Assert-BarebackStood','Get-BarebackWatchfulTurn' }, $false) | ForEach-Object { $_.Extent.Text })
-if ($own.Count -ne 4) { throw 'The rules for the time between two looks were not found.' }
+$own = @($checks.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -cin 'Assert-BarebackHeadClear','Assert-BarebackWatch','Assert-BarebackWatched','Assert-BarebackStood','Get-BarebackWatchfulTurn' }, $false) | ForEach-Object { $_.Extent.Text })
+if ($own.Count -ne 5) { throw 'The rules for the time between two looks were not found.' }
 [IO.File]::WriteAllText((Join-Path $folder 'BarebackSeatChecks.ps1'), ($own -join "`n") + "`n" + @'
 function Get-BarebackSeat($Run, [string]$Step) { return (Get-KmcPlanRow $Run $Step).result.seat }
 function Test-BarebackRule($Row, [string]$Step, [string]$Species, [string]$PetUnit, [string]$Size) { if ([string]$Row.companion.unit -cne $PetUnit) { throw "$Step rides another animal." }; return $true }
@@ -33,27 +33,27 @@ function Case([string]$Name, [scriptblock]$Body) { try { & $Body; $script:said +
 $animals = [ordered]@{ dog = 'Dog'; wolf = 'Wolf'; elk = 'Elk'; smilodon = 'Smilodon'; leopard = 'Leopard'; monitorlizard = 'Monitor Lizard' }
 # The look at a seat between two steps, as the host reports it: of a pair that only stood, or one that moved.
 function New-Look([string]$Wait, [int]$Moving, [double]$Turn) {
-    return [pscustomobject]@{ frames = 140; framesByStep = [pscustomobject]@{ $Wait = 140 }; legsOnOneSideByStep = [pscustomobject]@{}; moving = $Moving; acting = 0; striking = 5; fault = $null; framesLegsOnOneSide = 0; maximumHipsInside = 0.0; maximumHipsAboveSurface = 0.2; worstHips = ''; maximumThighInside = 0.0; maximumKneeInside = 0.0; maximumShinInside = 0.01; maximumFootInside = 0.02
+    return [pscustomobject]@{ frames = 140; framesByStep = [pscustomobject]@{ $Wait = 140 }; legsOnOneSideByStep = [pscustomobject]@{}; maximumHipsOffSeat = 0.008; worstHipsOffSeat = "$Wait@805"; moving = $Moving; acting = 0; striking = 5; fault = $null; framesLegsOnOneSide = 0; maximumHipsInside = 0.0; maximumHipsAboveSurface = 0.2; worstHips = ''; maximumThighInside = 0.0; maximumKneeInside = 0.0; maximumShinInside = 0.01; maximumFootInside = 0.02
         worstLeg = ''; maximumBackTiltDegrees = 3.0; maximumBackYawDegrees = $Turn + 2; worstYaw = 'stood@900'; stillYaw = (New-Object psobject -Property @{ $Wait = $Turn }); maximumDeclaredTopError = 0.01; maximumRiderEntityDistance = 0.3; headFrames = 140; headBoneFrames = 0; minimumHeadBoneToTrunk = $null; worstHeadBone = $null
         minimumHeadToTrunk = 0.5; worstHead = ''; framesHeadUnclear = 0; firstHeadUnclear = $null; minimumHeadGap = 0.3; meshFrames = 140; meshFault = $null; meshDeepest = [pscustomobject]@{ shin = 0.03; boot = 0.05 }; meshWorst = [pscustomobject]@{ shin = "$Wait@800"; boot = "$Wait@801" } }
 }
 # What a sound run of the plan writes down.
 function New-Run($Plan, [string]$PetUnit, [string]$Profile, [string]$Strikes) {
-    $body = $null; $clock = 0.0; $rows = @(); $plate = $null; $generation = 0; $wait = 'none'; $pet = '0f0e0d0c-0b0a-0908-0706-050403020100'
+    $body = $null; $clock = 0.0; $rows = @(); $plate = $null; $generation = 0; $wait = 'none'; $last = 'none'; $pet = '0f0e0d0c-0b0a-0908-0706-050403020100'
     foreach ($step in $Plan.steps) {
         if ($null -ne (Get-KmcPlanField $step 'body')) { $body = ([string]$step.body).Split(':') }
         if ($step.id -ceq 'plate') { $plate = $step.item }
         if ($step.do -ceq 'wait') { $wait = [string]$step.id }
         # A row is stamped as its step begins.
-        $row = [ordered]@{ step = $step.id; t = $clock; result = [pscustomobject]@{ dismounted = $true; released = $pet; seat = $null; pair = $null; preset = $null; body = $null; before = $(if ((Get-KmcPlanField $step 'fresh') -eq $true) { New-Look ([string]$step.id -creplace '^still','settle') 0 0 } else { $null }); sinceLast = New-Look $wait $(if ($step.id -cin 'ran','turned','fought') { 4 } else { 0 }) 8.0 }; shots = @([pscustomobject]@{ name = 'bareback-front-strike1' }) }
+        $row = [ordered]@{ step = $step.id; t = $clock; result = [pscustomobject]@{ dismounted = $true; released = $pet; watched = $(if ($step.do -ceq 'dismount' -or $step.id -ceq 'rest' -or $step.id -clike 'settle*') { New-Look $(if ($step.id -ceq 'rest') { 'settle' } else { $last }) 0 0 } else { $null }); seat = $null; pair = $null; preset = $null; body = $null; before = $(if ((Get-KmcPlanField $step 'fresh') -eq $true) { New-Look ([string]$step.id -creplace '^still','settle') 0 0 } else { $null }); sinceLast = New-Look $wait $(if ($step.id -cin 'ran','turned','fought') { 4 } else { 0 }) 8.0 }; shots = @([pscustomobject]@{ name = 'bareback-front-strike1' }) }
         if ($null -ne (Get-KmcPlanField $step 'body')) { $row.result.preset = [pscustomobject]@{ index = 0; asset = 'a'; name = "$($body[0]) first" }; $row.result.body = [pscustomobject]@{ skeleton = $body[1] + @{ halforc = 'HalfOrcRace'; elf = 'ElfRace'; human = 'HumanRace' }[$body[0]] } }
         if ($step.do -ceq 'mount') { $generation++; $row.result.pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation; rider = 'owner'; mount = $pet } }
         if ($step.do -ceq 'observe') {
             $race = @{ halforc = 'HalfOrcRace'; elf = 'ElfRace'; human = 'HumanRace' }[$body[0]]
-            $row.result.seat = [pscustomobject]@{ profile = $Profile; seat = [pscustomobject]@{ riderMesh = [pscustomobject]@{ unweightedLegs = 0; unreadSkins = 0; lostMountSkins = 0; shinPoints = @(210, 205); bootPoints = @(310, 308) } }; companion = [pscustomobject]@{ unit = $PetUnit; id = $pet; blueprint = $PetUnit }; pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation }
+            $row.result.seat = [pscustomobject]@{ profile = $Profile; seat = [pscustomobject]@{ besideBack = [pscustomobject]@{ leftKnee = -0.2; rightKnee = 0.2; leftFoot = -0.25; rightFoot = 0.25 }; riderMesh = [pscustomobject]@{ unweightedLegs = 0; unreadSkins = 0; lostMountSkins = 0; shinPoints = @(210, 205); bootPoints = @(310, 308) } }; companion = [pscustomobject]@{ unit = $PetUnit; id = $pet; blueprint = $PetUnit }; pair = [pscustomobject]@{ id = "pair-$generation"; generation = $generation }
                 rig = [pscustomobject]@{ race = $race; gender = $body[1]; mirror = [bool]($body[-1] -ceq 'left'); preset = "$($body[0]) first"; skeleton = $body[1] + $race; armor = $plate } }
         }
-        $rows += [pscustomobject]$row
+        $rows += [pscustomobject]$row; $last = [string]$step.id
         $clock += $(if ((Get-KmcPlanField $step 'for') -ceq 'seconds') { [double]$step.count } else { 1 })
     }
     $events = @(1..4 | ForEach-Object { [pscustomobject]@{ k = 'attack'; step = 'on-pair'; by = $(if ($_ % 2) { 'rider' } else { 'riderMount' }); to = 't-pair'; opportunity = $false; weapon = $Strikes; t = 200.0 + 3 * $_ } })
@@ -139,6 +139,17 @@ foreach ($answer in $answers) {
         & $bad 'legs that crossed over while the rider settled' 'both legs were on one side in 2 frames of settle-elf-female-0' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.framesLegsOnOneSide = 2; $w.legsOnOneSideByStep = [pscustomobject]@{ 'settle-elf-female-0' = 2 } }
         & $bad 'the legs of the rider before, as it came down' '' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.framesLegsOnOneSide = 1; $w.legsOnOneSideByStep = [pscustomobject]@{ 'off-halforc-male-0-left' = 1 } }
         & $bad 'a way into the seat that does not tell of the legs' 'nothing says whether both legs' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.PSObject.Properties.Remove('legsOnOneSideByStep') }
+        & $bad 'hips far above the seat while the rider settled' 'While the rider settled before still-elf-female-0' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.maximumHipsAboveSurface = 0.4 }
+        & $bad 'a rule position far away while the rider settled' 'the rule position reached 0.9' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.maximumRiderEntityDistance = 0.9 }
+        & $bad 'a seat point off the coat while the rider settled' 'the seat point erred 0.1' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.maximumDeclaredTopError = 0.1 }
+        & $bad 'a rider that sat down beside its saddle' 'the hips were 0.06 m off their place' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.maximumHipsOffSeat = 0.06 }
+        & $bad 'a watch that does not say where the hips were' 'off their place on the saddle' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.PSObject.Properties.Remove('maximumHipsOffSeat') }
+        & $bad 'shins that cross' 'the left foot lies 0.2 and its knee -0.2 beside the back' { $at = (Get-KmcPlanRow $r 'seat-elf-female-0').result.seat.seat.besideBack; $at.leftFoot = 0.2; $at.rightFoot = -0.2 }
+        & $bad 'legs that crossed after the last look' 'both legs were on one side' { (Get-KmcPlanRow $r 'off-elf-female-0').result.watched.framesLegsOnOneSide = 1 }
+        & $bad 'a fault after the last look' 'no live surface' { $w = (Get-KmcPlanRow $r 'off-elf-female-0').result.watched; $w.fault = 'no live surface'; $w.frames = 0 }
+        & $bad 'a rider off its saddle after the last look' 'the hips were 0.2 m off their place' { (Get-KmcPlanRow $r 'off-elf-female-0').result.watched.maximumHipsOffSeat = 0.2 }
+        & $bad 'no frame due after the last look' '' { (Get-KmcPlanRow $r 'off-elf-female-0').result.watched = $null }
+        & $bad 'a run of a build that does not end its watches' 'does not say what was watched' { (Get-KmcPlanRow $r 'off-elf-female-0').result.PSObject.Properties.Remove('watched') }
         & $bad 'a way into the seat that nobody watched' 'Nobody watched the way into the pose' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before = $null }
         & $bad 'a boot nine centimetres deep on the way into the seat' '' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.meshDeepest.boot = 0.09 }
         $r = New-Run $plan $unit $profile ''; (Get-KmcPlanRow $r 'seat-halforc-female-0').result.seat.rig.race = 'HumanRace'; Judge 'a human instead of a Half-Orc' (Read-Run $r 'Assert-BarebackSweep.ps1' $species $unit $profile) 6 'seats HumanRace'
@@ -158,11 +169,15 @@ foreach ($answer in $answers) {
         Check (@($read).Count -eq 2 -and $read[0].Substring(5) -ceq $read[1].Substring(6)) "$key is read as a tall rider, for the animal and the seat of the reader that passed"
         [void]($read[0] -cmatch "'([^']+)' '([0-9a-f]{32})' '([^']+)'`$"); $species, $unit, $profile = $Matches[1], $Matches[2], $Matches[3]
         Check (@([IO.File]::ReadAllLines((Join-Path $plans "bearboar-$key-tall.assert.ps1")))[-1] -clike '*Assert-RiderFit.ps1*') "$key with a tall rider is bound to its body, its companion and its pairs"
+        foreach ($case in @('crossed legs in the first pictures', 'rest', 'sinceLast', 'both legs were on one side', { $w.framesLegsOnOneSide = 1 }), @('a deep boot in the first pictures', 'rest', 'sinceLast', 'while it only stood', { $w.meshDeepest.boot = 0.09 }),
+            @('a rider lost while the enemy was cleared away', 'off', 'watched', 'no mounted rider', { $w.fault = 'no mounted rider' }), @('crossed legs while the enemy was cleared away', 'off', 'watched', 'both legs were on one side', { $w.framesLegsOnOneSide = 1 }),
+            @('a rider off its saddle after the long wait', 'down', 'watched', 'm off their place', { $w.maximumHipsOffSeat = 0.1 }), @('a rider off its saddle on the run', 'ran', 'sinceLast', 'm off their place', { $w.maximumHipsOffSeat = 0.1 })) {
+            $r = New-Run $plan $unit $profile 'Bite1d6'; $w = (Get-KmcPlanRow $r $case[1]).result.($case[2]); . $case[4]; Judge "$($case[0]) on the $key" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 $case[3] }
         foreach ($look in 'ran','turned','stood','fought') { $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r $look).result.sinceLast.fault = 'no mounted rider to look at'
             Judge "a look that was due before '$look' and found nobody on the $key" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'no mounted rider to look at' }
         Judge "a tall rider on the $key" (Read-Run (New-Run $plan $unit $profile 'Bite1d6') 'Assert-BarebackTall.ps1' $species $unit $profile) 3 ''
         foreach ($case in @('a boot that was not measured', 'of 140 frames: 0 boots', { $w.meshFault = '0 boots' }), @('a lost surface', 'could not be measured: no live surface', { $w.fault = 'no live surface' }), @('no frame', 'Nobody watched', { $w.frames = 0 }), @('no frame of its own', 'measured on no frame of settle', { $w.framesByStep = [pscustomobject]@{ mount = 140 } }), @('crossed legs', 'on one side in 1 frames of settle', { $w.legsOnOneSideByStep = [pscustomobject]@{ settle = 1 } })) {
-            $r = New-Run $plan $unit $profile 'Bite1d6'; $w = (Get-KmcPlanRow $r 'rest').result.sinceLast; . $case[2]; Judge "$($case[0]) before the tall rider on the $key rests" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 $case[1] }
+            $r = New-Run $plan $unit $profile 'Bite1d6'; $w = (Get-KmcPlanRow $r 'rest').result.watched; . $case[2]; Judge "$($case[0]) before the tall rider on the $key rests" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 $case[1] }
         Judge "$key that strikes with nothing of its own" (Read-Run (New-Run $plan $unit $profile 'Longsword') 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'Not exercised: the carried'
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'stood').t = (Get-KmcPlanRow $r 'stand').t + 60; Judge "$key that stood a minute only" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'not 90'
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'fought').result.seat.rig.armor = $null; Judge "$key in a fight without the plate" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 "wears ''"

@@ -369,6 +369,22 @@ namespace KingmakerMountedCombat.Diagnostics
         private static float PlanTopError(float declaredMinusCoat, float tiltDegrees) => declaredMinusCoat >= 0f ? declaredMinusCoat :
             Math.Max(0f, -declaredMinusCoat - 0.08f * Mathf.Tan(Math.Min(60f, tiltDegrees) * Mathf.Deg2Rad));
 
+        // How far the middle of the hip joints is from its place on the saddle, or on the bare back, in world metres: that place from the live bone of the back, the rider's own thigh and the
+        // size of the saddle, as Assert-BarebackSaddleSeat asks it of a single look.
+        private static float PlanHipsOffSeat(UnitEntityData rider, UnitEntityData mount)
+        {
+            var root = mount.View.transform; var avatar = rider.View.CharacterAvatar.transform; var scale = Math.Abs(root.lossyScale.y);
+            var back = PlanSeatedBack(rider, mount); var bone = back == null ? null : Sprint5Fixture.Bone(root, back.AnchorBoneName); var adapter = rider.View.GetComponent<MountedRiderPoseAdapter>();
+            if (bone == null || adapter == null) throw new InvalidOperationException("The seat's own bone or the rider's pose was not found");
+            Func<Vector3, PoseVector3> pose = value => new PoseVector3(value.x, value.y, value.z); Func<PoseVector3, Vector3> point = value => new Vector3(value.X, value.Y, value.Z);
+            PoseVector3 right, up, forward;
+            BarebackSeatSolver.BackFrame(pose(root.InverseTransformDirection(bone.TransformDirection(point(back.UpInAnchorBone)))), pose(root.InverseTransformDirection(bone.TransformDirection(point(back.ForwardInAnchorBone)))), out right, out up, out forward);
+            Vector3 left = Sprint5Fixture.Bone(avatar, "L_Up_leg").position, other = Sprint5Fixture.Bone(avatar, "R_Up_leg").position;
+            var thigh = Vector3.Distance(left, Sprint5Fixture.Bone(avatar, "L_leg").position) / scale; var top = pose(root.InverseTransformPoint(bone.TransformPoint(point(back.SeatTopInAnchorBone))));
+            var due = adapter.SaddleSize > 0f ? SaddleSeat.HipCentre(top, up, forward, adapter.SaddleSize / scale, thigh) : BarebackSeatSolver.HipCentre(back, top, thigh);
+            return (root.InverseTransformPoint(0.5f * (left + other)) - point(due)).magnitude * scale;
+        }
+
         private JObject PlanSeatGeometry(UnitEntityData rider, UnitEntityData mount, PlanSurface skin)
         {
             var surface = skin.Points;
@@ -555,7 +571,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             internal int Frames, Moving, Acting, LegsOnOneSide, Striking, Strikes;
             internal double Struck = double.MinValue;
-            internal float MaximumHipsBesideCentre;
+            internal float MaximumHipsBesideCentre, MaximumHipsOffSeat = -1f; internal string WorstOffSeat;
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
                 MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees, MaximumYawDegrees;
             internal string WorstHips, WorstLeg, WorstHead, WorstSide, WorstYaw, Fault;
@@ -581,6 +597,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal readonly SortedSet<string> SmallSkins = new SortedSet<string>(StringComparer.Ordinal);
             internal JObject Report() => new JObject { ["frames"] = Frames, ["framesByStep"] = new JObject(ByStep.Select(entry => new JProperty(entry.Key, entry.Value))), ["legsOnOneSideByStep"] = new JObject(OneSideByStep.Select(entry => new JProperty(entry.Key, entry.Value))), ["moving"] = Moving, ["acting"] = Acting, ["striking"] = Striking, ["fault"] = Fault,
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
+                ["maximumHipsOffSeat"] = MaximumHipsOffSeat < 0f ? (double?)null : Math.Round(MaximumHipsOffSeat, 4), ["worstHipsOffSeat"] = WorstOffSeat,
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
                 ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1), ["worstYaw"] = WorstYaw, ["stillYaw"] = new JObject(StillYaw.Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 1)))),
@@ -648,7 +665,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "") + (striking ? ":striking" : "");
                     int ofStep; watch.ByStep.TryGetValue(step, out ofStep); watch.ByStep[step] = ofStep + 1;
                     watch.Frames++; if (resizing) watch.Resizing++; if (moving) watch.Moving++; if (acting) watch.Acting++; if (striking) watch.Striking++;
-                    if ((bool)seat["legsOnOneSide"]) { int crossed; watch.OneSideByStep.TryGetValue(step, out crossed); watch.OneSideByStep[step] = crossed + 1; watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
+                    var once = PlanSeatSampling.OncePerFrame(plan); var legsBeside = seat["besideBack"];
+                    if (once) { var off = PlanHipsOffSeat(rider, mount); if (!float.IsNaN(watch.MaximumHipsOffSeat) && !(off <= watch.MaximumHipsOffSeat)) { watch.MaximumHipsOffSeat = off; watch.WorstOffSeat = where; } }
+                    if ((bool)seat["legsOnOneSide"] || once && PlanSeatSampling.Crossed((float)legsBeside["leftKnee"], (float)legsBeside["rightKnee"], (float)legsBeside["leftFoot"], (float)legsBeside["rightFoot"])) { int crossed; watch.OneSideByStep.TryGetValue(step, out crossed); watch.OneSideByStep[step] = crossed + 1; watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
                     watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
                     var hips = (float)seat["hipsAboveSurface"];
                     if (hips < watch.MinimumHipsAboveSurface) { watch.MinimumHipsAboveSurface = hips; watch.WorstHips = where; }
@@ -690,7 +709,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, PlanTopError((float)seat["declaredTopMinusSurface"], (float)seat["backTiltDegrees"]));
                     watch.MaximumRootDistance = Math.Max(watch.MaximumRootDistance, (PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude);
                     var drawn = seat["riderMesh"] as JObject; var whole = drawn == null || drawn["fault"] != null || !PlanSeatSampling.OncePerFrame(plan) ? null : PlanSeatSampling.Unmeasured(
-                        (bool)drawn["bodyCheck"]["skinned"], (double?)drawn["bodyCheck"]["farthestFromBaked"], (int)drawn["byNearest"], (int)drawn["unweightedLegs"], (int)drawn["unreadSkins"], (int)drawn["lostMountSkins"], drawn["shinPoints"].ToObject<int[]>(), drawn["bootPoints"].ToObject<int[]>());
+                        (bool)drawn["bodyCheck"]["skinned"], (double?)drawn["bodyCheck"]["farthestFromBaked"], (int)drawn["byNearest"], (int)drawn["unweightedLegs"], (int)drawn["unreadSkins"], (int)drawn["lostMountSkins"], drawn["shinPoints"].ToObject<int[]>(), drawn["bootPoints"].ToObject<int[]>()) ??
+                        PlanSeatSampling.Unsound((int?)drawn["vertices"] ?? 0, (int?)drawn["mountTriangles"] ?? 0, (double?)drawn["skinCheck"]?["spineBoneDepth"], (double?)drawn["skinCheck"]?["underBellyDepth"], (double?)drawn["bakeCheck"]?["nearestToHead"],
+                            (double?)drawn["bakeCheck"]?["nearestToKnee"], (double?)drawn["bakeCheck"]?["nearestToFoot"], ((double?)seat["declaredTopMinusSurface"]).HasValue, !moving && !acting && !striking);
                     if (drawn == null || drawn["fault"] != null) { if (watch.MeshFault == null) watch.MeshFault = (string)drawn?["fault"] ?? "no rider mesh"; }
                     else if (whole != null) { if (watch.MeshFault == null) watch.MeshFault = whole + " at " + where; }
                     else
@@ -841,12 +862,14 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 // The saddle service looks at its animals twice a second. A step right after a change of size gives it one second, no more, and says so.
                 var due = rider.Descriptor.Pet; var asked = Time.unscaledTime;
-                while (MountSaddleService.WearsSaddles(due) && due.View != null && !MountSaddleService.IsSettled(due) && Time.unscaledTime - asked < 1f) yield return null;
+                // In the plans that look at a rider throughout, these frames are looked at too.
+                var through = PlanSeatSampling.OncePerFrame((string)planDocument?["name"]); var waited = elapsedSeconds;
+                while (MountSaddleService.WearsSaddles(due) && due.View != null && !MountSaddleService.IsSettled(due) && Time.unscaledTime - asked < 1f) { if (through) PlanTick(waited, 20, "the saddle"); yield return null; }
                 var saddleWait = Time.unscaledTime - asked;
                 // The game takes a new part into its view's list in LateUpdate, after this step runs: a saddle put on in this frame gets that one frame and no more.
                 var fresh = due?.View == null ? null : MountSaddleService.On(due.View);
                 var freshFrame = fresh != null && due.View.Renderers?.Contains(fresh.Renderer) != true;
-                if (freshFrame) yield return null;
+                if (freshFrame) { if (through) PlanTick(waited, 20, "the saddle"); yield return null; }
                 // A forced case for the checks: "-aside-left" or "-aside-right" measures the rider moved 8 cm to that side of the animal, for the time of the measure.
                 // Nothing is rendered: by the end of the frame the seat has put the rider back.
                 var side = label.EndsWith("-aside-left", StringComparison.Ordinal) ? -1f : label.EndsWith("-aside-right", StringComparison.Ordinal) ? 1f : 0f;

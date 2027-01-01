@@ -60,6 +60,26 @@ namespace KingmakerMountedCombat.Diagnostics
             return left < 60 || right < 60 || Math.Abs(left - right) > 0.25 * Math.Max(left, right) ? left + " and " + right + " points were drawn below the knees" : null;
         }
 
+        // Whether the measure of one look can be trusted, by the same rules (Assert-BarebackMesh): enough of both drawn, the seat's own bone inside the animal and a point under its belly
+        // outside it, the baked rider on the rider's own bones, and a live coat at the declared seat. The belly is asked while nobody moves only: a paw in stride may pass there.
+        internal static string Unsound(int vertices, int triangles, double? spine, double? belly, double? head, double? knee, double? foot, bool coat, bool still)
+        {
+            if (vertices < 2000 || triangles < 1000) return vertices + " points of the rider and " + triangles + " faces of the animal were drawn";
+            if (!(spine >= 0.05) || belly == null || still && !(belly <= 0.01)) return "the skin test put the seat's bone " + spine + " deep and a point under the belly " + belly;
+            if (!(head <= 0.20) || !(knee <= 0.20) || !(foot <= 0.20)) return "the drawn rider was off its own bones: " + head + " at the head, " + knee + " at the knee, " + foot + " at the foot";
+            return coat ? null : "no live coat lay at the declared seat";
+        }
+
+        // A foot on the other side of the back than its own knee: two shins that cross leave a knee and a foot on each side (OneSide), and the rider does not straddle.
+        internal static bool Crossed(float leftKnee, float rightKnee, float leftFoot, float rightFoot) { return leftKnee * leftFoot < 0f || rightKnee * rightFoot < 0f; }
+
+        // Where a watch ends and a new one begins in those plans, so that each is one rider's and is judged by its own rule: as the settling begins (before it lies the Mount order), as the
+        // first look at a tall rider begins (before it the settling, then the pictures of a settled seat), and before the dismount (whatever was seen after the last look).
+        internal static bool EndsWatch(string plan, string doing, string step)
+        {
+            return OncePerFrame(plan) && step != null && (doing == "dismount" || step == "settle" || step == "rest" || step.StartsWith("settle-", StringComparison.Ordinal));
+        }
+
         internal const string Measured = "measured back", Standing = "standing place", Dog = "saddle of the Riding Dog", Horse = "saddle of the Horse";
 
         // A measured back has always been asked itself. The older fixed seats are judged from the animal's standing place in every plan but these two,

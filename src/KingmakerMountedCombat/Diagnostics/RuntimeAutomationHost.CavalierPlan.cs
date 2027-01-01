@@ -198,6 +198,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         .SelectMany(unit => new[] { unit, PlanMountOf(unit) }).Where(unit => unit != null).Distinct().ToArray();
                     row["before"] = PlanStates(observed);
                     row["result"] = result;
+                    if (PlanSeatSampling.EndsWatch((string)planDocument?["name"], (string)step["do"], (string)step["id"])) { result["watched"] = planSeatWatch?.Report(); planSeatWatch = null; }
                     var foot = selected.Name == "marks-l12" && (string)step["actor"] == "main" && (string)step["do"] == "attack";
                     if (foot) result["footBefore"] = PlanFootControl(graph, PlanUnit(step["actor"]));
                     // Any step may declare its own dice: the roller ("*" for any), the roll, its exact formula and the values in order.

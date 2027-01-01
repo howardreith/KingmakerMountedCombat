@@ -202,7 +202,9 @@ function Assert-BarebackHeadClear($Watch, [string]$Step, [bool]$Antlers) {
 }
 # Everything measured between two observations (every sixth frame of the mounted pair against the live coat).
 function Assert-BarebackWatch($Run, [string]$Step, [int]$Frames, [int]$Moving) {
-    $w = (Get-KmcPlanRow $Run $Step).result.sinceLast
+    Assert-BarebackWatched (Get-KmcPlanRow $Run $Step).result.sinceLast $Step $Frames $Moving (@(@(Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'seat') | Where-Object { [string](Get-KmcPlanField (Get-KmcPlanField $_ 'companion') 'blueprint') -ceq '8e43d402ca1a2ad44ac9d2c9fe99f32c' }).Count -gt 0)
+}
+function Assert-BarebackWatched($w, [string]$Step, [int]$Frames, [int]$Moving, [bool]$Antlers) {
     if ($null -eq $w -or $w.fault -or $w.frames -lt $Frames -or $w.moving -lt $Moving) { throw "$Step was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault)" }
     if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "Before $Step both legs were on one side in $(Get-KmcPlanField $w 'framesLegsOnOneSide') frames." }
     # Measured against the live skin in each frame's own pose: the hips never under it, a limb at most in light contact.
@@ -211,7 +213,7 @@ function Assert-BarebackWatch($Run, [string]$Step, [int]$Frames, [int]$Moving) {
     if ([int](Get-KmcPlanField $w 'meshFrames') -lt 1 -or (Get-KmcPlanField $w 'meshFault')) { throw "Before $Step the drawn rider was measured on $(Get-KmcPlanField $w 'meshFrames') frames: $(Get-KmcPlanField $w 'meshFault')" }
     foreach ($part in 'shin','boot') { if ([double](Get-KmcPlanField $w.meshDeepest $part) -gt 0.10) { throw "Before $Step the drawn $part lay $($w.meshDeepest.$part) m under the mount's skin ($($w.meshWorst.$part))." } }
     if ([double]$w.maximumDeclaredTopError -gt 0.08 -or [double]$w.maximumRiderEntityDistance -gt 0.70) { throw "Before $Step the seat point erred $($w.maximumDeclaredTopError) and the rule position reached $($w.maximumRiderEntityDistance) m." }
-    Assert-BarebackHeadClear $w $Step (@(@(Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'seat') | Where-Object { [string](Get-KmcPlanField (Get-KmcPlanField $_ 'companion') 'blueprint') -ceq '8e43d402ca1a2ad44ac9d2c9fe99f32c' }).Count -gt 0)
+    Assert-BarebackHeadClear $w $Step $Antlers
 }
 # Size loss alone: no fall, no damage, no save, no attack, and no order of any party unit in these steps.
 function Assert-BarebackNoRuleEvents($Run, [string[]]$Steps, [string]$What) {
