@@ -94,7 +94,8 @@ static class SaveWaits
             unit.View.Set("HandsEquipment", new Kingmaker.View.Equipment.UnitViewHandsEquipment(unit, null));
             spell.Init(unit); spell.Set("IsStarted", true).Set("IsActed", true);
             unit.Commands.Raw[(int)spell.Type] = spell;
-            if (dead) unit.Descriptor.State.LifeState = Kingmaker.UnitLogic.UnitLifeState.Dead;
+            // The game asks for a pause when the caster can no longer act or has lost their concentration.
+            if (dead) unit.Descriptor.State.LifeState = Kingmaker.UnitLogic.UnitLifeState.Dead; else spell.Set("ConcentrationCheckFailed", true);
             return spell;
         }
         var left = casting(caster, true); var other = casting(living, false);
