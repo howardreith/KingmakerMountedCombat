@@ -575,6 +575,8 @@ namespace KingmakerMountedCombat.Diagnostics
             internal readonly JArray Hands = new JArray(); internal bool ComparesHands; internal int HandsDropped, HandsBroken;
             // The rider's own leg bones on every second frame, and on every frame of a blow: a swing is over in a second, and a leg moves four centimetres in it.
             internal readonly JArray Poses = new JArray(); internal int PosesLost, PoseFrame = -1;
+            // Every skin of the animal too little to be judged by that any sampled frame drew, by name and size, for the one who reads the run.
+            internal readonly SortedSet<string> SmallSkins = new SortedSet<string>(StringComparer.Ordinal);
             internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["striking"] = Striking, ["fault"] = Fault,
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
@@ -582,7 +584,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1), ["worstYaw"] = WorstYaw, ["stillYaw"] = new JObject(StillYaw.Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 1)))),
                 ["maximumDeclaredTopError"] = Math.Round(MaximumDeclaredTopError, 4), ["maximumRiderEntityDistance"] = Math.Round(MaximumRootDistance, 4),
                 ["headContacts"] = HeadContacts, ["headBoneFrames"] = HeadBoneFrames, ["minimumHeadBoneToTrunk"] = HeadBoneFrames == 0 ? (double?)null : Math.Round(MinimumHeadBone, 4), ["worstHeadBone"] = WorstHeadBone, ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["framesHeadNear"] = HeadNear, ["framesHeadUnclear"] = HeadUnclear, ["firstHeadUnclear"] = FirstHeadUnclear, ["minimumHeadGap"] = MinimumHeadGap == float.MaxValue ? (double?)null : Math.Round(MinimumHeadGap, 4), ["worstHeadGap"] = WorstHeadGap, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
-                ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
+                ["smallMountSkins"] = new JArray(SmallSkins), ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
                 ["framesResizing"] = Resizing, ["bootCover"] = Boots.Frames == 0 ? null : new JObject { ["frames"] = Boots.Frames, ["leather"] = Boots.LeastLeather, ["coat"] = Boots.LeastCoat, ["leftPoints"] = Boots.LeastPoints[0], ["rightPoints"] = Boots.LeastPoints[1],
@@ -691,6 +693,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     else
                     {
                         watch.MeshFrames++;
+                        foreach (var skin in drawn["smallMountSkins"]) watch.SmallSkins.Add((string)skin);
                         var otherHand = drawn["otherHand"] as JObject;
                         if (otherHand != null)
                         {
