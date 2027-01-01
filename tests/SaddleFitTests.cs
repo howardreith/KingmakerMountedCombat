@@ -439,14 +439,16 @@ namespace KingmakerMountedCombat.Tests
 
         // One leg in the Dog's own measure. Rolled: hips and back roll together, as in DogLeg. Upright, as the adapter places them (SeatOnBone, ObserveBack): the hips stay upright over the
         // spine bone while the top of the back, 0.184 above that bone, swings to the side under them. Pitched: the back dips forward by so many degrees.
-        private static void AnyDogLeg(int body, float mount, float rider, float spacing, float lean, float roll, bool upright, int side, out PoseVector3 hip, out PoseVector3 target, out PoseVector3 up, out TwoBonePoseSolution solved, float pitch = 0f, bool fromHip = false, float yaw = 0f)
+        // Measured: the top where the game has it, a little before and beside the torso bone that carries the pelvis (the moments of AlertDog), and the hip joints as AlertBoot has them.
+        private static void AnyDogLeg(int body, float mount, float rider, float spacing, float lean, float roll, bool upright, int side, out PoseVector3 hip, out PoseVector3 target, out PoseVector3 up, out TwoBonePoseSolution solved, float pitch = 0f, bool fromHip = false, float yaw = 0f, bool measured = false)
         {
             var part = rider / mount; var rig = AllDogRigs[body]; var leg = side < 0 ? AllDogPoses[body].LeftLeg : AllDogPoses[body].RightLeg; var high = AllDogBodies[body][0] == 'h' ? 0.135f : 0.155f;
             float turn = roll * (float)Math.PI / 180f, dip = pitch * (float)Math.PI / 180f, sine = (float)Math.Sin(turn), cosine = (float)Math.Cos(turn), low = (float)Math.Sin(dip), flat = (float)Math.Cos(dip);
             var right = new PoseVector3(cosine, sine, 0f); up = new PoseVector3(-sine * flat, cosine * flat, low); var forward = new PoseVector3(sine * low, -cosine * low, flat);
             // The back also turns aside under the rider: its axes alone, about the upright one.
             if (yaw != 0f) { right = SaddleSeat.Turned(right, yaw); up = SaddleSeat.Turned(up, yaw); forward = SaddleSeat.Turned(forward, yaw); }
-            var sway = new PoseVector3(lean * part + side * 0.5f * spacing * part, side * 0.5f * lean * part, upright ? 0.0055f : 0.01f); var top = upright ? (up - Up) * 0.184f : new PoseVector3();
+            var sway = new PoseVector3(lean * part + side * 0.5f * spacing * part, side * 0.5f * lean * part, measured ? 0.0055f + 0.007f * part : upright ? 0.0055f : 0.01f);
+            var top = measured ? right * -0.010435f + up * 0.109496f + forward * 0.034491f - Up * 0.109496f - Ahead * 0.034491f : upright ? (up - Up) * 0.184f : new PoseVector3();
             hip = sway + (upright ? Up * (0.036f + high * part) : up * (0.025f + high * part));
             var seat = upright ? Up * (0.036f + high * part) + new PoseVector3(0f, 0f, 0.0055f) : up * (0.025f + high * part) + new PoseVector3(0f, 0f, 0.01f); // As the adapter: the pelvis, which neither sways nor closes.
             // The turn is the adapter's own: of this back, for the foot by the seat; and as much of it as the leg keeps, for the place under the hip and for the knee.
@@ -475,16 +477,19 @@ namespace KingmakerMountedCombat.Tests
                 if (PoseVector3.Dot(target - hip, up) * mount > (mount / rider > four * 0.9999f ? -0.5f : 0.20f) * leg) TestRunner.True(false, where() + ": the foot is too far above the hip.");
                 if (Math.Abs((solved.Joint - hip * mount).Magnitude - rig[0] * rider) > 0.002f * rider || Math.Abs((solved.Target - solved.Joint).Magnitude - rig[1] * rider) > 0.002f * rider) TestRunner.True(false, where() + ": a limb changed its length.");
             };
-            // One body reduced and the other grown: the fallback is not yet at work. The place given by the seat before it, for a Halfling woman on a back rolled by 8 degrees (Codex, round 30).
+            // One body reduced and the other grown: the fallback is not yet at work, so the usual place under the hip, wherever it is, changes nothing; a fiftieth further on it does. For a Halfling
+            // woman on a back rolled by 8 degrees (Codex, round 30). Her foot stood at 0.1090, 0.9701, 0.1326 until the leg was kept from lying level (KI11B, 1 January 2027): 17 mm further out and 8 mm lower.
             var tiny = 0.66f * 0.66f; for (var side = -1; side <= 1; side += 2)
             {
                 float tilt = -side * 8f * (float)Math.PI / 180f, sine = (float)Math.Sin(tilt), cosine = (float)Math.Cos(tilt); var leg = side < 0 ? AllDogPoses[1].LeftLeg : AllDogPoses[1].RightLeg;
                 var joint = new PoseVector3(-side * 0.00496584f, 0.9653118f, 0.12f);
-                var held = SaddleSeat.OnLeather(joint + leg.FootTargetFromThigh * tiny, joint, new PoseVector3(side * 0.02557236f, 0.8769782f, 0.114491f), new PoseVector3(cosine, sine, 0f), new PoseVector3(-sine, cosine, 0f), Ahead, side, 0.324f * tiny, 1f / tiny);
-                TestRunner.True((held - new PoseVector3(side * 0.1090076f, 0.9700761f, 0.1326099f)).Magnitude < 0.00001f, "A foot was held back two sizes from the ordinary: " + held.X + ", " + held.Y + ", " + held.Z + ".");
+                Func<float, PoseVector3?, PoseVector3> foot = (growth, hanging) => SaddleSeat.OnLeather(joint + leg.FootTargetFromThigh * tiny, joint, new PoseVector3(side * 0.02557236f, 0.8769782f, 0.114491f), new PoseVector3(cosine, sine, 0f), new PoseVector3(-sine, cosine, 0f), Ahead, side, 0.324f * tiny, growth, hanging);
+                var held = foot(1f / tiny, null); var elsewhere = new PoseVector3(0f, 0.5f, -0.3f);
+                TestRunner.True((foot(1f / tiny, elsewhere) - held).Magnitude == 0f && (foot(1.02f / tiny, elsewhere) - foot(1.02f / tiny, null)).Magnitude > 0.001f, "The fallback is at work at two sizes from the ordinary, or not beyond them.");
+                TestRunner.True((held - new PoseVector3(side * 0.0923179f, 0.9783737f, 0.1306227f)).Magnitude < 0.00001f, "A foot was held back two sizes from the ordinary: " + held.X + ", " + held.Y + ", " + held.Z + ".");
             }
-            AnyDogLeg(1, 1f / 0.66f, 0.66f, 0.0393f, -0.039f, -8f, true, 1, out hip, out target, out up, out solved, 0f, true); // The pose with the highest foot among those below while the feet still hung from the hip joints, 0.1590 of the leg above the hip: OnLeather alone is judged.
-            TestRunner.True(Math.Abs(PoseVector3.Dot(target - hip, up) / (0.324f * tiny) - 0.1590416f) < 0.0001f, "The highest foot two sizes from the ordinary was held back.");
+            AnyDogLeg(1, 1f / 0.66f, 0.66f, 0.0393f, -0.039f, -8f, true, 1, out hip, out target, out up, out solved, 0f, true); // The pose with the highest foot among those below while the feet still hung from the hip joints, 0.2041 of the leg above the hip (0.1590 until KI11B): OnLeather alone is judged. Of the seat itself, below, none may come over 0.20; the highest is at 0.187.
+            TestRunner.True(Math.Abs(PoseVector3.Dot(target - hip, up) / (0.324f * tiny) - 0.2041088f) < 0.0001f, "The highest foot two sizes from the ordinary was held back.");
             int pairs = 0, over = 0, ways = 0; var leans = new[] { -0.039f, 0f, 0.039f }; var rolls = new[] { 0f, 8f, -8f };
             for (var rider = smallest; rider <= largest; rider++) for (var dog = smallest; dog <= largest; dog++)
             {
@@ -524,16 +529,17 @@ namespace KingmakerMountedCombat.Tests
         // And a fallback pose that lay in the tilting back turned a knee over by 117 mm when the back dipped by 19 degrees as well (round 33); now that leg does not move against the hip at all.
         // The seat before all bounds moved a foot by up to 0.134 and a knee by up to 0.099 of the rider's own metre and bent the knee by up to 48 degrees in a step, this one
         // by 0.063, 0.057 and 27. On a back that dips too it was 0.111, 0.107 and 52, and is 0.073, 0.060 and 28.
+        private static float Aside(float degrees) => Math.Max(-25f, Math.Min(25f, degrees)); // As far as the Dog twists its back.
         private static void OutgrownDogRolling()
         {
             Func<int, int, float> drawn = (size, ordinary) => (float)Math.Pow(1.0 / 0.66, size - ordinary); int ways = 0; // Hips 0: as wide as that body stands.
-            Action<int, int, int, int, int, float, bool, int, Func<int, float>, Func<int, float>, float, float, string, float, float> play = (rider, dog, nextRider, nextDog, body, lean, upright, side, roll, pitch, footMost, kneeMost, when, yaw, hips) =>
+            Action<int, int, int, int, int, float, bool, int, Func<int, float>, Func<int, float>, float, float, string, Func<int, float>, float, bool> move = (rider, dog, nextRider, nextDog, body, lean, upright, side, roll, pitch, footMost, kneeMost, when, yaw, hips, measured) =>
             {
                 PoseVector3 lastKnee = new PoseVector3(), lastFoot = new PoseVector3(); float left = 1f, lastBend = 0f;
                 for (var step = 0; step < 45; step++, left *= 14f / 15f)
                 {
                     float riderScale = drawn(nextRider, 3) + (drawn(rider, 3) - drawn(nextRider, 3)) * left, dogScale = drawn(nextDog, 4) + (drawn(dog, 4) - drawn(nextDog, 4)) * left;
-                    AnyDogLeg(body, dogScale, riderScale, hips == 0f ? AllDogRigs[body][2] : hips, lean, roll(step), upright, side, out var hip, out _, out _, out var solved, pitch(step), false, yaw);
+                    AnyDogLeg(body, dogScale, riderScale, hips == 0f ? AllDogRigs[body][2] : hips, lean, roll(step), upright, side, out var hip, out _, out _, out var solved, pitch(step), false, yaw(step), measured);
                     var knee = (solved.Joint - hip * dogScale) * (1f / riderScale); var foot = (solved.Target - hip * dogScale) * (1f / riderScale);
                     var bend = (float)(Math.Acos(Math.Max(-1.0, Math.Min(1.0, PoseVector3.Dot(knee, foot - knee) / (knee.Magnitude * (foot - knee).Magnitude)))) * 180.0 / Math.PI);
                     if (solved.TargetClamped || step > 0 && ((foot - lastFoot).Magnitude > footMost || (knee - lastKnee).Magnitude > kneeMost || Math.Abs(bend - lastBend) > 28.5f)) TestRunner.True(false, when + "from " + rider + " on " + dog + " to " + nextRider + " on " + nextDog + ", step " + step + ", " + AllDogBodies[body] + ", lean " + lean + (upright ? ", upright" : "") + ", side " + side + ": the foot went " + (foot - lastFoot).Magnitude + " and the knee " + (knee - lastKnee).Magnitude + " of an ordinary metre, and the knee bent from " + lastBend + " to " + bend + " degrees.");
@@ -541,6 +547,17 @@ namespace KingmakerMountedCombat.Tests
                 }
                 System.Threading.Interlocked.Increment(ref ways);
             };
+            Action<int, int, int, int, int, float, bool, int, Func<int, float>, Func<int, float>, float, float, string, float, float> play = (rider, dog, nextRider, nextDog, body, lean, upright, side, roll, pitch, footMost, kneeMost, when, yaw, hips) =>
+                move(rider, dog, nextRider, nextDog, body, lean, upright, side, roll, pitch, footMost, kneeMost, when, step => yaw, hips, false);
+            // A back that turns aside while the sizes change, and its top where the game has it: 74 and 78 mm (review of KI11B after the drop was eased).
+            move(2, 5, 3, 4, 6, -0.039f, true, -1, step => 8f * (float)Math.Sin(2.51f + 0.25f * step), step => 19f * (float)Math.Sin(3.27f + 0.17f * step), 0.073f, 0.061f, "a back that turns on, ", step => step == 0 ? 21.5f : 25f, 0.131f, false);
+            move(2, 5, 3, 4, 2, 0.010f, true, -1, step => 8f * (float)Math.Sin(2.29f + 0.25f * step), step => 19f * (float)Math.Sin(3.22f + 0.17f * step), 0.073f, 0.061f, "a back that turns to and fro, ", step => 25f * (float)Math.Sin(-0.6f + 0.14f * step), 0.0393f, true);
+            // The worst that a search over all of these movements found at the shape before, with the back turning by up to four degrees a step: 89 mm, and 76 and 79 mm early in a change.
+            move(0, 3, 1, 2, 11, -0.01165399f, true, -1, step => 8f * (float)Math.Sin(2.230206f + 0.25f * step), step => 18.83335f * (float)Math.Sin(3.025859f + 0.17f * step), 0.070f, 0.058f, "the worst of the search, ", step => Aside(-20.12096f + 23.1456f * (float)Math.Sin(5.917251f + 0.172819f * step)), 0.046154f, true);
+            move(1, 2, 0, 3, 10, 0.039f, true, 1, step => 8f * (float)Math.Sin(2.433358f + 0.25f * step), step => -19f, 0.070f, 0.058f, "a turning back as the Dog outgrows its rider, ", step => Aside(-6.772393f + 25f * (float)Math.Sin(5.968215f + 0.16f * step)), 0f, true);
+            move(1, 3, 0, 4, 10, 0.03787355f, true, -1, step => 8f * (float)Math.Sin(5.836665f + 0.25f * step), step => 1.656174f, 0.070f, 0.058f, "a turning back from one size to three, ", step => Aside(-16.72749f + 21.83848f * (float)Math.Sin(2.594577f + 0.183163f * step)), 0.04028322f, true);
+            // And the nearest that it found to the limits of the knee at the shapes that were not taken.
+            move(0, 3, 1, 2, 3, 0.02315861f, true, 1, step => 8f * (float)Math.Sin(0.6470031f + 0.25f * step), step => 19f * (float)Math.Sin(5.010438f + 0.17f * step), 0.070f, 0.058f, "a knee on a turning back, ", step => Aside(-10.7797f + 9.706611f * (float)Math.Sin(6.240029f + 0.4094482f * step)), 0.1250955f, false);
             play(3, 7, 3, 8, 2, 0.039f, true, 1, step => step <= 4 ? 4f : step == 5 ? 5f : step == 6 ? 7f : 8f, step => 0f, 0.044f, 0.044f, "Codex's case, ", 0f, 0f);
             play(3, 8, 3, 8, 2, 0f, true, 1, step => 8f * (float)Math.Sin(0.25f * step), step => 19f, 0.0001f, 0.0001f, "Codex's case on a dipping back, ", 0f, 0f);
             // A back that is turned by 20 degrees as well, as a change of size begins that brings the rider from four sizes too small to two: the knee went 65 mm in the first step (review of KI11B).
@@ -572,7 +589,17 @@ namespace KingmakerMountedCombat.Tests
                 foreach (var close in new[] { 0f, 0.0552f, 0.0393f }) foreach (var lean in new[] { -0.039f, 0.039f }) for (var side = -1; side <= 1; side += 2) for (var phase = 0; phase < 63; phase++) foreach (var dip in new[] { 19f, -19f }) foreach (var yaw in new[] { 0f, 8f, -8f, 14f, -14f, 20f, -20f })
                     play(one[0], one[1], one[2], one[3], one[4], lean, true, side, step => 8f * (float)Math.Sin(0.1f * phase + 0.25f * step), step => dip, 0.073f, 0.061f, "back turned by " + yaw + ", dipping by " + dip + ", phase " + phase + ", hips " + close + ", ", yaw, close);
             });
-            TestRunner.True(ways == 566786 + 7 + passing.Length * 10584, "Only " + ways + " ways were played.");
+            // A back that turns to and fro while the sizes change, by at most four degrees in a step, its top where the older model and where the game has it; every change up to five sizes apart.
+            var turning = (from apart in Enumerable.Range(1, 5) from change in Enumerable.Range(0, 9) let rider = Math.Max(0, 1 - change / 3) let dog = rider + apart let nextRider = rider + change / 3 - 1 let nextDog = dog + change % 3 - 1
+                where dog <= 8 && nextDog <= 8 && nextDog > nextRider from body in Enumerable.Range(0, 12) select new[] { rider, dog, nextRider, nextDog, body }).ToArray();
+            System.Threading.Tasks.Parallel.ForEach(turning, one =>
+            {
+                foreach (var close in new[] { 0f, 0.0393f }) foreach (var lean in new[] { -0.039f, 0.039f }) for (var side = -1; side <= 1; side += 2) foreach (var measured in new[] { false, true }) foreach (var start in new[] { 0f, 1.6f, 3.1f, 4.7f })
+                    foreach (var dip in new[] { 19f, -19f, 99f }) foreach (var turned in new[] { 0f, 1.6f, 3.1f, 4.7f, 5.9f, 2.5f })
+                        move(one[0], one[1], one[2], one[3], one[4], lean, true, side, step => 8f * (float)Math.Sin(start + 0.25f * step), step => dip == 99f ? 19f * (float)Math.Sin(0.7f + start + 0.17f * step) : dip, 0.073f, 0.061f,
+                            "back turning from " + turned + ", dipping by " + dip + ", phase " + start + ", hips " + close + (measured ? ", measured top, " : ", "), step => 25f * (float)Math.Sin(turned + 0.16f * step), close, measured);
+            });
+            TestRunner.True(ways == 566786 + 13 + passing.Length * 10584 + turning.Length * 1152, "Only " + ways + " ways were played.");
         }
         private const float StepOfOne = 0.044f, StepOfBoth = 0.060f; // The longest steps are those of the seat before this bound (0.0432 and 0.0586, between two and three sizes); its knees went 0.0451 and 0.0618.
 

@@ -457,7 +457,7 @@ namespace KingmakerMountedCombat.Domain
         // Only when the leg cannot be spread as wide any more does the foot come nearer to the hip, standing on the leather. The knee is never straighter than at the ordinary size: near
         // straight it would jump. The leg's length is in the Dog's own measure, like all places here.
         // The leather is measured over the length of an ordinary boot, with the pommel and cantle in it. A rider far too small for the Dog sits down between those, lower than that edge, and
-        // lifting the boot onto it would point the legs at the sky. So from two sizes too small on (one body reduced, the other grown: until there nothing changes) the foot passes over,
+        // lifting the boot onto it would point the legs at the sky. So from two sizes too small on (one body reduced, the other grown: until there it has not begun) the foot passes over,
         // until four sizes, to its usual place under
         // the hip, whatever the leather does there. The leg then hangs as in the ordinary pose and moves with the hips alone, so that no tilt of the back can throw it; the leather may hide it.
         // hanging: that usual place under the hip joint, where the foot itself is told from the seat (FootFromSeat).
@@ -470,7 +470,7 @@ namespace KingmakerMountedCombat.Domain
             var over = growth - 1f - OrdinaryBand; var larger = growth / (1f + OrdinaryBand); var seat = new PoseVector3(0f, RidingDogScale * RidingDogLiftPerScale, 0.01f);
             var rest = seat + (OnBack(foot, backTop, right, up, forward, side) - seat) * larger; var from = OnBack(hip, backTop, right, up, forward, side);
             float beside = rest.X - from.X, ahead = rest.Z - from.Z, spread = (float)Math.Sqrt(beside * beside + ahead * ahead), reach = (float)Math.Sqrt(spread * spread + (from.Y - rest.Y) * (from.Y - rest.Y)) / larger;
-            beside += OutgrownOut * over; var wide = (float)Math.Sqrt(beside * beside + ahead * ahead); var keep = wide > 0.0001f ? Math.Min(1f, Math.Max(WidestSpread * legLength, spread / larger) / wide) : 1f;
+            beside += OutgrownOut * over; var wide = (float)Math.Sqrt(beside * beside + ahead * ahead); var keep = wide > 0.0001f ? Math.Min(1f, Spread(wide, spread / larger, legLength, reach, growth) / wide) : 1f;
             float x = from.X + beside * keep, z = from.Z + ahead * keep; var stand = LeatherAt(x - BootInner / growth) + BootSole / growth;
             var y = Math.Max(rest.Y + Math.Min(Math.Max(0f, stand - rest.Y), OutgrownRise * over), from.Y - Below(reach, wide * keep, growth));
             // Too far for the leg: nearer along the same line, as the solver would draw it. Shortening the height alone would throw the foot as the leg comes to lie level.
@@ -489,16 +489,28 @@ namespace KingmakerMountedCombat.Domain
             return way * (2f - way);
         }
         private static float PastTwoSizes(float growth) => Math.Max(0f, Math.Min(1f, (growth - TwoSizes * (1f + OrdinaryBand)) / (FourSizes - TwoSizes * (1f + OrdinaryBand))));
+        // How wide the foot may stand that the grown Dog would spread to wide; first is the width at the ordinary size. At most the widest spread, and it comes to that gently: growing fast
+        // and stopping at once, the foot went 76 mm in one step on a back that turned as well. And from one size to two it comes to keep a little nearer than the leg reaches, for a foot
+        // as far out as that lies at the height of the hip, and the next small step dropped it by 70 mm.
+        private static float Spread(float wide, float first, float legLength, float reach, float growth)
+        {
+            var most = Math.Max(WidestSpread * legLength, first); if (NearerThanReach * reach < most) most += (NearerThanReach * reach - most) * PastOneSize(growth);
+            var room = most - first; if (room <= 0.0001f) return Math.Min(wide, most);
+            var way = (wide - first) / room; if (way <= 1f - SpreadEase) return wide; if (way >= 1f + SpreadEase) return most;
+            var past = way - 1f + SpreadEase; return first + room * (way - past * past / (4f * SpreadEase));
+        }
+        // 0 up to one size apart, 1 from two sizes on.
+        private static float PastOneSize(float growth) { const float one = OneSize * (1f + OrdinaryBand); return Math.Max(0f, Math.Min(1f, (growth - one) / (TwoSizes - one))); }
         // How far under the hip a leg of that reach puts the foot that stands so wide. Of a leg that lies nearly level the foot falls far as it comes a little nearer: that height is a
-        // root, and steep at its beginning. So up to half the reach it begins with a slope instead and passes into the root without a kink (outside reviews of KI11B: in a change of size a
-        // foot went up to 82 mm in one step). Nothing of it where the two are one size apart, all of it from two sizes on.
+        // root, and steep at its beginning. So up to SoftDrop of the reach it begins with a slope instead and passes into the root without a kink (outside reviews of KI11B: in a change of
+        // size a foot went up to 82 mm in one step, and 89 mm on a back that turned as well). Nothing of it where the two are one size apart, all of it from two sizes on.
         private static float Below(float reach, float wide, float growth)
         {
-            var square = Math.Max(0f, reach * reach - wide * wide); const float one = OneSize * (1f + OrdinaryBand);
-            var soft = 0.5f * reach * Math.Max(0f, Math.Min(1f, (growth - one) / (TwoSizes - one))); if (square >= soft * soft) return (float)Math.Sqrt(square);
+            var square = Math.Max(0f, reach * reach - wide * wide);
+            var soft = SoftDrop * reach * PastOneSize(growth); if (square >= soft * soft) return (float)Math.Sqrt(square);
             var share = square / (soft * soft); return 0.5f * soft * share * (3f - share);
         }
-        private const float OneSize = 1f / 0.66f;
+        private const float OneSize = 1f / 0.66f, SoftDrop = 0.8f, NearerThanReach = 0.97f, SpreadEase = 0.6f;
         // By how much a leg turns with the back. One that hangs from the hip does not: a back that dips and rolls turns to and fro with that, and the leg would swing under a still hip.
         public static float LegTurn(float growth, float turn) => turn * (1f - Hanging(growth));
 
