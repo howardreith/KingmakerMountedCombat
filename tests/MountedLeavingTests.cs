@@ -130,21 +130,26 @@ namespace KingmakerMountedCombat.Tests
         private static void OnlyTheSeat()
         {
             for (var bits = 0; bits < 8; bits++)
-                TestRunner.Equal(bits == 3, MountedLeavingPolicy.OnlyTheSeatLeft((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0), "facts " + bits);
-            // Seen from (1, 1), the foe 2 m to the east. The angle is the step's own, 0 straight away.
-            foreach (var step in new[] { 0.001f, 0.03f, 0.1f })
-                for (var angle = 0; angle < 360; angle += 5)
-                {
-                    float x = (float)System.Math.Cos(angle * System.Math.PI / 180) * step, z = (float)System.Math.Sin(angle * System.Math.PI / 180) * step;
-                    TestRunner.Equal(angle <= 75 || angle >= 285, MountedLeavingPolicy.WalksAway(1f, 1f, 3f, 1f, 3f + x, 1f + z), "a step of " + step + " at " + angle + " degrees");
-                }
-            // Along a circle around the animal, however long the step.
-            foreach (var turn in new[] { 1, 10, 45, 90 })
-            {
-                double a = turn * System.Math.PI / 180;
-                TestRunner.True(!MountedLeavingPolicy.WalksAway(1f, 1f, 3f, 1f, 1f + 2f * (float)System.Math.Cos(a), 1f + 2f * (float)System.Math.Sin(a)), "a circle, " + turn + " degrees");
-            }
-            TestRunner.True(!MountedLeavingPolicy.WalksAway(1f, 1f, 3f, 1f, 3f, 1f), "no step at all");
+                TestRunner.Equal(bits == 7, MountedLeavingPolicy.OnlyTheSeatLeft((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0), "facts " + bits);
+            // The seat of a Horse, 0.468 m ahead of its middle, and a reach of 2.829 m. The foe starts ahead and steps while the animal turns.
+            // turned by 60 degrees, 15 cm within reach, 3 cm outwards: the turn had lost it already, and from the old seat it is still in reach.
+            TestRunner.True(SeatOnly(60, 3.147f, 0f, 0.03f, 0f), "a small step outwards during a wide turn");
+            TestRunner.True(SeatOnly(60, 3.147f, 0f, 0f, 0f), "a foe that stands");
+            TestRunner.True(SeatOnly(60, 3.147f, 0f, -0.03f, 0f), "a foe that comes nearer");
+            // turned by 20 degrees, 9 mm within the new seat's reach, past the animal more than away from it: it crosses that edge itself.
+            TestRunner.True(!SeatOnly(20, 3.255f, 0f, 0.02f, 0.1f), "a flat step over the edge the turn had left");
+            // A step that leaves the old reach too is the foe's own, however far the animal turned.
+            TestRunner.True(!SeatOnly(60, 3.147f, 0f, 0.2f, 0f), "a long step outwards during a wide turn");
+            TestRunner.True(!SeatOnly(0, 3.247f, 0f, 0.1f, 0f), "no turn at all");
+        }
+
+        private static bool SeatOnly(double turned, float x, float z, float stepX, float stepZ)
+        {
+            const float ahead = 0.468f, reach = 2.829f;
+            float seatX = ahead * (float)System.Math.Cos(turned * System.Math.PI / 180), seatZ = -ahead * (float)System.Math.Sin(turned * System.Math.PI / 180);
+            System.Func<float, float, float, float, bool> within = (sx, sz, px, pz) => System.Math.Sqrt((px - sx) * (px - sx) + (pz - sz) * (pz - sz)) < reach;
+            TestRunner.True(within(ahead, 0f, x, z) && !within(seatX, seatZ, x + stepX, z + stepZ), "the case begins in reach and ends out of it");
+            return MountedLeavingPolicy.OnlyTheSeatLeft(true, within(ahead, 0f, x + stepX, z + stepZ), !within(seatX, seatZ, x, z));
         }
 
         private static void UnknownUnits()

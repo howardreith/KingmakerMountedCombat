@@ -71,23 +71,23 @@ namespace KingmakerMountedCombat.Integration
             var targetMoved = targetMount == null && Moved(target);
             var seatOnly = false;
             if (!MountedLeavingPolicy.Refuses(attackerMount != null, attackerCarried, targetMount != null, targetCarried, targetMoved) &&
-                !(seatOnly = attackerMount != null && OnlyTheSeatLeft(attacker, attackerMount, target))) return false;
+                !(seatOnly = attackerMount != null && OnlyTheSeatLeft(attacker, target))) return false;
             RefusedCount++;
             logger?.Info("No attack of opportunity for leaving reach: attacker=" + attacker.UniqueId + (attackerMount == null ? "" : " (seated, mount moved=" + attackerCarried + ")") +
-                "; target=" + target.UniqueId + (targetMount == null ? " (moved=" + targetMoved + ")" : " (seated, mount left=" + targetCarried + ")") + (seatOnly ? "; only the attacker's seat turned away from it" : "") + ".");
+                "; target=" + target.UniqueId + (targetMount == null ? " (moved=" + targetMoved + ")" : " (seated, mount left=" + targetCarried + ")") + (seatOnly ? "; only the attacker's seat turned away from it" : "") + "; reactions left=" + attacker.CombatState.AttackOfOpportunityCount + ".");
             return true;
         }
 
-        // The mount stands. Native's own question of reach (UnitEngagementExtension.IsReach), asked as if the seat had not swung
-        // since the last check. Where either was not seen then, native's answer stays.
-        private static bool OnlyTheSeatLeft(UnitEntityData attacker, UnitEntityData mount, UnitEntityData target)
+        // The mount stands. Native's own question of reach (UnitEngagementExtension.IsReach), asked once as if the seat had not swung
+        // since the last check, and once as if the target had not stepped. Where either was not seen then, native's answer stays.
+        private static bool OnlyTheSeatLeft(UnitEntityData attacker, UnitEntityData target)
         {
             float x, y, z, fromX, fromY, fromZ;
             var hand = attacker.GetThreatHand();
             if (hand == null || !places.Was(attacker, out x, out y, out z) || !places.Was(target, out fromX, out fromY, out fromZ)) return false;
-            Vector3 seat = attacker.Position, at = target.Position, place = mount.Position;
-            var reached = attacker.IsReach(target, hand, new Vector3(at.x + seat.x - x, at.y + seat.y - y, at.z + seat.z - z));
-            return MountedLeavingPolicy.OnlyTheSeatLeft(true, reached, MountedLeavingPolicy.WalksAway(place.x, place.z, fromX, fromZ, at.x, at.z));
+            Vector3 seat = attacker.Position, at = target.Position;
+            return MountedLeavingPolicy.OnlyTheSeatLeft(true, attacker.IsReach(target, hand, new Vector3(at.x + seat.x - x, at.y + seat.y - y, at.z + seat.z - z)),
+                !attacker.IsReach(target, hand, new Vector3(fromX, fromY, fromZ)));
         }
 
         private static bool Moved(UnitEntityData unit)

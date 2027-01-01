@@ -24,18 +24,11 @@ namespace KingmakerMountedCombat.Domain
             return targetSeated ? !targetCarried : !targetMoved;
         }
 
-        // The mount stands and turns, and the target moves in the same moment. reachedFromOldSeat: from where the seat was at the last
-        // check the target would still be in reach, so its own step did not take it out. Then it left only if it is walking away.
-        public static bool OnlyTheSeatLeft(bool attackerSeated, bool reachedFromOldSeat, bool walksAway) => attackerSeated && reachedFromOldSeat && !walksAway;
-
-        // Whether a step leads away from a place that stands still: at least a quarter of it is outward, seen from its middle. A circle
-        // around the place has no outward part, and walking past has one only once the nearest point is behind.
-        public static bool WalksAway(float placeX, float placeZ, float fromX, float fromZ, float toX, float toZ)
-        {
-            float stepX = toX - fromX, stepZ = toZ - fromZ, outX = (fromX + toX) / 2f - placeX, outZ = (fromZ + toZ) / 2f - placeZ;
-            double step = System.Math.Sqrt(stepX * stepX + stepZ * stepZ), way = System.Math.Sqrt(outX * outX + outZ * outZ);
-            return step > 0d && (stepX * outX + stepZ * outZ) >= 0.25d * step * way;
-        }
+        // The mount stands and turns, and the target moves in the same moment; afterwards the target is out of reach. Whichever of the
+        // two is taken first, the target's own step has to cross the edge of the reach, or it did not leave:
+        // step first, seat where it was: stepStaysInReach, the target would still be in reach after its step;
+        // turn first: turnAlreadyLostIt, the target was out of reach before it stepped.
+        public static bool OnlyTheSeatLeft(bool attackerSeated, bool stepStaysInReach, bool turnAlreadyLostIt) => attackerSeated && stepStaysInReach && turnAlreadyLostIt;
     }
 
     // Where each unit stood at the last engagement check. HasMotionThisTick cannot answer this: UnitMoveController stamps
