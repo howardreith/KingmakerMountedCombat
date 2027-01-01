@@ -82,8 +82,8 @@ namespace KingmakerMountedCombat.Domain
         // or the legacy unified turn). With separate turns it never can, so the rider's refusal is answered at its own terminal.
         public bool MountMayFollow;
         public bool RiderAttackCommand, CapabilityIsCause, TargetInvalid;
-        // The order is the rider's with a bow, and its animal was sent to an enemy that was out of its reach when it could strike: it may not
-        // ride for such an order, so it ended without a strike.
+        // The order is the rider's with a bow, and what its animal was sent to do ended through the animal alone: the enemy was out of its
+        // reach before a blow, and it may not ride for such an order, or it could not act any more.
         public bool RangedOrder, MountLostItsOpportunity;
         // Delivery evidence of the ending wrapper: its own OnAction ran, an attack rule was raised, or attacks completed.
         // Native IsActed is NOT delivery: UnitCommand.ForceFinish sets it without calling OnAction (review R1-F3).

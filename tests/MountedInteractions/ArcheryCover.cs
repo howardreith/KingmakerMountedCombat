@@ -93,6 +93,19 @@ static partial class Archery
         if (with && mounted) table.Check(Covers(table.Mount, enemy, table.Rider, Kingmaker.RuleSystem.AttackType.Ranged) != 0 && Excluded > least, "the animal is in the way by Proper Flanking's own count, and is left out");
         if (with && !mounted) table.Check(Excluded == least, "on foot nothing is left out");
         Lawful(table.Rider, 1, Shooting, "the rider");
+        Lawful(table.Mount, 0, 0, "the animal");
+        Over();
+    }
+
+    // Each time the enemy was asked for an attack of opportunity in earnest: how many it had before and after, and what came of it.
+    private static readonly List<string> asks = new List<string>();
+    private static void Asked(Kingmaker.Controllers.Combat.UnitCombatState __instance, UnitEntityData target, bool simulate, out int __state) => __state = __instance.AttackOfOpportunityCount;
+    private static void Answered(Kingmaker.Controllers.Combat.UnitCombatState __instance, UnitEntityData target, bool simulate, bool __result, int __state)
+    {
+        if (__instance.Unit != enemy) return;
+        // A question only, which costs nothing.
+        if (simulate) { if (__state != __instance.AttackOfOpportunityCount) asks.Add("a mere question cost one"); return; }
+        asks.Add(target.UniqueId + " " + (__result ? "struck at" : "refused") + " " + __state + " to " + __instance.AttackOfOpportunityCount);
     }
 
     [Scenario("An enemy beside the archer strikes at the shot with and without Proper Flanking 2, and somebody standing between the two stops it, mounted as on foot",
@@ -109,6 +122,10 @@ static partial class Archery
         if (part[1] == "friend near") Stands((table.Rider.Position.x + enemy.Position.x) / 2, 0.7f);
         // Ready to strike back, as after its own turn.
         enemy.Stats.AttackOfOpportunityCount.BaseValue = 1; enemy.CombatState.AttackOfOpportunityCount = 1; enemy.CombatState.Cooldown.Initiative = 0;
+        // Before every other hook and after all of them.
+        Func<string, int, HarmonyMethod> hook = (name, priority) => new HarmonyMethod(typeof(Archery).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)) { prioritiy = priority };
+        HarmonyInstance.Create("kmc.tests.reactions").Patch(typeof(Kingmaker.Controllers.Combat.UnitCombatState).GetMethod("AttackOfOpportunity"), hook("Asked", 1000), hook("Answered", -1000));
+        asks.Clear();
         table.Frames(3);
         Aim();
         table.Seconds(7);
@@ -116,7 +133,14 @@ static partial class Archery
         Runner.Measured("struck at the shooter: " + string.Join(", ", shots.Reactions.Select(roll => roll.Initiator.UniqueId + ">" + roll.Target.UniqueId + " cover " + Soft(roll)).ToArray()) + "; engaged by " + string.Join(", ", table.Rider.CombatState.EngagedBy.Select(unit => unit.UniqueId).ToArray()));
         var refused = with && part[1] == "friend near";
         table.Check(shots.Reactions.Count == (refused ? 0 : 1) && shots.Reactions.All(roll => roll.Initiator == enemy && roll.Target == table.Rider && Soft(roll) == 0), "one attack of opportunity at the shooter, none through somebody else");
+        Runner.Measured("the enemy was asked: " + string.Join(", ", asks.ToArray()));
+        table.Check(asks.Count(ask => ask == "Rider struck at 1 to 0") == (refused ? 0 : 1) && asks.All(ask => ask == "Rider struck at 1 to 0" || ask == (refused ? "Rider refused 1 to 1" : "Rider refused 0 to 0")) && (!refused || asks.Count > 0),
+            "the one it strikes with is spent for it, and none when the other mod refuses");
+        table.Check(enemy.CombatState.AttackOfOpportunityCount == (refused ? 1 : 0), "and that is what it has left: " + enemy.CombatState.AttackOfOpportunityCount);
         table.Check(By(table.Rider) == Shooting, "the shots are made");
+        Lawful(table.Rider, 1, Shooting, "the rider");
+        Lawful(table.Mount, mounted ? 1 : 0, Biting, "the animal");
+        Over();
         if (with) table.Check(Excluded > least == mounted, "the animal alone would have stopped it, and is left out; on foot nothing is");
     }
 
@@ -152,6 +176,9 @@ static partial class Archery
         var expected = with && part[1] == "friend between" ? 0 : 1;
         table.Check(enemy.CombatState.EngagedBy.SequenceEqual(new[] { animal ? table.Mount : friend }), "only the one who has the feat too fights the enemy");
         table.Check(By(table.Rider) == Shooting && shots.Told.Where(shot => shot.Roll.Initiator == table.Rider).All(shot => bonus(shot) == expected), "every shot has the feat's bonus, unless its other owner is in the way and Proper Flanking is there: " + expected);
+        Lawful(table.Rider, 1, Shooting, "the rider");
+        Lawful(table.Mount, animal ? 1 : 0, Biting, "the animal");
+        Over();
     }
 
     private static string Hooks(MethodBase method)

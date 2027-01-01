@@ -2066,6 +2066,7 @@ namespace KingmakerMountedCombat.Integration
         /* COMMAND_REPORT_TERMINAL */
         /* COMMAND_DESCRIBE_OUTCOME */
         /* COMMAND_TARGET_REASON */
+        /* COMMAND_SEQUENCE_STARTED */
         /* COMMAND_RECORD_TARGET_INVALIDATION */
         /* COMMAND_CONTINUE_ROUTINE */
         // Native UnitAttack's per-attack target update reaches this through the installed sequence hook (production patch).
@@ -3847,6 +3848,23 @@ namespace Harness
                 Check(pair.Combat.StockAttackMountDispatchCount == 1 && UnitAttack.Acts(world.Horse) == 0 && UnitAttack.StandardSpends == 0 &&
                     world.Horse.HasStandard && world.Horse.Position.Equals(new Vector3()) && world.NativeApproachSteps == 0 && pair.CarrierTicks == 0,
                     "ranged follow-through " + pair.Arrangement + ": target leaving reach before start causes no horse attack, spending or chase");
+            }
+        }
+
+        // Real time, the archer cooling down and the enemy a hand's breadth beyond the horse's strike, which the quick look lets pass: for the
+        // player's order the strike's own admission decides; an automatic order, which the game renews, is planned as it always was.
+        private static void RangedOrderAtTheEdgeOfTheHorsesReach()
+        {
+            foreach (var automatic in new[] { false, true })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(HorseReach + 0.04f, 0f, 0f), null, false);
+                var controller = Controller7(world, false);
+                controller.RiderPrimaryAction = MountedCombatActionKind.RiderRanged; world.Rider.FirstWeapon.Blueprint.IsRanged = true; world.Rider.WeaponRange = 10f;
+                world.Rider.HasStandard = false;
+                controller.BeginOrder(world.Target, automatic, melee: false);
+                var decision = controller.PlanDispatch(world.Target, false, false).Decision;
+                Check(controller.MountInPrimaryRange && !controller.HorseFollowThroughAdmissible(world.Target) && (decision == MountedStockAttackDecision.DispatchMount) == automatic,
+                    "ranged order at the edge of the horse's reach, " + (automatic ? "automatic" : "the player's") + ": " + decision);
             }
         }
 
@@ -6703,12 +6721,12 @@ namespace Harness
         private static void ChargeFollowThrough()
         {
             foreach (var turnBased in new[] { true, false })
-            foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "target 4 cm beyond the horse's reach", "horse spent",
+            foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "target 4 cm beyond the horse's reach", "horse spent", "horse spent, the rider takes a bow",
                 "horse never ready", "newer player order", "party AI released the charge", "charge replaced by a brain command", "charge cancelled", "Stop before the hand-over",
                 "save released the charge", "strike not delivered", "rider's turn ended", "separate turns", "rider's reaction waits", "player's order waits",
                 "rider's reaction runs", "player's order runs", "player's order in the slot", "mount's reaction waits" })
             {
-                if (turnBased ? kase == "horse never ready" : kase == "rider's turn ended" || kase == "separate turns") continue;
+                if (turnBased ? kase == "horse never ready" || kase == "horse spent, the rider takes a bow" : kase == "rider's turn ended" || kase == "separate turns") continue;
                 var world = NewWorld(new Vector3(0f, 0f, 0f), kase == "target out of the horse's reach" ? new Vector3(HorseReach + 0.06f, 0f, 0f) : kase == "target 4 cm beyond the horse's reach" ? new Vector3(HorseReach + 0.04f, 0f, 0f) : new Vector3(1.5f, 0f, 0f), null, turnBased);
                 world.Rider.WeaponRange = 3.0f; world.Rider.AttackCount = 1;
                 world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
@@ -6720,7 +6738,7 @@ namespace Harness
                 if (kase != "strike not delivered") { Deliver(world, charge, world.Rider); charge.FinishSuccess(); }
                 world.Rider.HasStandard = false;
                 var riderActs = UnitAttack.Acts(world.Rider);
-                if (kase == "horse spent" || kase == "horse never ready") world.Horse.HasStandard = false;
+                if (kase.StartsWith("horse spent") || kase == "horse never ready") world.Horse.HasStandard = false;
                 if (kase.StartsWith("target fell")) Fall(world.Target);
                 var start = world.Horse.Position;
                 // The usual order: the game queues the reaction behind the landed strike and promotes it, and that promotion releases the
@@ -6775,9 +6793,12 @@ namespace Harness
                     }
                     controller.UpdateWithCharge();
                 };
-                drive(8);
+                drive(4);
+                // The charge owes the horse its attack whatever the rider holds by the time it can make it.
+                if (kase == "horse spent, the rider takes a bow") { controller.RiderPrimaryAction = MountedCombatActionKind.RiderRanged; world.Rider.FirstWeapon.Blueprint.IsRanged = true; world.Rider.WeaponRange = 10f; }
+                drive(4);
                 var waited = wrappers.Count == 0 && controller.HasStockAttackIntent && controller.Log.Count(line => line.StartsWith("Mounted charge summary")) == 0;
-                if (kase == "horse spent" && !turnBased) { world.Horse.HasStandard = true; world.Ready[world.Horse] = true; drive(8); }
+                if (kase.StartsWith("horse spent") && !turnBased) { world.Horse.HasStandard = true; world.Ready[world.Horse] = true; drive(8); }
                 if (kase == "horse never ready") { Kingmaker.Game.Instance.TimeController.GameTime += TimeSpan.FromSeconds(6.6); drive(2); }
                 if (kase == "rider's reaction runs")
                 {
@@ -6794,7 +6815,7 @@ namespace Harness
                 for (var tick = 0; tick < 4; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
                 if (waiting != null) waiting.Executor.Commands.Queue.Remove(waiting);
                 keptWaiting &= Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity.Rules.Count == reactions + (kase == "rider's reaction runs" ? 1 : 0);
-                var strikes = kase == "target stands" || kase == "target 4 cm beyond the horse's reach" || kase == "rider's reaction waits" || kase == "rider's reaction runs" || b != null || kase == "horse spent" && !turnBased || kase == "party AI released the charge" || kase == "charge replaced by a brain command";
+                var strikes = kase == "target stands" || kase == "target 4 cm beyond the horse's reach" || kase == "rider's reaction waits" || kase == "rider's reaction runs" || b != null || kase.StartsWith("horse spent") && !turnBased || kase == "party AI released the charge" || kase == "charge replaced by a brain command";
                 var reasons = new Dictionary<string, string>
                 {
                     { "target fell, nobody in reach", "the target fell and the mount reaches no other enemy" }, { "target out of the horse's reach", "the target is out of the mount's reach" },
@@ -6810,7 +6831,7 @@ namespace Harness
                     // Only a mount left out of its own reach is explained on screen, once.
                     (kase == "target out of the horse's reach" ? controller.Warnings.Count == 1 && controller.Warnings[0] == MountedChargeFollowThroughPolicy.OutOfMountReachFeedback("Horse")
                         : controller.Warnings.Count == 0) &&
-                    (kase != "horse never ready" && (kase != "horse spent" || turnBased) || waited),
+                    (kase != "horse never ready" && (!kase.StartsWith("horse spent") || turnBased) || waited),
                     "charge follow-through " + (turnBased ? "TB " : "RT ") + kase + ": horse wrappers " + wrappers.Count + ", strikes " + struck.Count + ", charge attacks right " + charged + ", order ended " + ended +
                     ", rider acts after the charge " + (UnitAttack.Acts(world.Rider) - riderActs) + ", warnings " + controller.Warnings.Count + "; " + summary);
             }
@@ -21863,6 +21884,7 @@ namespace Harness
             try { Round4WaitAndClocks(); } catch (Exception exception) { Check(false, "PR-1 round 4 case 7 threw " + exception); }
             try { Round5TerminalAndFeedback(); } catch (Exception exception) { Check(false, "PR-1 round 5 terminal/feedback threw " + exception); }
             try { Alpha8OrdinaryExhaustionIsQuiet(); } catch (Exception exception) { Check(false, "alpha.8 ordinary exhaustion threw " + exception); }
+            RangedOrderAtTheEdgeOfTheHorsesReach();
             try { RangedPairFollowThrough(); } catch (Exception exception) { Check(false, "ranged pair follow-through threw " + exception); }
             try { RangedPairFollowThroughLifecycle(); } catch (Exception exception) { Check(false, "ranged pair follow-through lifecycle threw " + exception); }
             try { MountedRangedProvocation(); } catch (Exception exception) { Check(false, "mounted ranged provocation threw " + exception); }

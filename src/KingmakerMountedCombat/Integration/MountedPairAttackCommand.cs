@@ -1416,7 +1416,8 @@ namespace KingmakerMountedCombat.Integration
         // accepted player work. Checked at start, before release and during windup, so an installed wrapper stops too.
         internal Func<bool> RetainedOrderSupersededCheck;
 
-        // This command may not ride and found its target out of reach when it was about to start: no strike, no carrier, nothing paid.
+        // This command may not ride, and its target was out of its reach when it was about to start, or left it before one of its blows:
+        // the game ends it there. What it has not delivered is not paid for.
         internal bool EndedOutOfReachWithoutApproach { get; private set; }
 
         private bool EndIfSupersededBeforeDelivery()
@@ -1447,6 +1448,8 @@ namespace KingmakerMountedCombat.Integration
             // a later Stop/retarget cannot reuse an earlier range observation.
             if (nativeSequenceTick && admission == MountedPairNativeAdmissionState.OutsidePairRange)
                 nativeMeleeTailRangeRejected = true;
+            if (nativeSequenceTick && targetValid && !allowApproach && admission != MountedPairNativeAdmissionState.Admitted)
+                EndedOutOfReachWithoutApproach = true;
             return targetValid && admission == MountedPairNativeAdmissionState.Admitted;
         }
 

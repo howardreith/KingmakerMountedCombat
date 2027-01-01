@@ -66,17 +66,45 @@ static partial class Archery
         return state.IsDead || state.IsFinallyDead ? "dead" : state.IsUnconscious ? "unconscious" : state.Prone.Active || state.HasCondition(UnitCondition.Prone) ? "prone" : "standing";
     }
 
-    // What one of the two began and paid, by the command itself: the game's own commands and cooldowns, looked at after every frame.
+    // The actions of a unit that are spent: standard, move and swift.
+    private struct Spent
+    {
+        public float Standard, Move, Swift;
+        public static Spent Of(UnitEntityData unit) { var now = unit.CombatState.Cooldown; return new Spent { Standard = now.StandardAction, Move = now.MoveAction, Swift = now.SwiftAction }; }
+        public override string ToString() => Standard.ToString("0.00") + "/" + Move.ToString("0.00") + "/" + Swift.ToString("0.00");
+    }
+
+    // One payment: the command it was for, and what its owner had spent just before and just after the game's own call that charges for it.
+    private sealed class Payment
+    {
+        public UnitCommand For;
+        public Spent Before, After;
+        // The game's price of an attack. In turns it is added, a full attack costing the move action as well. Without turns an attack is six
+        // seconds from its start, and the move action is not touched.
+        public bool Right(bool full, float since) => Near(Before.Swift, After.Swift) &&
+            (turns ? Near(After.Standard - Before.Standard, 6) && Near(After.Move - Before.Move, full ? 3 : 0) : Near(Before.Standard, 0) && Near(After.Standard, 6 - since) && Near(After.Move, Before.Move));
+        public bool Fair;
+    }
+    private static bool Near(float one, float other) => Math.Abs(one - other) < 0.001f;
+
+    // What one of the two began and paid, by the command itself: the game's own commands, its own call that charges for each of them, and
+    // what is spent, looked at after every frame.
     private sealed class Book
     {
         public readonly List<UnitCommand> Begun = new List<UnitCommand>();
-        // What was still to be waited for when each of them began, and the commands that were paid for, once for every time.
+        // What was still to be waited for when each of them began, and every payment.
         public readonly List<float> Waited = new List<float>();
-        public readonly List<UnitCommand> Paid = new List<UnitCommand>();
+        public readonly List<Payment> Paid = new List<Payment>();
+        // Whatever became more or less without a payment, a step or the time that goes by.
+        public readonly List<string> Unexplained = new List<string>();
         // How long the unit has walked, by its own steps: when, and how many seconds of movement.
         public readonly List<KeyValuePair<double, float>> Walked = new List<KeyValuePair<double, float>>();
-        public float Cooldown;
+        public float Cooldown => Last.Standard;
+        public Spent Last;
+        // Since the last look.
+        public float PaidStandard, PaidMove, PaidSwift;
         public Vector3 Stood;
+        public Book(UnitEntityData unit) { Last = Spent.Of(unit); Stood = unit.Position; }
         public void Begins(UnitCommand order) { if (order != null && !Begun.Contains(order)) { Begun.Add(order); Waited.Add(Cooldown); } }
     }
     private static readonly Dictionary<UnitEntityData, Book> books = new Dictionary<UnitEntityData, Book>();
@@ -89,24 +117,71 @@ static partial class Archery
         ErrorLog.Errors.RemoveAll(line => line.Contains("Exact KMC Horse Bite animation rejected: expected one native Bite SpecialAttack action, observed 0."));
         foreach (var entry in books)
         {
-            var book = entry.Value; var order = entry.Key.Commands.Standard; var cooldown = Table.Standard(entry.Key);
+            var book = entry.Value; var order = entry.Key.Commands.Standard; var now = Spent.Of(entry.Key);
             if (order != null && order.IsStarted) book.Begins(order);
-            if (cooldown > book.Cooldown + 0.01f) book.Paid.Add(book.Begun.LastOrDefault());
-            var step = Table.Level(entry.Key.Position - book.Stood).magnitude;
-            if (step > 0.0001f) book.Walked.Add(new KeyValuePair<double, float>(clock, step / (entry.Key.Blueprint.Speed.Meters / 3)));
-            book.Cooldown = cooldown; book.Stood = entry.Key.Position;
+            var step = Table.Level(entry.Key.Position - book.Stood).magnitude / (entry.Key.Blueprint.Speed.Meters / 3);
+            if (step > 0.0001f) book.Walked.Add(new KeyValuePair<double, float>(clock, step));
+            // In turns a step is charged as it is made. Time gives back a frame at a time, in turns only while nobody can act.
+            var passes = !turns || TurnBased.Controllers.CombatController.IsPassing() || table.Turn == null || table.Turn.Unit != table.Rider;
+            Func<float, float, float, float, bool> explained = (was, paid, walked, left) =>
+                left <= was + paid + walked + 0.001f && left >= Math.Max(0, was + paid - (passes ? GameWorld.FrameSeconds : 0)) - 0.001f;
+            if (!explained(book.Last.Standard, book.PaidStandard, 0, now.Standard) || !explained(book.Last.Swift, book.PaidSwift, 0, now.Swift) ||
+                !explained(book.Last.Move, book.PaidMove, turns ? step + 0.06f : 0, now.Move))
+                book.Unexplained.Add("at " + clock.ToString("0.00") + " s " + book.Last + " became " + now);
+            book.Last = now; book.PaidStandard = book.PaidMove = book.PaidSwift = 0; book.Stood = entry.Key.Position;
         }
     }
 
+    // The game's one call that charges a unit for a command, before and after.
+    private static void Charges(UnitCommand command, out Payment __state) => __state = new Payment { For = command, Before = Spent.Of(command.Executor) };
+    private static void Charged(UnitCommand command, Payment __state)
+    {
+        Book book;
+        if (!books.TryGetValue(command.Executor, out book)) return;
+        __state.After = Spent.Of(command.Executor);
+        // Attacks only. An attack of opportunity and a ride pass here too and have no price: if anything changed for one, it stays unexplained.
+        if (!(command is Kingmaker.UnitLogic.Commands.UnitAttack)) return;
+        __state.Fair = __state.Right(TurnBased.Utility.UnitCommandExtensions.IsFullRoundAction(command), command.TimeSinceStart);
+        book.PaidStandard += __state.After.Standard - __state.Before.Standard;
+        book.PaidMove += __state.After.Move - __state.Before.Move;
+        book.PaidSwift += __state.After.Swift - __state.Before.Swift;
+        book.Paid.Add(__state);
+    }
+
     // From an attack before all this.
-    private static void MustRecover(UnitEntityData unit, float seconds) => books[unit].Cooldown = unit.CombatState.Cooldown.StandardAction = seconds;
+    private static void MustRecover(UnitEntityData unit, float seconds) { unit.CombatState.Cooldown.StandardAction = seconds; books[unit].Last = Spent.Of(unit); }
 
     // Without turns the three shots take their time; then the attack itself is over.
     private static void Volley(int attacks = 1)
     {
-        table.Until(() => By(table.Rider) >= attacks * Shooting, 9, "the rider's whole attack");
+        table.Until(() => By(table.Rider) >= attacks * Shooting, 16, "the rider's whole attack");
         table.Seconds(.6);
         Runner.Measured("the rider strikes at " + string.Join(", ", shots.Told.Where(shot => shot.Roll.Initiator == table.Rider).Select(shot => shot.At.ToString("0.00")).ToArray()) + " s");
+    }
+
+    // Without turns an order outlives its attacks, and after one attack nothing shows yet whether it does. So every case is seen through
+    // until the archer has been ready again: the pair's order goes on with a second attack like the first, and ends when it is told to
+    // stop. Everything else is over by then and does nothing more.
+    private static void SeenThrough(bool goesOn, int attacks = 1)
+    {
+        if (goesOn)
+        {
+            table.Check(Ordered, "the order goes on");
+            var order = Order;
+            Volley(++attacks);
+            table.Check(Ordered && Order == order, "it is still the same order");
+            Lawful(table.Rider, attacks, Shooting, "the rider, once more");
+            table.Stop();
+            table.Frames(2);
+        }
+        var rolls = shots.All.Count;
+        if (!goesOn) Over();
+        table.Until(() => Table.Standard(table.Rider) == 0 && Table.Standard(table.Mount) == 0, 12, "both are ready again");
+        table.Seconds(1.5);
+        table.Check(shots.All.Count == rolls, "nothing more comes of it: " + (shots.All.Count - rolls));
+        Lawful(table.Rider, attacks, Shooting, "the rider, seen through");
+        Lawful(table.Mount, -1, Biting, "the animal, seen through");
+        Over();
     }
 
     // Each attack is one command of its own, begun when its unit was ready, paid once if it struck and not at all if it did not, and never
@@ -115,12 +190,14 @@ static partial class Archery
     {
         var book = books[unit];
         var struck = shots.Told.Where(shot => shot.Roll.Initiator == unit).ToList();
-        Runner.Measured(what + ": " + unit.UniqueId + " began " + book.Begun.Count + ", waited " + string.Join("/", book.Waited.Select(one => one.ToString("0.##")).ToArray()) + ", paid " + book.Paid.Count + ", rolls by command " +
+        Runner.Measured(what + ": " + unit.UniqueId + " began " + book.Begun.Count + ", waited " + string.Join("/", book.Waited.Select(one => one.ToString("0.##")).ToArray()) + ", paid " + string.Join(", ", book.Paid.Select(one => one.Before + " to " + one.After).ToArray()) + ", rolls by command " +
             string.Join("/", book.Begun.Select(one => struck.Count(shot => shot.By == one) + "").ToArray()));
         table.Check(struck.All(shot => shot.By != null && book.Begun.Contains(shot.By)), "every roll belongs to a command that was begun");
         table.Check(book.Waited.All(one => one < 0.01f), "nobody begins before they are ready");
-        foreach (var one in book.Begun) table.Check(book.Paid.Count(paid => paid == one) == (struck.Any(shot => shot.By == one) ? 1 : 0) && struck.Count(shot => shot.By == one) <= routine, "each attack is paid once and no longer than it may be");
+        foreach (var one in book.Begun) table.Check(book.Paid.Count(paid => paid.For == one) == (struck.Any(shot => shot.By == one) ? 1 : 0) && struck.Count(shot => shot.By == one) <= routine, "each attack is paid once and no longer than it may be");
         table.Check(book.Paid.Count == book.Begun.Count(one => struck.Any(shot => shot.By == one)), "nothing else is paid");
+        table.Check(book.Paid.All(one => one.Fair), "each payment is the game's own price, no more and no less, and of no other action");
+        table.Check(book.Unexplained.Count == 0, "nothing is spent or given back besides: " + string.Join("; ", book.Unexplained.ToArray()));
         table.Check(attacks < 0 || book.Paid.Count == attacks, unit.UniqueId + " attacks " + attacks + " time(s): " + book.Paid.Count);
     }
 
@@ -132,11 +209,22 @@ static partial class Archery
         return false;
     }
     private static bool Nothing() => false;
-    // What UnitViewHandsEquipment.StartCombatChangeAnimation does besides moving the hands.
+    // What UnitViewHandsEquipment.StartCombatChangeAnimation does besides moving the hands: while they move no command begins, and a
+    // further change interrupts nothing.
+    private static double handsMove;
     private static bool ChangesWeapons(UnitEntityView __instance, UnitDescriptor unit)
     {
-        if (unit.Unit == __instance.EntityData && unit.Unit.Commands.Standard != null) unit.Unit.Commands.Standard.InterruptAsSoonAsPossible = true;
+        if (unit.Unit == __instance.EntityData) Rearms(unit.Unit);
         return false;
+    }
+    private static void Rearms(UnitEntityData unit)
+    {
+        if (unit.AreHandsBusyWithAnimation) return;
+        if (unit.Commands.Standard != null) unit.Commands.Standard.InterruptAsSoonAsPossible = true;
+        if (handsMove <= 0) return;
+        var busy = new CountingGuard { Value = true };
+        unit.View.HandsEquipment.Set("AreHandsBusyWithAnimation", busy);
+        table.Later(handsMove, () => busy.Value = false);
     }
 
     private const string MountedArchery = "b81926bca1d24a3997cdc8471a84014b";
@@ -145,7 +233,7 @@ static partial class Archery
     private const int Shooting = 3, Biting = 3;
     private static void Meet(string how, float metres, string weapon = "bow", string coverMod = null, bool company = false)
     {
-        mounted = !how.StartsWith("on foot"); turns = !how.EndsWith("real time");
+        handsMove = 0; mounted = !how.StartsWith("on foot"); turns = !how.EndsWith("real time");
         Restart.Install();
         var harmony = HarmonyInstance.Create("kmc.tests.arrows");
         const BindingFlags any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
@@ -153,6 +241,7 @@ static partial class Archery
         harmony.Patch(typeof(Kingmaker.Controllers.Projectiles.ProjectileController).GetMethod("Launch", new[] { typeof(UnitEntityData), typeof(TargetWrapper), typeof(BlueprintProjectile), typeof(RuleAttackRoll), typeof(RulebookEvent) }), stand("Fly"));
         harmony.Patch(typeof(Projectile).GetMethod("CalculateMissTarget", any), stand("Nothing"));
         harmony.Patch(typeof(UnitEntityView).GetMethod("HandleUnitChangeActiveEquipmentSet", any), stand("ChangesWeapons"));
+        harmony.Patch(typeof(Kingmaker.Controllers.Units.UnitActionController).GetMethod("UpdateCooldowns", any), stand("Charges"), stand("Charged"));
         // The weapon as it is seen in the hand.
         foreach (var shown in typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment).GetMethods(any).Where(one => one.Name.StartsWith("Handle"))) harmony.Patch(shown, stand("Nothing"));
         if (coverMod == "before") TakeFlanking();
@@ -168,8 +257,6 @@ static partial class Archery
         Hold(weapon);
         shots = new Shots(); arrows.Clear(); books.Clear(); clock = 0;
         EventBus.Subscribe(shots);
-        foreach (var unit in new[] { table.Rider, table.Mount }) books[unit] = new Book { Stood = unit.Position };
-        table.Watch = Look;
         var fighters = new List<UnitEntityData> { table.Rider, table.Mount, enemy };
         if (company) { friend = table.Companion("Friend", 0, 20); table.World.Arm(friend); fighters.Add(friend); }
         if (turns) table.Fight(fighters.ToArray()); else table.FightInRealTime(fighters.ToArray());
@@ -177,6 +264,8 @@ static partial class Archery
         table.Frames(3);
         // Without turns everybody first waits for their initiative.
         if (!turns) foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.CombatState.Cooldown.Initiative = 0;
+        foreach (var unit in new[] { table.Rider, table.Mount }) books[unit] = new Book(unit);
+        table.Watch = Look;
     }
 
     private static BlueprintItemWeapon Copy(BlueprintItemWeapon club, string name)
@@ -304,6 +393,7 @@ static partial class Archery
         if (mounted && !turns && !bow) { table.Until(() => By(table.Mount) >= Biting, 6, "the animal's whole attack"); table.Seconds(.2); }
         Lawful(table.Mount, mounted && !bow ? 1 : 0, Biting, "the animal, which strikes only what it reaches");
         table.Check(By(table.Mount) == (mounted && !bow ? Biting : 0), "a whole attack of its own: " + By(table.Mount));
+        if (!turns) SeenThrough(mounted);
     }
 
     [Scenario("The enemy falls after the first of three attacks: it is shot on, conscious or not, until it dies; then the order ends",
@@ -322,6 +412,8 @@ static partial class Archery
         Lawful(table.Mount, 0, 0, "the animal");
         table.Check(table.Came(table.Walker) == 0, "nobody walks");
         if (turns || how == "dead") Over();
+        // The order was for a conscious enemy. It holds for one that is prone, not for one that is out.
+        else SeenThrough(mounted && how == "prone");
     }
 
     [Scenario("The first strike knocks the enemy out and the second one kills: with nobody else the attack is over then, with somebody else in reach it goes there, mounted as on foot",
@@ -335,7 +427,7 @@ static partial class Archery
         // Whoever the second one hits dies of it.
         shots.After = count => { if (count == 1) Lies(enemy, dies ? "dead" : "unconscious"); if (count == 2 && !dies) Lies(shots.All[1].Target, "dead"); };
         Aim();
-        table.Seconds(turns ? 7 : 5);
+        table.Seconds(8);
         Tell(kind);
         var hit = string.Join(", ", shots.Told.Select(shot => shot.Roll.Target.UniqueId + " " + shot.Target).ToArray());
         Runner.Measured("hit: " + hit);
@@ -392,11 +484,8 @@ static partial class Archery
         table.Check(table.Came(table.Walker) == 0, "nobody rides after it: " + table.Came(table.Walker));
         if (turns) { Over(); return; }
         // Real time goes on with the same order, when the archer is ready again: a new attack, begun and paid like the first.
-        if (!mounted) return;
-        var order = Order;
-        Volley(2);
-        Lawful(table.Rider, 2, Shooting, "the rider, once more");
-        table.Check(Ordered && Order == order && By(table.Mount) == 0 && table.Came(table.Mount) == 0, "one order, and the animal stays out of it");
+        SeenThrough(mounted);
+        table.Check(By(table.Mount) == 0 && table.Came(table.Walker) == 0, "the animal stays out of it");
     }
 
     [Scenario("The rider still recovers and the animal is ready: the animal does at once what it reaches, the rider follows when ready, and each pays for each attack", "bow, enemy near", "bow, enemy far", "club, enemy near")]
@@ -424,6 +513,8 @@ static partial class Archery
         Lawful(table.Mount, near ? -1 : 0, Biting, "the animal");
         table.Check(Ordered && Order == order, "all of it is the one order");
         table.Check(table.Came(table.Mount) < 0.1f, "nobody rides: " + table.Came(table.Mount));
+        table.Stop(); table.Frames(2);
+        SeenThrough(false, books[table.Rider].Paid.Count);
     }
 
     private static void Puts(UnitEntityData unit, float x) => unit.Position = unit.View.transform.position = new Vector3(x, 0, 0);
@@ -431,37 +522,95 @@ static partial class Archery
     // As far as the quick look lets pass and a little farther than the strike itself reaches.
     private static float Edge => table.Mount.Position.x + table.Mount.View.Corpulence + enemy.View.Corpulence + table.Mount.Body.AdditionalLimbs[0].Weapon.AttackRange.Meters + 0.03f;
 
-    [Scenario("Real time: the animal was sent to strike while the archer recovers, and the enemy is out of its reach before it can: the archer's order goes on, and the animal is sent again only to a strike it can make",
-        "stays away", "stops at the very edge", "comes back", "ordered to stop")]
+    // The game's own attack has begun in the pair's command, not only the command.
+    private static bool Begun(UnitEntityData unit) => unit.Commands.Standard != null && unit.Commands.Standard.IsStarted && (bool)unit.Commands.Standard.Get("NativeSequenceStarted");
+
+    // Nothing was spent, not even for a moment.
+    private static void Untouched(UnitEntityData unit)
+    {
+        var now = Spent.Of(unit);
+        table.Check(now.Standard == 0 && now.Move == 0 && now.Swift == 0 && books[unit].Paid.Count == 0 && books[unit].Unexplained.Count == 0, unit.UniqueId + " has paid nothing at all: " + now);
+    }
+
+    [Scenario("Real time: the animal was sent to strike while the archer recovers, and the enemy is out of its reach before it does, or the animal no longer sees it: the archer's order goes on, and the animal is sent again only to a strike it can make",
+        "stays away", "stops at the very edge", "comes back", "ordered to stop",
+        "leaves during the windup, stays away", "leaves during the windup, stops at the very edge", "leaves during the windup, comes back", "leaves during the windup, ordered to stop", "a wall comes during the windup",
+        "leaves after the first bite")]
     static void LosesTheBite(string kind)
     {
+        var windup = kind.Contains("during the windup"); var bitten = kind == "leaves after the first bite"; var wall = kind.StartsWith("a wall"); var edge = kind.EndsWith("very edge");
         Meet("mounted, real time", 1.4f);
         MustRecover(table.Rider, 3);
         long order = 0;
+        Action goes = () => { if (wall) Ground.Hidden = Wall(table.Mount.Position.x + 0.7f); else Puts(enemy, edge ? Edge : table.Mount.Position.x + 12); };
         // All in the one frame: the click, the animal sent, the enemy gone before the animal's command begins.
-        Aim(() => { order = Order; table.Check(Sent(table.Mount) == 1 && books[table.Mount].Begun.Count == 0, "the animal has been sent and has not begun"); Puts(enemy, kind == "stops at the very edge" ? Edge : 12); });
-        table.Seconds(2);
-        Tell("the enemy has gone");
+        Aim(() => { order = Order; table.Check(Sent(table.Mount) == 1 && books[table.Mount].Begun.Count == 0, "the animal has been sent and has not begun"); if (!windup && !bitten) goes(); });
+        if (windup || bitten)
+        {
+            // The strike itself has begun, and nothing of it has been delivered yet, or only the bite.
+            Func<UnitCommand> strike = () => table.Mount.Commands.Standard;
+            table.Until(() => Begun(table.Mount) && By(table.Mount) == (bitten ? 1 : 0), 4, "the animal strikes");
+            table.Frames(3);
+            table.Check(strike() != null && !strike().IsFinished && strike().IsActed == bitten && By(table.Mount) == (bitten ? 1 : 0), bitten ? "one bite, and two kicks to come" : "it winds up and has not bitten");
+            Table.Input(goes);
+        }
+        // With a wall before it the archer rides to where it sees, as on any order. The wall is there only until the strike is lost.
+        if (wall) table.Frames(2); else table.Seconds(bitten ? 1 : 2);
+        Tell(wall ? "behind the wall" : "the enemy has gone");
         table.Check(taken && Ordered && Order == order, "it is still the same order");
-        table.Check(Sent(table.Mount) == 1, "the animal is not sent again: " + Sent(table.Mount));
-        Lawful(table.Mount, 0, 0, "the animal");
-        if (kind == "ordered to stop")
+        table.Check(Sent(table.Mount) == 1 && !Table.Orders(table.Mount).Any(one => one is Kingmaker.UnitLogic.Commands.UnitAttack), "the animal's strike is over and it is not sent again: " + Sent(table.Mount));
+        Lawful(table.Mount, bitten ? 1 : 0, bitten ? 1 : Biting, "the animal");
+        if (!bitten) Untouched(table.Mount);
+        if (kind.EndsWith("ordered to stop"))
         {
             table.Stop(); table.Seconds(3);
             Lawful(table.Rider, 0, 0, "the rider"); Lawful(table.Mount, 0, 0, "the animal");
+            Untouched(table.Mount);
             Over();
             return;
         }
-        var back = kind == "comes back";
+        if (wall) Ground.Hidden = open;
+        var back = kind.EndsWith("comes back");
         if (back) { Table.Input(() => Puts(enemy, table.Mount.Position.x + 1.4f)); table.Until(() => By(table.Mount) > 0, 2, "the animal strikes now"); }
         table.Until(() => By(table.Rider) == Shooting, 14, "the archer's own attack");
         table.Seconds(.6);
         Tell(kind);
         table.Check(Ordered && Order == order && Flown == Shooting && Sent(table.Rider) == 1, "it comes of the same order, when the archer is ready");
-        table.Check((back ? Sent(table.Mount) >= 2 : Sent(table.Mount) == 1) && table.Came(table.Mount) < 0.1f, "the animal is sent " + Sent(table.Mount) + " time(s) and walks nowhere");
+        table.Check((back ? Sent(table.Mount) >= 2 : wall || Sent(table.Mount) == 1) && table.Came(table.Mount) < (wall ? 1 : 0.1f), "the animal is sent " + Sent(table.Mount) + " time(s) and walks " + table.Came(table.Mount));
         Lawful(table.Rider, 1, Shooting, "the rider");
         // Once it has recovered it goes on like the archer.
-        Lawful(table.Mount, back ? -1 : 0, Biting, "the animal");
+        Lawful(table.Mount, back || wall ? -1 : bitten ? 1 : 0, Biting, "the animal");
+        if (!back && !wall && !bitten) Untouched(table.Mount);
+        SeenThrough(true);
+    }
+
+    [Scenario("Real time: the animal is stunned while the archer recovers, before it is sent, while it winds up or after its first bite: the archer's order goes on, and what the animal lost is not made up for; able again, it attacks anew",
+        "before it is sent", "while it winds up", "after the first bite")]
+    static void AnimalStunned(string kind)
+    {
+        var before = kind.StartsWith("before"); var bitten = kind.StartsWith("after") ? 1 : 0;
+        Meet("mounted, real time", 1.4f);
+        MustRecover(table.Rider, 3);
+        var state = table.Mount.Descriptor.State;
+        if (before) state.AddCondition(UnitCondition.Stunned);
+        Aim();
+        var order = Order;
+        if (!before)
+        {
+            table.Until(() => Begun(table.Mount) && By(table.Mount) == bitten, 4, "the animal strikes");
+            table.Frames(3);
+            Table.Input(() => state.AddCondition(UnitCondition.Stunned));
+        }
+        table.Until(() => By(table.Rider) == Shooting, 12, "the archer's own attack");
+        table.Seconds(.6);
+        Tell(kind);
+        table.Check(Ordered && Order == order && Sent(table.Mount) == (before ? 0 : 1) && By(table.Mount) == bitten, "it comes of the same order, and the animal stays out of it: " + Sent(table.Mount) + ", " + By(table.Mount));
+        Lawful(table.Rider, 1, Shooting, "the rider");
+        Lawful(table.Mount, bitten, 1, "the animal");
+        Table.Input(() => state.RemoveCondition(UnitCondition.Stunned));
+        table.Until(() => By(table.Mount) == bitten + Biting, 9, "the animal attacks again");
+        Lawful(table.Mount, bitten + 1, Biting, "the animal");
+        SeenThrough(true);
     }
 
     [Scenario("The archer is stunned after the first shot: the order ends, is not made up for later, and the animal does not take it over", "mounted", "on foot", "mounted, real time", "on foot, real time")]
@@ -499,9 +648,9 @@ static partial class Archery
         bar.Call("OnValueChanged", true);
     }
 
-    private static void SecondSet()
+    private static void SecondSet(string weapon = "club")
     {
-        table.Rider.Body.HandsEquipmentSets[1].PrimaryHand.InsertItem(new ItemEntityWeapon(plain));
+        table.Rider.Body.HandsEquipmentSets[1].PrimaryHand.InsertItem(new ItemEntityWeapon(weapon == "club" ? plain : Made(weapon)));
         var fist = Copy(plain, "fist"); fist.Type.Set("m_IsUnarmed", true).Set("m_IsNatural", true);
         table.Rider.Body.Set("m_EmptyHandWeapon", new ItemEntityWeapon(fist));
     }
@@ -542,6 +691,8 @@ static partial class Archery
         Tell("a new order");
         table.Check(Kinds(shots.By(table.Rider).Skip(1)) == "Club, Club, Club", "three blows with the club: " + Kinds(shots.By(table.Rider)));
         Lawful(table.Rider, 2, Shooting, "the rider");
+        if (mounted) { table.Stop(); table.Frames(2); }
+        SeenThrough(false, 2);
     }
 
     [Scenario("Real time: the archer takes the other weapon between two attacks of one order: an order to shoot never becomes a ride into melee, nor one to strike a shot; it ends, and a new click is a new order. Another weapon that shoots goes on",
@@ -551,8 +702,7 @@ static partial class Archery
         var words = kind.Split(',')[0].Split(' '); string next = words[0], first = words[3];
         var near = first == "club" || kind.EndsWith("near"); var recovers = kind.EndsWith("recovers");
         Meet("mounted, real time", near ? 1.4f : 12, first);
-        SecondSet();
-        if (next != "club") { table.Rider.Body.HandsEquipmentSets[1].PrimaryHand.RemoveItem(); table.Rider.Body.HandsEquipmentSets[1].PrimaryHand.InsertItem(new ItemEntityWeapon(Made(next))); }
+        SecondSet(next);
         if (recovers) MustRecover(table.Rider, 3);
         Aim();
         var order = Order;
@@ -569,6 +719,8 @@ static partial class Archery
             table.Check(Ordered && Order == order && Kinds(shots.By(table.Rider)) == "Longbow, Longbow, Longbow, LightCrossbow, LightCrossbow, LightCrossbow", "one order, shot on with the other weapon: " + Kinds(shots.By(table.Rider)));
             Lawful(table.Rider, 2, Shooting, "the rider"); Lawful(table.Mount, 0, 0, "the animal");
             table.Check(table.Came(table.Mount) == 0, "nobody rides");
+            table.Stop(); table.Frames(2);
+            SeenThrough(false, 2);
             return;
         }
         // What the animal has already begun it ends. Then nothing more: past the time at which both are ready again.
@@ -587,6 +739,150 @@ static partial class Archery
         table.Until(() => By(table.Rider) == rolls + Shooting, 9, "its attack");
         table.Check(shots.By(table.Rider).Skip(rolls).All(roll => roll.Weapon.Blueprint.Category == (next == "club" ? WeaponCategory.Club : WeaponCategory.Longbow)), "with the weapon in hand: " + Kinds(shots.By(table.Rider)));
         Lawful(table.Rider, recovers ? 1 : 2, Shooting, "the rider");
+        table.Seconds(.6);
+        table.Stop(); table.Frames(2);
+        SeenThrough(false, recovers ? 1 : 2);
+    }
+
+    private static string Fist => "fist";
+
+    [Scenario("Real time: the other weapon while the animal's own attack is under way: the order ends at once, putting the first weapon back does not bring it back, and the animal ends by itself what it has begun",
+        "bow", "club", "bow, the archer recovers", "bow, and back", "club, and back", "bow, and back, the archer recovers", "bow, before the first bite", "bow, and back, before the first bite")]
+    static void SwapsWhileItBites(string kind)
+    {
+        var first = kind.Split(',')[0]; var back = kind.Contains("and back"); var recovers = kind.EndsWith("recovers");
+        var windup = kind.EndsWith("first bite"); recovers |= windup;
+        Meet("mounted, real time", 1.4f, first);
+        SecondSet(first == "bow" ? "club" : "bow");
+        if (recovers) MustRecover(table.Rider, 4);
+        Aim();
+        if (windup) table.Until(() => Begun(table.Mount), 4, "the animal strikes");
+        else table.Until(() => By(table.Mount) == 1, 14, "the animal's first bite");
+        table.Seconds(.2);
+        table.Check(By(table.Mount) == (windup ? 0 : 1), "so far it has bitten " + By(table.Mount) + " time(s)");
+        var attack = table.Mount.Commands.Standard; var rolls = By(table.Rider); var sent = Sent(table.Mount);
+        table.Check(Ordered && attack != null && attack.IsRunning && rolls == (recovers ? 0 : Shooting) && !Table.Orders(table.Rider).Any(), "the animal is in the middle of its attack and the rider does nothing");
+        Table.Input(() => Presses(1));
+        table.Frames(2);
+        table.Check(InHand == (first == "bow" ? plain.name : "bow"), "the other weapon is in hand");
+        table.Check(!Ordered, "the order is over at once");
+        table.Check(attack.IsRunning && ReferenceEquals(table.Mount.Commands.Standard, attack), "the animal goes on with what it has begun");
+        if (back) { Table.Input(() => Presses(0)); table.Frames(2); table.Check(InHand == first && !Ordered, "the first weapon is back in hand, and the order is not"); }
+        table.Until(() => attack.IsFinished, 9, "the animal's attack ends");
+        table.Check(attack.Result == UnitCommand.ResultType.Success && By(table.Mount) == Biting, "by itself and whole: " + attack.Result + ", " + By(table.Mount));
+        SeenThrough(false, recovers ? 0 : 1);
+        table.Check(By(table.Rider) == rolls && Sent(table.Mount) == sent && By(table.Mount) == Biting && table.Came(table.Mount) < 0.1f, "no further attack by either, and nobody rides");
+        Lawful(table.Mount, 1, Biting, "the animal");
+    }
+
+    [Scenario("Real time: the other weapon while the pair still rides to the enemy: the ride ends with the order, whoever of the two was to strike, and putting the first weapon back changes nothing",
+        "the rider was to strike", "the rider was to strike, and back", "the animal was to strike", "the animal was to strike, and back")]
+    static void SwapsOnTheWay(string kind)
+    {
+        var animal = kind.StartsWith("the animal");
+        Meet("mounted, real time", animal ? 1.4f : 14, "club");
+        SecondSet("bow");
+        // After the rider's last blow it is the animal's turn, and the enemy has just stepped away.
+        if (animal) shots.After = count => { if (count == Shooting) table.Later(.05, () => Puts(enemy, table.Mount.Position.x + 16)); };
+        Aim();
+        var from = table.Came(table.Mount);
+        table.Until(() => table.Came(table.Mount) > from + 2, 14, "the pair rides");
+        int riders = By(table.Rider), animals = By(table.Mount);
+        Runner.Measured("on the way: " + table.State() + "; " + Pair.Get("LastStockAttackObservation"));
+        table.Check(Ordered && Table.Orders(animal ? table.Mount : table.Rider).Count(one => one is Kingmaker.UnitLogic.Commands.UnitAttack) == 1 && !Table.Orders(animal ? table.Rider : table.Mount).Any(one => one is Kingmaker.UnitLogic.Commands.UnitAttack), "the one who was to strike holds the order");
+        Table.Input(() => Presses(1));
+        table.Frames(3);
+        table.Check(!Ordered && !Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "the ride is over with the order: " + table.State());
+        from = table.Came(table.Mount);
+        if (kind.EndsWith("and back")) Table.Input(() => Presses(0));
+        SeenThrough(false, animal ? 1 : 0);
+        table.Check(By(table.Rider) == riders && By(table.Mount) == animals && table.Came(table.Mount) < from + 0.3f, "nobody strikes, shoots or rides on: " + (table.Came(table.Mount) - from));
+    }
+
+    [Scenario("Real time: a click with the other weapon while the hands still change it: nothing begins before they are done, and the order holds for the weapon it was given with",
+        "the club", "the bow", "the club, and back before it begins", "the bow, and back before it begins")]
+    static void SwapsAndClicks(string kind)
+    {
+        var next = kind.Split(',')[0].Substring(4); var first = next == "bow" ? "club" : "bow";
+        Meet("mounted, real time", 1.4f, first);
+        SecondSet(next);
+        // The animal stays out of it at first.
+        MustRecover(table.Mount, 9);
+        handsMove = 1.5;
+        Table.Input(() => Presses(1));
+        table.Frames(2);
+        table.Check(InHand == (next == "club" ? plain.name : next) && table.Rider.AreHandsBusyWithAnimation, "the other weapon is in hand, and the hands still move");
+        Aim();
+        var order = Order;
+        table.Check(taken && Ordered, "the click is taken");
+        table.Seconds(.5);
+        table.Check(Ordered && Order == order && books[table.Rider].Begun.Count == 0 && By(table.Rider) == 0, "nothing begins while the hands move");
+        if (kind.EndsWith("begins"))
+        {
+            Table.Input(() => Presses(0));
+            table.Frames(3);
+            table.Check(!Ordered && !Table.Orders(table.Rider).Any(), "the order ends with the weapon it was given for: " + table.State());
+            SeenThrough(false, 0);
+            return;
+        }
+        table.Until(() => By(table.Rider) == Shooting, 9, "the attack");
+        table.Check(Ordered && Order == order && shots.By(table.Rider).All(roll => roll.Weapon.Blueprint.Category == (next == "club" ? WeaponCategory.Club : WeaponCategory.Longbow)), "with the weapon it was given with: " + Kinds(shots.By(table.Rider)));
+        table.Seconds(.6);
+        SeenThrough(true);
+    }
+
+    [Scenario("Real time: the weapon leaves the hand between two attacks of one order, or another one comes into the other hand: an order to shoot ends, and one to strike goes on with what is left",
+        "the bow is put away", "the bow is struck from the hand", "the bow is struck from the hand and comes back", "the club is put away", "the club is struck from the hand", "a second club for the other hand", "a crossbow for the other hand")]
+    static void Disarmed(string kind)
+    {
+        var bow = kind.StartsWith("the bow"); var struck = kind.Contains("struck");
+        Meet("mounted, real time", 1.4f, bow ? "bow" : "club");
+        SecondSet("club");
+        Aim();
+        var order = Order;
+        table.Until(() => By(table.Rider) == Shooting && !Table.Orders(table.Rider).Any(), 9, "the first attack is over");
+        var hands = table.Rider.Body.HandsEquipmentSets[0];
+        Table.Input(() =>
+        {
+            if (kind.EndsWith("other hand")) hands.SecondaryHand.InsertItem(new ItemEntityWeapon(Made(kind.Contains("crossbow") ? "crossbow" : "club")));
+            else if (struck) hands.PrimaryHand.RetainDeactivateFlag();
+            else hands.PrimaryHand.RemoveItem();
+            Rearms(table.Rider);
+        });
+        table.Frames(2);
+        table.Check(InHand == (kind.EndsWith("other hand") ? "club" : Fist), "in hand: " + InHand);
+        if (bow)
+        {
+            table.Check(!Ordered, "the order to shoot is over");
+            if (kind.EndsWith("comes back")) { Table.Input(() => hands.PrimaryHand.ReleaseDeactivateFlag()); table.Frames(2); table.Check(InHand == "bow" && !Ordered, "the bow is back, and the order is not"); }
+            table.Until(() => !Table.Orders(table.Mount).Any(), 9, "the animal ends what it has begun");
+            SeenThrough(false);
+            table.Check(By(table.Rider) == Shooting && Flown == Shooting && table.Came(table.Mount) < 0.1f, "no blow with the fist, and nobody rides");
+            return;
+        }
+        if (!kind.EndsWith("other hand"))
+        {
+            // The pair has no attack with the bare fist. It says so when the next attack is due, and that is the end of the order.
+            table.Until(() => !Ordered, 16, "the order ends");
+            table.Check(shots.By(table.Rider).Count == Shooting && table.Warnings.Count == 1 && table.Warnings[0].Contains("ordinary native melee weapon"), "with one word to the player: " + string.Join("; ", table.Warnings.ToArray()));
+            table.Until(() => !Table.Orders(table.Mount).Any(), 9, "the animal ends what it has begun");
+            SeenThrough(false);
+            return;
+        }
+        table.Check(Ordered && Order == order, "the order to strike goes on");
+        table.Until(() => books[table.Rider].Paid.Count == 2, 16, "the next attack");
+        table.Until(() => !Table.Orders(table.Rider).Any(), 9, "the whole of it");
+        table.Check(Ordered && Order == order, "it is one order");
+        var second = shots.By(table.Rider).Skip(Shooting).ToList();
+        Runner.Measured("the second attack: " + Kinds(second));
+        table.Check(second.Count >= Shooting && second.Where((roll, index) => index == 0).All(roll => roll.Weapon.Blueprint.name == InHand), "with what is in the hand");
+        Lawful(table.Rider, 2, second.Count, "the rider");
+        table.Stop();
+        table.Seconds(8);
+        table.Check(By(table.Rider) == Shooting + second.Count, "and stops when told");
+        Lawful(table.Rider, 2, second.Count, "the rider");
+        Lawful(table.Mount, -1, Biting, "the animal");
+        Over();
     }
 
     // ---- KI06B3: the roll as applied ----
@@ -632,6 +928,9 @@ static partial class Archery
         }
         if (part.Contains("real time") && part[0] == "bow" && seconds > 4) table.Check(shots.By(table.Rider).Select(roll => roll.AttackBonusRule.BonusSources?.Count(source => source.Bonus < 0) ?? 0).Distinct().Count() == 2, "the six seconds end during this attack: the first shot has it, the last one not");
         Lawful(table.Rider, 1, Shooting, "the rider");
+        if (turns) return;
+        table.Stop(); table.Frames(2);
+        SeenThrough(false);
     }
 
     private static Func<Vector3, Vector3, bool> Wall(float x) => (eye, thing) => (eye.x < x) != (thing.x < x);
@@ -698,7 +997,7 @@ static partial class Archery
         Table.Input(() => table.Turn.ActionsStates.Standard.SetPrediction(CombatAction.UsageType.UseAbility, CombatAction.ActivityType.Ability, CombatAction.ActivityState.WillBeUsed, spell));
         table.Cast(spell, table.Mount);
         table.Until(() => table.Casts(spell) == 1 && table.Idle && table.Rider.Commands.Empty, 8, "the spell is cast");
-        foreach (var unit in new[] { table.Rider, table.Mount }) books[unit] = new Book { Stood = unit.Position, Cooldown = Table.Standard(unit) };
+        foreach (var unit in new[] { table.Rider, table.Mount }) books[unit] = new Book(unit);
         table.Check(!table.Rider.HasStandardAction() && table.Mount.HasStandardAction(), "the rider's attack is spent, the animal's is not");
         table.Check(!table.Turn.ActionsStates.Standard.CanUse, "the turn knows that too");
         // Between the animal and the enemy.

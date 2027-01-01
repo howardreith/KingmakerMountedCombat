@@ -530,6 +530,8 @@ namespace KingmakerMountedCombat.Tests
             // KI06B2: without turns the animal of a shooting rider found the enemy gone from its reach. The rider's order goes on.
             var missed = new MountedOrderTerminalFacts { OwnedByOrder = true, OrderCurrent = true, EndedWithoutExecution = true, RangedOrder = true, MountLostItsOpportunity = true };
             TestRunner.Equal(MountedOrderTerminalDisposition.Keep, MountedRetainedOrderLedger.DecideTerminal(missed), "The animal's lost chance ended the rider's order to shoot.");
+            changed = missed; changed.EndedWithoutExecution = false; changed.Delivered = changed.AttackRuleObserved = true; changed.CompletedAttacks = 1;
+            TestRunner.Equal(MountedOrderTerminalDisposition.Keep, MountedRetainedOrderLedger.DecideTerminal(changed), "What the animal lost after its first blow ended the rider's order to shoot.");
             changed = missed; changed.TurnBased = true;
             TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "The rule changed an order in turns.");
             changed = missed; changed.RangedOrder = false;

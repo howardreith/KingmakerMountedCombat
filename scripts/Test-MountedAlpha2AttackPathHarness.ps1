@@ -107,6 +107,7 @@ $members=[ordered]@{
  'APPROACH_FAILURE'=(Extract $command 'private sealed class ApproachFailure : InvalidOperationException')
  'RECORD_END_CAUSE'=(Extract $command 'internal void RecordEndCause(MountedAttackEndCause cause, string detail,')
  'END_AFTER_FAULT'=(Extract $command 'private void EndAfterFault(Exception exception, string phase)')
+ 'COMMAND_SEQUENCE_STARTED'=(ExtractExpression $command 'internal bool NativeSequenceStarted =>')
  'TARGET_LIFE'=(Extract $command 'private bool TargetLifeAdmits(UnitEntityData unit)')
  'OWN_MOVES_AND_PRE_START'=(ExtractRegion $command 'internal UnitMoveTo DelegatedMove => delegatedMove;' '        // A Hold that arrived while this command waited in the native queue')
  'CAN_MOVE_AFTER_START'=(ExtractExpression $command 'public override bool CanMoveAfterStart =>')
