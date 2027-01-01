@@ -52,11 +52,14 @@ that roll a save for a list of actions (see below); everything else is component
 - action types other than the native conditional, saved, apply buff and the two random actions, and whatever a further save decides;
 - anything past 64 nested levels or 1024 actions. Each action is read once, so a graph that contains itself or shares parts ends;
 - on the easiest difficulty, a fright that follows one of several possible outcomes of the same failure, if any of them adds its kind.
-Other mods' own rules for buffs are not followed, with one exception since 31 December 2026 (K05). Call of the Wild replaces every native
-suppression component with its own, keeps its own lists in `UnitPartBuffSuppressSaved`, saves them, and lets `Buff.Activate` ask only those; the
-native lists are then empty, and until then a second die, and the +C it brings, was given under Unbreakable Heart. That part is now looked for
-by its name among the recipient's unit parts and its three lists are read as the native ones are, with no dependency on the mod; lists that
-cannot be read count as holding the buff down. Conditions are asked before the roll, so a change an earlier action of the same failure
+Other mods' own rules for buffs are not followed, with one exception since 31 December 2026 (K05). Call of the Wild replaces the native
+suppression components with its own, keeps its own lists in `UnitPartBuffSuppressSaved`, saves them, and lets `Buff.Activate` ask only those; the
+native lists are then empty, and until then a second die, and the +C it brings, was given against a fright that such an effect holds down. That part is
+now looked for by its name among the recipient's unit parts and its three lists are read as the native ones are, with no dependency on the mod; lists that
+cannot be read count as holding the buff down. **Corrected on 1 January 2027**, after reading the supported build itself (1.14.4c-2.1, SHA-256 `4ebf8e1e...`): its
+Unbreakable Heart is not such an effect. That mod takes the suppression off it and has it clear the fears once, when it is cast; a later fright does land, so the
+second die is right then. Intellect Fortress is an effect there that does hold fears down. `Test-CavalierLion.ps1` now runs that mod's own classes from the
+installed file where it is present, and says `NOT RUN` where it is not. Conditions are asked before the roll, so a change an earlier action of the same failure
 makes to them is not seen; no native frightening effect in the dump depends on one. A d20 that another mod rolled under the save before the game rolls the save's own would
 pass for the original; none is known.
 
@@ -125,13 +128,16 @@ first one's and gives nothing. Nothing is added for a touch attack, which passes
   Lion near. No dependency on that mod, and `MountedShieldService.CorrectBrilliantEnergy` is Mounted Shield's alone again.
 - The bus calls global handlers, then the target's, then the attacker's. Within the global phase the only other shield that can change is the
   rider's on its mount (Mounted Shield), so the Lion has it settled first (`SettleMount`), whichever handler was called first.
-- What comes later in the same calculation is settled when it is done (K05, 31 December 2026; before, both were accepted limits). Another
-  mod's shield added in the target's phase came on top of the Lion's part: now only what +2 adds beyond it stays, and that mod's modifier keeps
-  its value. Where Call of the Wild's shield penalty and Brilliant Energy meet in one attack, both took the Lion's part: it is given back once,
-  so the ally has the armor class it has with no Lion near. The penalty is known by the exact type name of its component in the attack's bonus
-  sources; a shield taken away by an effect with another name is not guessed at. What the two do to the ally's own shield is left as it is.
+- What comes later in the same calculation is settled when it is done (K05; before, both were accepted limits). Another mod's shield added in the target's
+  phase came on top of the Lion's part: now only what +2 adds beyond it stays, and that mod's modifier keeps its value.
+- **A covered ally loses its shield once.** Call of the Wild has two effects that subtract the whole shield from the target's side (Irresistible Dance, and a Skirnir's
+  spell combat with a shield), and Brilliant Energy subtracts it again from the attacker's. An ally with a +1 shield had 9 in place of 10, with a +5 shield 5. Since
+  1 January 2027 such an attack resolves as with one of them alone: the weapon's loss stays, or else the largest, and the others are given back. The two effects are
+  known by the exact type names of their components in the attack's bonus sources. Left as they are: the same attack on someone no Lion covers, a touch attack, a shield
+  taken away by an effect with another name, and the game's own sum, which counts two shields that do not stack both.
 
-**Attack log**: the list gets one entry, the part the Lion added, by name. Its type text is the native "Other": `AddBonusSources` fixes that word
+**Attack log**: the list gets one entry, what the Lion added to the resolved armor class, by name. It gets none where a better shield left him nothing to add, or where the
+shield was taken away: the loss is then listed without his part, and only once. The ally's sheet and its icons never show the bonus, because it holds only for one attack. Its type text is the native "Other": `AddBonusSources` fixes that word
 for every bonus source.
 
 **Offline evidence**: inside and outside the boundary, a wall, two Lions, both pair sides, unconscious, dead, absent, hostile, retrained, and
@@ -177,7 +183,7 @@ the start takes away one hook, `Redirect` asks the patch policy first and leaves
 pays and owes nothing. Without that mod it works again. Until 26 December 2026 the other kind of attack was still redirected and paid for; the
 probe's `LateConflict` fails on the build before (`193a12d5`) in both directions and passes on the repair. A mod that removes this mod's own patch
 by name is noticed since 31 December 2026 (K05): just before a payment the policy asks Harmony whether this mod's three hooks still stand. If one is
-gone, no attack is redirected, nothing is paid or owed and one log line names the method; no other mod's patch is touched or put back.
+gone, no attack is redirected, nothing is paid or owed and one log line names Redirect Attack and the method (the +2 stays); no other mod's patch is touched or put back.
 
 **Offline evidence** (`scripts/cavalier/CavalierLiegeProbe.cs`, on both native methods as rewritten): each kind of attack; every refusal at no
 cost; two Lions; riding; reach; both clocks; both claws of a creature that rends; a fault. The native plan `lion-liege` is also played offline
@@ -193,7 +199,9 @@ are also played offline (`scripts/cavalier/Test-LiegeRidingPlans.ps1`). The late
 Attack for an ally on foot in turn-based combat. In the Lion's own turn it cost that turn's swift action; in the enemy's turn it was owed and taken from his next
 turn; without a swift action nothing was redirected or paid. The run's page on GitHub says "unknown", because the upload of the result was refused; the
 result read from the laptop itself is a pass, the installation was restored and verified, and the plan's reader run again on that result passes all 16 general
-checks and all four cases.
+checks and all four cases. Its identities, verdicts, restoration and every attack, payment and next turn are in `docs/evidence/known-issues-2/lion-foot-run.txt`, made by a script from the run's own records.
+Two rules were not kept then, and that stays recorded: this run was started before an independent review had read its code, and the whole plan check (`Test-CavalierPlan.ps1`, 4244 seconds)
+was run although an ordinary check may take 30 minutes. `Test-CavalierPlanReader.ps1` now checks the reader of this plan alone in half a minute: four sound worlds and 19 that it must refuse.
 
 **Only the game can show**: a real full attack, bow shot and charge that change target in the middle, the animations, a real cover bridge.
 
@@ -216,7 +224,7 @@ Both patches of this order go through `CavalierPatchPolicy` (Sprint 04 exit revi
 
 | Patch | Rule |
 | --- | --- |
-| `UnitAttack.TriggerAttackRule`, `UnitAttackOfOpportunity.OnAction`, `UnitAttack.IsRend` | One group (Shield of the Liege): without all three no attack is redirected. The +2 needs no patch. |
+| `UnitAttack.TriggerAttackRule`, `UnitAttackOfOpportunity.OnAction`, `UnitAttack.IsRend` | One group (Redirect Attack): without all three no attack is redirected. The +2 needs no patch. |
 | `ContextActionSavingThrow.RunAction`, `AbilityEffectRunAction.Apply` | Independent: each names only the saves it makes itself. Without it those saves name no list and earn no second die; the native save is untouched, and the saves of the other place still count. |
 
 `SaveActionsTranspiler` no longer logs on its own. If the one `new RuleSavingThrow` is not there, the policy returns the body unchanged, writes the one log line and makes the hidden class unavailable. `Test-CavalierSupreme.ps1` shows both places beside a mod that makes the save through its own method, and with each patch made impossible: only that one hook is missing.
