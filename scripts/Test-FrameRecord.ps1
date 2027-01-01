@@ -76,7 +76,7 @@ try {
 
     # ---- a series of six
     $planText = 'a made-up plan'; $planHash = Get-KmcPlanHash $planText
-    $judged = @(foreach ($i in 0..5) { $side = @('A','B')[$i % 2]; $run = "run-$i"; [void](New-Item -ItemType Directory -Path (Join-Path $folder $run)); $path = Join-Path $folder "$run/cavalier-frames.csv"
+    $judged = @(foreach ($i in 0..5) { $side = @('A','B')[$i % 2]; $run = "cav08-plan-frames-foot-0$i"; [void](New-Item -ItemType Directory -Path (Join-Path $folder $run)); $path = Join-Path $folder "$run/cavalier-frames.csv"
         $f = New-File $path ($frames + ,@((300000 + $i), 30000, 0)) @{ run = $run; token = "t$i"; commit = "c$side"; dll = "d$side"; mvid = "m$side"; plan = $planHash; workload = 'walk' }
         [pscustomobject]@{ label = $side + ([Math]::Floor($i / 2) + 1); run = $run; commit = "c$side"; dll = "d$side"; mvid = "m$side"; frameFile = (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant(); units = 7; buffs = @('rider:0'); numbers = (Measure-KmcFrames $f) } })
     function Series([string]$What, [string]$Text, [scriptblock]$Change, [string]$Workload = 'foot') { $six = @($judged | ForEach-Object { $o = $_ | Select-Object *; $o.numbers = $_.numbers | Select-Object *; $o }); $six = @(& $Change $six); $judge = [pscustomobject]@{ runs = $six }
@@ -87,15 +87,15 @@ try {
     Series 'one run twice' 'twice' { param($s) $s[2].run = $s[0].run; $s[2].frameFile = $s[0].frameFile; $s }
     Series 'another frame file than the judged one' 'not the one that was judged' { param($s) $s[3].frameFile = 'f' * 64; $s }
     foreach ($key in 'commit','dll','mvid') { Series "another $key than its file" "belongs to another $key" ([scriptblock]::Create("param(`$s) `$s[4].$key = 'x'; `$s")) }
-    Series 'a run told under the name of another' 'belongs to another run' { param($s) Copy-Item -LiteralPath (Join-Path $folder 'run-5') -Destination (Join-Path $folder 'run-9') -Recurse; $s[5].run = 'run-9'; $s }
-    Series 'a run that is missing' 'has no frame file' { param($s) $s[5].run = 'run-7'; $s }
+    Series 'a run told under the name of another' 'belongs to another run' { param($s) Copy-Item -LiteralPath (Join-Path $folder 'cav08-plan-frames-foot-05') -Destination (Join-Path $folder 'cav08-plan-frames-foot-09') -Recurse; $s[5].run = 'cav08-plan-frames-foot-09'; $s }
+    Series 'a run that is missing' 'has no frame file' { param($s) $s[5].run = 'cav08-plan-frames-foot-07'; $s }
     Series 'another count than the reader''s' 'the reader has' { param($s) $s[0].numbers.'gt33.3_per_min' += 1; $s }
     Series 'another longest frame than the reader''s' 'the reader has' { param($s) $s[0].numbers.max_ms = 110; $s }
     Series 'runs of another workload' 'not of mounted' { param($s) $s } 'mounted'
     Series 'no such name' 'There is no series' { param($s) $s } 'swim'
-    function Spoiled([string]$What, [string]$Text, [hashtable]$Id, [int]$State = 0, [int]$RidingFrom = -1) { $names = $script:KmcFrameColumns; $most = $script:KmcFrameBound; $plan = $planHash; Series $What $Text { param($s) $to = Join-Path $folder 'run-8'; if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse }; [void](New-Item -ItemType Directory -Path $to); $mine = @{ run = 'run-8'; token = 't8'; commit = 'cB'; dll = 'dB'; mvid = 'mB'; plan = $plan; workload = 'walk' }; foreach ($k in $Id.Keys) { $mine[$k] = $Id[$k] }
+    function Spoiled([string]$What, [string]$Text, [hashtable]$Id, [int]$State = 0, [int]$RidingFrom = -1) { $names = $script:KmcFrameColumns; $most = $script:KmcFrameBound; $plan = $planHash; Series $What $Text { param($s) $to = Join-Path $folder 'cav08-plan-frames-foot-08'; if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse }; [void](New-Item -ItemType Directory -Path $to); $mine = @{ run = 'cav08-plan-frames-foot-08'; token = 't8'; commit = 'cB'; dll = 'dB'; mvid = 'mB'; plan = $plan; workload = 'walk' }; foreach ($k in $Id.Keys) { $mine[$k] = $Id[$k] }
             $at = Join-Path $to 'cavalier-frames.csv'; $f = New-File $at ($frames + ,@(300008, 30000, 0)) $mine; if ($RidingFrom -ge 0) { $lines = [IO.File]::ReadAllLines($at); foreach ($i in $RidingFrom..11) { $c = $lines[2 + $i] -split ','; $c[6] = '32'; $lines[2 + $i] = $c -join ',' }; [IO.File]::WriteAllText($at, (($lines -join "`n") + "`n")); $f = [KmcFrameFile]::Read($at, $names, $most) }
-            $s[5].run = 'run-8'; $s[5].numbers = Measure-KmcFrames $f; $s[5].frameFile = (Get-FileHash -LiteralPath $at).Hash.ToLowerInvariant(); $s }.GetNewClosure() }
+            $s[5].run = 'cav08-plan-frames-foot-08'; $s[5].numbers = Measure-KmcFrames $f; $s[5].frameFile = (Get-FileHash -LiteralPath $at).Hash.ToLowerInvariant(); $s }.GetNewClosure() }
     Spoiled 'another plan on one side' 'another plan than the first run' @{ plan = 'q' }
     Spoiled 'the transaction of another run' 'the transaction of another run' @{ token = 't3' }
     Spoiled 'a walk that was mounted for part of it' 'mounted for part of it' @{} 0 6
@@ -106,8 +106,8 @@ try {
     Check ($null -eq (Reason { Assert-KmcRecordWhole (Copied) })) 'a record of two builds is taken'
     Refused 'an idle pair of other builds' 'another build than side A' { $r6 = Copied; $r6[4].dll = 'x'; Assert-KmcRecordWhole $r6 }
     Refused 'one transaction in two series' 'twice' { $r6 = Copied; $r6[4].token = $r6[0].token; Assert-KmcRecordWhole $r6 }
-    function Idle { $r6 = Copied; $r6[4].workload = 'idle'; $r6[5].workload = 'idle'; return $r6 }; Check ($null -eq (Reason { Assert-KmcRecordIdle (Idle) 'run-4','run-5' })) 'the idle controls of the record are taken'
-    Refused 'another launch of the same build as an idle control' 'The idle controls are' { $r6 = Idle; $r6[5].run = 'run-6'; Assert-KmcRecordIdle $r6 'run-4','run-5' }
+    function Idle { $r6 = Copied; $r6[4].workload = 'idle'; $r6[5].workload = 'idle'; return $r6 }; Check ($null -eq (Reason { Assert-KmcRecordIdle (Idle) 'cav08-plan-frames-foot-04','cav08-plan-frames-foot-05' })) 'the idle controls of the record are taken'
+    Refused 'another launch of the same build as an idle control' 'The idle controls are' { $r6 = Idle; $r6[5].run = 'cav08-plan-frames-foot-06'; Assert-KmcRecordIdle $r6 'cav08-plan-frames-foot-04','cav08-plan-frames-foot-05' }
     function Logged { return @($four | ForEach-Object { [pscustomobject]@{ 'Scenario' = 'on foot'; 'Label' = $_.label; 'Unique approved run ID' = $_.run; 'Instrumented SHA' = $_.commit; 'DLL SHA256' = $_.dll; 'MVID' = $_.mvid; 'Plan hash' = $_.plan } }) }
     Check ($null -eq (Reason { Assert-KmcRecordLaunches $four (Logged) })) 'a launch log of exactly these runs is taken'
     Refused 'a log with an unrelated launch in place of one' 'does not name exactly' { $l = Logged; $l[2].'Unique approved run ID' = 'other'; Assert-KmcRecordLaunches $four $l }
@@ -119,8 +119,8 @@ try {
     function HashOf([string]$Name) { return (Get-FileHash -LiteralPath (Join-Path $folder $Name) -Algorithm SHA256).Hash.ToLowerInvariant() }
     function New-Evidence($E) {
         $same = @{ runId = $E.run; scenario = 'cavalier-plan'; branch = 'b'; commit = $E.commit; productVersion = '1'; dllSha256 = $E.dll; dllMvid = $E.mvid; transactionToken = $E.token }
-        Save "$($E.run)/runtime-request.json" ($same + @{ cavalierPlan = @{ sha256 = $E.plan; text = $planText } }); Save "$($E.run)/runtime-artifacts.json" @{ runId = $E.run; artifacts = @(@{ relativePath = 'cavalier-frames.csv'; sha256 = $E.frameFile }) }
-        Save "$($E.run)/runtime-game-result.json" ($same + @{ status = 'PASS'; cavalierIsolatedCold = @{ combatFixture = @{ plan = @{ steps = @(@{ id = 'window'; result = @{ file = @{ sha256 = $E.frameFile }; conditions = @{ units = 7; buffs = @('rider:0') } } }); events = @(@{ f = 7001; k = 'command'; step = 'window' }) } } } }); Seal $E $same }
+        Save "$($E.run)/runtime-request.json" ($same + @{ cavalierPlan = @{ name = 'frames-foot'; sha256 = $E.plan; text = $planText } }); Save "$($E.run)/runtime-artifacts.json" @{ runId = $E.run; artifacts = @(@{ relativePath = 'cavalier-frames.csv'; sha256 = $E.frameFile }) }
+        Save "$($E.run)/runtime-game-result.json" ($same + @{ status = 'PASS'; cavalierIsolatedCold = @{ combatFixture = @{ plan = @{ identity = @{ name = 'frames-foot'; sha256 = $E.plan }; steps = @(@{ id = 'window'; result = @{ file = @{ sha256 = $E.frameFile }; conditions = @{ units = 7; buffs = @('rider:0') } } }); events = @(@{ f = 7001; k = 'command'; step = 'window' }) } } } }); Seal $E $same }
     function Seal($E, $Same = $null) { if ($null -eq $Same) { $Same = @{}; $q = ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $folder "$($E.run)/runtime-request.json"))); foreach ($k in 'runId','scenario','branch','commit','productVersion','dllSha256','dllMvid','transactionToken') { $Same[$k] = $q.$k } }
         Save "$($E.run)/runtime-result.json" ($Same + @{ status = 'PASS'; errors = @(); modsRestored = $true; saveProtectionPassed = $true; gameResultSha256 = (HashOf "$($E.run)/runtime-game-result.json"); startedAtUtc = '2026-12-31T03:17:13Z'; completedAtUtc = '2026-12-31T03:21:43Z' })
         Save "$($E.run)/cavalier-frames-finished.json" ([ordered]@{ schemaVersion = 1; runId = $E.run; transactionToken = $E.token; resultSha256 = (HashOf "$($E.run)/runtime-result.json"); gameResultSha256 = (HashOf "$($E.run)/runtime-game-result.json"); artifactsSha256 = (HashOf "$($E.run)/runtime-artifacts.json"); completedAtUtc = 'x' }) }
@@ -138,6 +138,8 @@ try {
     Evidence 'another number of units than was judged' 'other units or buffs' { $p = Join-Path $at 'runtime-game-result.json'; $t = [IO.File]::ReadAllText($p); $to = [regex]::Replace($t, '"units":\s*7', '"units":8'); if ($to -ceq $t) { throw 'nothing changed' }; [IO.File]::WriteAllText($p, $to); Seal $mine }
     Evidence 'other buffs than were judged' 'other units or buffs' { $p = Join-Path $at 'runtime-game-result.json'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace('rider:0', 'rider:1')); Seal $mine }
     Evidence 'a plan whose text is not the plan of its hash' 'belongs to another plan' { $p = Join-Path $at 'runtime-request.json'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace($planText, 'another plan')) }
+    Evidence 'another plan name in the request' 'played another plan' { $p = Join-Path $at 'runtime-request.json'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace('"frames-foot"', '"frames-idle"')) }
+    Evidence 'another plan played than asked for' 'played another plan' { $p = Join-Path $at 'runtime-game-result.json'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace('"frames-foot"', '"frames-idle"')); Seal $mine }
     Evidence 'a list that names other frames' 'does not name these frames' { $p = Join-Path $at 'runtime-artifacts.json'; [IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p).Replace($mine.frameFile, ('e' * 64))); Seal $mine }
 
     # ---- the published records: every count, rate and longest frame of the summary against the list beside it
@@ -181,7 +183,19 @@ try {
         # The run by run table of the text.
         $index = [IO.File]::ReadAllLines((Join-Path $At 'INDEX.md')); $series = ''; $read = 0; foreach ($line in $index) { if ($line -cnotmatch '^\| (On foot|Mounted|Fight)(, (frames over 33\.3 ms|longest in ms): first list, corrected)? \|(.+)\|$') { continue }; if ($Matches[3]) { $series = $Matches[3] }; $w = @{ 'On foot' = 'foot'; 'Mounted' = 'mounted'; 'Fight' = 'fight' }[$Matches[1]]; $read++
             $of = @($old | Where-Object { $_.workload -ceq $w }); $want6 = @(foreach ($c in $of) { if ($series -clike 'frames*') { "$($c.listed_over33), **$($c.corrected_over33)**" } else { (Num $c.listed_longest_ms).ToString('0.0', $culture) + ', **' + ([Math]::Round([decimal]::Parse($c.corrected_longest_ms, $culture), 1, [MidpointRounding]::AwayFromZero)).ToString('0.0', $culture) + '**' } }) -join ' | '; if ($Matches[4].Trim() -cne $want6) { "the text, $series, $($Matches[1])" } }
-        if ($read -ne 6) { "the text has $read of 6 lines run by run" } }
+        if ($read -ne 6) { "the text has $read of 6 lines run by run" }
+        # Every other number that the text takes from the list: worked out here, and looked for in the words around it.
+        $text = [IO.File]::ReadAllText((Join-Path $At 'INDEX.md')); $real = @($runs | Where-Object { $_.workload -cne 'idle' }); function Total([object[]]$Of, [string]$Field) { return [int](@($Of | ForEach-Object { [int]$_.$Field }) | Measure-Object -Sum).Sum }; function Three([string]$Workload, [string]$Side, [object[]]$Of, [string]$Field) { return @($Of | Where-Object { $_.workload -ceq $Workload -and $_.label[0] -ceq $Side } | ForEach-Object { $_.$Field }) -join ', ' }
+        $held = @($near | Where-Object { $_.offset -eq '0' -and $_.workload -cne 'idle' }); $own100 = @($held | Where-Object { $_.parts_over_100ms -ceq 'custody' }).Count; $none = @($held | Where-Object { $_.parts_over_100ms -ceq '' }).Count; $thousand = { param($n) ([int]$n).ToString('N0', $culture) }
+        $groups = @{}; foreach ($c in $own) { $groups["$($c.workload) $($c.label)"] = $c }; $b1 = $groups['mounted B1']; $b2 = $groups['mounted B2']; $seconds = @($near | Where-Object { $_.is_second_stop -eq '1' -and $_.workload -cne 'idle' })
+        foreach ($say in "| $(& $thousand (Total $old 'listed_over33')) | **$(& $thousand (Total $real 'over33'))** |", "$(& $thousand (Total $old 'listed_over33')) frames were listed, $(& $thousand (Total $real 'over33')) are over the limit; $(Total $old 'listed_but_not_over') of those listed are not over it, and $(Total $old 'over_but_not_listed') that are over it were missing",
+            "**$(Three 'mounted' 'A' $runs 'from33to50')** |", "**$(Three 'mounted' 'B' $runs 'from33to50')** |", "In B2, $($b2.most_within_2s) of $($b2.frames) lie within", "it is $($b2.in_groups_within_2s) of $($b2.frames) in B2, $($b1.in_groups_within_2s) of $($b1.frames) in B1", "Of the $(Total $real 'over100') frames over 100 ms, $(Total $real 'collection_frames') hold a collection. The other $(Total $real 'second_stops') come after one: $(@($seconds | Where-Object { $_.offset -eq '2' }).Count) two frames later, $(@($seconds | Where-Object { $_.offset -eq '3' }).Count) three frames later",
+            "In $own100 of the $($held.Count) frames with a collection, the test's custody check alone", "In $none no measured part did") { if (-not $text.Contains($say)) { "the text does not say: $say" } }
+        # Percentiles by nearest rank, where they lie among the listed frames.
+        foreach ($run in $runs) { $v = @($byRun[$run.run] | ForEach-Object { Num $_.ms } | Sort-Object -Descending); foreach ($p in @('p95_ms', 0.95), @('p99_ms', 0.99)) { $place = [int]$run.frames - [int][Math]::Ceiling($p[1] * [int]$run.frames); if ($place -lt $v.Count) { if ([Math]::Abs($v[$place] - (Num $run.($p[0]))) -gt 1e-6) { "$($run.workload) $($run.label) $($p[0])" } } elseif ((Num $run.($p[0])) -gt 33.3) { "$($run.workload) $($run.label) $($p[0])" } } }
+        # Each verdict as the first launch log has it; nothing restored is missing.
+        $logged = @{}; foreach ($line in Import-Csv -LiteralPath (Join-Path $published 'launch-log.csv')) { $logged[$line.'Unique approved run ID'] = [string]$line.Result }
+        foreach ($line in $src) { $told = $(if ($line.recovered_from_laptop) { "(kmtest: $($line.kmtest_verdict); RECOVERED FROM THE LAPTOP: $($line.recovered_from_laptop))" } else { "(kmtest: $($line.kmtest_verdict))" }); if (($line.workload -cne 'idle' -and -not $logged[$line.run].Contains($told)) -or ($line.workload -ceq 'idle' -and $line.kmtest_verdict -ceq 'pass')) { "$($line.workload) $($line.label) verdict" }; if ($line.runner_verdict -cne 'PASS' -or $line.mods_restored -ne '1' -or $line.saves_protected -ne '1') { "$($line.workload) $($line.label) restoration" } } }
     $published = Join-Path $PSScriptRoot '../docs/evidence/performance-172'
     $first = Contradictions $published; Check ($first -ceq '18 runs, 2143 frames, 15 counts, 16 longest, 2 other') "the first record stands as it was published, with its faults: $first"
     $mine = Join-Path $published 'corrected'; $found = @(Disagreements $mine); $all = @(Import-Csv -LiteralPath (Join-Path $mine 'long-frames.csv') | Where-Object { $_.workload -cne 'idle' }).Count
@@ -206,6 +220,11 @@ try {
     Changed 'another group of middle frames' 'groups of middle frames' 'custody.csv' { param($r) $r[7].in_groups_within_2s = '16'; $r }
     Changed 'another custody time' 'custody_ms of the middle frames' 'custody.csv' { param($r) $r[7].custody_ms = '5'; $r }
     Changed 'another number in the text' 'the text, longest in ms, Fight' 'INDEX.md' { param($t) $t.Replace('**399.0**', '**398.0**') }
+    Changed 'another group in the text' 'does not say: it is 35 of 41' 'INDEX.md' { param($t) $t.Replace('35 of 41', '34 of 41') }
+    Changed 'another count in the first table' 'does not say' 'INDEX.md' { param($t) $t.Replace('**32, 41, 18**', '**32, 14, 18**') }
+    Changed 'the verdict of an idle control told for a ride' 'mounted A1 verdict' 'sources.csv' { param($r) $r[6].kmtest_verdict, $r[18].kmtest_verdict = $r[18].kmtest_verdict, $r[6].kmtest_verdict; $r }
+    Changed 'mods that were not put back' 'foot B1 restoration' 'sources.csv' { param($r) $r[1].mods_restored = '0'; $r }
+    Changed 'another percentile' 'p99_ms' 'runs.csv' { param($r) $r[0].p99_ms = '43'; $r }
     Changed 'another number in a case' 'case C04' 'cases.csv' { param($r) $r[2].a = $r[2].a.Replace('over 50: ', 'over 50: 1'); $r }
     Changed 'another number on the page' 'the page' 'TABLES.md' { param($t) $t.Replace('| Frames over 33.3 ms | 267 |', '| Frames over 33.3 ms | 266 |') }
     Changed 'another frame file in its sources' 'source' 'sources.csv' { param($r) $r[5].frame_file_sha256 = 'f' * 64; $r }

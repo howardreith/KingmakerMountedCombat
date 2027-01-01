@@ -220,4 +220,4 @@ Medians in milliseconds; the other frames are those up to 33.3 ms without a coll
 | idle A1 | 71 | 5.30 | 4.12 | 1.12 | 0.85 | 27.8 | 23.6 | 8 | 49 |
 | idle B1 | 114 | 5.27 | 4.15 | 0.54 | 0.43 | 28.9 | 23.8 | 38 | 94 |
 
-After a frame with a collection, 6 to 33 frames pass before the heap reading first rises by 16 KB or more in one frame, the idle controls included; 0 collections came too close to the end of the window to tell. Smaller rises in between are counted. Whether more was made in those frames than the reading shows is not known.
+After a frame with a collection, 6 to 33 frames pass before the heap reading first rises by 16 KB or more in one frame, the idle controls included; 0 of these frames came too close to the end of the window to tell. Smaller rises in between are counted. Whether more was made in those frames than the reading shows is not known.
