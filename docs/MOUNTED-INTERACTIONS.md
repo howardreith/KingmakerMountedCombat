@@ -117,7 +117,12 @@ The second run, 53166718832, `cav08-plan-trap-use-03`, commit `600a139a`, OLD LA
 the rider tried the trap once with one die of the game's own, and the ride, Hold and Stop each called an attempt off. But the mover ended 0.5 to 0.9 m from the middle of a trap with a radius of 1.5 m, and nobody was ever on it: the trap that the plan lays
 had no ground. A zone that is made while the game runs lacks an empty reference; switched on without it, it failed before it took its shape. So the game had no edge to stop at, which is part of what is to be shown, and the reader refused the five cases, rightly.
 That is a fault of the plan, not of the mod. The plan now gives the reference, asks the zone for its middle and both sides of its edge before anybody walks, and the reader wants that in the record. Restoration was verified as before. Record: `docs/evidence/known-issues-2/trap-run-03.txt`.
-The cause is read from the game's code and the record; the next run has to confirm it.
+The cause was read from the game's code and the record, and the next run confirmed it.
+
+The third run, 53189049293, `cav08-plan-trap-use-01`, commit `4b6a8855`, OLD LAPTOP on 1 January 2027, is `test-failed`, too, though the game itself reported PASS. The trap now had its ground, the mover stopped at its edge, and every case passed but two: on foot and where
+Hold calls the attempt off, the animal that nobody had selected did not finish its own walk. Nobody had stopped it. Its goal lay on another level of the slope than the plan took it for: the plan had looked along a straight line over the ground, and the game's own way went round and ended half a metre short in one case and
+about five metres away in the other. That again is a fault of the plan. It now asks the game's own search for the way of each of the three, from where each sets off, and takes only ways that come to their goal and are at most a tenth longer than the straight line. Restoration was verified as before. Record:
+`docs/evidence/known-issues-2/trap-run-01.txt`. Until a run passes, this stays open.
 
 What is missing is one run of the reviewed plan, the second of the two attempts allowed for it: OLD LAPTOP, Mounted Combat as the only mod, `cav08-plan-trap-use`. Until then the four conditions rest on the offline table, and
 WORLD-02 stays open. Also after a pass it is a trap that a test laid; a trap in a saved area needs a save from in front of one, and there is none.
