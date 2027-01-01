@@ -492,14 +492,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
         }
 
-        // Withdrawal retried within the call; a throwing attempt is recorded and retried, never let out.
+        // Withdrawal retried within the call; a throwing attempt is recorded and retried, never let out. Under somebody else's open window only its rows wait
+        // (ReleaseBuilder renews them once it is closed): the class itself leaves the game's list at once.
         private bool WithdrawCreatePublication(CavalierClassService service)
         {
             if (service == null) return true;
             for (var attempt = 0; attempt < 30 && service.PrivatelyPublished; attempt++)
             {
+                CavalierLevelSessions.RowsHeld = ForeignBuilder();
                 try { service.WithdrawPrivatePublication(out var _); }
                 catch (Exception exception) { logger.Warning("Cavalier isolated create withdrawal attempt failed: " + exception.Message); }
+                finally { CavalierLevelSessions.RowsHeld = false; }
             }
             return !service.PrivatelyPublished;
         }

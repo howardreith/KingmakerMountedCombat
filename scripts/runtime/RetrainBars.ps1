@@ -57,6 +57,8 @@ function Assert-KmcOwned($Row, [string]$Owner, [string]$Pet, [string]$Blueprint,
     if ([string]$Row.id -cne $Pet -or [string]$Row.blueprint -cne $Blueprint) { throw "$What has the companion $($Row.id), not the one of this retraining." }
     if ([string](Get-KmcPlanField $Row 'feature') -cne $script:KmcRetrainGrant) { throw "$What has the companion from $(Get-KmcPlanField $Row 'feature'), not from the Druid's own choice." }
     if ($Row.ownerLevel -ne $Level -or $Row.rank -ne $Level) { throw "$What is level $($Row.ownerLevel) with a companion of rank $($Row.rank), not $Level and $Level." }
+    # A companion of rank 2 or 3 is an animal of level 3 in this game (HorseCompanionProgressionPolicy).
+    if (-not (Test-KmcPlanInteger (Get-KmcPlanField $Row 'level')) -or $Row.level -ne 3) { throw "$What has a companion of level $(Get-KmcPlanField $Row 'level'), not 3." }
     if ($null -eq $o -or [string]$o.owner -cne $Owner -or [string]$o.petId -cne $Pet -or [string]$o.spawnedId -cne $Pet -or [string]$o.masterId -cne $Owner -or [string]$o.master -cne $Owner -or $o.sources -ne 1 -or $o.active -ne $true -or
         (@($o.ofOwner) -join '+') -cne $Pet) { throw "$What and his companion do not name each other, or a second animal names him." }
 }

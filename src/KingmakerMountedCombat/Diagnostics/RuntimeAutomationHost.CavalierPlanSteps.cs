@@ -2315,6 +2315,7 @@ namespace KingmakerMountedCombat.Diagnostics
             LevelUpController own = null;
             UnitDescriptor subject = null;
             bool opening = true;
+            RetrainOpenings openings = null;
             bool Owns() => own != null && ReferenceEquals(ui, game.UI.CharacterBuildController) && ReferenceEquals(own, ui.LevelUpController) && ReferenceEquals(subject, ui.Unit);
             void Require()
             {
@@ -2325,11 +2326,12 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             // Taken in the same call that opened it, before anything else can run: after a wait only this controller is still the retraining's.
             // The first level fills a native copy under the same identity; its commit turns the actor itself into that copy.
+            // It has to be the only one the window opened since the last: a listener may have replaced the game's own within that very call.
             void Take()
             {
                 var next = ui.LevelUpController;
                 var unit = ui.Unit;
-                if (next == null || ReferenceEquals(next, own) || !ReferenceEquals(ui, game.UI.CharacterBuildController) || !ReferenceEquals(next.Unit, unit) ||
+                if (next == null || !ReferenceEquals(openings.Taken(), next) || ReferenceEquals(next, own) || !ReferenceEquals(ui, game.UI.CharacterBuildController) || !ReferenceEquals(next.Unit, unit) ||
                     (build.Levels.Count == 0 ? unit?.Unit?.UniqueId != actor.UniqueId : !ReferenceEquals(unit, actor.Descriptor)) || next.State.NextLevel != build.Levels.Count + 1) throw new InvalidOperationException("The retraining's native builder has a wrong successor");
                 own = next;
                 subject = unit;
@@ -2343,6 +2345,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var previews = new List<JObject>();
             try
             {
+                openings = new RetrainOpenings(ui);
                 build.StartRespec(actor.Descriptor);
                 Take();
                 while (!ended)
@@ -2354,7 +2357,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if ((bool?)further["close"] == true)
                         {
                             opening = true;
-                            var closing = PlanCloseAndReopen(ui, build, actor, graph, further, place, (JObject)nextLevels.Last, Require, Take);
+                            var closing = PlanCloseAndReopen(ui, openings, build, actor, graph, further, place, (JObject)nextLevels.Last, Require, Take);
                             while (closing.MoveNext()) { fixtureStepStarted = elapsedSeconds; yield return null; }
                             var reopened = PlanNextWindow(ui, Owns, own, graph, (JObject)nextLevels.Last);
                             while (reopened.MoveNext()) yield return null;
@@ -2378,7 +2381,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
             }
             // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).
-            finally { if (ended) HoldBuilder(null, null, null); else ReleaseBuilder(); }
+            finally { openings?.Dispose(); if (ended) HoldBuilder(null, null, null); else ReleaseBuilder(); }
         }
     }
 }

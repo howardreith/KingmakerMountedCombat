@@ -12,11 +12,13 @@ On this branch:
                                      with the repair each tab shows its own. A fighter without a Cavalier level sees what the game shows.
                                      A chooser that ignores prerequisites beside the withdrawn Mounted Shield: see KI10A4 below.
   Test-CavalierSupreme.ps1            80 and 46 pass: either new patch made impossible by another mod leaves out its own group only
-  Test-SaveRetrainReader.ps1          80 pass: the readers of the plan bearboar-smilodon-saveretrain and of its load accept a sound record and name the spoiled or foreign ones,
+  Test-SaveRetrainReader.ps1          97 pass: the readers of the plan bearboar-smilodon-saveretrain and of its load accept a sound record and name the spoiled or foreign ones,
                                      among them a stale Mount button, two of them, one cast by somebody else, one beyond the first free place, a change on the other
                                      rider's bar that was mended before the save, a lost link, a wrong rank, and a bar that changed over the load
-  the plan engine's own steps        186 pass: among them the level window that does not close, fails while it closes, opens again with a failing listener, or opens for
+  the plan engine's own steps        204 pass: among them the level window that does not close, fails while it closes, opens again with a failing listener, or opens for
                                      somebody else: an early end closes the run's own window once and never another one
+                                     a level replaced within the very call that opened it is not taken for the run's own, and the list of classes in somebody
+                                     else's open window stays as it is until that window is closed
   Test-ToolbarLifecycleMutations     59 mutations, each found by its named check
   component tests                   1844 pass (MountedControlPlacementIntentTests: the same companion keeps the place, another one starts fresh, off stays off, an occupied place)
 

@@ -82,8 +82,18 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             var ui = Game.Instance.UI.CharacterBuildController;
             if (ui.LevelUpController != null || ui.IsShow) return false;
+            // Another window in its place says nothing of the one that is held.
+            if (heldUi.LevelUpController != null || heldUi.IsShow) return false;
             HoldBuilder(null, null, null);
+            if (CavalierLevelSessions.RowsOwed) CavalierLevelSessions.RefreshRows();
             return true;
+        }
+
+        // A level window is open that is not the one the run holds: whoever opened it keeps it as it is, its list of classes too.
+        private bool ForeignBuilder()
+        {
+            var ui = Game.Instance?.UI?.CharacterBuildController;
+            return (object)heldUi != null && (object)ui != null && (ui.LevelUpController != null || ui.IsShow) && !HoldsBuilder();
         }
 
         // Both kinds of companion use the same native one-level hire. Commit can

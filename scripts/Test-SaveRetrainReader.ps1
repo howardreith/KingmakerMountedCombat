@@ -18,7 +18,7 @@ function New-Bars([int]$Rider, [bool]$Filled, [int]$Second) {
 function New-Person([string]$Id, [int]$Level, [int]$Cavalier, [string]$Order, [string]$Animal) { return @{ id = $Id; level = $Level; cavalier = $Cavalier; continues = $Cavalier; orders = @(if ($Cavalier) { $Order }); linked = $Animal; sources = 1; spawned = @($Animal) } }
 function New-Preview([string]$Id, [string]$Order, [string]$Animal) { return @{ complete = $true; class = 'CavalierClass'; copy = (New-Person $Id 2 1 $Order $Animal); unit = (New-Person $Id 1 0 $Order $Animal) } }
 # The one companion as the game stores it on both sides, and the one placement of a new button: place 0 was taken, 1 is the first free one.
-function New-Owned([string]$Id, [string]$Animal, [int]$Level, [string]$Kind = $cat) { return @{ id = $Animal; blueprint = $Kind; feature = '126712ef923ab204983d6f107629c895'; ownerLevel = $Level; rank = $Level; ownership = @{ owner = $Id; petId = $Animal; spawnedId = $Animal; masterId = $Id; master = $Id; sources = 1; active = $true; ofOwner = @($Animal) } } }
+function New-Owned([string]$Id, [string]$Animal, [int]$Level, [string]$Kind = $cat) { return @{ id = $Animal; blueprint = $Kind; feature = '126712ef923ab204983d6f107629c895'; ownerLevel = $Level; rank = $Level; level = 3; ownership = @{ owner = $Id; petId = $Animal; spawnedId = $Animal; masterId = $Id; master = $Id; sources = 1; active = $true; ofOwner = @($Animal) } } }
 function New-Placed { return @(@{ index = 1; frame = 100; bar = @('x') + @('') * 13 }) }
 function New-Window([string]$Animal) { return @{ level = 2; linked = $Animal; copy = $Animal; row = $true; settled = $true; shown = $true; click = $true } }
 # What one filled level wrote down about its list of companions.
@@ -121,6 +121,8 @@ Try-Run 'a dead ability on the old place' 'the other ability did not stay at 12'
 Try-Run 'a dead ability on the old place at the save' 'The save: the other ability did not stay at 12' { (Place (Row 'save').barsAtSave 'u-rider' 12).live = $false }
 Try-Run 'a dog that stayed the same' 'The second rider did not get another dog' { (Row 'other-dog').mount = @('dog-two', 'dog-two') }
 Try-Run 'a button the player had taken off' 'The second retraining put back the Mount button' { (Row 'second-smilodon').bars = (Row 'other-dog').bars }
+Try-Run 'a button that was there for a moment' 'had a Mount button at 1 that the player had taken off' { (Row 'second-smilodon').button = @(-1, 1) }
+Try-Run 'an animal below its rank''s level' 'second-smilodon, the character, has a companion of level 2, not 3' { (Row 'second-smilodon').owned.level = 2 }
 Try-Run 'a button placed and gone again' 'placed a Mount button the player had taken off' { (Row 'second-smilodon').placements = @((Row 'other-dog').placements) }
 Try-Run 'a level that moved the button' 'The level moved the Mount button the player had placed' { (Place (Row 'level').bars 'u-rider' 13).index = 4 }
 Try-Run 'a level that removed the other ability' 'The level: the other ability did not stay' { $b = (Row 'level').bars; $b.'u-rider' = @($b.'u-rider' | Where-Object { $_.index -ne 12 }) }
@@ -143,6 +145,7 @@ function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
 }
 Try-Load 'a sound load' ''
 Try-Load 'a load that moved the button' 'The load (first) changed the bar of u-rider at 13' { (Place $b.bars.first 'u-rider' 13).index = 3 }
+Try-Load 'an animal that lost a level after the load' 'After the load (last) second has a companion of level 2, not 3' { $b.bars.owned.last.'u-second'.level = 2 }
 Try-Load 'a load with a stale button' 'The load (first) changed the bar of u-rider at 13' { (Place $b.bars.first 'u-rider' 13).live = $false }
 Try-Load 'a load that brought the removed button back' 'The load (last) changed the bar of u-second: its Mount button went from -1 to 1' { $b.bars.last.'u-second' = @($b.bars.last.'u-second') + (ConvertFrom-Json (ConvertTo-Json (New-Place 'u-second' 1 $mount))) }
 Try-Load 'a load that lost the other ability' 'The load (last) changed the bar of u-rider at 12' { $b.bars.last.'u-rider' = @($b.bars.last.'u-rider' | Where-Object { $_.index -ne 12 }) }

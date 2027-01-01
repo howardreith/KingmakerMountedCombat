@@ -351,6 +351,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarSave.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarCold.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.ResizeBoundaries.cs" />
+    <Compile Include="Diagnostics\RetrainOpenings.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.RetrainNext.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingChallenge.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs" />
