@@ -723,9 +723,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // At one armor class of a ridden unit, by native facts: who rides it, which living marks that rider has, and whom the mount and the
         // rider threaten themselves as foes (reach, body, sight, weapon and the ability to act and attack).
+        // Whom a unit rides. A recorded window sets its one pair here: the product's own search costs another time in each of the compared builds.
+        internal Func<UnitEntityData, UnitEntityData> Ridden = MountedPatchController.MountOf;
+
         private JObject Around(UnitEntityData target)
         {
-            var rider = units.FirstOrDefault(unit => ReferenceEquals(MountedPatchController.MountOf(unit), target));
+            var rider = units.FirstOrDefault(unit => ReferenceEquals(Ridden(unit), target));
             if (rider == null) return null;
             var mark = Domain.CavalierBlueprintIds.Guid("Challenge.Buff");
             JArray Foes(UnitEntityData of) => Rows(units.Where(unit => unit.IsInState && of.IsEnemy(unit) && !of.Descriptor.State.HasCondition(UnitCondition.CanNotAttack) && of.IsEngage(unit)), unit => name(unit));

@@ -5,8 +5,16 @@
 # And the Druid and the Ranger who take the Smilodon from the game's own lists: with Call of the Wild the Ranger's list has none, so only the Druid's plan has cav07 attempts too.
 # A fight that a scene ends and starts again: cav08-plan-restart-tb-* with Mounted Combat alone.
 # No other plan or profile inherits this selection.
+# The recorded windows of the performance comparison (plans frames-*) share it too: Mounted Combat alone. Only frames-stack has a second side, cav07-plan-frames-stack-*:
+# the machine's whole mod list, on the same minimal campaign, so that both sides begin from one save. It is no ordinary control, and base-game staging refuses it.
+# What the launcher leaves behind a recorded run when everything about it has passed, its own final readers included.
+$script:KmcFrameReceipt = 'cavalier-frames-finished.json'
+function Test-KmcFrameRun([string]$Id) { return $Id -cmatch '^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-4])|cav07-plan-frames-stack-0[1-4])$' }
+function Test-KmcFullStackRun([string]$Id) { return $Id -cmatch '^cav07-plan-frames-stack-0[1-4]$' }
+# Every run that loads the minimal Horse campaign without being its clean writer.
+function Test-KmcMinimalSource([string]$Id) { return (Test-KmcOrdinaryRun $Id) -or (Test-KmcFullStackRun $Id) }
 function Test-KmcOrdinaryRun([string]$Id) {
-    return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
+    return ((Test-KmcFrameRun $Id) -and -not (Test-KmcFullStackRun $Id)) -or $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
         $Id -cmatch '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|restart-tb)-0[1-4]$'
 }
 # The one other installed mod that a run keeps beside Mounted Combat, or nothing. It is staged from the run's own verified copy of the live Mods folder, as
@@ -31,12 +39,13 @@ function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly
         if ($Scenario -cne 'bearboar-cold' -or !$BaseOnly -or $Retained) { throw 'Ordinary controls require their minimal Horse profile alone.' }
         return $true
     }
+    if ((Test-KmcFullStackRun $Id) -and ($Scenario -cne 'cavalier-plan' -or $BaseOnly -or $Retained)) { throw 'A recorded window beside the whole mod list takes the installed mods as they are, and no selection.' }
     if (!(Test-KmcOrdinaryRun $Id)) { return $false }
     if ($Scenario -cne 'cavalier-plan' -or !$BaseOnly -or $Retained) { throw 'Ordinary controls require their minimal Horse profile alone.' }
     return $true
 }
 function Test-KmcAttackFoundation([string]$Id, [string]$Producer, [string]$Sha) {
-    if (Test-KmcOrdinaryRun $Id) {
+    if (Test-KmcMinimalSource $Id) {
         return $Producer -ceq 'cav08-minimal-horse-02' -and $Sha -ceq '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'
     }
     return $Producer -ceq 'cav02-foundation-horse-01' -and $Sha -ceq 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'

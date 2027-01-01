@@ -17,7 +17,10 @@ $assistedRegistrations=@(
     '            ($relativePath -ceq ''chunk7-assisted-cold-inventory-evidence.json'' -and $kind -ceq ''chunk7-assisted-cold-inventory-evidence'') -or',
     '            ($relativePath -ceq ''chunk7-assisted-cold-inventory-cleanup-pending.json'' -and $kind -ceq ''chunk7-assisted-cold-inventory-cleanup-pending'') -or',
     '            ($relativePath -ceq ''chunk7-assisted-fixture-evidence.json'' -and $kind -ceq ''chunk7-assisted-fixture-evidence'') -or',
-    '            ($relativePath -ceq ''chunk7-assisted-fixture-cleanup-pending.json'' -and $kind -ceq ''chunk7-assisted-fixture-cleanup-pending'') -or'
+    '            ($relativePath -ceq ''chunk7-assisted-fixture-cleanup-pending.json'' -and $kind -ceq ''chunk7-assisted-fixture-cleanup-pending'') -or',
+    # The frames of a recorded plan run, and the line that refuses them in every other run (both tried below).
+    '            ($relativePath -ceq ''cavalier-frames.csv'' -and $kind -ceq ''cavalier-frames'') -or',
+    '        if ($relativePath -ceq ''cavalier-frames.csv'' -and ([string]$Request.scenario -cne ''cavalier-plan'' -or [string]$Request.runId -cnotmatch ''^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-4])|cav07-plan-frames-stack-0[1-4])$'')) { throw ''Only a recorded frame run may hold cavalier-frames.csv.'' }'
 )
 foreach($name in $names.Keys){
  $f=@($ast.FindAll({param($n)$n-is[Management.Automation.Language.FunctionDefinitionAst]-and$n.Name-ceq$name},$true));if($f.Count-ne1){throw 'Shared helper absent or duplicated'}
@@ -117,6 +120,15 @@ try {
         $result = if ($game) { 'runtime game result' } else { 'runtime result' }
         Assert-ManifestRefusal $request ('0' * 64) $game "Runtime artifact manifest hash does not match the $result."
         $checks++
+    }
+    foreach ($run in 'cav08-plan-frames-foot-01', 'cav08-plan-frames-stack-01', 'cav07-plan-frames-stack-04', 'cav07-plan-frames-stack-05', 'cav07-plan-frames-foot-01', 'cav08-plan-world-use-01', 'cav08-plan-frames-foot-09', 'cav08-plan-frames-foot-01 cavalier-own-cold') {
+        $run, $of = $run -split ' '; if (-not $of) { $of = 'cavalier-plan' }
+        $frames = Join-Path $root 'cavalier-frames.csv'; [IO.File]::WriteAllText($frames, '1')
+        $other = [pscustomobject]@{ evidenceRoot = $root; runId = $run; scenario = $of }; $made = ConvertFrom-Json -InputObject ($manifest | ConvertTo-Json -Depth 4); $made.runId = $run; $made.scenario = $of
+        $made.artifacts = @([ordered]@{ relativePath = 'cavalier-frames.csv'; kind = 'cavalier-frames'; length = 1; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $frames).Hash.ToLowerInvariant() })
+        $kept = [IO.File]::ReadAllText($manifestPath); [IO.File]::WriteAllText($manifestPath, ($made | ConvertTo-Json -Depth 4)); $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $manifestPath).Hash.ToLowerInvariant()
+        try { if ($run -cin 'cav08-plan-frames-foot-01','cav08-plan-frames-stack-01','cav07-plan-frames-stack-04' -and $of -ceq 'cavalier-plan') { Assert-KmcReadOnlyArtifactManifest $other $hash } else { Assert-ManifestRefusal $other $hash $false 'Only a recorded frame run may hold cavalier-frames.csv.' }; $checks++ }
+        finally { [IO.File]::WriteAllText($manifestPath, $kept); Remove-Item -LiteralPath $frames }
     }
     # Preserve the manifest and file length so only the artifact's content hash differs.
     [IO.File]::WriteAllText($artifactPath, $artifactText.Replace('1', '2'))

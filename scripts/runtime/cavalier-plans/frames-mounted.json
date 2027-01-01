@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "name": "frames-mounted",
+  "purpose": "Frame times of the same party and the same straight as frames-foot, with one rider in the saddle. For the matched comparison of two builds. Mounted Combat is the only mod.",
+  "cases": [
+    "the recorded window is whole and belongs to this run",
+    "the whole party walked during the window, one pair mounted"
+  ],
+  "actors": {"rider": {"level": 3, "order": "Sword", "mount": "Horse"}},
+  "targets": {},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "ride", "do": "mount", "actor": "rider"},
+    {"id": "window", "do": "record", "workload": "walk", "warmup": 30, "seconds": 120}
+  ]
+}

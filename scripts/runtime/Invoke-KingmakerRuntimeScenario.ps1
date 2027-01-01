@@ -2125,3 +2125,7 @@ else{
 }
 # The actual final verdict is known only now: the entry completes with it, reader time included.
 Complete-KmcWorkflowEntry -RepoRoot $repoRoot -Admission $workflowAdmission -Status completed
+if($Scenario-ceq'cavalier-plan'-and(Test-KmcFrameRun $actualRunId)){
+    # A recorded window is compared later, from its files alone: only this receipt says that everything above passed too.
+    Write-KmcJsonAtomic (Join-Path $evidenceRoot $script:KmcFrameReceipt) ([ordered]@{schemaVersion=1;runId=$actualRunId;transactionToken=[string](Read-KmcJson $finalResultPath).transactionToken;resultSha256=Get-KmcSha256 $finalResultPath;gameResultSha256=Get-KmcSha256 (Join-Path $evidenceRoot 'runtime-game-result.json');artifactsSha256=Get-KmcSha256 (Join-Path $evidenceRoot 'runtime-artifacts.json');completedAtUtc=[DateTimeOffset]::UtcNow.ToString('o')})
+}

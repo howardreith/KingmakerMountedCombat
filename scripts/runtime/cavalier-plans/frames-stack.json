@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "name": "frames-stack",
+  "purpose": "The walk of frames-mounted, for the comparison of one and the same build with Mounted Combat alone (cav08) and with the whole mod list (cav07), from the same save. It asks whether long frames follow the mod list, and names no mod.",
+  "cases": [
+    "the recorded window is whole and belongs to this run",
+    "the whole party walked during the window, one pair mounted",
+    "the mods are those of this side of the comparison"
+  ],
+  "actors": {"rider": {"level": 3, "order": "Sword", "mount": "Horse"}},
+  "targets": {},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "ride", "do": "mount", "actor": "rider"},
+    {"id": "window", "do": "record", "workload": "walk", "warmup": 30, "seconds": 120}
+  ]
+}

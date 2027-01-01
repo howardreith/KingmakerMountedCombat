@@ -788,6 +788,7 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.ClosingSave.cs",
         "scripts/runtime/CavalierPlan.ps1",
         "scripts/runtime/Read-CavalierPlanRun.ps1",
+        "scripts/runtime/Compare-CavalierFrames.ps1",
         "scripts/runtime/BearBoarCold.ps1",
         "scripts/runtime/ClosingSaveChecks.ps1",
         "scripts/runtime/cavalier-plans/*",
@@ -833,7 +834,9 @@
         "src/KingmakerMountedCombat/Integration/NativeMountedControlService.MountApproach.cs",
         "scripts/runtime/MountApproachChecks.ps1",
         "src/KingmakerMountedCombat/Diagnostics/MountApproachTrace.cs",
-        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.MountApproach.cs"
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.MountApproach.cs",
+        "scripts/Test-PlanFrames.ps1",
+        "src/KingmakerMountedCombat/Diagnostics/FrameRecorder.cs"
       ],
       "focusedTests": [
         "Test-CavalierPlan.ps1",
@@ -851,6 +854,7 @@
         "Test-ClosingSaveReader.ps1",
         "Test-ClosingModeLease.ps1",
         "Test-MountApproachRoute.ps1",
+        "Test-PlanFrames.ps1",
         "Test-CavalierPlanTraceBinding.ps1",
         "Test-CavalierBondAfter.ps1",
         "Test-CavalierPartnerCover.ps1",

@@ -98,7 +98,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // Sprints 04 to 08: one compiled engine executes a reviewed plan delivered in the request (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md).
         // The exact run IDs stand in the reviewed manifest beside the plan; this pattern only bounds their shape.
         public const string CavalierPlanScenario = "cavalier-plan";
-        internal static bool IsPlanRun(string run) => OwnWriter(run) ||
+        internal static bool IsPlanRun(string run) => FrameRun(run) || OwnWriter(run) ||
             run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" || run == "cav08-plan-marks-l12-07" || run == "cav08-plan-marks-l12-08" || run == "cav08-plan-marks-l12-09" || run == "cav08-plan-marks-l12-10" || run == "cav08-plan-marks-l12-11" || run == "cav08-plan-charge-tb-05" ||
             run == "cav08-plan-lion-share-05" || run == "cav08-plan-lion-share-06" || run == "cav08-plan-lion-share-07" ||
             run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]\\z", RegexOptions.CultureInvariant) ||
@@ -202,10 +202,13 @@ namespace KingmakerMountedCombat.Diagnostics
             scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave || scenario == CavalierPlanScenario;
         internal static bool OrdinaryRun(string run) => run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
             run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02";
+        // The recorded windows of the performance comparison: Mounted Combat alone, on the same minimal profile. Numbers beyond 04 exist for the three compared workloads only.
+        // frames-stack alone has cav07 attempts too: the machine's whole mod list on the very same campaign, so that both sides of that comparison begin from one save.
+        internal static bool FrameRun(string run) => run != null && Regex.IsMatch(run, "^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-4])|cav07-plan-frames-stack-0[1-4])\\z", RegexOptions.CultureInvariant);
         internal static bool AttackFoundation(string run, CavalierColdSource source)
         {
             // The Bear and Boar plans' and the dwarf seat plans' base-game attempts share the minimal profile (scripts/runtime/OrdinaryAttackFoundation.ps1).
-            if (OrdinaryRun(run) ||
+            if (OrdinaryRun(run) || FrameRun(run) ||
                 System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|restart-tb)-0[1-4]$"))
                 return source?.ProducerRunId == "cav08-minimal-horse-02" &&
                     source.Manual?.Sha256 == "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
