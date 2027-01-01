@@ -9,6 +9,7 @@
     "a companion who was not selected goes on",
     "a ride calls the attempt off",
     "Hold calls the attempt off",
+    "nothing else in the whole run touched a trap or rolled Trickery",
     "Stop calls the attempt off"
   ],
   "actors": {

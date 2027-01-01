@@ -145,7 +145,12 @@ static class Traps
             var frame = 0;
             bool Look(bool reached) { watch.Call("Look", ways, ++frame); return reached; }
             var began = (long)director.Get("BindCount");
-            table.Click(trap);
+            var service = table.World.Service("world").Call("ForActor", table.Rider).Get("Relationship");
+            long stops = (long)service.Get("TrapGroupStopForwardCount"), replaced = (long)director.Get("ReplacedTravelCount");
+            new ClickMapObjectHandler().OnClick(trap.Body, trap.Position, 0);
+            // The game stops those selected within the click. The mount's walk ends by that stop and not later, when the order needs the mount.
+            table.Check(pair.IsFinished && beside.IsFinished && !apart.IsFinished && told.Of(pair) == "end Interrupt" && told.Of(beside) == "end Interrupt", "within the click the two selected stop and the third walks on");
+            table.Check((long)service.Get("TrapGroupStopForwardCount") - stops == 1, "the rider's stop reaches the mount");
             table.Until(() => Look(ways.Count > 0), 2, "the mount sets off with the rider");
             var way = current();
             table.Check((int)watch.Get("Live") == (int)ways[0]["move"] && ways[0]["released"] == null && ReferenceEquals(way.Executor, table.Mount), "the observer sees the mount's live way");
@@ -170,8 +175,64 @@ static class Traps
             table.Check(told.Of(apart) == "start, act, end Success", "the other walk started when it had arrived");
             table.Check(told.Of(way) == "", "the game said nothing of the mount's way");
             table.Check(ways.Count == 1 && (long)director.Get("BindCount") - began == 1, "it was one way for one click");
+            table.Check((long)director.Get("ReplacedTravelCount") == replaced, "the order found no travel of the mount that it had to end");
         }
         finally { Kingmaker.PubSubSystem.EventBus.Unsubscribe(told); }
+    }
+
+    // What the game says of the rider's own order when the trap is gone before the hand has finished moving, and when it is not.
+    [Scenario("A disarmed trap ends its order early, a failed attempt lets it finish: both are the game's own", "disarmed", "failed", AlsoOnFoot = true)]
+    static void OwnEnd(string ending)
+    {
+        var table = Table.For(ref ending);
+        var trap = table.Place(Table.Trap, 8, 0);
+        var view = trap.Body.GetComponent<TrapObjectView>();
+        table.Rider.Stats.SkillThievery.BaseValue = 5;
+        view.Data.DisableDC = ending == "failed" ? 60 : 1;
+        view.Blueprint.DisableTriggerMargin = 100;
+        var told = new Told();
+        Kingmaker.PubSubSystem.EventBus.Subscribe(told);
+        try
+        {
+            table.Select(table.Rider);
+            new ClickMapObjectHandler().OnClick(trap.Body, trap.Position, 0);
+            var order = table.Rider.Commands.Raw.OfType<UnitInteractWithObject>().Single(one => !one.IsFinished);
+            table.Until(() => table.Rolls.Count > 0, 12, "the rider tries it");
+            table.Check(order.Result == UnitCommand.ResultType.Success, "the attempt itself is a success of the order, whatever the roll");
+            table.Until(() => order.IsFinished, 6, "the order ends");
+            Runner.Measured(ending + ": the game said of the order '" + told.Of(order) + "'");
+            table.Check(told.Of(order) == "start, act, end Success" || ending == "disarmed" && told.Of(order) == "start, act, end Interrupt", "in one of the two ways that the plan's reader knows");
+            // A hand that is still moving when the game asks again whether the trap can be used.
+            if (ending == "disarmed") table.Check(order.ShouldBeInterrupted, "and from that moment the game would cut the order short");
+            else table.Check(!order.ShouldBeInterrupted, "and the game has no reason to cut it short");
+        }
+        finally { Kingmaker.PubSubSystem.EventBus.Unsubscribe(told); }
+    }
+
+    [Scenario("The plan's watch of a trap: it hears the game, it lets go before the trap does, and it tells its own failures")]
+    static void Watched()
+    {
+        var table = new Table(true);
+        var trap = table.Place(Table.Trap, 8, 0);
+        var view = trap.Body.GetComponent<TrapObjectView>();
+        List<string> seen = new List<string>(), failed = new List<string>();
+        var breaks = false;
+        Action<UnitEntityData, string> row = (unit, what) => { if (breaks) throw new InvalidOperationException("no row"); seen.Add(unit.UniqueId + " " + what); };
+        var watch = Activator.CreateInstance(table.World.Service("world").GetType().Assembly.GetType("KingmakerMountedCombat.Diagnostics.PlanTrapWatch", true),
+            BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { view, row, (Action<string>)failed.Add }, null);
+        var hovers = (JArray)watch.Get("Hovers");
+        void Mouse(UnityEngine.GameObject from, UnityEngine.GameObject to) => Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IMouseHoverHandler>(h => h.OnHoverObjectChanged(from, to));
+        void Refuse() => Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IInteractionRestrictionHandler>(h => h.HandleMissingTheiverySkill(table.Rider, view));
+        Refuse();
+        table.Check(seen.Count == 0, "nothing before it begins");
+        watch.Call("Begin"); watch.Call("Begin");
+        Mouse(null, trap.Body); Mouse(trap.Body, null); Refuse();
+        table.Check(hovers.Count == 2 && (string)hovers[0]["what"] == "on" && (string)hovers[1]["what"] == "off" && seen.Count == 1 && failed.Count == 0, "once each, although it was told to begin twice");
+        breaks = true; Refuse(); breaks = false;
+        table.Check(failed.Count == 1 && failed[0].Contains("no row"), "a failure of its own is told, where the game would have swallowed it");
+        watch.Call("End"); watch.Call("End");
+        Mouse(null, trap.Body); Refuse();
+        table.Check(hovers.Count == 2 && seen.Count == 1 && failed.Count == 1, "and after the end it hears nothing");
     }
 
     static string At(Kingmaker.EntitySystem.Entities.UnitEntityData unit) => unit.Position.x.ToString("0.0");
