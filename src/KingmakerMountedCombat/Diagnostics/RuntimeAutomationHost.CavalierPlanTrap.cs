@@ -2,13 +2,16 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Kingmaker;
 using Kingmaker.Blueprints.Root;
+using Kingmaker.Controllers.Clicks;
 using Kingmaker.Controllers.Clicks.Handlers;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UI.Selection;
 using Kingmaker.UnitLogic.Commands;
+using KingmakerMountedCombat.Integration;
 using Kingmaker.View;
 using Kingmaker.View.MapObjects;
 using Kingmaker.View.MapObjects.SriptZones;
@@ -20,11 +23,18 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed partial class RuntimeAutomationHost
     {
         // What the game itself reports of this one trap: who tried it and how that ended, or why nobody was allowed to.
-        private sealed class PlanTrapWatch : IDisarmTrapHandler, IInteractionRestrictionHandler, IGlobalSubscriber
+        private sealed class PlanTrapWatch : IDisarmTrapHandler, IInteractionRestrictionHandler, IMouseHoverHandler, IGlobalSubscriber
         {
             private readonly TrapObjectView trap;
             private readonly Action<UnitEntityData, string> seen;
+            internal readonly JArray Hovers = new JArray();
             internal PlanTrapWatch(TrapObjectView trap, Action<UnitEntityData, string> seen) { this.trap = trap; this.seen = seen; }
+            // The game's own word that the mouse came onto this trap or left it. It is sent before the trap hears it, so the highlight is still the earlier one.
+            public void OnHoverObjectChanged(GameObject oldHover, GameObject newHover)
+            {
+                if (ReferenceEquals(oldHover, trap.gameObject)) Hovers.Add(new JObject { ["what"] = "off", ["frame"] = Time.frameCount, ["highlighted"] = trap.Highlighted });
+                if (ReferenceEquals(newHover, trap.gameObject)) Hovers.Add(new JObject { ["what"] = "on", ["frame"] = Time.frameCount, ["highlighted"] = trap.Highlighted });
+            }
             private void Saw(UnitEntityData unit, TrapObjectView view, string what) { if (ReferenceEquals(view, trap)) seen(unit, what); }
             public void HandleDisarmTrapSuccess(UnitEntityData unit, TrapObjectView view) => Saw(unit, view, "disarmed");
             public void HandleDisarmTrapFail(UnitEntityData unit, TrapObjectView view) => Saw(unit, view, "failed");
@@ -161,16 +171,35 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["kind"] = CavalierPlanTrace.Of(kind), ["dc"] = trap.Data.DisableDC, ["margin"] = kind.DisableTriggerMargin, ["radius"] = radius,
                     ["trickery"] = trickery[0].ModifiedValue, ["armed"] = trap.TrapActive, ["revealed"] = trap.Data.IsRevealed, ["usable"] = part.CanInteract()
                 };
+                // The game's rule adds the difficulty's own number to the trap's.
+                result["trap"]["dcShift"] = BlueprintRoot.Instance.DifficultyList.GetAdjustmentPreset(game.Player.Difficulty.StatsAdjustmentsType).SkillCheckDCBonus;
                 JArray Places() => new JArray(StrikeXYZ(mover.Position), StrikeXYZ(friend.Position), StrikeXYZ(other.Position));
+                // The walk each of the three is on, by the trace's number of the order; 0 for none.
+                int Walk(UnitEntityData unit) => CavalierPlanTrace.Id(unit.Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(order => !order.IsFinished));
+                JArray Walks() => new JArray(Walk(mover), Walk(friend), Walk(other));
+                // Mounted Combat's own count of the ways on which the mount carried the rider to something, and the one under way.
+                var director = ReferenceEquals(mover, actor) ? null : relationship.World.ForActor(actor).Combat.Interactions;
                 JObject Stage(string what)
                 {
-                    var stage = new JObject { ["what"] = what, ["frame"] = Time.frameCount, ["from"] = Places(), ["seenBefore"] = attempts.Count };
+                    var stage = new JObject { ["what"] = what, ["frame"] = Time.frameCount, ["from"] = Places(), ["walks"] = Walks(), ["seenBefore"] = attempts.Count, ["approaches"] = new JArray(),
+                        ["binds"] = director?.BindCount, ["terminals"] = director?.TerminalCount };
                     stages.Add(stage);
                     return stage;
+                }
+                void Carried(JObject stage)
+                {
+                    var move = director?.ApproachMove;
+                    var order = director?.CommandCarriedBy(move);
+                    var known = (JArray)stage["approaches"];
+                    if (order == null || known.Any(row => (int)row["move"] == CavalierPlanTrace.Id(move))) return;
+                    known.Add(new JObject { ["move"] = CavalierPlanTrace.Id(move), ["order"] = CavalierPlanTrace.Id(order), ["rider"] = PlanName(order.Executor), ["mount"] = PlanName(move.Executor), ["frame"] = Time.frameCount });
                 }
                 void End(JObject stage)
                 {
                     stage["to"] = Places();
+                    stage["walksAfter"] = Walks();
+                    stage["bindsAfter"] = director?.BindCount;
+                    stage["terminalsAfter"] = director?.TerminalCount;
                     stage["endFrame"] = Time.frameCount;
                     stage["seen"] = attempts.Count - (int)stage["seenBefore"];
                     stage["mounted"] = PlanMounted(actor);
@@ -187,21 +216,29 @@ namespace KingmakerMountedCombat.Diagnostics
                     stage["selected"] = new JArray(game.UI.SelectionManager.SelectedUnits.Select(PlanName));
                     stage["clicked"] = new ClickMapObjectHandler().OnClick(trap.gameObject, at, 0);
                     stage["order"] = CavalierPlanTrace.Id(Waiting(by));
+                    stage["walksClicked"] = Walks();
+                }
+                // How the last of those ways ended, as Mounted Combat itself judged it.
+                void Arrived(JObject stage)
+                {
+                    var last = director?.LastOutcome;
+                    if (last != null) stage["outcome"] = new JObject { ["satisfied"] = last.Satisfied, ["moves"] = last.DelegatedMoveStartCount, ["result"] = last.Result };
                 }
                 // Quiet for two seconds, so that something late would still be seen.
-                IEnumerator Rest(string what)
+                IEnumerator Rest(JObject stage, string what)
                 {
                     var since = elapsedSeconds;
                     return PlanWait(() =>
                     {
+                        Carried(stage);
                         if (!PlanQuiet(actor) || !PlanQuiet(mover) || !PlanQuiet(friend) || !PlanQuiet(other)) since = elapsedSeconds;
                         return elapsedSeconds - since > 2;
                     }, 30, what);
                 }
-                IEnumerator Going(UnitEntityData unit, float metres, string what)
+                IEnumerator Going(UnitEntityData unit, float metres, string what, JObject stage = null)
                 {
                     var from = unit.Position;
-                    return PlanWait(() => BannerDistance(unit.Position, from) >= metres, 10, what);
+                    return PlanWait(() => { if (stage != null) Carried(stage); return BannerDistance(unit.Position, from) >= metres; }, 10, what);
                 }
 
                 var walk = Stage("walk");
@@ -216,10 +253,16 @@ namespace KingmakerMountedCombat.Diagnostics
 
                 var hover = Stage("hover");
                 Select(actor, friend);
-                trap.Highlighted = true;
+                // What the game's pointer does when the object under it changes (PointerController.Tick calls exactly this): it tells everybody, and the trap's own parts.
+                var pointer = game.ClickEventsController;
+                var change = typeof(PointerController).GetMethod("OnHoverChanged", BindingFlags.Instance | BindingFlags.NonPublic);
+                change.Invoke(pointer, new object[] { pointer.PointerOn, trap.gameObject });
+                hover["highlighted"] = trap.Highlighted;
                 hover["priority"] = new ClickMapObjectHandler().GetPriority(trap.gameObject, at);
                 yield return PlanFrames(4);
-                trap.Highlighted = false;
+                change.Invoke(pointer, new object[] { trap.gameObject, pointer.PointerOn });
+                hover["highlightedAfter"] = trap.Highlighted;
+                hover["hovers"] = new JArray(watch.Hovers);
                 End(hover);
 
                 var refused = Stage("refused");
@@ -233,7 +276,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 Click(click, actor);
                 if (then != null)
                 {
-                    yield return Going(mover, 1f, "the way to the trap");
+                    yield return Going(mover, 1f, "the way to the trap", click);
                     click["interrupted"] = StrikeXYZ(mover.Position);
                     click["calledOff"] = Time.frameCount;
                     click["pending"] = CavalierPlanTrace.Id(Waiting(actor));
@@ -242,14 +285,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     else if (then == "hold") SelectionManager.Instance.Hold();
                     else SelectionManager.Instance.Stop();
                 }
-                yield return Rest("the click on the trap");
+                yield return Rest(click, "the click on the trap");
+                Arrived(click);
                 End(click);
                 if (then != null)
                 {
                     var again = Stage("again");
                     Select(actor, friend);
                     Click(again, actor);
-                    yield return Rest("the second click on the trap");
+                    yield return Rest(again, "the second click on the trap");
+                    Arrived(again);
                     End(again);
                 }
                 result["trap"]["after"] = trap.TrapActive;
@@ -261,9 +306,9 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
-                if (trap != null || zone != null) ReturnWhenClear("Plan trap", Remove);
-                ReturnWhenClear("Plan trap skills", Ranks);
-                if (watch != null) ReturnWhenClear("Plan trap watch", () => EventBus.Unsubscribe(watch));
+                PlanTeardown.Release(() => { if (watch != null) EventBus.Unsubscribe(watch); }, ReturnWhenClear, coldFailures.Add,
+                    new KeyValuePair<string, Action>("Plan trap", () => { if (trap != null || zone != null) Remove(); }),
+                    new KeyValuePair<string, Action>("Plan trap skills", Ranks));
             }
         }
     }
