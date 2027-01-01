@@ -17,7 +17,7 @@ function Assert-Tried([string]$Step, [string[]]$Played) {
     $row = Get-KmcPlanRow $Run $Step; $r = $row.result; $mounted = $Step -cne 'foot'; $stages = @($r.stages)
     if ((@($stages | ForEach-Object { [string]$_.what }) -join ',') -cne ($Played -join ',')) { throw "In $Step the player did '$(@($stages | ForEach-Object { $_.what }) -join ',')', not '$($Played -join ',')'." }
     $trap = $r.trap
-    if ($trap.armed -ne $true -or $trap.revealed -ne $true -or $trap.usable -ne $true -or [int]$trap.dc -lt 1 -or [string]::IsNullOrWhiteSpace([string]$trap.kind)) { throw "In $Step there was no armed trap that the party had found." }
+    if ($trap.armed -ne $true -or $trap.revealed -ne $true -or $trap.usable -ne $true -or [int]$trap.ground -ne 1 -or [int]$trap.dc -lt 1 -or [string]::IsNullOrWhiteSpace([string]$trap.kind)) { throw "In $Step there was no armed trap that the party had found." }
     $last = $stages[-1]; $click = Get-Stage $Step 'click'
     foreach ($stage in $stages) {
         $chosen = switch -CaseSensitive ([string]$stage.what) { 'refused' { 'second' } default { 'rider,second' } }

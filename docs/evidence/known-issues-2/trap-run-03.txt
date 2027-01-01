@@ -1,0 +1,40 @@
+cav08-plan-trap-use-03: extract made by a script from the records of the run itself. Machine: OLD LAPTOP. Hosted job 53166718832. Paths and the save of the fixture are left out.
+
+Records (SHA-256)
+  runtime-request.json: 09592ee884a3bec1586597ee67f9febef2ede702e829e6a4a1605511483d476a
+  runtime-game-result.json: 461cf74598d81fcf028d707c71854d6f2d3b01986a775f749abebfd34ad39e2a
+  runtime-result.json: 88d47b1e127a79be7932702325eaa4a4007b3b04ee7c9b7e94b17c5e980fa2be
+  orchestration.json: ebd198cecb10dad6a9a5d356957e5076285812d981d9329cfa680df9d84a02d7
+  the transaction of Mods and saves: f4ffdd0d2ff27cc336cd6ce50c87d9d86df1c3ebfb4c52588bf759cdb03554e4
+  the transaction of Mods: 47325bce46d7fb860c5e6138ba65997782a5fb107acef544ac782940c7f49c44
+  cavalier-profile-settled.json: 541e575bfa2b31567b93f1f065edfe841b1e60e1830accdf0ebd75d3cb91dfaa
+
+Identity
+  commit: 600a139aba652e96859af211b70a09b317d71c18
+  built mod: 24168f4a937ca9d1bbfda23b3932fd1dce99cf0633c9857e451c9db3ba587325, MVID 6b9902fa-7f02-4937-9b0d-03f74d222101
+  game assembly: 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb
+  loader: 0.33.3.0 e0b97c482ec2bf66cb97e0a671a562bbe8501b6ed22df2aa03222137f16a35aa
+  package: 3763a6f070f6ccdc17fcb548ed070104d9adf3b784e7a4772913fe53d6ec9887
+  staging: base-game-only-kmc
+  plan: {"name": "trap-use", "sha256": "9c78857b93cb56742b90d008eb5a2cdea764230396ff0b513e9930e1fefb465c", "manifestSha256": "8b26306d3048eb4c6dbf3ff7fbb1d091807d0be2cd4b37a6b3d5294b81278fd6"}
+
+Verdicts
+  result of the run on the laptop: test-failed (the game passed but the runner did not; see run.log)
+  launcher: FAIL, stage restored; errors: ["Native plan evidence failed 5 check(s): case on foot the order stops the selected and is tried once: In foot the pair stood on the trap. || case mounted the pair stops, rides there and the rider tries it once: In riding the pair stood on the trap. || case a ride calls the attempt off: In walked the pair stood on the trap. || case Hold calls the attempt off: In held the pair stood on the trap. || case Stop calls the attempt off: In stopped the pair stood on the trap."]
+  game: PASS; errors: []
+
+Restoration
+  phase restored, 2027-01-01T17:21:27.8688789+00:00; restoration errors: 0
+  installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
+  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
+  profile (settings of the game, screen, parameters): restored and verified True
+  after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
+
+What happened (the trap: radius 1.5 m, the game's own number 10; distances from its middle, on the ground plane first, then in space)
+  foot: rider, on foot, order 5; the mover ended 0.23 / 0.46 m from it; the game's zone holds the mover: False, or the place its next step would touch: False; Trickery 11 against 10: disarmed; the trap afterwards armed: False; set off by anybody: 0
+  riding: rider, mounted, order 12; the mover ended 0.61 / 0.85 m from it; the game's zone holds the mover: False, or the place its next step would touch: False; Trickery 8 against 10: failed; the trap afterwards armed: True; set off by anybody: 0
+  walked: rider, mounted, order 22; the mover ended 0.65 / 0.92 m from it; the game's zone holds the mover: False, or the place its next step would touch: False; Trickery 20 against 10: disarmed; the trap afterwards armed: False; set off by anybody: 0
+  held: rider, mounted, order 31; the mover ended 0.61 / 0.88 m from it; the game's zone holds the mover: False, or the place its next step would touch: False; Trickery 8 against 10: failed; the trap afterwards armed: True; set off by anybody: 0
+  stopped: rider, mounted, order 40; the mover ended 0.62 / 0.89 m from it; the game's zone holds the mover: False, or the place its next step would touch: False; Trickery 14 against 10: disarmed; the trap afterwards armed: False; set off by anybody: 0
+So the laid trap had no ground in the game: no place belonged to its zone, whoever walked on it set off nothing, and the game saw no reason to stop anybody before it. Five cases are refused for that, rightly.

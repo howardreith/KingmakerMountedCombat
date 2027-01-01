@@ -54,7 +54,7 @@ foreach ($step in 'foot','riding','walked','held','stopped') {
     $events += $rest
     $attempts += @{ by = 'rider'; what = 'disarmed'; frame = $act; order = $last.order; mounted = $mounted; mover = @(8.4, 0.0, 0.0); body = 0.9; ahead = $true; on = $false; inReach = $true; radius = 2.0; riderDistance = 2.6; seat = $(if ($mounted) { 0.1 } else { 0.0 }); riderWalks = -not $mounted; way = 0; walk = 0; trapActive = $false }
     $steps += @{ id = $step; do = 'trap'; result = @{ injected = $true; at = @(11.0, 0.0, 0.0); friend = @(7.0, 0.0, 3.0); other = @(7.0, 0.0, -6.0); goals = @(@(0.0, 0.0, 0.0), @(0.0, 0.0, 3.0)); otherTo = @(0.0, 0.0, -6.0); removed = $true; entered = @(); stages = $stages; attempts = $attempts
-        trap = @{ kind = 'Trap:00'; dc = 20; dcShift = 0; margin = 5; radius = 1.5; trickery = 15; armed = $true; revealed = $true; usable = $true; after = $false; shown = $false } } }
+        trap = @{ kind = 'Trap:00'; dc = 20; dcShift = 0; margin = 5; radius = 1.5; trickery = 15; armed = $true; revealed = $true; usable = $true; ground = 1; after = $false; shown = $false } } }
 }
 $row = 0; foreach ($event in $events) { $row++; $event.n = $row }
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ finish = @{ mounted = 0 }; events = $events; steps = $steps + @(@{ id = 'off'; do = 'dismount'; result = @{ dismounted = $true } }) }
@@ -188,6 +188,8 @@ Test-Trap 'a ride to another place than asked' 'did not go where it was sent' { 
 Test-Trap 'a disarmed trap that is still armed' 'armed afterwards' { (Row 'riding').trap.after = $true }
 Test-Trap 'a trap nobody had found' 'no armed trap' { (Row 'riding').trap.revealed = $false }
 Test-Trap 'a trap that was never armed' 'no armed trap' { (Row 'riding').trap.armed = $false }
+Test-Trap 'a trap without ground' 'no armed trap' { (Row 'riding').trap.ground = 0 }
+Test-Trap 'a run from before the ground was asked for' 'no armed trap' { (Row 'riding').trap.Remove('ground') }
 Test-Trap 'a trap at the rider''s feet' 'not 4 to 30' { (Row 'riding').at = @(8.0, 0.0, 0.0) }
 Test-Trap 'only the rider selected' 'was selected for' { (Stage 'riding' 'click').selected = @('rider') }
 Test-Trap 'a mount that went on after the click' 'the walk of riderMount ended with Success' { @(Orders 'riding' 'riderMount' | Where-Object { $_.phase -ceq 'end' })[0].result = 'Success' }

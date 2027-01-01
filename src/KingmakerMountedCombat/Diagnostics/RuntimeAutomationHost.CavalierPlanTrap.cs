@@ -300,6 +300,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var shape = body.AddComponent<ScriptZoneCylinder>();
                 shape.Radius = radius;
                 zone = body.AddComponent<ScriptZone>();
+                // A zone made while the game runs has not even an empty reference here. Switched on without one it failed before it took its shape, and had no ground (run 53166718832).
+                zone.Blueprint = null;
                 zone.UniqueId = zoneId;
                 zone.OnUnitEntered = new ScriptZone.UnitEvent();
                 zone.OnUnitExited = new ScriptZone.UnitEvent();
@@ -307,6 +309,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 body.SetActive(true);
                 game.EntityCreator.SpawnEntityWithView(zone, main);
                 yield return PlanWait(() => game.State.MapObjects.Any(thing => ReferenceEquals(thing.View, zone)), 5, "the trap's ground");
+                // Its ground is there before anybody walks: its middle and a place just within its edge belong to it, one just outside does not.
+                bool Ground(float metres) => zone.ContainsPosition(at + Vector3.forward * metres) && zone.ContainsPosition(at - Vector3.forward * metres);
+                if (zone.Shapes.Count() != 1 || !Ground(0) || !Ground(radius - .05f) || Ground(radius + .05f)) throw new InvalidOperationException("The trap has no ground: " + zone.Shapes.Count() + " shape(s)");
                 var kind = BlueprintRoot.Instance.RE.TrapsForRandomEncounters.Where(k => k != null).OrderBy(k => k.DisableDC).ThenBy(k => k.AssetGuid, StringComparer.Ordinal).First();
                 known = new HashSet<string>(Units().Select(unit => unit.UniqueId));
                 trap = game.EntityCreator.SpawnTrap(kind, zone, main, null, trapId).View;
@@ -350,7 +355,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["trap"] = new JObject
                 {
                     ["kind"] = CavalierPlanTrace.Of(kind), ["dc"] = trap.Data.DisableDC, ["margin"] = kind.DisableTriggerMargin, ["radius"] = radius,
-                    ["trickery"] = trickery.ModifiedValue, ["armed"] = trap.TrapActive, ["revealed"] = trap.Data.IsRevealed, ["usable"] = part.CanInteract()
+                    ["trickery"] = trickery.ModifiedValue, ["armed"] = trap.TrapActive, ["revealed"] = trap.Data.IsRevealed, ["usable"] = part.CanInteract(), ["ground"] = zone.Shapes.Count()
                 };
                 // The game's rule adds the difficulty's own number to the trap's.
                 result["trap"]["dcShift"] = BlueprintRoot.Instance.DifficultyList.GetAdjustmentPreset(game.Player.Difficulty.StatsAdjustmentsType).SkillCheckDCBonus;

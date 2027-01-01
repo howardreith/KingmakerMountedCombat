@@ -103,7 +103,7 @@ the ride that was asked for. The die, the check, the act and the order's end hav
 It wants the game's own word that the mouse came onto the trap and left it, one way of the mount to the trap for each order, and one roll of the rider's Trickery with
 the only die that the game threw for it, no other check of Trickery and no other order for a thing in the whole run; the sum decides what the trap then does. A bare failure is as good as a success.
 
-**Not shown in the game.** The plan was started once, on OLD LAPTOP on 31 December 2026: run 53058632290, `cav08-plan-trap-use-04`, commit `054f7c97`, verdict of the
+**Not shown in the game in full.** The plan was first started on OLD LAPTOP on 31 December 2026: run 53058632290, `cav08-plan-trap-use-04`, commit `054f7c97`, verdict of the
 runner `test-failed`. It ended in the plan's own preparation ("No free way beside the lane"), before a trap was laid, so nothing was clicked and nothing rolled. The runner recorded its
 restoration as verified: installed mods equal before and after (902 files), all saves equal, turn-based setting and loader settings put back. No recovery was needed and no hold is left.
 The digests and the identities are in `docs/evidence/known-issues-2/trap-run-04.txt`, made by a script from the run's own records.
@@ -111,7 +111,13 @@ That run came before the independent review of the plan's code; the assignment a
 A second independent review (1 January 2027, of `340c4a5d`) stopped the next run with nine findings on the plan, its reader and its cleanup; they are corrected. A third (the same day, of `c5b1adea`) asked for a layout that does not
 depend on one fixed goal, a cleanup that finds a half-made trap and every walk of the step, and a stricter reader; those ten points are corrected, too. The fourth look (`195af770`) had nine more: a disarmed trap leaves the game's plain list, the formation gives way to whoever already stands there, and the animal
 kept no distance from the place to which the pair is called off. Those are corrected as well. The fifth look (`310aa5f8`) had eight: choosing who is selected could take the credit for the click, a stop that leaves the order as it is went unseen, and Hold could come too near to the trap for a
-second way. Now every single thing the player does is recorded with who moved right before and right after it. The plan goes to that review again before it is played.
+second way. Now every single thing the player does is recorded with who moved right before and right after it. Two more looks found nothing that stops it, and the plan was played.
+
+The second run, 53166718832, `cav08-plan-trap-use-03`, commit `600a139a`, OLD LAPTOP on 1 January 2027, is no pass either (`test-failed`). On foot and in all four mounted cases the click gave the order, the mount carried the rider,
+the rider tried the trap once with one die of the game's own, and the ride, Hold and Stop each called an attempt off. But the mover ended 0.5 to 0.9 m from the middle of a trap with a radius of 1.5 m, and nobody was ever on it: the trap that the plan lays
+had no ground. A zone that is made while the game runs lacks an empty reference; switched on without it, it failed before it took its shape. So the game had no edge to stop at, which is part of what is to be shown, and the reader refused the five cases, rightly.
+That is a fault of the plan, not of the mod. The plan now gives the reference, asks the zone for its middle and both sides of its edge before anybody walks, and the reader wants that in the record. Restoration was verified as before. Record: `docs/evidence/known-issues-2/trap-run-03.txt`.
+The cause is read from the game's code and the record; the next run has to confirm it.
 
 What is missing is one run of the reviewed plan, the second of the two attempts allowed for it: OLD LAPTOP, Mounted Combat as the only mod, `cav08-plan-trap-use`. Until then the four conditions rest on the offline table, and
 WORLD-02 stays open. Also after a pass it is a trap that a test laid; a trap in a saved area needs a save from in front of one, and there is none.
