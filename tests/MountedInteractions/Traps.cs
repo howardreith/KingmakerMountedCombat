@@ -1,7 +1,14 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Kingmaker.Controllers.Clicks.Handlers;
+using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.View.MapObjects;
+using Newtonsoft.Json.Linq;
 
 // WORLD-02: a party on the move and an armed trap (docs/MOUNTED-INTERACTIONS.md). The same story as the native plan trap-use.
 static class Traps
@@ -93,6 +100,78 @@ static class Traps
         table.Seconds(3);
         Runner.Measured("after the next click: rolls " + string.Join(" ", table.Rolls.ToArray()) + ", uses " + table.Uses(trap));
         table.Check(table.Rolls.Count == 1, "once");
+    }
+
+    // What the game says of a walk, and what it does not. The reader of the native plan (scripts/runtime/cavalier-plans/trap-use.assert.ps1) rests on this.
+    private sealed class Told : Kingmaker.PubSubSystem.IUnitCommandStartHandler, Kingmaker.PubSubSystem.IUnitCommandActHandler, Kingmaker.PubSubSystem.IUnitCommandEndHandler
+    {
+        private readonly List<KeyValuePair<UnitCommand, string>> said = new List<KeyValuePair<UnitCommand, string>>();
+        public void HandleUnitCommandDidStart(UnitCommand command) => said.Add(new KeyValuePair<UnitCommand, string>(command, "start"));
+        public void HandleUnitCommandDidAct(UnitCommand command) => said.Add(new KeyValuePair<UnitCommand, string>(command, "act"));
+        public void HandleUnitCommandDidEnd(UnitCommand command) => said.Add(new KeyValuePair<UnitCommand, string>(command, "end " + command.Result));
+        internal string Of(UnitCommand command) => string.Join(", ", said.Where(one => ReferenceEquals(one.Key, command)).Select(one => one.Value).ToArray());
+    }
+
+    [Scenario("The game's word on a walk comes with its arrival, and the mount's way ends without one: the plan's observer follows the live move", "tried", "Hold")]
+    static void Observed(string ending)
+    {
+        var table = Table.For(ref ending);
+        var friend = table.Companion("Friend", 0, 6);
+        var other = table.Companion("Other", 0, -8);
+        var trap = table.Place(Table.Trap, 14, 0);
+        table.Rider.Stats.SkillThievery.BaseValue = 5;
+        friend.Stats.SkillThievery.BaseValue = 0;
+        trap.Body.GetComponent<TrapObjectView>().Data.DisableDC = 1;
+        var told = new Told();
+        Kingmaker.PubSubSystem.EventBus.Subscribe(told);
+        try
+        {
+            table.Send(other, -12, -8);
+            table.Select(table.Rider, friend);
+            table.Walk(-30, 0);
+            table.Seconds(.5);
+            UnitMoveTo Walk(UnitEntityData unit) => unit.Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(order => !order.IsFinished);
+            UnitMoveTo pair = Walk(table.Walker), beside = Walk(friend), apart = Walk(other);
+            table.Check(pair != null && beside != null && apart != null && new[] { table.Walker, friend, other }.All(unit => unit.View.AgentASP.IsReallyMoving), "all three are walking");
+            table.Check(told.Of(pair) + told.Of(beside) + told.Of(apart) == "", "and the game has not said that any of them started");
+
+            var director = table.World.Service("world").Call("ForActor", table.Rider).Get("Combat").Get("Interactions");
+            Func<UnitMoveTo> current = () => (UnitMoveTo)director.Get("ApproachMove");
+            Func<UnitMoveTo, UnitCommand> carries = move => (UnitCommand)director.Call("CommandCarriedBy", move);
+            Func<UnitEntityData, string> name = unit => unit.UniqueId;
+            var watch = Activator.CreateInstance(director.GetType().Assembly.GetType("KingmakerMountedCombat.Diagnostics.PlanWayWatch", true),
+                BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { current, carries, name }, null);
+            var ways = new JArray();
+            var frame = 0;
+            bool Look(bool reached) { watch.Call("Look", ways, ++frame); return reached; }
+            var began = (long)director.Get("BindCount");
+            table.Click(trap);
+            table.Until(() => Look(ways.Count > 0), 2, "the mount sets off with the rider");
+            var way = current();
+            table.Check((int)watch.Get("Live") == (int)ways[0]["move"] && ways[0]["released"] == null && ReferenceEquals(way.Executor, table.Mount), "the observer sees the mount's live way");
+            if (ending == "Hold")
+            {
+                table.Seconds(.5);
+                Look(true);
+                table.Check(ways[0]["released"] == null, "until it is called off");
+                table.Select(table.Rider);
+                table.Hold();
+                var held = frame;
+                table.Until(() => Look(ways[0]["released"] != null), .2, "the way ends with Hold");
+                table.Check((int)ways[0]["released"] - held <= 3, "within the three frames that the plan's reader allows, in " + ((int)ways[0]["released"] - held));
+            }
+            else table.Until(() => Look(table.Rolls.Count > 0), 12, "the rider tries it");
+            table.Check((int)watch.Get("Live") == 0 && way.IsFinished && ways[0]["released"] != null && (bool)ways[0]["finished"] && (string)ways[0]["result"] == "Interrupt", "then the way is over, and the observer has seen that");
+            table.Until(() => Look(apart.IsFinished), 20, "the one who was not selected arrives");
+            table.Seconds(2);
+            Look(true);
+            Runner.Measured("the game said of the pair's walk '" + told.Of(pair) + "', of the friend's '" + told.Of(beside) + "', of the other's '" + told.Of(apart) + "', of the mount's way to the trap '" + told.Of(way) + "'; the observer: " + ways.ToString(Newtonsoft.Json.Formatting.None));
+            table.Check(told.Of(pair) == "end Interrupt" && told.Of(beside) == "end Interrupt", "the two walks that were cut short only ended");
+            table.Check(told.Of(apart) == "start, act, end Success", "the other walk started when it had arrived");
+            table.Check(told.Of(way) == "", "the game said nothing of the mount's way");
+            table.Check(ways.Count == 1 && (long)director.Get("BindCount") - began == 1, "it was one way for one click");
+        }
+        finally { Kingmaker.PubSubSystem.EventBus.Unsubscribe(told); }
     }
 
     static string At(Kingmaker.EntitySystem.Entities.UnitEntityData unit) => unit.Position.x.ToString("0.0");

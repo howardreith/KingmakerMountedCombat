@@ -3,28 +3,29 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
 function Case([string]$Name, [scriptblock]$Body) { & $Body }
 $reader = Join-Path $PSScriptRoot 'runtime/cavalier-plans/trap-use.assert.ps1'
+# The events come as the game gives them: a walk starts when it has arrived, one that is cut short only ends, and the way on which the mount carries its rider is let go without a word.
 $script:n = 0; $events = @(); $steps = @()
 function Add-Order([string]$Step, [string]$Unit, [string]$Type, [string]$Result, [int]$Frame, [int]$Start) {
     $script:n++
-    foreach ($phase in $(if ($Type -cin @('UnitMoveTo','MountedApproachMove')) { 'start','end' } elseif ($Result -ceq 'Success') { 'start','act','end' } else { 'end' })) {
+    foreach ($phase in $(if ($Type -ceq 'MountedApproachMove') { @() } elseif ($Result -ceq 'Success') { 'start','act','end' } else { 'end' })) {
         $script:events += @{ k = 'command'; f = $(if ($phase -ceq 'start') { $(if ($Start) { $Start } else { $Frame - 5 }) } else { $Frame }); step = $Step; command = $script:n; unit = $Unit; type = $Type; phase = $phase; result = $(if ($phase -ceq 'end') { $Result } else { 'None' }) }
     }
     return $script:n
 }
 function New-Stage([string]$What, [int]$Frame, [double[]]$From, [double[]]$To, [bool]$Mounted) {
-    return @{ what = $What; frame = $Frame; endFrame = $Frame + 3; walks = $script:walks; walksAfter = $script:walks; approaches = @(); binds = $(if ($Mounted) { 4 } else { $null }); bindsAfter = $(if ($Mounted) { 4 } else { $null }); terminals = $(if ($Mounted) { 4 } else { $null }); terminalsAfter = $(if ($Mounted) { 4 } else { $null }); from = @(@($From[0], 0.0, 0.0), @($From[1], 0.0, 3.0), @($From[2], 0.0, -6.0)); to = @(@($To[0], 0.0, 0.0), @($To[1], 0.0, 3.0), @($To[2], 0.0, -6.0)); seen = 0; mounted = $Mounted; idle = @($true, $true, $true) }
+    return @{ what = $What; frame = $Frame; endFrame = $Frame + 3; walks = $script:walks; walksAfter = $script:walks; moving = @($true,$true,$true); arrived = @($false,$false,$false); approaches = @(); binds = $(if ($Mounted) { 4 } else { $null }); bindsAfter = $(if ($Mounted) { 4 } else { $null }); terminals = $(if ($Mounted) { 4 } else { $null }); terminalsAfter = $(if ($Mounted) { 4 } else { $null }); from = @(@($From[0], 0.0, 0.0), @($From[1], 0.0, 3.0), @($From[2], 0.0, -6.0)); to = @(@($To[0], 0.0, 0.0), @($To[1], 0.0, 3.0), @($To[2], 0.0, -6.0)); seen = 0; mounted = $Mounted; idle = @($true, $true, $true) }
 }
 # One way of the mount to the trap, for that stage's order, as Mounted Combat and the trace number it.
 function Add-Way([string]$Step, $Stage, [int]$End, [bool]$Arrived) {
     if (-not $Stage.mounted) { return }
     $id = Add-Order $Step 'riderMount' 'MountedApproachMove' 'Interrupt' $End ([int]$Stage.frame + 1)
-    $Stage.approaches = @(@{ move = $id; order = $Stage.order; rider = 'rider'; mount = 'riderMount'; frame = [int]$Stage.frame + 1 }); $Stage.bindsAfter = 5; $Stage.terminalsAfter = 5
+    $Stage.approaches = @(@{ move = $id; order = $Stage.order; rider = 'rider'; mount = 'riderMount'; frame = [int]$Stage.frame + 1; released = $End; finished = $true; result = 'Interrupt' }); $Stage.bindsAfter = 5; $Stage.terminalsAfter = 5
     $Stage.outcome = @{ satisfied = $Arrived; moves = 1; result = 'x' }
 }
 $walks = @(0,0,0)
 foreach ($step in 'foot','riding','walked','held','stopped') {
     $mounted = $step -cne 'foot'; $mover = $(if ($mounted) { 'riderMount' } else { 'rider' }); $off = $step -cin @('walked','held','stopped')
-    $walks = @((Add-Order $step $mover 'UnitMoveTo' 'Interrupt' 138 101), (Add-Order $step 'second' 'UnitMoveTo' 'Interrupt' 138 101), (Add-Order $step 'secondMount' 'UnitMoveTo' 'Success' 300 120))
+    $walks = @((Add-Order $step $mover 'UnitMoveTo' 'Interrupt' 138 101), (Add-Order $step 'second' 'UnitMoveTo' 'Interrupt' 138 101), (Add-Order $step 'secondMount' 'UnitMoveTo' 'Success' 300 299))
     $walk = New-Stage 'walk' 100 @(7,7,7) @(5.5,6.2,6.5) $mounted; $walk.walks = @(0,0,0)
     $hover = New-Stage 'hover' 130 @(5.5,6.2,6.5) @(5.3,6.1,6.3) $mounted; $hover.priority = 1.0; $hover.highlighted = $true; $hover.highlightedAfter = $false; $hover.hovers = @(@{ what = 'on'; frame = 130; highlighted = $false }, @{ what = 'off'; frame = 133; highlighted = $true })
     $refused = New-Stage 'refused' 134 @(5.3,6.1,6.3) @(5.1,6.0,6.1) $mounted; $refused.seen = 1; $refused.clicked = $false; $refused.order = 0
@@ -42,7 +43,7 @@ foreach ($step in 'foot','riding','walked','held','stopped') {
     # The rows as CavalierPlanTrace writes them: the die first, the check with its maker under 'by', its number and its sum.
     $events += @{ k = 'die'; f = $act; step = $step; rule = 9000 + $act; roll = 'skill'; by = 'rider'; rolls = 1; die = 20; value = 9 }
     $events += @{ k = 'skill'; f = $act; step = $step; id = 9000 + $act; parent = 0; by = 'rider'; to = $null; d20 = 9; total = 24; passed = $true; stat = 'SkillThievery'; dc = 20; value = 15; modifiers = @(); source = $null }
-    $attempts += @{ by = 'rider'; what = 'disarmed'; frame = $act; order = $last.order; mounted = $mounted; mover = @(8.4, 0.0, 0.0); inReach = $true; radius = 2.0; riderDistance = 2.6; seat = $(if ($mounted) { 0.1 } else { 0.0 }); riderWalks = -not $mounted; trapActive = $false }
+    $attempts += @{ by = 'rider'; what = 'disarmed'; frame = $act; order = $last.order; mounted = $mounted; mover = @(8.4, 0.0, 0.0); inReach = $true; radius = 2.0; riderDistance = 2.6; seat = $(if ($mounted) { 0.1 } else { 0.0 }); riderWalks = -not $mounted; way = 0; walk = 0; trapActive = $false }
     $steps += @{ id = $step; do = 'trap'; result = @{ injected = $true; at = @(11.0, 0.0, 0.0); friend = @(7.0, 0.0, 3.0); other = @(7.0, 0.0, -6.0); otherTo = @(0.0, 0.0, -6.0); removed = $true; stages = $stages; attempts = $attempts
         trap = @{ kind = 'Trap:00'; dc = 20; dcShift = 0; margin = 5; radius = 1.5; trickery = 15; armed = $true; revealed = $true; usable = $true; after = $false; shown = $false } } }
 }
@@ -93,10 +94,22 @@ Test-Trap 'a way that began twice' 'took 2 start(s)' { (Stage 'riding' 'click').
 Test-Trap 'a way that did not arrive' 'arrived: False' { (Stage 'riding' 'click').outcome.satisfied = $false }
 Test-Trap 'a way for another order' 'belonged to order 900' { @((Stage 'riding' 'click').approaches)[0].order = 900 }
 Test-Trap 'a way of another pair' 'of second' { @((Stage 'riding' 'click').approaches)[0].rider = 'second' }
-Test-Trap 'another way that nobody counted' 'another way to the trap' { $run.events += @(Orders 'riding' 'riderMount' | Where-Object { $_.type -ceq 'MountedApproachMove' } | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 901; $c }) }
-Test-Trap 'a way that went on after Hold' 'did not end when it was called off' { @(Orders 'held' 'riderMount' | Where-Object { $_.type -ceq 'MountedApproachMove' -and $_.phase -ceq 'end' })[0].f = 190 }
+Test-Trap 'another way that nobody counted' 'another way to the trap' { $run.events += @(Orders 'riding' 'riderMount' | Select-Object -Last 1 | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.type = 'MountedApproachMove'; $c.command = 901; $c }) }
+Test-Trap 'a second way that the step itself saw' '2 way(s)' { (Stage 'riding' 'click').approaches = @((Stage 'riding' 'click').approaches) + @((Stage 'riding' 'click').approaches) }
+Test-Trap 'a way that the game itself ended on arrival' '' { $way = @((Stage 'riding' 'click').approaches)[0]; $way.result = 'Success'
+    $run.events += @('start','act','end' | ForEach-Object { [pscustomobject]@{ k = 'command'; f = $way.released; step = 'riding'; command = $way.move; unit = 'riderMount'; type = 'MountedApproachMove'; phase = $_; result = $(if ($_ -ceq 'end') { 'Success' } else { 'None' }) } }) }
+Test-Trap 'a way that nobody saw end' 'did not begin and end within it' { @((Stage 'riding' 'click').approaches)[0].PSObject.Properties.Remove('released') }
+Test-Trap 'a way that was let go while the mount went on' 'did not begin and end within it' { @((Stage 'riding' 'click').approaches)[0].finished = $false }
+Test-Trap 'a mount still on that way at the attempt' 'still on the way to the trap' { (Attempt 'riding').way = @((Stage 'riding' 'click').approaches)[0].move }
+Test-Trap 'a mount on any walk at the attempt' 'still on the way to the trap' { (Attempt 'riding').walk = 905 }
+Test-Trap 'a way that outlived the roll' 'still on its way when the rider tried it' { @((Stage 'riding' 'click').approaches)[0].released = 240 }
+Test-Trap 'a way that went on after Hold' 'did not end when it was called off' { @((Stage 'held' 'click').approaches)[0].released = 190 }
+Test-Trap 'a way that had arrived before it was called off' 'did not end when it was called off' { @((Stage 'held' 'click').approaches)[0].result = 'Success' }
 Test-Trap 'a way begun while the mouse rested there' '''hover'' had' { (Stage 'riding' 'hover').bindsAfter = 5 }
-Test-Trap 'an animal that set off after the click' 'did not begin before the click' { @(Orders 'riding' 'secondMount' | Where-Object { $_.phase -ceq 'start' })[0].f = 295 }
+Test-Trap 'an animal that set off after the click' 'secondMount was not walking when ''click'' began' { (Stage 'riding' 'click').moving = @($true,$true,$false) }
+Test-Trap 'a friend whose walk had arrived before the click' 'second was not walking when ''click'' began' { (Stage 'riding' 'click').arrived = @($false,$true,$false) }
+Test-Trap 'a mount that only set off after the mouse' 'riderMount was not walking when ''hover'' began' { (Stage 'held' 'hover').moving = @($false,$true,$true) }
+Test-Trap 'an animal that stood while the mouse rested there' 'secondMount stood still during ''hover''' { (Stage 'riding' 'hover').to[2] = (Stage 'riding' 'hover').from[2] }
 Test-Trap 'an animal sent off again by the click' 'off its walk' { (Stage 'riding' 'click').walksClicked = @(0,0,902) }
 Test-Trap 'an animal with a second walk' 'got another order' { $run.events += @(Orders 'riding' 'secondMount' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 903; $c }) }
 Test-Trap 'a walk replaced while the mouse rested there' 'one and the same walk' { (Stage 'riding' 'hover').walksAfter = @(904,(Stage 'riding' 'hover').walks[1],(Stage 'riding' 'hover').walks[2]) }
@@ -111,13 +124,13 @@ Test-Trap 'only the rider selected' 'no order' { (Stage 'riding' 'click').select
 Test-Trap 'a mount that went on after the click' 'the walk of riderMount ended with Success' { @(Orders 'riding' 'riderMount' | Where-Object { $_.phase -ceq 'end' })[0].result = 'Success' }
 Test-Trap 'a friend who stopped late' 'the walk of second' { @(Orders 'riding' 'second' | Where-Object { $_.phase -ceq 'end' })[0].f = 170 }
 Test-Trap 'a friend who came along' 'the friend went on' { (Stage 'riding' 'click').to[1] = @(9.0, 0.0, 3.0) }
-Test-Trap 'a stop already by the mouse on the trap' 'the walk of riderMount' { @(Orders 'riding' 'riderMount' | Where-Object { $_.phase -ceq 'end' })[0].f = 131 }
+Test-Trap 'a stop already by the mouse on the trap' 'the walk of riderMount was over before the click' { @(Orders 'riding' 'riderMount' | Where-Object { $_.phase -ceq 'end' })[0].f = 131 }
 Test-Trap 'somebody who stood still while the mouse rested there' 'stood still during ''hover''' { (Stage 'riding' 'hover').to = (Stage 'riding' 'hover').from }
 Test-Trap 'an order the friend was given after all' 'was not refused' { (Stage 'foot' 'refused').clicked = $true }
 Test-Trap 'an animal that was stopped, too' 'did not finish its own walk' { @(Orders 'riding' 'secondMount' | Where-Object { $_.phase -ceq 'end' })[0].result = 'Interrupt' }
-Test-Trap 'an animal that arrived before the click' 'did not finish its own walk' { @(Orders 'riding' 'secondMount' | Where-Object { $_.phase -ceq 'end' })[0].f = 120 }
+Test-Trap 'an animal that arrived before the click' 'the walk of secondMount was over before the click' { @(Orders 'riding' 'secondMount') | ForEach-Object { $_.f = 120 } }
 Test-Trap 'a second order for one click' 'unexpected order' { $run.events += @(Orders 'riding' 'rider' | Select-Object -Last 1 | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 900; $c }) }
-Test-Trap 'a carried rider who walked' 'a walk of their own' { @(Orders 'riding' 'riderMount' | Where-Object { $_.phase -ceq 'start' })[0].unit = 'rider' }
+Test-Trap 'a carried rider who walked' 'a walk of their own' { $run.events += @(Orders 'riding' 'riderMount' | Select-Object -Last 1 | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.unit = 'rider'; $c.command = 906; $c }) }
 Test-Trap 'somebody busy at the end' 'still busy' { (Stage 'riding' 'click').idle = @($true, $false, $true) }
 Test-Trap 'a trap left behind' 'was not removed' { (Row 'held').removed = $false }
 Test-Trap 'a Hold that ended nothing' 'did not end at that moment' { @(Orders 'held' 'rider' | Where-Object { $_.result -ceq 'Interrupt' })[0].f = 300 }

@@ -1,0 +1,32 @@
+cav08-plan-trap-use-04: extract made by a script from the records of the run itself. Machine: OLD LAPTOP. Hosted job 53058632290. Paths and the save of the fixture are left out.
+
+Records (SHA-256)
+  runtime-request.json: 26316a6102aab0a6fb1256a01f6a5f4d1ebe5a021bbed3f415c7ae5f62a67d06
+  runtime-game-result.json: 09c04439281626ad7a2db139341b27ae588a76c51b18259cb4db55ca3a5c0db1
+  runtime-result.json: 72e084285e9d89a0d287866dd9fca233020310cec90bed4657672c4866fad542
+  orchestration.json: 1a2a30d483c637b14822af38033f77f04938eb9110d6944a2f638de770c5df4c
+  the transaction of Mods and saves: 74924aef5ab9ca42c39222aea3aaf5e29a2f0754946e278f57bb16840be82062
+  the transaction of Mods: 0b43eeca83b7c4d6f35cfb5ad1da1c46bf65f947c7ac7f3b1558e6945c70dbbb
+  cavalier-profile-settled.json: 9c8a6571d0b46cb71c9238d9e2709d92b089711d33e94c4b532f4ace69c09528
+
+Identity
+  commit: 054f7c97ed70e0c3cdf355f1781417b0f9260d61
+  built mod: c1db087fe28c3d6d10828dc9dbacb3f3333d2c987771df2cb20579aa4114654b, MVID c548e4ae-7270-4f65-be7a-7975dc5db605
+  game assembly: 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb
+  loader: 0.33.3.0 e0b97c482ec2bf66cb97e0a671a562bbe8501b6ed22df2aa03222137f16a35aa
+  package: 6ac3030556d18192d3e8479c491c281f17447ef18ebc0f719ef666a2b694a657
+  staging: base-game-only-kmc
+  plan: {"name": "trap-use", "sha256": "857fea501fad5347397f2d4fb5175b82c7b4ae0912deb9cfa083e3ed5ba341a7", "manifestSha256": "f335288ec2aff725bec26cda154d2d96f88a0c477819cb9c1a7cb78d93bc2280"}
+
+Verdicts
+  result of the run on the laptop: test-failed (the game reported FAIL and recorded no assertions: Cavalier isolated cold fault at stage 4: InvalidOperationException: No free way beside the lane)
+  launcher: FAIL, stage restored; errors: ["Game reported FAIL: Cavalier isolated cold fault at stage 4: InvalidOperationException: No free way beside the lane"]
+  game: FAIL; errors: ["Cavalier isolated cold fault at stage 4: InvalidOperationException: No free way beside the lane"]
+
+Restoration
+  phase restored, 2027-01-01T00:29:50.9533329+00:00; restoration errors: 0
+  installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
+  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
+  profile (settings of the game, screen, parameters): restored and verified True
+  after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
