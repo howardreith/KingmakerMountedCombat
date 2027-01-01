@@ -4111,6 +4111,8 @@ namespace KingmakerMountedCombat.Integration
         // The pair's turn holds the mount before its first step tick when that step cannot keep the cursor's promise.
         internal bool RunsAttackOn(UnitEntityData actor, UnitEntityData target) => actor != null && target != null && HasActiveCommand && activeCommand.ActionActor == actor &&
             activeCommand.TargetUnit == target;
+        // Whose ordered attack is under way, the rider's or the mount's own. A charge is none: it pays for its travel in its own way.
+        internal UnitEntityData OrderedAttacker => HasActiveCommand && !activeCommand.ChargeMode ? activeCommand.ActionActor : null;
         private bool EndsUnkeptStep()
         {
             var why = unifiedTurn.TakeStepRefusal();

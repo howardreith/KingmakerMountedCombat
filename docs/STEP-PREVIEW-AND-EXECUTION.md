@@ -24,7 +24,9 @@ on a way of 1.55 m without a blow. Such an order is now refused before the first
 action") and with a mount that has one action only. Nothing is added to what the order gets: a mount at 0.675 of its speed comes 1.543 m, 7 mm less than the 1.55 m to the blow, and is refused; at 0.680 it has 4 mm to spare and strikes.
 
 The same holds for the animal's own attack, with the animal selected. Its blow is judged by its own reach, without the 5 cm that the rider's has. It normally walks the very way the cursor showed, as a character on foot does, so a wall that appears in
-between does not change that way. If the way has to be searched again, for example because the mouse went to a window after the click, the new way is judged, and one that is too long is refused. For a blow of its own after a ride the animal may use one Move and no more, because the second takes the Standard action that the blow needs (seventh fault).
+between does not change that way. If the way has to be searched again, for example because the mouse went to a window after the click, the new way is judged, and one that is too long is refused. For a blow of its own after a ride the animal may use one Move and no more, because the second takes the Standard action that the blow needs (seventh fault). The refusal then says that the mount would have no action left to attack. Two things could still cost it that action on the way. The game lends the last few centimetres of a way a
+whole frame; a frame that would end beyond the first Move now ends with it. And on a way that names its start twice the mount stands still for one frame and then needs as much as another to come up to speed. The first is no longer charged for an ordered ride, as for a step; the second is
+added to the way before it is compared, for a step too. The check also holds after a load in the middle of a turn, when what was ridden before is worked out from its time and from the speed of the moment.
 
 **4. A full attack that was no longer offered.** When the rider's attack was stopped before its first blow, nothing was paid, yet the cursor offered one attack at most for the rest of the turn. The game marks an attack as used when its order starts.
 The pair's order starts with the approach; that of a character on foot starts later. Found while the third fault was repaired; released main has it, and the game on foot has not. The marks are now worked out again from what was really paid. They are only
@@ -50,7 +52,8 @@ the one who was ordered are those the cursor offered, and the pair's other half 
 | In reach, or after a step | full attack | both |
 | Up to about 1.6 m from the pair's reach | the animal steps; full attack | both |
 | About 1.9 to 2.1 m | the animal rides; full attack | **one** |
-| Farther, or after a ride | one attack | one |
+| Farther, or after a ride, within one Move of the animal | one attack | one |
+| A ride of more than one Move | one attack | none |
 
 A click whose shown way no longer leads into reach, because the enemy moved away, is dropped. Nobody moves or pays. A way that changes after the click's promise is refused (third fault).
 

@@ -122,6 +122,16 @@ static class Restart
         var turn = Part(Turns.GetType().GetMethod("CaptureParticipation", All, null, Type.EmptyTypes, null).Invoke(Turns, null), "Partner");
         return new KeyValuePair<float, float>(Number(Part(row, "Movement"), "MetresStepped"), Number(Part(turn, "Movement"), "MetresStepped"));
     }
+    // What a save holds of the movement in this turn, put back as after a load: the metres walked are not in it, their time is.
+    internal static void ReloadMovement(Table table)
+    {
+        var state = Read(Turns, "movementState");
+        var rows = state.GetType().GetMethod("CapturePersistence", All).Invoke(state, null);
+        state.GetType().GetMethod("RestorePersistence", All).Invoke(state, new[] { rows, new Dictionary<string, UnitEntityData> { { table.Mount.UniqueId, table.Mount }, { table.Rider.UniqueId, table.Rider } } });
+    }
+    // The pair's ground preview with the rider selected: the game's path writes what it predicts into the rider's turn, and the mod into the animal's.
+    internal static void FillGroundPreview(Table table) =>
+        Turns.GetType().GetMethod("FillPairedMountStates", All).Invoke(Turns, new object[] { Kingmaker.TurnBasedMode.PathVisualizer.Instance, table.Turn.ActionsStates });
     internal static string LastRefusal => Lines("refused before the mount moves").LastOrDefault() ?? "none";
 
     static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();

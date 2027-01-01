@@ -260,7 +260,8 @@ namespace KingmakerMountedCombat.Integration
             AutoStopField.SetValue(turn, state.AutoStopPending);
         }
 
-        internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime)
+        // attacker: whose ordered attack the mount is carried to, its rider's or its own; null for any other movement.
+        internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime, UnitEntityData attacker = null)
         {
             var allocation = Get(mount);
             // PR #70 R1-F6 (round 6): the carrier of a provisional replacement request reaches its first tick here, with this frame's actual
@@ -379,6 +380,10 @@ namespace KingmakerMountedCombat.Integration
                 deltaTime = 0f;
                 return "mountMove=speed-unreadable;tick=" + tick.ToString("R");
             }
+            // A way may name the place it starts from twice. The first tick then moves nobody, and a whole frame of a ride to an enemy would be
+            // charged for standing still, which can be the frame the blow needs. As for a step, the shortest tick is granted there.
+            if (!stepMode && !gatedTick && attacker != null && deltaTime > 0f && PassesItsPoint(mount, steering, physicalSpeed, deltaTime))
+                deltaTime = Math.Min(deltaTime, PairedAttackClickProbe.StepMarginMetres / physicalSpeed);
             var cooldown = mount.CombatState.Cooldown;
             var before = cooldown.MoveAction;
             // Within a prepared allocation native time passing must not turn an
@@ -389,6 +394,9 @@ namespace KingmakerMountedCombat.Integration
             var agent = mount.View.AgentASP;
             var forced = (bool)ForceModeField.GetValue(agent);
             var nearEnd = agent.NearTheEnd && !gatedTick;
+            // Native lends the last few centimetres of a way the whole frame. At the end of the first Move that loan would take the Standard action
+            // that the mount's own attack needs on arrival, although the rest of the Move brings it there. The tick ends with the Move instead.
+            if (ReferenceEquals(attacker, mount) && MountedMovementState.SecondsKeepingStandard(used, standardUsed, mount.IsMoveActionRestricted()) > 0f) nearEnd = false;
             var heldTerminal = MountedCarrierApproachLedger.ConstraintOfDelivery(agent, agent.Path);
             if (!gatedTick && !forced && !allocation.Movement.AutoStopPending && deltaTime > 0f &&
                 heldTerminal is PairedAttackClickProbe.QualifiedTerminal terminal)
@@ -530,6 +538,15 @@ namespace KingmakerMountedCombat.Integration
                 Kingmaker.Utility.GeometryUtils.MechanicsDistance(position, selected.Stop).ToString("R") + ";evaluated=" + evaluated + (affordableEnd ? ";affordableEnd" : "") +
                 ";rule=" + rule + (zeroTurn ? ";zeroCombatAngular(searched=" + found.ToString("R") + ";forwardCollinear=" + aligned + ")" : "") + ";result=" + (established ? "Bounded" : "Unestablished") + ")";
             return established ? StepBound.Bounded : StepBound.Unestablished;
+        }
+
+        // Whether the shortest tick would only go on to the next point of the way, because this one is where the mount stands.
+        private static bool PassesItsPoint(UnitEntityData mount, MountedSteeringFacts steering, float speed, float permitted)
+        {
+            List<Vector3> path; int cursor; Vector2 waypoint;
+            if (!(speed > 0f) || !steering.Readable || steering.ForceMode || !MountedAgentSteering.TryRead(mount.View?.AgentASP, out path, out cursor, out waypoint) || path == null || path.Count == 0) return false;
+            return PairedAttackClickProbe.OnlyPassesItsPoint(PairedAttackClickProbe.SimulateTick(path, cursor, mount.Position, new Vector2(steering.HeadingX, steering.HeadingZ), speed, steering.AgentSpeed,
+                steering.CombatAngularSpeed, Math.Min(permitted, PairedAttackClickProbe.StepMarginMetres / speed), PairedAttackClickProbe.RuleOf(steering), waypoint), mount.Position);
         }
 
         // Round 22 (R20-F1): the explicit result of the step bound (StepExecutableTick).

@@ -639,7 +639,7 @@ namespace KingmakerMountedCombat.Integration
             if (PairedLifecycleEnabled && !CanAddressActor(relationship.Mount, turn)) { deltaTime = 0f; return; }
             if (PairedLifecycleEnabled && HoldsUnkeptOffer(turn, deltaTime)) { deltaTime = 0f; return; }
             LastMovementObservation = movementState.TickDelegated(PairedLifecycleEnabled ? MovementInputContext(turn) : turn,
-                relationship.Mount, ref deltaTime);
+                relationship.Mount, ref deltaTime, PairedLifecycleEnabled ? combat?.OrderedAttacker : null);
             if (PairedLifecycleEnabled)
             {
                 movementState.CopyGrantedMovementToContext(partnerContext);

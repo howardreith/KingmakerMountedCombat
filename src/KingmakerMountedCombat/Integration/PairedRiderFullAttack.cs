@@ -33,7 +33,7 @@ namespace KingmakerMountedCombat.Integration
         private object offerTurn;
         private TurnController offerContext;
         private bool offerFull, offerStep;
-        private float offerTravelled, offerTimeMoved;
+        private float offerTimeMoved;
         private object offerWay;
         private bool offerUnkept;
         private float offerNeeded, offerLeft;
@@ -147,7 +147,7 @@ namespace KingmakerMountedCombat.Integration
             offerBy = context.Unit;
             offerTarget = NativeHighlightedUnit.GetValue(context) as UnitEntityData;
             offerFull = (int)NativeSmartCursorIndex.GetValue(context) >= 0 && Convert.ToInt32(NativeAttackMode.GetValue(context)) == 1;
-            offerStep = steps; offerTravelled = travelled; offerTimeMoved = partnerContext.TimeMoved;
+            offerStep = steps; offerTimeMoved = partnerContext.TimeMoved;
             // One attack after a ride is promised only where the cursor's way ends in reach and the mount can go that far in this turn; its own
             // attack only where its Standard action is still there on arrival. Farther off the order is an approach, as it is on foot.
             if (!steps && !offerFull && !(NativePathReaches(context) && riderNativePath <= (ReferenceEquals(offerBy, relationship.Mount)
@@ -167,8 +167,9 @@ namespace KingmakerMountedCombat.Integration
             // What the mount will take. A step only while the limit is the offer's: a player who holds the key for a step has chosen anew.
             var steps = (TurnController.MovementLimit)NativeMovementLimit.GetValue(partnerContext) == TurnController.MovementLimit.FiveFootStep;
             if (steps && (!offerStep || (bool)NativeModifyCurrent.GetValue(partnerContext))) return false;
+            // Something was charged: its time says so. The metres do not, for those of a turn from a save are worked out from the time and the speed now.
             float travelled, lastTick;
-            if (partnerContext.TimeMoved != offerTimeMoved || !TryReadMountTravel(out travelled, out lastTick) || travelled != offerTravelled) return false;
+            if (partnerContext.TimeMoved != offerTimeMoved || !TryReadMountTravel(out travelled, out lastTick)) return false;
             var way = relationship.Mount?.View?.AgentASP?.Path;
             if (way?.vectorPath == null) return offerUnkept;
             bool step, single; string grant;
@@ -201,6 +202,7 @@ namespace KingmakerMountedCombat.Integration
             return !open ? "Mounted attack not started: the mount has no way to the enemy." :
                 offerStep ? "Mounted attack not started: the way to the enemy is longer than the rest of the mount's step." :
                 offerFull ? "Mounted attack not started: the way to the enemy is too long for a full attack." :
+                ReferenceEquals(offerBy, relationship.Mount) ? "Mounted attack not started: after this ride the mount would have no action left to attack." :
                 "Mounted attack not started: the way to the enemy is longer than the mount can go in this turn.";
         }
 
@@ -231,14 +233,21 @@ namespace KingmakerMountedCombat.Integration
             return probe;
         }
 
+        // A way may name the place it starts from twice. The game's first tick then only turns the mover to nowhere, and the next ones bring its
+        // heading in by halves (UnitMovementAgent.TickMovement): in all the mount comes as much less far as it goes in one frame.
+        private float MetresLostAtStart(System.Collections.Generic.List<UnityEngine.Vector3> way) =>
+            way.Count > 2 && GeometryUtils.MechanicsDistance(way[0], way[1]) < PairedAttackClickProbe.StepMinimumDisplacementMetres &&
+            GeometryUtils.MechanicsDistance(relationship.Mount.Position, way[1]) < PairedAttackClickProbe.StepMinimumDisplacementMetres
+                ? Kingmaker.Game.Instance.TimeController.DeltaTime * movementState.MoverSpeed(relationship.Mount) : 0f;
+
         // How much of the way the mount walks until the one who is ordered can strike, by the very test that admits the blow: distance from both, and sight.
         // Endless when it never can. The test is asked every five centimetres, from where the enemy first comes near enough,
-        // and between the last place that fails it and the first that passes it down to a quarter of a millimetre.
+        // and between the last place that fails it and the first that passes it down to a hundredth of a millimetre, less than which no tick moves the mount.
         private float MetresToStrike(System.Collections.Generic.List<UnityEngine.Vector3> way, UnitEntityData by, UnitEntityData target)
         {
             const float Every = 0.05f;
             var probe = StrikeProbe(by, target);
-            var metres = 0f; var from = relationship.Mount.Position;
+            var metres = MetresLostAtStart(way); var from = relationship.Mount.Position;
             var reach = probe.PairApproachRadius + MountedCombatSpatialPolicy.RangeTolerance;
             for (var next = 0; next < way.Count; next++)
             {
@@ -251,7 +260,7 @@ namespace KingmakerMountedCombat.Integration
                     if (strikes(at))
                     {
                         var fails = Math.Max(near, at - Every);
-                        while (at - fails > 0.00025f) { var half = (at + fails) / 2f; if (strikes(half)) at = half; else fails = half; }
+                        while (at - fails > 0.00001f) { var half = (at + fails) / 2f; if (strikes(half)) at = half; else fails = half; }
                         return metres + at;
                     }
                     if (at >= length) break;

@@ -334,7 +334,8 @@ sealed class ErrorLog : UberLogger.ILogger
 // controllers are the game's and tick in the game's order.
 sealed class GameWorld
 {
-    public const float FrameSeconds = 0.05f;
+    // A scenario may set the length of its frames before it begins.
+    public static float FrameSeconds = 0.05f;
 
     private readonly Dictionary<string, BlueprintScriptableObject> library = new Dictionary<string, BlueprintScriptableObject>();
     private readonly BlueprintRoot root;
