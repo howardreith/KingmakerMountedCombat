@@ -37,10 +37,10 @@ Base of all drafts: main `c24da019b` (0.3.9 with #164 and #179). 0.3.10 is the s
 | --- | --- | --- |
 | The palace fight against Irovetti | The repairs around restarted fights were made for it and never seen there | A save just before that fight that may be used for tests |
 | X04, a mounted archer and a prone enemy | Not reproduced in any form | A log of the next time |
-| S01 and X05, saving at Ratnook Hill and in the Hunting Grounds | Never repeated since 0.2.27 | Close them, or a new log |
+| S01 and X05, saving at Ratnook Hill and in the Hunting Grounds | Not seen since 0.2.27, but neither place was replayed | A save from just before each, or one playthrough on a current release |
 | M04, a second green marker | Not reproduced | A picture or a log |
 | A click in a crowd that struck the wrong one | A test cannot stand in for a hand on the mouse | Item 6 of the play sheet |
-| WORLD-02, a trap disarmed from the saddle | The plan for it is ready and queued; its result is still due | Your word whether a trap laid by a test may count |
+| WORLD-02, a trap disarmed from the saddle | Its plan has run once and failed in its own preparation, before a trap was laid; the next run is due | Your word whether a trap laid by a test may count |
 | The recording r05 and five of `c6a` | Two old test programs need them. `Test-Chunk6aEligibilityEvidence.ps1` therefore fails in every release check; [#209](https://github.com/howardreith/KingmakerMountedCombat/pull/209) makes it say that its recordings are missing, no more | The recordings, or new ones, or your word to retire the program |
 
 ## Decisions for the owner
@@ -69,8 +69,8 @@ None of these holds up a draft. The first choice of each row is what the drafts 
 
 | Report | Issue | State | What came of it | What is left | Draft |
 | --- | --- | --- | --- | --- | --- |
-| 1.1 | Riding Dog left boot | Repaired | The rider's feet now belong to the seat and turn with the Dog's back. Offline at most 0.15 of a boot is covered, where 0.25 is allowed. | The plan dog-alert waits for its game run. | [#208](https://github.com/howardreith/KingmakerMountedCombat/pull/208) |
-| 1.2 | WORLD-02 | Open | No fault found offline. A native plan lays a real armed trap and judges one Trickery attempt. | The plan waits for its game run. | [#204](https://github.com/howardreith/KingmakerMountedCombat/pull/204) |
+| 1.1 | Riding Dog left boot | Repaired | The rider's feet now belong to the seat and turn with the Dog's back. Offline at most 0.15 of a boot is covered, where 0.25 is allowed. | The plans `dog-alert` and `small-enlarged` passed in test games on OLD LAPTOP (recovered results). | [#208](https://github.com/howardreith/KingmakerMountedCombat/pull/208) |
+| 1.2 | WORLD-02 | Open | No fault found offline. A native plan lays a real armed trap and judges one Trickery attempt. | The first run of its plan failed in the plan's own preparation, before a trap was laid; the next one is due. | [#204](https://github.com/howardreith/KingmakerMountedCombat/pull/204) |
 | 1.3 | UI-01 | Your decision | Mount / Dismount stays on the rider. | Owner: a control on the animal's side, or not. | - |
 | 1.4 | Mammoth saddle | Your decision | No saddle was made for the Mammoth. | Owner: a Mammoth saddle, or not. | fit |
 | 1.5 | Two Cavalier rules | Your decision | Both restrictions stay and are explained. | Owner: a ridden dog's bull rush; Blaze of Glory on foot in difficult terrain. | orders |
@@ -91,8 +91,8 @@ None of these holds up a draft. The first choice of each row is what the drafts 
 
 | Report | Issue | State | What came of it | What is left | Draft |
 | --- | --- | --- | --- | --- | --- |
-| 3.1 | S01 · Ratnook Hill | Open | Not repeated: every request recorded by a later build was completed, except those of X05. | Cause unknown. Proposal: close as not repeated, or reopen with a log. | [#200](https://github.com/howardreith/KingmakerMountedCombat/pull/200) |
-| 3.2 | X05 · Save, door and combat lock | In part | The dead-attacker repair of 0.2.25 worked in one of the owner's own sessions; 50 of 50 requests were completed. | Hunting Grounds itself was not replayed. Proposal: close. | [#200](https://github.com/howardreith/KingmakerMountedCombat/pull/200) |
+| 3.1 | S01 · Ratnook Hill | Open | Not repeated: every request recorded by a later build was completed, except those of X05. | Cause unknown, and the door itself was not replayed: it needs a save from in front of it. | [#200](https://github.com/howardreith/KingmakerMountedCombat/pull/200) |
+| 3.2 | X05 · Save, door and combat lock | In part | The dead-attacker repair of 0.2.25 worked in one of the owner's own sessions; 50 of 50 requests were completed. A save that the game drops now ends by name, and no longer takes the old one's place in the list. | Hunting Grounds itself was not replayed: it needs a save from just before the wyvern scene. | [#200](https://github.com/howardreith/KingmakerMountedCombat/pull/200) |
 | 3.3 | X06 · Disabled mod | Your decision | Unchanged: refused, and the player stays in the game. | Owner: keep refusing a save during an unfinished action with the mod switched off, or allow it. | waits |
 | 3.4 | Waiting saves and opening actions | Checked, kept | Every wait and refusal is played and listed; nothing waits longer than 30 seconds. An attack that failed after it was taken no longer strikes. | A refused save must be asked for again. | waits |
 | 3.5 | Autosaves during loading | Checked, kept | The refusals were right: nothing half written, the old saves stay. A request dropped by the game now ends by name in the log. | The two requests of the player's log are not on this machine; the case was built offline. | [#200](https://github.com/howardreith/KingmakerMountedCombat/pull/200) |
@@ -193,8 +193,11 @@ All on the old laptop, with that machine's own mods, on disposable copies of a t
 | --- | --- | --- |
 | 52999635309, `bearboar-elk-charge` at `722de995` | A grown Elk's Powerful Charge in a Mounted Charge, in real time | GitHub: unknown. Laptop: PASS |
 | 53048810647, `liege-foot` at `1e7af96b` | Redirect Attack for an ally on foot in turns, also in the Lion's own turn | GitHub: unknown. Laptop: PASS, all 16 general checks and 4 cases |
+| 53052296241, `dog-alert` at `bcb8cbd8` | A Halfling's boots stay out of the Riding Dog's coat while it looks about, at both sizes: at most 0.12 covered, 0.25 allowed | GitHub: unknown. Laptop: PASS, all 16 general checks and 2 cases |
+| 53056489019, `small-enlarged` at `bcb8cbd8` | The same boots, and the Horse, when rider and mount grow and shrink | GitHub: unknown. Laptop: PASS, all 16 general checks and 4 cases |
+| 53058632290, `trap-use` at `054f7c97` | Nothing about the mod: the plan found no room for two party members and laid no trap | FAIL |
 
-Queued and still due: `dog-alert` and `small-enlarged` ([#208](https://github.com/howardreith/KingmakerMountedCombat/pull/208)), `trap-use` ([#204](https://github.com/howardreith/KingmakerMountedCombat/pull/204)), `retrain-next` ([#207](https://github.com/howardreith/KingmakerMountedCombat/pull/207)).
+Still due: `trap-use` again ([#204](https://github.com/howardreith/KingmakerMountedCombat/pull/204)), `retrain-next` ([#207](https://github.com/howardreith/KingmakerMountedCombat/pull/207)) and the eight seat plans of fit.
 
 ## Work that others own
 
