@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // The one level opened since the last question, or null if there was none or more than one.
         internal LevelUpController Taken()
         {
-            var one = made.Count == 1 ? made[0] : null;
+            var one = made.Count == 1 ? At(0) : null;
             made.Clear();
             outer.Clear();
             return one;
