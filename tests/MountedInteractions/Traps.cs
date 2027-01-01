@@ -33,6 +33,7 @@ static class Traps
         // The friend alone cannot do it.
         table.Select(friend);
         table.Frames(1);
+        Runner.Measured("walker at " + At(table.Walker) + ", friend at " + At(friend) + ", other at " + At(other) + "; rolls " + table.Rolls.Count + " after resting the mouse on it");
         table.Check(!new ClickMapObjectHandler().OnClick(trap.Body, trap.Position, 0), "without Trickery the game refuses");
         table.Frames(3);
         table.Check(table.Walker.Position.x < place.x - 1 && table.Rolls.Count == 0 && friend.Commands.Raw.Any(one => one != null), "so far everybody goes on and nothing is rolled");
@@ -42,6 +43,7 @@ static class Traps
         var stopped = friend.Position;
         table.Until(() => table.Rolls.Count > 0, 12, "the rider tries it");
         table.Seconds(4);
+        Runner.Measured("rolls " + string.Join(" ", table.Rolls.ToArray()) + ", trap " + (view.TrapActive ? "still armed" : "disarmed") + "; walker at " + At(table.Walker) + ", friend from " + stopped.x.ToString("0.0") + " to " + At(friend) + ", other on to " + At(other));
         table.Check(table.Rolls.Count == 1 && table.Rolls[0] == "Rider:" + StatType.SkillThievery && table.Used.Count == 1, "once, with their own Trickery");
         table.Check(view.TrapActive == (ending == "failed"), "the game's own result: " + ending);
         table.Check((friend.Position - stopped).magnitude < .6f, "the friend stopped there");
@@ -70,10 +72,14 @@ static class Traps
         table.Select(table.Rider);
         if (by == "walk") table.Walk(-6, 0); else if (by == "Hold") table.Hold(); else table.Stop();
         table.Seconds(6);
+        Runner.Measured("six seconds after " + by + ": rolls " + table.Rolls.Count + ", uses " + table.Uses(trap) + ", walker at " + At(table.Walker));
         table.Check(table.Rolls.Count == 0 && table.Uses(trap) == 0, "nobody tries it any more");
         table.Click(trap);
         table.Until(() => table.Uses(trap) > 0, 14, "the next order works");
         table.Seconds(3);
+        Runner.Measured("after the next click: rolls " + string.Join(" ", table.Rolls.ToArray()) + ", uses " + table.Uses(trap));
         table.Check(table.Rolls.Count == 1, "once");
     }
+
+    static string At(Kingmaker.EntitySystem.Entities.UnitEntityData unit) => unit.Position.x.ToString("0.0");
 }
