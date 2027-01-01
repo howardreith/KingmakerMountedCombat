@@ -2305,8 +2305,15 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }
 
-        private static int PlanButton(UnitEntityData unit) => Array.FindIndex(unit.UISettings?.Slots ?? new Kingmaker.UI.UnitSettings.MechanicActionBarSlot[0],
-            slot => (slot as Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility)?.Ability?.Blueprint?.AssetGuid == NativeMountedControlService.MountStateAbilityGuid);
+        private static int PlanButton(UnitEntityData unit) => PlanOnlyPlace((unit.UISettings?.Slots ?? new Kingmaker.UI.UnitSettings.MechanicActionBarSlot[0]).Select(
+            slot => (slot as Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility)?.Ability?.Blueprint?.AssetGuid == NativeMountedControlService.MountStateAbilityGuid).ToArray());
+
+        // Where the one button stands: -1 for none, and -2 for more than one, which no reader accepts.
+        private static int PlanOnlyPlace(bool[] places)
+        {
+            var first = Array.IndexOf(places, true);
+            return first == Array.LastIndexOf(places, true) ? first : -2;
+        }
 
         private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level, CavalierClassGraph graph, JArray nextLevels, int place)
         {

@@ -20,6 +20,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly HarmonyInstance harmony = HarmonyInstance.Create(HarmonyId);
         private readonly CharacterBuildController window;
         private readonly List<LevelUpController> made = new List<LevelUpController>();
+        private readonly List<bool> outer = new List<bool>();
+        private static int depth;
 
         internal RetrainOpenings(CharacterBuildController window)
         {
@@ -34,14 +36,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         internal int Count => made.Count;
 
-        // The level that opening made, or null if it made none.
-        internal LevelUpController At(int index) => index < made.Count ? made[index] : null;
+        // The level that the first opening from there on made, or null if it made none. One that somebody opened while that level was still being made is not it.
+        internal LevelUpController At(int index)
+        {
+            for (; index < made.Count; index++) if (outer[index]) return made[index];
+            return null;
+        }
 
         // The one level opened since the last question, or null if there was none or more than one.
         internal LevelUpController Taken()
         {
             var one = made.Count == 1 ? made[0] : null;
             made.Clear();
+            outer.Clear();
             return one;
         }
 
@@ -68,14 +75,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static LevelUpController Start(UnitDescriptor unit, bool instantCommit, JToken unitJson, Action onSuccess, LevelUpState.CharBuildMode mode, CharacterBuildController window)
         {
-            var level = LevelUpController.Start(unit, instantCommit, unitJson, onSuccess, mode);
-            Record(window, level);
+            LevelUpController level;
+            depth++;
+            try { level = LevelUpController.Start(unit, instantCommit, unitJson, onSuccess, mode); }
+            finally { depth--; }
+            Record(window, level, depth == 0);
             return level;
         }
 
-        private static void Record(CharacterBuildController window, LevelUpController level)
+        private static void Record(CharacterBuildController window, LevelUpController level, bool whole)
         {
-            if (active != null && ReferenceEquals(window, active.window)) active.made.Add(level);
+            if (active == null || !ReferenceEquals(window, active.window)) return;
+            active.made.Add(level);
+            active.outer.Add(whole);
         }
 
         public void Dispose()

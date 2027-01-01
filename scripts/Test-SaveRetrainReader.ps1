@@ -103,6 +103,8 @@ Try-Run 'a retraining that found the button elsewhere' 'to-smilodon found the Mo
 Try-Run 'a new button that stood elsewhere first' 'to-smilodon showed the new Mount button at 5 for a moment' { (Row 'to-smilodon').button = @(12, 5) }
 Try-Run 'another dog whose button stood elsewhere first' 'other-dog showed the new Mount button at 5 for a moment' { (Row 'other-dog').button = @(1, 5) }
 Try-Run 'a new button that stood elsewhere while the window was closed' 'to-smilodon showed the new Mount button at 5 for a moment' { (Row 'to-smilodon').nextLevels[0].filled.button = 5 }
+Try-Run 'two new buttons for a moment' 'to-smilodon showed the new Mount button at -2 for a moment' { (Row 'to-smilodon').button = @(12, -2) }
+Try-Run 'two new buttons while the window was closed' 'to-smilodon showed the new Mount button at -2 for a moment' { (Row 'to-smilodon').nextLevels[0].filled.button = -2 }
 Try-Run 'a new button never looked for' 'to-smilodon showed the new Mount button at' { (Row 'to-smilodon').nextLevels[0].filled.button = $null }
 Try-Run 'a level that lost an ordinary ability' 'level changed the bar of u-rider at 0' { $b = (Row 'level').bars; $b.'u-rider' = @($b.'u-rider' | Where-Object { $_.index -ne 0 }) }
 Try-Run 'an ability that could not be read on a cleared bar' 'could not read the ability' { $b = (Row 'save').barsAtSave; $b.'u-second' = @($b.'u-second') + (ConvertFrom-Json (ConvertTo-Json @{ index = 1; kind = 'MechanicActionBarSlotAbility'; unit = 'u-second'; id = $mount; bad = $true; fault = 'NullReferenceException' })) }

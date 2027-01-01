@@ -192,7 +192,7 @@ public static class CavalierPlanProbe
     {
         var made = Blank<LevelUpController>(); var state = Blank<LevelUpState>(); Set(state, "NextLevel", next); Set(made, "State", state); Set(made, "Unit", unit); Set(made, "Preview", unit); Set(builder, "LevelUpController", made); builder.Unit = unit; builder.IsShow = true;
         // What the product's own observer writes down where the window makes its level.
-        K("Diagnostics.RetrainOpenings").GetMethod("Record", F).Invoke(null, new object[] { builder, made }); return made;
+        K("Diagnostics.RetrainOpenings").GetMethod("Record", F).Invoke(null, new object[] { builder, made, true }); return made;
     }
     static bool twice;
     // Whether the class can be taken: the step asks it of the character and of the copy, and only writes the answers down.
@@ -207,7 +207,7 @@ public static class CavalierPlanProbe
     public static bool OpenRespec(object __instance) { Opened(Unit(retrained.UniqueId).Descriptor, 1); if (twiceAtFirst) Opened(Unit(retrained.UniqueId).Descriptor, 1); return false; }
     // The window's real handler around a level that is made for it; what its showing then needs of the engine is not there, and it fails.
     static LevelUpController handed;
-    public static bool Make(ref LevelUpController __result) { __result = handed; return false; }
+    static Action meanwhile; public static bool Make(ref LevelUpController __result) { var during = meanwhile; meanwhile = null; if (during != null) during(); __result = handed; return false; }
     static void Observing()
     {
         var harmony = Harmony12.HarmonyInstance.Create("probe.openings"); Type seen = K("Diagnostics.RetrainOpenings"); harmony.Patch(typeof(LevelUpController).GetMethod("CanLevelUp", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Due", F)), null, null); harmony.Patch(typeof(LevelUpController).GetMethod("Start", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Make", F)), null, null);
@@ -215,7 +215,12 @@ public static class CavalierPlanProbe
         Func<CharacterBuildController, bool, string> opens = (at, hides) => { at.HideInterface = hides; try { at.HandleLevelUpStart(unit); return null; } catch (Exception error) { return error.GetType().Name; } }; Func<int> count = () => (int)seen.GetProperty("Count", F).GetValue(openings, null);
         string refused = opens(window, true); int afterRefusal = count(); LevelUpController.Start(unit); int elsewhere = count(); opens(another, false); int other = count(); string shown = opens(window, false); int opened = count();
         Check(refused == null && afterRefusal == 0 && elsewhere == 0 && other == 0 && opened == 1 && ReferenceEquals(seen.GetMethod("At", F).Invoke(openings, new object[] { 0 }), handed) && ReferenceEquals(window.LevelUpController, handed), "of the window's own handler only the level it makes is observed, before it shows itself (" + shown + "): not a refused opening, a level made elsewhere or another window's");
-        openings.Dispose(); opens(window, false); Check(count() == 1, "after the retraining nothing is observed any more"); harmony.UnpatchAll("probe.openings");
+        // Somebody opens the same window while its level is being made, and the making then fails or ends: the inner level is never the run's.
+        Func<int, object> at2 = index => seen.GetMethod("At", F).Invoke(openings, new object[] { index }); var inner = Blank<LevelUpController>(); var own = Blank<LevelUpController>();
+        meanwhile = () => { handed = inner; opens(window, false); throw new InvalidOperationException("the making failed"); }; opens(window, false); bool failed = count() == 2 && at2(1) == null;
+        meanwhile = () => { handed = inner; opens(window, false); handed = own; }; opens(window, false); Check(failed && count() == 4 && ReferenceEquals(at2(1), own), "a level opened while the window's own is still being made counts, and is not taken for it");
+        var spot = K("Diagnostics.RuntimeAutomationHost").GetMethod("PlanOnlyPlace", F); Func<bool[], int> only = places => (int)spot.Invoke(null, new object[] { places }); Check(only(new bool[0]) == -1 && only(new[] { false, false }) == -1 && only(new[] { false, true }) == 1 && only(new[] { false, true, false, true }) == -2, "one button has a place, none has none, and two are told as two");
+        openings.Dispose(); opens(window, false); Check(count() == 4, "after the retraining nothing is observed any more"); harmony.UnpatchAll("probe.openings");
     }
     public static bool OpenHire(object __instance) { var unit = Unit("id-hired").Descriptor; Opened(unit, 1); Set(__instance, "Hired", unit); return false; }
     public static bool CommitLevel(object __instance, Action assertBuilder, ref bool __result)
@@ -390,7 +395,11 @@ public static class CavalierPlanProbe
             type.GetMethod("HoldBuilder", F).Invoke(owner, new object[] { idle, null, null }); object opened = Opened(retrained.Descriptor, 2); FieldInfo held = K("Integration.CavalierLevelSessions").GetField("RowsHeld", F); held.SetValue(null, type.GetMethod("ForeignBuilder", F).Invoke(owner, null));
             bool barred = (bool)held.GetValue(null); K("Integration.CavalierLevelSessions").GetMethod("RefreshRows", F).Invoke(null, null); held.SetValue(null, false); game.UI.CharacterBuildController = idle; Func<bool> release = () => (bool)type.GetMethod("ReleaseBuilder", F).Invoke(owner, null);
             bool waits = !release() && !release() && rows.SelectorItems.Count == 1 && rows.isInit && ReferenceEquals(builder.LevelUpController, opened); Set(builder, "LevelUpController", null); builder.IsShow = false;
-            Check(barred && waits && release() && rows.SelectorItems.Count == 0 && !rows.isInit, "a window under which the class was withdrawn keeps its rows while it is open, also behind another one, and they are made anew once it is closed"); game.UI.CharacterBuildController = builder;
+            Check(barred && waits && release() && rows.SelectorItems.Count == 0 && !rows.isInit, "a window under which the class was withdrawn keeps its rows while it is open, also behind another one, and they are made anew once it is closed");
+            // The same, and the other window is gone with its screen: the present one's rows may still show the class.
+            var later = Blank<CharacterBuildController>(); Set(later, "m_CachedPtr", new IntPtr(1)); Set(later, "Class", phase); Set(builder, "Class", null); rows.SelectorItems = new List<Kingmaker.Assets.UI.LevelUp.CharBuildSelectorItem> { null }; rows.isInit = true; game.UI.CharacterBuildController = builder;
+            type.GetMethod("HoldBuilder", F).Invoke(owner, new object[] { later, null, null }); held.SetValue(null, true); K("Integration.CavalierLevelSessions").GetMethod("RefreshRows", F).Invoke(null, null); held.SetValue(null, false); Set(builder, "m_CachedPtr", IntPtr.Zero); game.UI.CharacterBuildController = later;
+            Check(release() && rows.SelectorItems.Count == 0 && !rows.isInit, "once that window no longer exists the present one's rows are made anew"); Set(builder, "m_CachedPtr", new IntPtr(1)); Set(builder, "Class", phase); game.UI.CharacterBuildController = builder;
         }
         System.IO.File.Delete(file); Set(builder, "m_CachedPtr", IntPtr.Zero); Set(builder, "Class", null);
     }

@@ -116,8 +116,8 @@ namespace KingmakerMountedCombat.Integration
         // The windows that are owed new rows get them, and so does the present one. False, and nothing is done, while one of them is open; one that no longer exists needs none.
         internal static bool RenewOwedRows()
         {
-            rowsOwed.RemoveAll(window => window == null);
             if (rowsOwed.Count == 0) return true;
+            rowsOwed.RemoveAll(window => window == null);
             if (rowsOwed.Any(window => window.LevelUpController != null || window.IsShow)) return false;
             foreach (var window in rowsOwed) EmptyRows(window);
             rowsOwed.Clear();
