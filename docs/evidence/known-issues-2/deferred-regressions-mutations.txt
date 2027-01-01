@@ -1,6 +1,6 @@
-Twenty faults built into the mod, one at a time, with the tests of commit 4622ec04d (faults 1 to 12), adf4f8cd5 (faults 13 to 16) and 29b0bf21a (faults 17 to 20) (KI12B), offline on the development machine, no game started, 1 January 2027. Faults 5 to 12 are the counterexamples of the second review, faults 13 to 16 those of the third, faults 17 to 20 those of the fourth.
+Twenty-five faults built into the mod, one at a time, with the tests of commit 4622ec04d (faults 1 to 12), adf4f8cd5 (faults 13 to 16), 29b0bf21a (faults 17 to 20) and 4e639b9b3 (faults 21 to 25) (KI12B), offline on the development machine, no game started, 1 January 2027. Faults 5 to 12 are the counterexamples of the second review, faults 13 to 16 those of the third, faults 17 to 20 those of the fourth, faults 21 to 25 those of the fifth.
 For each: the changed file and line, scripts/Build-Local.ps1 -Configuration Release, then the tests on that build; the source was put back each time.
-Faults 5 and 10 to 20 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. A first form of fault 14 held back the whole event of setting out, and the earlier check of the time noticed it, not the one that was corrected. The forms recorded here replace them.
+Faults 5 and 10 to 25 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. A first form of fault 14 held back the whole event of setting out, and the earlier check of the time noticed it, not the one that was corrected. The fifth review named for fault 22 an observer that stops the rider's own agent; that changes nothing, because the game rests this agent in every frame, so the fault changes its speed limit instead. The forms recorded here replace them.
 == Fault 1: The list of characters is compared by id instead of by object
 src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
 - if (!ReferenceEquals(one[index], other[index])) return false;
@@ -207,3 +207,30 @@ src/KingmakerMountedCombat/Integration/NativeMountedControlService.cs
 + mountAbility.Hidden = false;
 DLL SHA-256 34caf7034febfebd796f71a95083fe12b75a669a598328d95e77d7a19a690cfa
 New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.BrokenLink:no pet": FAIL: Expected: the player finds the control in the list, and no other one for it: KMC_MountCompanionAbility+KMC_MountStateAbility
+== Fault 21: When the order is over, the game forgets the marker, but it is still there (review 5, finding 1)
+src/KingmakerMountedCombat/Integration/MountedWorldService.cs
+- internal void UpdatePairs() {
++ internal void UpdatePairs() { if (Kingmaker.UI.ClickPointerManager.Instance != null) foreach (var mark in Kingmaker.UI.ClickPointerManager.Instance.UnitMarks.ToArray()) if (ForActor(mark.Key) != null && mark.Value != null && mark.Value.IsVisible && (mark.Key.Commands.Move == null || mark.Key.Commands.Move.IsFinished)) Kingmaker.UI.ClickPointerManager.Instance.UnitMarks.Remove(mark.Key);
+DLL SHA-256 4edac5ea466f26f19d56ab232fd39a33f9f1f777ec14f67c34acf66252876db0
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time, stopped": FAIL: Expected: Mount's marker is seen at its place exactly while its order lasts, not in frame 26: True/True at (0.0, 0.0, 0.0) with 0
+== Fault 23: After a ride the rider does not get the game's own way of moving back (review 5, finding 3)
+src/KingmakerMountedCombat/Integration/KingmakerMountedPairRuntime.cs
+- riderStockAgent.enabled = riderStockAgentWasEnabled;
++ if (riderStockAgent == null) riderStockAgent.enabled = riderStockAgentWasEnabled;
+DLL SHA-256 c1f41b7b9159aeac4f2854679ef066eefa0519e41d60e848a677a61e1d80589a
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIds:on foot": FAIL: Expected: the button puts the rider on, and not Unmounted
+== Fault 24: The Dismount ability that the button stands for is in the list, too (review 5, finding 4)
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.cs
+- dismountAbility.Hidden = true;
++ dismountAbility.Hidden = false;
+DLL SHA-256 106590368979bfb7db7a6d97df0c807f0f4cb1885aee11a2ac133571c44de2bc
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIds:on foot": FAIL: Expected: the player finds the control during the first ride, and no other one for it: KMC_MountStateAbility+KMC_DismountAbility
+== Fault 25: The two are admitted to a second pair for one frame (review 5, finding 5)
+src/KingmakerMountedCombat/Integration/MountedWorldService.cs
+- internal void UpdatePairs() {
++ private bool admittedAgain; internal void UpdatePairs() {
+src/KingmakerMountedCombat/Integration/MountedWorldService.cs
+- catch (Exception error) { HandlePairFailure(pair, error); } } ReleaseSettledAdmissions();
++ catch (Exception error) { HandlePairFailure(pair, error); } } ReleaseSettledAdmissions(); if (!admittedAgain && PairCount > 0 && PairAt(0).Relationship.State == RelationshipState.Mounted) { admittedAgain = true; var second = AcquireEmptyBoundary(); second.AdmissionSession = Game.Instance.Player; second.AdmissionRider = PairAt(0).AdmissionRider; second.AdmissionMount = PairAt(0).AdmissionMount; }
+DLL SHA-256 eb2c4bb8e197f8811fddffa02b86be3e9edff946340076812523d55aee160b88
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIds:on foot": FAIL: Expected: one pair knows the new two
