@@ -320,6 +320,7 @@ public static partial class CavalierChassisProbe
             harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculationTranspiler", F)));
             harmony.Patch(typeof(SelectFeature).GetMethod("Check", F), null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierBonusFeatCheck", F)), null);
             harmony.Patch(typeof(FeatureSelectionState).GetMethod("CanSelectAnything", F), null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierBonusFeatUnfinished", F)), null);
+            harmony.Patch(typeof(FeatureSelectionViewState).GetMethod("RefreshCanSelectState", F), null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierBonusFeatRow", F)), null);
             log.GetField("Write", F).SetValue(null, (Action<string>)(line => swordLog.Add(line)));
             log.GetField("Read", F).SetValue(null, (Func<Kingmaker.Localization.LocalizedString, string>)(text => "{0}"));
             object session = new object();
@@ -726,6 +727,13 @@ public static partial class CavalierChassisProbe
         bool opened = two.Take(slot, focus); string before = two.Feats;
         Check(opened && before.EndsWith("MountedArcheryFeature") && !two.Complete && two.Take(ordinary, n.ShieldFocus) && !two.Second(sword) && !two.Second(axe) && !two.Complete,
             "C05A-2 Weapon Focus opened, then Shield Focus learned: no weapon can be taken while Mounted Shield can, and the level-up stays incomplete, never ending without a feat");
+        // What the window shows of the second list: each row as the game itself judges it for the screen.
+        Func<LevelUp, BlueprintFeatureSelection, string> rows = (level, list) => string.Join("+", new IFeatureSelectionItem[] { sword, axe, rapier }.Select(item => new FeatureSelectionViewState(level.Open(list).Next, level.Open(list).Next.Selection, item, level.Controller).CanSelectState.ToString()).ToArray());
+        string blocked = rows(two, slot); LevelUp shownFree = start(1, known2); shownFree.Take(slot, focus); string freely = rows(shownFree, slot);
+        two.Back(ordinary); string again = rows(two, slot); two.Take(ordinary, n.ShieldFocus); string anew = rows(two, slot);
+        LevelUp plain = start(1, known2); plain.Take(ordinary, focus); plain.Take(slot, n.ShieldFocus);
+        Check(freely.StartsWith("CanSelect+CanSelect") && blocked == "Forbidden+Forbidden+Forbidden" && again == freely && anew == blocked && rows(plain, ordinary) == freely,
+            "C05A-2 the second list shows every weapon as blocked while none can be taken, as free again after Back on Shield Focus, and the ordinary feat's own list is never touched: " + freely + " / " + blocked);
         two.Back(slot);
         Check(two.Take(slot, shield) && two.Complete && two.Commit().EndsWith("ShieldFocus+MountedShieldFeature"), "C05A-2 one step Back and the slot takes Mounted Shield");
         two = start(1, known2); two.Take(slot, focus); two.Take(ordinary, n.ShieldFocus); two.Back(ordinary);

@@ -330,14 +330,14 @@ public static partial class CavalierChassisProbe
         n.CombatPick.ComponentsArray = new BlueprintComponent[0]; n.CombatPick.Groups = new FeatureGroup[0]; n.CombatPick.Ranks = 1;
     }
     // One committed level of a class, taking the first legal option of every choice except the order.
-    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order, BlueprintArchetype archetype = null, bool asBuilder = false)
+    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order, BlueprintArchetype archetype = null, bool asBuilder = false, BlueprintFeature[] picks = null)
     {
         var controller = CatalogLevel(unit, LevelUpState.CharBuildMode.LevelUp);
         if (!controller.SelectClass(taken, false)) throw new InvalidOperationException("refused " + names[taken]);
         if (archetype != null && unit.Progression.GetClassLevel(taken) == 1 && !controller.AddArchetype(archetype)) throw new InvalidOperationException("refused " + names[archetype]);
         controller.ApplyClassMechanics();
         for (FeatureSelectionState open; (open = controller.State.Selections.FirstOrDefault(s => !s.Selected && s.CanSelectAnything(controller.State, unit))) != null;)
-            if (!controller.SelectFeature(open, (asBuilder && !Title(open).StartsWith("Mount") ? open.Selection.Items.OrderBy(i => i.Feature.AssetGuid, StringComparer.Ordinal) : open.Selection.Items).First(i => open.Selection.CanSelect(unit, controller.State, open, i) && (Title(open) != "Order" || Shown(i.Feature) == order)))) throw new InvalidOperationException("stuck at " + Title(open));
+            if (!controller.SelectFeature(open, (asBuilder && !Title(open).StartsWith("Mount") ? open.Selection.Items.OrderBy(i => i.Feature.AssetGuid, StringComparer.Ordinal) : open.Selection.Items).OrderBy(i => picks != null && picks.Contains(i.Feature) ? 0 : 1).First(i => open.Selection.CanSelect(unit, controller.State, open, i) && (Title(open) != "Order" || Shown(i.Feature) == order)))) throw new InvalidOperationException("stuck at " + Title(open));
     }
 
     static void CatalogPreviews(Natives n, object graph)
@@ -414,6 +414,39 @@ public static partial class CavalierChassisProbe
             }
         return shown;
     }
+    // Armor Focus taken at level 6 of both classes with different armor: its second step is filed under one list that both classes share.
+    static void CatalogArmorTabs(Natives n, object graph, BlueprintCharacterClass c, BlueprintFeatureSelection own)
+    {
+        BlueprintFeature[] held = n.CombatPick.AllFeatures, heldOwn = own.AllFeatures;
+        var types = new[] { "Light", "Medium", "Heavy" }.Select(type => { var feat = New<BlueprintFeature>("ArmorFocus" + type); feat.Ranks = 1; feat.Groups = held[0].Groups; return feat; }).ToArray();
+        var focus = New<BlueprintFeatureSelection>("ArmorFocusSelection"); focus.Ranks = 2; focus.Groups = held[0].Groups; focus.AllFeatures = types; focus.Features = types;
+        var native = typeof(UIUtilityUnit).GetMethod("TryGetSelected", F); var ours = Harmony12.HarmonyInstance.Create("probe.cavalier.tabs");
+        Func<UnitDescriptor, BlueprintCharacterClass, string> tab = (unit, of) => string.Join(",", types.Select(Shown).Intersect(CatalogTab(unit, of, 6)).ToArray());
+        Type challenge = K("KingmakerMountedCombat.Integration.CavalierChallengeService"); object session = new object();
+        try
+        {
+            Invoke(challenge, "Start", (Action<string>)(text => reported.Add(text)), typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph }), (Func<object>)(() => session), (Func<IEnumerable<UnitEntityData>>)(() => new UnitEntityData[0]), (Action<Kingmaker.UnitLogic.Buffs.Buff>)(buff => { }));
+            n.CombatPick.AllFeatures = own.AllFeatures = held.Concat(new BlueprintFeature[] { focus }).ToArray();
+            foreach (bool knightFirst in new[] { false, true })
+            {
+                var unit = CatalogUnit(n.Human, "armor-tabs-" + knightFirst); var other = CatalogUnit(n.Human, "armor-control-" + knightFirst);
+                for (int i = 0; i < 5; i++) { CatalogAdvance(unit, n.Fighter, null); CatalogAdvance(unit, c, "Order of the Lion"); CatalogAdvance(other, n.Fighter, null); }
+                BlueprintFeature fighters = types[2], cavaliers = types[0];
+                foreach (bool knight in new[] { knightFirst, !knightFirst }) CatalogAdvance(unit, knight ? c : n.Fighter, "Order of the Lion", picks: new[] { focus, knight ? cavaliers : fighters });
+                CatalogAdvance(other, n.Fighter, null, picks: new[] { focus, types[1] });
+                string first = Shown(knightFirst ? cavaliers : fighters);
+                string nativeFighter = tab(unit, n.Fighter), nativeCavalier = tab(unit, c), nativeOther = tab(other, n.Fighter);
+                string facts = string.Join(",", unit.Progression.Features.RawFacts.Where(f => types.Contains(f.Blueprint)).Select(f => Shown((BlueprintFeature)f.Blueprint)).ToArray()); string state = CatalogState(unit);
+                ours.Patch(native, null, new Harmony12.HarmonyMethod(K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod("CavalierClassTab", F)), null);
+                string fighter = tab(unit, n.Fighter), cavalier = tab(unit, c), again = tab(unit, n.Fighter), alone = tab(other, n.Fighter);
+                ours.UnpatchAll("probe.cavalier.tabs");
+                Check(nativeFighter == first && nativeCavalier == first, "KI10A2 control, the game alone: both class tabs show the feat that was taken first (" + nativeFighter + " / " + nativeCavalier + ")");
+                Check(fighter == Shown(fighters) && cavalier == Shown(cavaliers) && again == fighter && facts.Split(',').Length == 2, "KI10A2 Armor Focus at level 6 of both classes, " + (knightFirst ? "Cavalier" : "fighter") + " first: each tab shows its own armor, as learned (" + fighter + " / " + cavalier + "; facts " + facts + ")");
+                Check(alone == nativeOther && alone == Shown(types[1]) && CatalogState(unit) == state, "KI10A2 a fighter without a Cavalier level sees what the game shows, and looking changes nothing (" + alone + ")");
+            }
+        }
+        finally { ours.UnpatchAll("probe.cavalier.tabs"); Invoke(challenge, "Stop", new object[] { null }); n.CombatPick.AllFeatures = held; own.AllFeatures = heldOwn; }
+    }
     static void CatalogTabs(Natives n, object graph)
     {
         var c = (BlueprintCharacterClass)Get(graph, "Class"); var own = (BlueprintFeatureSelection)Get(graph, "CombatSelection"); var unit = CatalogUnit(n.Human, "tabs");
@@ -422,6 +455,7 @@ public static partial class CavalierChassisProbe
         List<string> fighter = CatalogTab(unit, n.Fighter, 6), cavalier = CatalogTab(unit, c, 6);
         Check(!ReferenceEquals(fighterPick, cavalierPick) && fighter.Contains(Shown(fighterPick)) && !fighter.Contains(Shown(cavalierPick)) && cavalier.Contains(Shown(cavalierPick)) && !cavalier.Contains(Shown(fighterPick)),
             "C08A-1 a fighter 6/cavalier 6: each class tab shows its own level 6 feat (" + string.Join(", ", fighter.ToArray()) + " / " + string.Join(", ", cavalier.ToArray()) + ")");
+        CatalogArmorTabs(n, graph, c, own);
         Func<BlueprintFeature, bool> same = feat =>
         {
             var fresh = CatalogUnit(n.Human, "legal"); var state = new LevelUpState(fresh, LevelUpState.CharBuildMode.LevelUp);

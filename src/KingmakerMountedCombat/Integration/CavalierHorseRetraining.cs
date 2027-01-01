@@ -18,8 +18,9 @@ namespace KingmakerMountedCombat.Integration
     // there is no later level to refresh it. Repair only that lost forward
     // reference. SetMaster would replay faction, group and master side effects.
     // The old or the new animal must be one the Cavalier's own bond grants, or
-    // the new one any that can be ridden: without the link its owner can neither
-    // mount it nor take it along into the class. The other may be any single
+    // the new one any that can be ridden or that Cavalier levels advance: without
+    // the link its owner can neither mount it nor take it along into the class.
+    // Taking it along needs no seat on it. The other may be any single
     // companion, of another class too.
     internal static class CavalierHorseRetraining
     {
@@ -47,6 +48,13 @@ namespace KingmakerMountedCombat.Integration
         {
             var graph = CavalierTacticianService.Graph;
             return graph == null ? new BlueprintFeature[0] : graph.BondGrants();
+        }
+
+        // The same two conditions under which the bond continues an existing companion (CavalierExistingPetPrerequisite.Check).
+        private static bool Continues(AddPet source)
+        {
+            var rank = CavalierTacticianService.Graph?.Bond?.LevelRank;
+            return !ReferenceEquals(rank, null) && source != null && ReferenceEquals(source.LevelRank, rank) && CavalierStockCompanions.CanAdvance(source.Pet);
         }
 
         // 1 in the party, 2 waiting elsewhere (the game retrains those too), 0 neither.
@@ -80,7 +88,7 @@ namespace KingmakerMountedCombat.Integration
                     var game = Game.Instance;
                     var current = OnlySource(owner);
                     var granting = current?.Fact.Blueprint as BlueprintFeature;
-                    if (!ours && !Bonds().Contains(granting) && SupportedMountedProfiles.Resolve(current?.Pet?.AssetGuid) == null) current = null;
+                    if (!ours && !Bonds().Contains(granting) && SupportedMountedProfiles.Resolve(current?.Pet?.AssetGuid) == null && !Continues(current)) current = null;
                     var id = CavalierExistingPetPrerequisite.SpawnedPetId(current);
                     bool Lost() => game != null && current != null && !ReferenceEquals(prior, current) &&
                         string.IsNullOrEmpty(owner.PetUniqueId) && !string.IsNullOrEmpty(id) && id != old.UniqueId &&

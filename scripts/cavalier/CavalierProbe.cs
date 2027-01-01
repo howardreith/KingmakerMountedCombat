@@ -3823,6 +3823,9 @@ public static partial class CavalierChassisProbe
         BlueprintFeature wolf = PetFeature("AnimalCompanionFeatureCentipede", New<BlueprintUnit>("AnimalCompanionUnitCentipede"), false), none = null;
         // Another class's own companion of a kind that can be ridden: neither side of the retraining is the bond's.
         BlueprintFeature strange = PetFeature("AnimalCompanionFeatureOfAnotherClass", ((BlueprintFeature)a.ById[Animals.Single(row => row[0] == "Wolf")[4]]).ComponentsArray.OfType<AddPet>().Single().Pet, false);
+        // The same animal from a source that Cavalier levels do not advance, and one that no level advances at all.
+        BlueprintFeature otherRank = PetFeature("AnimalCompanionFeatureOtherRank", New<BlueprintUnit>("AnimalCompanionUnitOtherRank"), false), fixedPet = PetFeature("AnimalCompanionFeatureFixed", New<BlueprintUnit>("AnimalCompanionUnitFixed"), false);
+        otherRank.ComponentsArray.OfType<AddPet>().Single().LevelRank = New<BlueprintFeature>("SomeOtherRank"); fixedPet.ComponentsArray.OfType<AddPet>().Single().Pet.ComponentsArray = new BlueprintComponent[0];
         var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.retraining");
         var said = new List<string>();
         try
@@ -3846,7 +3849,9 @@ public static partial class CavalierChassisProbe
                 new { From = strange, To = strange, Also = "another class's own", Linked = true, Checks = 0 }, new { From = wolf, To = strange, Also = "another class's own", Linked = true, Checks = 0 },
                 new { From = strange, To = strange, Also = "another class's own, a save is being written", Linked = true, Checks = 1 },
                 new { From = horse, To = none, Also = "", Linked = false, Checks = 0 }, new { From = dog, To = none, Also = "", Linked = false, Checks = 0 },
-                new { From = horse, To = wolf, Also = "", Linked = true, Checks = 0 }, new { From = dog, To = wolf, Also = "", Linked = true, Checks = 0 }, new { From = wolf, To = wolf, Also = "", Linked = false, Checks = 0 }, new { From = none, To = horse, Also = "", Linked = false, Checks = 0 },
+                new { From = horse, To = wolf, Also = "", Linked = true, Checks = 0 }, new { From = dog, To = wolf, Also = "", Linked = true, Checks = 0 }, new { From = wolf, To = wolf, Also = "", Linked = true, Checks = 0 }, new { From = strange, To = wolf, Also = "", Linked = true, Checks = 0 },
+                new { From = wolf, To = wolf, Also = "a save is being written", Linked = true, Checks = 2 }, new { From = wolf, To = wolf, Also = "it belongs to somebody else", Linked = false, Checks = 1 },
+                new { From = wolf, To = otherRank, Also = "", Linked = false, Checks = 0 }, new { From = wolf, To = fixedPet, Also = "", Linked = false, Checks = 0 }, new { From = none, To = horse, Also = "", Linked = false, Checks = 0 },
                 new { From = dog, To = horse, Also = "the link stood already", Linked = true, Checks = 0 }, new { From = dog, To = horse, Also = "a later level linked it", Linked = true, Checks = 1 },
                 new { From = dog, To = horse, Also = "it belongs to somebody else", Linked = false, Checks = 1 }, new { From = dog, To = horse, Also = "the old animal stayed", Linked = false, Checks = 0 },
                 new { From = dog, To = horse, Also = "the rider left the party", Linked = false, Checks = 1 }, new { From = horse, To = wolf, Also = "the rider waits elsewhere", Linked = true, Checks = 0 },
@@ -3862,7 +3867,7 @@ public static partial class CavalierChassisProbe
                 nextFrame.Clear(); said.Clear(); game.State.Units.All.Clear(); instance.SetValue(null, game);
                 Func<BlueprintFeature, Life, bool> grant = (feature, animal) =>
                 {
-                    AddPet source = feature.ComponentsArray.OfType<AddPet>().Single(), add = (AddPet)NewNative(source.GetType(), null); add.Pet = source.Pet;
+                    AddPet source = feature.ComponentsArray.OfType<AddPet>().Single(), add = (AddPet)NewNative(source.GetType(), null); add.Pet = source.Pet; add.LevelRank = source.LevelRank;
                     typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(animal.PetD, new object[] { add.Pet });
                     typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F).GetSetMethod(true).Invoke(animal.Pet, new object[] { life.OwnerUnit.HoldingState });
                     typeof(Fact).GetField("<Active>k__BackingField", F).SetValue(Grant(life.Owner, feature, add), true);
@@ -3902,6 +3907,9 @@ public static partial class CavalierChassisProbe
                 if (atOnce)
                 {
                     Check(linkedThen && knownThen && ReferenceEquals(life.Owner.Pet, next.Pet), title + ": he has the new animal, and the class knows it, before the game opens the next level");
+                    // Nobody rides this one; the class still continues it, once, and offers no second animal beside it.
+                    if (row.To == wolf) Check(Offered((BlueprintFeatureSelection)Get(graph, "BondSelection"), life.Owner).SequenceEqual(new[] { (BlueprintFeature)Get(graph, "BondContinue") }) &&
+                        K("KingmakerMountedCombat.Integration.SupportedMountedProfiles").GetMethod("Resolve", F, null, new[] { typeof(string) }, null).Invoke(null, new object[] { life.Owner.Pet.Blueprint.AssetGuid }) == null, title + ": the class continues this animal, offers no other, and there is no seat on it");
                     before = life.Owner.PetUniqueId; game.State.Units.All.Add(next.Pet); scene.GetSetMethod(true).Invoke(next.Pet, new object[] { held });
                 }
                 bool late = row.Also == "a save is being written" || row.Also == "its master is not found yet" || row.Also == "it is not among the units yet" || row.Also == "it never appears" || row.Also.EndsWith("meanwhile");

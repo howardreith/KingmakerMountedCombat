@@ -132,6 +132,13 @@ namespace KingmakerMountedCombat.Integration
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatCheck));
                 PatchCavalier(CavalierPatchPolicy.BonusFeat, typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), "CanSelectAnything", 0x06002828,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatUnfinished));
+                PatchCavalier(CavalierPatchPolicy.BonusFeat, typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionViewState), "RefreshCanSelectState", 0x0600282D,
+                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), typeof(Kingmaker.Blueprints.Classes.Selection.IFeatureSelection),
+                        typeof(Kingmaker.Blueprints.Classes.Selection.IFeatureSelectionItem), typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController) }, null, nameof(PatchMethods.CavalierBonusFeatRow));
+                // Each class tab of the character sheet shows its own pick of a feat that two classes gave at the same level.
+                PatchCavalier(null, typeof(Kingmaker.UI.Common.UIUtilityUnit), "TryGetSelected", 0x0600435B,
+                    new[] { typeof(Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(int), typeof(Kingmaker.Blueprints.Classes.BlueprintProgression),
+                        typeof(List<Kingmaker.UI.Common.UIUtilityUnit.FeatureSelectionInfo>) }, null, nameof(PatchMethods.CavalierClassTab));
                 // Sprint 08A: the two native uses of the class list that are not a choice of class. A level already being built counts as that of a
                 // listed class until it is applied, and the dungeon's random boon never names the Cavalier.
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.ApplyClassMechanics), "ApplyHitPoints", 0x060028AA,
@@ -2408,6 +2415,21 @@ namespace KingmakerMountedCombat.Integration
                 Kingmaker.UnitLogic.UnitDescriptor unit, ref bool __result)
             {
                 if (__result) __result = CavalierMountedFeatSelection.Permits(__instance, state, unit);
+            }
+
+            // What a window shows never stops the window.
+            internal static void CavalierBonusFeatRow(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionViewState __instance, Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState selectionState,
+                Kingmaker.UnitLogic.Class.LevelUp.LevelUpController levelUpController)
+            {
+                try { CavalierMountedFeatSelection.Show(__instance, selectionState, levelUpController); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Cavalier bonus feat row", error); }
+            }
+
+            internal static void CavalierClassTab(ref Kingmaker.Blueprints.Classes.BlueprintFeature __result, Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection featureAsSelection,
+                Kingmaker.UnitLogic.UnitDescriptor unit, int level, Kingmaker.Blueprints.Classes.BlueprintProgression progression, List<Kingmaker.UI.Common.UIUtilityUnit.FeatureSelectionInfo> processedFeatures)
+            {
+                try { __result = CavalierClassTabs.Own(__result, featureAsSelection, unit, level, progression, processedFeatures); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Cavalier class tab", error); }
             }
 
             // Only the one native call that computes the damage values is wrapped, so no other patch of the method, whatever its kind,
