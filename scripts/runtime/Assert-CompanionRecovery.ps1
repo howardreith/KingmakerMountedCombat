@@ -1041,7 +1041,7 @@ function Assert-RecoveryWhole($Run) {
     $raised = @{}; $slept = @{}; $hits = @{}; $note = { param($Table, $Id, $What) if (-not $Table.ContainsKey($Id)) { $Table[$Id] = New-Object 'System.Collections.Generic.List[object]' }; $Table[$Id].Add($What) }
     foreach ($one in @(Get-KmcPlanField $Run 'events')) { if ($null -ne $one -and [string]$one.k -ceq 'deal' -and $one.fake -eq $false) { & $note $hits ([string]$one.to) $one } }
     foreach ($row in $Run.steps) { if ([string]$row.do -ceq 'strike') { $blow = Get-KmcPlanField $row.result 'deal'; if ($null -ne $blow -and $names.ContainsKey([string]$blow.to)) { $prey = $names[[string]$blow.to]; & $note $hits $prey ([pscustomobject]@{ f = $row.result.hurt.$prey.frame; damage = $blow.damage }) } } }
-    foreach ($row in $log) { if ([string]$row.k -ceq 'try' -and $null -ne (Get-KmcPlanField $row 'recovery')) { & $note $raised ([string]$row.id) @($row.recovery, ($log[$row.recovery - 1].done + 0.35)) } elseif ([string]$row.k -ceq 'rest' -and $null -ne (Get-KmcPlanField $row 'interval')) { & $note $slept ([string]$row.id) $row.n } }
+    foreach ($row in $log) { if ([string]$row.k -ceq 'try' -and $null -ne (Get-KmcPlanField $row 'recovery') -and $row.is.finallyDead -eq $true) { & $note $raised ([string]$row.id) @($row.recovery, ($log[$row.recovery - 1].done + 0.35)) } elseif ([string]$row.k -ceq 'rest' -and $null -ne (Get-KmcPlanField $row 'interval')) { & $note $slept ([string]$row.id) $row.n } }
     $events = @{}; $tell = { param($Id, $At) if (-not $events.ContainsKey($Id)) { $events[$Id] = New-Object 'System.Collections.Generic.List[double]' }; $events[$Id].Add($At) }
     $last = @{}
     foreach ($row in $log) { $where = "row $($row.n) ($($row.k) of $($row.step))"; $script:its.f = $row.f; $script:its.field = 'row'; $script:its.in = $place[[string]$row.step]
@@ -1071,8 +1071,8 @@ function Assert-RecoveryWhole($Run) {
                 if (-not $told -and $l.dead -eq $true -and $l.hp -ne $w.hp) { throw "$($one.name) lies dead with $($w.hp) hit points in $($was.where) and with $($l.hp) in $($one.where)." } }
             # Every hit point has its cause. Over all recorded games nobody alive has other damage than in the look before it except by damage that was dealt, and
             # by the own rest of a camp's night: that heals an animal whole and a person by one hit point a level. Whoever gets up by itself has a hit point for
-            # each level, and whoever the rest brought back has one until the night.
-            if ($null -ne $was -and $l.conscious -eq $true -and -not @($raised[$one.id] | Where-Object { $null -ne $_ -and $one.at -ge $_[0] -and $one.at -le $_[1] }).Count) {
+            # each level, and whoever the rest brought back has one until the night. An animal without an owner is judged apart (Assert-RecoveryFormer).
+            if ($null -ne $was -and $l.conscious -eq $true -and ($one.name -cnotlike '*Mount' -or $null -ne $l.master) -and -not @($raised[$one.id] | Where-Object { $null -ne $_ -and $one.at -ge $_[0] -and $one.at -le $_[1] }).Count) {
                 $own = $(if ($l.PSObject.Properties['level']) { $l.level } elseif ($null -ne $grade) { $grade.level }); $rests = @($slept[$one.id] | Where-Object { $null -ne $_ -and $_ -gt $was.at -and $_ -le $one.at }).Count
                 if (@($raised[$one.id] | Where-Object { $null -ne $_ -and $was.at -ge $_[0] -and $was.at -le $_[1] }).Count) { if ($l.hp -gt 1) { throw "$($one.name) has $($l.hp) hit points in $($one.where), brought back with no more than one." } }
                 elseif ($w.conscious -ne $true) { if ($null -ne $own -and $l.hp -ne [Math]::Min($own, $l.maxHp)) { throw "$($one.name) got up with $($l.hp) hit points in $($one.where), and not with one for each of its $own levels." } }
