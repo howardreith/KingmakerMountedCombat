@@ -888,6 +888,8 @@ namespace KingmakerMountedCombat.Integration
                     command.ProvisionalApproachEnded = why => RefuseEndedProvisionalApproach(command, why);
                     if (provisional.TargetUnconsciousAtClick) command.AdmitTargetUnconsciousWhenOrdered();
                 }
+                command.Ended = unifiedTurn.ReofferUnpaidAttack;
+                if (action == MountedCombatActionKind.RiderMelee) command.StepRefused = EndsUnkeptStep;
                 if (automaticOrigin)
                 {
                     // Review R4-F2, PR-1 round 11: the automatic order's one current admission decision, asked by its own command at every
@@ -4118,6 +4120,18 @@ namespace KingmakerMountedCombat.Integration
         {
             observedStockRequest.Clear();
             groundOrderClickApproach = null;
+        }
+
+        // The pair's turn holds the mount before its first step tick when that step cannot keep the cursor's promise.
+        internal bool RunsRiderAttackOn(UnitEntityData target) => target != null && HasActiveCommand && activeCommand.ActionActor == relationship.Rider &&
+            activeCommand.TargetUnit == target;
+        private bool EndsUnkeptStep()
+        {
+            var why = unifiedTurn.TakeStepRefusal();
+            if (why == null) return false;
+            LastFeedback = why;
+            ShowStockFeedback();
+            return true;
         }
 
         private void ShowStockFeedback()

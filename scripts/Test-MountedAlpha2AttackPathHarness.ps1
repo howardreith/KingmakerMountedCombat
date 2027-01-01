@@ -65,6 +65,7 @@ $members=[ordered]@{
  'APPROACH_PREFIX'=(Extract $patch 'internal static bool MountedAttackApproachPrefix(UnitCommand __instance)')
  'PROBE_CLASS'=(Extract $probe 'internal static class PairedAttackClickProbe')
  'REVALIDATE'=(Extract $controller 'private PairedAttackClickProbe.Approach RevalidateAdmittedClickRoute(UnitEntityData target, Vector3? established,')
+ 'ENDS_UNKEPT_STEP'=(Extract $controller 'private bool EndsUnkeptStep()')
  'CONTROLLER_REVALIDATE'=(Extract $controller 'private PairedAttackClickProbe.Approach RevalidateAdmittedClickRoute(UnitEntityData target, Vector3? established,')
  # PR-2 round 65: the controller's correspondence-exhaustion record, which RevalidateAdmittedClickRoute writes, for the HarnessController copy too.
  'CORRESPONDENCE_NOTE'=(ExtractRegion $controller '        // PR-2 round 65: decisions ended because their route-correspondence allowance' '        internal string LastFirstTickDeferral { get; private set; }')
