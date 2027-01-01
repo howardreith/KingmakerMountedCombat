@@ -8,7 +8,7 @@ $root = Split-Path $PSScriptRoot
 Write-Host ("Scenarios of revision {0}, {1} file(s) changed since" -f (& git -C $root rev-parse HEAD), @(& git -C $root status --porcelain -- tests/MountedInteractions).Count)
 $choice = @{}; if ($DllPath) { $choice.DllPath = $DllPath }
 $pass = 0; $fail = 0
-foreach ($group in @('Overhead.SameIds', 13), @('Overhead.BrokenLink', 14), @('Overhead.Marker', 22), @('Overhead.Observer', 9), @('Overhead.Written', 6)) {
+foreach ($group in @('Overhead.SameIds', 14), @('Overhead.BrokenLink', 20), @('Overhead.Marker', 25), @('Overhead.Observer', 13), @('Overhead.Written', 8)) {
     $broken = $null; $global:LASTEXITCODE = 0
     $said = @(& { $ErrorActionPreference = 'Continue'; try { & (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario $group[0] @choice *>&1 } catch { $script:broken = "$_"; "$_" } } | ForEach-Object { "$_" })
     $said | Where-Object { $_ -cmatch '^(PASS|FAIL) |^    (error reported|noticed)|error CS|Judged DLL|^Mounted interaction' } | ForEach-Object { $_ }

@@ -57,6 +57,151 @@ static partial class Overhead
 
     private static bool Skipped() => false;
 
+    // ---- What must not change ----------------------------------------------------------------------------------------------
+
+    // The same object, or the same value; two objects that only say they are equal are two.
+    private sealed class Itself : IEqualityComparer<object>
+    {
+        bool IEqualityComparer<object>.Equals(object one, object other) => ReferenceEquals(one, other) || (one is ValueType || one is string) && one.Equals(other);
+        int IEqualityComparer<object>.GetHashCode(object of) => 0;
+    }
+    private static bool Same(IEnumerable<object> one, IEnumerable<object> other) => one.SequenceEqual(other, new Itself());
+
+    private static IEnumerable<FieldInfo> FieldsOf(object of)
+    {
+        for (var type = of.GetType(); type != null; type = type.BaseType)
+            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) yield return field;
+    }
+
+    // The object and what each of its fields holds at this moment. An object that stays where it is and is written to is not the same any more.
+    private static IEnumerable<object> Inside(object of)
+    {
+        yield return of;
+        foreach (var field in FieldsOf(of)) yield return field.GetValue(of);
+        if (of is MechanicActionBarSlotAbility held && held.Ability != null) foreach (var part in Inside(held.Ability)) yield return part;
+    }
+
+    // Every field of the object that says something by itself, with its name.
+    private static IEnumerable<string> Simple(string whose, object of)
+    {
+        foreach (var field in FieldsOf(of))
+        {
+            object value = field.GetValue(of);
+            var type = Nullable.GetUnderlyingType(field.FieldType) ?? field.FieldType;
+            string text = null;
+            if (type == typeof(UnitEntityData)) text = (value as UnitEntityData)?.UniqueId ?? "none";
+            else if (value is System.Collections.IDictionary known) text = string.Join("+", known.Cast<System.Collections.DictionaryEntry>().Select(entry => ((entry.Key as UnitEntityData)?.UniqueId ?? entry.Key.ToString()) + ":" + entry.Value).ToArray());
+            else if (value is List<UnitEntityData> units) text = string.Join("+", units.Select(unit => unit.UniqueId).ToArray());
+            else if (type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(TimeSpan)) text = value is float number ? number.ToString("R") : value?.ToString() ?? "none";
+            else if (type == typeof(Vector3)) text = value == null ? "none" : Exact((Vector3)value);
+            if (text != null) yield return whose + "." + field.Name + "=" + text;
+        }
+    }
+    private static string Exact(Vector3 at) => at.x.ToString("R") + "," + at.y.ToString("R") + "," + at.z.ToString("R");
+
+    // Whatever a fight or a walk consists of: whose turn it is and what is left in it, and of every unit its place, its damage and its buffs, everything
+    // it has paid and still owes, its orders, and its marker.
+    private static string[] Everything(Func<UnitCommand, string> named = null)
+    {
+        named = named ?? (order => order.GetType().Name + "#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(order).ToString("x"));
+        var all = new List<string> { "selected=" + string.Join("+", Game.Instance.UI.SelectionManager.SelectedUnits.Select(unit => unit.UniqueId).ToArray()) };
+        var turn = Game.Instance.TurnBasedCombatController?.CurrentTurn;
+        all.Add("turn=" + (turn == null ? "nobody" : turn.Unit.UniqueId));
+        if (turn != null)
+        {
+            all.AddRange(Simple("turn", turn));
+            if (turn.ActionsStates != null)
+            {
+                all.AddRange(Simple("turn.actions", turn.ActionsStates));
+                foreach (var kind in new[] { "FiveFootStep", "Move", "Standard", "Swift", "Free" })
+                {
+                    var action = turn.ActionsStates.Get(kind);
+                    if (action != null) all.AddRange(Simple("turn." + kind, action));
+                }
+            }
+        }
+        foreach (var unit in Game.Instance.State.Units.ToArray())
+        {
+            var id = unit.UniqueId;
+            all.Add(id + ".at=" + Exact(unit.Position) + " " + unit.Orientation.ToString("R"));
+            all.Add(id + ".damage=" + unit.Damage);
+            all.Add(id + ".buffs=" + string.Join("+", unit.Descriptor.Buffs.RawFacts.Select(buff => buff.Blueprint.name).ToArray()));
+            all.AddRange(Simple(id + ".unit", unit));
+            all.AddRange(Simple(id + ".combat", unit.CombatState));
+            all.AddRange(Simple(id + ".paid", unit.CombatState.Cooldown));
+            foreach (var order in Table.Orders(unit)) all.AddRange(new[] { id + ".order=" + named(order) + " " + (order.TargetUnit?.UniqueId ?? (order.Target == null ? "nowhere" : Exact(order.Target.Point))) }.Concat(Simple(id + "." + named(order), order)));
+            ClickPointerManager.Instance.UnitMarks.TryGetValue(unit, out var marker);
+            all.Add(id + ".marker=" + (marker == null ? "none" : marker.IsVisible + " " + Exact(marker.transform.position)));
+        }
+        return all.ToArray();
+    }
+
+    // What the two do not have in common, and nothing if they are the same.
+    private static string Difference(string[] one, string[] other)
+    {
+        if (one.SequenceEqual(other)) return null;
+        string[] gone = one.Except(other).ToArray(), come = other.Except(one).ToArray();
+        return string.Join(" ", gone.Take(4).ToArray()) + " -> " + string.Join(" ", come.Take(4).ToArray()) + " (" + Math.Max(gone.Length, come.Length) + ")";
+    }
+
+    // The observer's look itself, and not only the frame it is in: whatever there is just before it is there just after it.
+    private static string[] beforeTheLook;
+    private static string changedByLooking;
+    private static int looks;
+    private static void BeforeTheLook() => beforeTheLook = Everything();
+    private static void AfterTheLook() { looks++; changedByLooking = changedByLooking ?? Difference(beforeTheLook, Everything()); }
+    private static Action OnlyLooks(Table table, object root)
+    {
+        Hook(Method(ModType(root, "MountedExplorationObserver"), "Update", 0), nameof(BeforeTheLook), nameof(AfterTheLook));
+        return () => table.Check(looks > 0 && changedByLooking == null, "the observer only looks: " + changedByLooking);
+    }
+
+    // The player's bar as it has to be: in every place the very entry with the very ability, or nothing, but for the place that belongs to the button; and
+    // the unit's own abilities.
+    private sealed class Bar
+    {
+        private readonly UnitEntityData unit;
+        private readonly List<object>[] wanted;
+        private readonly object[] abilities;
+        public int Button;
+
+        public Bar(UnitEntityData unit, int button)
+        {
+            this.unit = unit;
+            Button = button;
+            wanted = unit.UISettings.Slots.Select(Entry).ToArray();
+            wanted[button] = Entry(null);
+            abilities = Ordinaries();
+        }
+
+        private object[] Ordinaries() => unit.Descriptor.Abilities.Enumerable.Where(fact => !fact.Blueprint.name.StartsWith("KMC_")).SelectMany(Inside).ToArray();
+        private static bool Nothing(MechanicActionBarSlot slot) => slot == null || slot is MechanicActionBarSlotEmpty;
+        private static List<object> Entry(MechanicActionBarSlot slot) => Nothing(slot) ? new List<object> { "nothing" } : Inside(slot).ToList();
+
+        // The player puts it there, or empties the place.
+        public void Puts(int at, MechanicActionBarSlot slot)
+        {
+            wanted[at] = Entry(slot);
+            unit.UISettings.SetSlot(slot, at);
+        }
+
+        public void Check(Table table)
+        {
+            var now = unit.UISettings.Slots;
+            table.Check(now.Length == wanted.Length, "the player's own arrangement stays, all of it");
+            var wrong = Enumerable.Range(0, wanted.Length).Where(at => !(at == Button && wanted[at].Count == 1 && OwnSlot(now[at])) && !Same(wanted[at], Entry(now[at]))).ToArray();
+            table.Check(wrong.Length == 0, "the player's own arrangement stays, and not otherwise in " + string.Join(",", wrong));
+            table.Check(Same(abilities, Ordinaries()), "the player's own arrangement stays, and the unit's own abilities");
+        }
+    }
+
+    // Nobody but this one unit has anything of the mod, as an ability or on the bar.
+    private static void NobodyElse(Table table, UnitEntityData owner)
+    {
+        var others = Game.Instance.State.Units.Where(unit => unit != owner && (Own(unit).Length > 0 || unit.UISettings.Slots != null && unit.UISettings.Slots.Any(OwnSlot))).ToArray();
+        table.Check(others.Length == 0, "nobody else has a control: " + string.Join(", ", others.Select(unit => unit.UniqueId).ToArray()));
+    }
+
     // ---- KI12B1: the rider and the pet are other objects under the same ids -------------------------------------------------
 
     [Scenario("Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones",
@@ -64,16 +209,16 @@ static partial class Overhead
     private static void SameIds(string when) => PlaySameIds(when);
 
     private const string ByIds = "a roster compared by ids", Missed = "a departure that is missed", Unheard = "an end nobody hears of", Lost = "the saved places are lost",
-        LateWrite = "a late write", LateAbility = "a late ability", Twice = "the two are registered twice";
+        LateWrite = "a late write", LateAbility = "a late ability", Twice = "the two are registered twice", LateChange = "a late change inside a place";
 
     [Scenario("A fault in following replaced units is noticed", ByIds + In + "on foot", Missed + In + "on foot", Unheard + In + "riding", Unheard + In + "riding, a load",
-        Lost + In + "on foot, a load", Lost + In + "riding, a load", LateWrite + In + "riding", LateAbility + In + "on foot, a load", Twice + In + "on foot")]
+        Lost + In + "on foot, a load", Lost + In + "riding, a load", LateWrite + In + "riding", LateAbility + In + "on foot, a load", LateChange + In + "riding, a load", Twice + In + "on foot")]
     private static void SameIdsFault(string item)
     {
         string fault = item.Substring(0, item.IndexOf(In)), when = item.Substring(item.IndexOf(In) + In.Length);
         var noticed = fault == ByIds ? "the new rider has the button once, in its place" : fault == Missed || fault == Unheard ? "the old two keep nothing of the mod" :
-            fault == Lost ? "the new rider has the button once, in its place" : fault == Twice ? "one pair knows the new two" : "nothing more is written to the old two";
-        var itsError = fault == Unheard ? "Mounted pair update failed" : null;
+            fault == Lost ? "the new rider has the button once, in its place" : fault == Twice ? "one pair knows the new two" : fault == LateChange ? "the old two stay as they are" : "nothing more is written to the old two";
+        var itsError = fault == Unheard ? "Mounted pair update failed; retained local cleanup: System.InvalidOperationException: Mounted cleanup retry retained runtime residue: RestoreMovementAuthority: " : null;
         Judge(fault, noticed, () => PlaySameIds(when, (root, old) =>
         {
             var host = ModType(root, "ToolbarHost");
@@ -87,7 +232,8 @@ static partial class Overhead
                 // By the mod's own hand, in its update, once the new two ride; and it leaves no trace on the unit.
                 var hand = Activator.CreateInstance(host, BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { root.Get("nativeControls") }, null);
                 var button = (BlueprintAbility)root.Get("nativeControls").Get("mountStateAbility");
-                late = fault == LateWrite ? () => hand.Call("ClearSlot", old, 50) : (Action)(() => { old.Descriptor.Abilities.AddFact(button, null); hand.Call("RemoveManagedFacts", old); });
+                var bar = old.UISettings.Slots;
+                late = fault == LateWrite ? () => hand.Call("ClearSlot", old, 50) : fault == LateChange ? () => ((MechanicActionBarSlotAbility)bar[9]).Ability = ((MechanicActionBarSlotAbility)bar[10]).Ability : (Action)(() => { old.Descriptor.Abilities.AddFact(button, null); hand.Call("RemoveManagedFacts", old); });
                 Hook(Method(ModType(root, "NativeMountedControlService"), "Update"), null, nameof(Late));
             }
         }), itsError);
@@ -103,7 +249,7 @@ static partial class Overhead
     private static Action late;
     private static void Late()
     {
-        if (late == null || !transitions.Contains("on")) return;
+        if (late == null || !rides) return;
         var write = late;
         late = null;
         write();
@@ -112,7 +258,7 @@ static partial class Overhead
     private static void RegistersAgain(object __instance)
     {
         object first = __instance.Call("PairAt", 0).Get("Relationship"), rider = first.Get("Rider");
-        if (!transitions.Contains("on") || rider == null) return;
+        if (!rides || rider == null) return;
         var second = (int)__instance.Get("PairCount") > 1 ? __instance.Call("PairAt", 1) : __instance.Call("ConstructPair");
         second.Set("AdmissionSession", Game.Instance.Player).Set("AdmissionRider", rider).Set("AdmissionMount", first.Get("Mount"));
     }
@@ -139,6 +285,7 @@ static partial class Overhead
         object root = Root(world), controls = root.Get("nativeControls"), pairs = root.Get("world");
         var button = (BlueprintAbility)controls.Get("mountStateAbility");
         UnitEntityData rider = table.Rider, pet = table.Mount;
+        Follow(pairs);
         FillBar(rider);
         Pass(world, 5);
         // The player keeps the button in a place of their own choice.
@@ -152,7 +299,7 @@ static partial class Overhead
         var old = new[] { rider, pet };
         foreach (var unit in old)
             foreach (var part in new object[] { unit.UISettings, unit.Descriptor.Abilities, unit.Descriptor.Buffs, unit.Descriptor.Progression.Features }) over[part] = unit == rider ? "rider" : "pet";
-        transitions.Clear();
+        rides = false;
         world.End(rider);
         world.End(pet);
         UnitEntityData newRider = world.Again(rider), newPet = world.Again(pet, Table.Mounts["Horse"].Skip(1).ToArray());
@@ -174,7 +321,7 @@ static partial class Overhead
             }
             table.Check(old.All(unit => pairs.Call("ForActor", unit) == null && pairs.Call("ForCommands", unit.Commands) == null), "nothing of the old two leads to a pair");
         };
-        Action<string> bound = at => table.Check(Facts(newRider, button) == 1 && Facts(newPet, button) == 0 && Buttons(newRider, button).SequenceEqual(new[] { Place }), at + ": the new rider has the button once, in its place, and the pet none: " + Facts(newRider, button) + " in " + string.Join(",", Buttons(newRider, button)));
+        Action<string> bound = at => table.Check(Works(newRider, button) && Facts(newPet, button) == 0 && Buttons(newRider, button).SequenceEqual(new[] { Place }), at + ": the new rider has the button once, in its place, and the pet none: " + Facts(newRider, button) + " in " + string.Join(",", Buttons(newRider, button)));
 
         // With the units the game ended their abilities. What is left of the mod on them, the button on the bar, goes in its next update: the last that is written to them.
         var kept = old.Select(unit => Kept(unit, false)).ToArray();
@@ -185,27 +332,37 @@ static partial class Overhead
         bound("in the next update");
         table.Check(old.All(unit => Own(unit).Length == 0 && (unit.UISettings.Slots == null || !unit.UISettings.Slots.Any(OwnSlot))), "the old two keep nothing of the mod");
         table.Check(written.SequenceEqual(new[] { "rider slot " + Place + " emptied" }), "the button is taken off once, and nothing else is written: " + string.Join(", ", written.ToArray()));
-        table.Check(old.Select(unit => Kept(unit, false)).Zip(kept, Enumerable.SequenceEqual).All(same => same), "the old two lose nothing else");
+        table.Check(old.Select(unit => Kept(unit, false)).Zip(kept, Same).All(same => same), "the old two lose nothing else");
+        table.Check(transitions.SequenceEqual(when.StartsWith("riding") ? new[] { "off" } : new string[0]), "the old rider is taken off once, if they rode: " + string.Join(", ", transitions.ToArray()));
+        transitions.Clear();
         var last = written.Count;
         kept = old.Select(unit => Kept(unit, true)).ToArray();
+        var bar = new Bar(newRider, Place);
         eachFrame = () =>
         {
+            bound("in every frame");
+            bar.Check(table);
+            NobodyElse(table, newRider);
             table.Check(written.Count == last, "nothing more is written to the old two: " + string.Join(", ", written.Skip(last).ToArray()));
-            table.Check(old.Select(unit => Kept(unit, true)).Zip(kept, Enumerable.SequenceEqual).All(same => same), "the old two stay as they are");
+            table.Check(old.Select(unit => Kept(unit, true)).Zip(kept, Same).All(same => same), "the old two stay as they are");
             paired();
         };
         Pass(world, 5);
-        bound("before the ride");
+        NoPair(table, pairs);
+        table.Check(Offered(newRider, button), "the player finds the control");
+        Pass(world, 1);
+        NoPair(table, pairs);
 
         Press(table, newRider, button, true, pairs);
-        OnePair(table, pairs, newRider, newPet);
+        var always = eachFrame;
+        eachFrame = () => { always(); OnePair(table, pairs, newRider, newPet); };
+        eachFrame();
         Pass(world, 20);
-        OnePair(table, pairs, newRider, newPet);
-        bound("riding");
+        eachFrame = always;
         Press(table, newRider, button, false, pairs);
+        eachFrame = () => { always(); NoPair(table, pairs); };
         Pass(world, 20);
-        NoPair(table, pairs);
-        bound("on foot again");
+        table.Check(transitions.Count == 0, "nobody gets on or off unasked: " + string.Join(", ", transitions.ToArray()));
         table.Check(newRider.View.transform.parent != newPet.View.transform && !newRider.View.transform.IsChildOf(newPet.View.transform), "the new rider stands on the ground");
         eachFrame = () => { };
     }
@@ -230,10 +387,16 @@ static partial class Overhead
     private static void NoPair(Table table, object pairs)
     {
         var all = Enumerable.Range(0, (int)pairs.Get("PairCount")).Select(index => pairs.Call("PairAt", index)).ToArray();
-        table.Check((int)pairs.Get("Registry").Get("OwnerCount") == 0 && all.All(Empty), "no pair is left: " + string.Join(", ", all.Select(pair => pair.Get("Relationship").Get("State").ToString()).ToArray()));
+        table.Check((int)pairs.Get("Registry").Get("OwnerCount") == 0 && all.All(Empty), "no pair is left: " + string.Join(", ", all.Select(pair => pair.Get("Relationship").Get("State") + " for " + ((pair.Get("AdmissionRider") as UnitEntityData)?.UniqueId ?? "nobody") + " on " + ((pair.Get("AdmissionMount") as UnitEntityData)?.UniqueId ?? "nothing") + ", owner " + (pair.Get("Relationship").Get("PairOwner") != null) + ", residue " + !(bool)pair.Get("Relationship").Get("Runtime").Get("NoPreparedPairResidue") + ", session " + (pair.Get("AdmissionSession") != null)).ToArray()));
     }
 
     private static int Facts(UnitEntityData unit, BlueprintAbility button) => unit.Descriptor.Abilities.Enumerable.Count(fact => fact.Blueprint == button);
+
+    // The unit has the button once, and it works.
+    private static bool Works(UnitEntityData unit, BlueprintAbility button) => Facts(unit, button) == 1 && unit.Descriptor.Abilities.GetAbility(button).Active && !button.Hidden;
+    // And the player finds it in the list of abilities, from where it gets onto the bar. To look there makes the mod reserve a place for a pair until its
+    // next update, so this is not asked in every frame.
+    private static bool Offered(UnitEntityData unit, BlueprintAbility button) => Works(unit, button) && !unit.Descriptor.Abilities.GetAbility(button).Hidden;
 
     // The places where the unit's bar holds the button; one that is not bound to the unit's own live ability counts as -1 - place.
     private static int[] Buttons(UnitEntityData unit, BlueprintAbility button)
@@ -269,8 +432,15 @@ static partial class Overhead
         {
             all.Add(part == null);
             if (part != null) all.AddRange(part.Cast<object>().Where(entry => withTheMods || !(entry is Ability own && own.Blueprint.name.StartsWith("KMC_")))
-                .Select(entry => entry is MechanicActionBarSlotEmpty || !withTheMods && entry is MechanicActionBarSlot slot && OwnSlot(slot) ? "empty" : entry));
+                .SelectMany(entry => entry == null ? new object[] { null } : entry is MechanicActionBarSlotEmpty || !withTheMods && entry is MechanicActionBarSlot slot && OwnSlot(slot) ? new object[] { "empty" } : Inside(entry)));
         }
+        all.AddRange(Inside(unit));
+        all.AddRange(Inside(unit.Descriptor));
+        all.AddRange(Inside(unit.UISettings));
+        all.AddRange(Inside(unit.CombatState));
+        all.AddRange(Inside(unit.CombatState.Cooldown));
+        all.Add(unit.Damage);
+        all.Add(unit.Orientation);
         all.Add(unit.AutoUseAbility);
         all.Add(unit.Position);
         all.Add(unit.Descriptor.PetUniqueId);
@@ -280,9 +450,16 @@ static partial class Overhead
 
     // Every time the mod puts a rider on a mount or takes one off: "on" and "off", or what came of it instead.
     private static readonly List<string> transitions = new List<string>();
-    private static bool followed;
-    private static void WentOn(object __result) => transitions.Add((bool)__result.Get("Succeeded") ? "on" : "on, refused");
+    // Somebody has got on since the two were replaced.
+    private static bool rides;
+    private static void WentOn(object __result) { transitions.Add((bool)__result.Get("Succeeded") ? "on" : "on, refused"); rides |= (bool)__result.Get("Succeeded"); }
     private static void WentOff(object __result) => transitions.Add((bool)__result.Get("Succeeded") ? "off" : "off, refused");
+
+    private static void Follow(object pairs)
+    {
+        Hook(Method(ModType(pairs, "GameMountedRelationshipService"), "MountRiderOn", 3), null, nameof(WentOn));
+        Hook(Method(ModType(pairs, "GameMountedRelationshipService"), "Dismount", 1), null, nameof(WentOff));
+    }
 
     private static Kingmaker.Controllers.Clicks.Handlers.ClickWithSelectedAbilityHandler Choice(UnitEntityData unit)
     {
@@ -296,17 +473,12 @@ static partial class Overhead
     // The player presses the button on this unit's bar: the rider, who was off, is on, or the other way round, by one transition.
     private static void Press(Table table, UnitEntityData unit, BlueprintAbility button, bool up, object pairs)
     {
-        if (!followed)
-        {
-            followed = true;
-            Hook(Method(ModType(pairs, "GameMountedRelationshipService"), "MountRiderOn", 3), null, nameof(WentOn));
-            Hook(Method(ModType(pairs, "GameMountedRelationshipService"), "Dismount", 1), null, nameof(WentOff));
-        }
         Func<string> state = () => pairs.Call("ForActor", unit)?.Get("Relationship").Get("State").ToString() ?? "Unmounted";
         string from = up ? "Unmounted" : "Mounted", to = up ? "Mounted" : "Unmounted";
         table.Check(state() == from, "the unit is " + from + " before the click, not " + state());
-        transitions.Clear();
+        table.Check(transitions.Count == 0, "nobody gets on or off unasked: " + string.Join(", ", transitions.ToArray()));
         var choice = Choice(unit);
+        table.Check(choice.Ability == null, "nothing is chosen before the click");
         unit.UISettings.Slots.OfType<MechanicActionBarSlotAbility>().First(held => held.Ability != null && held.Ability.Blueprint == button).OnClick();
         // A button that asks for a target gets the rider's own animal.
         var on = unit.Descriptor.Pet;
@@ -314,6 +486,8 @@ static partial class Overhead
         for (var left = 200; state() != to; left--) { table.Check(left > 0, "the button " + (up ? "puts the rider on" : "takes the rider off") + ", and not " + state()); Pass(table.World, 1); }
         Pass(table.World, 10);
         table.Check(state() == to && transitions.SequenceEqual(new[] { up ? "on" : "off" }), "one click is one transition: " + string.Join(", ", transitions.ToArray()));
+        table.Check(choice.Ability == null, "nothing stays chosen after it");
+        transitions.Clear();
     }
 
     // ---- KI12B2: the pet's link breaks in the middle of a repair of the bar ------------------------------------------------
@@ -323,19 +497,24 @@ static partial class Overhead
     [Scenario("The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is", NoPet, OtherMaster, Stray, Taken)]
     private static void BrokenLink(string how) => PlayBrokenLink(how);
 
-    private const string Stale = "the repair goes on with the old link", Masterless = "the master is not asked", Wrong = "the wrong place is cleared", Forgotten = "the button's place is forgotten", Over = "a taken place is not seen";
+    private const string Stale = "the repair goes on with the old link", Masterless = "the master is not asked", Wrong = "the wrong place is cleared", Forgotten = "the button's place is forgotten", Over = "a taken place is not seen",
+        Chosen = "a click that fails chooses the other ability", Mixed = "a place gets another one's ability", Unseen = "the button is not in the list";
 
     [Scenario("A fault in repairing the bar is noticed", Stale + In + NoPet, Stale + In + OtherMaster, Stale + In + Stray, Stale + In + Taken, Masterless + In + OtherMaster, Masterless + In + Stray,
-        Wrong + In + NoPet, Wrong + In + Stray, Forgotten + In + OtherMaster, Over + In + Taken)]
+        Wrong + In + NoPet, Wrong + In + Stray, Forgotten + In + OtherMaster, Over + In + Taken,
+        Chosen + In + NoPet, Chosen + In + OtherMaster, Mixed + In + NoPet, Mixed + In + Stray, Unseen + In + NoPet, Unseen + In + OtherMaster)]
     private static void BrokenLinkFault(string item)
     {
         string fault = item.Substring(0, item.IndexOf(In)), how = item.Substring(item.IndexOf(In) + In.Length);
-        Judge(fault, fault == Stale || fault == Masterless ? "right after the repair: at most the ability given back before" : fault == Forgotten ? "the button is back in its place" : "the player's own arrangement stays",
+        Judge(fault, fault == Stale || fault == Masterless ? "right after the repair: only the ability given back before" : fault == Forgotten ? "the button is back in its place" : fault == Chosen ? "right after the repair: a click on the button chooses nothing" : fault == Unseen ? "the player finds the control" : "the player's own arrangement stays",
             () => PlayBrokenLink(how, root =>
             {
                 var host = ModType(root, "ToolbarHost");
                 if (fault == Stale || fault == Masterless) Hook(Method(ModType(root, "NativeMountedControlService"), "ShouldLease"), fault == Stale ? nameof(AsBefore) : nameof(AsIfItsMaster), nameof(AsItWas));
                 else if (fault == Wrong) Hook(Method(host, "ClearSlot"), nameof(AnotherPlace));
+                else if (fault == Chosen) Hook(typeof(MechanicActionBarSlotAbility).GetMethod("OnClick"), null, nameof(ChoosesTheOther));
+                else if (fault == Mixed) Hook(Method(host, "ClearSlot"), null, nameof(MixesUp));
+                else if (fault == Unseen) ((BlueprintAbility)root.Get("nativeControls").Get("mountStateAbility")).Hidden = true;
                 else if (fault == Forgotten) Hook(Method(host, "BindControl"), nameof(Skipped));
                 else Hook(Method(host, "ReadSlot"), null, nameof(SeemsToBeTheButton), Method(host, "ReadSlot").ReturnType);
             }));
@@ -366,6 +545,19 @@ static partial class Overhead
     }
     private static void AsItWas(Action __state) => __state?.Invoke();
     private static void AnotherPlace(ref int index) => index = 9;
+    private static void ChoosesTheOther(MechanicActionBarSlotAbility __instance)
+    {
+        var other = Own(__instance.Unit).FirstOrDefault(fact => fact.Blueprint != __instance.Ability.Blueprint);
+        if (brokeAt >= 0 && Choice(__instance.Unit).Ability == null && other != null) Choice(__instance.Unit).SetAbility(other.Data);
+    }
+    private static void MixesUp(UnitEntityData unit) => ((MechanicActionBarSlotAbility)unit.UISettings.Slots[9]).Ability = ((MechanicActionBarSlotAbility)unit.UISettings.Slots[10]).Ability;
+    // The mod's own line about the first ability it gives back. It goes on to the log like any other.
+    private static Action<string> leased;
+    private static void Leased(string str)
+    {
+        const string line = "Native mounted control fact leased: ability=";
+        if (leased != null && str.Contains(line)) leased(str.Substring(str.IndexOf(line) + line.Length).Split(';')[0]);
+    }
     private static void SeemsToBeTheButton<T>(UnitEntityData unit, int index, ref T __result) { if (unit == linkRider && index == Place && brokeAt >= 0) __result = (T)Enum.Parse(typeof(T), "PublicControl"); }
 
     private static void PlayBrokenLink(string how, Action<object> spoil = null)
@@ -378,6 +570,8 @@ static partial class Overhead
         object root = Root(world), controls = root.Get("nativeControls"), pairs = root.Get("world");
         var button = (BlueprintAbility)controls.Get("mountStateAbility");
         UnitEntityData rider = linkRider = table.Rider, pet = linkPet = table.Mount;
+        Follow(pairs);
+        var choice = Choice(rider);
         FillBar(rider);
         Pass(world, 5);
         PutButton(rider, Place);
@@ -387,97 +581,110 @@ static partial class Overhead
         masterLink = pet.Descriptor.Master;
         spoil?.Invoke(root);
 
-        // The bar as the player wants it: every place but the button's own has to hold that very entry, or to be as empty as it was.
-        var wanted = rider.UISettings.Slots.ToArray();
-        var buttonAt = Place;
-        Func<MechanicActionBarSlot, bool> nothing = slot => slot == null || slot is MechanicActionBarSlotEmpty;
+        // What holds in every frame until the player rides at the end, and what besides for the time being.
+        var bar = new Bar(rider, Place);
+        Action now = () => { };
         eachFrame = () =>
         {
-            var now = rider.UISettings.Slots;
-            var wrong = Enumerable.Range(0, wanted.Length).Where(at => !(at == buttonAt && nothing(wanted[at]) && OwnSlot(now[at])) && !ReferenceEquals(wanted[at], now[at]) && !(nothing(wanted[at]) && nothing(now[at]))).ToArray();
-            table.Check(now.Length == wanted.Length && wrong.Length == 0, "the player's own arrangement stays, and not otherwise in " + string.Join(",", wrong));
+            bar.Check(table);
+            NobodyElse(table, rider);
+            table.Check(choice.Ability == null, "nothing is chosen that the player did not choose");
+            table.Check(transitions.Count == 0, "nobody gets on or off: " + string.Join(", ", transitions.ToArray()));
+            now();
         };
-        wanted[Place] = null;
         // The mod's abilities are gone, as another mod's clean-up leaves them. While the mod gives them back, one after the other,
         // the link breaks: right after the first of them.
         string first = null;
-        var logger = Engine.Field(controls.GetType(), "logger");
-        var usual = logger.GetValue(controls);
-        logger.SetValue(controls, new Listener(logger.FieldType, (line, error) =>
+        Hook(typeof(UnityModManagerNet.UnityModManager.ModEntry.ModLogger).GetMethod("Log", new[] { typeof(string) }), null, nameof(Leased));
+        leased = ability =>
         {
-            const string leased = "Native mounted control fact leased: ability=";
-            if (first != null || !line.StartsWith(leased)) return;
-            first = line.Substring(leased.Length).Split(';')[0];
+            leased = null;
+            first = ability;
             brokeAt = UnityStandIn.Frame;
             SetLink(how == OtherMaster ? petLink : how == Stray ? (object)(UnitReference)stray : default(UnitReference), how == OtherMaster ? (UnitReference)party[1] : masterLink);
-        }).GetTransparentProxy());
+        };
         foreach (var own in Own(rider)) rider.Descriptor.Abilities.RemoveFact(own);
 
+        Func<int> reserved = () => Enumerable.Range(0, (int)pairs.Get("PairCount")).Count(index => pairs.Call("PairAt", index).Get("AdmissionRider") == rider);
         // Nobody rides, has an order or has paid, whatever is left of the button and the mod's abilities and whichever animal it is tried on.
         Action<string> useless = when =>
         {
-            var choice = Choice(rider);
-            var ways = Own(rider).Select(fact => (Action)(() => choice.SetAbility(fact.Data))).ToList();
-            if (OwnSlot(rider.UISettings.Slots[Place])) ways.Add(rider.UISettings.Slots[Place].OnClick);
-            foreach (var way in ways)
+            var before = Everything();
+            // What the player can press by themselves, and only then what they cannot.
+            if (OwnSlot(rider.UISettings.Slots[Place])) rider.UISettings.Slots[Place].OnClick();
+            table.Check(choice.Ability == null, when + ": a click on the button chooses nothing, and not " + choice.Ability?.Blueprint.name);
+            var left = Own(rider);
+            foreach (var fact in left)
                 foreach (var animal in new[] { pet, stray })
                 {
-                    way();
+                    choice.SetAbility(fact.Data);
                     table.Check(choice.Ability == null || !choice.OnClick(animal.View.gameObject, animal.Position, 0), when + ": nothing can be used on " + animal.UniqueId);
                     choice.DropAbility();
                 }
+            var changed = Difference(before, Everything());
+            table.Check(changed == null, when + ": to try it changes nothing: " + changed);
             foreach (var unit in new[] { rider, pet, stray })
             {
                 var paid = unit.CombatState.Cooldown;
-                table.Check(!Table.Orders(unit).Any() && paid.StandardAction == 0 && paid.MoveAction == 0 && paid.SwiftAction == 0, when + ": " + unit.UniqueId + " has no order and paid nothing");
+                table.Check(!Table.Orders(unit).Any() && paid.StandardAction == 0 && paid.MoveAction == 0 && paid.SwiftAction == 0 && paid.AttackOfOpportunity == 0 && paid.Initiative == 0, when + ": " + unit.UniqueId + " has no order and paid nothing");
             }
             table.Check((int)pairs.Get("Registry").Get("OwnerCount") == 0 && Enumerable.Range(0, (int)pairs.Get("PairCount")).All(index => pairs.Call("PairAt", index).Get("Relationship").Get("State").ToString() == "Unmounted"), when + ": nobody is in a pair");
-            table.Check(new[] { pet, stray }.All(unit => Own(unit).Length == 0), when + ": neither animal has a control");
-            Runner.Trace(when + ": " + ways.Count + " way(s) tried, abilities " + string.Join(",", Own(rider).Select(fact => fact.Blueprint.name).ToArray()) + ", button in " + string.Join(",", Buttons(rider, button)));
+            NobodyElse(table, rider);
+            Runner.Trace(when + ": abilities " + string.Join(",", left.Select(fact => fact.Blueprint.name).ToArray()) + ", button in " + string.Join(",", Buttons(rider, button)) + ", places reserved " + reserved());
         };
         // With another master the button keeps its place, unbound. Without an animal of its own the rider gives it up.
         var keeps = how == OtherMaster ? new[] { ~Place } : new int[0];
 
         Pass(world, 1);
         table.Check(first != null, "the link broke in the middle of the repair");
-        logger.SetValue(controls, usual);
-        table.Check(Own(rider).All(fact => fact.Blueprint.name == first && fact.Blueprint != button), "right after the repair: at most the ability given back before the link broke is there: " + string.Join(", ", Own(rider).Select(fact => fact.Blueprint.name).ToArray()));
-        table.Check(Buttons(rider, button).All(at => at == ~Place), "right after the repair: no button is bound: " + string.Join(",", Buttons(rider, button)));
+        table.Check(Own(rider).Length == 1 && Own(rider).All(fact => fact.Blueprint.name == first && fact.Blueprint != button), "right after the repair: only the ability given back before the link broke is there: " + string.Join(", ", Own(rider).Select(fact => fact.Blueprint.name).ToArray()));
+        table.Check(Buttons(rider, button).SequenceEqual(new[] { ~Place }), "right after the repair: the button is in its place, unbound: " + string.Join(",", Buttons(rider, button)));
+        table.Check(reserved() == 0, "right after the repair: no place is reserved for a pair");
         useless("right after the repair");
+        // To try what is left reserves one, if the link still names an animal; that is no pair, and the next update frees it.
+        table.Check(reserved() == (how == OtherMaster || how == Stray ? 1 : 0), "right after the repair: a place is reserved where the link names an animal, and nowhere else: " + reserved());
 
         Action<string> settled = when =>
         {
             table.Check(Own(rider).Length == 0, when + ": no control is left for an animal that is not the rider's: " + string.Join(", ", Own(rider).Select(fact => fact.Blueprint.name).ToArray()));
             table.Check(Buttons(rider, button).SequenceEqual(keeps), when + ": the button " + (keeps.Length > 0 ? "keeps its place, unbound" : "is given up") + ": " + string.Join(",", Buttons(rider, button)));
-            // To try an ability is to ask for a pair; the place kept for the answer is free again in the next update.
             NoPair(table, pairs);
             useless(when);
         };
         Pass(world, 1);
         settled("in the next update");
+        now = () => table.Check(Own(rider).Length == 0 && Buttons(rider, button).SequenceEqual(keeps), "nothing comes back while the link is broken");
 
         // The player arranges the bar meanwhile: one ability moves, one goes, and in one case one takes the button's place.
-        Action<int, MechanicActionBarSlot> puts = (at, slot) => { rider.UISettings.SetSlot(slot, at); wanted[at] = slot; };
-        puts(41, rider.UISettings.Slots[5]);
-        puts(5, new MechanicActionBarSlotEmpty { Unit = rider });
-        puts(7, null);
-        if (how == Taken) puts(Place, rider.UISettings.Slots[9]);
+        bar.Puts(41, rider.UISettings.Slots[5]);
+        bar.Puts(5, new MechanicActionBarSlotEmpty { Unit = rider });
+        bar.Puts(7, null);
+        if (how == Taken) bar.Puts(Place, rider.UISettings.Slots[9]);
         Pass(world, 5);
         settled("after the player's changes");
 
+        now = () => { };
         SetLink(petLink, masterLink);
         table.Check(rider.Descriptor.Pet == pet && pet.Descriptor.Master.Value == rider, "the link is whole again");
-        Pass(world, 5);
-        table.Check(Facts(rider, button) == 1, "the control is there once: " + Facts(rider, button));
-        if (keeps.Length > 0) table.Check(Buttons(rider, button).SequenceEqual(new[] { Place }), "the button is back in its place, bound to the live control: " + string.Join(",", Buttons(rider, button)));
-        else
+        Pass(world, 1);
+        // The ability is there at once, and the player can see it: whoever lost the button gets it from there.
+        now = () =>
         {
-            table.Check(Buttons(rider, button).Length == 0, "the button given up stays away: " + string.Join(",", Buttons(rider, button)));
-            buttonAt = 45;
-            rider.UISettings.SetSlot(new MechanicActionBarSlotAbility { Unit = rider, Ability = rider.Descriptor.Abilities.GetAbility(button).Data }, buttonAt);
+            table.Check(Works(rider, button), "the player finds the control, once and working: " + Facts(rider, button));
+            if (keeps.Length > 0) table.Check(Buttons(rider, button).SequenceEqual(new[] { Place }), "the button is back in its place, bound to the live control: " + string.Join(",", Buttons(rider, button)));
+            else if (bar.Button == Place) table.Check(Buttons(rider, button).Length == 0, "the button given up stays away: " + string.Join(",", Buttons(rider, button)));
+            else table.Check(Buttons(rider, button).SequenceEqual(new[] { bar.Button }), "it stays where the player puts it now");
+        };
+        eachFrame();
+        Pass(world, 5);
+        table.Check(Offered(rider, button), "the player finds the control in the list");
+        if (keeps.Length == 0)
+        {
+            bar.Button = 45;
+            rider.UISettings.SetSlot(new MechanicActionBarSlotAbility { Unit = rider, Ability = rider.Descriptor.Abilities.GetAbility(button).Data }, bar.Button);
             Pass(world, 5);
-            table.Check(Buttons(rider, button).SequenceEqual(new[] { buttonAt }), "it stays where the player puts it now");
         }
+        eachFrame = () => { bar.Check(table); NobodyElse(table, rider); now(); };
         Press(table, rider, button, true, pairs);
         OnePair(table, pairs, rider, pet);
         eachFrame = () => { };
@@ -485,9 +692,10 @@ static partial class Overhead
 
     // ---- The game's markers ------------------------------------------------------------------------------------------------
 
-    // The markers of some units, from before the first one exists: every placement by the game, and what is to be seen after each frame.
+    // The markers of some units, from before the first one exists: when a unit sets out, every placement by the game, and what is to be seen after each frame.
     private sealed class Markers
     {
+        // Whoever is chosen has a marker of full strength, and the mount has one with its rider.
         private sealed class Sight
         {
             public UnitEntityData Unit;
@@ -495,12 +703,15 @@ static partial class Overhead
             public ClickPointerPrefab Marker;
             public Vector3 At;
             public int Frame;
-            public bool Visible;
+            public bool Visible, Chosen;
+            public float Strength;
+            public Vector3 Where;
         }
 
-        private static readonly List<Sight> placed = new List<Sight>();
+        private static readonly List<Sight> placed = new List<Sight>(), setOut = new List<Sight>();
         private readonly List<Sight> seen = new List<Sight>();
         private readonly UnitEntityData[] units;
+        private string others;
         private static ClickPointerManager Game => ClickPointerManager.Instance;
 
         public Markers(params UnitEntityData[] units)
@@ -509,6 +720,7 @@ static partial class Overhead
             foreach (var unit in units) Game.UnitMarks.Remove(unit);
             Game.PointerPrefab = UnityStandIn.AddAsleep<ClickPointerPrefab>(new GameObject("a marker"));
             Hook(typeof(ClickPointerManager).GetMethod("AddPointer"), null, nameof(WasPlaced));
+            Hook(Method(typeof(Kingmaker.View.UnitEntityView), "OnMovementStarted"), nameof(SetsOut));
         }
 
         // The order whose marker the game shows for the unit: the move under way, or the first one that waits.
@@ -517,40 +729,65 @@ static partial class Overhead
         private static Sight Now(UnitEntityData unit)
         {
             Game.UnitMarks.TryGetValue(unit, out var marker);
-            return new Sight { Unit = unit, Order = Current(unit), Marker = marker, At = marker == null ? Vector3.zero : marker.transform.position, Frame = UnityStandIn.Frame, Visible = marker != null && marker.IsVisible };
+            return new Sight { Unit = unit, Order = Current(unit), Marker = marker, At = marker == null ? Vector3.zero : marker.transform.position, Frame = UnityStandIn.Frame, Visible = marker != null && marker.IsVisible && marker.gameObject.activeSelf,
+                Chosen = Kingmaker.Game.Instance.UI.SelectionManager.SelectedUnits.Any(chosen => chosen == unit || chosen.UniqueId == "Rider" && unit.UniqueId == "Mount"), Strength = marker == null ? 0 : (float)marker.Get("m_CurrentTransparency"), Where = unit.Position };
         }
 
-        public static void Place(UnitEntityData unit) => placed.Add(Now(unit));
+        // The game has put the marker there; if something kept it from doing so, there is none at this place.
+        public static void Place(UnitEntityData unit, Vector3 at) { var now = Now(unit); if (now.Marker != null && now.At == at) placed.Add(now); }
+
+        // A way is found and the unit sets out on it. If its order asks for a marker, that is due now, whether it is placed or not.
+        public static void SetOut(UnitEntityData unit) { if (Current(unit)?.ShowTargetMarker == true) setOut.Add(Now(unit)); }
+        public bool IsOnItsWay(UnitEntityData unit, UnitMoveTo order) => setOut.Any(start => start.Unit == unit && start.Order == order);
+
+        // Where the unit's marker was put last, and when.
+        public Vector3 LastPlace(UnitEntityData unit, out int frame) { var last = placed.Last(place => place.Unit == unit); frame = last.Frame; return last.At; }
 
         // The game's own look at its markers, each frame, and then the player's.
         public void Look()
         {
             UnityStandIn.Message(Game, "Update");
             foreach (var unit in units) seen.Add(Now(unit));
+            others = others ?? Game.UnitMarks.Where(mark => mark.Value != null && !units.Contains(mark.Key)).Select(mark => mark.Key.UniqueId).FirstOrDefault();
         }
 
-        // The one marker of this order, or of several to the same place: put there for these alone (again each time the game plans the way
-        // anew), and from then on seen there in every frame in which one of them is the unit's order, and in no other.
+        private static string Told(Sight[] sights, UnitMoveTo[] orders) => string.Join("; ", sights.Select(sight => "frame " + sight.Frame + " at " + sight.At + (orders.Contains(sight.Order) ? "" : " for another")).ToArray());
+
+        // The one marker of these orders, which follow one another: put at the destination of its own order in the very frame in which the unit sets out for it (again
+        // each time the game plans the way anew), and from then on seen there in every frame in which one of them is the unit's order, and in no other.
+        // An order that only waits shows the place of the one before.
         public void Belongs(Table table, UnitEntityData unit, params UnitMoveTo[] orders)
         {
             var whose = unit.UniqueId + "'s marker ";
-            var mine = placed.Where(place => place.Unit == unit).ToArray();
-            table.Check(mine.Length > 0 && mine.All(place => orders.Contains(place.Order) && place.Marker == mine[0].Marker && (place.At - orders[0].Target).magnitude < 0.01f), whose + "is placed for its own order alone: " + string.Join("; ", mine.Select(place => "frame " + place.Frame + " at " + place.At + (orders.Contains(place.Order) ? "" : " for another")).ToArray()));
-            var all = seen.Where(sight => sight.Unit == unit).ToArray();
-            var wrong = all.FirstOrDefault(sight => sight.Visible != (sight.Frame >= mine[0].Frame && orders.Contains(sight.Order)) || sight.Visible && (sight.Marker != mine[0].Marker || sight.At != mine[0].At));
-            table.Check(wrong == null, whose + "is seen at its place exactly while its order lasts" + (wrong == null ? "" : ", not in frame " + wrong.Frame + ": " + wrong.Visible + " at " + wrong.At));
+            Sight[] mine = placed.Where(place => place.Unit == unit).ToArray(), due = setOut.Where(start => start.Unit == unit).ToArray(), all = seen.Where(sight => sight.Unit == unit).ToArray();
+            table.Check(mine.Length > 0 && mine.All(place => orders.Contains(place.Order) && place.Marker == mine[0].Marker && (place.At - place.Order.Target).magnitude < 0.01f), whose + "is placed for its own order alone: " + Told(mine, orders));
+            table.Check(mine.Select(place => place.Frame + " " + Array.IndexOf(orders, place.Order)).SequenceEqual(due.Select(start => start.Frame + " " + Array.IndexOf(orders, start.Order))), whose + "is placed as soon as its order sets out: " + Told(mine, orders) + ", and not " + Told(due, orders));
+            // Whoever walks has set out, whatever the game said about it.
+            for (var at = 1; at < all.Length; at++)
+                if ((all[at].Where - all[at - 1].Where).magnitude > 0.001f && all[at].Order == all[at - 1].Order && orders.Contains(all[at].Order) && unit.Commands.Move != null)
+                    table.Check(due.Any(start => start.Order == all[at].Order && start.Frame <= all[at].Frame), whose + "is due before its order's first step, in frame " + all[at].Frame);
+            foreach (var sight in all)
+            {
+                var last = due.LastOrDefault(start => start.Frame <= sight.Frame);
+                var visible = last != null && orders.Contains(sight.Order);
+                table.Check(sight.Visible == visible && (!visible || sight.Marker == mine[0].Marker && (sight.At - last.Order.Target).magnitude < 0.01f && sight.Strength == (sight.Chosen ? 1f : 0.5f)),
+                    whose + "is seen at its place exactly while its order lasts, not in frame " + sight.Frame + ": " + sight.Visible + " at " + sight.At + " with " + sight.Strength);
+            }
             var shown = all.Where(sight => sight.Visible).ToArray();
             table.Check(shown.Length > 5, whose + "is seen at all");
+            table.Check(others == null, "nobody else has a marker: " + others);
             Runner.Trace(whose + "was placed in frame " + string.Join(", ", mine.Select(place => place.Frame.ToString()).ToArray()) + " and seen in " + shown.First().Frame + " to " + shown.Last().Frame + " of " + all.First().Frame + " to " + all.Last().Frame);
         }
 
         public void Never(Table table, UnitEntityData unit)
         {
-            table.Check(!placed.Any(place => place.Unit == unit) && !seen.Any(sight => sight.Unit == unit && sight.Visible), unit.UniqueId + "'s marker is never placed nor seen");
+            table.Check(!placed.Any(place => place.Unit == unit) && !seen.Any(sight => sight.Unit == unit && (sight.Visible || sight.Marker != null)), unit.UniqueId + "'s marker is never placed nor seen");
+            table.Check(others == null, "nobody else has a marker: " + others);
         }
     }
 
-    private static void WasPlaced(UnitEntityData unit) => Markers.Place(unit);
+    private static void WasPlaced(Vector3 clickEventWorldPosition, UnitEntityData unit) => Markers.Place(unit, clickEventWorldPosition);
+    private static void SetsOut(Kingmaker.View.UnitEntityView __instance, bool preview) { if (!preview && __instance.EntityData.IsDirectlyControllable) Markers.SetOut(__instance.EntityData); }
     private static Func<UnitEntityData, UnitCommand> Owed(object root) => unit => (UnitCommand)Method(ModType(root, "MountedDestinationMarkers"), "QualifyingCommand").Invoke(null, new object[] { unit });
     private static Func<UnitEntityData, UnitCommand, bool> PlacedFor(object root) => (unit, command) => (bool)Method(ModType(root, "MountedDestinationMarkers"), "PlacedFor").Invoke(null, new object[] { unit, command, 0 });
 
@@ -568,6 +805,24 @@ static partial class Overhead
         Hook(Method(typeof(ClickPointerManager), "Update", 0), null, nameof(Spoils));
     }
 
+    // The marker of one unit is put there a few frames after the unit has set out.
+    private static UnitEntityData lateFor;
+    private static Vector3 lateAt;
+    private static int lateIn = -1;
+    private static bool NotYet(Vector3 clickEventWorldPosition, UnitEntityData unit)
+    {
+        if (unit != lateFor) return true;
+        lateFor = null; lateAt = clickEventWorldPosition; lateIn = 5; spoiled = unit;
+        return false;
+    }
+    private static void NowItComes(ClickPointerManager __instance) { if (lateIn >= 0 && --lateIn < 0) __instance.AddPointer(lateAt, spoiled); }
+    private static void ComesLate(UnitEntityData unit)
+    {
+        lateFor = unit;
+        Hook(typeof(ClickPointerManager).GetMethod("AddPointer"), nameof(NotYet));
+        Hook(Method(typeof(ClickPointerManager), "Update", 0), nameof(NowItComes));
+    }
+
     // ---- KI12B3: markers in a fight ----------------------------------------------------------------------------------------
 
     private const string InTurns = "in turns", RealTime = "in real time", Stopped = "in real time, stopped";
@@ -575,17 +830,18 @@ static partial class Overhead
     [Scenario("In a fight the pair has one marker, for its own order and as long as that lasts; the others keep theirs", InTurns, RealTime, Stopped)]
     private static void MarkersInAFight(string how) => PlayMarkersInAFight(how);
 
-    private const string Flickers = "another one's marker is gone for a frame", Both = "the rider gets a marker, too", Stays = "the marker stays when the order is over";
+    private const string Flickers = "another one's marker is gone for a frame", Both = "the rider gets a marker, too", Stays = "the marker stays when the order is over", Lags = "the marker comes late";
 
-    [Scenario("A fault in the markers of a fight is noticed", Flickers + In + InTurns, Flickers + In + RealTime, Flickers + In + Stopped, Both + In + InTurns, Both + In + RealTime, Stays + In + InTurns, Stays + In + RealTime, Stays + In + Stopped)]
+    [Scenario("A fault in the markers of a fight is noticed", Flickers + In + InTurns, Flickers + In + RealTime, Flickers + In + Stopped, Both + In + InTurns, Both + In + RealTime, Stays + In + InTurns, Stays + In + RealTime, Stays + In + Stopped, Lags + In + InTurns, Lags + In + RealTime)]
     private static void MarkersInAFightFault(string item)
     {
         string fault = item.Substring(0, item.IndexOf(In)), how = item.Substring(item.IndexOf(In) + In.Length);
-        Judge(fault, fault == Flickers ? "Friend's marker is seen at its place exactly while" : fault == Both ? "Rider's marker is never placed nor seen" : "Mount's marker is seen at its place exactly while", () => PlayMarkersInAFight(how, (table, friend) =>
+        Judge(fault, fault == Flickers ? "Friend's marker is seen at its place exactly while" : fault == Both ? "Rider's marker is never placed nor seen" : fault == Lags ? "Mount's marker is placed as soon as its order sets out" : "Mount's marker is seen at its place exactly while", () => PlayMarkersInAFight(how, (table, friend) =>
         {
             var frames = 0;
             if (fault == Flickers) Spoil(friend, false, () => table.Mount.Commands.Move != null && ++frames == 4);
             else if (fault == Stays) Spoil(table.Mount, true, () => true);
+            else if (fault == Lags) ComesLate(table.Mount);
             else Hook(typeof(ClickPointerManager).GetMethod("AddPointer"), null, nameof(AlsoForTheRider));
         }));
     }
@@ -604,32 +860,43 @@ static partial class Overhead
         var markers = new Markers(table.Rider, table.Mount, friend, enemy);
         var fights = false;
         spoil?.Invoke(table, friend);
+        var onlyLooks = OnlyLooks(table, root);
+        UnitMoveTo before = null, theirs = null, order = null;
         table.Watch = () =>
         {
             markers.Look();
+            onlyLooks();
+            table.Check(Owed(root)(table.Rider) == null, "no marker is owed to the rider");
+            if (order != null) table.Check(order.IsFinished ? Owed(root)(table.Mount) == null : Owed(root)(table.Mount) == order && PlacedFor(root)(table.Mount, order), "the mod knows whose markers these are");
+            if (theirs != null) table.Check(Owed(root)(friend) == theirs && PlacedFor(root)(friend, before), "the mod knows the friend's marker");
             table.Check(!fights || Game.Instance.Player.IsInCombat && TurnBased.Controllers.CombatController.IsInTurnBasedCombat() == (how == InTurns), "the fight goes on");
         };
         // The friend is on a way of their own that outlasts the pair's.
         table.Select(friend);
         table.Walk(0, 40);
         table.Seconds(0.5);
-        UnitMoveTo before = friend.Commands.Move, theirs = before;
-        table.Check(theirs != null, "the friend walks");
+        before = friend.Commands.Move;
+        table.Check(before != null, "the friend walks");
         if (how == InTurns)
         {
             // A fight in turns ends that walk. The same order once more waits for the friend's turn, and the game shows its marker meanwhile.
             table.Fight(table.Rider, table.Mount, friend, enemy);
             table.Check(before.IsFinished, "the friend's walk ends with the beginning of the turns");
-            table.Gives(friend, theirs = new UnitMoveTo(new Vector3(0, 0, 40), 0.3f) { CreatedByPlayer = true });
+            var again = new UnitMoveTo(new Vector3(0, 0, 40), 0.3f) { CreatedByPlayer = true };
+            table.Gives(friend, again);
+            theirs = again;
         }
-        else table.World.FightInRealTime(table.Rider, table.Mount, friend, enemy);
+        else
+        {
+            table.World.FightInRealTime(table.Rider, table.Mount, friend, enemy);
+            theirs = before;
+        }
         fights = true;
         table.Select(table.Rider);
         table.Frames(1);
         if (how == InTurns) table.ClickGround(7, 0); else table.Walk(7, 0);
         table.Until(() => table.Mount.Commands.Move != null && table.Mount.Position.x > 3, 5, "the mount walks");
-        var order = table.Mount.Commands.Move;
-        table.Check(Owed(root)(table.Mount) == order && PlacedFor(root)(table.Mount, order) && Owed(root)(table.Rider) == null && Owed(root)(friend) == theirs && PlacedFor(root)(friend, before), "the mod knows whose markers these are");
+        order = table.Mount.Commands.Move;
         if (how == Stopped) table.Stop(); else table.Until(() => order.IsFinished, 8, "the mount's order ends");
         table.Seconds(1);
         // Stopped is not the same as there.
@@ -645,38 +912,58 @@ static partial class Overhead
     // ---- KI12B3: the observer in a fight -----------------------------------------------------------------------------------
 
     private const string Told = "Mounted marker observation";
-    private const string Rests = "the observer rests in a fight", Repeats = "each look tells it again";
+    private const string Rests = "the observer rests in a fight", Repeats = "each look tells it again", Charges = "to tell it costs the rider an action", Elsewhere = "the destination is told for the place";
 
     [Scenario("In a fight the observer tells of a marker nobody ordered: once, of the right order, and no longer when that is over", RealTime, InTurns)]
     private static void ObserverTells(string how) => PlayObserverTells(how);
 
-    [Scenario("A fault in the observer of a fight is noticed", Rests + In + RealTime, Rests + In + InTurns, Repeats + In + RealTime, Repeats + In + InTurns)]
+    [Scenario("A fault in the observer of a fight is noticed", Rests + In + RealTime, Rests + In + InTurns, Repeats + In + RealTime, Repeats + In + InTurns, Charges + In + RealTime, Charges + In + InTurns, Elsewhere + In + InTurns)]
     private static void ObserverTellsFault(string item)
     {
         string fault = item.Substring(0, item.IndexOf(In)), how = item.Substring(item.IndexOf(In) + In.Length);
-        Judge(fault, fault == Rests ? "the observer tells of it: 0" : "and does not repeat it", () => PlayObserverTells(how, observer => Hook(Method(observer.GetType(), "Observe", 0), fault == Rests ? nameof(NotInAFight) : nameof(ForgetsWhatItTold))));
+        Judge(fault, fault == Rests ? "the observer tells of it: 0" : fault == Repeats ? "and does not repeat it" : fault == Charges ? "the observer only looks" : "the marker is where it was put last, and not", () => PlayObserverTells(how, (observer, rider) =>
+        {
+            if (fault == Charges) { payer = rider; Hook(Method(observer.GetType(), "ObserveMarkers"), null, nameof(PaysForIt)); }
+            else if (fault == Elsewhere) Hook(Method(observer.GetType(), "Describe"), null, nameof(TellsTheDestination));
+            else Hook(Method(observer.GetType(), "Observe", 0), fault == Rests ? nameof(NotInAFight) : nameof(ForgetsWhatItTold));
+        }));
     }
 
     private static bool NotInAFight() => !Game.Instance.Player.IsInCombat;
     private static void ForgetsWhatItTold(object __instance) => ((System.Collections.IDictionary)__instance.Get("markerReported")).Clear();
 
-    private static void PlayObserverTells(string how, Action<object> spoil = null)
+    private static UnitEntityData payer;
+    private static long paidFor;
+    private static void PaysForIt(object __instance)
+    {
+        var told = (long)__instance.Get("MarkerAnomalyReportCount");
+        if (told > paidFor) payer.CombatState.Cooldown.SwiftAction += 6;
+        paidFor = told;
+    }
+    private static void TellsTheDestination(ref string __result) => __result = System.Text.RegularExpressions.Regex.Replace(__result, @";at=\([^)]*\)(.*;target=)(\([^)]*\))", ";at=$2$1$2");
+
+    private static void PlayObserverTells(string how, Action<object, UnitEntityData> spoil = null)
     {
         var table = new Table();
-        var observer = Root(table.World).Get("explorationObserver");
+        var root = Root(table.World);
+        var observer = root.Get("explorationObserver");
         var enemy = table.World.Enemy("Enemy", 60, 60);
-        var markers = new Markers(table.Rider, table.Mount);
+        var markers = new Markers(table.Rider, table.Mount, enemy);
         var fights = false;
-        table.Watch = () => { markers.Look(); table.Check(!fights || Game.Instance.Player.IsInCombat, "the fight goes on"); };
+        var onlyLooks = OnlyLooks(table, root);
+        var orders = new List<UnitMoveTo>();
+        table.Watch = () => { markers.Look(); onlyLooks(); table.Check(!fights || Game.Instance.Player.IsInCombat, "the fight goes on"); };
         if (how == InTurns) table.Fight(table.Rider, table.Mount, enemy); else table.World.FightInRealTime(table.Rider, table.Mount, enemy);
         fights = true;
         if (how == InTurns)
         {
             // In the rider's turn such a move only waits: it shows the marker of the pair's last walk.
             table.ClickGround(3, 0);
+            table.Until(() => table.Mount.Commands.Move != null, 1, "the pair is told to walk");
+            orders.Add(table.Mount.Commands.Move);
             table.Until(() => table.Came(table.Mount) > 1 && table.Idle, 5, "the pair walks first");
         }
-        spoil?.Invoke(observer);
+        spoil?.Invoke(observer, table.Rider);
         System.Collections.IDictionary seen = (System.Collections.IDictionary)observer.Get("markerSeen"), reported = (System.Collections.IDictionary)observer.Get("markerReported");
         Func<string[]> told = () => ErrorLog.Lines.Where(line => line.Contains(Told)).ToArray();
         table.Seconds(1);
@@ -686,13 +973,21 @@ static partial class Overhead
             // A move that no player ordered and that asks for a marker all the same: what the mod itself never gives its mount.
             table.Send(table.Mount, 30, time * 10);
             var order = table.Mount.Commands.Move;
+            orders.Add(order);
             table.Seconds(0.5);
             table.Check(!order.IsFinished && Table.Orders(table.Mount).Contains(order), "the mount has the order");
             table.Check(told().Length >= time, "the observer tells of it: " + (told().Length - time + 1) + " new line(s)");
-            var line = told().Last();
-            var mount = line.Substring(line.IndexOf("; mount={")).Split('}')[0];
-            table.Check(line.Contains(Told + ": InternalMoveRequestsMarker; ") && line.Contains("; riderId=Rider; mountId=Mount; ") && line.Contains("; combat=True; ") && line.Contains("; rider={entry=False;") &&
-                mount.Contains(";visible=True;") && mount.Contains(";command=UnitMoveTo#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(order).ToString("x") + ";executor=Mount;target=(30.00,0.00," + time + "0.00);") && mount.Contains(";placedForCommand=" + (how == RealTime) + ";"), "of this very order: " + line);
+            var line = told()[time - 1];
+            // In turns the order only waits, and its marker is the one the pair's walk left.
+            var place = markers.LastPlace(table.Mount, out var put);
+            table.Check(place == (how == RealTime ? order.Target : orders[0].Target) && markers.IsOnItsWay(table.Mount, order) == (how == RealTime), "the order " + (how == RealTime ? "has its own marker" : "waits with the marker of the walk before it") + ": " + place);
+            Func<Vector3, string> written = at => "(" + string.Join(",", new[] { at.x, at.y, at.z }.Select(number => number.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)).ToArray()) + ")";
+            Func<string, string> part = whose => line.Substring(line.IndexOf("; " + whose + "={") + whose.Length + 4).Split('}')[0];
+            table.Check(part("mount").Contains(";at=" + written(place) + ";") && part("mount").Contains(";placementFrame=" + put + ";"), "the marker is where it was put last, and not: " + line);
+            table.Check(part("rider") == "entry=False;destroyed=False;visible=False;at=none;command=none;placedForCommand=False;placementFrame=-1;seenSeconds=0.00;class=NoPointer" &&
+                part("mount") == "entry=True;destroyed=False;visible=True;at=" + written(place) + ";command=UnitMoveTo#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(order).ToString("x") + ";executor=Mount;target=" + written(order.Target) +
+                ";finished=False;createdByPlayer=False;marker=True;queued=False;cutscene=False;ai=False;placedForCommand=" + (how == RealTime) + ";placementFrame=" + put + ";seenSeconds=0.00;class=InternalMoveRequestsMarker" &&
+                line.Contains(Told + ": InternalMoveRequestsMarker; ") && line.Contains("; riderId=Rider; mountId=Mount; ") && line.EndsWith("; mode=Default; combat=True; selected=rider/1; mountMoving=" + (how == RealTime) + "."), "of this very order: " + line);
             var looked = (float)observer.Get("nextSample");
             table.Seconds(2);
             table.Check((float)observer.Get("nextSample") > looked + 1 && !order.IsFinished && seen.Contains(order) && seen.Count == 1, "it still looks, and the order still lasts");
@@ -702,16 +997,19 @@ static partial class Overhead
             table.Seconds(0.5);
             table.Check(seen.Count == 0 && reported.Count == 0 && told().Length == time, "when the order is over nothing of it is kept, and nothing is told");
         }
+        markers.Belongs(table, table.Mount, orders.ToArray());
+        markers.Never(table, table.Rider);
+        markers.Never(table, enemy);
     }
 
     // The same fight, written down frame by frame, with the observer as it is, switched off, and spoiled.
-    private const string With = "with the observer", Without = "without the observer", Meddling = "with an observer that makes the mount pay", Striking = "with an observer that strikes";
+    private const string With = "with the observer", Without = "without the observer", Meddling = "with an observer that makes the mount pay", Striking = "with an observer that strikes", Tiring = "with an observer that tires the rider for a reaction";
 
-    [Scenario("One written fight", With, Without, Meddling, Striking)]
+    [Scenario("One written fight", With, Without, Meddling, Striking, Tiring)]
     private static void Written(string observer) => PlayWritten(observer, observer == With || observer == Without);
 
-    [Scenario("The same wrong payment or blow in both fights is noticed", Meddling, Striking)]
-    private static void WrittenFault(string observer) => Judge(observer, observer == Meddling ? "the mount pays for its way and nothing else" : "the rider strikes once and nobody else does", () => PlayWritten(observer, true));
+    [Scenario("The same wrong payment or blow in both fights is noticed", Meddling, Striking, Tiring)]
+    private static void WrittenFault(string observer) => Judge(observer, observer == Meddling ? "the mount pays for its way and nothing else" : observer == Striking ? "the rider strikes once and nobody else does" : "nobody owes a reaction, a swift action or a wait", () => PlayWritten(observer, true));
 
     private static void PlayWritten(string observer, bool judged)
     {
@@ -725,29 +1023,29 @@ static partial class Overhead
         writtenTable = table;
         struck = () => rolls.All.Count > 0;
         victim = enemy;
-        if (observer != With) Hook(Method(ModType(root, "MountedExplorationObserver"), "Update", 0), observer == Without ? nameof(Skipped) : observer == Meddling ? nameof(Meddles) : nameof(Strikes));
+        Action onlyLooks = () => { };
+        if (observer == With) onlyLooks = OnlyLooks(table, root);
+        else Hook(Method(ModType(root, "MountedExplorationObserver"), "Update", 0), observer == Without ? nameof(Skipped) : observer == Meddling ? nameof(Meddles) : observer == Striking ? nameof(Strikes) : nameof(Tires));
         var seen = (System.Collections.IDictionary)root.Get("explorationObserver").Get("markerSeen");
         // An order is named by its place in the order of their appearance: that is the same in two processes.
         var orders = new List<UnitCommand>();
         Func<UnitCommand, string> named = order =>
         {
             if (!orders.Any(known => ReferenceEquals(known, order))) orders.Add(order);
-            return "#" + orders.FindIndex(known => ReferenceEquals(known, order)) + " " + order.GetType().Name + (order.IsStarted ? "*" : "") + " " + (order.TargetUnit?.UniqueId ?? order.Target?.Point.ToString());
+            return "#" + orders.FindIndex(known => ReferenceEquals(known, order)) + "-" + order.GetType().Name;
         };
         table.Watch = () =>
         {
             UnityStandIn.Message(ClickPointerManager.Instance, "Update");
-            var line = "ORDER|" + UnityStandIn.Frame + "|" + (table.Turn == null ? "nobody" : table.Turn.Unit.UniqueId + " " + table.Turn.Status);
-            foreach (var unit in new[] { table.Rider, table.Mount, enemy })
-            {
-                var spent = unit.CombatState.Cooldown;
-                line += "|" + unit.UniqueId + " " + unit.Position.x.ToString("F3") + " " + unit.Position.z.ToString("F3") + " " + spent.StandardAction.ToString("F3") + "/" + spent.MoveAction.ToString("F3") + "/" + spent.SwiftAction.ToString("F3") + "/" + unit.CombatState.AttackOfOpportunityCount + " " +
-                    string.Join("+", Table.Orders(unit).Select(named).ToArray());
-            }
-            Runner.Trace(line + "|" + string.Join(",", rolls.All.ToArray()));
+            onlyLooks();
+            Runner.Trace("ORDER|frame=" + UnityStandIn.Frame + "|" + string.Join("|", Everything(named)) + "|blows=" + string.Join(",", rolls.All.ToArray()));
             sampled |= table.Mount.Commands.Move is UnitMoveTo walking && seen.Contains(walking);
         };
         table.Fight(table.Rider, table.Mount, enemy);
+        var all = new[] { table.Rider, table.Mount, enemy };
+        Func<string> owed = () => string.Join(", ", all.Select(unit => unit.UniqueId + " " + unit.CombatState.Cooldown.Initiative + "/" + unit.CombatState.Cooldown.SwiftAction + "/" + unit.CombatState.Cooldown.AttackOfOpportunity + "/" + unit.CombatState.AttackOfOpportunityCount).ToArray());
+        var start = owed();
+        table.Check(!judged || all.All(unit => unit.CombatState.Cooldown.SwiftAction == 0 && unit.CombatState.Cooldown.AttackOfOpportunity == 0 && unit.CombatState.AttackOfOpportunityCount == 1), "at the beginning: nobody owes a reaction, a swift action or a wait: " + start);
         Action<string, int> paid = (when, blows) =>
         {
             if (!judged) return;
@@ -755,6 +1053,8 @@ static partial class Overhead
             table.Check(Math.Abs(way - owes) < 0.03f && Table.Standard(table.Mount) == 0, when + ": the mount pays for its way and nothing else: " + way + " for " + owes);
             table.Check(rolls.All.SequenceEqual(Enumerable.Repeat("Rider>Enemy", blows)), when + ": the rider strikes once and nobody else does: " + string.Join(", ", rolls.All.ToArray()));
             table.Check(Table.Standard(table.Rider) == blows * 6 && Table.Walked(table.Rider) == 0, when + ": the rider pays for the blow: " + Table.Standard(table.Rider) + " and " + Table.Walked(table.Rider));
+            table.Check(Table.Standard(enemy) == 0 && Table.Walked(enemy) == 0, when + ": the enemy pays nothing");
+            table.Check(owed() == start, when + ": nobody owes a reaction, a swift action or a wait: " + owed() + ", and not " + start);
         };
         var taken = table.ClickGround(4, 2);
         table.Frames(5);
@@ -774,6 +1074,7 @@ static partial class Overhead
     private static Func<bool> struck;
     private static UnitEntityData victim;
     private static bool sampled, twice;
+    private static bool Tires() { writtenTable.Rider.CombatState.Cooldown.AttackOfOpportunity = 5.4f; return false; }
     private static bool Meddles() { writtenTable.Mount.CombatState.Cooldown.MoveAction += 0.002f; return false; }
     private static bool Strikes()
     {
@@ -783,14 +1084,14 @@ static partial class Overhead
         return false;
     }
 
-    [Scenario("The observer changes neither the order of a fight nor what it costs", AsItIs, Meddling, Striking)]
+    [Scenario("The observer changes neither the order of a fight nor what it costs", AsItIs, Meddling, Striking, Tiring)]
     private static void ObserverChangesNothing(string fault) => Judge(fault, "both fights are the same", () =>
     {
         Func<string, string[]> fight = observer => Runner.Child("Overhead.Written:" + observer).Split('\n').Where(line => line.Contains("ORDER|")).Select(line => line.Trim()).ToArray();
         string[] with = fight(With), other = fight(fault == AsItIs ? Without : fault);
         if (with.Length < 100) throw new CheckFailed("too little was written: " + with.Length + " frames");
         var at = Enumerable.Range(0, Math.Min(with.Length, other.Length)).Where(frame => with[frame] != other[frame]).Select(frame => (int?)frame).FirstOrDefault();
-        if (at != null || with.Length != other.Length) throw new CheckFailed("both fights are the same, frame " + at + ":\n    " + (at == null ? with.Length + " and " + other.Length + " frames" : with[at.Value] + "\n    " + other[at.Value]));
+        if (at != null || with.Length != other.Length) throw new CheckFailed("both fights are the same, frame " + at + ":\n    " + (at == null ? with.Length + " and " + other.Length + " frames" : Difference(with[at.Value].Split('|'), other[at.Value].Split('|'))));
         Runner.Trace("the same in " + with.Length + " frames");
     });
 
@@ -803,18 +1104,19 @@ static partial class Overhead
 
     private const string Early = "the waiting move gets its marker at once", Mistaken = "the waiting move is taken for the one under way", Unwritten = "a placement is not written down", Deaf = "the taking back is not heard";
 
-    [Scenario("A fault in the marker of a waiting move is noticed", Early + In + Turn, Early + In + Waiting, Early + In + OnItsWay, Mistaken + In + Turn, Unwritten + In + Turn, Deaf + In + Waiting, Stays + In + Turn, Stays + In + OnItsWay)]
+    [Scenario("A fault in the marker of a waiting move is noticed", Early + In + Turn, Early + In + Waiting, Early + In + OnItsWay, Mistaken + In + Turn, Unwritten + In + Turn, Deaf + In + Waiting, Stays + In + Turn, Stays + In + OnItsWay, Lags + In + Turn)]
     private static void MarkerWaitsFault(string item)
     {
         string fault = item.Substring(0, item.IndexOf(In)), what = item.Substring(item.IndexOf(In) + In.Length);
         var noticed = fault == Mistaken ? "no marker is owed while the unmarked move is under way" : fault == Unwritten ? "the mod knows the marker for this very move" : fault == Deaf ? "the move taken back is gone" :
-            fault == Stays ? "Mount's marker is seen at its place exactly while" : what == Waiting ? "Mount's marker is never placed nor seen" : "Mount's marker is placed for its own order alone";
+            fault == Lags ? "Mount's marker is placed as soon as its order sets out" : fault == Stays ? "Mount's marker is seen at its place exactly while" : what == Waiting ? "Mount's marker is never placed nor seen" : "Mount's marker is placed for its own order alone";
         Judge(fault, noticed, () => PlayMarkerWaits(what, (root, mount) =>
         {
             var markers = ModType(root, "MountedDestinationMarkers");
             if (fault == Early) Hook(Method(typeof(UnitCommands), "AddToQueueInternal"), null, nameof(MarkedAtOnce));
             else if (fault == Mistaken) Hook(Method(markers, "QualifyingCommand"), nameof(TheWaitingOne));
             else if (fault == Unwritten) Hook(Method(markers, "RecordPlacement"), nameof(Skipped));
+            else if (fault == Lags) ComesLate(mount);
             else if (fault == Deaf) Hook(typeof(UnitCommands).GetMethod("InterruptAll", new[] { typeof(Func<UnitCommand, bool>) }), nameof(Skipped));
             else Spoil(mount, true, () => true);
         }));
@@ -836,17 +1138,26 @@ static partial class Overhead
         var placedFor = PlacedFor(root);
         var mount = table.Mount;
         var markers = new Markers(table.Rider, mount);
-        table.Watch = markers.Look;
         spoil?.Invoke(root, mount);
+        var onlyLooks = OnlyLooks(table, root);
 
         UnitMoveTo unmarked = new UnitMoveTo(new Vector3(8, 0, 0), 0.3f) { ShowTargetMarker = false }, marked = new UnitMoveTo(new Vector3(8, 0, 8), 0.3f) { CreatedByPlayer = true };
+        table.Watch = () =>
+        {
+            markers.Look();
+            onlyLooks();
+            table.Check(owed(table.Rider) == null, "no marker is owed to the rider");
+            if (!markers.IsOnItsWay(mount, marked)) table.Check((mount.Commands.Move == marked || owed(mount) == null) && !placedFor(mount, marked) && (mount.Commands.Move == marked || !seen.Contains(marked)), "no marker is owed while the unmarked move is under way");
+            else if (!marked.IsFinished) table.Check(owed(mount) == marked && placedFor(mount, marked) && !placedFor(mount, unmarked) && !seen.Contains(unmarked), "the mod knows the marker for this very move");
+            else table.Check(owed(mount) == null, "no marker is owed when the move is over");
+            table.Check(what != Waiting || mount.Commands.Move != marked, "the move taken back never begins");
+        };
         mount.Commands.Run(unmarked);
         table.Until(() => mount.Position.x > 1.5f, 3, "the unmarked move is under way");
         // The game's own way into the queue, and out of it below: both pass the mod's hooks.
         mount.Commands.AddToQueue(marked);
         table.Seconds(0.3);
         table.Check(mount.Commands.Move == unmarked && !unmarked.IsFinished && mount.Commands.Queue.Count == 1 && mount.Commands.Queue.Single() == marked && marked.Executor == mount && !marked.IsStarted, "the unmarked move goes on and the marked one waits");
-        table.Check(owed(mount) == null && !placedFor(mount, marked) && !seen.Contains(marked), "no marker is owed while the unmarked move is under way");
         Action takeBack = () => mount.Commands.InterruptAll(command => command == marked);
         if (what == Waiting)
         {
@@ -863,7 +1174,7 @@ static partial class Overhead
             table.Until(() => mount.Commands.Move == marked, 10, "the marked move gets its turn");
             table.Check(unmarked.IsFinished && unmarked.Result == UnitCommand.ResultType.Success && mount.Commands.Queue.Count == 0, "after the unmarked one has arrived");
             table.Until(() => mount.Position.z > 2, 3, "the marked move is under way");
-            table.Check(owed(mount) == marked && placedFor(mount, marked) && !placedFor(mount, unmarked) && seen.Count == 1 && seen.Contains(marked), "the mod knows the marker for this very move");
+            table.Check(seen.Count == 1 && seen.Contains(marked), "the observer has seen this very move");
             if (what == OnItsWay) takeBack(); else table.Until(() => marked.IsFinished, 10, "the marked move ends");
             table.Seconds(1);
             table.Check(marked.Result == (what == OnItsWay ? UnitCommand.ResultType.Interrupt : UnitCommand.ResultType.Success) && (table.DistanceTo(8, 8) < 0.6f) == (what != OnItsWay), "it ends " + (what == OnItsWay ? "on its way" : "at its destination") + ": " + marked.Result);
