@@ -17,7 +17,7 @@ namespace KingmakerMountedCombat.Integration
     //     ldarg.0; call get_Executor; callvirt get_CombatState; callvirt get_IsEngaged; brfalse X; ldarg.0; call TryCastingDefensively;
     //     brtrue X; call Game.get_Instance; callvirt get_CombatEngagementController; ldarg.0; call get_Executor;
     //     callvirt ProvokeAttackOfOpportunity; X: ldarg.0
-    //   becomes ...; call engagedHelper(state); brfalse X; ...; call get_Executor; ldarg.0; call provokedHelper(controller, unit, command); X:
+    //   becomes ...; call engagedHelper(state); brfalse X; ...; call get_Executor; call provokedHelper(controller, unit); X:
     //
     // Both helpers make native's own call first. The first answers yes also for a mounted rider whom somebody holds at the pair's body
     // only (MountedRangedProvocationBridge); the roll, its difficulty, the exemptions, the reaction and its cost stay native's. Both sites
@@ -91,10 +91,8 @@ namespace KingmakerMountedCombat.Integration
                 }
             }
 
-            // The later site first, so the earlier index stays valid.
             code[site + 9].opcode = OpCodes.Call;
             code[site + 9].operand = provokedHelper;
-            code.Insert(site + 9, new CodeInstruction(OpCodes.Ldarg_0));
             code[site].opcode = OpCodes.Call;
             code[site].operand = engagedHelper;
             return null;

@@ -161,7 +161,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   cannot at that moment; it gets the charge's +2 and the mount takes its -2 to Armor Class. Mounted Charge also works on a
   turn-based surprise turn. **Since [0.2.27](RELEASE-NOTES-0.2.27.md) (offline-tested, not played)** it can also
   [open a turn-based fight](CHARGE-INTERACTIONS-SURPRISE.md) from exploration, with the rider alone selected.
-- **Casting beside an enemy** that reaches only the animal asks for defensive casting, as on foot (unreleased, checked offline only). Up to 0.3.9 it did not ([rules and two differences](MOUNTED-RANGED-AOO-PROVOCATION.md#spells-casting-beside-an-enemy-that-reaches-only-the-animal)).
+- **Casting beside an enemy** that reaches only the animal asks for defensive casting, as on foot (unreleased, checked offline only). Up to 0.3.9 it did not ([rules and three differences](MOUNTED-RANGED-AOO-PROVOCATION.md#spells-casting-beside-an-enemy-that-reaches-only-the-animal)).
 - **Rider falls:** a ridden mount that dies, collapses or falls prone throws its rider once (Mobility DC 15; failure
   1d6 and prone) ([0.2.0](RELEASE-NOTES-0.2.0.md)).
 - **Since 0.2.12:** a same-target click after a finished attack is a fresh request with its own answer (A01); terminal

@@ -365,33 +365,43 @@ Remediation II, KI05B, 31 December 2026, unreleased. **Checked offline in the ga
 everybody who threatens the caster. An enemy that reaches the animal but not the saddle is not counted, so the rider cast without a roll and without risk. On foot the same enemy at the same gap counts.
 
 **The repair.** That one question is also answered yes when the bow repair above knows of an enemy that holds the rider at the animal's body. If the roll then fails, the game's own request is recorded like a shot's, so that the same
-enemies are asked. The roll, its difficulty, the exemptions, each reaction and its cost, and the concentration roll after a wound stay the game's. No engagement list is written. Both call sites are bound together or neither
+enemies are asked; a cast that another mod keeps out of the game's queue is not recorded. The roll, its difficulty, the exemptions, each reaction and its cost, and the concentration roll after a wound stay the game's. No engagement list is written. Both call sites are bound together or neither
 (`MountedCastingProvocationSeam`); unbound, one warning is logged and casting is as before.
 
-The [scenarios](evidence/known-issues-2/casting-scenarios.txt) use the game's own cast command and rules. Released main fails six, all with an enemy at the animal only. [On this branch](evidence/known-issues-2/casting-scenarios-now.txt) all 32 pass.
+The scenarios use the game's own cast command, rules and reactions, with a spell from a spellbook and its slot. Who is asked to react, in which order and with what answer, each finished attack roll, the reactions left, the slot and the
+actions are compared with fixed values that are the same for a rider and on foot. Each enemy has three reactions, so that one asked twice would strike twice. The table's dice for defence, concentration and the enemies' blows are set; its ray
+is the game's ranged touch roll without the flight. [Main c24da019b](evidence/known-issues-2/casting-scenarios.txt) (0.3.9 and mounted Pounce) fails 13 of 63, all with an enemy that reaches the animal only;
+[this branch](evidence/known-issues-2/casting-scenarios-now.txt) passes all.
 
 | Case | Mounted, now | On foot |
 | --- | --- | --- |
 | Enemy reaches the saddle, the animal, or both; real time and turns | one roll; when it fails one attack on the rider, one reaction paid, one concentration roll; when that fails the spell is lost | the same |
 | Enemy reaches neither | nothing | nothing |
-| Supernatural ability, swift spell, enemy gone before the check | nothing | nothing |
-| Two enemies | each strikes once; if the first cannot react, the second still does | the same |
+| Supernatural ability, swift spell | nothing | nothing |
+| Enemy gone before the check | no defensive check; what its leaving provokes is another matter | the same |
+| Two or three enemies | each is asked once and strikes once, those at the saddle first and in the game's own order; one that cannot react pays nothing and stops nobody | each once, in the game's own order |
 | An arrow in the same moment as the failed roll | one attack for both | the same |
-| An arrow alone | one attack | the same |
-| **A ray's own roll** | an enemy at the animal only: **none**. The cast has already been asked about | **one more attack** |
+| An arrow alone, enemy at the saddle, the animal or both | one attack | the same |
+| A ray, enemy at the saddle or at both | the cast as above, then one more attack for the ray's roll | the same |
+| **A ray, enemy at the animal only** | the cast as above, and **nothing** for the ray's roll | **one more attack** |
+| What it costs: cast, or lost to a wound | one slot; the rider's standard action as the game charges it; the animal nothing | the same |
+| Enemy sees the rider but not the animal, and reaches the saddle | as usual | does not arise |
 | **Enemy sees the rider but not the animal, and reaches only the animal** | **nothing** | one roll, as anyone it sees |
 | Enemy sees the animal but not the rider | nothing | nothing |
 
-**Two differences remain.**
+**Three differences remain.**
 
 - *Rays.* The game lets a ray provoke twice, by the cast and by the roll. For an enemy at the animal only, the second chance was left out on purpose. Adding it would match the game on foot exactly; it is an owner decision.
 - *An animal the enemy cannot see.* The game itself decides who reaches the animal, and it does not count an enemy that cannot see it. To cover this the mod would need its own test of reach. An earlier version had one, and it
   overruled other mods. This stays unsupported, for bows as well.
+- *Reactions to a cast that was defended.* A Magus with Counterstrike strikes whoever casts defensively with success (`MagusController.OnEventDidTrigger` 06009078), and so does Call of the Wild's Spellbreaker, which replaces that method. Both walk the
+  caster's own `EngagedBy`, and the game's `ForceAttackOfOpportunity` asks again whether the attacker holds the caster. An enemy at the animal only is in neither, so it does not get this attack; at the saddle and on foot it does. To grant
+  it the mod would have to write a made-up engagement, which it does not. Up to 0.3.9 there was no defensive roll in this case and so no such attack either. Counterstrike was played in the scenarios, Spellbreaker only read.
 
 **An interrupted refresh.** With a fault thrown inside the game's engagement refresh during the cast, nobody vouches for who is at the body: the game's own answer stands and the cast goes on. Once the refresh works again, so does the check.
 The five sequences of round 24 above, in which another mod's callback clears a unit in the middle of this mod's reading, stay hypothetical: no installed mod does that, and none was reproduced here.
 
-**Not covered.** Potions, scrolls and wands (the game's exemptions, untouched and not played here), spell animations (the table's cast lasts three seconds), Call of the Wild's change of the defensive roll (the roll is called as before),
+**Not covered.** Items, untouched and not played here: the game exempts potions and wands, and asks for a scroll as for a spell. Spell animations (the table's cast lasts three seconds), Call of the Wild's change of the defensive roll (the roll is called as before),
 and any game run.
 
 ## Reproduction and mutation evidence

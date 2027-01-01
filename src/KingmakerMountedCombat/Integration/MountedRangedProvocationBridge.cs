@@ -509,11 +509,12 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Called by the cast site right after native's own ProvokeAttackOfOpportunity(unit), so only for a cast native itself found to provoke.
-        internal void ObserveNativeCastProvocation(UnitCombatEngagementController controller, UnitEntityData unit, string spell)
+        // A cast that native's queue does not hold now (another mod kept it out) is none, whatever queues the same rider later.
+        internal void ObserveNativeCastProvocation(UnitCombatEngagementController controller, UnitEntityData unit)
         {
             try
             {
-                Queued(controller, unit, spell);
+                if (controller != null && unit != null && nativeQueueHolds(controller, unit)) Queued(controller, unit, "a spell");
             }
             catch (Exception error)
             {

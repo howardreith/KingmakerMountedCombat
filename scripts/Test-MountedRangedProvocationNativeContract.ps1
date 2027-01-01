@@ -726,8 +726,8 @@ Check ($castTick.MetadataToken -eq 0x06002734 -and [int]$castSeam.GetField('Cast
     (Count (IlText $castTick) ';ldarg.0;call get_Executor;callvirt get_CombatState;callvirt get_IsEngaged;brfalse.s;ldarg.0;call TryCastingDefensively;brtrue.s;call get_Instance;callvirt get_CombatEngagementController;ldarg.0;call get_Executor;callvirt ProvokeAttackOfOpportunity;ldarg.0;') -eq 1 -and
     (Count (IlText $castTick) 'get_IsEngaged;') -eq 1 -and (Count (IlText $castTick) ';callvirt ProvokeAttackOfOpportunity;') -eq 1) '06002734 is UnitUseAbility.OnTick: engaged, not cast defensively, then one ProvokeAttackOfOpportunity(Executor)'
 Check ((Signature $engagedHelper) -ceq 'Boolean (UnitCombatState state)' -and (IlText $engagedHelper).StartsWith(';ldarg.0;callvirt get_IsEngaged;brtrue') -and
-    (Signature $castHelper) -ceq 'Void (UnitCombatEngagementController controller,UnitEntityData unit,UnitUseAbility command)' -and
-    (IlText $castHelper).StartsWith(';ldarg.0;ldarg.1;callvirt ProvokeAttackOfOpportunity;') -and (Count (IlText $castHelper) 'ProvokeAttackOfOpportunity;') -eq 1) 'both helpers of the cast make native''s own call first, and a yes of native''s is final'
+    (Signature $castHelper) -ceq 'Void (UnitCombatEngagementController controller,UnitEntityData unit)' -and
+    (IlText $castHelper).StartsWith(';ldarg.0;ldarg.1;callvirt ProvokeAttackOfOpportunity;') -and (Count (IlText $castHelper) 'ProvokeAttackOfOpportunity;') -eq 1 -and (IlText $castHelper) -notmatch 'get_name|get_Blueprint') 'both helpers of the cast make native''s own call first, and a yes of native''s is final'
 $isEngagedGet = $state.GetProperty('IsEngaged').GetGetMethod(); $executorGet = (GameType 'Kingmaker.UnitLogic.Commands.Base.UnitCommand').GetProperty('Executor').GetGetMethod()
 $defensively = $command.GetMethod('TryCastingDefensively', $any); $gameType = GameType 'Kingmaker.Game'
 $gameGet = $gameType.GetProperty('Instance').GetGetMethod(); $controllerGet = $gameType.GetProperty('CombatEngagementController').GetGetMethod()
@@ -740,7 +740,7 @@ function New-Cast {
     , $code
 }
 $castBound = Invoke-Rewrite $castTranspiler (New-Cast)
-Check ((CastStatus) -ceq 'bound' -and (Shape $castBound) -ceq 'ldarg.0;call get_Executor;callvirt get_CombatState;call NativeCasterEngaged;brfalse.s;ldarg.0;call TryCastingDefensively;brtrue.s;call get_Instance;callvirt get_CombatEngagementController;ldarg.0;call get_Executor;ldarg.0;call NativeCastProvocation;ldarg.0@;ret') 'the cast''s two sites are rewritten together and nothing else is'
+Check ((CastStatus) -ceq 'bound' -and (Shape $castBound) -ceq 'ldarg.0;call get_Executor;callvirt get_CombatState;call NativeCasterEngaged;brfalse.s;ldarg.0;call TryCastingDefensively;brtrue.s;call get_Instance;callvirt get_CombatEngagementController;ldarg.0;call get_Executor;call NativeCastProvocation;ldarg.0@;ret') 'the cast''s two sites are rewritten together and nothing else is'
 $noRoll = New-Cast; $noRoll[7] = New-Ci $ops::Pop $null
 $otherCheck = New-Cast; $otherCheck[6] = New-Ci $ops::Call $executorGet
 $castStray = New-Cast; [void]$castStray[8].labels.Add($labelSource.DefineLabel())
@@ -756,6 +756,6 @@ foreach ($entry in $castCases.GetEnumerator()) {
 $realCast = Invoke-RealTranspile $castTick $castTranspiler 'kmc.contract.casting-provocation'; $realCastStatus = CastStatus
 # Every instruction as the installed one, but for the two calls and the one load before the second.
 function Names($Items) { @($Items | ForEach-Object { (Norm $_.opcode) + $(if ($_.operand -is [Reflection.MemberInfo]) { ' ' + $_.operand.Name } else { '' }) + '@' + $_.labels.Count }) -join ';' }
-$expectedCast = (Names $realCast.Original).Replace('callvirt get_IsEngaged@0', 'call NativeCasterEngaged@0').Replace('callvirt ProvokeAttackOfOpportunity@0', 'ldarg.0@0;call NativeCastProvocation@0')
+$expectedCast = (Names $realCast.Original).Replace('callvirt get_IsEngaged@0', 'call NativeCasterEngaged@0').Replace('callvirt ProvokeAttackOfOpportunity@0', 'call NativeCastProvocation@0')
 Check ($null -eq $realCast.Error -and $realCastStatus -ceq 'bound' -and (Names $realCast.Current) -ceq $expectedCast -and $expectedCast.Contains('call NativeCastProvocation@0') -and $realCast.OwnersAfter -eq 0) 'the installed Harmony12 rewrites the real UnitUseAbility.OnTick 06002734 at both sites, and the method is as it was after unpatching'
 Write-Host ('Mounted ranged provocation native contract PASS=' + $script:passed + ' FAIL=0')

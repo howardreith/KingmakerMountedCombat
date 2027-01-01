@@ -3297,10 +3297,10 @@ namespace KingmakerMountedCombat.Integration
                 state.IsEngaged || PatchBridge.RangedProvocation?.EngagedAtBodyOnly(Kingmaker.Game.Instance?.CombatEngagementController, state.Unit) == true;
 
             // And this where it called ProvokeAttackOfOpportunity: native's own call first, then the observation that it was for a cast.
-            internal static void NativeCastProvocation(UnitCombatEngagementController controller, UnitEntityData unit, UnitUseAbility command)
+            internal static void NativeCastProvocation(UnitCombatEngagementController controller, UnitEntityData unit)
             {
                 controller.ProvokeAttackOfOpportunity(unit);
-                PatchBridge.RangedProvocation?.ObserveNativeCastProvocation(controller, unit, command?.Spell?.Blueprint?.name);
+                PatchBridge.RangedProvocation?.ObserveNativeCastProvocation(controller, unit);
             }
 
             internal static IEnumerable<CodeInstruction> CastProvocationTranspiler(IEnumerable<CodeInstruction> instructions) =>
