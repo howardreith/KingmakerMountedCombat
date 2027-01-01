@@ -2900,6 +2900,19 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
+        // A ride of more than one Move has taken the mount's Standard action, which its own strike would need. Native asks for it on arrival, before
+        // it starts the attack of one who walks by itself (UnitActionController.TickCommandTurnBased); this order has run since before the ride, so
+        // it asks here. The rider's strike is paid by the rider. A charge has its own payment.
+        private bool EndIfTheRideTookTheStrike()
+        {
+            if (chargeMode || IsIgnoreCooldown || !ReferenceEquals(actionActor, mount) || !mount.IsInCombat ||
+                !TurnBased.Controllers.CombatController.IsInTurnBasedCombat() || !mount.UsedTwoMoveAction()) return false;
+            if (!transaction.IsTerminal) transaction.Cancel("The mount's ride took its Standard action.");
+            RecordEndCause(MountedAttackEndCause.Cancelled, "the ride took the mount's Standard action");
+            Interrupt();
+            return true;
+        }
+
         private void StartChildAttack()
         {
             if (chargeCleanupRequested) { Interrupt(false); return; }
@@ -2907,6 +2920,7 @@ namespace KingmakerMountedCombat.Integration
             if (EndIfAutomaticOrderNotAdmitted()) return;
             if (EndIfSupersededBeforeDelivery()) return;
             if (TerminateIfActionActorBlocked()) return;
+            if (EndIfTheRideTookTheStrike()) return;
             // PR #70 R1-F9: a click-admitted order strikes only with the plan its click proved, also when it reaches the strike without a
             // carrier (in range at dispatch, or the target came into range before dispatch).
             var plansDisagree = ClickPlanDisagreement();

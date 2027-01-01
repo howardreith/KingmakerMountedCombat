@@ -117,6 +117,7 @@ namespace KingmakerMountedCombat.Integration
         // The speed the step is counted at; the horse's own is the same unless a case says otherwise.
         internal float Counted = 8f;
         internal float StepMetresLeft(UnitEntityData mount) { var m = allocations[mount].Movement; return MountedMovementState.StepMetresLeft(m.MetresStepped, m.MetresStepTravelled, Speed, Counted, TurnController.MetersOfFiveFootStep); }
+        internal float MetresKeepingStandard(UnitEntityData mount, bool counted) => MountedMovementState.SecondsKeepingStandard(allocations[mount].Movement.TimeMoved - allocations[mount].Movement.TimeStepped, false, false) * (counted ? Counted : Speed);
         internal bool TryReadCurrentMountTravel(UnitEntityData mount, string grant, bool paired, out float seconds, out string identity)
         {
             Allocation allocation; seconds = 0f; identity = grant;

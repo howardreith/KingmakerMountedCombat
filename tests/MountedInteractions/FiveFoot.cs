@@ -304,7 +304,7 @@ static class FiveFoot
 
     [Scenario("One attack after a ride is offered: when the animal cannot go that far for this order, at its mover's speed and with the limit chosen on the ground, the order is refused before anybody moves or pays",
         "rider: nothing changed", "rider: slower after the hover", "rider: one action chosen, near enough", "rider: one action chosen, too far for it", "rider: one action chosen, and the animal has no other",
-        "animal: nothing changed", "animal: slower after the hover")]
+        "animal: nothing changed", "animal: slower after the hover", "animal: at half speed after the hover, its attack would go for the way", "animal: at 0.55 of the speed after the hover, one Move is enough")]
     static void Ridden(string kind)
     {
         var chosen = kind.Contains("chosen"); var last = kind.EndsWith("no other");
@@ -321,13 +321,28 @@ static class FiveFoot
         }
         var offer = Look(by);
         table.Check(offer.Needed && !offer.Full && !offer.Step, "one attack after a ride is offered: " + offer);
-        if (kind.Contains("slower")) Pace(0.2f);
+        if (kind.Contains("slower")) Pace(0.2f); else if (kind.Contains("half")) Pace(0.5f); else if (kind.Contains("0.55")) Pace(0.55f);
         Runner.Measured("the animal moves at " + table.Mount.View.AgentASP.MaxSpeed.ToString("F3") + " m/s, limit for its order " + Restart.Walks(table).CurrentMovementLimit + "; the game counts " + Restart.Partner.GetRemainingMovementRange(true, false).ToString("F3") + " m for it");
         Order();
         Runner.Measured("decision: " + Restart.LastRefusal);
-        if (kind.Contains("nothing") || kind.Contains("near")) table.Check(Taken && struckRider == offer.Rider && struckMount == offer.Mount && Table.Walked(table.Mount) > 0, "the ride is made and paid");
+        if (kind.Contains("nothing") || kind.Contains("near") || kind.Contains("enough")) table.Check(Taken && struckRider == offer.Rider && struckMount == offer.Mount && Table.Walked(table.Mount) > 0, "the ride is made and paid");
         else table.Check(Taken && came == 0 && struckRider == 0 && struckMount == 0 && Table.Walked(table.Mount) == 0 && Table.Standard(table.Mount) == 0 && Table.Walked(table.Rider) == 0 && Table.Standard(table.Rider) == 0 &&
             table.Warnings.Last().Contains("longer than the mount can go"), "nobody moves, strikes or pays, and the player is told");
+    }
+
+    [Scenario("An enemy farther off than one Move: who rides or walks there has paid with the Standard action and does not strike, mounted as on foot; the rider, who paid nothing, strikes",
+        "on foot: one and a third Moves", "animal: just within one Move", "animal: just beyond one Move", "animal: one and a third Moves", "animal: one and a third Moves, animal first", "rider: one and a third Moves", "rider: one and a third Moves, animal first")]
+    static void Farther(string kind)
+    {
+        var walks = kind.StartsWith("on foot"); var within = kind.Contains("within");
+        Meet(!walks, walks ? 12 : within ? 15.1f : kind.Contains("beyond") ? 15.4f : 20, kind.EndsWith("animal first"));
+        var by = kind.StartsWith("animal") ? OfAnimal() : table.Rider;
+        Look(by);
+        Order();
+        Runner.Measured("decision: " + Restart.LastRefusal);
+        table.Check(Taken && (within ? Table.Walked(table.Walker) <= 3 : Table.Walked(table.Walker) > 3), "the one who walks comes there, and that takes " + (within ? "one Move" : "more than one Move"));
+        table.Check(struckRider == (kind.StartsWith("rider") ? 1 : 0) && struckMount == (within ? 1 : 0), "blows: rider " + struckRider + ", animal " + struckMount);
+        table.Check(Table.Standard(table.Mount) == (within ? 6 : 0) && Table.Standard(table.Rider) == (kind.StartsWith("rider") ? 6 : 0), "who strikes pays with the Standard action, nobody else");
     }
 
     // How fast the animal's mover goes, as a share of the speed the game counts its step by. A step then carries the animal that share of its length.
@@ -343,16 +358,17 @@ static class FiveFoot
     }
 
     [Scenario("An animal that moves slower than the game counts its step: a step it cannot walk is not offered, an offer that has come to be one is refused before anybody moves or pays, and what is offered is made",
-        "rider: as fast as counted", "rider: faster", "rider: a little slower", "rider: slower", "rider: slower after the hover", "rider: slower after the hover, animal first", "rider: slower, and as fast again after the refusal",
+        "rider: as fast as counted", "rider: faster", "rider: a little slower", "rider: slower", "rider: slower after the hover", "rider: slower after the hover, animal first", "rider: slower, and as fast again after the refusal", "rider: at 0.675 of the speed after the hover, 7 mm too few", "rider: at 0.680 of the speed after the hover, 4 mm to spare",
         "animal: as fast as counted", "animal: faster", "animal: slower", "animal: slower after the hover", "animal: slower after the hover, animal first")]
     static void Paced(string kind)
     {
         Meet(true, 1.6f, kind.EndsWith("animal first"));
         var by = kind.StartsWith("animal: ") ? OfAnimal() : table.Rider;
-        var again = kind.EndsWith("refusal"); var later = kind.Contains("after the hover") || again;
-        var share = kind.Contains("faster") ? 1.5f : kind.Contains("a little") ? 0.95f : kind.Contains("slower") ? 0.5f : 1;
-        if (!later) Pace(share);
+        var again = kind.EndsWith("refusal"); var spare = kind.EndsWith("to spare"); var later = !spare && kind.Contains("after the hover") || again;
+        var share = kind.Contains("faster") ? 1.5f : kind.Contains("a little") ? 0.95f : kind.Contains("0.675") ? 0.675f : kind.Contains("0.680") ? 0.68f : kind.Contains("slower") ? 0.5f : 1;
+        if (!later && !spare) Pace(share);
         var offer = Look(by);
+        if (spare) { Runner.Measured("at the hover: " + Carries); Pace(share); }
         if (later)
         {
             table.Check(offer.Step && offer.Full && offer.Needed, "a full attack after a step is offered: " + offer);
@@ -371,7 +387,7 @@ static class FiveFoot
         Runner.Measured("before the click: " + Carries);
         Order();
         Runner.Measured("after it: " + Carries);
-        table.Check(offer.Step == (again || share > 0.9f), "a step is offered when it can be walked: " + offer);
+        table.Check(offer.Step == (again || spare || share > 0.9f), "a step is offered when it can be walked: " + offer);
         table.Check(Taken && struckRider == offer.Rider && struckMount == offer.Mount, "offered " + offer.Rider + " and " + offer.Mount + ", made " + struckRider + " and " + struckMount);
         table.Check(offer.Step ? Table.Walked(table.Mount) == (struckMount == 2 ? 3 : 0) : Table.Walked(table.Mount) > 0 && Restart.Partner.MetersMovedByFiveFootStep == 0, "a step costs no movement, a ride does: " + Budgets);
     }

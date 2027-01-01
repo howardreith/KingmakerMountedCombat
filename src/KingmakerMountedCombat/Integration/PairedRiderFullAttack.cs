@@ -148,15 +148,17 @@ namespace KingmakerMountedCombat.Integration
             offerTarget = NativeHighlightedUnit.GetValue(context) as UnitEntityData;
             offerFull = (int)NativeSmartCursorIndex.GetValue(context) >= 0 && Convert.ToInt32(NativeAttackMode.GetValue(context)) == 1;
             offerStep = steps; offerTravelled = travelled; offerTimeMoved = partnerContext.TimeMoved;
-            // One attack after a ride is promised only where the cursor's way ends in reach and the mount can go that far in this turn.
-            if (!steps && !offerFull && !(NativePathReaches(context) && riderNativePath <= partnerContext.GetRemainingMovementRange(true, false))) offerTarget = null;
+            // One attack after a ride is promised only where the cursor's way ends in reach and the mount can go that far in this turn; its own
+            // attack only where its Standard action is still there on arrival. Farther off the order is an approach, as it is on foot.
+            if (!steps && !offerFull && !(NativePathReaches(context) && riderNativePath <= (ReferenceEquals(offerBy, relationship.Mount)
+                ? movementState.MetresKeepingStandard(relationship.Mount, true) : partnerContext.GetRemainingMovementRange(true, false)))) offerTarget = null;
         }
 
         // The way the mount was really given, asked before it takes the first tick towards the enemy that the cursor made an offer for. The offer
         // holds if the pair comes to strike on that way within what the mount may really walk for it: the allowance that this very tick is charged
         // against, in metres at the speed of its mover, with the limit of the order (PairedMountGrantedMetres). That is the rest of the step, or for
         // one attack after a ride the movement of this turn; for all the rider's attacks after a ride no more than the travel after which native
-        // still allows them. If not, the mount stands still, nothing is spent, and the order ends at its next tick (TakeStepRefusal). Only for the
+        // still allows them, and for an attack of the mount itself no more than leaves it the Standard action. If not, the mount stands still, nothing is spent, and the order ends at its next tick (TakeStepRefusal). Only for the
         // attack of the one the offer was made to, on that enemy. Until something is charged the allowance is read anew: the speed can change.
         private bool HoldsUnkeptOffer(TurnController context, float tick)
         {
@@ -175,6 +177,7 @@ namespace KingmakerMountedCombat.Integration
             if (grant == "single-move-first-tick") left = Math.Min(left, tick * movementState.MoverSpeed(relationship.Mount));
             else if (grant != "granted" && grant != "mount-movement-spent") return offerUnkept;
             if (offerFull && !steps && ReferenceEquals(offerBy, relationship.Rider)) left = Math.Min(left, Math.Max(0f, TurnController.MetersOfFiveFootStep - travelled));
+            if (!steps && ReferenceEquals(offerBy, relationship.Mount)) left = Math.Min(left, movementState.MetresKeepingStandard(relationship.Mount, false));
             if (!ReferenceEquals(way, offerWay)) { offerWay = way; offerNeeded = MetresToStrike(way.vectorPath, offerBy, offerTarget); }
             offerLeft = left;
             return offerUnkept = MountedRiderFullAttackPolicy.WayOutrunsStep(offerNeeded, left);
@@ -229,7 +232,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // How much of the way the mount walks until the one who is ordered can strike, by the very test that admits the blow: distance from both, and sight.
-        // Endless when it never can. The test is asked every five centimetres, from where the enemy first comes near enough.
+        // Endless when it never can. The test is asked every five centimetres, from where the enemy first comes near enough,
+        // and between the last place that fails it and the first that passes it down to a quarter of a millimetre.
         private float MetresToStrike(System.Collections.Generic.List<UnityEngine.Vector3> way, UnitEntityData by, UnitEntityData target)
         {
             const float Every = 0.05f;
@@ -240,10 +244,16 @@ namespace KingmakerMountedCombat.Integration
             {
                 var length = GeometryUtils.MechanicsDistance(from, way[next]);
                 var near = MountedRiderFullAttackPolicy.MetresToDisc(way[next].x - from.x, way[next].z - from.z, target.Position.x - from.x, target.Position.z - from.z, reach, length, out var arrives);
+                var start = from; var end = way[next];
+                Func<float, bool> strikes = at => probe.EvaluateNativeAdmissionAtMountPosition(length > 0f ? UnityEngine.Vector3.Lerp(start, end, at / length) : end, end - start) == MountedPairNativeAdmissionState.Admitted;
                 for (var at = near; arrives; at = Math.Min(length, at + Every))
                 {
-                    var place = length > 0f ? UnityEngine.Vector3.Lerp(from, way[next], at / length) : way[next];
-                    if (probe.EvaluateNativeAdmissionAtMountPosition(place, way[next] - from) == MountedPairNativeAdmissionState.Admitted) return metres + at;
+                    if (strikes(at))
+                    {
+                        var fails = Math.Max(near, at - Every);
+                        while (at - fails > 0.00025f) { var half = (at + fails) / 2f; if (strikes(half)) at = half; else fails = half; }
+                        return metres + at;
+                    }
                     if (at >= length) break;
                 }
                 metres += length; from = way[next];

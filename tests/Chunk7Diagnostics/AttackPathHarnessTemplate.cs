@@ -474,6 +474,7 @@ namespace Kingmaker.EntitySystem.Entities
         public bool IsSurprising() => Surprising;
         public bool IsActingSurpriseCommands() => false;
         public bool UsedStandardAction() => !HasStandard || CombatState.Cooldown.StandardAction > 0f;
+        public bool UsedTwoMoveAction() => CombatState.Cooldown.MoveAction > (IsMoveActionRestricted() ? 0f : 3f);
         public bool IsAbleToAct() => Descriptor.State.CanAct;
         public bool HasMoveAction() { throw new NotSupportedException("Standing up is not modelled."); }
         // PR #70 R1-F9: an ordinary (full) plan whose first attack uses another weapon than a single attack would.

@@ -628,6 +628,17 @@ namespace KingmakerMountedCombat.Integration
                 SettingsRoot.Instance.AutoStopAfterFirstMoveAction.CurrentValue) * speed;
         }
 
+        // How far the actor may still walk, a step apart, and then attack by itself: at the speed of its mover, or at the one the game counts by.
+        internal float MetresKeepingStandard(UnitEntityData actor, bool counted)
+        {
+            Allocation allocation;
+            if (actor == null || !allocations.TryGetValue(actor, out allocation) || !allocation.Prepared) return 0f;
+            float speed, nominal;
+            ReadSpeeds(actor, out speed, out nominal);
+            return MountedMovementState.SecondsKeepingStandard(Math.Max(allocation.MoveUsed, actor.CombatState.Cooldown.MoveAction),
+                allocation.StandardUsed || actor.UsedStandardAction(), actor.IsMoveActionRestricted()) * (counted ? nominal : speed);
+        }
+
         // PR #70 R1-F6: the allocation is in the state where native grants exactly one frame's tick (MountedMovementState.FirstTickOnly).
         internal bool FirstTickOnly(UnitEntityData actor, bool step, bool singleMove)
         {

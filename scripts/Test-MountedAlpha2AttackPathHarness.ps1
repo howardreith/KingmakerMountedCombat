@@ -125,7 +125,7 @@ $members=[ordered]@{
  'CARRIER_PATH_HOOKS'=(ExtractRegion $patch '            internal static void CarrierPathRequestPrefix(UnitMovementAgent __instance, out Pathfinding.Path __state)' '            internal static bool CompleteMovementPrefix(UnitMovementAgent __instance)')
  'DEFERRED_CARRIER'=(ExtractRegion $command '        // PR-1 review R1-F4: a carrier waiting behind older work.' '        private void TickApproach()')
  'APPROACHING_BEFORE_ATTACK'=(ExtractRegion $command '        // PR-1 review R1-F8: also before native start' '        internal bool ValidateNativeSequenceTarget()')
- 'START_CHILD'=(Extract $command 'private void StartChildAttack()')
+ 'START_CHILD'=(Extract $command 'private bool EndIfTheRideTookTheStrike()')+"`n"+(Extract $command 'private void StartChildAttack()')
  'OBSERVE_ADMISSION'=(Extract $command 'private void ObserveNativeAdmission(MountedPairNativeAdmissionState state)')
  'ON_ACTION'=(Extract $command 'protected override ResultType OnAction()')
  # PR #75 review round 3: the production in-routine continuation (native UnitAttack.UpdateTarget's rule over the actor's remembered enemies).

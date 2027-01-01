@@ -158,6 +158,11 @@ namespace KingmakerMountedCombat.Domain
             return total;
         }
 
+        // The seconds an actor may still walk, apart from a step, and have its Standard action left for an attack of its own: native takes the
+        // Standard for every second after the first Move action. One who has a single action left either walks or attacks.
+        public static float SecondsKeepingStandard(float moveUsed, bool standardUsed, bool moveRestricted) =>
+            standardUsed || moveRestricted ? 0f : Math.Max(0f, 3f - moveUsed);
+
         // A step that was walked to its end can leave a rounding remnant: the counters add up floats, and the travel is read from positions that
         // are floats too. A tick that would move the mount less than 0.01 mm counts as no movement (StepMinimumDisplacementMetres), so an order
         // admitted on such a remnant breaks off at once. Below this limit a step is called used up; docs/SPENT-STEP.md has the measurements.

@@ -53,7 +53,7 @@ namespace KingmakerMountedCombat.Tests
             Near(MountedRiderFullAttackPolicy.MetresToDisc(-4f, 0f, 4f, 0f, 2.9f, 4f, out arrives), 4f, "Away from the enemy"); TestRunner.True(!arrives, "It arrives walking away.");
             Near(MountedRiderFullAttackPolicy.MetresToDisc(1f, 0f, 2f, 0f, 2.9f, 1f, out arrives), 0f, "Already in reach"); TestRunner.True(arrives, "It is there.");
             Near(MountedRiderFullAttackPolicy.MetresToDisc(0f, 0f, 4f, 0f, 2.9f, 0f, out arrives), 0f, "A leg without length"); TestRunner.True(!arrives, "It arrives without moving.");
-            TestRunner.True(!MountedRiderFullAttackPolicy.WayOutrunsStep(Step, Step) && MountedRiderFullAttackPolicy.WayOutrunsStep(Step + 0.02f, Step), "The end of the step is not the limit.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.WayOutrunsStep(Step, Step) && MountedRiderFullAttackPolicy.WayOutrunsStep(Step + 0.001f, Step), "The end of the step is not the limit.");
             TestRunner.True(!MountedRiderFullAttackPolicy.WayOutrunsStep(float.NaN, Step), "An unknown way took the step away.");
             TestRunner.True(MountedRiderFullAttackPolicy.WayOutrunsStep(float.PositiveInfinity, Step), "A way that leads nowhere kept the step.");
         }
