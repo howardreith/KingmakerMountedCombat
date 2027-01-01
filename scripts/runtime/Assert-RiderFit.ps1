@@ -9,6 +9,9 @@ function Assert-RiderFitEntry($Watch, [string]$Step, [string]$Settling) {
     if ($null -eq $Watch -or [int](Get-KmcPlanField $Watch 'frames') -lt 1) { throw "Nobody watched the way into the pose before $Step." }
     if ($null -ne (Get-KmcPlanField $Watch 'fault')) { throw "The way into the pose before $Step could not be measured: $($Watch.fault)" }
     $own = Get-KmcPlanField (Get-KmcPlanField $Watch 'framesByStep') $Settling; if (-not (Test-KmcPlanInteger $own) -or $own -lt 1) { throw "Before $Step this rider was measured on no frame of $Settling." }
+    # Nor may both legs ever lie on one side of the back, however little the rider has settled.
+    $sides = Get-KmcPlanField $Watch 'legsOnOneSideByStep'; if ($null -eq $sides) { throw "Before $Step nothing says whether both legs lay on one side." }
+    $crossed = Get-KmcPlanField $sides $Settling; if ($null -ne $crossed -and $crossed -ne 0) { throw "Before $Step both legs were on one side in $crossed frames of $Settling." }
     if ($null -ne (Get-KmcPlanField $Watch 'meshFault') -or [int](Get-KmcPlanField $Watch 'meshFrames') -ne [int]$Watch.frames) { throw "On the way into the pose before $Step the drawn rider was measured in $(Get-KmcPlanField $Watch 'meshFrames') of $($Watch.frames) frames: $(Get-KmcPlanField $Watch 'meshFault')" }
 }
 $body = $null; $pair = $null; $pet = $null; $skeleton = $null; $seats = 0

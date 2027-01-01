@@ -37,9 +37,15 @@ namespace KingmakerMountedCombat.Diagnostics
             return plan == "bearboar-wolf-tall" || plan == "bearboar-leopard-tall" || plan != null && plan.StartsWith("bearboar-", StringComparison.Ordinal) && plan.EndsWith("-halforc", StringComparison.Ordinal);
         }
 
-        // The seconds in which such a rider is judged while nobody moves or acts: after each body, and the long wait of the two tall ones. And the settling before them, when the
-        // Mount order is done and a rider must be there to look at; how deep a limb lies then is the reader's question, not this one's.
-        internal static bool LookedAtThroughout(string plan, string step) { return OncePerFrame(plan) && step != null && (step == "stand" || step == "settle" || step.StartsWith("still-", StringComparison.Ordinal) || step.StartsWith("settle-", StringComparison.Ordinal)); }
+        // The steps of those plans between a Mount order and the dismount, each of them: a rider must be there to look at from the settling on, standing, moving and fighting. A look
+        // that was due there and found nobody is a fault of the watch. How deep a limb lies while the rider settles is the reader's question, not this one's.
+        private static readonly string[] Mounted = { "settle", "rest", "run", "ran", "turn", "turned", "stand", "stood", "spawn-pair", "hit-pair", "own-pair", "on-pair", "stop-pair", "fought", "clear-pair" };
+        internal static bool LookedAtThroughout(string plan, string step)
+        {
+            if (!OncePerFrame(plan) || step == null) return false;
+            return plan.EndsWith("-tall", StringComparison.Ordinal) ? Array.IndexOf(Mounted, step) >= 0
+                : step.StartsWith("settle-", StringComparison.Ordinal) || step.StartsWith("still-", StringComparison.Ordinal) || step.StartsWith("seat-", StringComparison.Ordinal);
+        }
 
         // Whether the drawn rider of one look was measured whole, by the rules a single observation is held to (Assert-BarebackMesh): the merged body on its own bones, every mesh told apart by
         // its bones, no skin of either unread, and both legs drawn below the knee, a shin and a boot on each side: without points of its own a part is zero deep, which is no finding.

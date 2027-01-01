@@ -368,7 +368,18 @@ foreach ($c in @(
     @('a still look with a covered boot', 'has its left boot covered', { (& $of 'seat-both').seat[0].seat.riderMesh.bootCover.left.covered = 21 }),
     @('no dismount', 'did not dismount', { (& $of 'off-both').dismounted = $false }),
     @('still mounted at the end', 'still mounted', { $run.finish.mounted = 1 }))) { Try-Plan 'dog-alert' $c[0] $c[1] $c[2] }
-Test-That 'a missing look is told only from the settling on, in those plans' ($code::LookedAtThroughout('bearboar-dog-halforc', 'still-elf-female-0') -and $code::LookedAtThroughout('bearboar-wolf-tall', 'stand') -and -not $code::LookedAtThroughout('bearboar-wolf-bodies', 'stand') -and $code::LookedAtThroughout('bearboar-dog-halforc', 'settle-elf-female-0') -and $code::LookedAtThroughout('bearboar-leopard-tall', 'settle') -and -not $code::LookedAtThroughout('bearboar-dog-halforc', 'on-elf-female-0') -and -not $code::LookedAtThroughout('bearboar-leopard-tall', 'mount') -and -not $code::LookedAtThroughout('bearboar-dog-bodies', 'settle-x') -and -not $code::LookedAtThroughout('bearboar-dog-bodies', 'still-x') -and -not $code::LookedAtThroughout('bearboar-dog-halforc', $null))
+$missed = @(foreach ($name in @('dog','wolf','elk','smilodon','leopard','monitorlizard' | ForEach-Object { "bearboar-$_-halforc" }) + 'bearboar-wolf-tall' + 'bearboar-leopard-tall') {
+    $up = $false; $held = 0
+    foreach ($step in ([IO.File]::ReadAllText((Join-Path $plans "$name.json")) | ConvertFrom-Json).steps) {
+        if ($step.do -ceq 'dismount') { $up = $false }
+        if ($code::LookedAtThroughout($name, [string]$step.id) -ne $up) { "$name $($step.id)" }
+        if ($up) { $held++ }
+        if ($step.do -ceq 'mount') { $up = $true }
+    }
+    if ($held -lt 14) { "$name has only $held mounted steps" }
+})
+Test-That "a look is due in every step between Mount and dismount of those eight plans, and in no other$(if ($missed) { ': ' + ($missed -join ', ') })" ($missed.Count -eq 0)
+Test-That 'a missing look is told in those plans alone' (-not $code::LookedAtThroughout('bearboar-wolf-bodies', 'stand') -and -not $code::LookedAtThroughout('bearboar-dog-bodies', 'settle-x') -and -not $code::LookedAtThroughout('bearboar-dog-bodies', 'still-x') -and -not $code::LookedAtThroughout('bearboar-smilodon-tall', 'run') -and -not $code::LookedAtThroughout($null, 'run') -and -not $code::LookedAtThroughout('bearboar-dog-halforc', $null))
 Test-That 'a drawn rider counts as measured only when whole' ($null -eq $code::Unmeasured($true, 0.01, 0, 0, 0, 0, @(60, 55), @(60, 55)) -and $code::Unmeasured($true, 0.01, 0, 0, 0, 0, @(60, 0), @(60, 0)) -clike '60 and 0 points were drawn on the shins, 60 and 0 on the boots' -and $code::Unmeasured($true, 0.01, 0, 0, 0, 0, @(60, 40), @(60, 40)) -clike '120 and 80*' -and $code::Unmeasured($false, 0.01, 0, 0, 0, 0, @(60, 60), @(60, 60)) -clike '*merged*' -and $code::Unmeasured($true, $null, 0, 0, 0, 0, @(60, 60), @(60, 60)) -clike '*merged*' -and $code::Unmeasured($true, 0.03, 0, 0, 0, 0, @(60, 60), @(60, 60)) -clike '*merged*' -and $code::Unmeasured($true, 0.01, 1, 0, 0, 0, @(60, 60), @(60, 60)) -clike '1 drawn*' -and $code::Unmeasured($true, 0.01, 0, 1, 0, 0, @(60, 60), @(60, 60)) -clike '1 covers*' -and $code::Unmeasured($true, 0.01, 0, 0, 1, 0, @(60, 60), @(60, 60)) -clike '*1 unread*' -and $code::Unmeasured($true, 0.01, 0, 0, 0, 1, @(60, 60), @(60, 60)) -clike '*1 of the mount' -and
     $code::Unmeasured($true, 0.01, 0, 0, 0, 0, @(120, 120), @(0, 0)) -clike '120 and 120 points were drawn on the shins, 0 and 0 on the boots' -and $code::Unmeasured($true, 0.01, 0, 0, 0, 0, @(120, 120), @(1, 0)) -clike '*1 and 0 on the boots' -and
     $code::Unmeasured($true, 0.01, 0, 0, 0, 0, @(0, 1), @(120, 120)) -clike '0 and 1 points*' -and $code::Unmeasured($true, 0.01, 0, 0, 0, 0, @(1, 0), @(120, 120)) -clike '1 and 0 points*' -and $code::Unmeasured($true, 0.01, 0, 0, 0, 0, @(120, 120), @(0, 1)) -clike '*0 and 1 on the boots' -and
