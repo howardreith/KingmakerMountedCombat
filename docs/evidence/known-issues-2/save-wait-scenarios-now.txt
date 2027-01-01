@@ -1,0 +1,30 @@
+The SaveWaits scenarios on this branch, offline on the development machine, no game was started, 1 January 2027.
+Commit 891b567bf6184d28ba1cbd582e20d5f59f61dd0d; what follows it is evidence only. DLL SHA-256 4cbbebd8b8c6e1b0169aea2dd431dd8b0b3f8853566d61b297bda2fb83128812.
+The same scenarios on released main are in save-wait-scenarios.txt, on the first version of this branch in save-wait-scenarios-round1.txt.
+
+PASS SaveWaits.Charge:a charge - Outside a fight a save waits: a Mounted Charge is refused, costs nothing and can be ordered again once the save has had its turn; a ride goes on and the save waits no longer for it
+PASS SaveWaits.Charge:a charge with no save - Outside a fight a save waits: a Mounted Charge is refused, costs nothing and can be ordered again once the save has had its turn; a ride goes on and the save waits no longer for it
+PASS SaveWaits.Charge:a ride - Outside a fight a save waits: a Mounted Charge is refused, costs nothing and can be ordered again once the save has had its turn; a ride goes on and the save waits no longer for it
+PASS SaveWaits.DeadCaster:its end interrupts a living caster too - Before a save the spell that a dead caster left behind is ended: that asks for no pause, and every other pause stays
+PASS SaveWaits.DeadCaster:its end starts a battle that pauses - Before a save the spell that a dead caster left behind is ended: that asks for no pause, and every other pause stays
+PASS SaveWaits.DeadCaster:its end starts a battle that pauses, from within the game's tick - Before a save the spell that a dead caster left behind is ended: that asks for no pause, and every other pause stays
+PASS SaveWaits.DeadCaster:nothing else - Before a save the spell that a dead caster left behind is ended: that asks for no pause, and every other pause stays
+PASS SaveWaits.DeadCaster:the player had paused - Before a save the spell that a dead caster left behind is ended: that asks for no pause, and every other pause stays
+PASS SaveWaits.DeadCaster:the same spell interrupted without a save - Before a save the spell that a dead caster left behind is ended: that asks for no pause, and every other pause stays
+PASS SaveWaits.DeadCaster:the save comes from within the game's tick - Before a save the spell that a dead caster left behind is ended: that asks for no pause, and every other pause stays
+PASS SaveWaits.Order:an attack on an enemy - While a save waits, help for a friend is held and given once afterwards; an attack on an enemy begins at once and the save is refused, to be asked for again
+PASS SaveWaits.Order:help for a friend - While a save waits, help for a friend is held and given once afterwards; an attack on an enemy begins at once and the save is refused, to be asked for again
+PASS SaveWaits.RefusedOrder:in real time - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+PASS SaveWaits.RefusedOrder:in real time, and the order is the mount's - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+PASS SaveWaits.RefusedOrder:in real time, and the refusal cannot be reported either - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+PASS SaveWaits.RefusedOrder:in real time, beside a reaction - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+PASS SaveWaits.RefusedOrder:in real time, the mount's order, beside a reaction of the rider - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+PASS SaveWaits.RefusedOrder:in turns - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+PASS SaveWaits.RefusedOrder:in turns, and the refusal cannot be reported either - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+PASS SaveWaits.RefusedOrder:in turns, beside a reaction - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+PASS SaveWaits.Unload:queued behind the game's own loading - The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once none is left it unloads
+PASS SaveWaits.Unload:queued behind the game's own loading, the mod switched off - The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once none is left it unloads
+PASS SaveWaits.Unload:waiting, written and queued - The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once none is left it unloads
+PASS SaveWaits.Window - A manual save from an open window, while something is under way: the player is told that the slot is unchanged and to close the window and save again; then its writer begins
+
+Mounted interaction behaviour: 24 passed, 0 failed.
