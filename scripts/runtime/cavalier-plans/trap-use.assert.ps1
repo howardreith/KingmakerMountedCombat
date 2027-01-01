@@ -105,6 +105,21 @@ function Assert-Tried([string]$Step, [string[]]$Played) {
     if ($r.removed -ne $true) { throw "In $Step the trap was not removed." }
     return $r
 }
+# What the player did in one stage, in order, each time with who moved right before and right after it. The game's stop takes the way from under a walk in the same call, and may leave the
+# order itself as it is to walk on later. So whoever was not meant still moves when the call returns.
+$script:hands = @{ hover = 'select,on,off'; refused = 'select,click'; click = 'select,click'; again = 'select,click' }
+function Assert-GoesOn([string]$Step, [string]$What, [string]$Does, [int]$Who, [string]$Unit, [switch]$IfWalking) {
+    $row = @((Get-Stage $Step $What).inputs | Where-Object { [string]$_.what -ceq $Does }); if ($row.Count -ne 1 -or @($row[0].before).Count -ne 3 -or @($row[0].after).Count -ne 3) { throw "In $Step '$Does' of '$What' does not say who was moving." }
+    $was = @($row[0].before)[$Who]; $is = @($row[0].after)[$Who]
+    if ($IfWalking -and $was -eq $false) { return }
+    if ($was -ne $true -or $is -ne $true) { throw "In $Step $Unit was moving before '$Does' of '$What': $was, and after it: $is." }
+}
+function Assert-Hands([string]$Step) {
+    foreach ($stage in @((Get-KmcPlanRow $Run $Step).result.stages | Where-Object { [string]$_.what -cne 'walk' })) {
+        $want = $script:hands[[string]$stage.what]; if ($null -ne (Get-KmcPlanField $stage 'calledOff')) { $want += ',select rider,call off' }
+        if ((@($stage.inputs | ForEach-Object { [string]$_.what }) -join ',') -cne $want) { throw "In $Step the player did '$(@($stage.inputs | ForEach-Object { [string]$_.what }) -join ',')' in '$($stage.what)', not '$want'." }
+    }
+}
 # One walk by its own number: under way before the click and still the same one up to it, through the mouse and the refused order, really moving and not yet arrived.
 function Get-Walk([string]$Step, [int]$Who, [string]$Unit) {
     $click = Get-Stage $Step 'click'; $id = [int]@((Get-Stage $Step 'walk').walksAfter)[$Who]; $seen = @()
@@ -112,6 +127,7 @@ function Get-Walk([string]$Step, [int]$Who, [string]$Unit) {
     $seen += [int]@($click.walks)[$Who]
     if ($id -le 0 -or @($seen | Where-Object { $_ -ne $id }).Count) { throw "In $Step $Unit was not on one and the same walk until the click: $id, then $($seen -join ', ')." }
     foreach ($stage in (Get-Stage $Step 'hover'), (Get-Stage $Step 'refused'), $click) { if (@($stage.moving)[$Who] -ne $true -or @($stage.arrived)[$Who] -ne $false) { throw "In $Step $Unit was not walking when '$($stage.what)' began." } }
+    Assert-Hands $Step; foreach ($input in @('hover','select'), @('hover','on'), @('hover','off'), @('refused','select'), @('refused','click'), @('click','select')) { Assert-GoesOn $Step $input[0] $input[1] $Who $Unit }
     foreach ($what in 'hover','refused') { $stage = Get-Stage $Step $what; if ((Get-Gap $stage.from[$Who] $stage.to[$Who]) -le 0.02) { throw "In $Step $Unit stood still during '$what'." } }
     $rows = @(Get-Orders $Step $Unit | Where-Object { [int]$_.command -eq $id })
     if (@($rows | Where-Object { [string]$_.type -cne 'UnitMoveTo' -or [int]$_.f -lt [int]$click.frame }).Count) { throw "In $Step the walk of $Unit was over before the click." }
@@ -142,6 +158,9 @@ function Assert-Other([string]$Step) {
     $click = Get-Stage $Step 'click'; $r = (Get-KmcPlanRow $Run $Step).result
     $id = Get-Walk $Step 2 'secondMount'
     if ([int]@($click.walksClicked)[2] -ne $id -or (Get-Gap $click.from[2] $click.to[2]) -le 0.3) { throw "In $Step the click took the animal that was not selected off its walk." }
+    # Through every later thing the player does as well, for as long as it is on its way.
+    Assert-GoesOn $Step 'click' 'click' 2 'secondMount'
+    foreach ($stage in @($r.stages | Where-Object { [string]$_.what -cin @('click','again') })) { foreach ($row in @($stage.inputs)) { Assert-GoesOn $Step ([string]$stage.what) ([string]$row.what) 2 'secondMount' -IfWalking } }
     $since = [int](Get-Stage $Step 'walk').endFrame; if (@(Get-Orders $Step 'secondMount' | Where-Object { [int]$_.command -ne $id -and [int]$_.f -gt $since }).Count) { throw "In $Step the animal that was not selected got another order." }
     $ends = @(Get-Orders $Step 'secondMount' | Where-Object { [string]$_.phase -ceq 'end' -and [int]$_.command -eq $id })
     if ($ends.Count -ne 1 -or [string]$ends[0].type -cne 'UnitMoveTo' -or [string]$ends[0].result -cne 'Success' -or [int]$ends[0].f -le [int]$click.frame -or (Get-Gap $click.to[2] $r.otherTo) -gt 1) { throw "In $Step the animal that was not selected did not finish its own walk." }
@@ -154,6 +173,8 @@ function Assert-CalledOff([string]$Step, [bool]$Stands) {
     $way = @($click.approaches)[0]; $live = Get-KmcPlanField $click 'carrying'
     if ((Get-Gap $click.from[0] $r.at) - (Get-Gap $click.interrupted $r.at) -lt 0.9) { throw "In $Step the pair was not on its way to the trap when it was called off." }
     if ($null -eq $live -or $live.finished -ne $false -or $live.installed -ne $true -or [double]$live.closed -lt 0.9 -or [int]$live.move -ne [int]$way.move -or [int]$live.order -ne [int]$click.order -or [int]$way.frame -gt [int]$click.calledOff) { throw "In $Step no live way carried the order when it was called off." }
+    # Choosing the rider alone stopped nothing: the way was still live, and moving, after it.
+    Assert-GoesOn $Step 'click' 'select rider' 0 'riderMount'; if ($live.moving -ne $true) { throw "In $Step the mount was not moving when it was called off." }
     if ((@($click.calledOffBy) -join ',') -cne 'rider') { throw "In $Step '$(@($click.calledOffBy) -join ',')' was selected to call it off, not the rider." }
     if (@($r.attempts | Where-Object { [string]$_.what -cne 'no skill' -and [int]$_.frame -lt [int]$again.frame }).Count) { throw "In $Step the trap was tried after all." }
     $own = @(Get-Orders $Step 'rider' | Where-Object { [int]$_.command -eq [int]$click.order })
