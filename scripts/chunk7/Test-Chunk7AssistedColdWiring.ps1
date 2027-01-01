@@ -34,7 +34,7 @@ Check 'closed cold family registered once as save-backed compound' $false {if(@(
 foreach($alias in @('CHUNK7-ASSISTED-COLD-INVENTORY','chunk7-assisted-cold','chunk7-assisted-cold-inventory-any')){Check ('inexact scenario unavailable '+$alias) $false {if(Test-KmcChunk7AssistedColdInventoryScenario $alias){throw 'Alias admitted.'}}}
 $body=[IO.File]::ReadAllText((Join-Path $testRuntime 'Test-RuntimeRequest.ps1'));$import=". (Join-Path "+'$PSScriptRoot'+" 'RuntimeHarness.Common.ps1')"
 if(([regex]::Matches($body,[regex]::Escape($import))).Count-ne1){throw 'Actual validator import boundary changed.'}
-$validator=[scriptblock]::Create($body.Replace($import,'# Common already loaded; unchanged full validator follows.'))
+$validator=[scriptblock]::Create($body.Replace($import,'# Common already loaded; unchanged full validator follows.').Replace('$PSScriptRoot',"'"+$testRuntime.Replace("'","''")+"'"))
 function Validate($Q){$p=Join-Path $testOutput 'request.json';[IO.File]::WriteAllText($p,($Q|ConvertTo-Json -Depth 80),[Text.UTF8Encoding]::new($false));&$validator -RequestPath $p|Out-Null}
 Check 'full actual request admits exact cold Manual' $false {Validate (New-Request)}
 # Owner-seed kind through the same full request validator: registry-supplied names, seed pins only.
@@ -100,8 +100,10 @@ foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){
  Check ($leaf+' duplicate row refuses') $true {$q=Copy-Test $result;$q.subscenarioResults[1].name=$q.subscenarioResults[0].name;Assert-SubscenarioResults $q}
 }
 $gameAst=Ast (Join-Path $testRuntime 'Test-RuntimeGameResult.ps1')
+# The reader sets this value in a line of its own, and both counts read it.
+$upgrade=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$f2Upgrade'},$true));if($upgrade.Count-ne1){throw 'Exact upgrade selection boundary differs.'}
 foreach($name in @('expectedNativeWrites','expectedWorkingLoads')){
- $nodes=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq('$'+$name)},$true));if($nodes.Count-ne1){throw 'Actual quota assignment changed.'};$quota=[scriptblock]::Create($nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$name)
+ $nodes=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq('$'+$name)},$true));if($nodes.Count-ne1){throw 'Actual quota assignment changed.'};$quota=[scriptblock]::Create($upgrade[0].Extent.Text+[Environment]::NewLine+$nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$name)
  foreach($family in @('chunk7-assisted-cold-inventory','fixture-intake')){$game=[pscustomobject]@{scenario=$family};$request=New-Request;$request.scenario=$family;$assistedFixture=$nativeBootstrap=$alternating=$campaignB=$absentKmc=$false;$expected=if($name-ceq'expectedNativeWrites'){0}else{1};Check ('actual '+$family+' quota '+$name) $false {if((&$quota)-ne$expected){throw 'Exact quota differs.'}}}
 }
 $runnerPath=Join-Path $testRuntime 'Invoke-KingmakerRuntimeScenario.ps1';$runner=Ast $runnerPath;$metadata=Get-Command $runnerPath

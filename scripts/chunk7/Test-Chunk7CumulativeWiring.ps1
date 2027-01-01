@@ -22,7 +22,7 @@ Good 'closed cumulative acquisition registered once as save-backed compound' {if
 foreach($alias in @('CHUNK7-BOOTSTRAP-MANUAL-SEED','chunk7-cold-inventory','chunk7-cumulative-acquisition-any')){Good ('inexact family unavailable '+$alias){if(Test-KmcChunk7CumulativeScenario $alias){throw 'Alias accepted'}}}
 $body=[IO.File]::ReadAllText((Join-Path $bridgeRuntime 'Test-RuntimeRequest.ps1'));$import=". (Join-Path "+'$PSScriptRoot'+" 'RuntimeHarness.Common.ps1')"
 if(([regex]::Matches($body,[regex]::Escape($import))).Count-ne1){throw 'Actual request import boundary changed'}
-$validator=[scriptblock]::Create($body.Replace($import,'# Common already loaded; actual validator body follows.'))
+$validator=[scriptblock]::Create($body.Replace($import,'# Common already loaded; actual validator body follows.').Replace('$PSScriptRoot',"'"+$bridgeRuntime.Replace("'","''")+"'"))
 function Validate($Q){$path=Join-Path $bridgeOutput 'request.json';[IO.File]::WriteAllText($path,(ConvertTo-KmcChunk7Canonical $Q),[Text.UTF8Encoding]::new($false));&$validator -RequestPath $path|Out-Null}
 Good 'full request accepts exact one-Manual-load one-Manual-write family' {Validate (Request)}
 # The runner holds its request as an ordered dictionary until serialization; the selection assert must detect dictionary keys too.
@@ -61,9 +61,11 @@ foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){
  Bad ($leaf+' obsolete Auto row') {Assert-SubscenarioResults $auto}
 }
 $gameAst=Ast (Join-Path $bridgeRuntime 'Test-RuntimeGameResult.ps1')
+# The reader sets this value in a line of its own, and both counts read it.
+$upgrade=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$f2Upgrade'},$true));if($upgrade.Count-ne1){throw 'Exact upgrade selection boundary differs.'}
 foreach($quotaName in @('expectedNativeWrites','expectedWorkingLoads')){
  $nodes=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq('$'+$quotaName)},$true));if($nodes.Count-ne1){throw 'Exact quota assignment changed'}
- $quota=[scriptblock]::Create($nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$quotaName)
+ $quota=[scriptblock]::Create($upgrade[0].Extent.Text+[Environment]::NewLine+$nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$quotaName)
  foreach($family in @('chunk7-cumulative-acquisition','fixture-intake')){
   $game=[pscustomobject]@{scenario=$family};$request=Request;$request.scenario=$family;$nativeBootstrap=$assistedFixture=$alternating=$campaignB=$absentKmc=$false;$assistedWriteCount=0
   $wanted=if($quotaName-ceq'expectedNativeWrites'-and$family-ceq'fixture-intake'){0}else{1};Good ('actual '+$family+' '+$quotaName){if((&$quota)-ne$wanted){throw 'Native quota differs'}}

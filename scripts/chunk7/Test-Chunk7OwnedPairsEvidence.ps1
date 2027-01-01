@@ -7,6 +7,9 @@ if(-not$FixturePath){$FixturePath=Join-Path $repo 'tests/Chunk7Diagnostics/Owned
 if(-not$OutputDirectory){$OutputDirectory=Join-Path (Get-KmcLabRoot) ('analysis-cache/chunk7-owned-readers-'+[Guid]::NewGuid().ToString('N'))}
 $clock=[Diagnostics.Stopwatch]::StartNew();$results=[Collections.Generic.List[object]]::new()
 $fixtures=(Get-Content -LiteralPath $FixturePath -Raw|ConvertFrom-Json).fixtures
+# The stored real-time core fixture predates the present words of the refusal while Mounted Charge is off (MountedChargeDisabledReason); only these are brought up to date.
+$oldRefusals=@($fixtures|ForEach-Object{$o=$_.artifact.observations;if($o.PSObject.Properties['defaultOffCharge']){$o.defaultOffCharge}}|Where-Object{$_.reason-ceq'Enable Mounted Charge in the KMC mod settings.'})
+if($oldRefusals.Count-ne2){throw 'The stored refusals of a Charge that is off differ.'};foreach($row in $oldRefusals){$row.reason='Mounted Charge is not available.'}
 # The stored RT Charge fixture predates rider A's observed equipped-weapon record (7E X2); add the melee shape here.
 function New-KmcChargeWeaponState([long]$HandSet=0,[string]$Blueprint='35dfad6517f401145af54111be04d6cf'){[pscustomobject][ordered]@{handSet=$HandSet;primaryItem=4711;primaryBlueprint=$Blueprint;category='Longsword';melee=$true;ranged=$false;firstWeaponIsPrimary=$true}}
 function New-KmcTestChargePlacement($Position){$g=@($Position|ForEach-Object{[double]$_});$m=@($g[0],$g[1],($g[2]-8.0));[pscustomobject][ordered]@{contract='chunk7-rt-charge-target-placement-v2';mountPosition=$m;riderPosition=@($g[0],($g[1]+1.4),($g[2]-8.0));mountCorpulence=0.9;minimumChargeRange=4.65;maximumChargeRange=30.48;units=@([pscustomobject][ordered]@{id='far-unit';position=@(($g[0]+10.0),$g[1],$g[2]);corpulence=0.5});candidates=@([pscustomobject][ordered]@{angle=0.0;distance=8.0;requested=@($g);walkable=$true;goal=@($g);traceEnd=@($g);traceExact=$true;laneBlocker=$null;eligible=$true});selected=0;position=@($g)}}

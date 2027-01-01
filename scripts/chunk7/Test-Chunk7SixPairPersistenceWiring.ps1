@@ -31,7 +31,7 @@ function Get-WiringFindings([string]$Text){
  $findings=[Collections.Generic.List[string]]::new()
  try{
   $update=Get-Method $Text 'internal void Update()'
-  if((Get-Count $update '|| SixPairCase ? 300 : 180)')-ne1){$findings.Add('deadline')}
+  if((Get-Count $update '|| SixPairCase || CompanionNamesCase ? 300 : 180)')-ne1){$findings.Add('deadline')}
   if(-not(Test-Ordered $update @('if (Cold)','ObserveCold();','if (CombatCase) { BeginCombatContinuation(); Next(20); } else if (SixPairCase) BeginSixPairContinuation(); else Next(10);','if (CombatController.IsInTurnBasedCombat()) return;'))){$findings.Add('cold stage 0 continuation')}
   if(-not(Test-Ordered $update @('if (inherited != null)','inherited.RequirePreserved(); Pass("C7-owned-pairs-inherited-custody");','if (SixPairCase) BeginSixPairMounts(); else Next(1);','break;','var acquisition = new JObject();'))){$findings.Add('producer stage 0 mounts')}
   if(-not(Test-Ordered $update @('case 4:','ObserveSaved();','if (OwnedSchema1SourceCase) { BeginCleanup(); break; }','if (CombatCase) { BeginCombatContinuation(); Next(20); } else if (SixPairCase) BeginSixPairContinuation(); else Next(10);','case 300: case 301: case 310: case 311:','UpdateSixPairPersistence(); break;','case 41:'))){$findings.Add('producer stage 4 continuation and six stages')}
@@ -41,7 +41,7 @@ function Get-WiringFindings([string]$Text){
   $owners=Get-Method $Text 'private void AssertOwners()'
   if(-not(Test-Ordered $owners @('if (CombatCase) { AssertCombatOwners(); return; }','if (SixPairCase) { AssertSixPairOwners(); return; }','Require(Mounted(firstRider, firstMount)'))){$findings.Add('owner assertion dispatch')}
   $saved=Get-Method $Text 'private void ObserveSaved()'
-  if(-not(Test-Ordered $saved @('saved?.Pairs.Length == (SixPairCase ? 6 : OwnedSchema1SourceCase ? 1 : 2)','AssertOwners(); AssertSlots(); AssertDebt(saved);','snapshots.Add(Capture("native-write-complete"));','if (SixPairCase) RecordSixPairSaved();','else Pass("C7-persistence-native-category-all-pair-archive");'))){$findings.Add('save readback')}
+  if(-not(Test-Ordered $saved @('saved?.Pairs.Length == (SixPairCase ? 6 : OwnedSchema1SourceCase || RiderFallCase ? 1 : 2)','AssertOwners(); AssertSlots(); AssertDebt(saved);','snapshots.Add(Capture("native-write-complete"));','if (SixPairCase) RecordSixPairSaved();','else Pass("C7-persistence-native-category-all-pair-archive");'))){$findings.Add('save readback')}
   $name=Get-Expression $Text 'internal static string NativeName(SaveInfo.SaveType type, Chunk7OwnedPairsSelection owned) =>'
   if(-not$name.Contains('type == SaveInfo.SaveType.Manual && owned?.IsSixPairSave == true ? Chunk7OwnedPairsSelection.SixPairManualName :')){$findings.Add('native Manual name')}
   $reserved=Get-Expression $Text 'internal static string NativeName(SaveInfo.SaveType type, Chunk7OwnedPairsSelection owned, string checkpoint) =>'
@@ -56,7 +56,7 @@ $actual=Get-WiringFindings $text
 Check ('actual shared engine routes every six-pair hook in place'+$(if($actual.Count){' (missing: '+($actual-join', ')+')'}else{''})) ($actual.Count-eq0)
 # Self-test: each hook removed or misplaced must be detected by its own finding.
 $mutations=[ordered]@{
- 'deadline'=@('|| SixPairCase ? 300 : 180)',') ? 300 : 180)')
+ 'deadline'=@('|| SixPairCase || CompanionNamesCase ? 300 : 180)','|| CompanionNamesCase ? 300 : 180)')
  'cold stage 0 continuation'=@('} else if (SixPairCase) BeginSixPairContinuation(); else Next(10);
                             break;','} else Next(10);
                             break;')
