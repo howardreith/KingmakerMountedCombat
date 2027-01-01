@@ -6,11 +6,11 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 function Read-Git([string[]]$Words) { $said = @(& git -C $repo @Words); if ($LASTEXITCODE -ne 0) { throw ('git ' + ($Words -join ' ')) }; return $said }
-$commit = (Read-Git @('rev-parse', 'HEAD'))[0]
+$commit = @(Read-Git @('rev-parse', 'HEAD'))[0]
 $changed = @(Read-Git @('status', '--porcelain', '--untracked-files=all'))
 if ($changed.Count) { throw ('The record is for a commit, and this worktree has changes: ' + ($changed -join '; ')) }
 $product = Get-Item -LiteralPath (Join-Path $repo 'bin/Release/KingmakerMountedCombat.dll')
-$committed = [DateTimeOffset]::Parse((Read-Git @('log', '-1', '--format=%cI'))[0]).UtcDateTime
+$committed = [DateTimeOffset]::Parse(@(Read-Git @('log', '-1', '--format=%cI'))[0]).UtcDateTime
 if ($product.LastWriteTimeUtc -lt $committed) { throw 'The mod was built before this commit. Build first.' }
 $hash = { param($path) (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() }
 $started = [DateTime]::UtcNow; $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -42,7 +42,7 @@ $lines += @(
     $said,
     '',
     ('Test budget of this sprint (' + $file.budgetId + ') when this ran: ' + $file.allowanceMinutes + ' minutes allowed, ' + (& $minutes $used) + ' used, ' + (& $minutes $left) + ' left; one block may take ' + $file.blockCeilingMinutes + '.'))
-foreach ($entry in $file.entries) { $lines += ('  ' + ([DateTime]$entry.startedUtc).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + ', ' + $entry.seconds + ' s, ' + $entry.status + ': ' + ([string]$entry.selection).Split(':')[0]) }
+foreach ($entry in $file.entries) { $lines += ('  ' + ([DateTime]$entry.startedUtc).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') + ', ' + $entry.seconds + ' s, ' + $entry.status + ': ' + ([string]$entry.selection).Split(':')[0] + $(if ([double]$entry.seconds -gt 60 * [double]$file.blockCeilingMinutes) { ', longer than one block may take' } else { '' })) }
 $lines += '  This check was run directly and not through the controller, which therefore has no entry for it; its seconds are above.'
 if ($null -ne $gate) { $lines += ('  The next whole check of this pull request needs about ' + (& $minutes $gate.seconds) + ' minutes. ' + $(if ([double]$gate.seconds -gt $left) { 'That does not fit: it waits for the owner to raise the limit, and was not run.' } else { 'That fits.' })) }
 [IO.File]::WriteAllText((Join-Path $repo $Out), (($lines | ForEach-Object { $_ }) -join "`r`n") + "`r`n", (New-Object Text.UTF8Encoding $false))
