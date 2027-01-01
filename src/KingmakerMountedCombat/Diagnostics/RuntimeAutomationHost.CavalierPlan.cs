@@ -113,6 +113,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (elapsedSeconds - started > limit) throw new InvalidOperationException("Plan step " + planTrace?.Step + " waited " + limit + " s for " + what);
             // The save's worker reads the living world: it is only watched.
             if (planSaving) return;
+            // The player's options pause the game as a fight begins. A plan run goes on by itself; a loading run has to say so for its one fight.
+            if (recoveryFights) ResumePlay();
             // Armed only once a plan has been given a bareback companion. The offline plan worlds make this host without its constructor and never arm it.
             if (planSeats?.Armed == true) PlanSeatTick();
             foreach (var unit in fixturePair ?? new UnitEntityData[0])

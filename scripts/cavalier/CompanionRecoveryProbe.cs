@@ -112,7 +112,7 @@ public static class CompanionRecoveryProbe
         try
         {
             instance.SetValue(null, game);
-            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "minds", () => Minds() }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) }, { "follow", () => Follow(game) }, { "native recovery", () => Native(game) }, { "rest mark", () => Mark(game) } })
+            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "minds", () => Minds() }, { "pause", () => Pauses(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) }, { "follow", () => Follow(game) }, { "native recovery", () => Native(game) }, { "rest mark", () => Mark(game) } })
                 try { part.Value(); } catch (Exception error) { Check(false, "the part '" + part.Key + "' ended: " + error); }
         }
         finally { harmony.UnpatchAll(Id); instance.SetValue(null, held); }
@@ -431,6 +431,23 @@ public static class CompanionRecoveryProbe
             }
         }
         finally { Down(); }
+    }
+
+    // ---- the pause that the player's options put at the start of a fight: a loading run goes on in its one fight, and nowhere else or against the launcher
+    static bool paused; public static bool Paused(ref bool __result) { __result = paused; return false; } public static bool Unpause(bool value) { paused = value; return false; }
+    static void Pauses(Game game)
+    {
+        var state = typeof(Game).GetProperty("IsPaused"); Stage(); Stub(state.GetGetMethod(), "Paused"); Stub(state.GetSetMethod(), "Unpause");
+        try
+        {
+            foreach (bool fight in new[] { true, false }) foreach (string stop in new[] { "nothing", "dialog", "phase" })
+            {
+                object host = Host(game, true); Set(host, "recoveryFights", fight); paused = true; if (stop == "dialog") dialog = true; if (stop == "phase") phaseLock.Dispose();
+                string why = Reason(() => Call(host, "PlanTick", 0d, 20d, "a fight")); bool goes = fight && stop == "nothing";
+                Check(why == null && paused == !goes, "a pause " + (fight ? "in the fight" : "outside the fight") + " of a loading run with " + stop + " in its way " + (goes ? "ends" : "stays") + ": " + paused + " " + why); dialog = false;
+            }
+        }
+        finally { Down(); dialog = false; foreach (var one in new[] { state.GetGetMethod(), state.GetSetMethod() }) harmony.Unpatch(one, Harmony12.HarmonyPatchType.All, Id); }
     }
 
     // ---- the owner's walk in a loading run: the product's own steps and its own guarded return of the selection, stopped in each of its two waits

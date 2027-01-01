@@ -378,6 +378,8 @@ namespace KingmakerMountedCombat.Diagnostics
             result["after"] = places();
         }
 
+        private bool recoveryFights;   // PlanTick then undoes the pause that the player's options put at the start of a fight
+
         // A second death as in a plan's fight: a disposable hostile, the game's own combat, and damage of that hostile through the game's own damage rule, as
         // large as the difficulty in force needs. The companion's life is the game's to end; then the hostile goes, and the fight is over.
         private IEnumerator RecoveryColdStrike(Game game, UnitEntityData rider, UnitEntityData mount, JObject result)
@@ -386,6 +388,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var held = new[] { rider, mount }.ToDictionary(unit => unit, unit => (bool)PartyAi.GetValue(unit));
             var service = new DiagnosticCombatTargetService(logger);
             fixtureTargets = service;
+            recoveryFights = true;
             try
             {
                 foreach (var unit in held.Keys) unit.IsAIEnabled = false;
@@ -417,6 +420,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
+                recoveryFights = false;
                 // A unit with its own mind acts: like the selection, that goes back only while the run may go on.
                 result["mindsReturned"] = false;
                 ReturnWhenClear("Recovery cold minds", () => { foreach (var one in held) if (one.Key.IsInState) one.Key.IsAIEnabled = one.Value; result["mindsReturned"] = true; });
