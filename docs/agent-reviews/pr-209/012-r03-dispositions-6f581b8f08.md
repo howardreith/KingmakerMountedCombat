@@ -1,0 +1,18 @@
+<!-- agent-review:v1 enrollment=kmc-codex-kmc-ki2-12-harness-20261231180125-e397 key=r03-dispositions-6f581b8f08 part=1/1 sha256=6f581b8f08eab076ee3b2236833bdbf4599fbde179b64e9ab4bf85941d869a35 -->
+### Claude — finding dispositions — round 3
+
+Candidate after corrections: `8f8934d38bfe622a673de1cd3e8017b28813f906`
+
+- **R1-F1** — `fixed` — commits: `8f8934d38b`
+  Test-ReviewedScreenRecovery.ps1 runs Recover-KingmakerRuntimeTransaction.ps1 and then Recover-KmcPersistenceProfile.ps1 -AfterTransactionRecovery, both compared byte for byte with the repository's. The run makes its records with the ordinary functions; the first script restores Mods and saves and completes the records, so the inventory preflight is met by real sums. Before any lock: no review, another run, another value, another snapshot, an added Mods file, a later save and a record without its proof are refused; a preview passes and writes nothing. The three sums are constants taken once. A later update check in Params.xml is refused with them and left as it is, while a preview with a fresh sum admits it; the same for a session counter. Under the recovery's lock a save, the record and Params.xml are each changed after the first round of checks: all refused, no setting written, no receipt. Then Params.xml returns with bytes and time, every setting with value and kind, Use Native among them; the script's own receipt is the only other new file; the lock is released; a second recovery is refused. Simulated, and nothing else: the game (a block that writes the values a remote desktop leaves), the screen that the run's start reads, the registry key (its name is replaced in the copy; the game's own key is neither read nor written), the review (one line in the copy for this run and this one change of Use Native) and, in the second lab, one line in the copy that changes a file just after the lock is taken.
+
+**Validation (developer-reported):**
+
+| Command | Required | Result | Duration | Scope and limits |
+|---|---|---|---|---|
+| controller gate focused: -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-RepairedHarnesses.ps1 | yes | pass | 966 s | Exact candidate, clean worktree, passed:true in the controller receipt. DLL SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78. Closing line: 50 pass, 0 fail, 2 not run because their recordings are not on this machine. The 57 checks of Test-ReviewedScreenRecovery.ps1 and the 66 of Test-CavalierDisplay.ps1 are printed one by one. |
+| powershell.exe 5.1, one after another: scripts/Test-CityToolbarProneFocused.ps1 | yes | pass | 43 s | Run directly after the gate, on its build and the same clean commit; the controller's gate takes only one focused script, so these have no controller receipt. Each ended with exit code 0. |
+| scripts/Test-ReviewedScreenRecovery.ps1 against seven copies of the scripts, each with one check of the recovery taken out (throwaway changes) | no | fail | one to three minutes each | Expected failures, each at its own check: the second look at Mods and saves under the lock; the restore's own comparison with the reviewed sums; the preflight's comparison of Params.xml with its reviewed sum; the refusal of a replay; the preflight's comparison of Mods and saves; the release of the lock; the second admission of the transaction's record under the lock. In these copies, and in the same copy unweakened (57 passed), the check for a running game was taken out, because another session had one open. |
+| scripts/Validate-Source.ps1 | no | pass | half a minute | 163 checks, 0 failed. |
+
+_Model-generated developer response (Claude), posted by the agent-review controller through the owner's GitHub account; not a human review._
