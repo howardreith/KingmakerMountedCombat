@@ -3693,6 +3693,10 @@ public static partial class CavalierChassisProbe
         Check(!Offers(bond, keep, otherRankOwner) && !Offers(bond, horse, otherRankOwner), "C01B-2 a companion advanced by another rank cannot be continued (Cavalier ranks would not advance it), and no Horse is added beside it");
         UnitDescriptor conflicting = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true), PetFeature("AnimalCompanionFeatureHorse", a.HorseUnit, true));
         Check(!Admits(paw, conflicting) && !Offers(pawBond, keepDog, conflicting), "C01B-2 conflicting companion sources admit neither Paw nor continuing the dog");
+        // One feature that grants two animals is as unclear as two features.
+        BlueprintFeature twins = PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true); twins.ComponentsArray = twins.ComponentsArray.Concat(new BlueprintComponent[] { New<AddPet>("$Twin") }).ToArray(); twins.ComponentsArray.OfType<AddPet>().Last().Pet = a.HorseUnit;
+        UnitDescriptor twinned = Unit(a.Halfling, false, null, 0, twins);
+        Check(!Admits(paw, twinned) && !Offers(pawBond, keepDog, twinned) && !Offers(pawBond, dog, twinned), "KI10A one feature with two companion sources admits neither Paw nor continuing the dog, and adds no other");
         BlueprintFeature benefit = a.StockBenefit; // the same stock benefit the bond copies, granted by the Ranger's own selection too
         BlueprintFeature rangerSource = New<BlueprintFeature>("RangerCompanionSelectionFact"); AddFeatureToCompanion rangerGrant = New<AddFeatureToCompanion>("$RangerGrant"); rangerGrant.Feature = benefit;
         rangerSource.ComponentsArray = new BlueprintComponent[] { rangerGrant };
@@ -3859,6 +3863,7 @@ public static partial class CavalierChassisProbe
                 new { From = horse, To = horse, Also = "it is not among the units yet", Linked = true, Checks = 2 }, new { From = horse, To = horse, Also = "it never appears", Linked = false, Checks = 0 },
                 new { From = horse, To = horse, Also = "the area changes meanwhile", Linked = false, Checks = 2 }, new { From = horse, To = horse, Also = "another game is loaded meanwhile", Linked = false, Checks = 2 },
                 new { From = horse, To = horse, Also = "the rider is retrained again meanwhile", Linked = false, Checks = 2 }, new { From = horse, To = horse, Also = "somebody on the bench claims it", Linked = false, Checks = 1 },
+                new { From = horse, To = horse, Also = "another animal on the bench is his", Linked = false, Checks = 1 }, new { From = wolf, To = horse, Also = "a unit on the bench has its id", Linked = false, Checks = 1 },
                 new { From = dog, To = horse, Also = "the rider waits elsewhere", Linked = true, Checks = 0 }, new { From = dog, To = horse, Also = "another game was loaded", Linked = false, Checks = 1 } })
             {
                 string title = "C08 retraining " + (row.From == null ? "no companion" : names[row.From.ComponentsArray.OfType<AddPet>().Single().Pet]) + " to " +
@@ -3916,6 +3921,12 @@ public static partial class CavalierChassisProbe
                 Check(succeeded == 1 && nextFrame.Count == (late ? 1 : row.Checks) && life.Owner.PetUniqueId == before, title + ": the native callback runs once, and the check waits for the next frame");
                 if (row.Also == "a later level linked it") link.SetValue(life.Owner, Ref(next.Pet, next.Pet.UniqueId));
                 if (row.Also == "it belongs to somebody else" || row.Also == "somebody on the bench claims it") { var foreign = NewLife(a.Human); link.SetValue(foreign.Owner, Ref(next.Pet, next.Pet.UniqueId)); typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(foreign.OwnerUnit, row.Also == "it belongs to somebody else"); game.State.Units.All.Add(foreign.OwnerUnit); }
+                if (row.Also.EndsWith("on the bench is his") || row.Also.EndsWith("has its id"))
+                {
+                    // Alive, but not in the game: the game's own walk over its units does not show it.
+                    var spare = NewLife(a.Human); typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(spare.Pet, false); game.State.Units.All.Add(spare.Pet);
+                    if (row.Also.EndsWith("is his")) master.SetValue(spare.PetD, Ref(life.OwnerUnit, life.OwnerUnit.UniqueId)); else typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("UniqueId", F).GetSetMethod(true).Invoke(spare.Pet, new object[] { next.Pet.UniqueId });
+                }
                 if (row.Also == "the rider left the party") game.Player.PartyCharacters.Clear();
                 if (row.Also == "another game was loaded") instance.SetValue(null, FormatterServices.GetUninitializedObject(typeof(Kingmaker.Game)));
                 if (late)

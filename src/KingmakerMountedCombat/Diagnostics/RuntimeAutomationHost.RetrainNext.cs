@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Kingmaker;
+using Kingmaker.Assets.UI.LevelUp;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UI;
@@ -59,35 +60,71 @@ namespace KingmakerMountedCombat.Diagnostics
             into["tried"] = build.FillBuilderLevel(require);
             require();
             if (PlanCloseAnswer == null) throw new InvalidOperationException("The game's answer to closing the level window differs");
-            HoldBuilder(null, null, null);
+            // The claim on the window ends when it is seen closed, not before: until then an early end closes it, or settles nothing while it is open (ReleaseBuilder).
             PlanCloseAnswer.Invoke(ui, new object[] { DialogMessageBoxBase.BoxButton.Yes });
             if (ui.LevelUpController != null || ui.IsShow) throw new InvalidOperationException("The level window did not close");
+            HoldBuilder(null, null, null);
             // The new animal comes while the window is closed: the deferred part of the retraining ends here.
-            var since = elapsedSeconds;
-            while (actor.Descriptor.Pet == null || !actor.Descriptor.Pet.IsInState)
-            {
-                if (elapsedSeconds - since > 20) throw new InvalidOperationException("The new companion did not come while the window was closed");
-                yield return null;
-            }
-            for (var frame = 0; frame < 30; frame++) yield return null;
+            var arrival = PlanWait(() => actor.Descriptor.Pet != null && actor.Descriptor.Pet.IsInState, 20, "the new companion while the level window is closed");
+            while (arrival.MoveNext()) yield return null;
+            var still = PlanFrames(30);
+            while (still.MoveNext()) yield return null;
             PlanLive();
             into["closed"] = new JObject { ["unit"] = PlanNextOwner(actor.Descriptor, graph), ["animals"] = PlanNextAnimals(actor), ["due"] = LevelUpController.CanLevelUp(actor.Descriptor) };
-            if ((bool?)next["fill"] == true) into["filled"] = PlanFillPlace(actor, place);
-            if (ui.LevelUpController != null || CavalierDialogShown() || Game.Instance.Player.IsInCombat) throw new InvalidOperationException("The level window cannot be opened again");
-            EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(actor.Descriptor));
+            void Free() { if (ui.LevelUpController != null || ui.IsShow || BuilderBusy() || Game.Instance.Player.IsInCombat) throw new InvalidOperationException("The level window cannot be opened again"); }
+            Free();
+            if ((bool?)next["fill"] == true) { into["filled"] = PlanFillPlace(actor, place); Free(); }
+            try { EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(actor.Descriptor)); }
+            finally
+            {
+                // None was open before this call, so the one open after it is its doing, also where a listener threw. A level of anybody else is never
+                // cancelled by this claim, but nothing is settled while it is open.
+                if (ui.LevelUpController != null) HoldBuilder(ui, ui.LevelUpController, actor.Descriptor);
+            }
             take();
+        }
+
+        // The window of the next level as the player has it: what comes later is waited for and then read, never demanded. The look at the frame that opened it is
+        // written down before (Take) and stays as it is.
+        private IEnumerator PlanNextWindow(CharacterBuildController ui, Func<bool> owns, LevelUpController level, CavalierClassGraph graph, JObject into)
+        {
+            var animal = (string)into["linked"]; var from = Time.frameCount; var since = elapsedSeconds;
+            CharBuildSelectorItem Row() => CavalierPublicSteps.Rows(ui).FirstOrDefault(row => ReferenceEquals(row.CharacterClass, graph.Class));
+            bool Ready() => PublicWindowShown(ui) && !CavalierPublicSteps.Settling(ui) && Row() != null && !string.IsNullOrEmpty(animal) && level.Preview.Pet?.UniqueId == animal;
+            while (owns() && !Ready() && elapsedSeconds - since < 20) { PlanTick(since, 30, "the window of the next level"); yield return null; }
+            yield return null;
+            if (!owns()) throw new InvalidOperationException("The window of the next level was replaced");
+            var shown = Row();
+            into["settled"] = Ready(); into["waited"] = Time.frameCount - from;
+            into["shown"] = shown != null && CavalierPublicSteps.Clickable(shown);   // the class as it stands in the list the player sees
+            into["click"] = graph.Class.MeetsPrerequisites(level.Preview, level.State);
         }
 
         // Another ability of his own, put by the player where Mount stood before the retraining. The place has to be free: nothing is covered.
         private static JObject PlanFillPlace(UnitEntityData unit, int place)
         {
-            if (place < 0 || !(unit.UISettings.GetSlot(place, unit) is MechanicActionBarSlotEmpty)) throw new InvalidOperationException("The old place of the Mount button is not free");
+            if (!PlanPlaceFree(unit, place)) throw new InvalidOperationException("The old place of the Mount button is not free");
             var ability = unit.Descriptor.Abilities.Enumerable.FirstOrDefault(fact => fact.Active && !fact.Hidden && !BearBoarControl(fact.Blueprint.AssetGuid));
             var toggle = ability == null ? unit.Descriptor.ActivatableAbilities.Enumerable.FirstOrDefault(fact => fact.Active) : null;
             if (ability == null && toggle == null) throw new InvalidOperationException("The character has no other ability for the bar");
+            var button = PlanButton(unit);   // where the new button stood already, -1 if it was still to come
             unit.UISettings.SetSlot(ability != null ? (MechanicActionBarSlot)new MechanicActionBarSlotAbility { Unit = unit, Ability = ability.Data } : new MechanicActionBarSlotActivableAbility { Unit = unit, ActivatableAbility = toggle }, place);
-            return new JObject { ["index"] = place, ["id"] = ability != null ? ability.Blueprint.AssetGuid : toggle.Blueprint.AssetGuid };
+            return new JObject { ["index"] = place, ["id"] = ability != null ? ability.Blueprint.AssetGuid : toggle.Blueprint.AssetGuid, ["button"] = button };
         }
+
+        // Read from the bar itself: the game's own GetSlot empties a place it finds bad, and with it what this run is here to see.
+        private static bool PlanPlaceFree(UnitEntityData unit, int place)
+        {
+            var slots = unit.UISettings?.Slots;
+            return slots != null && place >= 0 && place < slots.Length && (slots[place] == null || slots[place] is MechanicActionBarSlotEmpty);
+        }
+
+        // Every first placement of the Mount button the product made for this character since the count: where, and how his main bar stood when it chose.
+        private JArray PlanPlacements(UnitEntityData unit, int since) => new JArray(nativeControls.InitialPlacements.Skip(since).Where(placement => placement.UnitId == unit.UniqueId)
+            .Select(placement => (object)new JObject { ["index"] = placement.Index, ["frame"] = placement.Frame, ["bar"] = new JArray(placement.MainBarBefore) }).ToArray());
+
+        // For every party character the one companion and the one feature that granted it, both ways, or null where it is not exactly one.
+        private static JObject PlanOwned() => new JObject(Game.Instance.Player.PartyCharacters.Select(reference => reference.Value).Where(unit => unit != null).Select(unit => new JProperty(unit.UniqueId, PlanGranted(unit))).ToArray());
 
         // The whole bar of every party character: what stands at which place, whose it is, and for an ability whether the slot casts the very one he has now. A control
         // that is there twice, belongs to somebody else or to an ability he no longer has is a row of its own, never the first one found.
@@ -101,15 +138,29 @@ namespace KingmakerMountedCombat.Diagnostics
                 var slot = slots[index];
                 if (slot == null || slot is MechanicActionBarSlotEmpty) continue;
                 var row = new JObject { ["index"] = index, ["kind"] = slot.GetType().Name, ["unit"] = slot.Unit?.UniqueId };
-                var ability = (slot as MechanicActionBarSlotAbility)?.Ability; var toggle = (slot as MechanicActionBarSlotActivableAbility)?.ActivatableAbility;
-                if (ability != null)
-                {
-                    var fact = unit.Descriptor.Abilities.GetAbility(ability.Blueprint);
-                    row["id"] = ability.Blueprint.AssetGuid; row["caster"] = ability.Caster?.Unit?.UniqueId; row["live"] = fact != null && fact.Active && ReferenceEquals(fact.Data, ability);
-                }
-                else if (toggle != null) { row["id"] = toggle.Blueprint.AssetGuid; row["caster"] = toggle.Owner?.Unit?.UniqueId; row["live"] = unit.Descriptor.ActivatableAbilities.Enumerable.Any(fact => ReferenceEquals(fact, toggle)); }
-                else row["id"] = slot.GetTitle();
                 rows.Add(row);
+                // A place the game itself calls bad is emptied at its next look: it is named, so that it is neither taken for a button nor for a free place.
+                try
+                {
+                    row["bad"] = slot.IsBad();
+                    var spell = (slot as MechanicActionBarSlotMemorizedSpell)?.Spell ?? (slot as MechanicActionBarSlotSpontaneusSpell)?.Spell ?? (slot as MechanicActionBarSlotSpontaneusConvertedSpell)?.Spell;
+                    if (slot is MechanicActionBarSlotAbility held)
+                    {
+                        var ability = held.Ability; var blueprint = ability?.Blueprint; var fact = blueprint == null ? null : unit.Descriptor.Abilities.GetAbility(blueprint);
+                        row["id"] = blueprint?.AssetGuid; row["caster"] = ability?.Caster?.Unit?.UniqueId;
+                        row["live"] = fact != null && fact.Active && ReferenceEquals(fact.Data, ability) && ReferenceEquals(ability.Caster?.Unit, unit) && ReferenceEquals(slot.Unit, unit);
+                    }
+                    else if (slot is MechanicActionBarSlotActivableAbility turned)
+                    {
+                        var toggle = turned.ActivatableAbility;
+                        row["id"] = toggle?.Blueprint?.AssetGuid; row["caster"] = toggle?.Owner?.Unit?.UniqueId;
+                        row["live"] = toggle != null && toggle.Active && ReferenceEquals(toggle.Owner?.Unit, unit) && ReferenceEquals(slot.Unit, unit) && unit.Descriptor.ActivatableAbilities.Enumerable.Any(fact => ReferenceEquals(fact, toggle));
+                    }
+                    else if (slot is MechanicActionBarSlotItem carried) row["id"] = carried.Item?.Blueprint?.AssetGuid;
+                    else if (spell != null) { row["id"] = spell.Blueprint?.AssetGuid; row["caster"] = spell.Caster?.Unit?.UniqueId; }
+                    else row["id"] = slot.GetTitle();
+                }
+                catch (Exception fault) { row["bad"] = true; row["fault"] = fault.GetType().Name; }
             }
             return rows;
         }
@@ -120,16 +171,21 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator PlanMoveShortcut(UnitEntityData rider, int? to, JObject result)
         {
             result["injected"] = true;
-            var from = PlanButton(rider);
-            if (from < 0) throw new InvalidOperationException("The bar holds no Mount button");
-            var slot = rider.UISettings.GetSlot(from, rider);
+            // The product puts its button on a bar only where the game's own option fills bars; the option is the machine's, and is not changed here.
+            if (!PublicBarFilling()) throw new InvalidOperationException("The game's option to fill the action bar is off: this plan needs the Mount button that is placed under it");
+            yield return PlanWait(() => PlanControlsSettled() && PlanButton(rider) >= 0, 20, "the Mount button on the bar");
+            result["before"] = PlanBars();
+            var from = PlanButton(rider); var slots = rider.UISettings.Slots; int? place = null;
             if (to.HasValue)
             {
-                if (to == from || !(rider.UISettings.GetSlot(to.Value, rider) is MechanicActionBarSlotEmpty)) throw new InvalidOperationException("The new place of the Mount button is not free");
-                rider.UISettings.SetSlot(slot, to.Value);
+                // The declared place, or the last free one of the main bar. Always to the right of where the button stands: then a new button, which takes the first
+                // free place, never finds the left one taken and comes to stand on the other by chance.
+                place = new[] { to.Value }.Concat(Enumerable.Range(0, MountedControlSlotPolicy.MainBarSlotCount).Reverse()).Cast<int?>().FirstOrDefault(at => at > from && PlanPlaceFree(rider, at.Value));
+                if (place == null) throw new InvalidOperationException("The main bar has no free place to the right of the Mount button");
+                rider.UISettings.SetSlot(slots[from], place.Value);
             }
             rider.UISettings.SetSlot(new MechanicActionBarSlotEmpty { Unit = rider }, from);
-            result["from"] = from; result["place"] = to;
+            result["from"] = from; result["place"] = place;
             yield return PlanFrames(30);
             result["bars"] = PlanBars();
         }

@@ -244,6 +244,8 @@ function Get-KmcBearBoarColdControlOwners($Holder) {
     # A stock companion the product seats keeps its rider's controls at any size: one too small leaves Mount visible, disabled and explained.
     if ($null -ne $last -and [string]$last.petOfRider -ceq [string]$last.mount.id -and
         [string]$last.mount.blueprint -cin $script:KmcStockCompanionUnits) { $ids += [string]$last.rider.id }
+    # The second rider of a retraining has a companion and no button on his bar: taken off the bar, the controls are leased to him all the same.
+    $ids += @(Get-KmcRetrainColdOwners $Holder.bearBoarCold $ids)
     if (@($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -or @($ids | Select-Object -Unique).Count -ne $ids.Count) { throw 'The Bear and Boar cold run''s control owners are not distinct native identities.' }
     $ids
 }

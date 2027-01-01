@@ -196,7 +196,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var pet = unit?.Descriptor.Pet;
             if (!Plan || own == null || pet == null || ceiling < 1 || ceiling > 20 || !tacticianHires.ContainsKey(unit) || ReferenceEquals(unit, Rider) ||
                 !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) || unit.Descriptor.Progression.GetClassLevel(own) + cavalier != unit.Descriptor.Progression.CharacterLevel || unit.Descriptor.Progression.GetClassLevel(graph.Class) != cavalier ||
-                !ReferenceEquals(pet.Descriptor.Master.Value, unit) || unit.Descriptor.Progression.Features.Enumerable.Count(fact => fact.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null) != 1)
+                !ReferenceEquals(pet.Descriptor.Master.Value, unit) || unit.Descriptor.Progression.Features.Enumerable.Sum(fact => fact.SelectComponents<Kingmaker.UnitLogic.FactLogic.AddPet>().Count()) != 1)
                 throw new InvalidOperationException("Plan owner admission");
             tacticianHires[unit] = ceiling;
         }

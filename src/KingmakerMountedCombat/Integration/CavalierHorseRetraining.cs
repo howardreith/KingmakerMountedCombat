@@ -141,9 +141,17 @@ namespace KingmakerMountedCombat.Integration
                 current == null || !ReferenceEquals(current, OnlySource(owner, granting)) ||
                 CavalierExistingPetPrerequisite.SpawnedPetId(current) != id) return false;
             if (CavalierPetBenefit.WriteAllowed?.Invoke() != true) return true;
-            // Somebody else who claims the animal ends it, whether he is in the game or waits on the bench.
+            // Somebody else who claims the animal ends it, whether he is in the game or waits on the bench. So does another living animal of this rider, and a
+            // second unit under the animal's id, wherever they are.
+            UnitEntityData bearer = null;
             foreach (var unit in everyone)
-                if (!unit.Destroyed && !unit.ShouldBeDestroyed && !ReferenceEquals(unit, rider) && (unit.UniqueId == rider.UniqueId || unit.Descriptor?.PetUniqueId == id)) return false;
+            {
+                if (unit.Destroyed || unit.ShouldBeDestroyed || ReferenceEquals(unit, rider)) continue;
+                if (unit.UniqueId == rider.UniqueId || unit.Descriptor?.PetUniqueId == id) return false;
+                if (unit.UniqueId != id) { if (unit.Descriptor?.Master.UniqueId == rider.UniqueId) return false; }
+                else if (bearer != null && !ReferenceEquals(bearer, unit) || fresh != null && !ReferenceEquals(fresh, unit)) return false;
+                else bearer = unit;
+            }
             // Find it among live units first. Resolving a destroyed reference
             // through AddPet can ask the game to look it up again.
             UnitEntityData pet = null;
