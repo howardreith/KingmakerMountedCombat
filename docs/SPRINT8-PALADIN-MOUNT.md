@@ -244,21 +244,31 @@ that the game restores there (other uses, spells) is the game's own rule for eve
 
 **Class table.** The character screen of the controller interface and the tooltip of one class level now leave out the six weapon-bond upgrades too, by the same rule as the class panel: a
 Divine Mount character and one without a bond yet are promised none; a Weapon Bond character, a stock character, a character outside the party and a class shown without a character
-keep the game's own rows. Not on the character's own path, and therefore unchanged: the encyclopedia and the class overview before the first level. If the game or another mod differs there, that one display stays as the game draws it.
+keep the game's own rows. Not on the character's own path, and therefore unchanged: the encyclopedia and the class overview before the first level. If the game or another mod changes
+the place where such a screen reads the rows, before this mod or after it, that screen stays as the game or the other mod draws it, the other mod keeps its patch, and the log says so once per screen.
+For the class panel this is new too: up to 0.3.9 a mod that had changed the same place first kept Mounted Combat from starting, and one that came later lost its own patch.
 
 **Read and found right.** The texts of Divine Bond, Divine Mount, the call, the celestial tiers, spell resistance and Celestial Smite agree with what is granted (levels, numbers, uses).
 
 **Checks.** `tests/MountedInteractions/BondedMount.cs`, 14 scenarios, played with those of the smite by `scripts/Test-DivineMountScenarios.ps1`:
 
-- a real level through the game's own code, with a spent and an unspent use, twice, and without the smite; then a true rest. Two fail on main `c24da019b` ([every verdict there](evidence/known-issues-2/bonded-mount-scenarios.txt));
-- the owner waits in reserve while the animal passes 5 or 11 Hit Dice: nothing changes meanwhile, one tier replaces the other once on return, another Horse gets none, a spent use stays spent;
-- the animal marks another enemy while its first target is in an area that is not loaded: the old mark stays on that target and gives nothing when it is back, and marking it again leaves one mark;
-- in the pair's turn the smite costs the animal its swift action and its use, the rider nothing; out of range it is refused with the reason, nobody walks and nothing is spent; another swift or standard ability of the animal is still not admitted.
+- a real level through the game's own code, with a spent and an unspent use, twice, and without the smite; then a true rest. Two fail on main `c24da019b` ([every verdict there](evidence/known-issues-2/bonded-mount-scenarios.txt), [on this branch](evidence/known-issues-2/bonded-mount-scenarios-now.txt));
+- the owner waits in reserve while the animal goes from 4 to 5 or from 10 to 11 Hit Dice: nothing changes meanwhile, one tier replaces the other once on return, another Horse gets none. Tiers and smite come from the
+  owner's own features as in the game; the smite is not granted anew, and a spent use stays spent;
+- the animal marks another enemy while its first target is in an area that is not loaded: when that target is back, an attack on it has no bonus although the old mark is still there, an attack on the new mark has all of it, and the one
+  who is back may be marked again, which leaves one mark;
+- in the pair's turn the smite costs the animal its swift action and its use, the rider nothing; a second order, at another evil enemy, casts nothing, gives nothing back and takes nothing more; out of range it is refused with the
+  reason, nobody walks and nothing is spent; another swift or standard ability of the animal is still not admitted.
 
-`Test-MountedPresentationContracts.ps1` checks both displays on the game's own code.
+`Test-MountedPresentationContracts.ps1` checks the displays on the game's own code: the hooks that the patched screens call, for both bonds, and a second mod that changes the same place of the tooltip, the controller screen or the class panel,
+loaded earlier or later.
 
-**Not shown.** The game itself. A Paladin with a smiting mount beside this mod alone: the only runs without other mods make Cavaliers of level 1 and 2, so level 11 without Call of the Wild was played in
-no game. The screens were not looked at.
+**Not shown.** These corrections in the game: no run was made with a build that has them, and the screens were not looked at. What was played with this mod alone: the three runs above with Cavaliers of level 1 and 2, and run 53105476730
+on the old laptop with a Cavalier 1 / Paladin 11 (commit `10e332268`; its own verdict was `test-failed`, its corrected reader passes the same recording, see KI02A above). A Paladin without another class was played by no run with this mod alone.
+
+**Open: spend, level, save, load.** Nobody has played this sequence with this mod alone, where the base game levels the animal: the smite is used; the animal gets its next Hit Die without a rest; the game is saved, closed, started again and the save
+loaded. What should be seen after the load and before any rest: the same animal with its new Hit Dice and one celestial tier, and Celestial Smite with no use left; after a true rest, one use. The row `t03-cold` is not this sequence: it ran with
+Call of the Wild, and its maker levelled the animal before the use was spent.
 
 ## Superseding note, 2026-11-19 (Known issues Sprint 7, U03)
 

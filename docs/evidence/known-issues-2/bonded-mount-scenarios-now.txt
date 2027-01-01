@@ -1,0 +1,80 @@
+The BondedMount scenarios and the display checks on this branch, offline on the development machine, no game started, 1 January 2027.
+Commit 9df0d4c101003e838b7478e25336548550a107f6, source and tests clean: DLL SHA-256 db55fc21492fd0dbb94a5ab652c0e6a3c4c7acf8d5d8c968476e9b0aa7876573. Later commits of the review change documents only, unless this file says otherwise.
+The gate of this branch has not run yet. It builds again; its record with its own DLL is then named in the pull request.
+
+Same build: unit tests 1842 of 1842; Validate-Source 163; Smite scenarios 20 of 20; Test-Sprint8PaladinReaders 103; Test-PatchOrder 9; Test-CavalierChallenge 70 and 141.
+
+PASS BondedMount.FromTheSaddle:a second time
+    = a second click, at another evil enemy: accepted True
+PASS BondedMount.FromTheSaddle:in range
+PASS BondedMount.FromTheSaddle:out of range
+PASS BondedMount.LevelsAreNoRest:spent
+PASS BondedMount.LevelsAreNoRest:twice
+PASS BondedMount.LevelsAreNoRest:unspent
+PASS BondedMount.LevelsAreNoRest:without the feature
+PASS BondedMount.OldMarkElsewhere:back
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = on the first mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = an attack on the one who is back with the old mark: Mount>Marked statistics 3 roll 2 hit parts 3 dealt 6
+    = an attack on the new mark: Mount>Other statistics 10 roll 4 hit parts 10 dealt 15
+PASS BondedMount.OldMarkElsewhere:back and marked again
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = on the first mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = an attack on the one who is back with the old mark: Mount>Marked statistics 3 roll 2 hit parts 3 dealt 6
+    = an attack on the new mark: Mount>Other statistics 10 roll 4 hit parts 10 dealt 15
+    = an attack on the one marked again: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
+    = an attack on the one before: Mount>Other statistics 3 roll 2 hit parts 3 dealt 6
+PASS BondedMount.OtherAbilities:Standard
+PASS BondedMount.OtherAbilities:Swift
+PASS BondedMount.OwnerInReserve:from 10 to 11
+PASS BondedMount.OwnerInReserve:from 4 to 5
+PASS BondedMount.OwnerInReserve:no step
+
+Mounted interaction behaviour: 14 passed, 0 failed, 15 s.
+
+---- scripts/Test-MountedPresentationContracts.ps1, the lines of these displays; all checks: PASS=270 FAIL=0
+
+PASS KI02B: the controller interface's class rows go through the same projection
+PASS KI02B: the tooltip's one read of the level entries is projected for the shown character, nothing else changes
+PASS KI02B: real Harmony12 patches of both displays are constructed
+PASS KI02B: the tooltip promises a Divine Mount character no weapon-bond upgrade
+PASS KI02B: a Weapon Bond character's tooltip is native's
+PASS KI02B: an undecided bond promises neither path's upgrades
+PASS KI02B: with no character shown the class table is native's
+PASS KI02B: the tooltip's own hook leaves the weapon-bond upgrades out for a Divine Mount character, and nothing else
+PASS KI02B: the tooltip's own hook gives a Weapon Bond character every row of the game
+PASS KI02B: the class rows' own hook does the same for both bonds
+PASS KI02B other mods: the tooltip of one class level alone calls our projection
+PASS KI02B other mods: a mod that is loaded later and changes the tooltip of one class level gets its patch, and ours leaves the code as it is
+PASS KI02B other mods: the log names the tooltip of one class level once, however often it is built again (1)
+PASS KI02B other mods: without that mod our projection is back in the tooltip of one class level
+PASS KI02B other mods: a mod that was there first keeps its change of the tooltip of one class level, Mounted Combat starts, and the log says so once (1)
+PASS KI02B other mods: the controller interface's character screen alone calls our projection
+PASS KI02B other mods: a mod that is loaded later and changes the controller interface's character screen gets its patch, and ours leaves the code as it is
+PASS KI02B other mods: the log names the controller interface's character screen once, however often it is built again (1)
+PASS KI02B other mods: without that mod our projection is back in the controller interface's character screen
+PASS KI02B other mods: a mod that was there first keeps its change of the controller interface's character screen, Mounted Combat starts, and the log says so once (1)
+PASS KI02B other mods: the class panel alone calls our projection
+PASS KI02B other mods: a mod that is loaded later and changes the class panel gets its patch, and ours leaves the code as it is
+PASS KI02B other mods: the log names the class panel once, however often it is built again (1)
+PASS KI02B other mods: without that mod our projection is back in the class panel
+PASS KI02B other mods: a mod that was there first keeps its change of the class panel, Mounted Combat starts, and the log says so once (1)
+
+---- The same script on the build before the correction (commit d0bbb37ac, DLL SHA-256 82a2e6f7010a2041b02eef12e1fff32dd119a12618bd660cec6e661f66258274): what fails (the wording of the last line's name was corrected since)
+
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the tooltip of one class level gets its patch, and ours leaves the code as it is (The class level tooltip no longer reads the level entries exactly once.)
+FAIL CASE KI02B other mods: the log names the tooltip of one class level once, however often it is built again (0)
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the controller interface's character screen gets its patch, and ours leaves the code as it is (The class progression layout no longer reads GetClassProgressions exactly once.)
+FAIL CASE KI02B other mods: the log names the controller interface's character screen once, however often it is built again (0)
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the class panel gets its patch, and ours leaves the code as it is (The class progression layout no longer reads GetClassProgressions exactly once.)
+FAIL CASE KI02B other mods: the log names the class panel once, however often it is built again (0)
+FAIL CASE KI02B other mods: a mod that was there first keeps its change of the class panel, Mounted Combat starts, and the log says so once (0) (The class progression layout no longer reads GetClassProgressions exactly once.)
+
+---- Wrong behaviours put into a copy of this source, and the sentence that refuses them
+
+the middle celestial tier is not taken away               OwnerInReserve:from 10 to 11       exactly one step, the right one: 0 1 1
+the mod takes Celestial Smite away and grants it anew     OwnerInReserve, both steps         Celestial Smite was not taken away and granted anew
+a refused smite gives the swift action back               FromTheSaddle:a second time        the swift action stays spent, neither given back nor paid twice: 0, before 6
+the old mark alone gives the damage                       OldMarkElsewhere, both             no bonus in its own damage, not 7
+the one who is back may not be marked again               OldMarkElsewhere, both             the one who is back may be marked again, the one who is marked now may not
+the tooltip always shows the game's own rows              Test-MountedPresentationContracts  the tooltip's own hook leaves the weapon-bond upgrades out for a Divine Mount character, and nothing else

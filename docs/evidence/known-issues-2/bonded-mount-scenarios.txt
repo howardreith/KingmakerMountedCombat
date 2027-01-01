@@ -1,20 +1,33 @@
-The BondedMount scenarios on released main, offline on the development machine, no game started, 31 December 2026.
+The BondedMount scenarios on released main, offline on the development machine, no game started, 31 December 2026; repeated with the present scenarios on 1 January 2027.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
-Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+Scenarios of commit 9df0d4c101003e838b7478e25336548550a107f6. The same on this branch's build: bonded-mount-scenarios-now.txt.
 
 PASS BondedMount.FromTheSaddle:a second time
+    = a second click, at another evil enemy: accepted True
 PASS BondedMount.FromTheSaddle:in range
 PASS BondedMount.FromTheSaddle:out of range
-FAIL BondedMount.LevelsAreNoRest:spent   because: expected Celestial Smite is as it was: 1
-FAIL BondedMount.LevelsAreNoRest:twice   because: expected Celestial Smite is as it was: 1
+FAIL BondedMount.LevelsAreNoRest:spent
+    because: Celestial Smite is as it was: 1
+FAIL BondedMount.LevelsAreNoRest:twice
+    because: Celestial Smite is as it was: 1
 PASS BondedMount.LevelsAreNoRest:unspent
 PASS BondedMount.LevelsAreNoRest:without the feature
 PASS BondedMount.OldMarkElsewhere:back
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = on the first mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = an attack on the one who is back with the old mark: Mount>Marked statistics 3 roll 2 hit parts 3 dealt 6
+    = an attack on the new mark: Mount>Other statistics 10 roll 4 hit parts 10 dealt 15
 PASS BondedMount.OldMarkElsewhere:back and marked again
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = on the first mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = an attack on the one who is back with the old mark: Mount>Marked statistics 3 roll 2 hit parts 3 dealt 6
+    = an attack on the new mark: Mount>Other statistics 10 roll 4 hit parts 10 dealt 15
+    = an attack on the one marked again: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
+    = an attack on the one before: Mount>Other statistics 3 roll 2 hit parts 3 dealt 6
 PASS BondedMount.OtherAbilities:Standard
 PASS BondedMount.OtherAbilities:Swift
+PASS BondedMount.OwnerInReserve:from 10 to 11
+PASS BondedMount.OwnerInReserve:from 4 to 5
 PASS BondedMount.OwnerInReserve:no step
-PASS BondedMount.OwnerInReserve:to 11
-PASS BondedMount.OwnerInReserve:to 5
 
-Mounted interaction behaviour: 12 passed, 2 failed, 8 s.
+Mounted interaction behaviour: 12 passed, 2 failed, 10 s.
