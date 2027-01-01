@@ -1276,23 +1276,36 @@ namespace KingmakerMountedCombat.Integration
                 return service != null ? service.ProjectClassProgressions(progression, characterClass) : progression.GetClassProgressions(characterClass);
             }
 
-            internal static IEnumerable<CodeInstruction> DivineBondClassRowsTranspiler(IEnumerable<CodeInstruction> instructions)
+            internal static IEnumerable<CodeInstruction> DivineBondClassRowsTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
             {
                 var native = typeof(Kingmaker.UnitLogic.UnitProgressionData).GetMethod("GetClassProgressions",
                     new[] { typeof(Kingmaker.Blueprints.Classes.BlueprintCharacterClass) });
-                var hook = typeof(PatchMethods).GetMethod(nameof(DivineBondClassRows), BindingFlags.Static | BindingFlags.NonPublic);
                 var list = instructions.ToList();
-                var replaced = 0;
-                foreach (var instruction in list)
-                {
-                    if (instruction.opcode != OpCodes.Callvirt || !Equals(instruction.operand, native)) continue;
-                    instruction.opcode = OpCodes.Call;
-                    instruction.operand = hook;
-                    replaced++;
-                }
-                if (native == null || hook == null || replaced != 1)
-                    throw new InvalidOperationException("The class progression layout no longer reads GetClassProgressions exactly once.");
+                var at = OneDisplayRead(list, OpCodes.Callvirt, native, original);
+                if (at < 0) return list;
+                list[at].opcode = OpCodes.Call;
+                list[at].operand = typeof(PatchMethods).GetMethod(nameof(DivineBondClassRows), BindingFlags.Static | BindingFlags.NonPublic);
                 return list;
+            }
+
+            // Harmony builds a method again whenever another mod patches it later, and runs our change again with it. Where the one read that we
+            // replace is then not there exactly once, the code stays as we got it: that mod gets its patch, the screen shows the game's own rows,
+            // and the log says so once. If a later build of the method has the read again, it is replaced again.
+            private static readonly HashSet<string> DisplaysLeft = new HashSet<string>();
+
+            private static int OneDisplayRead(List<CodeInstruction> code, OpCode opcode, object member, MethodBase original)
+            {
+                var found = member == null ? 0 : code.Count(instruction => instruction.opcode == opcode && Equals(instruction.operand, member));
+                var name = original.DeclaringType.Name + "." + original.Name;
+                if (found == 1)
+                {
+                    DisplaysLeft.Remove(name);
+                    return code.FindIndex(instruction => instruction.opcode == opcode && Equals(instruction.operand, member));
+                }
+                if (DisplaysLeft.Add(name))
+                    PatchBridge.Logger?.Warning("Display kept as the game draws it: " + name + " reads the class rows " + found +
+                        " times where one is expected, so another mod or game version changed it. It may list Weapon Bond upgrades for a Divine Mount character; nothing else is affected.");
+                return -1;
             }
 
             // KI02B: the tooltip of one class level reads the class's own table; for a shown character it gets what that character's bond receives.
@@ -1302,29 +1315,18 @@ namespace KingmakerMountedCombat.Integration
                 return service != null ? service.ProjectLevelEntries(progression, data?.Unit?.Descriptor) : progression.LevelEntries;
             }
 
-            internal static IEnumerable<CodeInstruction> DivineBondLevelTooltipTranspiler(IEnumerable<CodeInstruction> instructions)
+            internal static IEnumerable<CodeInstruction> DivineBondLevelTooltipTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
             {
-                var native = typeof(Kingmaker.UnitLogic.ProgressionData).GetField("LevelEntries");
-                var hook = typeof(PatchMethods).GetMethod(nameof(DivineBondLevelRows), BindingFlags.Static | BindingFlags.NonPublic);
-                var list = new List<CodeInstruction>();
-                var replaced = 0;
-                foreach (var instruction in instructions)
-                {
-                    if (instruction.opcode == OpCodes.Ldfld && Equals(instruction.operand, native))
-                    {
-                        // The progression is on the stack; the second argument of the method is the tooltip's data.
-                        var data = new CodeInstruction(OpCodes.Ldarg_2);
-                        data.labels.AddRange(instruction.labels);
-                        instruction.labels.Clear();
-                        list.Add(data);
-                        instruction.opcode = OpCodes.Call;
-                        instruction.operand = hook;
-                        replaced++;
-                    }
-                    list.Add(instruction);
-                }
-                if (native == null || hook == null || replaced != 1)
-                    throw new InvalidOperationException("The class level tooltip no longer reads the level entries exactly once.");
+                var list = instructions.ToList();
+                var at = OneDisplayRead(list, OpCodes.Ldfld, typeof(Kingmaker.UnitLogic.ProgressionData).GetField("LevelEntries"), original);
+                if (at < 0) return list;
+                // The progression is on the stack; the second argument of the method is the tooltip's data.
+                var data = new CodeInstruction(OpCodes.Ldarg_2);
+                data.labels.AddRange(list[at].labels);
+                list[at].labels.Clear();
+                list[at].opcode = OpCodes.Call;
+                list[at].operand = typeof(PatchMethods).GetMethod(nameof(DivineBondLevelRows), BindingFlags.Static | BindingFlags.NonPublic);
+                list.Insert(at, data);
                 return list;
             }
 

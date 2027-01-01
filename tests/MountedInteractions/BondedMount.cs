@@ -78,37 +78,50 @@ static class BondedMount
     private static string Tiers(UnitEntityData animal) => string.Join(" ", new[] { "divineMountLesserCelestial", "divineMountCelestial", "divineMountGreaterCelestial" }
         .Select(name => animal.Descriptor.Progression.Features.RawFacts.Count(fact => ReferenceEquals(fact.Blueprint, Of<BlueprintFeature>(name))).ToString()).ToArray());
 
-    [Scenario("The owner waits in reserve while the animal's Hit Dice pass a step: the celestial powers follow once when they are back, and nobody else's animal changes", "to 5", "to 11", "no step")]
+    [Scenario("The owner waits in reserve while the animal's Hit Dice pass a step: the celestial powers follow once when they are back, and nobody else's animal changes", "from 4 to 5", "from 10 to 11", "no step")]
     static void OwnerInReserve(string kind)
     {
-        Begin();
+        Begin(smites: false);
+        var middle = kind == "from 10 to 11"; var at = middle ? 10 : 4; var first = middle ? "0 1 0" : "1 0 0";
         var features = table.Rider.Descriptor.Progression.Features;
         features.AddFeature(Of<BlueprintFeature>("divineMountSelection"));
-        table.Mount.Descriptor.Progression.Set("CharacterLevel", 4);
+        table.Mount.Descriptor.Progression.Set("CharacterLevel", at);
+        // Both powers come as in the game, by the owner's own features: the mod looks after them for as long as it keeps the animal's.
         features.AddFeature(Of<BlueprintFeature>("divineMountCelestialLink"));
+        features.AddFeature(ResourcesLibrary.TryGetBlueprint<BlueprintFeature>("41e9f6a2c8d0473db7f2085a3ec6d19c"));
         var stranger = table.World.Animal("Stranger", 2, 6, Table.Mounts["Horse"][0], Table.Mounts["Horse"].Skip(1).ToArray());
         table.World.Join(stranger);
-        stranger.Descriptor.Progression.Set("CharacterLevel", 4);
+        stranger.Descriptor.Progression.Set("CharacterLevel", at);
         table.Frames(3);
-        table.Check(Tiers(table.Mount) == "1 0 0" && Tiers(stranger) == "0 0 0", "at first the lowest step, on the bonded animal alone: " + Tiers(table.Mount) + ", " + Tiers(stranger));
+        table.Check(Tiers(table.Mount) == first && Tiers(stranger) == "0 0 0", "at first the step of its Hit Dice, on the bonded animal alone: " + Tiers(table.Mount) + ", " + Tiers(stranger));
+        var smite = Held(Of<BlueprintFeature>("divineMountSmite"));
+        table.Check(smite.Length == 1 && Left(table.Mount) == 1, "and Celestial Smite with its use, from the owner's feature");
         table.Mount.Descriptor.Resources.Spend(Uses, 1);
         var player = Game.Instance.Player;
         player.PartyCharacters.Remove(table.Rider); player.PartyCharacters.Remove(table.Mount);
         player.InvalidateCharacterLists();
-        var dice = kind == "to 5" ? 5 : kind == "to 11" ? 11 : 4;
+        var dice = kind == "no step" ? 4 : at + 1;
         table.Mount.Descriptor.Progression.Set("CharacterLevel", dice); stranger.Descriptor.Progression.Set("CharacterLevel", dice);
         table.Frames(5);
-        table.Check(Tiers(table.Mount) == "1 0 0", "nothing is written while the owner is away");
+        table.Check(Tiers(table.Mount) == first, "nothing is written while the owner is away: " + Tiers(table.Mount));
         table.World.Join(table.Rider); table.World.Join(table.Mount);
-        var wanted = kind == "to 5" ? "0 1 0" : kind == "to 11" ? "0 0 1" : "1 0 0";
+        var wanted = kind == "from 4 to 5" ? "0 1 0" : middle ? "0 0 1" : "1 0 0";
+        object[] settled = null;
         for (var frame = 0; frame < 10; frame++)
         {
             table.Frames(1);
-            if (frame > 0) table.Check(Tiers(table.Mount) == wanted, "exactly one step, the right one: " + Tiers(table.Mount));
+            if (frame == 0) continue;
+            table.Check(Tiers(table.Mount) == wanted, "exactly one step, the right one: " + Tiers(table.Mount));
+            var now = Held(Of<BlueprintFeature>("divineMountLesserCelestial"), Of<BlueprintFeature>("divineMountCelestial"), Of<BlueprintFeature>("divineMountGreaterCelestial"));
+            table.Check(settled == null || now.SequenceEqual(settled), "it is granted once and stays the same one");
+            settled = now;
+            table.Check(Held(Of<BlueprintFeature>("divineMountSmite")).SequenceEqual(smite), "Celestial Smite was not taken away and granted anew");
         }
         table.Check(Tiers(stranger) == "0 0 0", "the other animal has none: " + Tiers(stranger));
         table.Check(Left(table.Mount) == 0, "and the spent use did not come back");
     }
+
+    private static object[] Held(params BlueprintFeature[] any) => table.Mount.Descriptor.Progression.Features.RawFacts.Where(fact => any.Contains(fact.Blueprint)).Cast<object>().ToArray();
 
     private static object Bonus(UnitEntityData animal)
     {
@@ -119,8 +132,16 @@ static class BondedMount
     }
     private static BlueprintBuff MarkOf(UnitEntityData animal) => (BlueprintBuff)Bonus(animal).Get("Mark");
     private static int Marks(UnitEntityData on) => on.Descriptor.Buffs.Enumerable.Count(buff => ReferenceEquals(buff.Blueprint, MarkOf(table.Mount)));
-    private static bool Counts(UnitEntityData on) => (bool)Bonus(table.Mount).Call("Applies", on);
-    private static void Mark(UnitEntityData on) => Bonus(table.Mount).Call("BeginMark", on, new MechanicsContext(table.Mount, table.Mount.Descriptor, Of<BlueprintFeature>("divineMountSmite")));
+    // The player's own way, on another day: the animal has its use again and orders its ability on the enemy.
+    private static void MarkAnotherDay(UnitEntityData on)
+    {
+        table.Seconds(7); // The swift action of the last one is long over by then.
+        RestController.ApplyRest(table.Mount.Descriptor);
+        var order = new UnitUseAbility(SmiteOf(table.Mount), on);
+        table.Gives(table.Mount, order);
+        table.Until(() => order.IsFinished && Left(table.Mount) == 0, 5, "the next Smite is delivered");
+        table.Check(order.Result == UnitCommand.ResultType.Success && Marks(on) == 1, on.UniqueId + " is marked");
+    }
 
     private static void Loaded(UnitEntityData unit, bool yes)
     {
@@ -134,23 +155,30 @@ static class BondedMount
     [Scenario("The animal marks somebody else while its first target is in an area that is not loaded: the old mark gives nothing when that target is back", "back", "back and marked again")]
     static void OldMarkElsewhere(string kind)
     {
-        Begin();
-        var first = table.World.Enemy("First", 3, 0); var next = table.World.Enemy("Next", 3, 3);
-        Mark(first);
-        table.Check(Marks(first) == 1 && Counts(first), "the first one is marked");
+        // The table of the Smite scenarios: real orders, real attacks, each attack's numbers read by themselves.
+        Smite.Begin();
+        table = Smite.table; service = table.World.Service("horseCompanion");
+        var first = Smite.marked; var next = Smite.other;
+        var plain = Smite.Plain(table.Mount);
+        Smite.Mark(table.Mount, first);
+        Smite.Has(Smite.Last(table.Mount, first), plain, true, "on the first mark");
         var saved = Newtonsoft.Json.JsonConvert.SerializeObject(((UnitReference)Bonus(table.Mount).Get("currentTarget")).UniqueId);
         Loaded(first, false);
         Bonus(table.Mount).Set("currentTarget", Activator.CreateInstance(typeof(UnitReference), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new object[] { Newtonsoft.Json.JsonConvert.DeserializeObject<string>(saved) }, null));
         table.Check(((UnitReference)Bonus(table.Mount).Get("currentTarget")).Value == null, "the first one is out of reach of the mod");
-        Mark(next);
-        table.Check(Counts(next) && Marks(first) == 1, "the next one is marked, and the old mark could not be removed");
+        MarkAnotherDay(next);
+        table.Check(Marks(first) == 1, "the old mark could not be removed");
         Loaded(first, true);
         table.Frames(3);
         table.Check(Marks(first) == 1, "the old mark is still on the one who is back");
-        table.Check(!Counts(first) && Counts(next), "the old mark gives nothing, the new one does");
+        Smite.Has(Smite.Last(table.Mount, first), plain, false, "an attack on the one who is back with the old mark");
+        Smite.Has(Smite.Last(table.Mount, next), plain, true, "an attack on the new mark");
+        table.Check(SmiteOf(table.Mount).CanTarget(first) && !SmiteOf(table.Mount).CanTarget(next), "the one who is back may be marked again, the one who is marked now may not");
         if (kind == "back") return;
-        Mark(first);
-        table.Check(Marks(first) == 1 && Counts(first) && Marks(next) == 0 && !Counts(next), "marked again there is one mark, on the newest target");
+        MarkAnotherDay(first);
+        table.Check(Marks(first) == 1 && Marks(next) == 0, "marked again there is one mark, on the newest target");
+        Smite.Has(Smite.Last(table.Mount, first), plain, true, "an attack on the one marked again");
+        Smite.Has(Smite.Last(table.Mount, next), plain, false, "an attack on the one before");
     }
 
     // ---- From the saddle ----
@@ -173,8 +201,12 @@ static class BondedMount
         Begin(mounted: true);
         var enemy = table.World.Enemy("Enemy", kind == "out of range" ? 60 : 6, 0);
         enemy.Descriptor.Alignment.Set(Kingmaker.Enums.Alignment.ChaoticEvil);
-        table.Fight(table.Rider, table.Mount, enemy);
+        // Somebody the animal may mark as well, had it a use left.
+        var another = table.World.Enemy("Another", 6, 3);
+        another.Descriptor.Alignment.Set(Kingmaker.Enums.Alignment.ChaoticEvil);
+        table.Fight(table.Rider, table.Mount, enemy, another);
         table.Frames(5);
+        table.Check(SmiteOf(table.Mount).CanTarget(another), "the other enemy may be marked too");
         var from = table.Mount.Position; var before = Costs();
         table.Check(before == "0/0/0 0/0/0", "nothing is spent at first: " + before);
         var told = table.Warnings.Count;
@@ -193,9 +225,14 @@ static class BondedMount
         table.Check(Swift(table.Mount) > 0 && Table.Standard(table.Mount) == 0 && Table.Walked(table.Mount) == 0, "the animal pays its swift action alone: " + Costs());
         if (kind != "a second time") return;
         var paid = Swift(table.Mount);
-        table.Check(!Click(SmiteOf(table.Mount), enemy), "the use is gone");
-        table.Seconds(1);
-        table.Check(Marks(enemy) == 1 && Left(table.Mount) == 0 && Swift(table.Mount) <= paid, "and nothing more happens");
+        // The game's own click does not ask for the uses, its order does.
+        table.Check(SmiteOf(table.Mount).CanTarget(another), "the other enemy could still be marked; only the use is gone");
+        Runner.Measured("a second click, at another evil enemy: accepted " + Click(SmiteOf(table.Mount), another));
+        table.Seconds(2);
+        table.Check(table.Idle, "no order is left waiting");
+        table.Check(Marks(enemy) == 1 && Marks(another) == 0 && Left(table.Mount) == 0, "the first mark alone stands");
+        table.Check(Swift(table.Mount) == paid, "the swift action stays spent, neither given back nor paid twice: " + Swift(table.Mount) + ", before " + paid);
+        table.Check(table.Casts(SmiteOf(table.Mount)) == 1, "it was cast once: " + table.Casts(SmiteOf(table.Mount)));
     }
 
     [Scenario("Another ability of the animal is not admitted in the pair's turn through the exception for Celestial Smite", "Swift", "Standard")]

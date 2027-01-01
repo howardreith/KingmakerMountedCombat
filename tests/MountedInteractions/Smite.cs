@@ -26,7 +26,7 @@ static class Smite
     private const int HitDice = 7, Charisma = 2;
 
     // One attack as the rules saw it. Smite's part is what an attack of the same creature on an unmarked enemy does not have.
-    private sealed class Blow
+    internal sealed class Blow
     {
         public RuleAttackWithWeapon Rule;
         public int Statistics = int.MinValue, Rolled = int.MinValue;
@@ -77,16 +77,17 @@ static class Smite
         }
     }
 
-    private static Table table;
+    internal static Table table;
     private static Watch watch;
-    private static UnitEntityData marked, other, second;
+    internal static UnitEntityData marked, other;
+    private static UnitEntityData second;
     private static BlueprintFeature feature;
     private static BlueprintAbility ability;
     private static BlueprintAbilityResource uses;
     private static ItemEntityWeapon club;
     private static string natural;
 
-    private static void Begin()
+    internal static void Begin()
     {
         Restart.Install(); // Neither sounds nor weapons in hands.
         table = new Table(false, "Horse", Stock.Register);
@@ -135,7 +136,7 @@ static class Smite
         .Any(buff => buff.Blueprint.name == "DivineMountSmiteBuff" && buff.MaybeContext?.MaybeCaster == by)).ToArray();
 
     // The player's own way: the animal uses its ability on the enemy, and the game takes the use.
-    private static void Mark(UnitEntityData animal, UnitEntityData target)
+    internal static void Mark(UnitEntityData animal, UnitEntityData target)
     {
         var before = UsesOf(animal);
         var order = new UnitUseAbility(animal.Descriptor.Abilities.GetAbility(ability).Data, target);
@@ -151,12 +152,12 @@ static class Smite
         how?.Invoke(rule);
         return Rulebook.Trigger(rule);
     }
-    private static Blow Last(UnitEntityData by, UnitEntityData on, Action<RuleAttackWithWeapon> how = null) { var rule = Attack(by, on, how); return watch.Blows.Single(blow => ReferenceEquals(blow.Rule, rule)); }
+    internal static Blow Last(UnitEntityData by, UnitEntityData on, Action<RuleAttackWithWeapon> how = null) { var rule = Attack(by, on, how); return watch.Blows.Single(blow => ReferenceEquals(blow.Rule, rule)); }
 
     // The numbers without Smite: the same creature against somebody it has not marked, with nothing else going on.
-    private static Blow Plain(UnitEntityData by) { var blow = Last(by, other); Runner.Measured("without Smite: " + blow); return blow; }
+    internal static Blow Plain(UnitEntityData by) { var blow = Last(by, other); Runner.Measured("without Smite: " + blow); return blow; }
 
-    private static void Has(Blow blow, Blow plain, bool smite, string what)
+    internal static void Has(Blow blow, Blow plain, bool smite, string what)
     {
         Runner.Measured(what + ": " + blow);
         table.Check(blow.Hit && blow.Packets == 1 && blow.Parts != null && blow.Parts.Length > 0, what + ": it hits and deals its damage once: " + blow);

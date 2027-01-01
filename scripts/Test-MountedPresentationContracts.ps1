@@ -475,7 +475,7 @@ public static class MountedPresentationProbe {
   var transpiler=patchMethods.GetMethod("DivineBondClassRowsTranspiler",F);
   Check(transpiler!=null,"U03: the product replaces the class panel's progression read");
   var instruction=harmony.GetType().Assembly.GetType("Harmony12.CodeInstruction",true);
-  var code=Harmony12Instructions(block,instruction);var patched=Transpile(transpiler,code,instruction);
+  var code=Harmony12Instructions(block,instruction);var patched=Transpile(transpiler,code,instruction,block);
   var calls=patched.Select(c=>instruction.GetField("operand").GetValue(c) as MethodBase).Where(m=>m!=null).Select(m=>m.Name).ToList();
   Check(calls.Count(n=>n=="DivineBondClassRows")==1&&!calls.Contains("GetClassProgressions")&&patched.Count==code.Count,
    "U03: the transpiled layout builder calls the projection exactly once instead of native's read, nothing else changes");
@@ -485,14 +485,14 @@ public static class MountedPresentationProbe {
   // KI02B: the controller interface's character screen makes the same read, and the tooltip of one class level reads the entries themselves.
   var screen=native.GetType("Kingmaker.UI._ConsoleUI.CharacterInfo.Sections.Progression.CharInfoProgressionClassVM",true).GetConstructors(F).Single(c=>c.MetadataToken==0x06006D4D);
   Check(screen.GetParameters()[0].ParameterType.Name=="UnitDescriptor"&&Calls(screen).Count(c=>c=="UnitProgressionData.GetClassProgressions")==1,"native CharInfoProgressionClassVM(UnitDescriptor, ClassData) reads GetClassProgressions once");
-  patched=Transpile(transpiler,Harmony12Instructions(screen,instruction),instruction);
+  patched=Transpile(transpiler,Harmony12Instructions(screen,instruction),instruction,screen);
   calls=patched.Select(c=>instruction.GetField("operand").GetValue(c) as MethodBase).Where(m=>m!=null).Select(m=>m.Name).ToList();
   Check(calls.Count(n=>n=="DivineBondClassRows")==1&&!calls.Contains("GetClassProgressions"),"KI02B: the controller interface's class rows go through the same projection");
   harmonyPatch.Invoke(harmony,new object[]{screen,null,null,Activator.CreateInstance(harmonyMethod,new object[]{transpiler})});
   var tooltip=native.GetType("Kingmaker.UI.Tooltip.DescriptionTemplatesLevelup",true).GetMethod("LevelUpClassFeatures",F);
   var rows=patchMethods.GetMethod("DivineBondLevelTooltipTranspiler",F);
   Check(tooltip.MetadataToken==0x06003185&&tooltip.GetParameters()[1].ParameterType.Name=="TooltipData"&&rows!=null,"native LevelUpClassFeatures(box, data) is the tooltip of one class level");
-  code=Harmony12Instructions(tooltip,instruction);patched=Transpile(rows,code,instruction);
+  code=Harmony12Instructions(tooltip,instruction);patched=Transpile(rows,code,instruction,tooltip);
   var at=patched.FindIndex(c=>{var m=instruction.GetField("operand").GetValue(c) as MethodBase;return m!=null&&m.Name=="DivineBondLevelRows";});
   Check(at>0&&instruction.GetField("opcode").GetValue(patched[at-1]).ToString()=="ldarg.2"&&patched.Count==code.Count+1&&
    !patched.Any(c=>{var f=instruction.GetField("operand").GetValue(c) as FieldInfo;return f!=null&&f.Name=="LevelEntries";}),"KI02B: the tooltip's one read of the level entries is projected for the shown character, nothing else changes");
@@ -503,6 +503,92 @@ public static class MountedPresentationProbe {
   Check(level(false,true).Contains("6:c8db0772")&&level(false,true).SequenceEqual(Rows(new[]{table()})),"KI02B: a Weapon Bond character's tooltip is native's");
   Check(!level(false,false).Contains("6:c8db0772"),"KI02B: an undecided bond promises neither path's upgrades");
   Check(ReferenceEquals(Call(service,"ProjectLevelEntries",original,null),Get(original,"LevelEntries")),"KI02B: with no character shown the class table is native's");
+  // The same through the two hooks that the patched displays call, with the tooltip's data as the game fills it for a shown character.
+  var levelHook=patchMethods.GetMethod("DivineBondLevelRows",F);var classHook=patchMethods.GetMethod("DivineBondClassRows",F);
+  Func<object,bool,bool,string[]> tip=(rowsOf,mount,weapon)=>{var data=Blank(native.GetType("Kingmaker.UI.Tooltip.TooltipData",true));var shown=Blank(unitType);Set(shown,"<Descriptor>k__BackingField",FactsUnit(service,mount,weapon));
+   Shown(data,shown);var copy=Blank(rowsOf.GetType());Set(copy,"LevelEntries",levelHook.Invoke(null,new[]{rowsOf,data}));return Rows(new[]{copy}).ToArray();};
+  Check(tip(table(),true,false).SequenceEqual(new[]{"1:smite","5:divine-bond","9:smite"}),"KI02B: the tooltip's own hook leaves the weapon-bond upgrades out for a Divine Mount character, and nothing else");
+  Check(tip(table(),false,true).SequenceEqual(Rows(new[]{table()})),"KI02B: the tooltip's own hook gives a Weapon Bond character every row of the game");
+  Func<bool,bool,string[]> panel=(mount,weapon)=>{var unit=FactsUnit(service,mount,weapon);var all=table();var one=Array.CreateInstance(all.GetType(),1);one.SetValue(all,0);SetNative(null,one);
+   return Rows(classHook.Invoke(null,new[]{Get(unit,"Progression"),Blank(native.GetType("Kingmaker.Blueprints.Classes.BlueprintCharacterClass",true))})).ToArray();};
+  Check(panel(true,false).SequenceEqual(new[]{"1:smite","5:divine-bond","9:smite"})&&panel(false,true).SequenceEqual(Rows(new[]{table()})),"KI02B: the class rows' own hook does the same for both bonds");
+ }
+ static void Shown(object data,object unit){
+  data.GetType().GetProperty("Unit",F).SetValue(data,unit,null);
+  Check(ReferenceEquals(data.GetType().GetProperty("Unit",F).GetValue(data,null),unit),"the tooltip's data names the shown character");
+ }
+
+ // ---- KI02B: another mod changes the same displays, before Mounted Combat or after it ------------------------------------
+ // Both patches are registered as in the game: ours by the product's own registration, the other mod's by its own Harmony instance.
+ static MemberInfo readByOther;static MethodInfo otherRead;static List<string> builtCalls;
+ public static object Somebody(object code){
+  foreach(var c in (IEnumerable)code){var operand=c.GetType().GetField("operand");if(!Equals(operand.GetValue(c),readByOther))continue;
+   c.GetType().GetField("opcode").SetValue(c,OpCodes.Call);operand.SetValue(c,otherRead);}
+  return code;
+ }
+ // The code as Harmony finally builds it: a last transpiler that only reads.
+ public static object LastLook(object code){
+  builtCalls=((IEnumerable)code).Cast<object>().Select(c=>c.GetType().GetField("operand").GetValue(c) as MemberInfo).Where(m=>m!=null).Select(m=>m.Name).ToList();return code;
+ }
+ static object TranspilerOf(string step,int priority){
+  var kind=typeof(IEnumerable<>).MakeGenericType(harmony.GetType().Assembly.GetType("Harmony12.CodeInstruction",true));
+  var type=AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName("KmcPresentationOther"+(++prefixes)),AssemblyBuilderAccess.Run).DefineDynamicModule("m").DefineType("Other",TypeAttributes.Public|TypeAttributes.Abstract|TypeAttributes.Sealed);
+  var method=type.DefineMethod("Change",MethodAttributes.Public|MethodAttributes.Static,kind,new[]{kind});method.DefineParameter(1,ParameterAttributes.None,"instructions");
+  var il=method.GetILGenerator();il.Emit(OpCodes.Ldarg_0);il.Emit(OpCodes.Call,typeof(MountedPresentationProbe).GetMethod(step));il.Emit(OpCodes.Castclass,kind);il.Emit(OpCodes.Ret);
+  var made=Activator.CreateInstance(harmonyMethod,new object[]{type.CreateType().GetMethod("Change")});harmonyMethod.GetField("prioritiy").SetValue(made,priority);return made;
+ }
+ // What the other mod calls instead: a getter that reads the same.
+ static MethodInfo Equivalent(MemberInfo read,Type owner,Type[] more,Type result){
+  var type=AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName("KmcPresentationOther"+(++prefixes)),AssemblyBuilderAccess.Run).DefineDynamicModule("m").DefineType("Other",TypeAttributes.Public|TypeAttributes.Abstract|TypeAttributes.Sealed);
+  var method=type.DefineMethod("SomebodysRead",MethodAttributes.Public|MethodAttributes.Static,result,new[]{owner}.Concat(more).ToArray());var il=method.GetILGenerator();
+  for(var i=0;i<=more.Length;i++)il.Emit(OpCodes.Ldarg,(short)i);
+  if(read is FieldInfo)il.Emit(OpCodes.Ldfld,(FieldInfo)read);else il.Emit(OpCodes.Callvirt,(MethodInfo)read);
+  il.Emit(OpCodes.Ret);return type.CreateType().GetMethod("SomebodysRead");
+ }
+ static string Fault(Action body){try{body();return null;}catch(Exception e){while(e.InnerException!=null)e=e.InnerException;return e.Message;}}
+ static void ProbeOtherMods(){
+  var create=harmony.GetType().GetMethod("Create");Func<string,object> owner=id=>create.Invoke(null,new object[]{id});
+  var ours=owner((string)Field(controller,"HarmonyId").GetRawConstantValue());var theirs=owner("somebody.else");var last=owner("last.look");
+  var unpatch=harmony.GetType().GetMethod("UnpatchAll",new[]{typeof(string)});
+  var product=Blank(controller);Set(product,"harmony",ours);
+  var bridgeLogger=Field(patchBridge,"Logger").GetValue(null);
+  var progression=native.GetType("Kingmaker.UnitLogic.ProgressionData",true);var unitProgression=native.GetType("Kingmaker.UnitLogic.UnitProgressionData",true);
+  var classRead=unitProgression.GetMethod("GetClassProgressions",F);var entryRead=progression.GetField("LevelEntries",F);
+  var tooltipType=native.GetType("Kingmaker.UI.Tooltip.DescriptionTemplatesLevelup",true);var blockType=native.GetType("Kingmaker.UI.ServiceWindow.CharacterScreen.CharSComponentClassBlock",true);
+  var screenType=native.GetType("Kingmaker.UI._ConsoleUI.CharacterInfo.Sections.Progression.CharInfoProgressionClassVM",true);
+  foreach(var display in new[]{
+    Tuple.Create("the tooltip of one class level",(MethodBase)tooltipType.GetMethod("LevelUpClassFeatures",F),"DivineBondLevelTooltipTranspiler","DivineBondLevelRows"),
+    Tuple.Create("the controller interface's character screen",(MethodBase)screenType.GetConstructors(F).Single(c=>c.MetadataToken==0x06006D4D),"DivineBondClassRowsTranspiler","DivineBondClassRows"),
+    Tuple.Create("the class panel",(MethodBase)blockType.GetMethod("GetUIProgressionLayout",F),"DivineBondClassRowsTranspiler","DivineBondClassRows")}){
+   var what=display.Item1;var method=display.Item2;var level=display.Item4=="DivineBondLevelRows";
+   // The earlier section's patch of this probe goes first.
+   harmony.GetType().GetMethod("Unpatch",new[]{typeof(MethodBase),typeof(MethodInfo)}).Invoke(harmony,new object[]{method,patchMethods.GetMethod(display.Item3,F)});
+   readByOther=level?(MemberInfo)entryRead:classRead;
+   otherRead=level?Equivalent(entryRead,progression,Type.EmptyTypes,entryRead.FieldType):Equivalent(classRead,unitProgression,new[]{classRead.GetParameters()[0].ParameterType},classRead.ReturnType);
+   Action register=()=>{
+    if(what=="the class panel")Call(product,"PatchExact",method.DeclaringType,method.Name,method.MetadataToken,method.GetParameters().Select(p=>p.ParameterType).ToArray(),null,null,display.Item3);
+    else Call(product,"PatchDisplay",method.DeclaringType,method.Name,method.MetadataToken,level?method.GetParameters().Select(p=>p.ParameterType).ToArray():null,display.Item3);};
+   Action<object,object> patch=(by,how)=>harmonyPatch.Invoke(by,new object[]{method,null,null,how});
+   Action clean=()=>{foreach(var id in new[]{"somebody.else","last.look",(string)Field(controller,"HarmonyId").GetRawConstantValue()})unpatch.Invoke(harmony,new object[]{id});};
+   var log=new Recorder(mod.GetType("KingmakerMountedCombat.Logging.IModLogger",true));SetStatic(patchBridge,"Logger",log.GetTransparentProxy());
+   Func<int> told=()=>log.Calls.Count(line=>line.Contains("Display kept as the game draws it")&&line.Contains(method.DeclaringType.Name));
+   Func<string,bool> has=name=>builtCalls!=null&&builtCalls.Count(n=>n==name)==1;
+   try{
+    register();patch(last,TranspilerOf("LastLook",0));
+    Case(has(display.Item4)&&told()==0,"KI02B other mods: "+what+" alone calls our projection");
+    var failed=Fault(()=>patch(theirs,TranspilerOf("Somebody",800)));
+    Case(failed==null&&has("SomebodysRead")&&!has(display.Item4),"KI02B other mods: a mod that is loaded later and changes "+what+" gets its patch, and ours leaves the code as it is"+(failed==null?"":" ("+failed+")"));
+    failed=Fault(()=>patch(theirs,TranspilerOf("LastLook",1)));
+    Case(failed==null&&told()==1,"KI02B other mods: the log names "+what+" once, however often it is built again ("+told()+")"+(failed==null?"":" ("+failed+")"));
+    failed=Fault(()=>{unpatch.Invoke(harmony,new object[]{"somebody.else"});});
+    Case(failed==null&&has(display.Item4),"KI02B other mods: without that mod our projection is back in "+what+(failed==null?"":" ("+failed+")"));
+    Fault(clean);log.Calls.Clear();builtCalls=null;
+    patch(theirs,TranspilerOf("Somebody",800));failed=Fault(register);
+    var later=failed==null?Fault(()=>patch(last,TranspilerOf("LastLook",0))):failed;
+    Case(later==null&&has("SomebodysRead")&&!has(display.Item4)&&told()==1,"KI02B other mods: a mod that was there first keeps its change of "+what+", Mounted Combat starts, and the log says so once ("+told()+")"+(later==null?"":" ("+later+")"));
+   }
+   finally{Fault(clean);SetStatic(patchBridge,"Logger",bridgeLogger);}
+  }
  }
  // The unit's progression data as native returns it to the panel, through the production service when this build has it.
  static object ServiceRows(object service,object paladin,object data,bool mount,bool weapon){
@@ -562,10 +648,10 @@ public static class MountedPresentationProbe {
   }
   return list;
  }
- static List<object> Transpile(MethodInfo transpiler,List<object> code,Type instruction){
+ static List<object> Transpile(MethodInfo transpiler,List<object> code,Type instruction,MethodBase original){
   var typed=(IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(instruction));
   foreach(var c in code)typed.Add(c);
-  return ((IEnumerable)transpiler.Invoke(null,new object[]{typed})).Cast<object>().ToList();
+  return ((IEnumerable)transpiler.Invoke(null,transpiler.GetParameters().Length==2?new object[]{typed,original}:new object[]{typed})).Cast<object>().ToList();
  }
 
  // ---- U04: the mounted badge and the folded mount's tracker hover ---------------------------------------------------
@@ -1350,6 +1436,7 @@ public static class MountedPresentationProbe {
    Section("U01 unusable movement distance after Charge",ProbeMovementDisplay);
    Section("U02 the public slot while its delivery targets",ProbeTargetingSlot);
    Section("U03 the class panel's bond rows",ProbeClassRows);
+   Section("KI02B two mods on one display",ProbeOtherMods);
    nativeHover=native.GetType("Kingmaker.UI._ConsoleUI.TurnBasedMode.InitiativeTrackerVM",true).GetMethods(F).First(m=>m.Name=="HandleHoverChange"&&m.GetParameters().Length==2);
    Section("R1/R2 installed native hover and portrait contracts",ProbeNativeContracts);
    Section("U04 mounted badge and folded mount hover",ProbeTrackerAndBadge);
