@@ -291,7 +291,13 @@ Check ($runner.Contains("-ArtifactRole upgrade-removed-manual") -and $runner.Con
 if($SkipRetainedBridge){ Write-Output '    SKIP the retained r05 bridge declaration (frozen lab receipts and pinned bridge source tree)' } else {
 # ---- the real declaration against r05's retained receipts and archives, and the frozen consumer source ----------------
 $rb=Get-KmcFinalize2ProducerBridge; $lab=Get-KmcLabRoot
-$r5=Join-Path $lab ('runtime-evidence\'+$rb.producerRunId); $r5req=Get-Content -LiteralPath (Join-Path $r5 'runtime-request.json') -Raw | ConvertFrom-Json
+$r5=Join-Path $lab ('runtime-evidence\'+$rb.producerRunId)
+# The run is a recording of the game: nothing else can stand in for it. Without it the result is neither a pass nor a fault of the reader.
+if(-not(Test-Path -LiteralPath (Join-Path $r5 'runtime-request.json') -PathType Leaf)){
+    Write-Output ('F2 upgrade readers: PASS='+$script:pass+' FAIL='+$script:fail+'; MISSING INPUT: the recorded run '+$rb.producerRunId+' is not in runtime-evidence. Its bridge declaration was not judged. -SkipRetainedBridge runs the rest alone.')
+    exit $(if($script:fail-ne0){1}else{2})
+}
+$r5req=Get-Content -LiteralPath (Join-Path $r5 'runtime-request.json') -Raw | ConvertFrom-Json
 $r5res=Get-Content -LiteralPath (Join-Path $r5 'runtime-result.json') -Raw | ConvertFrom-Json
 $r5rows=@(Get-Content -LiteralPath (Join-Path $r5 'persistence-observations.jsonl') | ForEach-Object { $_ | ConvertFrom-Json }); $r5w=@($r5rows | Where-Object kind -CEQ 'native-write-complete')
 Check ($r5req.commit -ceq $rb.producerCommit -and $r5req.dllSha256 -ceq $rb.producerDllSha256 -and $r5req.dllMvid -ceq $rb.producerDllMvid -and $r5req.qualificationSuite.suiteId -ceq $rb.producerSuiteId -and $r5req.qualificationSuite.snapshotSha256 -ceq $rb.producerSuiteSha256) 'real bridge: the declared producer identity is r05''s own request'

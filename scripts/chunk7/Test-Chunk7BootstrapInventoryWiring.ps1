@@ -22,7 +22,7 @@ Good 'closed cold inventory registered once as save-backed compound' {if(@(Get-K
 foreach($alias in @('CHUNK7-BOOTSTRAP-COLD-INVENTORY','chunk7-cold-inventory','chunk7-bootstrap-cold-inventory-any')){Good ('inexact family unavailable '+$alias){if(Test-KmcChunk7BootstrapInventoryScenario $alias){throw 'Alias accepted'}}}
 $body=[IO.File]::ReadAllText((Join-Path $bridgeRuntime 'Test-RuntimeRequest.ps1'));$import=". (Join-Path "+'$PSScriptRoot'+" 'RuntimeHarness.Common.ps1')"
 if(([regex]::Matches($body,[regex]::Escape($import))).Count-ne1){throw 'Actual request import boundary changed'}
-$validator=[scriptblock]::Create($body.Replace($import,'# Common already loaded; actual validator body follows.'))
+$validator=[scriptblock]::Create($body.Replace($import,'# Common already loaded; actual validator body follows.').Replace('$PSScriptRoot',"'"+$bridgeRuntime.Replace("'","''")+"'"))
 function Validate($Q){$path=Join-Path $bridgeOutput 'request.json';[IO.File]::WriteAllText($path,(ConvertTo-KmcChunk7Canonical $Q),[Text.UTF8Encoding]::new($false));&$validator -RequestPath $path|Out-Null}
 Good 'full request accepts exact one-load zero-write bridge' {Validate (Request)}
 # The runner holds its request as an ordered dictionary until serialization; the bootstrap inventory selection assert must detect dictionary keys too.
@@ -59,9 +59,11 @@ foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){
  Bad ($leaf+' duplicated row'){$q=CopyValue $result;$q.subscenarioResults[1].name=$q.subscenarioResults[0].name;Assert-SubscenarioResults $q}
 }
 $gameAst=Ast (Join-Path $bridgeRuntime 'Test-RuntimeGameResult.ps1')
+# The reader sets this value in a line of its own, and both counts read it.
+$upgrade=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$f2Upgrade'},$true));if($upgrade.Count-ne1){throw 'Exact upgrade selection boundary differs.'}
 foreach($quotaName in @('expectedNativeWrites','expectedWorkingLoads')){
  $nodes=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq('$'+$quotaName)},$true));if($nodes.Count-ne1){throw 'Exact quota assignment changed'}
- $quota=[scriptblock]::Create($nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$quotaName)
+ $quota=[scriptblock]::Create($upgrade[0].Extent.Text+[Environment]::NewLine+$nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$quotaName)
  foreach($family in @('chunk7-bootstrap-cold-inventory','fixture-intake')){
   $game=[pscustomobject]@{scenario=$family};$request=Request;$request.scenario=$family;$nativeBootstrap=$assistedFixture=$alternating=$campaignB=$absentKmc=$false;$assistedWriteCount=0
   $wanted=if($quotaName-ceq'expectedNativeWrites'){0}else{1};Good ('actual '+$family+' '+$quotaName){if((&$quota)-ne$wanted){throw 'Native quota differs'}}

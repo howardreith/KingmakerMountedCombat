@@ -553,7 +553,7 @@
         "libraryReady": true,
         "rangerSelectionGuid": "ee63330662126374e8785cc901941ac7",
         "rangerSelectionPresent": true,
-        "rangerAllFeaturesCount": 13,
+        "rangerAllFeaturesCount": 14,
         "rangerFirst32Guids": [
           "472091361cf118049a2b4339c4ea836a",
           "f6f1cdcc404f10c4493dc1e51208fd6f",
@@ -567,7 +567,8 @@
           "ece6bde3dfc76ba4791376428e70621a",
           "126712ef923ab204983d6f107629c895",
           "67a9dc42b15d0954ca4689b13e8dedea",
-          "7db7c50677e39f09feef56f3831fc723"
+          "7db7c50677e39f09feef56f3831fc723",
+          "5c8e2b9a417f4d63a1d07e3bf26c9184"
         ],
         "horseFeatureGuid": "7db7c50677e39f09feef56f3831fc723",
         "horseUnitGuid": "4016c7db400ab721ff125aef9e65e202",

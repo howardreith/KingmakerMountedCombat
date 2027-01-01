@@ -27,7 +27,7 @@ Check 'closed family appears once in save-backed and compound registrations' $fa
 foreach($alias in @('CHUNK7-ASSISTED-FIXTURE-PREPARATION','chunk7-assisted-fixture','chunk7-assisted-fixture-preparation-any')){Check ('inexact scenario rejected '+$alias) $false {if(Test-KmcChunk7AssistedFixtureScenario $alias){throw 'Inexact alias admitted.'}}}
 $body=[IO.File]::ReadAllText((Join-Path $testRuntime 'Test-RuntimeRequest.ps1'));$import=". (Join-Path "+'$PSScriptRoot'+" 'RuntimeHarness.Common.ps1')"
 if(([regex]::Matches($body,[regex]::Escape($import))).Count-ne1){throw 'Actual validator import boundary changed.'}
-$validator=[scriptblock]::Create($body.Replace($import,'# Common already loaded; unchanged full validator below.'))
+$validator=[scriptblock]::Create($body.Replace($import,'# Common already loaded; unchanged full validator below.').Replace('$PSScriptRoot',"'"+$testRuntime.Replace("'","''")+"'"))
 function Validate($Q){$p=Join-Path $testOutput 'request.json';[IO.File]::WriteAllText($p,($Q|ConvertTo-Json -Depth 80),[Text.UTF8Encoding]::new($false));&$validator -RequestPath $p|Out-Null}
 Check 'full actual request admits exact assisted setup' $false {Validate (New-Request)}
 $mutations=[ordered]@{
@@ -73,9 +73,11 @@ foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){
  Check ($leaf+' duplicate row refuses') $true {$q=Copy-Test $result;$q.subscenarioResults[1].name=$q.subscenarioResults[0].name;Assert-SubscenarioResults $q}
 }
 $gameAst=Ast (Join-Path $testRuntime 'Test-RuntimeGameResult.ps1')
+# The reader sets this value in a line of its own, and both counts read it.
+$upgrade=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$f2Upgrade'},$true));if($upgrade.Count-ne1){throw 'Exact upgrade selection boundary differs.'}
 foreach($name in @('expectedNativeWrites','expectedWorkingLoads')){
  $nodes=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq('$'+$name)},$true));if($nodes.Count-ne1){throw 'Actual quota assignment changed.'}
- $quota=[scriptblock]::Create($nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$name)
+ $quota=[scriptblock]::Create($upgrade[0].Extent.Text+[Environment]::NewLine+$nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$name)
  foreach($count in @(2,3)){$game=[pscustomobject]@{scenario='chunk7-assisted-fixture-preparation'};$request=New-Request;$assistedFixture=$true;$assistedWriteCount=$count;$nativeBootstrap=$alternating=$campaignB=$absentKmc=$false;$expected=if($name-ceq'expectedNativeWrites'){$count}else{0};Check ('actual assisted quota '+$name+' writes'+$count) $false {if((&$quota)-ne$expected){throw 'Closed quota differs.'}}}
  $game=[pscustomobject]@{scenario='fixture-intake'};$request=New-Request;$request.scenario=$game.scenario;$assistedFixture=$false;$expected=if($name-ceq'expectedNativeWrites'){0}else{1};Check ('actual legacy quota '+$name) $false {if((&$quota)-ne$expected){throw 'Legacy quota differs.'}}
 }

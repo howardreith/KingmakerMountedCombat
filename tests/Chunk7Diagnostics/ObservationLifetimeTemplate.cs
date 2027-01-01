@@ -35,6 +35,8 @@ internal sealed class Logger {
  public void Error(string text) { Errors.Add(text); }
  public void Exception(string text,Exception error) { Errors.Add(text+":"+error.Message); }
 }
+// The rest of what a poll and a teardown call: counted, and silent for the read traces.
+internal sealed class Interactions { internal int Observed; internal void ObserveInterrupt(UnitCommand command) { Observed++; } }
 namespace Kingmaker {
  internal sealed class Game {
   internal static Game Current; internal static Game Instance { get { Reads.Touch(); return Current; } }
@@ -74,6 +76,20 @@ internal sealed class HorseCompanionBlueprintService {
  __OBSERVATION_VALUE__
  __CACHE_FIELDS__
  private object horseFeature=new object(),rangerSelection=new object(),selectionLease=new object();
+ private readonly object ridingDogFeature=null,divineMountHorse=null,divineMountRidingDog=null;
+ private readonly List<Unit> loadedHorsesThisUpdate=new List<Unit>();
+ private readonly Dictionary<string,object> divineMountPetByOwner=new Dictionary<string,object>();
+ private bool inheritedFactRepairFailureReported;
+ internal Func<bool> InheritedFactRepairAllowed;
+ internal int Benefits,TripCandidates,TripConsoles,TripConsolesWithoutParty,ShieldReleases,LeaseReleases,TripInvalidations;
+ internal bool FailTripCandidates;
+ private void SyncDivineMountPetBenefits(Unit owner){Benefits++;}
+ private Fact CavalierCompanionFact(Unit owner)=>null;
+ private void ObserveInheritedTripCandidates(Unit pet){TripCandidates++;if(FailTripCandidates)throw new InvalidOperationException("trip-candidates");}
+ private void ProcessTripRepairConsole(bool partyAvailable=true){if(partyAvailable)TripConsoles++;else TripConsolesWithoutParty++;}
+ private void ReleaseMountedShieldSelectable(){ShieldReleases++;}
+ private void ReleaseCavalierEmptyLease(){LeaseReleases++;}
+ private void InvalidateTripRepair(){TripInvalidations++;}
  private HorseCompanionBlueprintState state=HorseCompanionBlueprintState.Registered;
  private bool disposed;
  internal bool RestoreSucceeds=true; internal int RestoreCalls;
@@ -108,13 +124,14 @@ internal sealed class MountedPairAttackCommand:UnitCommand {
  private string preStartInterruptBoundary;
  internal MountedPairAttackCommand(GameMountedRelationshipService owner){relationship=owner;}
  internal string Observation=>preStartInterruptBoundary;
+ __LOG__
  __INTERRUPT__
 }
 internal sealed class MountedCombatController {
  internal MountedPairAttackCommand activeCommand;
  internal UnitCommand observedNativeMountTurnMove,projectedNativeMountTurnGroundMove;
  internal string LastNativeMountTurnMoveInterruptSource="<not-interrupted>";
- internal int ProjectedClears;
+ internal int ProjectedClears; internal readonly Interactions Interactions=new Interactions();
  private void ClearProjectedNativeMountTurnGroundMove(){ProjectedClears++;projectedNativeMountTurnGroundMove=null;}
  private string DescribeNativeMountTurnMoveInterruptState(UnitMoveTo command)=>"state";
  __CONTROLLER__
@@ -211,8 +228,14 @@ internal static class Program {
   Check("actual interrupt callback still clears exact projected ownership with diagnostics off",Error(()=>controller.ObserveCommandInterrupt(cmd))==null&&controller.ProjectedClears==1&&controller.projectedNativeMountTurnGroundMove==null&&Reads.Native==0&&System.Diagnostics.StackTrace.Created==0);
   Check("actual callback changes no native spending or command state",cmd.Executor.CombatState.Cooldown.StandardAction==3&&cmd.Executor.CombatState.Cooldown.MoveAction==2&&!cmd.IsStarted&&!cmd.IsFinished);
   RuntimeAutomationHost.active=host1;cmd=Command(owner1);ResetReads();System.Diagnostics.StackTrace.Fail=true;Check("enabled stack error preserves original propagation",Error(cmd.ObservePreStartInterrupt)=="stack-read"&&cmd.Observation==null&&cmd.logger.InfoRows.Count==0);
-  cmd=Command(owner1);ResetReads();cmd.logger.FailInfo=true;Check("enabled log error preserves captured boundary and original propagation",Error(cmd.ObservePreStartInterrupt)=="info-read"&&cmd.Observation!=null&&System.Diagnostics.StackTrace.Created==1);
+  cmd=Command(owner1);ResetReads();cmd.logger.FailInfo=true;Check("enabled log error preserves captured boundary and never reaches the ending command",Error(cmd.ObservePreStartInterrupt)==null&&cmd.Observation!=null&&System.Diagnostics.StackTrace.Created==1);
   SignatureChecks();
+  a=Owner("saving",true);Roster(a);service=new HorseCompanionBlueprintService{InheritedFactRepairAllowed=()=>false};service.Observe();
+  Check("a world that may not be written keeps the native retry pending",a.Descriptor.Fact.AddPet.Calls==0&&a.Descriptor.Fact.AddPet.DeferredProgressionPending&&service.CacheCount==1);
+  service.InheritedFactRepairAllowed=()=>true;service.Observe();Check("the pending native retry runs once when it may",a.Descriptor.Fact.AddPet.Calls==1);
+  service.FailTripCandidates=true;service.Observe();service.Observe();Check("a failing look at an old Horse is reported once and stops no poll",service.logger.Errors.Count==1&&service.TripConsoles==4);
+  Game.Current.Player.PartyCharacters=null;service.Observe();Check("a world without a party withdraws the repair offers",service.TripConsolesWithoutParty==1);
+  service.Dispose();service.Dispose();Check("a repeated teardown retries only the list that another mod can hold",service.ShieldReleases==1&&service.TripInvalidations==1&&service.LeaseReleases==2);
   Console.WriteLine("OBSERVATION LIFETIME PASS="+passed+" FAIL="+failed);return failed==0?0:1;
  }
 }

@@ -1,6 +1,7 @@
 using System;using System.Linq;using System.Collections.Generic;using Newtonsoft.Json;using Newtonsoft.Json.Linq;
 namespace KingmakerMountedCombat.Domain{enum RelationshipState{Mounted,Unmounted}}
 namespace KingmakerMountedCombat.Diagnostics{
+static class MountedArchiveData{internal const int Schema=4;} // the current writer's number
 class Actor{internal string UniqueId;internal bool Idle=true;internal Descriptor Descriptor=new Descriptor();}
 class Descriptor{internal Abilities Abilities=new Abilities();}
 class Blueprint{internal string AssetGuid;}
@@ -31,7 +32,7 @@ class Game{internal static Game Instance=new Game();internal Player Player=new P
 class Request{internal string PersistenceCase="multi-nonselected-mount-unsettled-manual";}
 static class NativePersistenceIsolation{internal static bool HasPendingWrites;}
 static class MountedSaveCodec{internal static JsonSerializer CreateSerializer()=>new JsonSerializer();}
-static class NativeMountedSaveFormat{internal static int SelectedWriterSchema=3;}
+static class NativeMountedSaveFormat{internal static int SelectedWriterSchema=MountedArchiveData.Schema;}
 static class Chunk7NativeFixture{internal static bool Idle(Actor a)=>a.Idle;}
 class Preparation{
  internal bool OwnerSeedCheckpointSave=true,PendingMountSave=true,LegacyPendingCase,OwnedSchema1SourceCase,ShellFinished,DebtChanged;

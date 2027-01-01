@@ -869,6 +869,10 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void ValidateSaveBackedRequest(List<string> errors)
         {
+            // These three belong to the no-save Cavalier runs. The save guard's closed keys do not hold them, so a
+            // save-backed request that carries one is refused, never read past.
+            if (CavalierCold != null || CavalierPlan != null || BearBoarCold != null)
+                errors.Add("Save-backed requests cannot carry a Cavalier cold source, plan or Bear and Boar selection.");
             var chunk7 = IsChunk7PersistenceScenario(Scenario) || Scenario == Chunk7OwnedPairsSelection.Scenario && OwnedPairs?.Persistence == true;
             var replay = PersistenceCase == "multi-exploration-three-loads-manual" || PersistenceCase == "multi-exploration-three-area-transfers-manual";
             var replayAreas = PersistenceCase == "multi-exploration-three-area-transfers-manual";

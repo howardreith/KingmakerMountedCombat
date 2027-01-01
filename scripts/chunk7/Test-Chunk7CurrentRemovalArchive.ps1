@@ -1,7 +1,9 @@
 [CmdletBinding()]
-param([string]$RepositoryRoot='C:/Dev/KingmakerMountedCombatLab/repo/KingmakerMountedCombat',[string]$DraftRoot,[string]$OutputDirectory)
+param([string]$RepositoryRoot,[string]$DraftRoot,[string]$OutputDirectory)
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 if(-not$DraftRoot){$DraftRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))}
+# The source beside this test, not that of another checkout.
+if(-not$RepositoryRoot){$RepositoryRoot=$DraftRoot}
 $private=[IO.Path]::GetFullPath((Join-Path $DraftRoot '..'))
 if(-not$OutputDirectory){$OutputDirectory=Join-Path $private ('checks/current-archive-'+[Guid]::NewGuid().ToString('N'))}
 $OutputDirectory=[IO.Path]::GetFullPath($OutputDirectory)

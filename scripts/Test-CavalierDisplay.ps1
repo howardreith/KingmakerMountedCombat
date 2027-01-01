@@ -49,6 +49,39 @@ function Test-MinimalTransition {
 }
 Test-MinimalTransition
 
+# A remote desktop session arrives during a run (K07): what the run's own settlement refuses, and with which words. It uses the run, receipts and lock of the script below.
+# The recovery that follows is played by the recovery scripts themselves in Test-ReviewedScreenRecovery.ps1.
+function Test-InterruptedSettlement {
+    $use='Screenmanager Resolution Use Native_h1405027254'; $count='unity.player_session_count_h922449978'; $binary=[Microsoft.Win32.RegistryValueKind]::Binary; $number=[Microsoft.Win32.RegistryValueKind]::DWord
+    function Words($Snapshot,[string]$Now,[bool]$After) { try { [void](Get-KmcStartupPreferenceChanges $Snapshot $backups $Now $(if($After){$receiptHash}else{''}) $After); '' } catch { $_.Exception.Message } }
+    $key.SetValue($height,1080,$number); $key.SetValue($res,[Convert]::FromBase64String('OAA='),$binary); $key.SetValue($use,0,$number); $key.Flush()
+    $interrupted=Get-KmcPersistencePlayerPrefs
+
+    Reject {Restore-TestSettings $receiptHash} 'only the screen settings, as after a remote desktop session'
+    Reject {Restore-TestSettings $receiptHash} 'Changed: *Resolution Use Native*'
+    Check ((Get-KmcPersistencePlayerPrefs) -ceq $interrupted -and [bool](Assert-KmcRuntimeLockOwner $lock)) 'an interrupted settlement writes nothing and keeps its lock'
+    # Beside another changed setting the remote desktop is no explanation.
+    $key.SetValue('ANOTHER_SETTING',1,$number); $key.Flush()
+    Reject {Restore-TestSettings $receiptHash} 'key set changed'
+    $key.DeleteValue('ANOTHER_SETTING'); $key.Flush()
+    $foreign=[pscustomobject]@{runId=$run;playerPrefsJson=$original.Replace('"ScreenResolution_h2617989511"','"Another_h1"')}
+    $words=Words $foreign $interrupted.Replace('"ScreenResolution_h2617989511"','"Another_h1"') $false
+    Check ($words -like '*Another_h1*' -and $words -notlike '*remote desktop*') 'another changed setting is named and never called a remote desktop'
+    # A value that changes at every start is passed over only as a Binary value. Beside the screen settings its changed kind is named.
+    $entry='{"name":"'+$count+'","kind":"Binary","value":"MQA="}'; $typed='{"name":"'+$count+'","kind":"DWord","value":1}'; $later=$entry.Replace('MQA=','MgA=')
+    function With([string]$Json,[string]$Row) { $Json.Substring(0,$Json.Length-1)+','+$Row+']' }
+    $counted=[pscustomobject]@{runId=$run;playerPrefsJson=(With $original $entry)}
+    $words=Words $counted (With $interrupted $typed) $false
+    Check ($words -like ('*'+$count+'*') -and $words -like '*Use Native*' -and $words -notlike '*remote desktop*') 'a session counter of another kind is named beside the screen settings and is no remote desktop'
+    $words=Words $counted (With $interrupted $later) $false
+    Check ($words -notlike ('*'+$count+'*') -and $words -like '*remote desktop*') 'an ordinary session counter is passed over'
+    Check ((Get-KmcPersistencePlayerPrefs) -ceq $interrupted) 'none of these checks changed a value'
+
+    $words=Words $snap $interrupted $true
+    Check ($words -like '*remote desktop*' -and $words -notlike '*lock*') 'the same words serve a check without a lock, and speak of none'
+    Close-KmcRuntimeLock $lock
+}
+
 $run='cav02-foundation-horse-01'
 $gameRoot=Join-Path $testRoot 'game'
 $save=Join-Path $testRoot 'profile/Saved Games'
@@ -167,10 +200,12 @@ try {
     Check ((Get-KmcPersistencePlayerPrefs) -ceq $original -and $key.GetValueKind($height) -eq 'DWord' -and $key.GetValueKind($res) -eq 'Binary') 'verified restoration returns every original value and kind'
     Write-KmcJsonAtomic (Join-Path $evidence 'cavalier-profile-settled.json') @{runId=$run;profileRestoredAndVerified=$true}
     Reject {Restore-TestSettings $receiptHash} 'already settled'
+    Remove-Item -LiteralPath (Join-Path $evidence 'cavalier-profile-settled.json')
+    Test-InterruptedSettlement
+    $lock=$null
 
     # Another PC's own settled screen: the second PC's real values (1600x900, saved fixed 1280x720).
-    Close-KmcRuntimeLock $lock; $lock=$null
-    foreach($leaf in 'cavalier-display-start.json','cavalier-profile-settled.json','orchestration.json') { Remove-Item -LiteralPath (Join-Path $evidence $leaf) }
+    foreach($leaf in 'cavalier-display-start.json','orchestration.json') { Remove-Item -LiteralPath (Join-Path $evidence $leaf) }
     Move-Item -LiteralPath (Split-Path $snapPath) -Destination (Join-Path $testRoot 'first-profile')
     $native='Screenmanager Resolution Use Native_h1405027254'; $full='Screenmanager Fullscreen mode_h3630240806'
     function Set-Screen([int]$W,[int]$H,[int]$N) {

@@ -324,6 +324,30 @@ function Assert-KmcObservedPreparationTimeoutRecord {
     }
 }
 
+# What a refused settlement found, by name; a value is never printed. A remote desktop session that connects or disconnects during a run makes the game rewrite its
+# screen settings and nothing else: the refusal says so. Whether a lock is held is the caller's to know and to say; the same words serve a check without one.
+function Get-KmcPreferenceDeltaText($Before,$After) {
+    # The three that change at every start go without a name only as the check itself admits them: as Binary values before and after.
+    $always=@('KingdomDifficulty_h4200925179','unity.player_session_count_h922449978','unity.player_sessionid_h1351336811')
+    $screen=@('Screenmanager Resolution Width_h182942802','Screenmanager Resolution Height_h2627697771','Screenmanager Resolution Use Native_h1405027254',
+        'Screenmanager Fullscreen mode_h3630240806','ScreenResolution_h2617989511')
+    $other=$false
+    $names=@(foreach($old in $Before){
+        $new=@($After|Where-Object {$_.name-ceq$old.name})
+        if($old.name-cin$always-and$new.Count-eq1-and$old.kind-ceq'Binary'-and$new[0].kind-ceq'Binary'){continue}
+        if($new.Count-ne1-or($old|ConvertTo-Json -Depth 8 -Compress)-cne($new[0]|ConvertTo-Json -Depth 8 -Compress)){
+            # A value of another kind is no rewritten screen setting.
+            if($old.name-cnotin$screen-or$new.Count-ne1-or[string]$new[0].kind-cne[string]$old.kind){$other=$true}
+            [string]$old.name
+        }
+    })
+    $text=' Changed: '+($names-join', ')+'.'
+    if($names.Count-ne0-and-not$other){
+        $text+=' These are only the screen settings, as after a remote desktop session connected or disconnected during the run. This check writes nothing back; that needs a reviewed recovery.'
+    }
+    return $text
+}
+
 function Get-KmcPersistencePreferenceChanges {
     param([string]$BeforeJson,[string]$AfterJson,[string]$ObservedResetRunId,$ConsoleReceipt)
     $before=ConvertFrom-Json -InputObject $BeforeJson
@@ -346,7 +370,7 @@ function Get-KmcPersistencePreferenceChanges {
         }
         if(($old.name-cnotin@('KingdomDifficulty_h4200925179','unity.player_session_count_h922449978','unity.player_sessionid_h1351336811')-and
             -not$ownedReset)-or$old.kind-cne'Binary'-or$new.kind-cne'Binary'){
-            throw 'PlayerPrefs delta is outside the observed native startup changes.'
+            throw ('PlayerPrefs delta is outside the observed native startup changes.'+(Get-KmcPreferenceDeltaText $before $after))
         }
         [void][Convert]::FromBase64String([string]$old.value)
         [void][Convert]::FromBase64String([string]$new.value)

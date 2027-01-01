@@ -44,11 +44,13 @@ public static class KmcParentHandoffProbe {
 $evaluated=[KmcParentHandoffProbe]::Evaluate($modPath,$managed,[string[]]$registry)
 $rows=@($evaluated-split"`n"|Where-Object{$_-ne''}|ForEach-Object{$p=$_-split'\|';[pscustomobject]@{scenario=$p[0];requires=($p[1]-eq'1');supports=($p[2]-eq'1')}})
 Check ($rows.Count-eq$registry.Count) 'every registered scenario was evaluated by the compiled predicates'
+# The families that came after this check was written, by sprint. Each captures the idle party itself (the callers below), so each needs the handoff.
+$later=@('sprint3-approach-*','sprint4-natural-*','sprint4-intent-rt','finalize4-ai-rt','sprint5-small-rt','sprint5-dog-rt','sprint6-feat-*','sprint6-shield-*','sprint7-charge-*','sprint8-paladin-*','finalize-f2-controls-rt','finalize3-economy-*','finalize6-falls-*')
 foreach($row in $rows){
- $expected=$row.supports-and($row.scenario-clike'chunk4-*'-or$row.scenario-clike'actor-allocation-*'-or$row.scenario-clike'chunk6a-*'-or$row.scenario-clike'chunk6b-*'-or$row.scenario-clike'chunk6c-casting-*'-or$row.scenario-clike'chunk6d-staged-*'-or$row.scenario-clike'chunk6e-reaction-*'-or$row.scenario-ceq'unmounted-attack-controls-rt')
+ $expected=$row.supports-and(@($later|Where-Object{$row.scenario-clike$_}).Count-ne0-or$row.scenario-clike'chunk4-*'-or$row.scenario-clike'actor-allocation-*'-or$row.scenario-clike'chunk6a-*'-or$row.scenario-clike'chunk6b-*'-or$row.scenario-clike'chunk6c-casting-*'-or$row.scenario-clike'chunk6d-staged-*'-or$row.scenario-clike'chunk6e-reaction-*'-or$row.scenario-ceq'unmounted-attack-controls-rt')
  if($row.requires-ne$expected){throw ('Idle-party handoff set differs for '+$row.scenario+': compiled='+$row.requires+' expected='+$expected)}
 }
-$checks++;Write-Output ('PASS the compiled idle-party handoff set equals every tranche-supported chunk4, actor-allocation, chunk6a/6b/6c/6d/6e and unmounted-attack-controls scenario ('+@($rows|Where-Object requires).Count+' scenarios)')
+$checks++;Write-Output ('PASS the compiled idle-party handoff set equals every tranche-supported chunk4, actor-allocation, chunk6a/6b/6c/6d/6e, unmounted-attack-controls and later sprint scenario ('+@($rows|Where-Object requires).Count+' scenarios)')
 Check (@($rows|Where-Object{$_.requires-and-not$_.supports}).Count-eq0) 'no scenario outside the tranche allowlist requires the handoff'
 foreach($name in @('ordinary-attack-controls-tb','phase3d-unified-combat-tb-suite','phase3d-horse-presentation-suite','chunk6a-mount-preamble','mod-load-smoke','phase3h-combat-loop-rt')){
  Check (@($rows|Where-Object{$_.scenario-ceq$name-and-not$_.requires}).Count-eq1) ($name+' does not require the idle-party handoff')
@@ -59,8 +61,9 @@ foreach($name in @('unmounted-attack-controls-rt','chunk4-rider-death-tb','chunk
 
 # 2. Every child that captures the idle party is a tranche scenario family named by the predicate.
 $callers=@(Get-ChildItem (Join-Path $repoRoot 'src/KingmakerMountedCombat/Diagnostics') -Filter '*.cs'|Where-Object{(Get-Content -Raw $_.FullName).Contains('CaptureIdleFixturePartyForCleanup();')}|ForEach-Object Name)
-$expectedCallers=@('ActorAllocationScenarios.cs','Chunk4ChargeScenario.cs','Chunk6bChargePathScenario.cs','Chunk6bChargeScenario.cs','Chunk6cCastingScenario.cs','Chunk6StagedScenario.cs','Chunk4GroundArrivalScenario.cs','Chunk4HorseStrikeScenario.cs','Chunk4IncomingScenario.cs','Chunk4InspectionScenario.cs','Chunk4InterruptScenario.cs','Chunk4NativeLifeScenario.cs','Chunk4NativeRangedControl.cs','Chunk4ObstructionScenario.cs','Chunk4PairedPlayScenario.cs','Chunk4SessionScenario.cs','Chunk4SustainedScenario.cs','Chunk6aCombatMountScenario.cs','Phase3dHorseScenarioTranche.cs')
-Check ((@($callers|Sort-Object)-join'|')-ceq(@($expectedCallers|Sort-Object)-join'|')) 'the idle-party capture callers are exactly the known chunk4, actor-allocation, chunk6a/6b/6c/6d/6e and unmounted-controls child families'
+$expectedCallers=@('ActorAllocationScenarios.cs','Chunk4ChargeScenario.cs','Chunk6bChargePathScenario.cs','Chunk6bChargeScenario.cs','Chunk6cCastingScenario.cs','Chunk6StagedScenario.cs','Chunk4GroundArrivalScenario.cs','Chunk4HorseStrikeScenario.cs','Chunk4IncomingScenario.cs','Chunk4InspectionScenario.cs','Chunk4InterruptScenario.cs','Chunk4NativeLifeScenario.cs','Chunk4NativeRangedControl.cs','Chunk4ObstructionScenario.cs','Chunk4PairedPlayScenario.cs','Chunk4SessionScenario.cs','Chunk4SustainedScenario.cs','Chunk6aCombatMountScenario.cs','Phase3dHorseScenarioTranche.cs',
+ 'Sprint3ApproachScenario.cs','Sprint4NaturalScenario.cs','Sprint5SmallScenario.cs','Sprint6FeatScenario.cs','Sprint7ChargeScenario.cs','Sprint8PaladinScenario.cs','Finalize2ControlsScenario.cs','Finalize3EconomyScenario.cs')
+Check ((@($callers|Sort-Object)-join'|')-ceq(@($expectedCallers|Sort-Object)-join'|')) 'the idle-party capture callers are exactly the known chunk4, actor-allocation, chunk6a/6b/6c/6d/6e, unmounted-controls and later sprint child families'
 
 # 3. Parent engine: generalized admission wait and the bounded re-check immediately before the child.
 $parent=Get-Content -Raw (Join-Path $repoRoot 'src/KingmakerMountedCombat/Diagnostics/HorseCompanionUnmountedScenarioEngine.cs')

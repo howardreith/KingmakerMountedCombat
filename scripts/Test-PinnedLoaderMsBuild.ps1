@@ -40,7 +40,7 @@ function Get-Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SH
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('kmc-pinned-loader-' + [Guid]::NewGuid().ToString('N'))
 $clone = Join-Path $temp 'clone with space'
 try {
-    & git clone -q --no-hardlinks $source $clone
+    & git -c core.longpaths=true clone -q --no-hardlinks $source $clone
     if ($LASTEXITCODE -ne 0) { throw 'git clone failed.' }
     Copy-Item -LiteralPath (Join-Path $source 'LocalGamePaths.props') -Destination $clone
     $project = Join-Path $clone 'src\KingmakerMountedCombat\KingmakerMountedCombat.csproj'
@@ -52,7 +52,7 @@ try {
     $buildNoClean = { param([string[]]$Extra) Invoke-Native $msbuild (@($project, '/nologo', '/v:m', '/nr:false', '/t:Build', '/p:Configuration=Release', "/p:OutDir=$outDir\") + $Extra) }
 
     # Before: the commit preceding the baseline, compiled with its own project defaults (the installed loader).
-    & git -C $clone checkout -q --detach $baseline
+    & git -C $clone -c core.longpaths=true checkout -q --detach $baseline
     if ($LASTEXITCODE -ne 0 -or (& git -C $clone rev-parse HEAD).Trim() -cne $baseline) { throw 'The clone did not select the baseline commit.' }
     $before = & $build @()
     $beforeRefs = if ($before.ExitCode -eq 0 -and (Test-Path -LiteralPath $dll)) { Get-LoaderRefs $dll } else { 'no DLL' }
@@ -61,7 +61,7 @@ try {
     Remove-Item -LiteralPath $outDir -Recurse -Force -ErrorAction SilentlyContinue
 
     # After: this commit, without the pinned cache: refused before compilation with the acquisition instruction.
-    & git -C $clone checkout -q --detach $commit
+    & git -C $clone -c core.longpaths=true checkout -q --detach $commit
     if ($LASTEXITCODE -ne 0 -or (& git -C $clone rev-parse HEAD).Trim() -cne $commit) { throw 'The clone did not select the commit under test.' }
     $absent = & $build @()
     Add-Case 'direct-msbuild-without-pinned-cache-refused' ($absent.ExitCode -ne 0 -and $absent.Output -match 'Pinned loader reference missing' -and -not (Test-Path -LiteralPath $dll)) "exit $($absent.ExitCode)"

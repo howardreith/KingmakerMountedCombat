@@ -44,7 +44,7 @@ $fieldsStart=$horse.IndexOf('private readonly Dictionary<string, HorseActivation
 if($fieldsStart-lt0){$fieldsStart=$horse.IndexOf('private readonly Dictionary<string, string> observedActivationByOwner',[StringComparison]::Ordinal)}
 $fieldsEnd=$horse.IndexOf('private HorseCompanionBlueprintState state;',[StringComparison]::Ordinal)
 if($fieldsStart-lt0-or$fieldsEnd-le$fieldsStart){throw 'Horse observation-cache field boundary changed.'}
-$code=$template.Replace('__OBSERVATION_VALUE__',(Member $horse 'private struct HorseActivationObservation' $true)).Replace('__CACHE_FIELDS__',$horse.Substring($fieldsStart,$fieldsEnd-$fieldsStart)).Replace('__SYNC__',(Member $horse 'private void SynchronizeLiveHorseCompanionProgression()')).Replace('__DISPOSE__',(Member $horse 'public void Dispose()')).Replace('__WORLD_FIND__',(EitherMember $world 'internal MountedPairServices Find(GameMountedRelationshipService relationship)')).Replace('__HOST_GATE__',(Member $hostText 'internal static bool ShouldCaptureMountedPreStartInterruption(' $true)).Replace('__INTERRUPT__',(Member $attack 'internal void ObservePreStartInterrupt()')).Replace('__CONTROLLER__',(Member $controller 'internal void ObserveCommandInterrupt(UnitCommand command)'))
+$code=$template.Replace('__OBSERVATION_VALUE__',(Member $horse 'private struct HorseActivationObservation' $true)).Replace('__CACHE_FIELDS__',$horse.Substring($fieldsStart,$fieldsEnd-$fieldsStart)).Replace('__SYNC__',(Member $horse 'private void SynchronizeLiveHorseCompanionProgression()')).Replace('__DISPOSE__',(Member $horse 'public void Dispose()')).Replace('__WORLD_FIND__',(EitherMember $world 'internal MountedPairServices Find(GameMountedRelationshipService relationship)')).Replace('__HOST_GATE__',(Member $hostText 'internal static bool ShouldCaptureMountedPreStartInterruption(' $true)).Replace('__LOG__',(Member $attack 'private void TryLogInfo(string line)')).Replace('__INTERRUPT__',(Member $attack 'internal void ObservePreStartInterrupt()')).Replace('__CONTROLLER__',(Member $controller 'internal void ObserveCommandInterrupt(UnitCommand command)'))
 if($code-match'__[A-Z_]+__'){throw 'Unexpanded exact-method template marker.'}
 $codePath=Join-Path $OutputRoot 'ObservationLifetimeActual.cs'
 [IO.File]::WriteAllText($codePath,$code,(New-Object Text.UTF8Encoding($false)))
@@ -63,7 +63,7 @@ if($compileExitCode-eq0){
     $summary=@($runOutput|Where-Object{$_-is[string]-and$_-match'^OBSERVATION LIFETIME PASS=([0-9]+) FAIL=([0-9]+)$'})
     if($summary.Count-eq1-and$summary[0]-match'^OBSERVATION LIFETIME PASS=([0-9]+) FAIL=([0-9]+)$'){
         $passed=[int]$Matches[1];$failed=[int]$Matches[2]
-        if($passed+$failed-ne71-or$failed-ne0){$exitCode=1}
+        if($passed+$failed-ne76-or$failed-ne0){$exitCode=1}
     }else{$exitCode=1}
 }
 [IO.File]::WriteAllLines((Join-Path $OutputRoot 'run.log'),[string[]]$runOutput)

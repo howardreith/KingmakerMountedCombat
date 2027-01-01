@@ -1114,6 +1114,59 @@
       "safetyChecks": [
         "a pair is registered only while the party, the rider and the mount are all out of combat; nothing is prepared, refunded or replayed there"
       ]
+    },
+    {
+      "id": "older-harnesses",
+      "title": "Test programs built from pieces of the mod's source, and the readers of older recorded runs",
+      "paths": [
+        "scripts/Test-RepairedHarnesses.ps1",
+        "scripts/Test-Finalize2UpgradeReaders.ps1",
+        "scripts/Test-Chunk6aEligibilityEvidence.ps1",
+        "scripts/Test-OrdinaryAttackControls.ps1",
+        "scripts/Test-UmmLoaderContractChecks.ps1",
+        "scripts/runtime/Chunk7NativeBootstrapEvidence.ps1",
+        "src/KingmakerMountedCombat/CompositionRoot.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeProtocol.cs",
+        "src/KingmakerMountedCombat/Diagnostics/Chunk7WorldScenarioEngine*.cs",
+        "src/KingmakerMountedCombat/Diagnostics/Chunk7PersistenceScenario*.cs",
+        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization*.cs",
+        "src/KingmakerMountedCombat/Integration/MountedAreaPersistence.cs",
+        "tests/Chunk7Diagnostics/*"
+      ],
+      "focusedTests": [
+        "Test-RepairedHarnesses.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": [
+        "Test-CityToolbarProneFocused.ps1, which runs the area restore harness too"
+      ],
+      "safetyChecks": [
+        "a missing recording ends with 2 and MISSING INPUT, never as a pass",
+        "the save guard's closed keys name every field of a request; a save-backed request with a field they do not hold is refused"
+      ]
+    },
+    {
+      "id": "runtime-screen-settings",
+      "title": "The screen settings a guarded run takes, returns and reports",
+      "paths": [
+        "scripts/runtime/PersistenceProfileProtection.ps1",
+        "scripts/runtime/CavalierDisplay.ps1",
+        "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
+        "scripts/Test-CavalierDisplay.ps1",
+        "scripts/Test-ReviewedScreenRecovery.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierDisplay.ps1",
+        "Test-ReviewedScreenRecovery.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": [
+        "the settlement of every guarded native run"
+      ],
+      "safetyChecks": [
+        "a refused settlement writes nothing and keeps its lock; a remote desktop is named only when nothing but screen settings changed",
+        "a recovery takes only the sums of the review, looks again under its own lock, and writes one receipt"
+      ]
     }
   ]
 }

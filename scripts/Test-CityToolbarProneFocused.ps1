@@ -9,14 +9,12 @@ param([ValidateSet('Debug','Release')][string]$Configuration='Release')
 #   7. Test-ToolbarLifecycleMutations.ps1: the toolbar lifecycle's behavioural tests against the unmutated production
 #      component, and the actual adapter file (NativeMountedControlService.Toolbar.cs) through its offline wiring fixture,
 #      then single-line production mutations of both, compiled in a temp directory (the worktree is not written).
-#   5. Test-CityAreaAdapterBaseline.ps1: the area-restore adapter's own compile step on base dbf63702 and on the committed
-#      candidate, with normalized diagnostics compared (the candidate may add none).
+#   5. chunk7\Test-Chunk7AreaRestorePreflightAdapter.ps1: the actual RestoreAreaPair against typed facades. It took the place of
+#      Test-CityAreaAdapterBaseline.ps1, which could only compare the compile errors of the same facade with an old commit.
 #   3. Test-CityArchiveRowBound.ps1: the production archive DTO, validator and codec compiled from this worktree
 #      (128-row round-trip, 129-row refusal, off-bar record).
 #   4. chunk7\Test-Chunk7SixPairArchiveAdapter.ps1: the actual CaptureArchive / RestoreArchivePresentation / Update methods
 #      against typed facades (absent arrangements requested, loaded-world restore).
-# Not selected: chunk7\Test-Chunk7AreaRestorePreflightAdapter.ps1, whose facade does not compile against base dbf63702
-# either (it lacks the area-transfer lifecycle, retained-intent and MountedAreaControlRule members RestoreAreaPair uses).
 #   1. Test-AssemblyContracts.ps1 -Target Kingmaker: the installed Kingmaker 2.1.7b contracts, including the rows this
 #      mission relies on (UIUtility.GetGroup token and pet source, GroupController.SetGroup, UnitUISettings bad-slot
 #      replacement). Wrath is not selected.
@@ -40,7 +38,7 @@ if($LASTEXITCODE -ne 0){$failed.Add('Test-GunslingerClickComposition.ps1')}
 
 #   6. Test-CityTargetLiveness.ps1: Test-Harness.ps1's target-liveness assertion, as corrected for the delegated
 #      TargetLifeAdmits rule, evaluated against this worktree (the rest of Test-Harness.ps1 is not selected).
-foreach($child in @('Test-CityArchiveRowBound.ps1','chunk7\Test-Chunk7SixPairArchiveAdapter.ps1','Test-CityAreaAdapterBaseline.ps1','Test-CityTargetLiveness.ps1','Test-ToolbarLifecycleMutations.ps1','Test-ToolbarCleanupWriteHook.ps1')){
+foreach($child in @('Test-CityArchiveRowBound.ps1','chunk7\Test-Chunk7SixPairArchiveAdapter.ps1','chunk7\Test-Chunk7AreaRestorePreflightAdapter.ps1','Test-CityTargetLiveness.ps1','Test-ToolbarLifecycleMutations.ps1','Test-ToolbarCleanupWriteHook.ps1')){
     Write-Host ('CITY-TOOLBAR-PRONE CHILD '+$child)
     & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $child)
     if($LASTEXITCODE -ne 0){$failed.Add($child)}

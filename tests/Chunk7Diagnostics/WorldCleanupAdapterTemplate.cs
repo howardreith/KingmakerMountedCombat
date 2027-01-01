@@ -68,7 +68,9 @@ class WorldAdapter{
  bool GroundInputCommandsSettled()=>groundInputSettled;
  MatchedLease matched=new MatchedLease();Lease matchedPins=new Lease();bool worldEvidenceWritten,matchedEvidenceWritten,failMatchedWrite;int matchedWrites;
  void WriteMatchedPoolEvidence(){if(matchedEvidenceWritten)return;if(failMatchedWrite)throw new Exception("sidecar write pending");matchedWrites++;matchedEvidenceWritten=true;}
- DoorProbe doorProbe;
+ DoorProbe doorProbe,turnBasedDoor;Lease doorClearanceShots;void DisposeFinalize4(){}void DisposeSpeedLegInterruptObserver(){}
+ // The owner-surface stage keeps the owner's own pair; it is never the case under test here.
+ bool OwnerSurfaceSpeed=false;bool OwnerSurfacePairPreserved()=>true;
  Lease quietWindow;
  Chunk7NativeWorldScope nativeScope;
  bool cleanupStarted,captured=true,completed,disposed,cleanupProven,cleanupPendingReported,originalPaired,originalMovement,originalPause;double stepStarted;Clock clock=new Clock();Lease measurement,mode=new Lease(),ummLease=new Lease(),screenshots;

@@ -45,11 +45,13 @@ function Assert-KmcChunk7NativeBootstrapPreflight($Value,[bool]$Passed){
    'aa92fea676be33d4dafd176d699d7996','2ee2ba60850dd064e8b98bf5c2c946ba',
    '6adc3aab7cde56b40aa189a797254271','ece6bde3dfc76ba4791376428e70621a',
    '126712ef923ab204983d6f107629c895','67a9dc42b15d0954ca4689b13e8dedea')
-  Assert-KmcOrdinaryInteger $Value.rangerAllFeaturesCount 13 13
+  # The game's twelve, then the mod's own two: the Horse and, since the Small riders came, the Riding Dog (HorseCompanionBlueprintService.RequireNativeRangerOptions).
+  Assert-KmcOrdinaryInteger $Value.rangerAllFeaturesCount 14 14
   for($index=0;$index-lt$nativePrefix.Count;$index++){
    if($Value.rangerFirst32Guids[$index]-cne$nativePrefix[$index]){throw 'Base-only Ranger option prefix changed.'}
   }
   if($Value.rangerFirst32Guids[12]-cne$Value.horseFeatureGuid){throw 'Registered Horse did not occupy its one appended native Ranger option.'}
+  if($Value.rangerFirst32Guids[13]-cne'5c8e2b9a417f4d63a1d07e3bf26c9184'){throw 'Registered Riding Dog did not occupy its one appended native Ranger option.'}
  }
 }
 

@@ -5,6 +5,10 @@ $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'));$lab=[IO.Path]::Get
 . (Join-Path $PSScriptRoot 'runtime/Chunk6aPrimaryClaimEvidence.ps1')
 . (Join-Path $PSScriptRoot 'runtime/Chunk6aSupportingEvidence.ps1')
 function Copy-Eligibility($Value){$Value|ConvertTo-Json -Depth 100|ConvertFrom-Json}
+# These five runs are recordings of the game: nothing else can stand in for them. Without one the result is neither a pass nor a fault of the reader.
+$absent=@('c6a-envelope-a-obstruction','c6a-eligibility136-b-size-form','c6a-eligibility137-c-lost-control','c6a-incapacity138-d-rider-incapacitated','c6a-incapacity139-e-mount-incapacitated'|
+    Where-Object{-not(Test-Path -LiteralPath (Join-Path $lab ('runtime-evidence/'+$_+'/phase3d-horse-scenario-evidence.json')) -PathType Leaf)})
+if($absent.Count-ne0){Write-Output ('C6A ELIGIBILITY PASS=0 FAIL=0; MISSING INPUT: the recorded run '+($absent-join', ')+' is not in runtime-evidence. Nothing was judged.');exit 2}
 $original=Join-Path $lab 'runtime-evidence/c6a-envelope-a-obstruction/phase3d-horse-scenario-evidence.json';$originalHash=(Get-FileHash $original).Hash
 $artifact=Get-Content -Raw $original|ConvertFrom-Json
 $nativeSizePath=Join-Path $lab 'runtime-evidence/c6a-eligibility136-b-size-form/phase3d-horse-scenario-evidence.json'

@@ -38,7 +38,7 @@ if($Scope-cin@('All','Patch')){AddStage 'patch' 'Test-InstalledPatch01.ps1' @()}
 if($Scope-cin@('All','Rewrite')){AddStage 'rewrite' 'Test-GeneratedRewrite01.ps1' @()}
 if($Scope-cin@('All','Wiring')){AddStage 'wiring' 'Test-Wiring01.ps1' @('-RepositoryRoot',$tree,'-SourceOverlayRoot',$tree)}
 if($stages.Count-eq0){throw 'No Working observation checks selected.'}
-$results=[Collections.Generic.List[object]]::new();$failure=$null
+$results=[Collections.Generic.List[object]]::new();$failure=$null;$checks=0
 try {
     foreach($step in $stages){
         $childOut=Join-Path $stage $step.name
@@ -53,10 +53,11 @@ try {
         $results.Add([ordered]@{name=$step.name;status=$(if($ok){'PASS'}else{'FAIL'});executable=$executor;arguments=$argv;requestedRawArguments=$info.Arguments;workingDirectory=$stage;processId=$pidObserved;startedAtUtc=$started;exitCode=$code;seconds=$watch.Elapsed.TotalSeconds;stdout=$stdoutPath;stdoutSha256=(Get-FileHash -LiteralPath $stdoutPath).Hash.ToLowerInvariant();stderr=$stderrPath;stderrSha256=(Get-FileHash -LiteralPath $stderrPath).Hash.ToLowerInvariant();receipt=$receiptPath;receiptSha256=$(if($null-ne$receipt){(Get-FileHash -LiteralPath $receiptPath).Hash.ToLowerInvariant()}else{$null})})
         Write-Host $stdout
         if(-not$ok){throw ('Focused Working observation child failed: '+$step.name)}
+        $checks+=[int]$receipt.passed
     }
 }catch{$failure=$_.Exception.Message}
 $same=$true;foreach($pin in $inputPins){if((Get-FileHash -LiteralPath $pin.path).Hash.ToLowerInvariant()-cne$pin.sha256){$same=$false}}
 $ok=$null-eq$failure-and$same-and$results.Count-eq$stages.Count
 [ordered]@{schemaVersion=1;status=$(if($ok){'PASS'}else{'FAIL'});scope=$Scope;failure=$failure;selectedStageCount=$stages.Count;completedStageCount=$results.Count;inputPins=@($inputPins.ToArray());inputsUnchanged=$same;stages=@($results.ToArray());limits='Finite original observer/host/reader checks with explicit native substitutes. Matcher reads installed metadata; Patch installs and removes wrappers on pinned game methods in disposable processes without invoking native methods. Generated rewrite executes only mapped original test members. No game launch, archive, live guard, candidate or compatibility qualification. Assertions overlap across stages.'}|ConvertTo-Json -Depth 12|Set-Content -LiteralPath (Join-Path $OutputRoot 'receipt.json') -Encoding UTF8
 if(-not$ok){throw ('Working observation focused checks failed: '+$failure)}
-Write-Host ('WORKING LOAD OBSERVATION '+$stages.Count+' stages PASS')
+Write-Host ('WORKING LOAD OBSERVATION PASS='+$checks+' FAIL=0; '+$stages.Count+' stages')
