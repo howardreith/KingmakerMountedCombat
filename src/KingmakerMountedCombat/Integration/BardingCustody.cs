@@ -61,13 +61,15 @@ namespace KingmakerMountedCombat.Integration
         private static bool Renewed(UnitDescriptor animal) => animal.Master.Value?.Descriptor?.Progression?.Features?.Enumerable
             .Any(feature => feature.IsReapplying && feature.Blueprint.GetComponent<AddPet>() != null) == true;
 
-        // Only a suit of this mod, and only one out of the party's own inventory. It never leaves that inventory: what ends is that somebody holds it.
+        // Only a suit of this mod, and only one out of the party's own inventory, or out of the bag the animal got while it was on another side (Mine). It never leaves the inventory: what ends is that somebody holds it.
         private void Return(UnitEntityData animal)
         {
             if (disposed) return;
             var slot = animal?.Descriptor?.Body?.Armor;
             var suit = slot?.MaybeArmor;
-            if (suit == null || !BardingEquipment.IsSuit(suit) || !ReferenceEquals(suit.Collection, Game.Instance?.Player?.Inventory)) return;
+            var bags = Game.Instance?.Player?.Inventory;
+            if (suit == null || bags == null || !BardingEquipment.IsSuit(suit)) return;
+            if (!ReferenceEquals(suit.Collection, bags) && !(Mine(animal, suit) && Bring(suit, bags) && ReferenceEquals(slot.MaybeArmor, suit))) return;
             // The game's own way for a dismissed companion, which neither a lock nor a fight may stop: the animal does not come back. Where taking the suit's effects off the animal
             // fails, the slot is switched off and the rest of them is taken off here. Only then is it emptied: whoever hears of that may put the suit on another animal at once.
             ItemSlot.IgnoreLock.Retain();
@@ -88,12 +90,27 @@ namespace KingmakerMountedCombat.Integration
             if (ReferenceEquals(suit.HoldingSlot, slot)) suit.HoldingSlot = null;
             if (ReferenceEquals(suit.Wielder, animal.Descriptor)) { logger?.Error(suit.Name + " is off " + animal.CharacterName + " and still tied to it."); return; }
             // Somebody who heard of it may have put it on another animal, or taken it out of the bags: then it is there.
-            if (suit.HoldingSlot != null || !ReferenceEquals(suit.Collection, Game.Instance?.Player?.Inventory)) return;
+            if (suit.HoldingSlot != null || !ReferenceEquals(suit.Collection, bags)) return;
             Returned++;
             logger?.Info(suit.Name + " of " + animal.CharacterName + " is back in the inventory.");
             var message = suit.Name + " is back in your inventory: " + animal.CharacterName + " is no longer your companion.";
             try { EventBus.RaiseEvent<IWarningNotificationUIHandler>(handler => handler.HandleWarning(message, true)); }
             catch (Exception exception) { logger?.Warning("The message about a returned suit failed: " + exception.Message); }
+        }
+
+        // A companion that was on another side for a while has its suit in a bag of its own, and a lock on the slot kept the game from bringing it back (BardingEquipment.Home). The animal is the player's
+        // again, so the suit is too. One that is still on another side, or a bag that is somebody else's, is left to the game.
+        private static bool Mine(UnitEntityData animal, ItemEntity suit) => animal.Descriptor.IsPlayerFaction && suit.Collection != null && ReferenceEquals(suit.Collection.Owner, animal.Descriptor);
+
+        // The very suit, still worn, from there into the party's bags. The game's own transfer would ask the slot, which a lock or a fight has say no; here the animal does not come back, and no lock is lifted for it.
+        private bool Bring(ItemEntityArmor suit, ItemsCollection bags)
+        {
+            var kept = ItemsCollection.DoNotRemoveFromSlot; ItemsCollection.DoNotRemoveFromSlot = true;
+            try { suit.Collection.Remove(suit); bags.Add(suit, true); }
+            catch (Exception exception) { Warn(suit, exception); }
+            // Whatever failed on the way, it is in one place.
+            finally { if (suit.Collection == null) bags.Insert(suit); ItemsCollection.DoNotRemoveFromSlot = kept; }
+            return ReferenceEquals(suit.Collection, bags);
         }
 
         private bool Emptied(ItemSlot slot, ItemEntity suit)

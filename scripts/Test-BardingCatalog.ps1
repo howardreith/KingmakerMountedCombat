@@ -1,4 +1,4 @@
-# Barding, Sprint 04, catalog (docs/missions/barding/SPRINT-04-COMMERCE.md). Offline: the fourteen suits against the written catalog, Oleg's rows and what a campaign keeps of
+# Barding, Sprint 04, catalog (docs/missions/barding/SPRINT-04-COMMERCE.md). Offline: the suits against the written catalog, Oleg's rows and what a campaign keeps of
 # them with the installed game's own classes, and the readers of the two shop plans on made-up runs. Not a game run: those are the plans themselves.
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
@@ -8,13 +8,13 @@ foreach ($n in 'barding-shop','bearboar-bear-saveshop') { Assert-KmcCavalierPlan
 # ---- the written catalog says what the product has
 $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Domain/BardingBlueprintIds.cs'))
 $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../docs/missions/barding/CATALOG.md')); $rows = @([regex]::Matches($text, '(?m)^\| ([^|]+?) \| `([0-9a-f]{32})` \| (\w+) \| \+(\d+) \| \+(\d+) \| (-?\d+) \| ([\d,]+) \| ([\d,]+) \| (\d+) \|'))
-if ($rows.Count -ne 17 -or $KmcSuits.Count -ne 17) { throw "The written catalog has $($rows.Count) suits." }
+if ($rows.Count -ne 29 -or $KmcSuits.Count -ne 29) { throw "The written catalog has $($rows.Count) suits." }
 foreach ($row in $rows) {
     $v = @($row.Groups | ForEach-Object { $_.Value }); $s = $KmcSuits[$v[2]]; if ($null -eq $s) { throw "The written catalog has an unknown suit $($v[1])." }
     Same $s[0] $v[1] 'a name'; Same $s[1] ($v[7] -replace ',', '') "the price of $($s[0])"; Same ([int][Math]::Floor($s[1] / 4)) ($v[8] -replace ',', '') "the value of $($s[0])"; Same $s[2] $v[9] "the weight of $($s[0])"
     if ($source -cnotmatch $v[2]) { throw "The product has no $($s[0])." }
 }
-Pass 'the written catalog has the seventeen suits'
+Pass 'the written catalog has the twenty-five suits of the merchants and the four named ones'
 
 # ---- the shop
 New-World; $w.money = 1841; $studded = '1a933910cf6030989a79e3e27a467754'; function Rows-On { foreach ($g in $L, $L, $studded, $studded) { $w.next++; $w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } } }; Rows-On; $w.training.Horse = @('None','Light','Medium','Heavy')

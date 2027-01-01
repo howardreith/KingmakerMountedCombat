@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "name": "barding-reducedboar",
+  "purpose": "A human made small rides a Boar of medium size, which has no saddle: the armor of all three classes leaves room for the rider, mounted in it, changed in the saddle, in a blow, and while both grow and shrink, and it closes when the rider gets down.",
+  "cases": [
+    "the back is closed over a Boar too small for a saddle while nobody sits there",
+    "a reduced rider without a saddle has room in all three kinds of armor",
+    "riding and striking leave that room, and the armor on the Boar",
+    "the room stays through a growth with its saddle and back again, and closes behind the rider",
+    "taken off, nothing is left and nothing has piled up"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Boar"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "shop", "do": "arena", "actor": "rider"},
+    {"id": "stock-light", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-light", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "stock-medium", "do": "barding", "unit": "riderMount", "act": "stock", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "buy-medium", "do": "barding", "unit": "riderMount", "act": "buy", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "stock-heavy", "do": "barding", "unit": "riderMount", "act": "stock", "item": "9ed54d2df18439da00c29efdca719e9a"},
+    {"id": "buy-heavy", "do": "barding", "unit": "riderMount", "act": "buy", "item": "9ed54d2df18439da00c29efdca719e9a"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "learn-medium", "do": "inject", "unit": "riderMount", "fact": "46f4fb320f35704488ba3d513397789d"},
+    {"id": "learn-heavy", "do": "inject", "unit": "riderMount", "fact": "1b0f68188dcc435429fb87a022239681"},
+    {"id": "tough-rider", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 900},
+    {"id": "tough-boar", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 900},
+    {"id": "bare", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "wear-heavy", "do": "barding", "unit": "riderMount", "act": "wear", "item": "9ed54d2df18439da00c29efdca719e9a"},
+    {"id": "reduce", "do": "inject", "unit": "rider", "fact": "b0793973c61a19744a8630468e8f4174"},
+    {"id": "reduced", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "alone-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "before-mount", "do": "barding", "unit": "riderMount", "act": "draw", "by": "watch"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "ridden-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "seat-heavy", "do": "observe", "units": ["rider"], "seat": "boar-reduced-armored-quick"},
+    {"id": "hide-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "by": "hidden"},
+    {"id": "seat-hidden", "do": "observe", "units": ["rider"], "seat": "boar-reduced-bare-quick"},
+    {"id": "show-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
+    {"id": "wear-medium", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "ridden-medium", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "wear-light", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "ridden-light", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "wear-heavy-again", "do": "barding", "unit": "riderMount", "act": "wear", "item": "9ed54d2df18439da00c29efdca719e9a"},
+    {"id": "watch-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "by": "watch"},
+    {"id": "go", "do": "move", "actor": "rider", "lane": 2},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 7},
+    {"id": "strike", "do": "attack", "actor": "rider", "target": "t-foe", "hold": true},
+    {"id": "own-strike", "do": "wait", "for": "event", "event": "attack", "unit": "riderMount", "since": "strike", "within": 25},
+    {"id": "stop", "do": "stop", "actor": "rider"},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "calm", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "after-heavy", "do": "barding", "unit": "riderMount", "act": "draw"},
+    {"id": "before-growth", "do": "barding", "unit": "riderMount", "act": "draw", "by": "watch"},
+    {"id": "regrow", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "with": {"unit": "rider", "remove": "b0793973c61a19744a8630468e8f4174"}},
+    {"id": "regrown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "grown-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "reduce-again", "do": "inject", "unit": "rider", "fact": "b0793973c61a19744a8630468e8f4174", "with": {"unit": "riderMount", "remove": "3fca5d38053677044a7ffd9a872d3a0a"}},
+    {"id": "reduced-again", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "again-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "dismount", "do": "dismount", "actor": "rider"},
+    {"id": "down", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "foot-heavy", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"},
+    {"id": "draw-off", "do": "barding", "unit": "riderMount", "act": "draw"}
+  ]
+}

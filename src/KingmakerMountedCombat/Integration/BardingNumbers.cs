@@ -46,6 +46,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var modifier in stats.AC.Modifiers) stamp = Of(stamp, modifier);
                 foreach (var modifier in stats.Speed.Modifiers) stamp = Of(stamp, modifier);
                 foreach (var modifier in stats.AdditionalAttackBonus.Modifiers) stamp = Of(stamp, modifier);
+                foreach (var skill in Skills(stats)) { stamp = stamp * 397 + skill.ModifiedValue; foreach (var modifier in skill.Modifiers) stamp = Of(stamp, modifier); }
                 foreach (Fact fact in wearer.Progression.Features.Enumerable) stamp = Of(stamp, fact);
                 foreach (Fact fact in wearer.Buffs.Enumerable) stamp = Of(stamp, fact);
                 return stamp;
@@ -58,13 +59,41 @@ namespace KingmakerMountedCombat.Integration
         internal sealed class Change
         {
             internal int ArmorClass, NewArmorClass, Speed, NewSpeed, Attack;
+            // Mobility, Athletics and Stealth, by the check penalty; null where one of them has a value nobody can add up. What a suit's own magic gives to them is one of its gifts.
+            internal int[] Checks;
         }
 
         // What the list says of a suit that can go on: the numbers, and the magic they do not show. The magic is told even where the numbers cannot be.
         internal static string Text(UnitEntityData unit, ItemEntityArmor suit)
         {
             var change = Compare(unit, suit); var gifts = Gifts(unit, suit);
-            return change == null ? "effect shown once worn" + (gifts.Length == 0 ? "" : ", " + gifts) : BardingComparison.Text(change.NewArmorClass - change.ArmorClass, change.NewSpeed - change.Speed, change.Attack, gifts);
+            return change == null ? "effect shown once worn" + (gifts.Length == 0 ? "" : ", " + gifts) : BardingComparison.Text(change.NewArmorClass - change.ArmorClass, change.NewSpeed - change.Speed, change.Attack, gifts, Checks(change, false) ?? "armor checks shown once worn");
+        }
+
+        // Empty where they stay, null where it cannot be told.
+        internal static string Checks(Change change, bool whole) => change.Checks == null ? null : BardingComparison.Checks(change.Checks[0], change.Checks[1], change.Checks[2], whole) ?? "";
+
+        private static ModifiableValueSkill[] Skills(CharacterStats stats) => new[] { stats.SkillMobility, stats.SkillAthletics, stats.SkillStealth };
+
+        // The armor's penalty and that of the load do not add up; the larger one counts, whoever gives it.
+        private static int[] Hinders(UnitEntityData unit, ItemEntityArmor worn, Encumbrance? load, int penalty)
+        {
+            var skills = Skills(unit.Descriptor.Stats); var changes = new int[skills.Length];
+            for (var i = 0; i < skills.Length; i++)
+            {
+                var skill = skills[i]; var now = skill.Modifiers.Select(Plain).ToList();
+                if (skill.ModifiedValue != BardingComparison.Sum(skill.BaseValue + (skill.ClassSkill && skill.BaseValue > 0 ? ModifiableValueSkill.ClassSkillBonus : 0) + skill.BaseStat.Bonus, now)) return null;
+                // The magic of a suit goes with it, but has its own name in the list.
+                var then = skill.Modifiers.Where(modifier => !Of(modifier, worn) || modifier.Source != null).Select(Plain).ToList();
+                if (load != null)
+                {
+                    then.RemoveAll(modifier => modifier.Kind == BardingModifier.Kinds.Load);
+                    then.Add(new BardingModifier { Descriptor = ModifierDescriptor.Encumbrance.ToString(), Kind = BardingModifier.Kinds.Load, Value = Kingmaker.UnitLogic.Parts.UnitPartEncumbrance.GetArmorCheckPenalty(unit.Descriptor, load.Value) });
+                }
+                then.Add(new BardingModifier { Descriptor = ModifierDescriptor.Armor.ToString(), Kind = BardingModifier.Kinds.Armor, Value = penalty });
+                changes[i] = BardingComparison.Sum(0, then) - BardingComparison.Sum(0, now);
+            }
+            return changes;
         }
 
         internal static string Gifts(UnitEntityData unit, ItemEntityArmor suit) => BardingComparison.Gifts(Magic(BardingEquipment.Worn(unit)), Magic(suit));
@@ -73,7 +102,7 @@ namespace KingmakerMountedCombat.Integration
         private static IEnumerable<string> Magic(ItemEntityArmor suit) => suit?.Enchantments == null ? Enumerable.Empty<string>()
             : suit.Enchantments.Where(magic => magic?.Blueprint != null && !magic.Blueprint.ComponentsArray.Any(part => part is Kingmaker.Blueprints.Items.Ecnchantments.ArmorEnhancementBonus)).Select(magic => Named(magic.Blueprint)).ToArray();
         private static string Named(Kingmaker.Blueprints.Items.Ecnchantments.BlueprintItemEnchantment magic) =>
-            BardingSuits.Named.FirstOrDefault(suit => suit.GiftGuid == magic.AssetGuid)?.GiftInShort ?? (string.IsNullOrEmpty(magic.Name) ? "other magic" : magic.Name);
+            BardingSuits.Named.FirstOrDefault(suit => suit.GiftEnchantmentGuid == magic.AssetGuid)?.GiftInShort ?? (string.IsNullOrEmpty(magic.Name) ? "other magic" : magic.Name);
 
         internal static Change Compare(UnitEntityData unit, ItemEntityArmor suit)
         {
@@ -103,13 +132,15 @@ namespace KingmakerMountedCombat.Integration
             var slows = Slows(unit.Descriptor, suit);
             var drag = new BardingModifier { Descriptor = ModifierDescriptor.Armor.ToString(), Kind = BardingModifier.Kinds.Armor, Value = slows ? BardingComparison.SpeedPenalty(stats.Speed.Racial) : 0 };
 
+            var penalty = Math.Min(0, suit.Blueprint.ArmorChecksPenalty + Shift(suit, false));
             var change = new Change
             {
                 ArmorClass = stats.AC.ModifiedValue, Speed = stats.Speed.ModifiedValue,
                 NewArmorClass = Math.Max(1, BardingComparison.Sum(stats.AC.BaseValue + newLimits.Concat(new[] { dexterity }).Min(), fixedPart.Concat(new[] { protection }))),
                 NewSpeed = Math.Max(5, BardingComparison.Sum(stats.Speed.BaseValue, slows ? pace.Concat(new[] { drag }) : pace)),
                 // Only another mod lets an untrained animal wear a suit; it then takes the check penalty from the attacks, as the rules say.
-                Attack = (BardingEquipment.Trained(unit, suit) ? 0 : Math.Min(0, suit.Blueprint.ArmorChecksPenalty + Shift(suit, false))) - stats.AdditionalAttackBonus.Modifiers.Where(modifier => Of(modifier, worn)).Sum(modifier => modifier.ModValue)
+                Attack = (BardingEquipment.Trained(unit, suit) ? 0 : penalty) - stats.AdditionalAttackBonus.Modifiers.Where(modifier => Of(modifier, worn)).Sum(modifier => modifier.ModValue),
+                Checks = Hinders(unit, worn, load, penalty)
             };
             // The same sum over what is there now has to give what is there now; if it does not, something counts that this one does not know.
             var asIs = Math.Max(1, BardingComparison.Sum(stats.AC.BaseValue, stats.AC.Modifiers.Select(Plain)));

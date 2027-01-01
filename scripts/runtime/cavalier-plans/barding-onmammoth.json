@@ -26,6 +26,7 @@
     {"id": "tough-rider-mammoth", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 900},
     {"id": "tough-ridermount-mammoth", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 900},
     {"id": "draw-light-mammoth", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "before-light-mammoth", "do": "barding", "unit": "riderMount", "act": "draw", "by": "watch"},
     {"id": "up-light-mammoth", "do": "mount", "actor": "rider"},
     {"id": "sit-light-mammoth", "do": "wait", "for": "seconds", "count": 3},
     {"id": "ridden-light-mammoth", "do": "barding", "unit": "riderMount", "act": "draw", "by": "watch", "marked": true},

@@ -15,17 +15,21 @@ $L = '14a227093a21b7f73c8b5fe05329c937'; $B = '290dad4a3d51c1b1b7a1226f6fccf2ad'
 # An armor of the game's own: worn like a suit, but none.
 $O = '9f76e9a3353e914479c5ddb4b4a82fb4'; $kinds[$O] = @(2, 10, 0, 0, 'Light')
 # The rest of the catalog: armor bonus, price, check penalty as worn, whether it slows, training. An enhancement adds to the first and eases the third.
-foreach ($row in @(@('1a933910cf6030989a79e3e27a467754', 3, 100, -1, 0, 'Light'), @('5be12256ce91e8322911a0c8d7a3d1b9', 4, 1250, 0, 0, 'Light'), @('b2f8995b1ea94be4f526dbb7b4ea383a', 6, 9250, 0, 0, 'Light'), @('78d27fca6e096596e89cf22056b5d743', 4, 400, -2, 0, 'Light'), @('140991e7f20188d0db5b06a721749c8d', 7, 1950, -3, 1, 'Medium'), @('b13fcc277e2441a5ffb36d003bf9ea1b', 8, 4950, -3, 1, 'Medium'), @('41578dd782d10d293291e378b8a222cc', 12, 15150, -5, 1, 'Heavy'))) { $kinds[$row[0]] = $row[1..5] }
+foreach ($row in @(@('1a933910cf6030989a79e3e27a467754', 3, 100, -1, 0, 'Light'), @('5be12256ce91e8322911a0c8d7a3d1b9', 4, 1250, 0, 0, 'Light'), @('b2f8995b1ea94be4f526dbb7b4ea383a', 6, 9250, 0, 0, 'Light'), @('6b2234dd3b0bf60c9b7c2c371f6c96a6', 8, 25250, 0, 0, 'Light'), @('78d27fca6e096596e89cf22056b5d743', 4, 400, -2, 0, 'Light'), @('140991e7f20188d0db5b06a721749c8d', 7, 1950, -3, 1, 'Medium'), @('b13fcc277e2441a5ffb36d003bf9ea1b', 8, 4950, -3, 1, 'Medium'), @('41578dd782d10d293291e378b8a222cc', 12, 15150, -5, 1, 'Heavy'))) { $kinds[$row[0]] = $row[1..5] }
 $script:w = $null
 function New-World { $script:w = @{ friends = 'Dog'; ranks = @{}; money = 2000; stock = @(); suits = @(); next = 0; chest = @(); dead = @(); returned = 0; riding = $false; gone = @(); units = @{ Horse = @(18, 11, 16, 50, 1, 3, -3, 0); Bear = @(15, 11, 14, 40, 2, 5, -1, 1); Man = @(17, 11, 16, 30, 0, 2, 0, 2); Dog = @(16, 13, 14, 40, 3, 2, 3, 1) }; training = @{ Horse = @('None','Light'); Bear = @('None','Light'); Man = @('None','Light','Medium','Heavy'); Dog = @('None') } } }
 # What a kind takes from the wearer's speed: 15 feet from 50, 10 from 30 and 40.
 function Drag([string]$Unit, [string]$Guid) { return $(if (-not $Guid -or -not $kinds[$Guid][3]) { 0 } elseif ($w.units[$Unit][3] -ge 50) { -15 } else { -10 }) }
 # Armor class and speed of a unit in a suit, or in none; a check with more on the unit than a suit replaces this.
 function Sums([string]$Unit, [string]$Guid) { return @(($w.units[$Unit][0] + $(if ($Guid) { $kinds[$Guid][0] } else { 0 })), ($w.units[$Unit][3] + (Drag $Unit $Guid))) }
-function Signed([string]$Name, [int]$Value) { if ($Value) { "$Name $(if ($Value -gt 0) { '+' })$Value" } }
+# Never nothing: of a list that begins with two nothings, Windows PowerShell hands a pipeline none of the rest.
+function Signed([string]$Name, [int]$Value) { if ($Value) { "$Name $(if ($Value -gt 0) { '+' })$Value" } else { '' } }
+# What a suit takes from Mobility, Athletics and Stealth of its wearer; a check where a load does that too replaces this.
+function Hinder([string]$Unit, [string]$Guid) { return $(if ($Guid) { [int]$kinds[$Guid][2] } else { 0 }) }
+function Checks-Text([string]$Unit, [string]$Old, [string]$New, [bool]$Whole = $false) { return (Signed $(if ($Whole) { 'Mobility, Athletics and Stealth' } else { 'armor checks' }) ((Hinder $Unit $New) - (Hinder $Unit $Old))) }
 function Offer([string]$Unit, [string]$Guid, [int]$Marks = 0) {
     $old = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $now = Sums $Unit $old; $then = Sums $Unit $Guid; $ac = $then[0] + $Marks - $now[0]
-    $parts = @((Signed 'AC' $ac), (Signed 'speed' ($then[1] - $now[1])) | Where-Object { $_ }) + @(Gift-Text $old $Guid | Where-Object { $_ })
+    $parts = @((Signed 'AC' $ac), (Signed 'speed' ($then[1] - $now[1])), (Checks-Text $Unit $old $Guid) | Where-Object { $_ }) + @(Gift-Text $old $Guid | Where-Object { $_ })
     return 'put on: ' + $(if (-not $parts.Count) { 'no change' } else { $(if (-not $ac) { 'no AC gain, ' }) + ($parts -join ', ') })
 }
 function Look([string]$Unit, [string]$Suit = '') {
@@ -79,7 +83,7 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [stri
         if ($Act -ceq 'off') { $r.thing = $old.id; $r.done = -not ($panel -and $old.guid -ceq $O); if ($r.done) { $old.on = $null; $r.returned = $true } }
         else {
             $new = @($w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $r.thing = $new.id; $r.done = [bool]$r.before.asks.all -and -not $Answer
-            if ($old -and $panel -and $r.before.asks.all) { $r.asked = @("Put $(& $own $new.guid) on $Unit instead of $(& $own $old.guid)?`nArmor Class $($r.before.ac) to $((Sums $Unit $new.guid)[0]), speed $($r.before.speed) to $((Sums $Unit $new.guid)[1]).`n$($g = Gift-Text $old.guid $new.guid; if ($g) { "$($g.Substring(0, 1).ToUpperInvariant())$($g.Substring(1)).`n" })$(& $own $old.guid) goes back to your inventory.", 'Yes', 'No'); $r.heldWhileAsked = $true; $r.answer = $top; $r.shots = Shots $Id 3 }
+            if ($old -and $panel -and $r.before.asks.all) { $r.asked = @("Put $(& $own $new.guid) on $Unit instead of $(& $own $old.guid)?`nArmor Class $($r.before.ac) to $((Sums $Unit $new.guid)[0]), speed $($r.before.speed) to $((Sums $Unit $new.guid)[1]).`n$($c = Checks-Text $Unit $old.guid $new.guid $true; if ($c) { "$c.`n" })$($g = Gift-Text $old.guid $new.guid; if ($g) { "$($g.Substring(0, 1).ToUpperInvariant())$($g.Substring(1)).`n" })$(& $own $old.guid) goes back to your inventory.", 'Yes', 'No'); $r.heldWhileAsked = $true; $r.answer = $top; $r.shots = Shots $Id 3 }
             if ($r.done) { if ($old) { $old.on = $null }; $new.on = $Unit }
         }
     }
@@ -105,7 +109,7 @@ function Try-Reader([string]$What, [string]$Refusal, [scriptblock]$Read) {
 }
 # A made-up run comes to its reader in the very shape the common reader hands over (Assert-KmcCavalierPlanEvidence), with the plan as it is written.
 function As-Handed([string]$Plan, $Run) {
-    $handed = [ordered]@{ id = "cav08-plan-$Plan-01"; plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$Plan.json")); steps = @(); events = @(); forced = @(); units = $null; actors = $null; party = @(); finish = $null; minimalLion = $false; mountCharges = $true }
+    $handed = [ordered]@{ id = "cav08-plan-$Plan-01"; plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$Plan.json")); steps = @(); events = @(); forced = @(); units = $null; actors = $null; party = @(); finish = $null; minimalLion = $false; mountCharges = $true; strikePlans = $true }
     foreach ($p in $Run.PSObject.Properties) { if (-not $handed.Contains($p.Name) -or $p.Name -cin 'id','plan') { throw "A made-up run brings its own $($p.Name)." }; $handed[$p.Name] = $p.Value }
     return [pscustomobject]$handed
 }

@@ -1,5 +1,7 @@
 # Sprint 07: the armor as it is drawn
 
+*Since the review of 2026-12-31* a fourth named suit, The King's Courier, is drawn as a light suit with a trim of its own. Where three are named below, those three were played.
+
 Looks only. The suit in the animal's armor slot is the whole of the rules (Sprints 02 to 06), and nothing here writes a number, an order, a save or a trade. Nothing here holds up an
 equipment release; a body on which no armor fits is drawn as it was.
 

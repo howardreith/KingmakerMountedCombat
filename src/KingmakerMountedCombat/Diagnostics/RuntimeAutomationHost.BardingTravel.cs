@@ -67,6 +67,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!PlanPeace(game) || !fixtureAdmission.Away) throw new InvalidOperationException("There is no square to look at");
             result["injected"] = true;
             if (step["chapter"] != null) { yield return PlanSquareChapter(game, (int)step["chapter"], result); yield break; }
+            if (step["won"] != null) { yield return PlanSquareWon(game, result); yield break; }
+            if (step["saddler"] != null) { yield return PlanSaddler(game, result); yield break; }
             if (step["trade"] != null) { yield return PlanSquareTrade(game, step, result); yield break; }
             if (step["at"] != null) { yield return PlanSquareWalk(game, (string)step["at"], planSquare, result); yield break; }
             var player = game.Player.MainCharacter.Value; var place = UnityEngine.Object.FindObjectsOfType<UnitSpawner>().Where(spawner => spawner.Blueprint?.AssetGuid == SquareIrlene).ToArray();
@@ -104,26 +106,40 @@ namespace KingmakerMountedCombat.Diagnostics
         // ---- the smith's own shop
 
         private const string SquareTable = "7de959347266092448d8a72089ef9778", SquareDialog = "4a5fb1e37cf69544f8cdd6ae50a2972a", SquareGoods = "1c760babdd28243458c77828e70b1f2d";
-        private bool squareTalk;
-        // The smith's own talk, while a step of the plan has it, and no message box over it.
-        private bool SquareTalks() => squareTalk && Game.Instance.IsModeActive(GameModeType.Dialog) && Game.Instance.DialogController.Dialog?.AssetGuid == SquareDialog && !Kingmaker.UI.DialogMessageBox.Instance.IsShown;
+        // Whose talk a visit has: the smith's, or that of the saddler who exists in a test plan alone.
+        private bool squareTalk; private string squareDialog = SquareDialog, squareGoods = SquareGoods;
+        // The seller's own talk, while a step of the plan has it, and no message box over it.
+        private bool SquareTalks() => squareTalk && Game.Instance.IsModeActive(GameModeType.Dialog) && Game.Instance.DialogController.Dialog?.AssetGuid == squareDialog && !Kingmaker.UI.DialogMessageBox.Instance.IsShown;
 
         // A chapter begins, as far as the merchants ask: the first task of its quest is given by the game's own quest book. Nothing else of the chapter happens.
         private IEnumerator PlanSquareChapter(Game game, int chapter, JObject result)
         {
-            var quest = PlanBlueprint<Kingmaker.Blueprints.Quests.BlueprintQuest>(chapter == 3 ? "d17bf30b5c2e33544be4524d3b43c4ff" : "d0b158c96db81964f91208edc540cd6b"); var book = game.Player.QuestBook;
+            var quest = PlanBlueprint<Kingmaker.Blueprints.Quests.BlueprintQuest>(chapter == 3 ? "d17bf30b5c2e33544be4524d3b43c4ff" : chapter == 4 ? "d0b158c96db81964f91208edc540cd6b" : SquareWar); var book = game.Player.QuestBook;
             result["was"] = book.GetQuestState(quest).ToString();
-            book.GiveObjective(PlanBlueprint<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>(chapter == 3 ? "c605889e22787cf4da67c4837f10d420" : "cbd73e7f08af4fa4fa507a6f2172a299"));
+            book.GiveObjective(PlanBlueprint<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>(chapter == 3 ? "c605889e22787cf4da67c4837f10d420" : chapter == 4 ? "cbd73e7f08af4fa4fa507a6f2172a299" : "7a4d340cf8b60b047afb963d0634fec0"));
             result["is"] = book.GetQuestState(quest).ToString();
             var since = elapsedSeconds; yield return PlanWait(() => elapsedSeconds - since > 3f, 10, "the merchants' next look");
         }
 
-        // The player walks up to the smith by a click on him, asks for his goods in his own talk, and buys, sells or looks there.
+        // Irovetti has fallen, as far as the merchants ask: the task "Fight Irovetti in the palace" stands in the quest book as done. Only its state is written, and nobody is told: done by the
+        // game's own call it would end the kingdom's events and unlock an achievement on the account of whoever owns this computer. So this proves the merchants' condition and not the way to the victory.
+        private const string SquareWar = "a78ca15e92890294081d042743e8b34a";
+        private IEnumerator PlanSquareWon(Game game, JObject result)
+        {
+            var task = PlanBlueprint<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>("d9f498d3d6a34c446ae5676f4bb4afa9"); var book = game.Player.QuestBook; var kept = book.GetObjective(task);
+            var state = typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective).GetField("m_State", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (kept == null || state == null || kept.State != Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.None) throw new InvalidOperationException("The palace task cannot be marked");
+            result["was"] = kept.State.ToString(); state.SetValue(kept, Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Completed); result["is"] = book.GetObjectiveState(task).ToString();
+            result["quest"] = book.GetQuestState(PlanBlueprint<Kingmaker.Blueprints.Quests.BlueprintQuest>(SquareWar)).ToString();
+            var since = elapsedSeconds; yield return PlanWait(() => elapsedSeconds - since > 3f, 10, "the merchants' next look");
+        }
+
+        // The player walks up to the smith, or to the saddler, by a click, asks for the goods in the seller's own talk, and buys, sells or looks there.
         private IEnumerator PlanSquareTrade(Game game, JObject step, JObject result)
         {
             var act = (string)step["trade"]; var suit = step["item"] == null ? null : PlanBlueprint<Kingmaker.Blueprints.Items.Armors.BlueprintItemArmor>(step["item"]); var player = game.Player.MainCharacter.Value;
-            var smith = game.State.Units.Single(unit => SquareStands(unit) && unit.Blueprint.AssetGuid == SquareSmith);
-            planTable = SquareTable;
+            var hers = (string)step["seller"] == "saddler"; var smith = game.State.Units.Single(unit => SquareStands(unit) && unit.Blueprint.AssetGuid == (hers ? SaddlerUnit : SquareSmith));
+            planTable = hers ? SaddlerTable : SquareTable; squareDialog = hers ? SaddlerDialog : SquareDialog; squareGoods = hers ? SaddlerGoods : SquareGoods;
             try
             {
                 if (act == "buy" && game.Player.Money < suit.Cost) game.Player.GainMoney(suit.Cost - game.Player.Money);
@@ -133,7 +149,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 // What this campaign's save says that he, and anybody else, has had of the mod.
                 result["received"] = new JArray(Integration.BardingMerchantMemory.Record(game.Player.SharedVendorTables).OrderBy(line => line, StringComparer.Ordinal).ToArray());
             }
-            finally { planTable = BardingTable; squareTalk = false; }
+            finally { planTable = BardingTable; squareDialog = SquareDialog; squareGoods = SquareGoods; squareTalk = false; }
         }
 
         private static Kingmaker.UI.Dialog.TempOptionUI SquareAnswer(string guid) => UnityEngine.Object.FindObjectsOfType<Kingmaker.UI.Dialog.TempOptionUI>()
@@ -150,11 +166,11 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() =>
             {
                 foreach (var order in player.Commands.Raw.OfType<UnitInteractWithUnit>()) orders.Add(order);
-                return SquareTalks() && (goods = SquareAnswer(SquareGoods)) != null;
+                return SquareTalks() && (goods = SquareAnswer(squareGoods)) != null;
             }, 90, "the smith's talk");
             yield return PlanFrames(60);
             talk["orders"] = orders.Count; talk["near"] = Math.Round(BannerDistance(player.Position, smith.Position), 2); talk["dialog"] = game.DialogController.Dialog.AssetGuid; talk["speaker"] = game.DialogController.FirstSpeaker?.UniqueId; talk["smith"] = smith.UniqueId;
-            goods = SquareAnswer(SquareGoods); talk["goods"] = BardingTop(goods);
+            goods = SquareAnswer(squareGoods); talk["goods"] = BardingTop(goods);
             if ((bool?)talk["goods"]["reached"] != true) throw new InvalidOperationException("The smith's answer is covered");
             goods.OnClick();
             // He agrees, and only when that line is clicked away, by the talk's own one button, does the talk end and his trade begin.

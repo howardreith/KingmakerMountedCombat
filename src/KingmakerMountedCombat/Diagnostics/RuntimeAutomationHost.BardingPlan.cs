@@ -28,7 +28,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private const string BardingTrader = "5db389e0409ef534d81358555e6ab99d", BardingTable = "f720440559fc00949900bfa1575196ac";
         // The plans from before the merchants had suits: each brings its own goods and reads the table bare, or opens the offer itself. Every other run, and every game of a player, has what the mod offers.
         private static readonly string[] BardingWithoutOffer = { "-barding-horse-", "-barding-fitting-", "-barding-beside-", "-barding-retrain-", "-barding-custody-", "-barding-fall-", "-barding-training-", "-barding-combat-", "-barding-turns-",
-            "-barding-wards-", "-barding-capital-", "-barding-treasures-", "-barding-sites-", "-barding-drawn-", "-savesuit-", "-savedead-", "-savesold-", "-savetrain-", "-savegifts-" };
+            "-barding-wards-", "-barding-capital-", "-barding-saddler-", "-barding-treasures-", "-barding-courier-", "-barding-tiers-", "-barding-sites-", "-barding-drawn-", "-savesuit-", "-savedead-", "-savesold-", "-savetrain-", "-savegifts-" };
         internal static bool BardingOffered(string runId) => !BardingWithoutOffer.Any(runId.Contains);
 
         // The merchant's table the plan trades at: Oleg's, or in the capital the smith's.
@@ -112,9 +112,14 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        // What the wearer has of the three gifts: each competence bonus to Stealth, and whether it is the worn armor's, and how often the two features.
+        // What the wearer has of the four gifts: each competence bonus to Stealth, and whether it is the worn armor's, and how often the two features and the lasting effect.
         private static JArray BardingGifts(UnitEntityData unit) => new JArray(unit.Stats.SkillStealth.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Competence).Select(m => (object)("Stealth " + m.ModValue + (BardingNumbers.Of(m, unit.Body.Armor.MaybeArmor) ? "" : " of something else")))
-            .Concat(unit.Descriptor.Logic.RawFacts.Where(f => f.Active && (f.Blueprint.AssetGuid == "b278f7e92319eb74389cbb801480a45d" || f.Blueprint.AssetGuid == "71aaf33acc890ea4283d8868afbe56df")).Select(f => (object)f.Blueprint.name)).ToArray());
+            .Concat(unit.Descriptor.Logic.RawFacts.Where(f => f.Active && (f.Blueprint.AssetGuid == "b278f7e92319eb74389cbb801480a45d" || f.Blueprint.AssetGuid == "71aaf33acc890ea4283d8868afbe56df")).Select(f => (object)f.Blueprint.name))
+            .Concat(unit.Descriptor.Buffs.RawFacts.Where(f => f.Active && f.Blueprint.AssetGuid == "235533b62159790499ced35860636bb2").Select(f => (object)f.Blueprint.name)).ToArray());
+
+        // What the game says keeps a unit from moving freely, as it counts after every immunity; and the two spells of the plan, whether they took hold at all.
+        private static JArray BardingHindered(UnitEntityData unit) => new JArray(new[] { Kingmaker.UnitLogic.UnitCondition.Paralyzed, Kingmaker.UnitLogic.UnitCondition.Entangled, Kingmaker.UnitLogic.UnitCondition.Slowed, Kingmaker.UnitLogic.UnitCondition.Staggered, Kingmaker.UnitLogic.UnitCondition.CantMove, Kingmaker.UnitLogic.UnitCondition.DifficultTerrain }
+            .Where(unit.Descriptor.State.HasCondition).Select(condition => (object)condition.ToString()).Concat(unit.Descriptor.Buffs.RawFacts.Where(f => f.Active && (f.Blueprint.AssetGuid == "2090955a573cec3438db7f47707610f9" || f.Blueprint.AssetGuid == "11cb2fe4fe9c44b448cfe1788ae1ab59")).Select(f => (object)f.Blueprint.name)).ToArray());
 
         private static JObject BardingDefense(UnitEntityData unit)
         {
@@ -168,7 +173,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (play) acts.AddRange(new[] { new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-wear-horse", "ownerMount", "wear", "StuddedLeather" }, new[] { "cold-off-horse", "ownerMount", "off" },
                 new[] { "cold-sell", "ownerMount", "sell", "StuddedLeather" }, new[] { "cold-buy", "ownerMount", "buy", "StuddedLeather" }, new[] { "cold-shelf", "ownerMount", "shelf" } });
             // The named suits: one to the other animal, one from the bags, and both off.
-            if (named) acts.AddRange(new[] { new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear", "Stagrunner" }, new[] { "cold-wear-horse", "ownerMount", "wear", "Cartguard" }, new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-bare-bear", "riderMount", "off" } });
+            if (named) acts.AddRange(new[] { new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear", "Stagrunner" }, new[] { "cold-wear-horse", "ownerMount", "wear", "Cartguard" }, new[] { "cold-wear-outrider", "ownerMount", "wear", "LastOutrider" }, new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-bare-bear", "riderMount", "off" } });
             // Dead when it was saved: the rest leaves this mod's Horse dead (it has no AddResurrectOnRest), the revival of the game's spells brings it back; the second suit lies in the capital's chest.
             if (dead) acts.AddRange(new[] { new[] { "cold-sleep", "ownerMount", "sleep" }, new[] { "cold-raise", "ownerMount", "raise" }, new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-fetch", "ownerMount", "fetch" } });
             // The training of the feat, and the medium suit it allows.
@@ -204,7 +209,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["training"] = new JArray(unit.Descriptor.Proficiencies.ArmorProficiencies.Select(group => group.ToString()).Distinct().OrderBy(name => name).Select(name => (object)name).ToArray()),
                 // The armor class the game's own rule holds against a blow, a touch and a brilliant weapon (which passes armor and shield).
                 ["defense"] = BardingDefense(unit),
-                ["gifts"] = BardingGifts(unit),
+                ["gifts"] = BardingGifts(unit), ["hindered"] = BardingHindered(unit),
                 // How often its owner has taken Barding Training.
                 ["trainingRank"] = unit.Descriptor.Master.Value?.Descriptor.Progression.Features.GetRank(PlanBlueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(Domain.BardingBlueprintIds.Guid("Training"))) ?? 0,
                 ["wearer"] = BardingWearerRestriction.Refusal(unit),
@@ -547,7 +552,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // The numbers and the gifts in the question are left out here; the reader compares them with the sheet and with the suits.
         private bool BardingAsks() => bardingQuestion != null && !Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog) && NativeTextDialog.IsShown &&
             BardingBareQuestion(WindowText(BardingMember(Kingmaker.UI.DialogMessageBox.Instance, "m_Messagelabel"))) == PlainWords(bardingQuestion);
-        private static string BardingBareQuestion(string text) => System.Text.RegularExpressions.Regex.Replace(PlainWords(text), @"(?<=\?) Armor Class \d+ to \d+, speed \d+ to \d+\.( (Gains|Loses) [^.?]+\.)?(?= )", "");
+        private static string BardingBareQuestion(string text) => System.Text.RegularExpressions.Regex.Replace(PlainWords(text), @"(?<=\?) (Armor Class \d+ to \d+, speed \d+ to \d+\.( Attack [+-]\d+\.)?( (Mobility|Athletics|Stealth)[^.?]*[+-]\d+\.| What it changes on armor checks shows once it is worn\.)?|What it changes on the sheet shows once it is worn\.)( (Gains|Loses) [^.?]+\.)?(?= )", "");
         // The box gives the first letter a tag of its own.
         private static string PlainWords(string text) => System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(text ?? "", "<[^>]*>", ""), "\\s+", " ").Trim();
 

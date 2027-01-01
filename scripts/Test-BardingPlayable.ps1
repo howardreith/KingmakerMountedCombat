@@ -140,7 +140,7 @@ Try-Load 'a rule that forgets the suit after the load' 'the first look at the be
 Try-Load 'a Bear that comes back bare' 'the loaded Bear' { $x = $c.rows.'loaded-bear'.after; $x.worn = $null; $x.ac -= 3 }
 Try-Load 'another suit on the Horse' 'the slot and the bags' { $c.rows.'cold-wear-horse'.after.worn.id = 88 }
 Try-Load 'a suit of two points on the Horse' 'the armor bonus' { $c.rows.'cold-wear-horse'.after.armor = @(2) }
-Try-Load 'a check penalty nobody feels' 'the Horse, stealth' { $c.rows.'cold-wear-horse'.after.stealth += 1 }
+Try-Load 'a check penalty nobody feels' 'the announced stealth' { $c.rows.'cold-wear-horse'.after.stealth += 1 }
 Try-Load 'a suit sold at its full price' 'the price' { $c.rows.'cold-sell'.price = 100 }
 Try-Load 'gold lost on the way to the merchant' 'the gold since the last step' { foreach ($n in 'cold-sell','cold-buy','cold-shelf') { foreach ($k in 'before','after') { $c.rows.$n.$k.money -= 3 } } }
 Try-Load 'a shelf that was filled up again' 'the shelf at the end' { $c.rows.'cold-shelf'.shelf[0].count = 2 }

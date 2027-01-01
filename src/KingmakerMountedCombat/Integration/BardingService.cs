@@ -56,13 +56,27 @@ namespace KingmakerMountedCombat.Integration
         public void HandleItemsAdded(ItemsCollection collection, ItemEntity item, int count) => BardingMerchants.Keep(item);
         public void HandleItemsRemoved(ItemsCollection collection, ItemEntity item, int count) { }
 
+        // The mod is unloaded and the game goes on, perhaps with another campaign. Its suits stay in the library, and so do the merchants and places that have met them. What holds while the mod is
+        // switched off has to hold from now on as well: no merchant and no place that has not met a suit gets one, and one that has keeps what the player left there. That is decided before each area is made,
+        // so the two listeners stay behind, and nothing else does. The next registration of this mod relieves them; if that fails, as it does for another copy of the mod, they go on.
         public void Dispose()
+        {
+            custody.Dispose();
+            panel.Dispose();
+            on = false;
+            if (Graph == null) { Leave(); return; }
+            Offer();
+            behind = this;
+        }
+
+        private static BardingService behind;
+
+        private void Leave()
         {
             events?.Dispose();
             merchants.Withdraw();
             sites.Dispose();
-            custody.Dispose();
-            panel.Dispose();
+            Graph = null;
         }
 
         internal BardingGraph Graph { get; private set; }
@@ -130,7 +144,10 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             reported = null;
+            if (behind != null && behind != this) behind.Leave();
+            behind = null;
             if (BardingOffer.Open) { merchants.Publish(Graph, active, on); sites.Publish(Graph, active, on); }
+            if (Graph.Missing != null) logger.Error("The suits of +4 and +5, the magic chain shirts and The King's Courier are not available: " + Graph.Missing + ". The others are.");
             logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants, " + sites.Rows + " finds." : "Not offered in this test."));
             return true;
         }

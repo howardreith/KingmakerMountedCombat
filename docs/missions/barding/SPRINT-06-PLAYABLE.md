@@ -3,6 +3,9 @@
 From this change on an ordinary game offers the suits (`BardingOffer.Open`). There is no switch, no free suit and no test action in it: the gold, the shelves filled by hand and the marked
 suits of the test plans exist only in a game that a test plan started, and the test host shuts the offer again for the older plans, which arrange their own shelf (`BardingOffered`).
 
+*Changed by the review of 2026-12-31:* there are 25 designs in the shops and four named suits, two of them in new places ([catalog](CATALOG.md), [shops](SPRINT-04-COMMERCE.md), [places](SPRINT-05-LOOT.md)). What is said below of three
+suits and three places is what was played up to then; the play sheet is today's.
+
 **Decision and evidence:** [EVIDENCE.json](EVIDENCE.json). It names for each of the 44 criteria of Sprints 01 to 06 the runs and tests that carry it, or what is missing.
 `scripts/runtime/BardingLedger.ps1` refuses a ledger with a missing criterion, a run that failed or restored nothing, an older run that does not say so, or READY with something open. An older run counts only with a written reason why later changes do not touch it, and READY needs
 `barding-life`, `barding-wearers`, `barding-cost`, `barding-trips` and `bearboar-bear-saveplay` played with the finished build, test host and plan themselves, and of every run that carries something the SHA-256 of its result and of
@@ -67,9 +70,9 @@ table whose history it still has. If they are missing there, please note it.
 5. Save, quit to Windows, load. *The suit is still on, once.*
 6. Go to the capital, if you have one. *Verdel, the smith, sells every kind.* Look at the heavier suits. *The list says "not trained" until the owner takes Barding Training.*
 7. Sell one suit, close the window, open it again, buy it back.
-8. If you can still go there: the locked chest with the cloak in the Stag Lord's fort (a pile of boxes stands before it; click them, one Athletics check, and a failure costs four hours but clears them too), the cart in the
-   Hodag's lair, the locked chest outside Armag's Tomb. *One named suit each.* A place that is closed to your campaign stays closed;
-   there is no other way to its suit.
+8. If you can still go there: the bandits' chest beside the wagons in the Stag Lord's fort, the broken cart in the Hodag's lair, the plundered supply wagon at Flintrock Grassland, and the covered wagon at the port of Pitax.
+   *One named suit each.* If this campaign already got a suit at an older draft's place (the chest with the cloak in the fort, the chest outside Armag's Tomb), it stays there and no second one comes. A place that is closed to
+   your campaign stays closed; there is no other way to its suit.
 
 Please note: anything you had to look for, a text you had to read twice, a price that seems wrong, and whether you miss seeing the suit on the animal.
 
@@ -77,11 +80,11 @@ Please note: anything you had to look for, a text you had to read twice, a price
 
 These are findings about use, not faults of the change. None is corrected here.
 
-1. The suit cannot be seen on the animal.
+1. (Corrected since: the armor is drawn, [Sprint 07](SPRINT-07-ARMOR.md).)
 2. In the game's own slot (beside Call of the Wild) there is no question before an exchange, as for a human. The mod's own list asks.
 3. Heavy barding makes a Horse slower than a Dog in leather. The list says so in numbers for this animal, the suit's text in the shop only as a rule.
 4. **A Horse or Riding Dog that dies for good is not raised by a rest**, unlike the game's own animals; it needs a revival spell. That is older than barding (the two were made without the
    game's `AddResurrectOnRest`), and it came to light in the test of what a dead animal does with its suit. The suit is not lost.
-5. A campaign can need this mod without a suit ever being bought: Oleg's table once it was opened, the smith's deliveries in the capital, and a container at one of the three places while the game keeps it. The first
-   two are left out of the clean save (`KMC_CLEANUP`), the third is named as a reason against it.
+5. A campaign can hold something of this mod without a suit ever being bought: Oleg's table once it was opened, the smith's deliveries in the capital, and a container with a named suit that nobody has taken. What becomes of each in a
+   clean save (`KMC_CLEANUP`), and when the save is refused, stands in [Sprint 05](SPRINT-05-LOOT.md).
 6. A companion of the story who leaves takes the animal along in its suit (Ekundayo's wolf). The game parts from both, and the suit is out of reach until they come back.

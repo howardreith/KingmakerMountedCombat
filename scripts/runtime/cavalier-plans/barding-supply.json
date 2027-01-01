@@ -3,11 +3,12 @@
   "name": "barding-supply",
   "purpose": "The capital smith's own shop with the mod's suits: a player clicks on him, asks for his goods and trades, in the village and in the town, before and after a chapter begins.",
   "cases": [
-    "the smith offers his first eight suits beside all of his own goods",
+    "the smith offers his first nine suits beside all of his own goods",
     "light, medium and heavy suits are bought for their price, the last one too",
-    "the third chapter brings three better suits once, and what was bought stays away",
-    "the town's smith has the village's shelf, and the fourth chapter brings the last three",
-    "every one of the fourteen stood on his shelf, and nothing else of the mod",
+    "the third chapter brings four better suits once, and what was bought stays away",
+    "the town's smith has the village's shelf, and the fourth chapter brings four more",
+    "the war brings four better ones, and only the victory over Irovetti the best four",
+    "every one of the twenty-five stood on his shelf, and nothing else of the mod",
     "the best suit comes home and goes on the Horse"
   ],
   "actors": {
@@ -39,11 +40,15 @@
     {"id": "stone-shelf", "do": "square", "trade": "shelf"},
     {"id": "fourth", "do": "square", "chapter": 4},
     {"id": "fourth-shelf", "do": "square", "trade": "shelf"},
-    {"id": "buy-best", "do": "square", "trade": "buy", "item": "b2f8995b1ea94be4f526dbb7b4ea383a"},
+    {"id": "war", "do": "square", "chapter": 5},
+    {"id": "war-shelf", "do": "square", "trade": "shelf"},
+    {"id": "victory", "do": "square", "won": true},
+    {"id": "victory-shelf", "do": "square", "trade": "shelf"},
+    {"id": "buy-best", "do": "square", "trade": "buy", "item": "6b2234dd3b0bf60c9b7c2c371f6c96a6"},
     {"id": "last-shelf", "do": "square", "trade": "shelf"},
     {"id": "home", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
     {"id": "back", "do": "barding", "unit": "riderMount", "act": "look"},
-    {"id": "wear-light", "do": "barding", "unit": "riderMount", "act": "wear", "item": "b2f8995b1ea94be4f526dbb7b4ea383a"},
+    {"id": "wear-light", "do": "barding", "unit": "riderMount", "act": "wear", "item": "6b2234dd3b0bf60c9b7c2c371f6c96a6"},
     {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"}
   ]
 }

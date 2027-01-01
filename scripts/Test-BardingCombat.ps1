@@ -132,6 +132,7 @@ $weights = @{ $L = 30; $B = 60 }; $six = $kinds[$B]; Fresh; foreach ($n in 'vest
 # A weak Horse carries 24 pounds lightly, 47 as a medium load.
 function Burden([string]$Guid) { $x = $(if ($Guid) { $weights[$Guid] } else { 0 }); return $(if (-not $h.weak -or $x -le 24) { 0 } elseif ($x -le 47) { 1 } else { 2 }) }
 function Dex([string]$Guid) { return [Math]::Min($h.dex - $h.grown, [Math]::Min($(if ($Guid) { $most[$Guid] } else { 99 }), @(99, 3, 1)[(Burden $Guid)])) }
+function Hinder([string]$Unit, [string]$Guid) { return [Math]::Min($(if ($Guid) { [int]$kinds[$Guid][2] } else { 0 }), @(0, -3, -6)[(Burden $Guid)]) }
 function Sums([string]$Unit, [string]$Guid) { return @((17 + (Dex $Guid) + $h.vest + $h.grown + $(if ($w.riding) { $h.shield } else { 0 }) + $(if ($Guid) { $kinds[$Guid][0] } else { 0 })), ($h.base + [Math]::Min((Drag $Unit $Guid), @(0, -10, -10)[(Burden $Guid)]))) }
 function Look([string]$Unit, [string]$Suit = '') {
     $k = & $plain $Unit $Suit; $on = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $n = Sums $Unit $on; $k.ac = $n[0]; $k.speed = $n[1]; $k.dexterity = $h.dex - $h.grown

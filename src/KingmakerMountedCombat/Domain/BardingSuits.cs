@@ -12,10 +12,15 @@ namespace KingmakerMountedCombat.Domain
         // The training it takes: 0 none, 1 light, 2 medium, 3 heavy (the values of the native ArmorProficiencyGroup; every unit of the game has "none").
         internal int Group, ArmorBonus, MaxDexterity, CheckPenalty, Cost;
         internal float Weight;
-        // The game's own +1 to +3 for armor, or 0. It also eases the check penalty by one.
+        // The game's own +1 to +5 for armor, or 0. It also eases the check penalty by one.
         internal int Enhancement;
         // A named suit: one more enchantment of the game's own armor, what the item's text says of it, and the suit's own picture.
         internal string GiftGuid, Gift, GiftInShort, Picture;
+        // Whether the gift is the mod's own enchantment around an effect of the game (GiftGuid is the effect then), and not one the game itself puts on armor.
+        internal bool OwnGift;
+        internal string GiftEnchantmentGuid => OwnGift ? BardingBlueprintIds.Guid("Gift.Freedom") : GiftGuid;
+        // The first catalog had seventeen suits, and saves hold them. What came later stands or falls together, and never takes the first ones along.
+        internal bool IsLater => Enhancement > 3 || OwnGift || Kind == "ChainShirt" && Enhancement > 0;
         internal string EnchantmentGuid => Enhancement == 0 ? null : BardingSuits.EnhancementGuids[Enhancement - 1];
         // The second line of a merchant's list, in the words of the game's own armor: "Light Armor - Studded".
         internal string TypeName => new[] { "Light", "Light", "Medium", "Heavy" }[Group] + " Barding \u2014 " + BardingSuits.All.First(suit => suit.Key == Kind).Name.Replace(" Barding", "");
@@ -29,11 +34,11 @@ namespace KingmakerMountedCombat.Domain
             (Group < 2 ? "" : " It slows the wearer: 30 feet to 20, 40 to 30, 50 to 35, 60 to 40.");
     }
 
-    // The suits. Fourteen ordinary ones: five kinds, three of them also with +1 to +3. Prices and weights are those of a large animal's barding by the rules;
+    // The suits. Twenty-five ordinary ones: five kinds, four of them also with +1 to +5. Prices and weights are those of a large animal's barding by the rules;
     // magic adds 150 gold for the work and 1,000 times the square of the bonus.
     internal static class BardingSuits
     {
-        internal static readonly string[] EnhancementGuids = { "a9ea95c5e02f9b7468447bc1010fe152", "758b77a97640fd747abf149f5bf538d0", "9448d3026111d6d49b31fc85e7f3745a" };
+        internal static readonly string[] EnhancementGuids = { "a9ea95c5e02f9b7468447bc1010fe152", "758b77a97640fd747abf149f5bf538d0", "9448d3026111d6d49b31fc85e7f3745a", "eaeb89df5be2b784c96181552414ae5a", "6628f9d77fd07b54c911cd8930c0d531" };
 
         internal static readonly IReadOnlyList<BardingSuit> Basic = new[]
         {
@@ -45,9 +50,9 @@ namespace KingmakerMountedCombat.Domain
             Kind("FullPlate", "Full Plate Barding", "afd9065539b3ac5499eddca923654c4b", "559b0b6f194656c428c403a000ceee78", 3, 9, 1, -6, 6000, 100f, "Plate that covers an animal companion from head to tail.")
         };
 
-        internal static readonly IReadOnlyList<BardingSuit> Ordinary = Basic.SelectMany(suit => suit.Key == "Leather" || suit.Key == "ChainShirt" ? new[] { suit } : new[] { suit, Magic(suit, 1), Magic(suit, 2), Magic(suit, 3) }).ToArray();
+        internal static readonly IReadOnlyList<BardingSuit> Ordinary = Basic.SelectMany(suit => suit.Key == "Leather" ? new[] { suit } : new[] { suit, Magic(suit, 1), Magic(suit, 2), Magic(suit, 3), Magic(suit, 4), Magic(suit, 5) }).ToArray();
 
-        // The three named suits. Nobody sells them, and each lies in one place of the campaign. Their gifts are enchantments the game puts on armor for people, priced as there.
+        // The named suits. Nobody sells them, and each lies in one place of the campaign. Three of the gifts are enchantments the game puts on armor for people, priced as there.
         internal static readonly IReadOnlyList<BardingSuit> Named = new[]
         {
             // ShadowArmor. An animal sneaks with its own Stealth, and the party is found by its worst.
@@ -58,10 +63,16 @@ namespace KingmakerMountedCombat.Domain
                 "A breastplate with a cartwheel on the shoulder. The animal that wore it was trained to stand by its wagon whatever came out of the trees."),
             // ColdResistance10Enchant.
             Find("LastOutrider", "The Last Outrider", "FullPlate", 3, 18150, "c872314ecfab32949ad2e0eebd834919", "cold resistance 10", "The wearer has cold resistance 10.",
-                "Blackened plate that is never quite free of frost. It belonged to the last of the outriders who followed Armag's people into the north.")
+                "Blackened plate that is never quite free of frost. It belonged to the last of the outriders who followed Armag's people into the north."),
+            // FreedomOfMovementBuffPermanent: what the game itself lays on its own golems and, by this very kind of enchantment, on whoever holds its Scepter. No spell, so nobody can dispel it; the immunities
+            // count once, beside the spell of the same name. It is the animal's alone: whoever is held or entangled in the saddle stays so, and the mount does not charge with an entangled rider.
+            Courier(Find("KingsCourier", "The King's Courier", "ChainShirt", 5, 37550, "235533b62159790499ced35860636bb2", "freedom of movement", "The wearer alone moves as under Freedom of Movement: paralysis, slowing, entangling, webs and difficult ground do not hinder it, and it cannot be grappled.",
+                "Fine rings of pale steel under a king's ribbon. The rider who carried Irovetti's sealed orders needed an animal that no ambush could hold."))
         };
 
         internal static readonly IReadOnlyList<BardingSuit> All = Ordinary.Concat(Named).ToArray();
+
+        private static BardingSuit Courier(BardingSuit suit) { suit.OwnGift = true; return suit; }
 
         private static BardingSuit Find(string key, string name, string kind, int bonus, int cost, string gift, string brief, string what, string tale)
         {

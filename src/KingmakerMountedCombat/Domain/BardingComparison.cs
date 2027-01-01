@@ -41,9 +41,9 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // "put on: AC +4, speed -15", or "put on: no AC gain, loses cold resistance 10". A number that stays is not named; if nothing changes, that is said.
-        internal static string Text(int armorClass, int speed, int attack, string gifts = null)
+        internal static string Text(int armorClass, int speed, int attack, string gifts = null, string checks = null)
         {
-            var parts = new[] { Part("AC", armorClass), Part("speed", speed), Part("attack", attack), string.IsNullOrEmpty(gifts) ? null : gifts }.Where(part => part != null).ToArray();
+            var parts = new[] { Part("AC", armorClass), Part("speed", speed), Part("attack", attack), string.IsNullOrEmpty(checks) ? null : checks, string.IsNullOrEmpty(gifts) ? null : gifts }.Where(part => part != null).ToArray();
             return parts.Length == 0 ? "no change" : armorClass == 0 ? "no AC gain, " + string.Join(", ", parts) : string.Join(", ", parts);
         }
 
@@ -53,6 +53,13 @@ namespace KingmakerMountedCombat.Domain
             List<string> had = worn.ToList(), gains = new List<string>();
             foreach (var gift in offered) if (!had.Remove(gift)) gains.Add(gift);
             return string.Join(", ", new[] { gains.Count == 0 ? null : "gains " + string.Join(" and ", gains), had.Count == 0 ? null : "loses " + string.Join(" and ", had) }.Where(side => side != null));
+        }
+
+        // The three skills an armor's check penalty falls on. In a row they are one short word as long as they change alike; "whole" names them, for the question. Nothing changes: null.
+        internal static string Checks(int mobility, int athletics, int stealth, bool whole)
+        {
+            if (mobility == athletics && athletics == stealth) return Part(whole ? "Mobility, Athletics and Stealth" : "armor checks", mobility);
+            return string.Join(", ", new[] { Part("Mobility", mobility), Part("Athletics", athletics), Part("Stealth", stealth) }.Where(part => part != null));
         }
 
         private static string Part(string name, int change) => change == 0 ? null : name + " " + (change > 0 ? "+" : "-") + Math.Abs(change);

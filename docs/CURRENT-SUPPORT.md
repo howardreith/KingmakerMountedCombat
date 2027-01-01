@@ -318,14 +318,15 @@ present (`MountedRemovalPreparation`):
 - the Mounted Combat feat;
 - the Mounted Archery feat;
 - the Mounted Shield feat (since 0.2.16);
-- a suit of KMC barding in the party's bags, worn or in the shared stash (not released yet);
-- one of the three places with a named suit of barding, while the game keeps the container there and it holds or remembers the suit, also after it was taken (not released yet). A campaign note that a
-  place had its suit names only the game's own container and is no reason by itself;
+- a suit of KMC barding in the party's bags, worn or in the shared stash, and in the files of areas the party left one that a player laid into a container (not released yet);
+- a place where a named suit lies, if the container still remembers the suit from an older draft build (not released yet); one more visit with the present build clears that. A suit nobody has touched is no reason
+  to refuse: it is left out of the cleanup save. The note that a container had its find names only the game's own container and is no reason either;
 - the Barding Training feat (not released yet).
 
 KMC barding on Oleg's or the capital smith's table (opened, delivered as the story goes on, or sold to them) is no reason to refuse: these goods are left out of the cleanup save and
 go back on the tables of the running game. Every *other* save of such a campaign still names them, also if the player never bought a suit. Keep a save and the matching package from
-before the first use of a build with barding: such a build still calls itself 0.3.8, and the published 0.3.8 has no barding.
+before the first use of a build with barding: such a build calls itself 0.3.10 as the release it rests on (older drafts: 0.3.8), and the published ones have no barding. The way back from a draft
+is that older save with that package; no older build can load a save that names a suit.
 
 After writing the cleanup save it also scans every member of that save for any registered KMC blueprint reference and
 refuses if one remains.
@@ -399,7 +400,7 @@ The same set as the [ledger](CURRENT-KNOWN-ISSUES.md#every-id):
 
 Not implemented, and not a commitment:
 
-- Barding that is drawn on the animal (the armor itself is in development and not released: [barding](missions/barding/SPRINT-06-PLAYABLE.md)); enemy mounted AI; borrowed, summoned, flying or exotic mounts; a full celestial template;
+- enemy mounted AI; borrowed, summoned, flying or exotic mounts; a full celestial template;
 - Run and Mythic Mounted Archery.
 - general removal of KMC content from dependent saves;
 - six-pair combat qualification.

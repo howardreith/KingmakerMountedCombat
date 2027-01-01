@@ -38,34 +38,38 @@ namespace KingmakerMountedCombat.Tests
                         TestRunner.True(BardingTrainingPolicy.HasMore(otherwise, ranks) == open > ranks, "Known " + known + ", ranks " + ranks + ": the offer is wrong.");
                     }
             });
-            runner.Run("the catalog has five kinds and nine enhanced suits with the prices and weights of the rules", () =>
+            runner.Run("the catalog has five kinds and twenty enhanced suits with the prices and weights of the rules", () =>
             {
-                var wanted = new[] { "Leather Light0 +2 6 0 40 30 0", "StuddedLeather Light1 +3 5 -1 100 40 0", "StuddedLeather.1 Light1 +3 5 -1 1250 40 1", "StuddedLeather.2 Light1 +3 5 -1 4250 40 2", "StuddedLeather.3 Light1 +3 5 -1 9250 40 3",
-                    "ChainShirt Light1 +4 4 -2 400 50 0", "Breastplate Light2 +6 3 -4 800 60 0", "Breastplate.1 Light2 +6 3 -4 1950 60 1", "Breastplate.2 Light2 +6 3 -4 4950 60 2", "Breastplate.3 Light2 +6 3 -4 9950 60 3",
-                    "FullPlate Light3 +9 1 -6 6000 100 0", "FullPlate.1 Light3 +9 1 -6 7150 100 1", "FullPlate.2 Light3 +9 1 -6 10150 100 2", "FullPlate.3 Light3 +9 1 -6 15150 100 3" };
+                var wanted = new[] { "Leather Light0 +2 6 0 40 30 0", "StuddedLeather Light1 +3 5 -1 100 40 0", "StuddedLeather.1 Light1 +3 5 -1 1250 40 1", "StuddedLeather.2 Light1 +3 5 -1 4250 40 2", "StuddedLeather.3 Light1 +3 5 -1 9250 40 3", "StuddedLeather.4 Light1 +3 5 -1 16250 40 4", "StuddedLeather.5 Light1 +3 5 -1 25250 40 5",
+                    "ChainShirt Light1 +4 4 -2 400 50 0", "ChainShirt.1 Light1 +4 4 -2 1550 50 1", "ChainShirt.2 Light1 +4 4 -2 4550 50 2", "ChainShirt.3 Light1 +4 4 -2 9550 50 3", "ChainShirt.4 Light1 +4 4 -2 16550 50 4", "ChainShirt.5 Light1 +4 4 -2 25550 50 5",
+                    "Breastplate Light2 +6 3 -4 800 60 0", "Breastplate.1 Light2 +6 3 -4 1950 60 1", "Breastplate.2 Light2 +6 3 -4 4950 60 2", "Breastplate.3 Light2 +6 3 -4 9950 60 3", "Breastplate.4 Light2 +6 3 -4 16950 60 4", "Breastplate.5 Light2 +6 3 -4 25950 60 5",
+                    "FullPlate Light3 +9 1 -6 6000 100 0", "FullPlate.1 Light3 +9 1 -6 7150 100 1", "FullPlate.2 Light3 +9 1 -6 10150 100 2", "FullPlate.3 Light3 +9 1 -6 15150 100 3", "FullPlate.4 Light3 +9 1 -6 22150 100 4", "FullPlate.5 Light3 +9 1 -6 31150 100 5" };
                 var found = BardingSuits.Ordinary.Select(s => s.Key + " Light" + s.Group + " +" + s.ArmorBonus + " " + s.MaxDexterity + " " + s.CheckPenalty + " " + s.Cost + " " + s.Weight + " " + s.Enhancement).ToArray();
                 TestRunner.True(found.SequenceEqual(wanted), "The catalog is " + string.Join("; ", found.Except(wanted)) + ".");
-                TestRunner.True(BardingSuits.All.Select(s => s.Name).Distinct().Count() == 17 && BardingSuits.All.Select(s => s.Text).Distinct().Count() == 17, "Two suits read the same.");
+                TestRunner.True(BardingSuits.All.Select(s => s.Name).Distinct().Count() == 29 && BardingSuits.All.Select(s => s.Text).Distinct().Count() == 29, "Two suits read the same.");
+                for (var magic = 0; magic < 6; magic++) { Func<string, BardingSuit> at = kind => BardingSuits.Ordinary.Single(s => s.Kind == kind && s.Enhancement == magic); TestRunner.True(at("ChainShirt").Group == 1 && at("ChainShirt").ArmorBonus == at("StuddedLeather").ArmorBonus + 1 && at("ChainShirt").MaxDexterity == at("StuddedLeather").MaxDexterity - 1, "A chain shirt is not the trade of a point of armor for one of Dexterity."); }
                 TestRunner.True(BardingSuits.Ordinary.All(s => BardingBlueprintIds.All.Count(i => i.Key == s.Key) == 1 && BardingBlueprintIds.All.Count(i => i.Key == "Type." + s.Kind) == 1), "A suit has no identity.");
-                TestRunner.True(BardingBlueprintIds.Suits.Count() == 14 + 3 + 5 + BardingStock.Deliveries.Count, "An identity belongs to no suit and no delivery.");
+                TestRunner.True(BardingBlueprintIds.Suits.Count() == 25 + 4 + 5 + 1 + BardingStock.Deliveries.Count, "An identity belongs to no suit and no delivery.");
                 TestRunner.True(BardingSuits.Ordinary.Where(s => s.Enhancement > 0).All(s => s.EffectiveCheckPenalty == s.CheckPenalty + 1 && s.Name.EndsWith(" +" + s.Enhancement)), "A magic suit is not told from the plain one.");
             });
             runner.Run("Oleg sells the two starter suits and nothing else", () =>
             {
                 TestRunner.True(string.Join(",", BardingStock.Rows.Where(r => r.Table == BardingStock.Oleg).Select(r => r.Suit + "x" + r.Count)) == "Leatherx2,StuddedLeatherx2", "Oleg's rows changed.");
-                TestRunner.True(string.Join(",", BardingStock.Rows.Where(r => r.Table == BardingStock.Smith).Select(r => r.Suit + "x" + r.Count)) == "Leatherx2,StuddedLeatherx2,ChainShirtx2,Breastplatex2,FullPlatex2,StuddedLeather.1x1,Breastplate.1x1,FullPlate.1x1", "The smith's rows changed.");
+                TestRunner.True(string.Join(",", BardingStock.Rows.Where(r => r.Table == BardingStock.Smith).Select(r => r.Suit + "x" + r.Count)) == "Leatherx2,StuddedLeatherx2,ChainShirtx2,Breastplatex2,FullPlatex2,StuddedLeather.1x1,Breastplate.1x1,FullPlate.1x1,ChainShirt.1x1", "The smith's rows changed.");
                 TestRunner.True(BardingStock.Rows.All(r => r.Table == BardingStock.Oleg || r.Table == BardingStock.Smith) && BardingStock.Deliveries.All(d => d.Table == BardingStock.Smith && BardingBlueprintIds.Guid(d.Key) != null), "Suits are sold somewhere else.");
                 TestRunner.True(BardingStock.Rows.Where(r => r.Table == BardingStock.Smith).Select(r => r.Suit).Concat(BardingStock.Deliveries.SelectMany(d => d.Suits)).OrderBy(s => s, StringComparer.Ordinal)
-                    .SequenceEqual(BardingSuits.Ordinary.Select(s => s.Key).OrderBy(s => s, StringComparer.Ordinal)), "The smith does not get each of the fourteen by one way only.");
+                    .SequenceEqual(BardingSuits.Ordinary.Select(s => s.Key).OrderBy(s => s, StringComparer.Ordinal)), "The smith does not get each of the twenty-five by one way only.");
+                TestRunner.True(string.Join(",", new[] { 9, 13, 17, 21, 25 }) == string.Join(",", Enumerable.Range(0, 5).Select(n => BardingStock.Rows.Count(r => r.Table == BardingStock.Smith) + BardingStock.Deliveries.Take(n).Sum(d => d.Suits.Count))), "The stages are not 9, 13, 17, 21 and 25 designs.");
+                TestRunner.True(string.Join("|", BardingStock.Deliveries.Select(d => d.Key + " " + d.Quest + " " + d.Won)) == "Stock.2 d17bf30b5c2e33544be4524d3b43c4ff |Stock.3 d0b158c96db81964f91208edc540cd6b |Stock.4 a78ca15e92890294081d042743e8b34a |Stock.5 a78ca15e92890294081d042743e8b34a d9f498d3d6a34c446ae5676f4bb4afa9", "A delivery waits for something else.");
                 TestRunner.True(BardingStock.Deliveries.All(d => BardingSuits.Ordinary.Where(s => d.Suits.Contains(s.Key)).All(s => s.Enhancement == int.Parse(d.Key.Substring(6)))), "A delivery holds another enhancement than its name says.");
                 TestRunner.True(BardingStock.Rows.All(r => r.Count > 0 && BardingSuits.Ordinary.Any(s => s.Key == r.Suit)) && BardingStock.Rows.GroupBy(r => r.Table + r.Suit).All(g => g.Count() == 1), "A row names no suit, or one twice.");
             });
-            runner.Run("the three named suits are of their kind, have one gift of the game's own armor each, and nobody sells them", () =>
+            runner.Run("the four named suits are of their kind, have one gift each, and nobody sells them", () =>
             {
                 var named = BardingSuits.Named.Select(s => s.Key + "/" + s.Name + " " + s.Kind + " +" + s.Enhancement + " " + s.Cost + " " + s.GiftGuid).ToArray();
                 TestRunner.True(named.SequenceEqual(new[] { "Stagrunner/Stagrunner StuddedLeather +1 2250 d64d7aa52626bc24da3906dce17dbc7d", "Cartguard/Cartguard Breastplate +1 2950 35c2191e8fb0e1749b79fdb5a4b5e5ed",
-                    "LastOutrider/The Last Outrider FullPlate +3 18150 c872314ecfab32949ad2e0eebd834919" }), "The named suits are " + string.Join("; ", named) + ".");
-                TestRunner.True(BardingSuits.All.Count == 17 && BardingSuits.Named.All(s => BardingBlueprintIds.Guid(s.Key) != null && s.Text.Contains(s.Gift) && s.Text.Contains("animal companion") && s.Text.Contains("Barding Training")), "A named suit does not say what it is.");
+                    "LastOutrider/The Last Outrider FullPlate +3 18150 c872314ecfab32949ad2e0eebd834919", "KingsCourier/The King's Courier ChainShirt +5 37550 235533b62159790499ced35860636bb2" }), "The named suits are " + string.Join("; ", named) + ".");
+                TestRunner.True(BardingSuits.All.Count == 29 && BardingSuits.All.Count(s => !s.IsLater) == 17 && BardingSuits.Named.All(s => BardingBlueprintIds.Guid(s.Key) != null && s.Text.Contains(s.Gift) && s.Text.Contains("animal companion") && s.Text.Contains("Barding Training")), "A named suit does not say what it is.");
                 foreach (var suit in BardingSuits.Named)
                 {
                     var like = BardingSuits.Ordinary.Single(s => s.Kind == suit.Kind && s.Enhancement == suit.Enhancement);
@@ -90,6 +94,8 @@ namespace KingmakerMountedCombat.Tests
                     BardingComparison.Text(-2, 10, -4) == "AC -2, speed +10, attack -4", "The text says something else.");
                 string Gifts(string worn, string offered) => BardingComparison.Gifts(worn.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), offered.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
                 TestRunner.True(Gifts("", "") == "" && Gifts("a", "a") == "" && Gifts("", "a") == "gains a" && Gifts("a", "") == "loses a" && Gifts("a,b", "b,c,d") == "gains c and d, loses a", "The gifts of two suits are told wrong.");
+                TestRunner.True(BardingComparison.Checks(0, 0, 0, false) == null && BardingComparison.Checks(-2, -2, -2, false) == "armor checks -2" && BardingComparison.Checks(2, 2, 2, true) == "Mobility, Athletics and Stealth +2" &&
+                    BardingComparison.Checks(0, -2, -1, true) == "Athletics -2, Stealth -1" && BardingComparison.Text(0, 0, 0, "loses a", "armor checks -2") == "no AC gain, armor checks -2, loses a" && BardingComparison.Text(0, 0, 0, null, "") == "no change", "The text of the check penalty says something else.");
                 TestRunner.True(BardingComparison.Text(0, 0, 0, "loses a") == "no AC gain, loses a" && BardingComparison.Text(1, 0, 0, "gains a") == "AC +1, gains a" && BardingComparison.Text(0, 0, 0, "") == "no change", "A lost gift is no change.");
             });
             runner.Run("barding is refused to everyone else", () =>

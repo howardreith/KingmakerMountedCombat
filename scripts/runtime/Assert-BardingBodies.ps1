@@ -28,7 +28,7 @@ $openings = @{ horse = 1.0; ridingdog = 0.5; bear = 0.594; boar = 0.6; mammoth =
 function Wide($D, [string]$What, [string]$Animal, [bool]$Due) { $wide = $(if ($Due) { $openings[$Animal] } else { 0.0 }); if ([Math]::Abs([double]$D.open - $wide) -gt 0.006) { throw "$What`: the opening on the back is $($D.open) wide, not $wide." } }
 function Opened([string]$Id, [string]$Animal, [bool]$Due) { Wide (Drawn $Id) $Id $Animal $Due }
 # One armor on this animal and no other in the whole game: the animal the plan gave, of its kind, on its own coat, in that very suit, and lying on the coat. A dead one lies as it fell.
-$named = @{ 'Light/Stagrunner' = '9f02805c56462ebf2ee3a783439e6c66'; 'Medium/Cartguard' = '9b5900e0cc020332de6430ac46ee0509'; 'Heavy/LastOutrider' = 'df4f8d2cd280e075d5b3c6e307d66731' }
+$named = @{ 'Light/Stagrunner' = '9f02805c56462ebf2ee3a783439e6c66'; 'Medium/Cartguard' = '9b5900e0cc020332de6430ac46ee0509'; 'Heavy/LastOutrider' = 'df4f8d2cd280e075d5b3c6e307d66731'; 'Light/KingsCourier' = 'a8655d77220e123dfc042b590a242ac2' }
 function Suit-Of([string]$Look) { if ($named.ContainsKey($Look)) { return $named[$Look] }; return $suits[@($looks.Keys | Where-Object { $looks[$_] -ceq $Look })[0]] }
 function Whose([string]$Id, [string]$Look, [string]$Animal, [bool]$Fallen = $false) {
     $d = Drawn $Id; One $d $Look $Id $Fallen; Whom $d (Taken $Animal) $kinds[$Animal] (Suit-Of $Look) $Id; Same (Drawn "bare-$Animal").coat.points $d.coat.points "$Id, the coat's points"
@@ -51,13 +51,14 @@ Case 'each class has a shape and a surface of its own on every animal' {
 if (Planned 'draw-stagrunner') {
     Case 'a named suit keeps the shape of its class and has a surface of its own' {
         $a = $who[0]
-        foreach ($n in @(@('stagrunner','Light/Stagrunner','light','9f02805c56462ebf2ee3a783439e6c66'), @('cartguard','Medium/Cartguard','medium','9b5900e0cc020332de6430ac46ee0509'), @('outrider','Heavy/LastOutrider','heavy','df4f8d2cd280e075d5b3c6e307d66731'))) {
+        foreach ($n in @(@('stagrunner','Light/Stagrunner','light','9f02805c56462ebf2ee3a783439e6c66'), @('cartguard','Medium/Cartguard','medium','9b5900e0cc020332de6430ac46ee0509'), @('outrider','Heavy/LastOutrider','heavy','df4f8d2cd280e075d5b3c6e307d66731'), @('courier','Light/KingsCourier','light','a8655d77220e123dfc042b590a242ac2'))) {
             $id = "draw-$($n[0])"; Whose $id $n[1] $a; Same (Drawn "draw-$($n[2])-$a").points (Drawn $id).points "$id, the shape of its class"; Four $id }
     }
 }
 Case 'ridden, the armor stays out of the rider, who sits as without it' {
     foreach ($a in $who) {
         foreach ($k in $looks.Keys) { Whose "ridden-$k-$a" $looks[$k] $a; Four "ridden-$k-$a"; Opened "ridden-$k-$a" $a $true; Apart (Bard "ridden-$k-$a") "ridden-$k-$a" }
+        if (Planned "before-light-$a") { if ((Bard "before-light-$a").service.builds -ge (Bard "ridden-light-$a").service.builds) { throw 'The open leather was there before anybody rode, so the first frames say nothing.' }; Room-At-Once (Bard "ridden-light-$a") $openings[$a] "the first frames on the $a" }
         Bare "hide-heavy-$a" $a $suits.heavy; Whose "show-heavy-$a" $looks.heavy $a; Sits (Bard "show-heavy-$a").seat (Bard "hide-heavy-$a").seat "the seat on the $a" @((Bard "ridden-heavy-$a").seat, (Bard "watch-heavy-$a").seat)
         Same-Seat (Bard "seat-heavy-$a") (Bard "seat-hidden-$a") "the seat on the $a"
     }
@@ -121,10 +122,10 @@ Case 'taken off, nothing is left and nothing has piled up' {
     $last = (Bard "draw-off-$($who[-1])").service; Same $(if (Planned "misfit-$($who[-1])") { 1 } else { 0 }) $last.refusals 'armors refused'
     # No more shapes than were seen, and two that may have come and gone between two looks; one material for each and one for each armor that is still worn; and nothing drawn without its mark.
     $seen = @(@($Run.plan.steps | Where-Object { $_.do -ceq 'barding' -and $_.act -cin 'draw','grow' } | ForEach-Object { $r = Bard $_.id; $r; Get-KmcPlanField $r 'during' }) | ForEach-Object { Get-KmcPlanField $_ 'drawn' } | Where-Object { $_ -and $_.count } | ForEach-Object { [string]$_.mesh } | Sort-Object -Unique).Count
-    # And no more were seen than the plan can show: three classes on each animal, leather once more on a small one, the three named suits, and the neighbour's.
-    $can = 3 * $who.Count + $(if ($who -ccontains 'mammoth') { 3 } else { 0 }) + @($who | Where-Object { Planned "draw-small-$_" }).Count + $(if (Planned 'draw-stagrunner') { 3 } else { 0 }) + $beside; if ($seen -gt $can) { throw "$seen armors were made where the plan shows $can." }
+    # And no more were seen than the plan can show: three classes on each animal, leather once more on a small one, the four named suits, and the neighbour's.
+    $can = 3 * $who.Count + $(if ($who -ccontains 'mammoth') { 3 } else { 0 }) + @($who | Where-Object { Planned "draw-small-$_" }).Count + $(if (Planned 'draw-stagrunner') { 3 } else { 0 }) + $(if (Planned 'draw-courier') { 1 } else { 0 }) + $beside; if ($seen -gt $can) { throw "$seen armors were made where the plan shows $can." }
     foreach ($f in 'fits','builds','meshes') { if ($last.$f -lt $seen -or $last.$f -gt $seen + 2) { throw "$($last.$f) $f for $seen armors that were seen." } }; if ($last.materials -gt $last.fits + $beside) { throw "$($last.materials) materials for $($last.fits) armors." }
     if ($last.fits -ne $last.builds) { throw "$($last.builds) armors were made for $($last.fits) that are kept." }; Same $beside $last.renderers 'drawn armors at the end, with or without a mark'; Same $last.pictures $last.textures 'surfaces in the whole game'
-    if ($last.pictures -ne $(if (Planned 'draw-stagrunner') { 6 } else { 3 })) { throw "$($last.pictures) surfaces were made." }
-    "    $($last.builds) armors made, $($last.attachments) put on; the last took $($last.lastFit) ms of the game's own time, the longest look $($last.longest) ms"
+    if ($last.pictures -ne 3 + $(if (Planned 'draw-stagrunner') { 3 } else { 0 }) + $(if (Planned 'draw-courier') { 1 } else { 0 })) { throw "$($last.pictures) surfaces were made." }
+    "    $($last.builds) armors made, $($last.attachments) put on; the last took $($last.lastFit) ms of the game's own time, the longest look $($last.longest) ms, the game's memory cleared $(Get-KmcPlanField $last 'cleared') times in it"
 }

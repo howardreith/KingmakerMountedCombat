@@ -1,8 +1,10 @@
-# Sprint 05: three finds
+# Sprint 05: the finds
 
-## Treasures: what the three named suits are
+Review R2 added a fourth suit and moved two of the first three. Where this document says "before R2", it means the draft builds up to `3fcd4b44`; no release had any of them.
 
-Stagrunner, Cartguard and The Last Outrider are the ordinary Studded Leather +1, Breastplate +1 and Full Plate +3 with one gift more ([CATALOG.md](CATALOG.md) has identities, numbers, prices
+## Treasures: what the four named suits are
+
+Stagrunner, Cartguard, The Last Outrider and The King's Courier are the ordinary Studded Leather +1, Breastplate +1, Full Plate +3 and Chain Shirt +5 with one gift more ([CATALOG.md](CATALOG.md) has identities, numbers, prices
 and pictures). Same slot, same wearer rule, same training, removable, no random loot, no shop.
 
 ### Why these gifts
@@ -13,6 +15,10 @@ and pictures). Same slot, same wearer rule, same training, removable, no random 
 - **Cartguard, +4 against fear.** A mount that is frightened runs with its rider. The bonus is a morale bonus, as that of Remove Fear and of a paladin's aura, so it does not add to
   them: it is worth most before those are at hand, which is when it is found. Other saves have nothing of it.
 - **The Last Outrider, cold resistance 10.** The game counts the best resistance alone, so it does not add to Resist Energy.
+- **The King's Courier, freedom of movement.** The one suit for the end of the game, for the animal that has to get through. The game has no armor with it, but it has the lasting effect, which a few worn things of
+  its own use; the mod's enchantment lays exactly that on the animal as long as it wears the suit. What it does is what the game's effect does: no paralysis, no entangling, no slowness, no stagger, no difficult ground,
+  no grapple, and no spell or effect that only hinders movement takes hold. The game counts such immunities by their source, so a spell of the same kind beside it neither adds to it nor ends it, and taking the
+  suit off ends the suit's part alone. The rider has none of it. It gives no action and no speed, and the rules for mounted movement ask the same questions as before.
 
 ### Worth, beside what else there is
 
@@ -20,75 +26,99 @@ and pictures). Same slot, same wearer rule, same training, removable, no random 
 |---|---|---|---|
 | Stagrunner | Stag Lord's Fort, first chapter | Oleg's plain studded leather (+3); +1 only in the capital, for 1,250 | light training: a Cavalier's mount has it from the first level, others by one feat |
 | Cartguard | Hodag Lair, second or third chapter | the smith's Breastplate +1, 1,950 | medium training: one feat for a Cavalier's mount, two for others |
-| The Last Outrider | Armag's Tomb, fourth chapter | the smith's Full Plate +3, 15,150, which comes in the same chapter | heavy training: two or three feats. A quick animal is better off in studded leather +3 |
+| The Last Outrider | the Flintrock Grassland, on the way to the barbarians, fourth chapter | the smith's Full Plate +3, 15,150, which comes in the same chapter | heavy training: two or three feats. A quick animal is better off in studded leather +3 |
+| The King's Courier | the harbor of Pitax, during the War of the River Kings | the smith's Chain Shirt +4, 16,550; the +5 for 25,550 only after Irovetti's fall | light training, as Stagrunner |
 
 Each saves the price of its like and brings something that cannot be bought; Cartguard and The Last Outrider protect no better than what the smith sells in
-their chapter; Stagrunner has its +1 before the capital offers one.
+their chapter; Stagrunner has its +1 before the capital offers one, and The King's Courier its +5 before the smith does.
 The list of suits and the question before an exchange name the gift that comes and the one that goes ("no AC gain, loses cold resistance 10"), because the numbers of a named suit and its like are the same. A mount without the training cannot put it on and the
-list says why. Sold, they bring 562, 737 and 4,537 gold.
+list says why. Sold, they bring 562, 737, 4,537 and 9,387 gold.
 
 ### How it is tested
 
 - `barding-treasures` (native plan): each named suit and its like bought, worn and compared on the Horse; the Horse hidden in each of the two light suits while an enemy looks for it, with the
   game's own question to that enemy; a real Cause Fear and a real Flare; a real Snowball and Acid Splash, and the Snowball under a stronger resistance; the rider under the same spells;
   riding and on foot.
+- `barding-courier` (native plan): The King's Courier and Chain Shirt +5 bought, worn and compared; a real Hold Animal at the Horse in each of the two, both times with a failed save: it takes no hold in the one and holds it in
+  the other; a real Hold Person at the rider, who is held; riding, on foot and off again. `scripts/Test-BardingTiers.ps1` holds its rules and reader.
 - `scripts/Test-BardingTreasures.ps1`: pictures, that plan's rules and reader, and with the game's own item classes: the gift is there once, on the wearer alone, over a load of the item, on
   another animal, and gone with the suit. The tests before it hold that none is on a merchant's table.
 
 ## Sites: where they lie
 
-For players, without giving much away: a hunter's light suit is with something else worth stealing in the stronghold of your first great enemy; a carter's suit was left where a beast
-took the cart; the last of the three waits outside a barbarian king's grave, behind a lock.
+For players, without giving much away: a hunter's light suit is with the stolen goods in the stronghold of your first great enemy; a carter's suit was left where a beast took the cart; the suit of a rider who never
+came back lies beside a wagon on the way to a barbarian king; and the last one waits with the goods of a harbor, in the city of your greatest rival.
 
-| | Stagrunner | Cartguard | The Last Outrider |
-|---|---|---|---|
-| Area | `StagLordFort` 083fa331576e43047b3159d32c3474e5 | `MonsterLairHodag` b73e04776eac5e7499b1dbfd1690f4cd | `ArmagsTomb` f0e41714d8f2bc14bb604bc0d4cfe40d (outside) |
-| Container | the chest with the Cloak of Resistance +1, ef1ca02a-1fc3-4a2c-a3c6-b5197e038469 at (-23.45, -0.04, 18.63), locked (DC 22), behind a pile of boxes that somebody clears away first (one Athletics check, 18 give or take the game's own variation; whoever fails it clears them all the same, and it costs four hours) | the cart with four Cure Light Wounds and a Heroism, 9dc89475-b413-4bde-8811-651e7fe8e32c at (10.89, 0.74, 0.35) | the locked chest with the 589 gold, 904f4210-574a-44b1-8dbf-4e62b13c886f at (8.31, 0.68, 15.16) |
-| Its list of loot | `Forest_BarrikadedChest2#2` 666567493e164a441abe48a38f06957b | `Forest_LootPoor` da9b19f85f722ea41bf67489b01c35ed | `Barbarians_PoorLootLockedRoot` 2d63e87d70f79884ab344b2487ff511a |
-| Beside it | Tabletop Expansion's Paper Lantern, two metres off in a chest of its own | its Moonlit Fork, elsewhere in the lair | its Thunder at the Gate, in the next heap |
+Every one lies with something of horses, wagons and roads, in an open container that is there from the first visit on.
 
-Each of the three lists is named by exactly one of the game's 1,421 scenes and by no other blueprint, so one row in the list is one suit in one container. `BardingSites` adds that row once
+| | Stagrunner | Cartguard | The Last Outrider | The King's Courier |
+|---|---|---|---|---|
+| Area | `StagLordFort` 083fa331576e43047b3159d32c3474e5 | `MonsterLairHodag` b73e04776eac5e7499b1dbfd1690f4cd | `BrevoyBorderlandsOutdoor` 609170613556500419cc6e051db1dc0a, the Flintrock Grassland | `PitaxTown` 87eb9e17e4d796741960c48b0226e124, its part `PitaxTownPort` |
+| Container | 8c4b6427-8cbf-489e-89a2-ff7b018cd71b at (7.3, 0, 3.7) | 9dc89475-b413-4bde-8811-651e7fe8e32c at (10.89, 0.74, 0.35) | a623aa52-91d8-4017-9219-da489fc832c3 at (-67, 0.4, -23.8) | 31696a9e-937e-4ef6-bf4f-c9f27de8c424 at (-351.7, 0.7, 16.9) |
+| Its list of loot | `Forest_Chest1_244#2` ba2429d0f5b0f7043af90e00ee9d34a1 | `Forest_LootPoor` da9b19f85f722ea41bf67489b01c35ed | `RichHuman_BB_ChestFromCart` 9e0182371c1285c4a92bd82505a52bdb | `PoorHuman_PoorLoot_02` 1b319e91ea2c9a343920fe60291bcb55 |
+| Beside it | the loaded wagon in the yard, where the bandits talk of their stolen goods | the broken cart | the broken supply wagon and a body, between the entry and Gwart's camp | the covered wagon and the trader's cart, 12 m from Kharne Vereel |
+| In it already | 19 gold, a turquoise, a Potion of Shield of Faith, two daggers | four Cure Light Wounds, a Heroism | an Elven Curve Blade +2 (frost), 17 rations | two heavy shields, two scrolls of Resist Sonic, a map, a green quartz, 344 gold |
+| Lock | none | none | none | none |
+| Its scene | always there | always there | the base scene, the same before and after the battle | the mechanics of the harbor, the same in war and in peace |
+
+These are from the game's own scenes. Whether the walk, the window and the sight of it are as they should be is for the native runs to say (see below).
+
+Two of them moved in R2. Stagrunner lay in the chest with the Cloak of Resistance behind the boxes at the Fort (`666567493e164a441abe48a38f06957b`, ef1ca02a-1fc3-4a2c-a3c6-b5197e038469), and The Last Outrider in the
+locked chest outside Armag's Tomb (`2d63e87d70f79884ab344b2487ff511a`, 904f4210-574a-44b1-8dbf-4e62b13c886f). Those two are **former places**: nothing new is laid there. A campaign that had the suit there, or where it lies
+there still, keeps what it has and gets none at the new place; the order of the visits does not matter.
+
+Other containers that were looked at: in the Grassland another box from a cart (`41a4b0ee…`, c67258d5-…, locked, DC 27), which would be the next choice.
+
+Each list is named by exactly one of the game's 1,421 scenes and by no other blueprint, so one row in the list is one suit in one container. `BardingSites` adds that row once
 the suits are offered (`BardingOffer`), checks list, name and area first, leaves every other row and every other mod's row alone, and writes nothing twice. A list that is not the one that was
-checked gets nothing, and the log says so. No suit is given by a script, no container is filled again, and nothing looks for things by name.
+checked gets nothing, and the log says so. No suit is given by a script, no container is filled again, and nothing looks for things by name. Tabletop Expansion, Waking Rune and Last Azlanti use none of these lists.
 
-### Campaigns that are already under way
+### What a visit leaves behind
 
-The game remembers for every container it has shown which rows its list had, and compares them when the area is loaded again (`LootComponent.LootPersistentData.UpdateLoot`):
+The game remembers for every container it has shown which rows its list had (`LootComponent.LootPersistentData`), and that memory names the suit by its identity. Before R2 it stayed, so a campaign needed this
+mod from the first time the party passed such a place, whether anybody opened the chest or not. Now it does not outlast the visit:
+
+| What happened | What the campaign keeps | At the next visit |
+|---|---|---|
+| nobody touched the suit | nothing: the suit and the memory of it are out of the container before the game writes the place away | the suit is there once, as if the place had not been seen |
+| somebody took it | a note that this container had its find, in the game's own list of the places the party has visited (`Player.VisitedAreasData`); it names the container, which is the game's, and nothing of this mod | no second one, also when the story threw the place away and the game made it anew |
+| somebody took it and laid it back, there or into any other container | the suit itself, which is the player's | it lies where it was laid |
+
+The note is saved with the campaign, and the game never shortens that list. It means nothing without the mod, and the game does not ask for it.
 
 | The container | What the player finds |
 |---|---|
 | never seen | the suit beside the rest |
-| seen before, looted or not | the suit once, by the game's own rule for a new row, the next time the party is there |
-| taken, then worn, sold or put into the stash | what the player did; no second one |
+| seen before the mod was there, looted or not | the suit once, by the game's own rule for a new row, the next time the party is there |
 | seen, but without the game's memory of it (saves from before the game had one) | nothing: the game adds nothing to such a container, and neither does the mod |
-| thrown away by the story and made again | the place's own treasure once more, as the game does it, and the suit only if the campaign never had it there |
 
-The small window in which the game opens these three containers has no side for the bags. The window at the edge of an area, which gathers what was left behind, does have one, and by the game's code puts
-a thing from the bags into a container (read, not played). Offline, a suit that is back in its container stays there once, and one laid into a container that was made anew, its own or any other, brings no
-second one: what counts is only that this very container got this very suit out of its list.
+One limit comes from the older draft builds: they wrote the note as soon as the party passed the place. In a campaign of such a build where the suit was left lying and the story threw the place away afterwards, that
+note counts and the suit is gone. Giving it out again could make a second one, and nobody can tell the two cases apart afterwards.
 
-The Fort, the lair and the outside of the tomb can be visited again as long as the game's own map shows them. A campaign that can no longer get there has no other way to these three suits.
+The small window in which the game opens these containers has no side for the bags. The window at the edge of an area, which gathers what was left behind, does have one, and by the game's code puts
+a thing from the bags into a container (read, not played).
+
+The Fort, the lair, the Grassland and Pitax can be visited as long as the game's own map shows them. A campaign that can no longer get there has no other way to these suits.
+
+### While the mod is switched off
+
+Switched off in the mod manager, the mod lays out nothing new: every list is without its suit, so playing on does not make a campaign need the mod. A suit that lies in a container at that moment stays until the party
+leaves, and what is taken is noted also then. Switched on again, the finds come by the rules above.
 
 ### Before this mod is removed
 
-A container keeps the name of the suit in that memory, also after the suit was taken and sold, for as long as the game keeps the place. A suit that still lies there cannot be loaded without this
-mod. A name alone the game may well skip, but that was not tried, so the check before removing the mod counts both. It names each such place, by reading the areas the party left as well: only
-those the game still keeps, not the files of a place the story has done with. A suit the party put into a chest somewhere else is found by the scan of the written save.
+The check before the removal looks at the place the party is in and, in the files of the places it left and the game still keeps, for anything that names a suit: one that a player laid into a container, or the memory
+that an older draft build left there, which goes away when the party visits the place once more with this build. Each is named with its place. A suit nobody has touched is no reason: it is taken out of the save
+that is made for the removal. What cannot be read counts as a reason. The scan of the written save, which sees every other place as well, has the last word.
 
-The story does throw places away: the Fort at the start of the troll chapter, all three later on. Nothing on the map leads back there, but Bag of Tricks can send the party, and the game then
-makes the place anew. So the campaign notes that a place had its suit, in the game's own list of the places the party has visited (`Player.VisitedAreasData`): it is saved with the campaign, the game never
-shortens it, and the note is a line of text that means nothing without the mod. From then on only the container that remembers the suit keeps its row. A place made anew gets none, whether the mod was
-switched on, switched off or not there at all when the game made it. A campaign whose place was thrown away with the suit still in it gets no second chance either; one whose place was thrown away before
-the mod came gets the suit once.
-
-While the mod is switched off, only a container that already had its suit keeps the row: the game would otherwise take the suit out and, when the row came back, put a new one in. Every other
-container gets nothing, also in a place the party has been to before, so playing on with the mod switched off does not make a campaign need it. The rows are set at the moment of the switch and
-again before every place is made; the mod loader gives a mod that is switched off no other turn. Switched on again, the finds come by the rules above.
+The same services stay as a guard after the mod was taken out of a running game, until the game is closed: it then takes the untouched suit out of a place that is left, lays out nothing any more, and owns nothing.
 
 ### How the sites are tested
 
-- `barding-sites` (native plan): the Fort and the lair seen before the offer, the cart emptied before it; then the offer; then each suit taken out of the game's own loot window after a walk, the
-  one in the cart from the saddle; the Fort's chest opened and shut again, then emptied; every place seen once more; the tomb thrown away as the story does it, entered again and found without a second suit. The areas are entered by the game's own test starts and their enemies are taken out of the
-  game and the zones of their story on the ground are switched off first (at the Fort, whose gate only the story opens, the walk begins at one of the game's own entry points behind it; and the chest there stands behind a pile of boxes, which the member clears first by the game's own Athletics check, as a player does; the ways to the chest are counted from that one spot before and after: none, then some; the game's small scene that takes the boxes away also sets the party a few steps further, and the walk to the chest begins there), and the click on the container is handed to the game without the pointer: it proves the containers, not the way there.
+- `barding-sites` (native plan): the Fort and the lair seen before the offer and the cart emptied before it; then the offer; then each suit taken out of the game's own loot window after a walk, the one in the cart from the
+  saddle; the Grassland passed by once without touching anything and visited again; the former chest at the Fort, which has none; the Fort's chest opened and shut again; the Grassland emptied, thrown away as the story does it, entered
+  again and found without a second suit; and at every look that no place left behind names the mod. The areas are entered by the game's own test starts, their enemies are taken out of the game and the zones of their story on the
+  ground are switched off first. At the Fort, whose gate only the story opens, and in the harbor, which the game joins to the town by a passage of its own, the walk begins at one of the game's own entry points
+  on that side. The click on the container is handed to the game without the pointer. It proves the containers, not the way there.
 - `scripts/Test-BardingSites.ps1`: that plan's rules and reader with made-up faults; with the game's own classes the row added once, beside other mods' rows, nothing on a list that differs, a
-  place made again, the mod switched off, and the removal check over the files of areas that were left.
+  place passed by, taken, made again, the former places in both orders, the mod switched off, unloaded and loaded again, and the removal check over the files of areas that were left.

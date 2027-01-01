@@ -1,4 +1,4 @@
-# Windows of measured frames: shared by the plans barding-cost (Sprint 06) and barding-seen, barding-swaps and barding-fought (Sprint 08). Needs $Run.
+# Windows of measured frames: shared by the plans barding-cost (Sprint 06) and barding-seen, barding-swaps, barding-fought (Sprint 08) and barding-crowded (review R2). Needs $Run.
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 function Middle([double[]]$All, [double]$Share = 0.5) { $sorted = @($All | Sort-Object); return $sorted[[Math]::Min($sorted.Count - 1, [int][Math]::Floor($Share * $sorted.Count))] }
 function Read-Windows {

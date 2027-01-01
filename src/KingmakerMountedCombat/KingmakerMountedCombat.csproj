@@ -16,7 +16,9 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.BardingPlan.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BardingDrawn.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanMeasure.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BardingCrowd.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BardingTravel.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BardingSaddler.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BardingSites.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.SixPairFailure.cs" />
     <Compile Include="Diagnostics\Chunk7WorldScenarioEngine.ThirdHorseManual.cs" />
@@ -220,6 +222,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Assets\BardingLastOutrider.png">
       <LogicalName>KingmakerMountedCombat.Assets.BardingLastOutrider.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\BardingKingsCourier.png">
+      <LogicalName>KingmakerMountedCombat.Assets.BardingKingsCourier.png</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="Assets\CavalierOrderSword.png">
       <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderSword.png</LogicalName>

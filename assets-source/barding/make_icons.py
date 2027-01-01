@@ -1,5 +1,5 @@
-# Original pictures of the three named suits of barding: drawn here as vectors, no imported pixels, no game art, no fonts.
-# python make_icons.py          writes the three .svg files beside this one
+# Original pictures of the four named suits of barding: drawn here as vectors, no imported pixels, no game art, no fonts.
+# python make_icons.py          writes the .svg files beside this one
 # Then scripts/Export-BardingIcons.ps1 renders them (512 px masters here, 128 px under src).
 import math, os
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,5 +39,11 @@ lames = "".join(f'<path d="M-10 {y} C60 {y-22} 170 {y-22} 270 {y+6}" fill="none"
 frost = f'<path d="{star(186, 148, 42, 6, 0.26)}" fill="#0b1420" stroke="#0b1420" stroke-width="8" stroke-linejoin="round"/><path d="{star(186, 148, 40, 6, 0.24)}" fill="#dff4ff"/><circle cx="186" cy="148" r="8" fill="#6fb7e6"/>'
 outrider = svg([(0, "#5b6b80"), (0.45, "#323d4d"), (1, "#141a24")], "#070a10", ("#bfe6ff", "#4f86b3"), lames, frost, "#0e1218")
 
-for name, text in (("Stagrunner", stagrunner), ("Cartguard", cartguard), ("LastOutrider", outrider)):
+# The King's Courier: fine pale rings, a purple ribbon with a golden hem across them, and a sealed letter's wax with a crown.
+rings = "".join(f'<circle cx="{x + (5.5 if (y // 9) % 2 else 0):.1f}" cy="{y}" r="5.2" fill="none" stroke="#3b3f45" stroke-width="2.6"/><circle cx="{x + (5.5 if (y // 9) % 2 else 0):.1f}" cy="{y - 0.8:.1f}" r="5.2" fill="none" stroke="#f1efe4" stroke-width="1.1" opacity="0.8"/>' for y in range(18, 242, 9) for x in range(10, 244, 11))
+ribbon = '<path d="M62 60 L96 66 L214 232 L176 238 Z" fill="#c9a24a"/><path d="M68 62 L90 66 L206 232 L182 236 Z" fill="#5b2468"/><path d="M76 66 L192 232" stroke="#8b4a9a" stroke-width="3" opacity="0.8"/>'
+seal = '<path d="%s" fill="#5c0f14"/><circle cx="186" cy="146" r="29" fill="#a3202a"/><circle cx="186" cy="146" r="23" fill="none" stroke="#6e141b" stroke-width="3"/><path d="M170 158 L168 136 L178 145 L186 131 L194 145 L204 136 L202 158 Z" fill="#f0c766" stroke="#5c0f14" stroke-width="2.5" stroke-linejoin="round"/>' % star(186, 148, 38, 13, 0.84)
+courier = svg([(0, "#dcdacd"), (0.5, "#a3a49f"), (1, "#5d6166")], "#1f2226", ("#e0bd62", "#8a6420"), rings + ribbon, seal, "#3a1c42")
+
+for name, text in (("Stagrunner", stagrunner), ("Cartguard", cartguard), ("LastOutrider", outrider), ("KingsCourier", courier)):
     with open(os.path.join(HERE, name + ".svg"), "w", encoding="utf-8", newline="\n") as f: f.write(text + "\n")

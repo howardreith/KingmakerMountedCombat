@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "name": "barding-saddler",
+  "purpose": "A saddler of the mod's own, made by this plan alone: near Irlene's place in both squares, with a talk, a trade and a table of her own. Two separate layouts by the game's own test starts, no upgrade of a capital.",
+  "cases": [
+    "the saddler stands once near the horses of the village, with a table of her own",
+    "her goods are looked at, bought, sold back and bought again by her own talk and window",
+    "she and Irlene are not in each other's way",
+    "in the town she stands once as well and has the village's shelf",
+    "a suit bought from her comes home and goes on the Horse"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "foot", "do": "dismount", "actor": "rider"},
+    {"id": "leaving", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "village", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
+    {"id": "village-square", "do": "square"},
+    {"id": "village-saddler", "do": "square", "saddler": true},
+    {"id": "first-shelf", "do": "square", "trade": "shelf", "seller": "saddler"},
+    {"id": "buy-heavy", "do": "square", "trade": "buy", "item": "9ed54d2df18439da00c29efdca719e9a", "seller": "saddler"},
+    {"id": "buy-last-one", "do": "square", "trade": "buy", "item": "9ed54d2df18439da00c29efdca719e9a", "seller": "saddler"},
+    {"id": "buy-magic", "do": "square", "trade": "buy", "item": "5be12256ce91e8322911a0c8d7a3d1b9", "seller": "saddler"},
+    {"id": "sell-back", "do": "square", "trade": "sell", "item": "5be12256ce91e8322911a0c8d7a3d1b9", "seller": "saddler"},
+    {"id": "buy-again", "do": "square", "trade": "buy", "item": "5be12256ce91e8322911a0c8d7a3d1b9", "seller": "saddler"},
+    {"id": "sell-again", "do": "square", "trade": "sell", "item": "5be12256ce91e8322911a0c8d7a3d1b9", "seller": "saddler"},
+    {"id": "village-shelf", "do": "square", "trade": "shelf", "seller": "saddler"},
+    {"id": "village-irlene", "do": "square", "irlene": true},
+    {"id": "beside-irlene", "do": "square", "trade": "shelf", "seller": "saddler"},
+    {"id": "stone", "do": "travel", "preset": "ad9de06862bcf3d4ba62b04fe9aea472"},
+    {"id": "stone-square", "do": "square"},
+    {"id": "stone-saddler", "do": "square", "saddler": true},
+    {"id": "stone-shelf", "do": "square", "trade": "shelf", "seller": "saddler"},
+    {"id": "buy-sold", "do": "square", "trade": "buy", "item": "5be12256ce91e8322911a0c8d7a3d1b9", "seller": "saddler"},
+    {"id": "stone-irlene", "do": "square", "irlene": true},
+    {"id": "last-shelf", "do": "square", "trade": "shelf", "seller": "saddler"},
+    {"id": "home", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
+    {"id": "back", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "5be12256ce91e8322911a0c8d7a3d1b9"},
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"}
+  ]
+}

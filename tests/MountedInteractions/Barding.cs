@@ -20,11 +20,11 @@ static class Barding
     private const string Leather = "14a227093a21b7f73c8b5fe05329c937", Breastplate = "290dad4a3d51c1b1b7a1226f6fccf2ad", FullPlate = "9ed54d2df18439da00c29efdca719e9a", RidingDog = "Riding Dog";
 
     private const System.Reflection.BindingFlags Static = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
-    private static readonly string[] Magic = { "a9ea95c5e02f9b7468447bc1010fe152", "758b77a97640fd747abf149f5bf538d0", "9448d3026111d6d49b31fc85e7f3745a" };
+    private static readonly string[] Magic = { "a9ea95c5e02f9b7468447bc1010fe152", "758b77a97640fd747abf149f5bf538d0", "9448d3026111d6d49b31fc85e7f3745a", "eaeb89df5be2b784c96181552414ae5a", "6628f9d77fd07b54c911cd8930c0d531" };
     private const string Studded = "1a933910cf6030989a79e3e27a467754", Oleg = "f720440559fc00949900bfa1575196ac", Smith = "7de959347266092448d8a72089ef9778", Wares = "0123456789abcdef0123456789abcde1";
 
-    private const string Shadow = "d64d7aa52626bc24da3906dce17dbc7d", Courage = "b278f7e92319eb74389cbb801480a45d", Warmth = "71aaf33acc890ea4283d8868afbe56df";
-    private static readonly string[] Named = { "9f02805c56462ebf2ee3a783439e6c66", "9b5900e0cc020332de6430ac46ee0509", "df4f8d2cd280e075d5b3c6e307d66731" };
+    private const string Shadow = "d64d7aa52626bc24da3906dce17dbc7d", Courage = "b278f7e92319eb74389cbb801480a45d", Warmth = "71aaf33acc890ea4283d8868afbe56df", Freedom = "235533b62159790499ced35860636bb2";
+    private static readonly string[] Named = { "9f02805c56462ebf2ee3a783439e6c66", "9b5900e0cc020332de6430ac46ee0509", "df4f8d2cd280e075d5b3c6e307d66731", "a8655d77220e123dfc042b590a242ac2" };
 
     private sealed class Stable
     {
@@ -38,7 +38,7 @@ static class Barding
             NativeTypes = new[] { Native("c850ba40ed3a61b489b438a5ffa71de9", "9f76e9a3353e914479c5ddb4b4a82fb4"), Native("d326c3c61a84c6f40977c84fab41503d", "9809987cc12d94545a64ff20e6fdb216"),
                 Native("afd9065539b3ac5499eddca923654c4b", "559b0b6f194656c428c403a000ceee78"), Native("aae2cb63162d6334b9a9150398124d46", "afbe88d27a0eb544583e00fa78ffb2c7"),
                 Native("7467b0ab8641d8f43af7fc46f2108a1a", "c65f6fc979d5556489b20e478189cbdd") };
-            for (var bonus = 1; bonus <= 3; bonus++) { var parts = Enhancement(bonus).ComponentsArray; World.Blueprint<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment>(Magic[bonus - 1], e => e.ComponentsArray = parts); }
+            for (var bonus = 1; bonus <= 5; bonus++) { var parts = Enhancement(bonus).ComponentsArray; World.Blueprint<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment>(Magic[bonus - 1], e => e.ComponentsArray = parts); }
             // What the three named suits have of the game's own: a bonus on the wearer itself, and two that come as a feature.
             Gift<Kingmaker.Designers.Mechanics.EquipmentEnchants.AddStatBonusEquipment>(Shadow, part => { part.Descriptor = Kingmaker.Enums.ModifierDescriptor.Competence; part.Stat = StatType.SkillStealth; part.Value = 5; });
             foreach (var pair in new[] { new[] { "35c2191e8fb0e1749b79fdb5a4b5e5ed", Courage }, new[] { "c872314ecfab32949ad2e0eebd834919", Warmth } })
@@ -46,6 +46,11 @@ static class Barding
                 var feature = World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(pair[1], f => { f.name = "Gift " + pair[1]; f.Ranks = 10; });
                 Gift<Kingmaker.Designers.Mechanics.EquipmentEnchants.AddUnitFeatureEquipment>(pair[0], part => part.Feature = feature);
             }
+            World.Blueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>(Freedom, buff =>
+            {
+                buff.name = "FreedomOfMovementBuffPermanent";
+                buff.ComponentsArray = new[] { UnitCondition.Paralyzed, UnitCondition.Entangled, UnitCondition.Slowed }.Select(condition => { var part = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.UnitLogic.FactLogic.AddConditionImmunity>(); part.name = "$" + condition; part.Condition = condition; return (BlueprintComponent)part; }).ToArray();
+            });
             // The game keeps the places the party left as files; here it left none.
             typeof(Game).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash").GetField("s_Folder", Static).SetValue(null, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-no-places"));
             // As in the game: the mod's own feat is in the library before the suits.
@@ -222,6 +227,37 @@ static class Barding
         Check(Numbers(pet).SequenceEqual(before), "nothing of it stays behind");
     }
 
+    // Armor class, speed and attacks can all stay what they are while the checks do not: the row and the question say so, by just what the sheet then shows.
+    [Scenario("The list and the question tell what a suit does to Mobility, Athletics and Stealth", "leather to chain shirt under Mage Armor", "chain shirt to leather under Mage Armor", "studded leather to enchanted", "enchanted studded leather to plain", "chain shirt under another item's penalty", "under a load",
+        "Stagrunner's gift is told once", "a skill nobody can add up", "another mod's own trait", "one skill hindered by another item")]
+    static void Checks(string how)
+    {
+        var stable = new Stable(); var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light); pet.Stats.Strength.BaseValue = 24; pet.Stats.Dexterity.BaseValue = 18; var stats = pet.Descriptor.Stats;
+        const string chain = "78d27fca6e096596e89cf22056b5d743", studdedPlus = "5be12256ce91e8322911a0c8d7a3d1b9"; Kingmaker.Blueprints.GameLogicComponent none = null; var kind = Kingmaker.Enums.ModifierDescriptor.Armor;
+        string first = how.StartsWith("chain shirt to") ? chain : how.StartsWith("studded") ? Studded : how.StartsWith("enchanted") ? studdedPlus : Leather, second = how.StartsWith("chain shirt to") ? Leather : how.StartsWith("studded") ? studdedPlus : how.StartsWith("enchanted") ? Studded : how.StartsWith("Stag") ? Named[0] : chain;
+        stats.AC.AddModifier(4, none, kind);
+        if (how.EndsWith("another item's penalty")) foreach (var skill in new[] { stats.SkillMobility, stats.SkillAthletics, stats.SkillStealth }) skill.AddModifier(-5, none, kind);
+        if (how.StartsWith("one skill")) stats.SkillMobility.AddModifier(-1, none, kind);
+        ItemEntityArmor old = stable.Suit(first), suit = stable.Suit(second); Check(PutOn(pet, old), "the first suit goes on");
+        // A weak animal: the heavier shirt is a heavier load as well, from the game's next look on, and of the two penalties the larger one counts.
+        Action loads = () => { var load = Kingmaker.UnitLogic.EncumbranceHelper.GetEncumbrance(pet.Descriptor); pet.Descriptor.Encumbrance = load; pet.Descriptor.Ensure<UnitPartEncumbrance>().Init(load); };
+        if (how == "under a load") { pet.Stats.Strength.BaseValue = 7; loads(); }
+        if (how == "a skill nobody can add up") typeof(ModifiableValue).GetProperty("ModifiedValue").GetSetMethod(true).Invoke(stats.SkillStealth, new object[] { 77 });
+        if (how == "another mod's own trait") { var part = UnityEngine.ScriptableObject.CreateInstance<ForeignTrait>(); part.name = "$Waits"; var trait = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.BlueprintFeature>(); trait.name = "KMC_TestTrait"; trait.ComponentsArray = new BlueprintComponent[] { part }; pet.Descriptor.Progression.Features.AddFeature(trait); }
+        var was = Numbers(pet); var row = (string)NumbersOf.Call("Text", pet, suit); var asked = ((string)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingInventoryPanel").Call("Question", pet, suit, old)).Split('\n');
+        var bare = (string)Orders.Assembly.GetType("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").Call("BardingBareQuestion", string.Join("\n", asked)); Check(bare == asked[0] + " " + asked.Last(), "known by the host: " + bare);
+        Check(Numbers(pet).SequenceEqual(was), "looking changes nothing"); Check(PutOn(pet, suit), "the other suit goes on"); if (how == "under a load") loads(); var now = Numbers(pet); int mobility = now[2] - was[2], athletics = now[3] - was[3], stealth = now[4] - was[4];
+        if (how == "another mod's own trait") { Check(row == "effect shown once worn", "the row: " + row); Check(asked.Contains("What it changes on the sheet shows once it is worn."), "the question: " + string.Join(" / ", asked)); return; }
+        if (how == "a skill nobody can add up") { Check(row == "no AC gain, armor checks shown once worn", "the row: " + row); Check(asked.Contains("What it changes on armor checks shows once it is worn."), "the question: " + string.Join(" / ", asked)); return; }
+        var wanted = how.Contains("Mage Armor") ? (second == chain ? -2 : 2) : how.StartsWith("studded") ? 1 : how.StartsWith("enchanted") ? -1 : how.StartsWith("Stag") ? 0 : how.StartsWith("one skill") ? -2 : how == "under a load" ? -3 : 0;
+        Same(how.StartsWith("one skill") ? -1 : wanted, mobility, "Mobility"); Same(wanted, athletics, "Athletics"); Same(how.StartsWith("Stag") ? 5 : wanted, stealth, "Stealth"); Same(was[1], now[1], "speed");
+        var ac = now[0] - was[0]; var checks = how.StartsWith("one skill") ? "Mobility -1, Athletics -2, Stealth -2" : wanted == 0 ? null : "armor checks " + (wanted > 0 ? "+" : "") + wanted;
+        var parts = new[] { ac == 0 ? null : "AC " + (ac > 0 ? "+" : "") + ac, checks, how.StartsWith("Stag") ? "gains Stealth +5" : null }.Where(one => one != null).ToArray();
+        Check(row == (parts.Length == 0 ? "no change" : ac == 0 ? "no AC gain, " + string.Join(", ", parts) : string.Join(", ", parts)), "the row: " + row);
+        var line = how.StartsWith("one skill") ? checks + "." : wanted == 0 ? null : "Mobility, Athletics and Stealth " + (wanted > 0 ? "+" : "") + wanted + ".";
+        Check(line == null ? !asked.Any(one => one.StartsWith("Mobility")) : asked.Count(one => one == line) == 1, "the question: " + string.Join(" / ", asked)); Check(asked[1] == "Armor Class " + was[0] + " to " + now[0] + ", speed " + was[1] + " to " + now[1] + ".", "its numbers");
+    }
+
     [Scenario("The question before an exchange is known to the test host for what it is", "no gift", "one that goes", "one that comes", "one for another")]
     static void Asked(string how)
     {
@@ -342,6 +378,41 @@ static class Barding
         var part = how == "another mod's own trait" ? (BlueprintComponent)UnityEngine.ScriptableObject.CreateInstance<ForeignTrait>() : how == "a bonus for one kind of armor" ? UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.Mechanics.Buffs.ArmorFocus>() : (BlueprintComponent)UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.Mechanics.Buffs.SpeedBonusInArmorCategory>();
         part.name = "$Waits"; var trait = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.BlueprintFeature>(); trait.name = "KMC_TestTrait"; trait.ComponentsArray = new[] { part };
         pet.Descriptor.Progression.Features.AddFeature(trait); Check(NumbersOf.Call("Compare", pet, suit) == null && NumbersOf.Call("Compare", pet, leather) == null, "it says that it cannot tell");
+    }
+
+    // Another mod's armor may help or hinder attacks by itself, and another item may give just what the armor gives: the game takes two such modifiers without a source for one, and drops the older.
+    [Scenario("Other mods' armor is counted again only for its wearer's training, and takes nothing of another item along", "trained", "untrained", "learns", "forgets", "it hinders attacks by itself")]
+    static void OtherMods(string how)
+    {
+        var stable = new Stable(); var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.TowerShield); var attack = pet.Stats.AdditionalAttackBonus; var before = attack.ModifiedValue;
+        var armor = stable.Suit("9f76e9a3353e914479c5ddb4b4a82fb4"); var group = armor.Blueprint.ProficiencyGroup; var trained = pet.Descriptor.Proficiencies; pet.Body.Armor.InsertItem(armor); Check(!(bool)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingEquipment").Call("IsSuit", armor), "not a suit of this mod");
+        var magic = new Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantmentCollection(armor); var kind = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment>(); kind.ComponentsArray = new BlueprintComponent[0];
+        var fact = magic.AddEnchantment(kind, new Kingmaker.UnitLogic.Mechanics.MechanicsContext(pet, pet.Descriptor, kind)); var help = how == "it hinders attacks by itself" ? -2 : 2;
+        attack.Call("AddModifier", new ModifiableValue.Modifier { ModValue = help, ModDescriptor = Kingmaker.Enums.ModifierDescriptor.Armor, Source = fact, SourceComponent = "$Help", ItemSource = armor });
+        // The other item: an equal number on the attack, and just what the armor gives to the armor class and takes from the checks.
+        var ring = stable.Suit(Leather); var given = new System.Collections.Generic.List<ModifiableValue.Modifier> { attack.AddItemModifier(help, ring, Kingmaker.Enums.ModifierDescriptor.Armor) };
+        foreach (var stat in new ModifiableValue[] { pet.Stats.AC, pet.Stats.SkillMobility }) given.Add(stat.AddItemModifier(stat.Modifiers.Single(m => ReferenceEquals(m.ItemSource, armor)).ModValue, ring, Kingmaker.Enums.ModifierDescriptor.Armor));
+        var type = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingWatch"); const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic; var counts = 0;
+        System.Reflection.FieldInfo mayWear = type.GetField("MayWear", own), recount = type.GetField("Recount", own); object savedMay = mayWear.GetValue(null), savedCount = recount.GetValue(null);
+        mayWear.SetValue(null, new Func<ItemEntityArmor, UnitDescriptor, bool>((item, wearer) => true));
+        recount.SetValue(null, new Action<ItemEntityArmor>(item => { counts++; item.RecalculateStats(); if (!trained.Contains(group)) item.Call("AddModifier", attack, -4); }));
+        var watch = Activator.CreateInstance(type, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new object[] { null, (Func<bool>)(() => true) }, null);
+        Action look = () => { for (var i = 0; i < 100; i++) { watch.Call("Begin"); watch.Call("Look", pet); } };
+        Action<bool, int, string> stands = (penalty, times, when) =>
+        {
+            look(); Same(times, counts, when + ", counted"); Same(penalty ? 1 : 0, attack.Modifiers.Count(m => m.ModValue == -4 && ReferenceEquals(m.ItemSource, armor)), when + ", penalties for want of training");
+            Check(given.All(one => one.AppliedTo != null && one.AppliedTo.Modifiers.Contains(one)), when + ", all of the other item's is there"); Same(1, attack.Modifiers.Count(m => ReferenceEquals(m.Source, fact)), when + ", its own number on the attack");
+        };
+        try
+        {
+            if (how == "untrained" || how == "learns") trained.Remove(group);
+            stands(how == "untrained" || how == "learns", how == "untrained" || how == "learns" ? 1 : 0, "first");
+            if (how == "learns") { trained.Add(group); stands(false, 2, "trained now"); }
+            if (how == "forgets") { trained.Remove(group); stands(true, 1, "untrained now"); }
+            var class1 = pet.Stats.AC.ModifiedValue; armor.OnWillUnequip(); Check(given.All(one => one.AppliedTo.Modifiers.Contains(one)) && pet.Stats.AC.ModifiedValue == class1, "without the armor the other item still gives what it gave");
+            Check(!attack.Modifiers.Any(m => m.Source == null && ReferenceEquals(m.ItemSource, armor)), "and of the armor no penalty is left");
+        }
+        finally { mayWear.SetValue(null, savedMay); recount.SetValue(null, savedCount); }
     }
 
     [Scenario("A suit that is on follows what its wearer can wear", "learns beside another mod", "forgets beside another mod", "forgets", "forgets for a moment", "forgets in a fight", "forgets while the game saves", "forgets while switched off",
@@ -537,6 +608,53 @@ static class Barding
         Check(stable.Suits == 3 && !ItemSlot.IgnoreLock, "a second release does nothing and the locks hold again");
     }
 
+    // While an animal is on another side the game keeps its suit in a bag of the animal's own; a lock on the slot stops the game from bringing it back. Nothing the animal has then is in reach once it is gone.
+    [Scenario("A suit in a bag of the animal's own is not lost with a companion that is the player's again", "retrained away", "the animal is destroyed", "the owner is destroyed", "the game dismisses the owner", "in a fight", "after a load", "again and again",
+        "somebody puts it on another animal", "an effect cannot be taken off", "a bag of somebody else", "still on another side", "still on another side and destroyed", "its owner leaves the story with it", "a retraining is taken back")]
+    static void Private(string how)
+    {
+        var stable = new Stable(); UnitEntityData owner = stable.Owner("Rider"), other = stable.Owner("Second"); var bags = GameWorld.Game.Player.Inventory;
+        UnitEntityData pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light), kept = stable.Pet(other, Animal("Bear"), ArmorProficiencyGroup.Light), third = stable.Pet(stable.Owner("Third"), Animal("Dog"), ArmorProficiencyGroup.Light);
+        var feature = how == "a retraining is taken back" ? Grant(stable, owner, pet) : null; var before = Numbers(pet); ItemEntityArmor suit = stable.Suit(Named[0]), others = stable.Suit(Leather); var custody = Custody;
+        Check(PutOn(pet, suit) && PutOn(kept, others), "both suits go on"); var worn = Numbers(pet); var magic = suit.Enchantments.Select(one => one.Blueprint).ToArray(); var keptNumbers = Numbers(kept);
+        Check(magic.Length > 0 && !worn.SequenceEqual(before), "Stagrunner has its magic");
+        var faction = pet.Descriptor.Faction; pet.Descriptor.SwitchFactions(stable.World.Enemy("Bandit", 5, 0).Descriptor.Faction, false); pet.Body.Armor.Lock.Retain();
+        var away = how.StartsWith("still on another side");
+        if (!away) { pet.Descriptor.SwitchFactions(faction, false); Check(pet.Descriptor.IsPlayerFaction && pet.Descriptor.IsPet, "a companion of the player again"); }
+        Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit) && !ReferenceEquals(suit.Collection, bags) && ReferenceEquals(suit.Collection.Owner, pet.Descriptor), "the very suit is on, in a bag of the animal's own");
+        var bag = suit.Collection;
+        if (how == "a bag of somebody else") { bag.Items.Remove(suit); suit.Collection = null; bag = new ItemsCollection(third.Descriptor); bag.Items.Add(suit); suit.Collection = bag; }
+        if (how == "in a fight") { stable.World.Fight(owner, pet, stable.World.Enemy("Robber", 5, 0)); Check(pet.IsInCombat, "it fights"); }
+        // Of the lock a save keeps nothing; the bag it does keep.
+        if (how == "after a load") { suit.PreSave(); pet.Body.Armor.PreSave(); pet.Body.Armor.PostLoad(); Check(ReferenceEquals(suit.Collection, bag), "in its bag after the load"); }
+        if (how == "an effect cannot be taken off") ((System.Collections.Generic.List<ModifiableValue.Modifier>)suit.Get("m_Modifiers")).Insert(0, null);
+        var elsewhere = how == "somebody puts it on another animal"; var heard = new Meddler { Do = slot => { if (elsewhere && slot == pet.Body.Armor && !slot.HasItem) { if (!ReferenceEquals(suit.Collection, bags)) return; third.Body.Armor.InsertItem(suit); } } };
+        using (EventBus.Subscribe(heard))
+        {
+            if (how == "the animal is destroyed" || how == "still on another side and destroyed") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(pet));
+            else if (how == "the owner is destroyed") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(owner));
+            else if (how == "the game dismisses the owner")
+            {
+                owner.Descriptor.State.CanRemoveFromParty = true; EventBus.Unsubscribe(Kingmaker.UI.Selection.SelectionManager.Instance); GameWorld.Game.Player.DismissCompanion(owner);
+                Check(owner.ShouldBeDestroyed, "the owner is gone"); EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(owner));
+            }
+            else if (how == "its owner leaves the story with it") { foreach (var gone in new[] { owner, pet }) GameWorld.Game.Player.ExCompanions.Add(gone); EventBus.RaiseEvent<ICompanionChangeHandler>(handler => handler.HandleUnrecruit(owner)); }
+            else if (how == "a retraining is taken back") { feature.AddRank(); pet.Descriptor.RemoveMaster(other.Descriptor); }
+            else pet.Descriptor.SetMaster(null);
+            if (how == "again and again") { for (var i = 0; i < 3; i++) { EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(pet)); EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(owner)); pet.Descriptor.SetMaster(null); } }
+        }
+        Check(ReferenceEquals(kept.Body.Armor.MaybeArmor, others) && ReferenceEquals(others.Wielder, kept.Descriptor) && Numbers(kept).SequenceEqual(keptNumbers), "the other animal keeps its suit and its numbers");
+        Check((bool)pet.Body.Armor.Lock && !ItemSlot.IgnoreLock, "its slot stays locked, and locks hold");
+        if (away || how == "a bag of somebody else" || how == "its owner leaves the story with it" || how == "a retraining is taken back")
+        {
+            Check(ReferenceEquals(suit.Collection, bag) && bag.Items.Count(item => ReferenceEquals(item, suit)) == 1 && ReferenceEquals(pet.Body.Armor.MaybeArmor, suit) && !bags.Items.Contains(suit), "it is left where it was"); Same(0, (int)custody.Get("Returned"), "suits returned"); return;
+        }
+        Check(ReferenceEquals(suit.Collection, bags) && bags.Items.Count(item => ReferenceEquals(item, suit)) == 1 && !bag.Items.Contains(suit), "the very suit is in the party's bags, once"); Same(2, stable.Suits, "suits in all");
+        Check(ReferenceEquals(suit.HoldingSlot, elsewhere ? third.Body.Armor : null) && ReferenceEquals(suit.Wielder, elsewhere ? third.Descriptor : null) && pet.Body.Armor.MaybeArmor == null, "and off the animal that is gone");
+        Check(suit.Enchantments.Select(one => one.Blueprint).SequenceEqual(magic), "with its magic"); Check(Numbers(pet).SequenceEqual(before), "of which nothing stays on the animal"); Same(elsewhere ? 0 : 1, (int)custody.Get("Returned"), "suits returned");
+        if (!elsewhere && how != "in a fight") Check(PutOn(third, suit) && TakeOff(third) && ReferenceEquals(suit.Collection, bags), "another animal can wear it");
+    }
+
     [Scenario("A companion that stays keeps its suit", "a preview lets go of it", "an owner it has already is offered", "it dies", "its owner leaves the story with it")]
     static void Kept(string what)
     {
@@ -658,6 +776,138 @@ static class Barding
         else Check(!PutOn(unit, suit), "the suit is refused");
         Check(suit.HoldingSlot == null && stable.Suits == 1 && !unit.Body.Armor.HasArmor && Numbers(unit).SequenceEqual(before), "the refusal changes nothing");
     }
+
+    // Two wolves that share a model and a place for their armor, drawn by the real service: a made-up trunk with a neck, a head and four legs, read, fitted and dyed as in the game.
+    private sealed class Pack
+    {
+        // What the service writes into the log.
+        public readonly System.Collections.Generic.List<string> Warned = new System.Collections.Generic.List<string>();
+        private sealed class Teller : System.Runtime.Remoting.Proxies.RealProxy
+        {
+            private readonly Pack pack;
+            public Teller(Pack pack) : base(Orders.Assembly.GetType("KingmakerMountedCombat.Logging.IModLogger")) { this.pack = pack; }
+            public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage message)
+            {
+                var call = (System.Runtime.Remoting.Messaging.IMethodCallMessage)message; Runner.Trace(call.MethodName + ": " + call.Args[0]); if (call.MethodName != "Info") pack.Warned.Add((string)call.Args[0]);
+                return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call);
+            }
+        }
+
+        public readonly Stable Stable = new Stable();
+        public readonly UnitEntityData Wolf, Other;
+        public readonly object Service;
+        public readonly UnityEngine.GameObject Prefab;
+        public readonly UnityEngine.Material Coat;
+        public readonly UnityEngine.Mesh Body;
+
+        public Pack(string first = "Wolf", string second = "Ekundayo's Wolf", string suit = Leather)
+        {
+            Coat = (UnityEngine.Material)UnityStandIn.Create(typeof(UnityEngine.Material)); fit = Orders.Assembly.GetType("KingmakerMountedCombat.Domain.BardingFits").Call("Of", Barding.Animal(first)); Body = Animal(first == "Mammoth" ? 1.8f : 1f, first == "Mammoth" ? 1.3f : 1f);
+            Wolf = Stable.Pet(Stable.Owner("Rider"), Barding.Animal(first), ArmorProficiencyGroup.Light); Other = Stable.Pet(Stable.Owner("Second"), Barding.Animal(second), ArmorProficiencyGroup.Light);
+            Prefab = new UnityEngine.GameObject("stored"); Dress(Prefab);
+            foreach (var pet in new[] { Wolf, Other }) { Dress(pet.View.gameObject); pet.View.Set("m_Highlighter", null); pet.Blueprint.Prefab = new Kingmaker.ResourceLinks.UnitViewLink { AssetId = "stored wolf" }; }
+            Loaded(Prefab.AddComponent<Kingmaker.View.UnitEntityView>());
+            foreach (var pet in new[] { Wolf, Other }) Check(PutOn(pet, Stable.Suit(suit)), "a suit goes on");
+            Service = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingAppearanceService").GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Single().Invoke(new[] { new Teller(this).GetTransparentProxy() });
+        }
+
+        private static System.Collections.IDictionary Resources => (System.Collections.IDictionary)typeof(ResourcesLibrary).GetField("s_LoadedResources", Static).GetValue(null);
+        public static void Loaded(UnityEngine.Object model)
+        {
+            var type = typeof(ResourcesLibrary).GetNestedType("LoadedResource", Static); Resources["stored wolf"] = Activator.CreateInstance(type, new object[] { model });
+        }
+        public static int Asked => (int)Resources["stored wolf"].Get("RequestCounter");
+        public UnityEngine.SkinnedMeshRenderer Stored => Prefab.GetComponentsInChildren<UnityEngine.SkinnedMeshRenderer>(true).Single();
+
+        private void Dress(UnityEngine.GameObject view)
+        {
+            var names = new[] { "root", (string)fit.Get("Anchor"), "head", "leg", "leg_1" }; var bones = new UnityEngine.Transform[names.Length];
+            for (var i = 0; i < names.Length; i++) { bones[i] = new UnityEngine.GameObject(names[i]).transform; bones[i].SetParent(view.transform, false); if (i == 1) { bones[i].localRotation = Turn; bones[i].localPosition = Back - Turn * V("Origin"); } }
+            var part = new UnityEngine.GameObject("coat"); part.transform.SetParent(view.transform, false); var renderer = part.AddComponent<UnityEngine.SkinnedMeshRenderer>();
+            renderer.sharedMesh = Body; renderer.bones = bones; renderer.rootBone = bones[0]; renderer.sharedMaterial = Coat;
+        }
+
+        // The bone stands so that the place the mod knows in it is on this animal's back, upright and ahead.
+        private readonly object fit;
+        private UnityEngine.Vector3 V(string name) { var value = fit.Get(name); return new UnityEngine.Vector3((float)value.Get("X"), (float)value.Get("Y"), (float)value.Get("Z")); }
+        private UnityEngine.Quaternion Turn { get { var ahead = UnityEngine.Quaternion.FromToRotation(V("Forward"), UnityEngine.Vector3.forward); return UnityEngine.Quaternion.FromToRotation(ahead * V("Up"), UnityEngine.Vector3.up) * ahead; } }
+        private static readonly UnityEngine.Vector3 Back = new UnityEngine.Vector3(0f, 1f, 0f);
+        private UnityEngine.Mesh Animal(float broad, float far)
+        {
+            var points = new System.Collections.Generic.List<UnityEngine.Vector3>(); var weights = new System.Collections.Generic.List<UnityEngine.BoneWeight>(); var triangles = new System.Collections.Generic.List<int>(); const int around = 24, rows = 16;
+            Action<float, float, float, float, float, float, int> ball = (x, y, z, rx, ry, rz, bone) =>
+            {
+                var first = points.Count;
+                for (var r = 0; r <= rows; r++) for (var c = 0; c < around; c++)
+                {
+                    double a = Math.PI * r / rows, b = 2.0 * Math.PI * c / around; var wide = Math.Pow(Math.Sin(a), 0.5);
+                    points.Add(Back + new UnityEngine.Vector3(x + rx * (float)(wide * Math.Sin(b)), y + ry * (float)(wide * Math.Cos(b)), z + rz * (float)Math.Cos(a))); weights.Add(new UnityEngine.BoneWeight { boneIndex0 = bone, weight0 = 1f });
+                }
+                for (var r = 0; r < rows; r++) for (var c = 0; c < around; c++) { int i = first + r * around + c, j = first + r * around + (c + 1) % around; triangles.AddRange(new[] { i, j, i + around, j, j + around, i + around }); }
+            };
+            ball(0f, -0.25f * broad, 0.1f, 0.22f * broad, 0.25f * broad, 0.62f * far, 1); ball(0f, 0.1f, 0.85f * far, 0.12f * broad, 0.12f * broad, 0.2f, 2); foreach (var x in new[] { -0.12f, 0.12f }) foreach (var z in new[] { -0.4f, 0.45f }) ball(x * broad, -0.7f * broad, z * far, 0.06f * broad, 0.35f * broad, 0.06f * broad, 3);
+            var identity = UnityEngine.Matrix4x4.identity; var back = UnityEngine.Quaternion.Inverse(Turn); var spine = UnityEngine.Matrix4x4.identity; var at = back * (Back - Turn * V("Origin")); for (var c = 0; c < 3; c++) { var axis = UnityEngine.Vector3.zero; axis[c] = 1f; var to = back * axis; for (var k = 0; k < 3; k++) spine[k, c] = to[k]; spine[c, 3] = -at[c]; }
+            var mesh = (UnityEngine.Mesh)UnityStandIn.Create(typeof(UnityEngine.Mesh)); mesh.vertices = points.ToArray(); mesh.boneWeights = weights.ToArray(); mesh.triangles = triangles.ToArray(); mesh.bindposes = new[] { identity, spine, identity, identity, identity }; return mesh;
+        }
+
+        public object On(UnitEntityData pet) => Service.GetType().GetMethod("On", Static).Invoke(null, new object[] { pet.View });
+        public float Open(UnitEntityData pet) { var on = On(pet); return on == null ? -1f : (float)on.Get("Key").Get("Saddle"); }
+        // The end of a frame, before anything is seen.
+        public void Late() { foreach (var pet in new[] { Wolf, Other }) { var on = On(pet); if (on != null) UnityStandIn.Message(on, "LateUpdate"); } }
+        public bool Drawn(UnitEntityData pet) => Service.GetType().GetMethod("On", Static).Invoke(null, new object[] { pet.View }) != null;
+        // The game's clock goes on; what is computed beside the game is given its time.
+        public void Pass(float seconds, bool wait = true)
+        {
+            for (var gone = 0f; gone < seconds; gone += 0.25f) { if (wait) Ready(); UnityStandIn.Advance(0.25f); Service.Call("Update"); }
+        }
+        public void Ready()
+        {
+            foreach (var name in new[] { "painting", "shaping" }) foreach (var work in ((System.Collections.IDictionary)Service.Get(name)).Values) try { ((System.Threading.Tasks.Task)work).Wait(20000); } catch (AggregateException) { }
+        }
+    }
+
+    [Scenario("A drawing that failed once is made as soon as it can be, for every animal that shares it", "nothing fails", "the stored model is not there at first", "the stored model has no surface at first", "a material is lost once", "a material is lost once while the other wolf is away", "the stored surface is unloaded later", "it never works")]
+    static void DrawnAgain(string how)
+    {
+        var pack = new Pack(); var service = pack.Service; var stored = pack.Prefab.GetComponent<Kingmaker.View.UnitEntityView>(); var away = how.EndsWith("is away"); var view = pack.Other.View;
+        if (away) pack.Other.Set("View", null);
+        if (how.StartsWith("the stored model is not") || how == "it never works") Pack.Loaded(null); else if (how.StartsWith("the stored model has")) pack.Stored.sharedMaterial = null; else if (how.StartsWith("a material")) UnityStandIn.MaterialsFail = 1;
+        var fine = how == "nothing fails" || how.StartsWith("the stored surface"); pack.Pass(fine ? 2f : 1f); Check(pack.Drawn(pack.Wolf) == fine, "drawn at first");
+        if (fine) Check(pack.Drawn(pack.Other), "and on the other wolf");
+        if (how == "nothing fails") { Same(1, (int)service.Get("FitCount"), "one armor for both"); Same(0, (int)service.Get("Refusals"), "refusals"); return; }
+        if (how == "it never works")
+        {
+            pack.Pass(600f); int asked = Pack.Asked, said = (int)service.Get("Refusals"); Check(asked <= 12, "asked for " + asked + " times"); Check(said >= 1 && said <= 4, "said " + said + " times");
+            pack.Pass(600f); Same(asked, Pack.Asked, "not asked for ever"); Same(said, (int)service.Get("Refusals"), "nor said"); Check(pack.Wolf.Body.Armor.HasArmor && pack.Other.Body.Armor.HasArmor, "the suits stay on"); return;
+        }
+        if (how.StartsWith("the stored surface"))
+        {
+            // The game lets go of a material that nobody shows; the model itself stays.
+            foreach (var pet in new[] { pack.Wolf, pack.Other }) Check(TakeOff(pet), "off"); pack.Pass(1f); UnityEngine.Object.DestroyImmediate(pack.Coat, true); var other = (UnityEngine.Material)UnityStandIn.Create(typeof(UnityEngine.Material)); pack.Stored.sharedMaterial = other;
+            foreach (var pet in new[] { pack.Wolf, pack.Other }) { pet.View.GetComponentsInChildren<UnityEngine.SkinnedMeshRenderer>(true).Single(part => part.name == "coat").sharedMaterial = other; Check(PutOn(pet, pack.Stable.Suit("78d27fca6e096596e89cf22056b5d743")), "another suit"); }
+        }
+        Pack.Loaded(stored); pack.Stored.sharedMaterial = pack.Stored.sharedMaterial ?? pack.Coat;
+        if (away) { Check(!pack.Drawn(pack.Wolf), "the first is not drawn yet"); pack.Other.Set("View", view); pack.Pass(1f); Check(pack.Drawn(pack.Other), "the healthy one is drawn at once"); }
+        pack.Pass(30f); Check(pack.Drawn(pack.Wolf), "the first wolf has its armor after all"); Check(pack.Drawn(pack.Other), "and so has the other"); Check((int)service.Get("Refusals") <= 2 && pack.Warned.Count <= 2, "said once for each: " + string.Join(" / ", pack.Warned));
+    }
+
+    // The open armor may not be made yet when somebody gets on or a saddle becomes due. What must not be seen then, not in the first frame either, is the closed one across the rider's legs.
+    [Scenario("The armor closed over a back is off as soon as somebody needs the room, and the open one follows", "a small rider gets on", "the Mammoth is mounted", "the animal grows", "the open one is known already")]
+    static void Room(string how)
+    {
+        var mammoth = how.StartsWith("the Mammoth"); var pack = mammoth ? new Pack("Mammoth", "Mammoth") : new Pack(); var rider = pack.Wolf.Descriptor.Master.Value; var grows = how.EndsWith("grows");
+        if (!mammoth) foreach (var pet in new[] { pack.Wolf, pack.Other }) { pet.Blueprint.Size = Kingmaker.Enums.Size.Medium; pet.Descriptor.State.Size = Kingmaker.Enums.Size.Medium; }
+        if (how.StartsWith("a small") || how.StartsWith("the open")) rider.Descriptor.State.Size = Kingmaker.Enums.Size.Small;
+        pack.Pass(2f); Check(pack.Open(pack.Wolf) == 0f && pack.Open(pack.Other) == 0f, "both are closed: " + pack.Open(pack.Wolf) + ", " + pack.Open(pack.Other));
+        Action on = () => { if (grows) pack.Wolf.Descriptor.State.Size = Kingmaker.Enums.Size.Large; else pack.Stable.World.Mount(rider, pack.Wolf); }, off = () => { if (grows) pack.Wolf.Descriptor.State.Size = Kingmaker.Enums.Size.Medium; else pack.Stable.World.Dismount(rider); };
+        if (how.EndsWith("already")) { on(); pack.Late(); pack.Pass(2f); off(); pack.Pass(2f); Check(pack.Open(pack.Wolf) == 0f, "closed again"); }
+        var others = pack.On(pack.Other); var worn = Numbers(pack.Wolf); on(); Check(grows || MountedBy(pack.Wolf) == rider, "in the saddle"); pack.Late();
+        Check(pack.Open(pack.Wolf) != 0f, "the closed one is not seen under anybody"); Check(ReferenceEquals(pack.On(pack.Other), others), "the other animal keeps its armor"); Check(pack.Wolf.Body.Armor.HasArmor, "the suit stays on"); if (!grows) Check(Numbers(pack.Wolf).SequenceEqual(worn), "and does what it did");
+        pack.Pass(2f); pack.Late(); Check(pack.Open(pack.Wolf) > 0f, "the open one is there"); Check(ReferenceEquals(pack.On(pack.Other), others), "the other animal still has the same"); Same(0, (int)pack.Service.Get("Refusals"), "refusals");
+        // The other way round nothing is in anybody's way: the open one stays until the closed one is there.
+        off(); for (var i = 0; i < 12; i++) { pack.Late(); Check(pack.Drawn(pack.Wolf), "never without on the way back"); pack.Pass(0.25f); } Same(0, (int)pack.Open(pack.Wolf), "closed again");
+    }
+    private static UnitEntityData MountedBy(UnitEntityData mount) => (UnitEntityData)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.MountedPatchController").Call("RiderOf", mount);
 
     [Scenario("An animal whose owner waits in the capital can be fitted there, and what it wears stays on elsewhere and through a load")]
     static void Capital()
@@ -805,7 +1055,7 @@ static class Barding
             Smithy = Stable.World.Blueprint<Kingmaker.Blueprints.Items.BlueprintSharedVendorTable>(Smith, t => { t.name = "SmithVendorTable"; t.ComponentsArray = new[] { Theirs }; });
             foreach (var row in Sites)
             {
-                var area = Stable.World.Blueprint<Kingmaker.Blueprints.Area.BlueprintArea>(row[3]);
+                var area = Lists.Select(other => other.Area).FirstOrDefault(other => other.AssetGuid == row[3]) ?? Stable.World.Blueprint<Kingmaker.Blueprints.Area.BlueprintArea>(row[3]);
                 Lists.Add(Stable.World.Blueprint<Kingmaker.Blueprints.Loot.BlueprintLoot>(row[1], l => { l.name = row[2]; l.Area = area; l.Items = new[] { new Kingmaker.Blueprints.Loot.LootEntry { Item = Goods, Count = 4 } }; }));
             }
             if (open) Offer(true);
@@ -890,20 +1140,30 @@ static class Barding
     // The capital's smith: his own rows, and what a chapter brings.
     private static readonly string[] Second = { "53e859268b33afad169a1474b1aa0653", "b13fcc277e2441a5ffb36d003bf9ea1b", "db33640e24e63539be9ec990739c9dc5" },
         Third = { "b2f8995b1ea94be4f526dbb7b4ea383a", "da97c92b5073976ad9e2037611d7c348", "41578dd782d10d293291e378b8a222cc" };
-    private const string Varnhold = "d17bf30b5c2e33544be4524d3b43c4ff", Warlord = "d0b158c96db81964f91208edc540cd6b";
+    private static readonly string[] Fourth = { "d272b21b7dfaa90f113d846e0587cd85", "3754e12f254eec709e10362e81bf24c2", "7182cea3c11ba7f27e4e99cba695c448", "4e68fc8c10049c05a963abaa47249a37" }, Fifth = { "6b2234dd3b0bf60c9b7c2c371f6c96a6", "c262ab8edbd96f6839b62e477abbc3bd", "6643dc56cebf0d7aa26e2b613bbc5b7a", "c8fbf93d233c3685fb7bb8c9feec6682" },
+        Chains = { "2093ef9a7dd679e8054f3ff4c7de02ee", "4e62cdaed22c203b2ab8f1c67f597e21", "5e2bfd4d6c9b09574cf967a5118ca7a0" };
+    private const string Varnhold = "d17bf30b5c2e33544be4524d3b43c4ff", Warlord = "d0b158c96db81964f91208edc540cd6b", War = "a78ca15e92890294081d042743e8b34a", Palace = "d9f498d3d6a34c446ae5676f4bb4afa9";
 
     [Scenario("The capital's smith gets each delivery once, when its chapter has begun, and keeps what the player left",
         "chapter by chapter", "a campaign that is far on", "a chapter that is over", "bought out and sold back", "a campaign that knew him before the mod", "a table whose memory is gone",
-        "outside the capital", "while the mod is switched off", "while he trades", "while a cleanup save is written", "the cleanup save", "his table is missing", "a quest is missing")]
+        "outside the capital", "while the mod is switched off", "while he trades", "while a cleanup save is written", "the cleanup save", "his table is missing", "a quest is missing", "the war", "the war is over without a victory", "the war is lost", "Irovetti fell before the mod", "the palace's task is missing", "a draft without the chain shirts", "a draft without the chain shirts, bought out")]
     static void Delivered(string how)
     {
         var post = new Post(false); var player = GameWorld.Game.Player; var area = GameWorld.Game.CurrentlyLoadedArea; var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId;
-        var quests = new[] { Varnhold, Warlord }.ToDictionary(id => id, id => post.Stable.World.Blueprint<Kingmaker.Blueprints.Quests.BlueprintQuest>(id, q => q.name = "Quest " + id.Substring(0, 4)));
+        var quests = new[] { Varnhold, Warlord, War }.ToDictionary(id => id, id => post.Stable.World.Blueprint<Kingmaker.Blueprints.Quests.BlueprintQuest>(id, q => q.name = "Quest " + id.Substring(0, 4)));
         if (player.QuestBook == null) player.Set("m_QuestBook", new Kingmaker.AreaLogic.QuestSystem.QuestBook());
         var book = (System.Collections.IDictionary)player.QuestBook.Get("m_Quests");
         Action<string, Kingmaker.AreaLogic.QuestSystem.QuestState> quest = (id, state) =>
             book[quests[id]] = ((Kingmaker.AreaLogic.QuestSystem.Quest)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.AreaLogic.QuestSystem.Quest))).Set("m_State", state);
         Func<string, int> has = guid => post.Shared.GetTable(post.Smithy).Count(Kind(guid));
+        // The war's quest with its last task in a given state, as the game keeps it.
+        var palace = post.Stable.World.Blueprint<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>(Palace, task => { task.name = "Objective_FinalFight"; task.Set("m_Quest", quests[War]); });
+        Action<Kingmaker.AreaLogic.QuestSystem.QuestState, Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState> war = (state, task) =>
+        {
+            quest(War, state); var one = ((Kingmaker.AreaLogic.QuestSystem.QuestObjective)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective))).Set("m_State", task).Set("Blueprint", palace);
+            book[quests[War]].Set("m_Objectives", new System.Collections.Generic.List<Kingmaker.AreaLogic.QuestSystem.QuestObjective> { one });
+        };
+        Action<int, int, string> late = (fourth, fifth, when) => { foreach (var guid in Fourth) Same(fourth, has(guid), when + ", +4 " + guid); foreach (var guid in Fifth) Same(fifth, has(guid), when + ", +5 " + guid); };
         Action<int, int, string> stands = (second, third, when) =>
         {
             foreach (var guid in Second) Same(second, has(guid), when + ", +2 " + guid); foreach (var guid in Third) Same(third, has(guid), when + ", +3 " + guid);
@@ -918,6 +1178,27 @@ static class Barding
             if (how == "his table is missing") byId.Remove(Smith); if (how == "a quest is missing") byId.Remove(Varnhold);
             if (how != "chapter by chapter" && how != "bought out and sold back") { quest(Varnhold, how == "a chapter that is over" ? over : started); if (how != "a chapter that is over") quest(Warlord, started); }
             var modes = (System.Collections.Generic.Stack<Kingmaker.GameModes.GameMode>)GameWorld.Game.Get("m_GameModes");
+            if (how.StartsWith("the war") || how.StartsWith("Irovetti") || how.StartsWith("the palace"))
+            {
+                var none = Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.None; var done = Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Completed; var lost = Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Failed;
+                post.Offer(true); late(0, 0, "before the war"); Same(1, has(Chains[1]), "a chain shirt +2"); if (how.StartsWith("the palace")) byId.Remove(Palace);
+                if (how.StartsWith("Irovetti")) { war(over, done); post.Again(); late(1, 1, "a campaign that is far on"); post.Reload(); post.Again(); late(1, 1, "the next visit"); return; }
+                war(started, none); post.Again(); late(1, 0, "the war has begun"); war(started, Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Started); post.Again(); post.Reload(); post.Again(); late(1, 0, "before the palace");
+                if (how == "the war is over without a victory" || how == "the war is lost") { war(how.EndsWith("lost") ? Kingmaker.AreaLogic.QuestSystem.QuestState.Failed : over, how.EndsWith("lost") ? lost : none); post.Again(); post.Reload(); post.Again(); late(1, 0, "no victory"); return; }
+                var shelf = post.Shared.GetTable(post.Smithy); shelf.Remove(Kind(Fourth[1]), 1); war(over, done); post.Again(); if (how.StartsWith("the palace")) { Reported(Palace); Same(0, has(Fifth[0]), "the delivery without its task"); Same(1, has(Fourth[0]), "the one before"); return; }
+                Same(0, has(Fourth[1]), "one that was bought"); foreach (var guid in Fifth) Same(1, has(guid), "the victory"); shelf = post.Shared.GetTable(post.Smithy); shelf.Remove(Kind(Fifth[3]), 1); shelf.Add(Kind(Fourth[1])); shelf.Add(Kind(Fourth[1]));
+                for (var visit = 0; visit < 2; visit++) { post.Reload(); post.Again(); Same(0, has(Fifth[3]), "the dearest, bought"); Same(2, has(Fourth[1]), "two that were sold to him"); Same(1, has(Fifth[0]), "one nobody bought"); } return;
+            }
+            if (how.StartsWith("a draft"))
+            {
+                // What the earlier drafts put there: the same rows and deliveries without the magic chain shirts.
+                var graph = post.Service.Get("Graph"); var loots = ((System.Collections.IDictionary)graph.Get("Deliveries")).Values.Cast<Kingmaker.Blueprints.Loot.BlueprintUnitLoot>().ToArray(); var full = loots.Select(loot => loot.ComponentsArray).ToArray(); var items = (System.Collections.IDictionary)graph.Get("Items"); var later = Kind(Chains[0]);
+                foreach (var loot in loots) loot.ComponentsArray = loot.ComponentsArray.Where(row => !Chains.Any(guid => ((Kingmaker.Blueprints.Loot.LootItemsPackFixed)row).Item.Item.AssetGuid == guid)).ToArray();
+                items.Remove("ChainShirt.1"); post.Offer(true); stands(1, 1, "the draft"); foreach (var guid in Chains) Same(0, has(guid), "the draft had no " + guid); var bought = how.EndsWith("bought out"); if (bought) { var shelf = post.Shared.GetTable(post.Smithy); foreach (var guid in Second.Concat(Third)) shelf.Remove(Kind(guid), 1); shelf.Remove(Kind("464f3a69800f5f1fc8ce193608eca1e1"), 1); } post.Reload();
+                for (var index = 0; index < loots.Length; index++) loots[index].ComponentsArray = full[index]; items.Add("ChainShirt.1", later); post.Service.Get("merchants").Call("Withdraw"); post.Again();
+                for (var visit = 0; visit < 3; visit++) { foreach (var guid in Chains) Same(visit == 2 ? 0 : 1, has(guid), "visit " + visit + ", " + guid); stands(bought ? 0 : 1, bought ? 0 : 1, "visit " + visit); Same(bought ? 0 : 1, has("464f3a69800f5f1fc8ce193608eca1e1"), "full plate +1"); if (visit == 1) foreach (var guid in Chains) post.Shared.GetTable(post.Smithy).Remove(Kind(guid), 1); post.Reload(); post.Again(); }
+                return;
+            }
             if (how == "while the mod is switched off")
             {
                 stands(0, 0, "met before the mod offers anything"); post.Service.Call("Watch", false);
@@ -1024,6 +1305,15 @@ static class Barding
         finally { post.Service.Call("Watch", true); post.Offer(false); }
     }
 
+    // The game's own trade with somebody who has the table of the post: these things are sold, or the window is only opened and shut.
+    private static void SellTo(Post post, params ItemEntity[] things)
+    {
+        var game = GameWorld.Game; var player = game.Player; var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance; game.Set("Vendor", new VendorLogic());
+        player.UISettings.Set("ItemsForSell", new ItemsCollection()).Set("ItemsForBuy", new ItemsCollection { IsVendorTable = true }); root.Set("Vendors", Activator.CreateInstance(root.GetType().GetField("Vendors").FieldType).Set("SellModifier", .25f));
+        var trader = post.Stable.World.Enemy("Trader", 5, 0); trader.Descriptor.Ensure<Kingmaker.UnitLogic.Parts.UnitPartVendor>().SetSharedInventory(post.Table);
+        game.Vendor.BeginTrading(trader); foreach (var thing in things) game.Vendor.AddForSell(thing, 1); if (things.Length > 0) game.Vendor.Deal(); game.Vendor.EndTraiding();
+    }
+
     [Scenario("While the mod is switched off no merchant the campaign has not met gets a suit, and one it has met keeps what is there", "not met", "met", "met and bought out", "another campaign")]
     static void SwitchedOff(string how)
     {
@@ -1070,27 +1360,27 @@ static class Barding
         Check(TakeOff(pet) && Numbers(pet).SequenceEqual(bare), "and off without a trace"); Same(1, stable.Suits, "and is in the bags");
     }
 
-    [Scenario("The seventeen suits are the game's own armor items with their own numbers, and a failed registration leaves nothing", "sound", "a missing donor", "another enhancement", "a taken identity")]
+    [Scenario("The twenty-nine suits are the game's own armor items with their own numbers, and a failed registration leaves nothing, or without the later ones all the first seventeen", "sound", "a missing donor", "another enhancement", "a taken identity", "a missing later donor", "another later enhancement", "a taken later identity", "the courier's effect is missing", "the courier's effect is something else")]
     static void Catalog(string how)
     {
         var stable = new Stable(); var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; var service = stable.Root.Get("barding");
         var suits = ((System.Collections.IDictionary)service.Get("Graph").Get("Items")).Values.Cast<BlueprintItemArmor>().ToArray();
         if (how == "sound")
         {
-            Same(17, suits.Length, "suits"); Check(suits.Select(s => s.AssetGuid).Distinct().Count() == 17 && suits.Select(s => s.Cost).Distinct().Count() == 17 && suits.Select(s => s.Name).Distinct().Count() == 17, "all are different");
+            Same(29, suits.Length, "suits"); Check(suits.Select(s => s.AssetGuid).Distinct().Count() == 29 && suits.Select(s => s.Cost).Distinct().Count() == 29 && suits.Select(s => s.Name).Distinct().Count() == 29, "all are different");
             Check(suits.Select(s => s.Type).Distinct().Count() == 5 && suits.All(s => s.Type.ArmorBonus != 77 && s.Weight > 0 && s.Weight < 777 && !s.IsNonRemovable && s.TrashLootTypes.Length == 0), "own kinds, own weight, removable, no random loot");
             // Better Vendors fills this same table from every armor of the library with one enhancement and neither description nor flavor text (its 2.0.8, GetFilterArmors).
             Check(suits.All(s => !string.IsNullOrEmpty(s.Description)), "each has a description, so that no mod takes it for a plain magic armor");
             var named = suits.Where(s => Named.Contains(s.AssetGuid)).ToArray(); var ordinary = suits.Except(named).ToArray();
-            Check(ordinary.All(s => s.Enchantments.Count <= 1 && s.IsMagic == (s.Enchantments.Count == 1)) && ordinary.Count(s => s.IsMagic) == 9, "nine have the game's enhancement, once");
-            Check(named.Length == 3 && named.All(s => s.IsMagic && s.Enchantments.Count == 2 && s.Enchantments.Distinct().Count() == 2 && !s.IsNotable), "three have it and one gift more");
+            Check(ordinary.All(s => s.Enchantments.Count <= 1 && s.IsMagic == (s.Enchantments.Count == 1)) && ordinary.Count(s => s.IsMagic) == 20, "twenty have the game's enhancement, once");
+            Check(named.Length == 4 && named.All(s => s.IsMagic && s.Enchantments.Count == 2 && s.Enchantments.Distinct().Count() == 2 && !s.IsNotable), "four have it and one gift more");
             Check(suits.All(s => s.GetComponents<Kingmaker.Blueprints.Items.Components.EquipmentRestriction>().Count() == 1), "each has the wearer rule and no other");
             Check(string.Join("|", suits.Select(s => s.SubtypeName).Distinct().OrderBy(name => name, StringComparer.Ordinal).ToArray()) == "Heavy Barding \u2014 Full Plate|Light Barding \u2014 Chain Shirt|Light Barding \u2014 Leather|Light Barding \u2014 Studded Leather|Medium Barding \u2014 Breastplate", "each says what armor it is: " + suits[0].SubtypeName);
             var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy); pet.Stats.Dexterity.BaseValue = 12;
             var bare = Numbers(pet);
             foreach (var kind in suits)
             {
-                var suit = stable.Suit(kind.AssetGuid); var plus = Named.Contains(kind.AssetGuid) ? kind.AssetGuid == Named[2] ? 3 : 1 : kind.IsMagic ? int.Parse(kind.name.Substring(kind.name.Length - 1)) : 0;
+                var suit = stable.Suit(kind.AssetGuid); var plus = Named.Contains(kind.AssetGuid) ? kind.AssetGuid == Named[3] ? 5 : kind.AssetGuid == Named[2] ? 3 : 1 : kind.IsMagic ? int.Parse(kind.name.Substring(kind.name.Length - 1)) : 0;
                 Check(PutOn(pet, suit), kind.name + " goes on"); var worn = Numbers(pet);
                 Same(bare[0] + kind.ArmorBonus + plus, worn[0], kind.name + ", armor class"); var eased = Math.Min(0, kind.ArmorChecksPenalty + (plus > 0 ? 1 : 0)); Same(bare[2] + eased, worn[2], kind.name + ", check penalty"); Same(bare[4] + eased + (kind.AssetGuid == Named[0] ? 5 : 0), worn[4], kind.name + ", stealth");
                 Check(TakeOff(pet) && Numbers(pet).SequenceEqual(bare), kind.name + " comes off without a trace");
@@ -1104,7 +1394,17 @@ static class Barding
         if (how == "a missing donor") byId.Remove("c65f6fc979d5556489b20e478189cbdd");
         if (how == "another enhancement") ((Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment)byId[Magic[1]]).ComponentsArray = Enhancement(4).ComponentsArray;
         if (how == "a taken identity") byId["41578dd782d10d293291e378b8a222cc"] = stable.NativeTypes[0];
+        if (how == "a missing later donor") byId.Remove(Magic[4]); if (how == "another later enhancement") ((Kingmaker.Blueprints.Items.Ecnchantments.BlueprintArmorEnchantment)byId[Magic[3]]).ComponentsArray = Enhancement(2).ComponentsArray;
+        if (how == "a taken later identity") byId["775d57a3fbbe93b94beab5198968a3d6"] = stable.NativeTypes[0]; if (how == "the courier's effect is missing") byId.Remove(Freedom); if (how == "the courier's effect is something else") byId[Freedom] = stable.NativeTypes[0];
         service.Set("nextTry", 0f); service.Set("nextLook", 0f); service.Call("Update");
+        if (how.Contains("later") || how.StartsWith("the courier"))
+        {
+            var graph = service.Get("Graph"); Check(graph != null, "the first suits are there"); var first = ((System.Collections.IDictionary)graph.Get("Items")).Values.Cast<BlueprintItemArmor>().ToArray();
+            Check(first.Length == 17 && first.All(own => ReferenceEquals(byId[own.AssetGuid], own)) && Named.Take(3).All(id => first.Any(own => own.AssetGuid == id)) && first.Count(own => own.name.Contains("ChainShirt")) == 1, "all seventeen of them, and no part of the others: " + string.Join(", ", first.Select(own => own.name).ToArray()));
+            Same(17 + 5 + 2, byId.Keys.Count(ids.Contains) - (how == "a taken later identity" ? 1 : 0), "identities in the library"); Same(2, ((System.Collections.IDictionary)graph.Get("Deliveries")).Count, "deliveries");
+            Reported(how == "a missing later donor" ? Magic[4] : how == "another later enhancement" ? Magic[3] : how == "a taken later identity" ? "775d57a3fbbe93b94beab5198968a3d6" : Freedom);
+            var animal = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light); var old = stable.Suit(Studded); Check(PutOn(animal, old) && TakeOff(animal), "an old suit works"); return;
+        }
         Check(service.Get("Graph") == null && byId.Keys.Count(ids.Contains) == (how == "a taken identity" ? 1 : 0) && !ResourcesLibrary.LibraryObject.GetAllBlueprints().Any(b => ids.Contains(b.AssetGuid)), "nothing is half registered");
         Reported(how == "a missing donor" ? "c65f6fc979d5556489b20e478189cbdd" : how == "another enhancement" ? Magic[1] : "41578dd782d10d293291e378b8a222cc");
     }
@@ -1129,6 +1429,27 @@ static class Barding
         horse.Body.Armor.PreSave(); suit.PreSave(); suit.PostLoad(); horse.Body.Armor.PostLoad(); Check(Gifts(horse) == wanted && Numbers(horse).SequenceEqual(worn), "once after a load: " + Gifts(horse));
         Check(PutOn(horse, plain) && Gifts(horse) == none && Numbers(horse).SequenceEqual(like), "it goes with the suit: " + Gifts(horse));
         Check(PutOn(bear, suit) && Gifts(bear) == wanted && Gifts(horse) == none, "to the Bear"); Check(TakeOff(bear) && Gifts(bear) == none && TakeOff(horse) && Numbers(horse).SequenceEqual(bare), "and nothing stays");
+    }
+
+    [Scenario("The King's Courier frees its wearer alone, beside a spell that does the same, and nothing of it stays", "alone", "beside the spell", "held already", "another animal", "sold", "the companion is retrained away")]
+    static void Freed(string how)
+    {
+        var stable = new Stable(); var owner = stable.Owner("Rider"); var horse = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light); var bear = stable.Pet(stable.Owner("Second"), Animal("Bear"), ArmorProficiencyGroup.Light); var suit = stable.Suit(Named[3]); var plain = stable.Suit("c262ab8edbd96f6839b62e477abbc3bd");
+        Func<UnitEntityData, UnitCondition, bool> held = (unit, condition) => { var state = unit.Descriptor.State; state.AddCondition(condition); try { return state.HasCondition(condition); } finally { state.RemoveCondition(condition); } };
+        Func<UnitEntityData, bool> free = unit => { var all = new[] { UnitCondition.Paralyzed, UnitCondition.Entangled, UnitCondition.Slowed }.Select(condition => held(unit, condition)).Distinct().ToArray(); Same(1, all.Length, "all conditions alike"); return !all[0]; };
+        Func<UnitEntityData, int> effects = unit => unit.Descriptor.Buffs.Enumerable.Count(buff => buff.Blueprint.AssetGuid == Freedom);
+        Check(suit.Blueprint.Name == "The King's Courier" && suit.Blueprint.Cost > plain.Blueprint.Cost && suit.Blueprint.Type == plain.Blueprint.Type, "a chain shirt +5, dearer"); Check(!free(horse), "a horse is not free");
+        Check(PutOn(horse, plain) && !free(horse), "nor in the like of it"); var like = Numbers(horse); Check(TakeOff(horse), "off");
+        var spell = (Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff)null; if (how == "beside the spell") { spell = stable.World.Blueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>("1533e782fca42b84ea370fc1dcbf4fc1", buff => { buff.name = "FreedomOfMovementBuff"; buff.ComponentsArray = ((Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff)ResourcesLibrary.LibraryObject.BlueprintsByAssetId[Freedom]).ComponentsArray; }); horse.Descriptor.AddBuff(spell, owner); Check(free(horse), "the spell"); }
+        if (how == "held already") { horse.Descriptor.State.AddCondition(UnitCondition.Slowed); Check(horse.Descriptor.State.HasCondition(UnitCondition.Slowed), "slowed"); }
+        Check(PutOn(horse, suit), "the Courier goes on"); Same(1, effects(horse), "the effect, once"); Check(free(horse) && !free(owner) && !free(bear) && effects(owner) == 0 && effects(bear) == 0, "the horse alone is free"); Check(Numbers(horse).SequenceEqual(like), "its numbers are those of its like");
+        if (how == "held already") { Check(!horse.Descriptor.State.HasCondition(UnitCondition.Slowed), "what held it does not any more"); Check(TakeOff(horse) && horse.Descriptor.State.HasCondition(UnitCondition.Slowed), "and does again"); horse.Descriptor.State.RemoveCondition(UnitCondition.Slowed); Check(!free(horse) && effects(horse) == 0, "nothing stays"); return; }
+        horse.Body.Armor.PreSave(); suit.PreSave(); suit.PostLoad(); horse.Body.Armor.PostLoad(); Same(1, effects(horse), "the effect after a load"); Check(free(horse), "free after a load");
+        if (how == "another animal") { Check(TakeOff(horse) && !free(horse), "off the horse"); Check(PutOn(bear, suit), "to the bear"); Check(free(bear) && effects(bear) == 1, "the bear is free"); Check(TakeOff(bear) && !free(bear), "and then not"); }
+        else if (how == "the companion is retrained away") { horse.Descriptor.SetMaster(null); Check(!horse.Body.Armor.HasArmor, "the suit is off"); Same(1, GameWorld.Game.Player.Inventory.Count(suit.Blueprint), "the suit is in the bags"); }
+        else Check(TakeOff(horse), "off");
+        if (how == "sold") GameWorld.Game.Player.Inventory.Remove(suit);
+        Same(0, effects(horse), "the effect afterwards"); Check(free(horse) == (how == "beside the spell"), "free afterwards only by the spell"); if (spell != null) { horse.Descriptor.RemoveFact(spell); Check(!free(horse), "and without it not"); }
     }
 
     [Scenario("Of a sold suit a save keeps its kind and number on the merchant's table, and nothing of the item", "bought in this session", "worn when it was loaded")]
@@ -1175,12 +1496,16 @@ static class Barding
 
     private static readonly string[][] Sites =
     {
-        new[] { "Stagrunner", "666567493e164a441abe48a38f06957b", "Forest_BarrikadedChest2#2", "083fa331576e43047b3159d32c3474e5" },
-        new[] { "Cartguard", "da9b19f85f722ea41bf67489b01c35ed", "Forest_LootPoor", "b73e04776eac5e7499b1dbfd1690f4cd" },
-        new[] { "The Last Outrider", "2d63e87d70f79884ab344b2487ff511a", "Barbarians_PoorLootLockedRoot", "f0e41714d8f2bc14bb604bc0d4cfe40d" }
+        new[] { "Stagrunner", "ba2429d0f5b0f7043af90e00ee9d34a1", "Forest_Chest1_244#2", "083fa331576e43047b3159d32c3474e5", "8c4b6427-8cbf-489e-89a2-ff7b018cd71b" },
+        new[] { "Cartguard", "da9b19f85f722ea41bf67489b01c35ed", "Forest_LootPoor", "b73e04776eac5e7499b1dbfd1690f4cd", "9dc89475-b413-4bde-8811-651e7fe8e32c" },
+        new[] { "The Last Outrider", "9e0182371c1285c4a92bd82505a52bdb", "RichHuman_BB_ChestFromCart", "609170613556500419cc6e051db1dc0a", "a623aa52-91d8-4017-9219-da489fc832c3" },
+        new[] { "The King's Courier", "1b319e91ea2c9a343920fe60291bcb55", "PoorHuman_PoorLoot_02", "87eb9e17e4d796741960c48b0226e124", "31696a9e-937e-4ef6-bf4f-c9f27de8c424" },
+        // Where the review builds laid two of them.
+        new[] { "Stagrunner", "666567493e164a441abe48a38f06957b", "Forest_BarrikadedChest2#2", "083fa331576e43047b3159d32c3474e5", "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469" },
+        new[] { "The Last Outrider", "2d63e87d70f79884ab344b2487ff511a", "Barbarians_PoorLootLockedRoot", "f0e41714d8f2bc14bb604bc0d4cfe40d", "904f4210-574a-44b1-8dbf-4e62b13c886f" }
     };
 
-    [Scenario("A find lies in its own container once, among what was there", "Stagrunner", "Cartguard", "The Last Outrider")]
+    [Scenario("A find lies in its own container once, among what was there", "Stagrunner", "Cartguard", "The Last Outrider", "The King's Courier")]
     static void Placed(string suit)
     {
         var place = new Place(suit); var goods = place.List.Items[0];
@@ -1188,7 +1513,7 @@ static class Barding
         {
             place.Post.Again(); Check(place.Lists.All(list => list.Items.Length == 1), "nothing lies there while the mod offers nothing");
             for (var again = 0; again < 3; again++) place.Post.Offer(true);
-            for (var index = 0; index < 3; index++) Check(place.Lists[index].Items.Length == 2 && ReferenceEquals(place.Lists[index].Items[1].Item, Kind(Named[index])) && place.Lists[index].Items[1].Count == 1, "each has its own suit behind the rest");
+            Check(place.Lists.Skip(4).All(list => list.Items.Length == 1), "nothing at a former place"); for (var index = 0; index < 4; index++) Check(place.Lists[index].Items.Length == 2 && ReferenceEquals(place.Lists[index].Items[1].Item, Kind(Named[index])) && place.Lists[index].Items[1].Count == 1, "each has its own suit behind the rest");
             Check(ReferenceEquals(place.List.Items[0], goods), "the goods of the place are the same");
             // Another mod puts its list there, with a thing of its own and without ours.
             var added = new Kingmaker.Blueprints.Loot.LootEntry { Item = Kind(Leather), Count = 1 };
@@ -1214,7 +1539,7 @@ static class Barding
             place.Post.Offer(true); place.Post.Again(); Reported(Sites[1][1]);
             Check(place.Post.Service.Get("Graph") != null, "the suits are there");
             Check(how == "no list" ? list.Items == null : list.Items.Length == 1, "the container is as it was");
-            Check(place.Lists[0].Items.Length == 2 && place.Lists[2].Items.Length == 2, "the other two have theirs");
+            Check(new[] { 0, 2, 3 }.All(index => place.Lists[index].Items.Length == 2), "the other three have theirs");
         }
         finally { place.Post.Offer(false); }
     }
@@ -1259,15 +1584,19 @@ static class Barding
         Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IResourcePreloadHandler>(handler => { if (ReferenceEquals(handler, place.Post.Service) || ReferenceEquals(handler, sites)) handler.OnPreloadResources(); });
     }
 
+    // What the game says to the mod before it writes a place away, and when it has made one.
+    private static void Leave(Place place) { var sites = place.Post.Service.Get("sites"); Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.ISceneHandler>(handler => { if (ReferenceEquals(handler, sites)) handler.OnAreaBeginUnloading(); }); }
+    private static void Made(Place place) { var sites = place.Post.Service.Get("sites"); Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.ISceneHandler>(handler => { if (ReferenceEquals(handler, sites)) handler.OnAreaDidLoad(); }); }
+
     // The party comes to a place: the word before it is made, the container filled or compared with its list, and the word after that, all as the game does it.
     private static LootData Come(Place place, Kingmaker.Blueprints.Area.BlueprintArea area, string container, LootData kept, bool mod = true)
     {
-        var visited = GameWorld.Game.Player.VisitedAreasData; var data = kept;
+        var visited = GameWorld.Game.Player.VisitedAreasData; var data = kept; if (mod) Leave(place);
         if (mod) Preload(place, KeptArea(area, kept == null ? "somebody" : container, kept)); else GameWorld.Game.State.Set("LoadedAreaState", KeptArea(area, container, kept));
         if (area == place.List.Area) { if (data == null) data = place.Fill(); else place.Enter(data); }
         GameWorld.Game.State.Set("LoadedAreaState", KeptArea(area, container, data)); if (!visited.ContainsKey(area)) visited[area] = new System.Collections.Generic.List<string> { "Scene" };
         var sites = place.Post.Service.Get("sites");
-        if (mod) Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IAreaLoadingStagesHandler>(handler => { if (ReferenceEquals(handler, sites)) handler.OnAreaLoadingComplete(); });
+        if (mod) Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IAreaLoadingStagesHandler>(handler => { if (ReferenceEquals(handler, sites)) handler.OnAreaLoadingComplete(); }); if (mod) Made(place);
         return data;
     }
 
@@ -1275,7 +1604,7 @@ static class Barding
     static void MadeAgain(string how)
     {
         var place = new Place("Stagrunner"); place.Post.Stable.Owner("Finder"); var game = GameWorld.Game; var bags = game.Player.Inventory; var visited = game.Player.VisitedAreasData;
-        const string chest = "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469"; var area = place.List.Area; var elsewhere = place.Lists[1].Area; var before = game.State.LoadedAreaState; var known = visited.ToDictionary(row => row.Key, row => row.Value);
+        var chest = Sites[0][4]; var area = place.List.Area; var elsewhere = place.Lists[1].Area; var before = game.State.LoadedAreaState; var known = visited.ToDictionary(row => row.Key, row => row.Value);
         // Without the mod its rows are not there either.
         Action<Action> bare = act => { var rows = place.List.Items; place.List.Items = rows.Where(row => row.Item != place.Suit).ToArray(); act(); place.List.Items = rows; };
         try
@@ -1284,16 +1613,17 @@ static class Barding
             if (how == "thrown away before the mod" || how == "never been there")
             {
                 if (how != "never been there") Come(place, area, chest, null, false);
-                place.Post.Offer(true); var first = Come(place, area, chest, null); place.Holds(first, 1, 4, "its first visit with the mod"); Same(2, visited[area].Count, "the note, beside the game's own");
+                place.Post.Offer(true); var first = Come(place, area, chest, null); place.Holds(first, 1, 4, "its first visit with the mod"); Same(1, visited[area].Count, "no note before it is taken");
                 for (var visit = 0; visit < 2; visit++) { Come(place, elsewhere, "somebody", null); Come(place, area, chest, first); place.Holds(first, 1, 4, "visit " + visit); }
-                Same(2, visited[area].Count, "one note"); return;
+                first.Loot.Remove(place.Suit, 1); Come(place, area, chest, first); place.Holds(first, 0, 4, "taken"); Same(2, visited[area].Count, "one note"); return;
             }
-            place.Post.Offer(true); var data = Come(place, area, chest, null); place.Holds(data, 1, 4, "the first visit"); Check(!string.Join(" ", visited[area]).Contains("KMC") && visited[area].All(line => Named.All(suit => !line.Contains(suit))), "the note names nothing of the mod");
-            if (!how.EndsWith("left there")) data.Loot.Transfer(data.Loot.Single(item => item.Blueprint == place.Suit), bags); var mine = bags.Count(place.Suit);
+            place.Post.Offer(true); var data = Come(place, area, chest, null); place.Holds(data, 1, 4, "the first visit");
+            data.Loot.Transfer(data.Loot.Single(item => item.Blueprint == place.Suit), bags); if (how.EndsWith("left there")) bags.Transfer(bags.Single(item => item.Blueprint == place.Suit), data.Loot); var mine = bags.Count(place.Suit);
+            Check(!string.Join(" ", visited[area]).Contains("KMC") && visited[area].All(line => Named.All(suit => !line.Contains(suit))), "the note names nothing of the mod"); Same(2, visited[area].Count, "the note, beside the game's own");
             LootData fresh = null;
             if (how == "the mod switched off") place.Post.Service.Call("Watch", false);
             // What the game keeps of the container without the mod no longer knows a thing the game cannot find.
-            if (how == "the place kept without the mod") { fresh = data; ((System.Collections.IDictionary)fresh.Get("m_KnownItems")).Remove(place.Suit); bare(() => Come(place, area, chest, fresh, false)); }
+            if (how == "the place kept without the mod") { fresh = data; Check(!((System.Collections.IDictionary)fresh.Get("m_KnownItems")).Contains(place.Suit), "its memory names nothing of the mod"); bare(() => Come(place, area, chest, fresh, false)); }
             else if (how.StartsWith("without")) bare(() => fresh = Come(place, area, chest, null, false));
             else fresh = Come(place, area, chest, null);
             place.Holds(fresh, 0, 4, "made again"); if (how != "the place kept without the mod") Check(!((System.Collections.Generic.IEnumerable<string>)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites").Call("Names", fresh)).Any(), "nothing of the mod in it");
@@ -1307,6 +1637,93 @@ static class Barding
             place.Holds(Come(place, area, chest, null), 0, 4, "once more"); Same(mine, bags.Count(place.Suit), "in the bags"); Same(2, visited[area].Count, "one note");
         }
         finally { visited.Clear(); foreach (var row in known) visited[row.Key] = row.Value; game.State.Set("LoadedAreaState", before); place.Post.Service.Call("Watch", true); Preload(place, before); place.Post.Offer(false); }
+    }
+
+    private static string Names(LootData data) => string.Join(", ", ((System.Collections.Generic.IEnumerable<string>)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites").Call("Names", data)).ToArray());
+    private static bool Written(LootData data, BlueprintItemArmor suit) => ((System.Collections.IDictionary)data.Get("m_KnownItems")).Contains(suit) || data.Loot.Any(item => item.Blueprint == suit);
+
+    [Scenario("Whoever only passes by a find does not come to need the mod, and nobody gets it twice or loses it", "passed by", "passed by again and again", "taken", "taken in a later visit", "taken and put back", "taken, in an older save", "left there, in an older save", "passed by while the mod is switched off",
+        "the game makes the mechanics anew", "a save is loaded there", "thrown away when it was passed by", "another thing is taken")]
+    static void Passed(string how)
+    {
+        var place = new Place("Stagrunner"); place.Post.Stable.Owner("Finder"); var game = GameWorld.Game; var bags = game.Player.Inventory; var visited = game.Player.VisitedAreasData; var chest = Sites[0][4];
+        var area = place.List.Area; var elsewhere = place.Lists[1].Area; var before = game.State.LoadedAreaState; var known = visited.ToDictionary(row => row.Key, row => row.Value); var old = how.EndsWith("older save");
+        Func<ItemEntity> lying = () => null; Action away = () => Come(place, elsewhere, "somebody", null);
+        try
+        {
+            visited.Clear(); LootData data;
+            if (old)
+            {
+                // What the earlier drafts left behind: the container remembers, and the note is there from the first visit.
+                place.Post.Offer(true); data = place.Fill(); if (how.StartsWith("taken")) data.Loot.Transfer(data.Loot.Single(item => item.Blueprint == place.Suit), bags);
+                visited[area] = new System.Collections.Generic.List<string> { "Scene", "had its find: " + chest };
+            }
+            else { place.Post.Offer(true); data = null; }
+            data = Come(place, area, chest, data); lying = () => data.Loot.SingleOrDefault(item => item.Blueprint == place.Suit); var gone = how == "taken, in an older save"; place.Holds(data, gone ? 0 : 1, 4, "the first visit");
+            if (how == "passed by while the mod is switched off") place.Post.Service.Call("Watch", false);
+            if (how == "another thing is taken") { data.Loot.Remove(place.Post.Goods, 4); }
+            if (how == "the game makes the mechanics anew") { var mine = lying(); var at = data.Loot.Items.IndexOf(mine); Leave(place); Made(place); Check(ReferenceEquals(lying(), mine) && data.Loot.Items.IndexOf(mine) == at, "it lies where it lay"); place.Enter(data); place.Holds(data, 1, 4, "the same visit"); }
+            if (how == "a save is loaded there") { data = Come(place, area, chest, data); place.Holds(data, 1, 4, "loaded"); }
+            if (how == "taken" || how == "taken and put back") { Put(data, place, bags); Check(!Written(data, place.Suit), "the container names nothing of the mod: " + Names(data)); Same(2, visited[area].Count, "the note"); }
+            if (how == "taken and put back") { bags.Transfer(bags.Single(item => item.Blueprint == place.Suit), data.Loot); var mine = lying(); foreach (var visit in new[] { 1, 2 }) { away(); Check(ReferenceEquals(lying(), mine), "what the player laid there stays"); Come(place, area, chest, data); place.Holds(data, 1, 4, "visit " + visit); } Same(0, bags.Count(place.Suit), "in the bags"); return; }
+            if (gone || how == "taken") { away(); Check(!Written(data, place.Suit), "nor afterwards"); for (var visit = 0; visit < 2; visit++) { Come(place, area, chest, data); place.Holds(data, 0, 4, "visit " + visit); away(); } place.Holds(Come(place, area, chest, null), 0, 4, "made anew"); Same(1, bags.Count(place.Suit), "in the bags"); Same(2, visited[area].Count, "one note"); return; }
+            away(); var goods = how == "another thing is taken" ? 0 : 4; Check(!Written(data, place.Suit), "the place that was left names nothing of the mod: " + Names(data)); place.Holds(data, 0, goods, "left"); Same(1, visited[area].Count, "no note"); Same(0, bags.Count(place.Suit), "in the bags");
+            if (how == "passed by while the mod is switched off") { Come(place, area, chest, data); place.Holds(data, 0, 4, "while it is off"); away(); place.Post.Service.Call("Watch", true); }
+            if (how == "passed by again and again") for (var visit = 0; visit < 4; visit++) { Come(place, area, chest, data); place.Holds(data, 1, 4, "visit " + visit); away(); place.Holds(data, 0, 4, "left " + visit); }
+            if (how.StartsWith("thrown")) data = null;
+            data = Come(place, area, chest, data); place.Holds(data, 1, goods, "the next visit"); data.Loot.Transfer(lying(), bags); Check(!Written(data, place.Suit), "taken, and the container names nothing of the mod");
+            away(); Come(place, area, chest, data); place.Holds(data, 0, goods, "the last visit"); place.Holds(Come(place, area, chest, null), 0, 4, "made anew"); Same(1, bags.Count(place.Suit), "in the bags at the end"); Same(2, visited[area].Count, "one note");
+        }
+        finally { visited.Clear(); foreach (var row in known) visited[row.Key] = row.Value; game.State.Set("LoadedAreaState", before); place.Post.Service.Call("Watch", true); Preload(place, before); place.Post.Offer(false); }
+    }
+    private static ItemEntity Put(LootData data, Place place, ItemsCollection bags) { var suit = data.Loot.Single(item => item.Blueprint == place.Suit); data.Loot.Transfer(suit, bags); return suit; }
+
+    [Scenario("The cleanup save knows nothing of a find that nobody touched, and the place keeps it", "untouched", "untouched, in an older save", "taken", "taken and put back")]
+    static void WithheldFind(string how)
+    {
+        var place = new Place("Stagrunner"); place.Post.Stable.Owner("Finder"); var game = GameWorld.Game; var bags = game.Player.Inventory; var visited = game.Player.VisitedAreasData; var chest = Sites[0][4];
+        var area = place.List.Area; var before = game.State.LoadedAreaState; var known = visited.ToDictionary(row => row.Key, row => row.Value); var sites = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites");
+        try
+        {
+            visited.Clear(); place.Post.Offer(true); var data = Come(place, area, chest, null); var suit = data.Loot.Single(item => item.Blueprint == place.Suit); var at = data.Loot.Items.IndexOf(suit); var old = how.EndsWith("older save"); if (old) visited[area].Add("had its find: " + chest);
+            if (how.StartsWith("taken")) data.Loot.Transfer(suit, bags); if (how == "taken and put back") bags.Transfer(suit, data.Loot);
+            var notes = visited[area].ToArray(); var lies = data.Loot.Items.ToArray(); var given = new object[] { null }; var back = (Action)sites.GetMethod("TakeOut", Static).Invoke(null, given);
+            Same(how == "taken and put back" ? 1 : 0, data.Loot.Count(place.Suit), "in the container while the save is written"); Same(4, data.Loot.Count(place.Post.Goods), "the goods of the place"); Same(how.StartsWith("taken") ? 2 : 1, visited[area].Count, "notes while the save is written");
+            Check(Written(data, place.Suit) == (how == "taken and put back"), "the save names it only if it is the player's");
+            back(); back(); Check(data.Loot.Items.SequenceEqual(lies) && visited[area].SequenceEqual(notes), "everything is where it was"); if (how.StartsWith("untouched")) Check(data.Loot.Items.IndexOf(suit) == at, "the suit too");
+            place.Enter(data); Check(data.Loot.Items.SequenceEqual(lies), "and the game sees nothing new");
+        }
+        finally { visited.Clear(); foreach (var row in known) visited[row.Key] = row.Value; game.State.Set("LoadedAreaState", before); Preload(place, before); place.Post.Offer(false); }
+    }
+
+    // The mod is unloaded in the mod manager's window and the game goes on: no update, no word from the mod any more but what it left behind.
+    [Scenario("After the mod is unloaded nobody gets a new suit, and who has one keeps it", "another campaign", "the same campaign", "the same campaign, bought out", "a find that was taken", "a find that was put back", "a suit is sold", "loaded again", "loaded again, bought out", "it cannot be loaded again")]
+    static void Unloaded(string how)
+    {
+        var place = new Place("Stagrunner"); var post = place.Post; post.Stable.Owner("Finder"); var game = GameWorld.Game; var player = game.Player; var bags = player.Inventory; var visited = player.VisitedAreasData; var chest = Sites[0][4];
+        var area = place.List.Area; var elsewhere = place.Lists[1].Area; var before = game.State.LoadedAreaState; var known = visited.ToDictionary(row => row.Key, row => row.Value); var first = post.Shared; var root = post.Stable.Root; var service = post.Service; var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId;
+        Func<object> again = () => service.GetType().GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)[0].Invoke(new[] { service.Get("logger") });
+        var theirs = new Kingmaker.Blueprints.Loot.LootEntry { Item = (Kingmaker.Blueprints.Items.BlueprintItem)byId["9f76e9a3353e914479c5ddb4b4a82fb4"], Count = 1 };
+        try
+        {
+            visited.Clear(); post.Offer(true); post.Stock(2, 2, 5, "met"); var bought = how.EndsWith("bought out"); var left = bought ? 0 : 2; if (bought) post.Shared.GetTable(post.Table).Remove(Kind(Leather), 2);
+            LootData data = null; var find = how.StartsWith("a find"); if (find) { data = Come(place, area, chest, null); data.Loot.Transfer(data.Loot.Single(item => item.Blueprint == place.Suit), bags); if (how.EndsWith("put back")) bags.Transfer(bags.Single(item => item.Blueprint == place.Suit), data.Loot); }
+            // Another mod's row stands between ours and after them.
+            place.List.Items = place.List.Items.Concat(new[] { theirs }).ToArray();
+            service.Call("Dispose"); service.Call("Dispose");
+            Check(place.List.Items.Contains(theirs) && place.List.Items[0].Item == post.Goods, "the others' rows stay"); Same(2, place.List.Items.Length, "rows of a place nobody has seen"); Check(ReferenceEquals(byId[Leather], Kind(Leather)), "a suit in a save still loads");
+            if (how == "it cannot be loaded again") { var thief = Kind(Leather); byId[Leather] = post.Goods; root.Set("barding", again()); post.Again(); Check(post.Service.Get("Graph") == null, "the second copy has no suits"); Reported("already held by"); byId[Leather] = thief; root.Set("barding", service); }
+            if (how.StartsWith("loaded again")) { root.Set("barding", again()); post.Again(); Check(post.Service.Get("Graph") != null, "the suits are there again"); Same(3, place.List.Items.Length, "one row of ours"); Same(3, post.Table.ComponentsArray.Length, "two rows of ours at the merchant"); post.Reload(); Preload(place, before); post.Stock(left, 2, 5, "loaded again"); service.Call("Dispose"); Same(3, place.List.Items.Length, "the first copy is out of it"); return; }
+            if (how == "a suit is sold") { var sold = post.Stable.Suit(Studded); SellTo(post, sold); var shelf = post.Shared.GetTable(post.Table); Same(3, shelf.Count(Kind(Studded)), "sold"); for (var week = 1; week < 4; week++) { player.GameTime += TimeSpan.FromDays(8); SellTo(post); } Same(3, shelf.Count(Kind(Studded)), "it stays at the merchant"); }
+            if (how == "another campaign" || how == "it cannot be loaded again")
+            {
+                player.Set("SharedVendorTables", new SharedVendorTables()); Preload(place, before); post.Stock(0, 0, 5, "the merchant of the new one"); data = Come(place, area, chest, null); place.Holds(data, 0, 4, "a place of the new one"); Check(Names(data) == "", "nothing of the mod in it");
+                player.Set("SharedVendorTables", first); post.Reload(); visited.Clear(); Come(place, elsewhere, "somebody", null); post.Stock(2, 2, 5, "back in the first"); return;
+            }
+            if (find) { var there = how.EndsWith("put back") ? 1 : 0; for (var visit = 0; visit < 2; visit++) { Come(place, elsewhere, "somebody", null); Come(place, area, chest, data); place.Holds(data, there, 4, "visit " + visit); } Same(1 - there, bags.Count(place.Suit), "in the bags"); return; }
+            for (var load = 0; load < 2; load++) { post.Reload(); Preload(place, before); post.Stock(left, how == "a suit is sold" ? 3 : 2, 5, "load " + load); }
+        }
+        finally { player.Set("SharedVendorTables", first); visited.Clear(); foreach (var row in known) visited[row.Key] = row.Value; game.State.Set("LoadedAreaState", before); root.Set("barding", again()); post.Again(); post.Offer(false); }
     }
 
     [Scenario("Switching the mod off and on reaches the merchants and the places in the same call")]
@@ -1324,15 +1741,23 @@ static class Barding
     }
 
     // What the game kept of a place: one container with what it holds and remembers, or none.
-    private static Kingmaker.EntitySystem.AreaPersistentState KeptArea(Kingmaker.Blueprints.Area.BlueprintArea area, string container, LootData data)
+    private static Kingmaker.EntitySystem.AreaPersistentState KeptArea(Kingmaker.Blueprints.Area.BlueprintArea area, string container, LootData data) =>
+        KeptAreas(area, false, data == null ? new System.Collections.Generic.Dictionary<string, LootData>() : new System.Collections.Generic.Dictionary<string, LootData> { { container, data } });
+
+    // The containers of a place, in its main scene or in that of a part of it.
+    private static Kingmaker.EntitySystem.AreaPersistentState KeptAreas(Kingmaker.Blueprints.Area.BlueprintArea area, bool inPart, System.Collections.Generic.Dictionary<string, LootData> containers)
     {
         var place = (Kingmaker.AreaLogic.Area)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.AreaLogic.Area)); place.Set("Blueprint", area);
         var kept = new Kingmaker.EntitySystem.AreaPersistentState(area.AssetGuid).Set("m_Area", place);
-        if (data == null) return kept;
+        var scene = kept.MainState; if (inPart) { scene = new Kingmaker.EntitySystem.SceneEntitiesState("Part_Mechanics"); ((System.Collections.Generic.List<Kingmaker.EntitySystem.SceneEntitiesState>)kept.Get("m_AddStates")).Add(scene); }
         var kind = typeof(Kingmaker.EntitySystem.Entities.MapObjectEntityData); var part = kind.GetNestedType("ComponentData", System.Reflection.BindingFlags.NonPublic);
-        var parts = (System.Collections.IList)Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(part)); var one = Activator.CreateInstance(part, true); one.Set("Data", data); parts.Add(one);
-        var thing = (Kingmaker.EntitySystem.Entities.MapObjectEntityData)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(kind); thing.Set("UniqueId", container).Set("m_ComponentsData", parts);
-        kept.MainState.AllEntityData.Add(thing); return kept;
+        foreach (var row in containers)
+        {
+            var parts = (System.Collections.IList)Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(part)); var one = Activator.CreateInstance(part, true); one.Set("Data", row.Value); parts.Add(one);
+            var thing = (Kingmaker.EntitySystem.Entities.MapObjectEntityData)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(kind); thing.Set("UniqueId", row.Key).Set("m_ComponentsData", parts);
+            scene.AllEntityData.Add(thing);
+        }
+        return kept;
     }
 
     [Scenario("While the mod is switched off, only a container that had a find before has it on its list", "had one", "had one that was taken", "seen before the mod", "never seen", "had one, and another place is entered")]
@@ -1349,7 +1774,7 @@ static class Barding
             place.Post.Service.Call("Watch", false);
             for (var visit = 0; visit < 3; visit++)
             {
-                Preload(place, KeptArea(here, "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469", how == "never seen" ? null : data));
+                Preload(place, KeptArea(here, Sites[0][4], how == "never seen" ? null : data));
                 var there = had && here == area; Same(there ? 2 : 1, place.List.Items.Length, "the list, visit " + visit); Check(place.List.Items[0].Item == place.Post.Goods, "the goods of the place are the same");
                 if (here == area && how != "never seen") { place.Enter(data); place.Holds(data, had && how != "had one that was taken" ? 1 : 0, 4, "visit " + visit); }
             }
@@ -1360,12 +1785,54 @@ static class Barding
         finally { state.Set("LoadedAreaState", before); visited.Remove(area); place.Post.Service.Call("Watch", true); place.Post.Offer(false); }
     }
 
+    // A place of a review build and the place of today, each with its own container; the party goes from one to the other in any order.
+    [Scenario("Of a suit whose place has changed a campaign gets one, whatever a review build left behind", "Stagrunner: a new campaign", "Stagrunner: taken at the former place", "Stagrunner: left lying at the former place", "Stagrunner: left there, and the new place is seen first", "Stagrunner: taken at the new place, and the former place remembers", "Stagrunner: two at once", "Stagrunner: the container is in a part of the place", "The Last Outrider: a new campaign", "The Last Outrider: taken at the former place", "The Last Outrider: left lying at the former place", "The Last Outrider: left there, and the new place is seen first", "The Last Outrider: taken at the new place, and the former place remembers", "The Last Outrider: two at once", "The Last Outrider: the container is in a part of the place")]
+    static void Moved(string how)
+    {
+        var name = how.Substring(0, how.IndexOf(':')); how = how.Substring(name.Length + 2);
+        {
+            var place = new Place(name); place.Post.Stable.Owner("Finder"); var game = GameWorld.Game; var bags = game.Player.Inventory; var visited = game.Player.VisitedAreasData; var before = game.State.LoadedAreaState; var known = visited.ToDictionary(row => row.Key, row => row.Value); var old = name == "Stagrunner" ? 4 : 5; var now = name == "Stagrunner" ? 0 : 2; var same = old == 4; var made = new System.Collections.Generic.Dictionary<int, LootData>();
+            var start = bags.Count(place.Suit); var elsewhere = place.Lists[1].Area;
+            // The whole visit: every container of that place, with the state the game kept of each.
+            Action<int> go = site =>
+            {
+                var area = place.Lists[site].Area; var here = same ? new[] { now, old } : new[] { site };
+                Leave(place); Preload(place, KeptAreas(area, how == "the container is in a part of the place", here.Where(made.ContainsKey).ToDictionary(one => Sites[one][4], one => made[one])));
+                foreach (var one in here) if (made.ContainsKey(one)) made[one].Call("UpdateLoot", (System.Collections.Generic.IEnumerable<Kingmaker.Blueprints.Loot.LootEntry>)place.Lists[one].Items); else made[one] = new LootData(place.Lists[one].Items);
+                game.State.Set("LoadedAreaState", KeptAreas(area, how == "the container is in a part of the place", here.ToDictionary(one => Sites[one][4], one => made[one]))); if (!visited.ContainsKey(area)) visited[area] = new System.Collections.Generic.List<string> { "Scene" };
+                var sites = place.Post.Service.Get("sites"); Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IAreaLoadingStagesHandler>(handler => { if (ReferenceEquals(handler, sites)) handler.OnAreaLoadingComplete(); }); Made(place);
+            };
+            Action away = () => { Leave(place); Preload(place, KeptArea(elsewhere, "somebody", null)); game.State.Set("LoadedAreaState", KeptArea(elsewhere, "somebody", null)); Made(place); };
+            Func<int, int> lies = site => made.ContainsKey(site) ? made[site].Loot.Count(place.Suit) : 0;
+            Action<string> one_ = when => { Check(lies(old) + lies(now) + bags.Count(place.Suit) - start <= 1, when + ": one suit of " + name); foreach (var site in made.Keys) Same(4, made[site].Loot.Count(place.Post.Goods), when + ", the goods"); };
+            Action<int> take = site => { made[site].Loot.Transfer(made[site].Loot.Single(item => item.Blueprint == place.Suit), bags); one_("taken"); };
+            try
+            {
+                visited.Clear(); place.Post.Offer(true);
+                // A review build published its rows there and wrote a note at once, and the container remembered the suit for good.
+                Action<bool> draft = taken =>
+                {
+                    made[old] = new LootData(place.Lists[old].Items.Concat(new[] { new Kingmaker.Blueprints.Loot.LootEntry { Item = place.Suit, Count = 1 } }).ToArray()); visited[place.Lists[old].Area] = new System.Collections.Generic.List<string> { "Scene", "had its find: " + Sites[old][4] };
+                    if (taken) { made[old].Loot.Transfer(made[old].Loot.Single(item => item.Blueprint == place.Suit), bags); }
+                };
+                if (how == "a new campaign" || how == "the container is in a part of the place") { go(old); Same(0, lies(old), "the former place"); away(); go(now); Same(1, lies(now), "the new one"); take(now); away(); for (var visit = 0; visit < 2; visit++) { go(old); one_("the former again"); away(); go(now); one_("the new one again"); Same(0, lies(old) + lies(now), "no second"); away(); } return; }
+                if (how == "taken at the former place") { draft(true); for (var visit = 0; visit < 2; visit++) { go(now); Same(0, lies(now), "the new place has none"); away(); go(old); Same(0, lies(old), "nor the former"); away(); } Same(start + 1, bags.Count(place.Suit), "in the bags"); return; }
+                if (how == "two at once") { draft(false); go(old); one_("both seen"); Same(1, lies(old), "it still lies at the former place"); take(old); go(now); Same(0, lies(now), "the new place has none"); away(); go(old); one_("at the end"); Same(0, lies(old), "nor the former"); return; }
+                if (how == "left lying at the former place") { draft(false); go(old); Same(1, lies(old), "it still lies there"); away(); go(now); Same(1, lies(now), "after that the new place has it"); Same(0, lies(old), "and the former not"); take(now); away(); go(old); Same(0, lies(old), "nor later"); return; }
+                if (how == "left there, and the new place is seen first") { draft(false); go(now); one_("the new place first"); away(); go(old); one_("the former then"); away(); go(now); one_("the new place again"); Same(1, lies(now), "here at last"); return; }
+                // A note of today's place, and a former container that still remembers its own: of two the campaign keeps the one it took.
+                draft(false); visited.Clear(); go(now); var from = made[lies(now) == 1 ? now : old].Loot; from.Transfer(from.Single(item => item.Blueprint == place.Suit), bags); away(); go(old); one_("the former place"); away(); go(now); one_("the new one"); Same(start + 1, bags.Count(place.Suit), "in the bags");
+            }
+            finally { visited.Clear(); foreach (var row in known) visited[row.Key] = row.Value; game.State.Set("LoadedAreaState", before); Preload(place, before); place.Post.Offer(false); foreach (var item in bags.Items.Where(item => item.Blueprint == place.Suit).ToArray()) bags.Remove(item); }
+        }
+    }
+
     [Scenario("The removal check names a container that has or had a find, here and in a place the party left")]
     static void Remembered()
     {
         var place = new Place("Stagrunner"); var sites = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites");
         Func<LootData, string> names = held => string.Join(", ", ((System.Collections.Generic.IEnumerable<string>)sites.Call("Names", held)).ToArray());
-        var kept = new System.Collections.Generic.Dictionary<string, string[]> { { Sites[0][3], new string[0] }, { Sites[2][3], new[] { "ArmagsTomb_Other", null } } };
+        var kept = new System.Collections.Generic.Dictionary<string, string[]> { { Sites[0][3], new string[0] }, { Sites[2][3], new[] { "Grassland_Other", null } } };
         Func<string, string> left = folder => string.Join(", ", ((System.Collections.Generic.IEnumerable<string>)sites.Call("Left", folder, kept)).ToArray());
         var away = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-places-" + Guid.NewGuid().ToString("N"));
         try
@@ -1376,8 +1843,8 @@ static class Barding
             data.Loot.Remove(place.Suit, 1); Check(names(data) == "remembers " + name, "one that was taken: " + names(data));
             Check(left(away) == "", "no place was left yet"); Check(left(null).Contains("could not be read"), "an unreadable folder is not clean");
             System.IO.Directory.CreateDirectory(away);
-            System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[0][3] + ".json"), "{\"m_KnownItems\":[]}"); System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[2][3] + "armagstomb_other.json"), "{\"Key\":\"" + Named[2] + "\"}");
-            Check(left(away).StartsWith("Armag's Tomb [") && left(away).EndsWith("remembers The Last Outrider"), "a place that was left: " + left(away));
+            System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[0][3] + ".json"), "{\"m_KnownItems\":[]}"); System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[2][3] + "grassland_other.json"), "{\"Key\":\"" + Named[2] + "\"}");
+            Check(left(away).StartsWith("the Flintrock Grassland [") && left(away).EndsWith("remembers The Last Outrider"), "a place that was left: " + left(away));
             // The game leaves the files of a place it has done with where they are, and never saves them again.
             kept[Sites[2][3]] = new string[0]; Check(left(away) == "", "a part of the place the game does not keep: " + left(away)); kept.Remove(Sites[2][3]); Check(left(away) == "", "a place it does not keep: " + left(away));
         }

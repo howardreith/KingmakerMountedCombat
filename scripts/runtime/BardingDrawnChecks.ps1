@@ -135,6 +135,15 @@ function Same-Seat($With, $Without, [string]$What) {
     $a = @(Seat-Place $With "$What, with armor"); $b = @(Seat-Place $Without "$What, without"); $far = (0..2 | ForEach-Object { [Math]::Abs($a[$_] - $b[$_]) } | Measure-Object -Maximum).Maximum
     if ($far -gt 0.05) { throw "${What}: the rider sits $($far.ToString('F3')) away from where they sit without armor." }; "    ${What}: the rider sits within $($far.ToString('F4')) m of the place without armor"
 }
+# The first drawn frames of a ride, as the camera drew them: in none of them is an armor seen whose back is closed on the rider. An armor that is still being made may be missing for a moment, but not at the end.
+function Room-At-Once($R, [double]$Room, [string]$What, [int]$Others = 0) {
+    $f = Get-KmcPlanField $R 'first'; if ($null -eq $f -or (Get-KmcPlanField $f 'fault')) { throw "$What does not say what the first frames of the ride showed. $(if ($f) { $f.fault })" }; $rows = @($f.frames)
+    if ([Math]::Abs([double]$f.due - $Room) -gt 0.006) { throw "${What}: the room a rider is due is $($f.due), not $Room." }; if ($rows.Count -lt 60) { throw "${What}: only $($rows.Count) frames of the ride were seen." }
+    for ($i = 0; $i -lt $rows.Count; $i++) { $row = @($rows[$i]); if ($i -and $row[0] -le @($rows[$i - 1])[0]) { throw "${What}: the frames are out of order." }
+        if ([double]$row[2] -ne -1 -and [Math]::Abs([double]$row[2] - $Room) -gt 0.006) { throw "${What}: in the frame $i of the ride an armor is seen whose back is only $($row[2]) wide." }; if ($row[3] -ne $Others) { throw "${What}: in the frame $i of the ride $($row[3]) other armors are seen, not $Others." } }
+    if ([double]@($rows[-1])[2] -eq -1) { throw "${What}: the armor did not come back." }
+    $gone = @($rows | Where-Object { [double]@($_)[2] -eq -1 }); "    ${What}: $($rows.Count) frames, $($gone.Count) of them without armor$(if ($gone.Count) { ", back after $(([double]@($rows[$gone.Count])[1] - [double]@($rows[0])[1]).ToString('F2')) s" })"
+}
 # Its four pictures, each from its own side. The pictures of a ride before it are told with the next look and stand beside them.
 function Four([string]$Id) {
     $s = @((Bard $Id).shots); foreach ($view in 'side','front','rear','play') { $own = @($s | Where-Object { [string]$_.name -ceq "bareback-barding-$Id-$view" }); if ($own.Count -ne 1 -or (Get-KmcPlanField $own[0] 'error') -or [string]$own[0].sha256 -cnotmatch '^[0-9a-f]{64}$') { throw "$Id has no picture from the $view." } }

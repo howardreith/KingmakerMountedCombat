@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Enums;
 using Kingmaker.Items;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic;
@@ -31,7 +32,7 @@ namespace KingmakerMountedCombat.Integration
         private readonly ConditionalWeakTable<ItemEntityArmor, object> owing = new ConditionalWeakTable<ItemEntityArmor, object>();
         private const BindingFlags Own = BindingFlags.Instance | BindingFlags.NonPublic;
         private static readonly FieldInfo Given = typeof(ItemEntityArmor).GetField("m_Modifiers", Own), Limit = typeof(ItemEntityArmor).GetField("m_DexBonusLimeterAC", Own),
-            Limits = typeof(ModifiableValueArmorClass).GetField("m_DexBonusLimiters", Own);
+            Limits = typeof(ModifiableValueArmorClass).GetField("m_DexBonusLimiters", Own), Lists = typeof(ModifiableValue).GetField("m_ModifierList", Own);
 
         internal BardingWatch(IModLogger logger, Func<bool> writeAllowed) { this.logger = logger; this.writeAllowed = writeAllowed; }
 
@@ -105,10 +106,35 @@ namespace KingmakerMountedCombat.Integration
         private void Count(ItemEntityArmor armor, UnitDescriptor wearer)
         {
             owing.Remove(armor); owing.Add(armor, armor.Blueprint);
-            try { Recount(armor); }
+            var others = Others(armor, wearer);
+            try { try { Recount(armor); } finally { Return(others); } }
             catch { if (Worn(armor, wearer)) Adopt(armor, wearer); else Strip(armor, wearer); throw; }
             if (!Worn(armor, wearer)) Strip(armor, wearer);
             owing.Remove(armor);
+        }
+
+        // Of two equal modifiers without a source the game keeps the one that came last, whichever item it is of: making the armor's numbers anew would so take another item's away for good. Those are put
+        // back beside the armor's. They are told by what they still say: one that somebody took off belongs to no stat any more, one that was only pushed out still does.
+        private static List<ModifiableValue.Modifier> Others(ItemEntityArmor armor, UnitDescriptor wearer)
+        {
+            var others = new List<ModifiableValue.Modifier>();
+            foreach (var stat in wearer.Stats.GetList())
+                foreach (var modifier in stat.Modifiers)
+                    if (modifier.Source == null && !ReferenceEquals(modifier.ItemSource, armor) && ReferenceEquals(modifier.AppliedTo, stat)) others.Add(modifier);
+            return others;
+        }
+
+        private static void Return(List<ModifiableValue.Modifier> others)
+        {
+            foreach (var modifier in others)
+            {
+                var stat = modifier.AppliedTo;
+                if (stat == null || !(Lists?.GetValue(stat) is Dictionary<ModifierDescriptor, List<ModifiableValue.Modifier>> lists)) continue;
+                if (!lists.TryGetValue(modifier.ModDescriptor, out var list)) lists.Add(modifier.ModDescriptor, list = new List<ModifiableValue.Modifier>());
+                if (list.Contains(modifier)) continue;
+                list.Add(modifier); list.Sort(ModifiableValue.Modifier.ValueComparer);
+                stat.UpdateValue();
+            }
         }
 
         private static bool Worn(ItemEntityArmor armor, UnitDescriptor wearer) => ReferenceEquals(armor.Wielder, wearer) && ReferenceEquals(wearer.Body.Armor.MaybeArmor, armor);
@@ -143,11 +169,11 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The penalty for an untrained wearer is one of the armor's own modifiers on the attack: there without a reason, or missing with one. Where the game refuses an untrained wearer there
-        // is no such penalty, and nothing to count for one who forgets.
+        // is no such penalty, and nothing to count for one who forgets. Whatever else armor of any author does to attacks is not that penalty: a bonus, or what one of its enchantments gives.
         private static bool Owed(ItemEntityArmor armor, UnitDescriptor wearer, bool trained)
         {
             var lowered = false;
-            foreach (var modifier in wearer.Stats.AdditionalAttackBonus.Modifiers) lowered |= ReferenceEquals(modifier.ItemSource, armor);
+            foreach (var modifier in wearer.Stats.AdditionalAttackBonus.Modifiers) lowered |= modifier.ModValue < 0 && modifier.Source == null && modifier.ModDescriptor == ModifierDescriptor.Armor && ReferenceEquals(modifier.ItemSource, armor);
             return trained ? lowered : !lowered && armor.Blueprint.ArmorChecksPenalty < 0 && MayWear(armor, wearer);
         }
 

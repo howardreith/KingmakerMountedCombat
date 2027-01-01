@@ -37,6 +37,7 @@ function Magic($Piece) { return (@($Piece.marks | Where-Object { $_ } | ForEach-
 # What each suit gives without magic.
 $KmcSuitArmor = @{ $KmcLeatherSuit = 2; $KmcBreastplateSuit = 6; '9ed54d2df18439da00c29efdca719e9a' = 9; '1a933910cf6030989a79e3e27a467754' = 3; '5be12256ce91e8322911a0c8d7a3d1b9' = 3; '53e859268b33afad169a1474b1aa0653' = 3; 'b2f8995b1ea94be4f526dbb7b4ea383a' = 3; '78d27fca6e096596e89cf22056b5d743' = 4
     '140991e7f20188d0db5b06a721749c8d' = 6; 'b13fcc277e2441a5ffb36d003bf9ea1b' = 6; 'da97c92b5073976ad9e2037611d7c348' = 6; '464f3a69800f5f1fc8ce193608eca1e1' = 9; 'db33640e24e63539be9ec990739c9dc5' = 9; '41578dd782d10d293291e378b8a222cc' = 9
+    'd272b21b7dfaa90f113d846e0587cd85' = 3; '6b2234dd3b0bf60c9b7c2c371f6c96a6' = 3; '2093ef9a7dd679e8054f3ff4c7de02ee' = 4; '4e62cdaed22c203b2ab8f1c67f597e21' = 4; '5e2bfd4d6c9b09574cf967a5118ca7a0' = 4; '3754e12f254eec709e10362e81bf24c2' = 4; 'c262ab8edbd96f6839b62e477abbc3bd' = 4; '7182cea3c11ba7f27e4e99cba695c448' = 6; '6643dc56cebf0d7aa26e2b613bbc5b7a' = 6; '4e68fc8c10049c05a963abaa47249a37' = 9; 'c8fbf93d233c3685fb7bb8c9feec6682' = 9; 'a8655d77220e123dfc042b590a242ac2' = 4
     '9f02805c56462ebf2ee3a783439e6c66' = 3; '9b5900e0cc020332de6430ac46ee0509' = 6; 'df4f8d2cd280e075d5b3c6e307d66731' = 9 }
 # The looks a step takes in between, by what it does. One that is missing, or does not say what the party has, is no look.
 $KmcBetween = @{ cancel = @('open'); away = @('reserve','rejoined','detachment'); shape = @('on'); grow = @('on'); raise = @('dead'); sleep = @('dead') }
@@ -214,10 +215,19 @@ function Offered($R, [string]$Name, [string]$What) {
     $text = @($R.rows | Where-Object { [string]$_ -clike "$Name`: put on: *" })[0]; $said = @{ AC = 0; speed = 0; attack = 0 }
     if ($text -cmatch 'effect shown once worn') { throw "$What`: the list cannot tell what the suit does." }
     foreach ($m in [regex]::Matches($text, '(AC|speed|attack) ([+-]\d+)')) { $said[$m.Groups[1].Value] = [int]$m.Groups[2].Value }
+    $checks = Checks-Said $text; if ($null -eq $checks) { throw "$What`: the list cannot tell what the suit does to armor checks." }
     if ($said.AC -eq 0 -and $text -cnotmatch 'no AC gain|no change') { throw "$What`: a suit without a gain does not say so: $text." }
     $gifts = [regex]::Match($text, '(?:gains|loses) .*$').Value; $new = @($KmcSuits.Keys | Where-Object { $KmcSuits[$_][0] -ceq $Name }); if ($new.Count) { Same (Gift-Text (Suit-Of $R.before) $new[0]) $gifts "$What, the announced gifts" }
     if ($gifts -and $text -cmatch 'no change') { throw "$What`: a gift is no change: $text." }
-    if ($R.done -eq $true) { Same ([int]$R.after.ac - [int]$R.before.ac) $said.AC "$What, the announced armor class"; Same ([int]$R.after.speed - [int]$R.before.speed) $said.speed "$What, the announced speed"; Same ([int]$R.after.attack - [int]$R.before.attack) $said.attack "$What, the announced attack" }
+    if ($R.done -eq $true) { Same ([int]$R.after.ac - [int]$R.before.ac) $said.AC "$What, the announced armor class"; Same ([int]$R.after.speed - [int]$R.before.speed) $said.speed "$What, the announced speed"; Same ([int]$R.after.attack - [int]$R.before.attack) $said.attack "$What, the announced attack"
+        # A gift of Stealth is announced as a gift and not among the checks.
+        $quiet = { param($look) if ($KmcGiftFacts[(Suit-Of $look)] -cmatch '^Stealth (\d+)$') { [int]$Matches[1] } else { 0 } }; $given = (& $quiet $R.after) - (& $quiet $R.before); $n = 0
+        foreach ($skill in 'mobility','athletics','stealth') { Same ([int]$R.after.$skill - [int]$R.before.$skill - $(if ($skill -ceq 'stealth') { $given } else { 0 })) $checks[$n] "$What, the announced $skill"; $n++ } }
+}
+# The changes a row announces to Mobility, Athletics and Stealth: one word for all three where they are alike.
+function Checks-Said([string]$Text) {
+    if ($Text -cmatch 'armor checks shown once worn') { return $null }; $plain = $Text -creplace '(gains|loses) .*$', ''; $all = [regex]::Match($plain, 'armor checks ([+-]\d+)')
+    return ,@('Mobility','Athletics','Stealth' | ForEach-Object { $m = [regex]::Match($plain, "$_ ([+-]\d+)"); if ($all.Success) { [int]$all.Groups[1].Value } elseif ($m.Success) { [int]$m.Groups[1].Value } else { 0 } })
 }
 # The sheet beside the page says what is true after the click, not what was true before it.
 function Written($R, [string]$What) { if ($R.portrait -ne $true) { throw "$What`: the row of portraits lacks the animal." }; foreach ($n in 'ac','touch','flatFooted','speed') { Same $R.after.$n (([string]$R.sheet.$n) -replace '\D', '') "$What, $n on the sheet" } }
@@ -233,7 +243,10 @@ function Question($R, [string]$Old, [string]$New, [string]$Animal) {
     $n = @($Matches[1], $Matches[2], $Matches[3], $Matches[4]); Same $R.before.ac $n[0] 'the armor class in the question'; Same $R.before.speed $n[2] 'the speed in the question'
     if ($R.done -eq $true) { Same $R.after.ac $n[1] 'the promised armor class'; Same $R.after.speed $n[3] 'the promised speed' }
     $guid = { param($name) $KmcSuits.Keys | Where-Object { $KmcSuits[$_][0] -ceq $name } | Select-Object -First 1 }; $gifts = Gift-Text (& $guid $Old) (& $guid $New); if ($gifts) { $gifts = " $($gifts.Substring(0, 1).ToUpperInvariant())$($gifts.Substring(1))." }
-    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -ceq "Put $New on $Animal instead of ${Old}? Armor Class $($n[0]) to $($n[1]), speed $($n[2]) to $($n[3]).$gifts $Old goes back to your inventory." })
+    # What the row announced stands in the question too, in whole words: the attack and the armor checks.
+    $row = @($R.rows | Where-Object { [string]$_ -clike "$New`: put on: *" })[0]; $c = Checks-Said $row; $signed = { param($v) "$(if ($v -gt 0) { '+' })$v" }; $attack = $(if ($row -cmatch 'attack ([+-]\d+)') { " Attack $($Matches[1])." })
+    $checks = $(if ($c[0] -eq $c[1] -and $c[1] -eq $c[2]) { if ($c[0]) { " Mobility, Athletics and Stealth $(& $signed $c[0])." } } else { ' ' + (@($(if ($c[0]) { "Mobility $(& $signed $c[0])" } else { '' }), $(if ($c[1]) { "Athletics $(& $signed $c[1])" } else { '' }), $(if ($c[2]) { "Stealth $(& $signed $c[2])" } else { '' }) | Where-Object { $_ }) -join ', ') + '.' })
+    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -ceq "Put $New on $Animal instead of ${Old}? Armor Class $($n[0]) to $($n[1]), speed $($n[2]) to $($n[3]).$attack$checks$gifts $Old goes back to your inventory." })
     if ($said.Count -ne 1) { throw "The question was $($R.asked -join ' / ')." }
 }
 function Traded($R, [int]$Price, [bool]$Bought) {
@@ -279,20 +292,24 @@ $KmcSuits = [ordered]@{
     '290dad4a3d51c1b1b7a1226f6fccf2ad' = @('Breastplate Barding', 800, 60, 0); '140991e7f20188d0db5b06a721749c8d' = @('Breastplate Barding +1', 1950, 60, 1); 'b13fcc277e2441a5ffb36d003bf9ea1b' = @('Breastplate Barding +2', 4950, 60, 2)
     'da97c92b5073976ad9e2037611d7c348' = @('Breastplate Barding +3', 9950, 60, 3); '9ed54d2df18439da00c29efdca719e9a' = @('Full Plate Barding', 6000, 100, 0); '464f3a69800f5f1fc8ce193608eca1e1' = @('Full Plate Barding +1', 7150, 100, 1)
     'db33640e24e63539be9ec990739c9dc5' = @('Full Plate Barding +2', 10150, 100, 2); '41578dd782d10d293291e378b8a222cc' = @('Full Plate Barding +3', 15150, 100, 3)
-    # The three named ones, which nobody sells.
-    '9f02805c56462ebf2ee3a783439e6c66' = @('Stagrunner', 2250, 40, 1); '9b5900e0cc020332de6430ac46ee0509' = @('Cartguard', 2950, 60, 1); 'df4f8d2cd280e075d5b3c6e307d66731' = @('The Last Outrider', 18150, 100, 3)
+    'd272b21b7dfaa90f113d846e0587cd85' = @('Studded Leather Barding +4', 16250, 40, 4); '6b2234dd3b0bf60c9b7c2c371f6c96a6' = @('Studded Leather Barding +5', 25250, 40, 5); '2093ef9a7dd679e8054f3ff4c7de02ee' = @('Chain Shirt Barding +1', 1550, 50, 1)
+    '4e62cdaed22c203b2ab8f1c67f597e21' = @('Chain Shirt Barding +2', 4550, 50, 2); '5e2bfd4d6c9b09574cf967a5118ca7a0' = @('Chain Shirt Barding +3', 9550, 50, 3); '3754e12f254eec709e10362e81bf24c2' = @('Chain Shirt Barding +4', 16550, 50, 4)
+    'c262ab8edbd96f6839b62e477abbc3bd' = @('Chain Shirt Barding +5', 25550, 50, 5); '7182cea3c11ba7f27e4e99cba695c448' = @('Breastplate Barding +4', 16950, 60, 4); '6643dc56cebf0d7aa26e2b613bbc5b7a' = @('Breastplate Barding +5', 25950, 60, 5)
+    '4e68fc8c10049c05a963abaa47249a37' = @('Full Plate Barding +4', 22150, 100, 4); 'c8fbf93d233c3685fb7bb8c9feec6682' = @('Full Plate Barding +5', 31150, 100, 5)
+    # The four named ones, which nobody sells.
+    '9f02805c56462ebf2ee3a783439e6c66' = @('Stagrunner', 2250, 40, 1); '9b5900e0cc020332de6430ac46ee0509' = @('Cartguard', 2950, 60, 1); 'df4f8d2cd280e075d5b3c6e307d66731' = @('The Last Outrider', 18150, 100, 3); 'a8655d77220e123dfc042b590a242ac2' = @('The King''s Courier', 37550, 50, 5)
 }
-# The three gifts in the words of the list, and what it says of an exchange (guids, or nothing): what comes, then what goes.
-$KmcGifts = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'Stealth +5'; '9b5900e0cc020332de6430ac46ee0509' = '+4 on saves against fear'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'cold resistance 10' }
+# The four gifts in the words of the list, and what it says of an exchange (guids, or nothing): what comes, then what goes.
+$KmcGifts = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'Stealth +5'; '9b5900e0cc020332de6430ac46ee0509' = '+4 on saves against fear'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'cold resistance 10'; 'a8655d77220e123dfc042b590a242ac2' = 'freedom of movement' }
 function Gift-Text([string]$Old, [string]$New) { $was = $(if ($Old) { $KmcGifts[$Old] }); $is = $(if ($New) { $KmcGifts[$New] }); if ($was -ceq $is) { return '' }; return (@($(if ($is) { "gains $is" }), $(if ($was) { "loses $was" }) | Where-Object { $_ }) -join ', ') }
 function Suit-Of($Look) { return ([string](Worn $Look 'item') -split ':')[-1] }
-$KmcMagic = @('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a')
+$KmcMagic = @('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a', 'eaeb89df5be2b784c96181552414ae5a', '6628f9d77fd07b54c911cd8930c0d531')
 # From one visit to the next the party's gold is the same. A plan that pays for a dear suit says so: it fills the purse up to that very price before the purchase.
 function Purse($Was, $Is, [string]$What, [int]$Filled = 0) { Same ([Math]::Max([long]$Was.after.money, $Filled)) $Is.before.money "$What, the gold between the visits" }
 # And the suits in the bags and on his table are the same pieces with the same magic.
 function Onward($Was, $Is, [string]$What) { Same (Suits $Was.after) (Suits $Is.before) "$What, the suits between the visits"; Same (Goods $Was.after) (Goods $Is.before) "$What, his table between the visits" }
 # The magic a suit of this kind has, and no other: the game's own enhancement of its number, and of a named suit its gift.
-$KmcGiftMagic = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'd64d7aa52626bc24da3906dce17dbc7d'; '9b5900e0cc020332de6430ac46ee0509' = '35c2191e8fb0e1749b79fdb5a4b5e5ed'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'c872314ecfab32949ad2e0eebd834919' }
+$KmcGiftMagic = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'd64d7aa52626bc24da3906dce17dbc7d'; '9b5900e0cc020332de6430ac46ee0509' = '35c2191e8fb0e1749b79fdb5a4b5e5ed'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'c872314ecfab32949ad2e0eebd834919'; 'a8655d77220e123dfc042b590a242ac2' = '24e28456f0278b345a3f41036a5d8c42' }
 function Kind-Magic([string]$Guid) { if (-not $KmcSuits.Contains($Guid)) { throw "Nobody knows a suit $Guid." }; return (@($KmcMagic[$KmcSuits[$Guid][3]], $KmcGiftMagic[$Guid] | Where-Object { $_ } | Sort-Object) -join '+') }
 # The books of a whole plan in which suits are only looked at, laid out, traded, put on and taken off: from its first step to its last every piece, its magic and the gold are accounted for.
 function Accounted($Run) {
@@ -350,7 +367,7 @@ function Shelf($R, $Wanted, [string]$What, [int]$Goods = 84) {
     if ($R.trader.ownTable -ne $true) { throw "$What`: that is not his table." }; Same (Suits $R.before) (Suits $R.after) "$What, the suits in the bags"; Same (Table $R.before) (Table $R.after) "$What, his table while the player looks"; Same $R.before.money $R.after.money "$What, gold"; Pictures $R 1
 }
 # At any look the animal has the gift of the named suit it wears, once, and no other; and every suit there has the magic of its kind.
-$KmcGiftFacts = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'Stealth 5'; '9b5900e0cc020332de6430ac46ee0509' = 'KingsHeartFeature'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'ColdResistance10Feature' }
+$KmcGiftFacts = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'Stealth 5'; '9b5900e0cc020332de6430ac46ee0509' = 'KingsHeartFeature'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'ColdResistance10Feature'; 'a8655d77220e123dfc042b590a242ac2' = 'FreedomOfMovementBuffPermanent' }
 function Gifted($Look, [string]$What) {
     Same $KmcGiftFacts[(Suit-Of $Look)] (@($Look.gifts) -join ',') "$What, the gift"
     foreach ($x in @($Look.suits) + @($Look.stocked) | Where-Object { $null -ne $_ }) { $kind = ([string]$x.item -split ':')[-1]; Same (Kind-Magic $kind) (Magic $x) "$What, the magic of $($KmcSuits[$kind][0])" }
@@ -369,7 +386,7 @@ $KmcColdSteps = [ordered]@{
     'savesuit' = 'cold-off-horse off ownerMount','cold-wear-bear wear riderMount','cold-off-bear off riderMount',"cold-sell sell riderMount $KmcLeatherSuit"; 'savesold' = @(); 'saveworn' = 'loaded-drawn draw riderMount','cold-off-bear off riderMount','cold-drawn draw riderMount'; 'savetrain' = 'cold-off-bear off riderMount','cold-wear-bear wear riderMount'
     'saveshop' = 'loaded-shelf shelf ownerMount','cold-buy buy ownerMount 1a933910cf6030989a79e3e27a467754','cold-shelf shelf ownerMount'
     'saveplay' = 'cold-off-bear off riderMount','cold-wear-horse wear ownerMount','cold-off-horse off ownerMount','cold-sell sell ownerMount 1a933910cf6030989a79e3e27a467754','cold-buy buy ownerMount 1a933910cf6030989a79e3e27a467754','cold-shelf shelf ownerMount'
-    'savegifts' = 'cold-off-bear off riderMount','cold-wear-bear wear riderMount','cold-wear-horse wear ownerMount','cold-off-horse off ownerMount','cold-bare-bear off riderMount' }
+    'savegifts' = 'cold-off-bear off riderMount','cold-wear-bear wear riderMount','cold-wear-horse wear ownerMount','cold-wear-outrider wear ownerMount','cold-off-horse off ownerMount','cold-bare-bear off riderMount' }
 function Onto-Load([string]$Producer, $Horse, $Bear, $Rows, $First) {
     if ([string]$Horse.unit -ceq [string]$Bear.unit) { throw 'The two animals of the save are one.' }
     # What each animal is as soon as the load has settled, before a wait, a dismount or a mounting could put anything right.
@@ -439,18 +456,19 @@ function Cold-Story([string]$Producer, $Rows, $Steps) {
         Stand $Rows.'cold-shelf'.after.suits "${KmcLeatherSuit}x1,${studded}x1" 'the bags at the end'; Same ([long]$l.money + 25 - 100) $Rows.'cold-shelf'.after.money 'the gold at the end'; return
     }
     if ($Producer -clike '*-savegifts-*') {
-        # Each gift is there once after the load, goes with its suit to another animal, and nothing of it stays: The Last Outrider on the Horse, Cartguard on the Bear, Stagrunner in the bags.
-        if ($names -cne 'loaded-horse,loaded-bear,cold-off-bear,cold-wear-bear,cold-wear-horse,cold-off-horse,cold-bare-bear') { throw "The loading run did $names." }
-        $stag, $cart, $out = '9f02805c56462ebf2ee3a783439e6c66','9b5900e0cc020332de6430ac46ee0509','df4f8d2cd280e075d5b3c6e307d66731'; $l = $Rows.'loaded-bear'.after; $of = @{}; foreach ($x in $l.suits) { $of[([string]$x.item -split ':')[-1]] = [string]$x.id }; $all = @($of.Values | Sort-Object) -join ','; $last = $null
+        # Each gift is there once after the load, goes with its suit to another animal, and nothing of it stays: The King's Courier on the Horse, Cartguard on the Bear, Stagrunner and The Last Outrider in the bags.
+        if ($names -cne 'loaded-horse,loaded-bear,cold-off-bear,cold-wear-bear,cold-wear-horse,cold-wear-outrider,cold-off-horse,cold-bare-bear') { throw "The loading run did $names." }
+        $stag, $cart, $out, $free = '9f02805c56462ebf2ee3a783439e6c66','9b5900e0cc020332de6430ac46ee0509','df4f8d2cd280e075d5b3c6e307d66731','a8655d77220e123dfc042b590a242ac2'; $l = $Rows.'loaded-bear'.after; $of = @{}; foreach ($x in $l.suits) { $of[([string]$x.item -split ':')[-1]] = [string]$x.id }; $all = @($of.Values | Sort-Object) -join ','; $last = $null
         foreach ($step in $names -split ',') {
-            foreach ($look in (Looks $Rows.$step $step)) { Gifted $look $step; Stand $look.suits "${cart}x1,${stag}x1,${out}x1" "$step, the bags"; Same $all (@($look.suits | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') "$step, the three suits"; Stand $look.stocked '' "$step, his table"; Same $horse.money $look.money "$step, the gold" }
+            foreach ($look in (Looks $Rows.$step $step)) { Gifted $look $step; Stand $look.suits "${cart}x1,${stag}x1,${free}x1,${out}x1" "$step, the bags"; Same $all (@($look.suits | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') "$step, the four suits"; Stand $look.stocked '' "$step, his table"; Same $horse.money $look.money "$step, the gold" }
             if ($last) { Same (Suits $last) (Suits $Rows.$step.before) "$step, the suits since the last step" }; $last = $Rows.$step.after
         }
-        Same $out (Suit-Of $Rows.'loaded-horse'.after) 'the suit of the loaded Horse'; Same $cart (Suit-Of $l) 'the suit of the loaded Bear'; $bareHorse = (& $said 'bare-horse').after; $bareBear = (& $said 'bare').after
+        Same $free (Suit-Of $Rows.'loaded-horse'.after) 'the suit of the loaded Horse'; Same $cart (Suit-Of $l) 'the suit of the loaded Bear'; $bareHorse = (& $said 'bare-horse').after; $bareBear = (& $said 'bare').after
         Moved $Rows.'cold-off-bear' 'Cartguard off the Bear' '' $of[$cart] ''; Same (Numbers $bareBear) (Numbers $Rows.'cold-off-bear'.after) 'the Bear without the suit'
         $r = $Rows.'cold-wear-bear'; Offered $r 'Stagrunner' 'on the Bear'; Moved $r 'on the Bear' $of[$stag] '' '4'; Same ([int]$bareBear.ac + 4) $r.after.ac 'the Bear in Stagrunner, armor class'; Same ([int]$bareBear.stealth + 5) $r.after.stealth 'the Bear in Stagrunner, stealth'; foreach ($n in 'speed','mobility','athletics') { Same $bareBear.$n $r.after.$n "the Bear in Stagrunner, $n" }
-        $r = $Rows.'cold-wear-horse'; Offered $r 'Cartguard' 'on the Horse'; Question $r 'The Last Outrider' 'Cartguard' ([string]$r.animal); Moved $r 'on the Horse' $of[$cart] $of[$out] '7'; Same ([int]$bareHorse.ac + 7) $r.after.ac 'the Horse in Cartguard, armor class'; Same ([int]$bareHorse.speed - 15) $r.after.speed 'the Horse in Cartguard, speed'; foreach ($n in 'mobility','athletics','stealth') { Same ([int]$bareHorse.$n - 3) $r.after.$n "the Horse in Cartguard, $n" }
-        Moved $Rows.'cold-off-horse' 'Cartguard off the Horse' '' $of[$cart] ''; Same (Numbers $bareHorse) (Numbers $Rows.'cold-off-horse'.after) 'the Horse without a suit'
+        $r = $Rows.'cold-wear-horse'; Offered $r 'Cartguard' 'on the Horse'; Question $r "The King's Courier" 'Cartguard' ([string]$r.animal); Moved $r 'on the Horse' $of[$cart] $of[$free] '7'; Same ([int]$bareHorse.ac + 7) $r.after.ac 'the Horse in Cartguard, armor class'; Same ([int]$bareHorse.speed - 15) $r.after.speed 'the Horse in Cartguard, speed'; foreach ($n in 'mobility','athletics','stealth') { Same ([int]$bareHorse.$n - 3) $r.after.$n "the Horse in Cartguard, $n" }
+        $r = $Rows.'cold-wear-outrider'; Offered $r 'The Last Outrider' 'on the Horse, the last'; Question $r 'Cartguard' 'The Last Outrider' ([string]$r.animal); Moved $r 'on the Horse, the last' $of[$out] $of[$cart] '12'; Same ([int]$bareHorse.ac + 12) $r.after.ac 'the Horse in The Last Outrider, armor class'; Same ([int]$bareHorse.speed - 15) $r.after.speed 'the Horse in The Last Outrider, speed'
+        Moved $Rows.'cold-off-horse' 'The Last Outrider off the Horse' '' $of[$out] ''; Same (Numbers $bareHorse) (Numbers $Rows.'cold-off-horse'.after) 'the Horse without a suit'
         Moved $Rows.'cold-bare-bear' 'Stagrunner off the Bear' '' $of[$stag] ''; Same (Numbers $bareBear) (Numbers $Rows.'cold-bare-bear'.after) 'the Bear without a suit'; Strictly; return
     }
     if ($Producer -clike '*-saveshop-*') {

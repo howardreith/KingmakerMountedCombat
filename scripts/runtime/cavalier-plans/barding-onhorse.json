@@ -20,6 +20,8 @@
     {"id": "buy-cartguard", "do": "barding", "unit": "riderMount", "act": "buy", "item": "9b5900e0cc020332de6430ac46ee0509"},
     {"id": "stock-outrider", "do": "barding", "unit": "riderMount", "act": "stock", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
     {"id": "buy-outrider", "do": "barding", "unit": "riderMount", "act": "buy", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
+    {"id": "stock-courier", "do": "barding", "unit": "riderMount", "act": "stock", "item": "a8655d77220e123dfc042b590a242ac2"},
+    {"id": "buy-courier", "do": "barding", "unit": "riderMount", "act": "buy", "item": "a8655d77220e123dfc042b590a242ac2"},
     {"id": "lane-horse", "do": "arena", "actor": "rider"},
     {"id": "learn-medium-horse", "do": "inject", "unit": "riderMount", "fact": "46f4fb320f35704488ba3d513397789d"},
     {"id": "learn-heavy-horse", "do": "inject", "unit": "riderMount", "fact": "1b0f68188dcc435429fb87a022239681"},
@@ -94,6 +96,8 @@
     {"id": "draw-cartguard", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
     {"id": "wear-outrider", "do": "barding", "unit": "riderMount", "act": "wear", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
     {"id": "draw-outrider", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "wear-courier", "do": "barding", "unit": "riderMount", "act": "wear", "item": "a8655d77220e123dfc042b590a242ac2"},
+    {"id": "draw-courier", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
     {"id": "off-horse", "do": "barding", "unit": "riderMount", "act": "off"},
     {"id": "draw-off-horse", "do": "barding", "unit": "riderMount", "act": "draw"}
   ]

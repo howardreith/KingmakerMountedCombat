@@ -206,7 +206,7 @@ namespace KingmakerMountedCombat.Integration
             return "This campaign still uses KMC content (" + string.Join("; ", shown) + (references.Count > shown.Length ? "; and " + (references.Count - shown.Length) + " more, listed in the mod log" : "") +
                 "). " + (references.All(reference => reference.Contains("] remembers ")) ? "Whether a save with it can be opened without KMC is not known, so keep KMC installed for this campaign." :
                 "A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign.") +
-                (references.Any(reference => reference.Contains("] remembers ")) ? " A chest that had one of the named suits of barding goes on naming it, taken or not, for as long as the game keeps that place. If such a name is all that is left, the save may well open without KMC, but that was not tried." : "");
+                (references.Any(reference => reference.Contains("] remembers ")) ? " An older version of KMC let a chest go on naming the suit of barding it once had. Go to that place once more and leave it again: then it does not any longer, unless you laid a suit into it yourself." : "");
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -299,6 +299,7 @@ namespace KingmakerMountedCombat.Integration
         private sealed class Memory { internal UnitUISettings Bar; internal FieldInfo Field; internal IList Own, Written; }
         private readonly List<Memory> memories = new List<Memory>();
         private readonly BardingMerchantMemory merchants = new BardingMerchantMemory();
+        private Action places;
 
         // The native action bar saves the name of every ability it ever placed by itself, and keeps it through a respec or after a lent
         // toggle is gone. While the cleanup save is written each bar holds a copy without what its unit no longer has; its own list is not
@@ -320,6 +321,7 @@ namespace KingmakerMountedCombat.Integration
         internal void RestoreMemory()
         {
             merchants.Restore();
+            var untouched = places; places = null; untouched?.Invoke();
             foreach (var memory in memories)
             {
                 if (!ReferenceEquals(memory.Field.GetValue(memory.Bar), memory.Written)) continue;
@@ -451,6 +453,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 foreach (var unit in LoadedUnits(game)) WriteWithoutLostAbilities(unit.Descriptor);
                 merchants.Withhold(game.Player.SharedVendorTables);
+                places = BardingSites.TakeOut(out _);
                 game.SaveGame(descriptor, () => OnSaved(descriptor));
             }
             catch (Exception exception)

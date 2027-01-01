@@ -87,7 +87,7 @@ About fifteen minutes, after the [sheet of Sprint 06](SPRINT-06-PLAYABLE.md) and
 2. Mount, walk, run, charge, and look again. *Saddle and rider are where they were without the suit.* Look at the shoulders and the hind legs while it runs: does skin come through, and does it bother you?
 3. On a Horse in plate, look beside the rider's knee from close by. *The reins show through the front piece in two small places.* This is known.
 4. If another of your mods opens the equipment page for animals, look at the figure there. *It wears what the animal wears.* The game alone shows no such page for an animal.
-5. Put on one of the three named suits, if you have one. *Its trim is its own.*
+5. Put on one of the four named suits, if you have one. *Its trim is its own.*
 6. Take the suit off, and put it on another of your animals. *Nothing stays behind, and the other one wears it in its own size.*
 
 Please note for each animal: accept it, change it (what?), or rather no drawn armor at all. An animal without drawn armor keeps its suits and their numbers.
@@ -128,6 +128,8 @@ trim is a color. A mixed party is the two dogs side by side in different suits, 
 
 ## Every item
 
+*As it was played up to the review of 2026-12-31.* The chain shirts +1 to +5, every suit +4 and +5 and The King's Courier came with that review ([catalog](CATALOG.md), [shops](SPRINT-04-COMMERCE.md)); what was played of them stands in [REVIEW-R2.md](REVIEW-R2.md).
+
 | Item | Who sells it, from when | Bought from that seller in a game | Worn in a game | Sold back in a game | Drawn |
 |---|---|---|---|---|---|
 | Leather | Oleg and the capital's smith, from the start | from both | yes | yes, to both | light |
@@ -143,6 +145,8 @@ Oleg has nothing magic. Five of the nine magic suits were worn in a game; the nu
 
 ## The five decisions
 
+*Of the time before the review of 2026-12-31.* Today's are in [REVIEW-R2.md](REVIEW-R2.md) and, point by point, in [EVIDENCE.json](EVIDENCE.json).
+
 | Part | Decision | Why, and what would change it |
 |---|---|---|
 | Equipment: suits, wearers, training, numbers, saves | HOLD | Everything written is in and no fault that would stop it is known. Two things are missing. Play: an owner's campaign with the owner's own mods, one evening by the sheet of Sprint 06. And evidence that no evening gives: [EVIDENCE.json](EVIDENCE.json) names what is open for each criterion, first a campaign's save opened with the mod taken out, one made before the mod, a capital that is upgraded, and a crowded fight. The owner decides whether those are to be made up or accepted as risks |
@@ -153,7 +157,7 @@ Oleg has nothing magic. Five of the nine magic suits were worn in a game; the nu
 
 The games named above were played on builds that rest on 0.3.8. Since then the release 0.3.9 (riders and animals whose size changes) and Mounted Pounce came in from main, and the two meet barding in one place: a human made small can ride a Bear, a Leopard or another companion of medium size,
 which then has no saddle. The armor's back was closed there, under the rider. It is open now for whoever sits, with a saddle or without. Plan `barding-reduced` plays that on the Bear, on a build with 0.3.9: mounted in plate, changed to mail and leather while riding, in a blow, through a growth with its saddle and back, and dismounted. It passed (OLD LAPTOP, 52989175923, `317f023e`; `kmtest` unknown, recovered from the laptop **pass**, everything restored): all three classes were open under the rider, the plate closed again on foot, and it was the same armor through both changes of size. How the rider sits in the moments of the growth itself was not measured, only before and after.
-Not played: an animal in armor that strikes all its blows in a Mounted Pounce, a rider made larger, and a human made small on any other animal in armor than the Bear. (Halflings, who are small by nature, rode the Riding Dog, the Dog, the Wolf and the Leopard in armor.)
+Not played then: an animal in armor that strikes all its blows in a Mounted Pounce, a rider made larger, and a human made small on any other animal in armor than the Bear. The plans `barding-pounce` and `barding-reducedboar` ask for these. (Halflings, who are small by nature, rode the Riding Dog, the Dog, the Wolf and the Leopard in armor.)
 
 What is still a risk: the owner's full set of mods was never run together; the time a fight costs was measured with two suited animals and two enemies, not a crowd; a save of a build without the drawing was not loaded by one with it
 (nothing of the drawing is saved, which a test asserts); no journey longer than to the capital and back. Next, if something is refused: one line in the play sheet names the animal and the class, `BardingFits` holds that animal's

@@ -20,11 +20,12 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private const int PlanMeasureWarmup = 60;
 
-        private IEnumerator PlanMeasure(Game game, int frames, UnitEntityData page, JObject result)
+        private IEnumerator PlanMeasure(Game game, int frames, UnitEntityData page, int crowd, JObject result)
         {
             var times = new List<double>(frames); long asked = 0; var counted = 0; var visits = 0; var pages = new JArray(); var tabs = game.UI.ServiceWindow.WindowTabs;
             result["injected"] = true; result["cap"] = Application.targetFrameRate; result["sync"] = QualitySettings.vSyncCount;
             int cap = Application.targetFrameRate, sync = QualitySettings.vSyncCount;
+            var others = crowd == 0 ? null : PlanCrowd(game, crowd); var struck = new HashSet<string>();
             // Without the limit a frame takes as long as its work.
             Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
             try
@@ -38,7 +39,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var now = Stopwatch.GetTimestamp(); times.Add((now - last) * 1000.0 / Stopwatch.Frequency); last = now;
                     var used = GC.GetTotalMemory(false); var runs = GC.CollectionCount(0);
                     if (runs == collected && used >= memory) { asked += used - memory; counted++; }
-                    memory = used; collected = runs;
+                    memory = used; collected = runs; if (others != null) PlanCrowdLook(others, struck);
                     if (page == null) continue;
                     // Opened as the player's own key does it, turned to the unit, closed, and again.
                     var at = turn++ % 90;
@@ -48,11 +49,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     else if (at == 59) pages.Add(tabs.IsShow ? GroupController.Instance.GetCurrentCharacter()?.UniqueId : null);
                     else if (at == 60 && tabs.IsShow) tabs.ToggleShow();
                 }
+                if (others != null) result["crowd"] = PlanCrowdTold(others, struck);
                 result["to"] = Time.frameCount; result["collections"] = GC.CollectionCount(0) - first;
             }
             finally
             {
                 Application.targetFrameRate = cap; QualitySettings.vSyncCount = sync;
+                if (others != null) result["gone"] = PlanCrowdLeaves(game, others);
                 if (page != null && tabs.IsShow) tabs.ToggleShow();
             }
             if (page != null) yield return PlanWait(() => !tabs.IsShow && !tabs.gameObject.activeSelf, 10, "the closed inventory");

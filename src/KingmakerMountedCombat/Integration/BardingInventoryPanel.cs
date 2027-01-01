@@ -238,7 +238,9 @@ namespace KingmakerMountedCombat.Integration
         private static string Totals(UnitEntityData unit, ItemEntityArmor suit)
         {
             var change = BardingNumbers.Compare(unit, suit); var gifts = BardingNumbers.Gifts(unit, suit);
-            return (change == null ? "" : "Armor Class " + change.ArmorClass + " to " + change.NewArmorClass + ", speed " + change.Speed + " to " + change.NewSpeed + ".\n") +
+            var checks = change == null ? "" : BardingNumbers.Checks(change, true);
+            return (change == null ? "What it changes on the sheet shows once it is worn.\n" : "Armor Class " + change.ArmorClass + " to " + change.NewArmorClass + ", speed " + change.Speed + " to " + change.NewSpeed + ".\n" +
+                    (change.Attack == 0 ? "" : "Attack " + (change.Attack > 0 ? "+" : "") + change.Attack + ".\n") + (checks == null ? "What it changes on armor checks shows once it is worn.\n" : checks.Length == 0 ? "" : checks + ".\n")) +
                 (gifts.Length == 0 ? "" : char.ToUpperInvariant(gifts[0]) + gifts.Substring(1) + ".\n");
         }
 

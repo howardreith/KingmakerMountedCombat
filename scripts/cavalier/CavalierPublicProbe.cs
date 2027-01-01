@@ -306,6 +306,7 @@ public static partial class CavalierChassisProbe
             PublicStandIn(world, typeof(CharacterBuildController).GetMethod("Commit", F)); PublicStandIn(world, typeof(CharacterBuildController).GetMethod("SetClass", F));
             PublicStandIn(world, typeof(LevelUpController).GetMethod("Cancel", F)); PublicStandIn(world, typeof(SaveManager).GetMethod("get_SavePath", F)); PublicStandIn(world, typeof(UnitDescriptor).GetMethod("get_Pet", F)); PublicStandIn(world, K("KingmakerMountedCombat.Diagnostics.CavalierBenefitObservation").GetMethod("Observe", F));
             world.Patch(typeof(LevelUpState).GetConstructors(F).Single(x => !x.IsStatic), null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicFace", F)));
+            PublicStandIn(world, typeof(SaveManager).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash", true).GetMethod("get_Folder", F));
             PublicStandIn(world, typeof(Player).GetMethod("get_AllCharacters", F)); world.Patch(host.GetMethod("PublicWorld", F), null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicStanding", F))); PublicWorldStands(world); PublicNamed(world, build, m => true); PublicNamed(world, steps, m => true); PublicNamed(world, host, m => m.Name.Contains("Public"));
             PublicStandIn(world, typeof(Kingmaker.Blueprints.Facts.BlueprintUnitFact).GetMethod("get_Name", F));
             PublicAdmission(n, service);
@@ -374,6 +375,7 @@ public static partial class CavalierChassisProbe
                 return new JObject { { "id", owner.Unit.UniqueId }, { "ownedPets", pet == null ? 0 : 1 }, { "rank", rank }, { "pet", pet == null ? null : new JObject { { "id", pet.UniqueId }, { "blueprint", pet.Blueprint.AssetGuid }, { "master", owner.Unit.UniqueId }, { "characterLevel", pet.Descriptor.Progression.CharacterLevel }, { "classLevel", pet.Descriptor.Progression.CharacterLevel }, { "canLevelUp", false } } } };
             case "get_Pet": return PublicPet(n, (UnitDescriptor)args[0]);
             case "Observe": return new JArray();
+            case "get_Folder": return Path.Combine((string)Get(publicNow["scope"], "Root") ?? Path.GetTempPath(), "no-areas"); // The party has left no place.
             case "get_Name": return PublicNameOf((UnityEngine.Object)args[0]);
             case "IsExactAuthority": return !PublicHas("unbound") && ReferenceEquals(args[1], publicNow["scope"]);
             case "get_SavePath": object elsewhere; return publicNow.TryGetValue("savePath", out elsewhere) && elsewhere != null ? elsewhere : Get(publicNow["scope"], "Root");

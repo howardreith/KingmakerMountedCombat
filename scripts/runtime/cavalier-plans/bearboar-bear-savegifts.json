@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "bearboar-bear-savegifts",
-  "purpose": "The three named suits around a save: The Last Outrider on the Horse, Cartguard on the ridden Bear and Stagrunner in the bags. The loading run looks at each gift, takes Cartguard off the Bear, puts Stagrunner on it and Cartguard on the Horse, and takes both off.",
+  "purpose": "The four named suits around a save: The King's Courier on the Horse, Cartguard on the ridden Bear, Stagrunner and The Last Outrider in the bags. The loading run looks at each gift, takes Cartguard off the Bear, puts Stagrunner on it and Cartguard and then The Last Outrider on the Horse, and takes both off.",
   "cases": [
     "the pair is mounted and measured before the save",
     "the game wrote one save of the mounted pair",
@@ -37,7 +37,9 @@
     {"id": "buy-cart", "do": "barding", "unit": "riderMount", "act": "buy", "item": "9b5900e0cc020332de6430ac46ee0509"},
     {"id": "stock-outrider", "do": "barding", "unit": "riderMount", "act": "stock", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
     {"id": "buy-outrider", "do": "barding", "unit": "riderMount", "act": "buy", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
-    {"id": "wear-horse", "do": "barding", "unit": "ownerMount", "act": "wear", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
+    {"id": "stock-courier", "do": "barding", "unit": "riderMount", "act": "stock", "item": "a8655d77220e123dfc042b590a242ac2"},
+    {"id": "buy-courier", "do": "barding", "unit": "riderMount", "act": "buy", "item": "a8655d77220e123dfc042b590a242ac2"},
+    {"id": "wear-horse", "do": "barding", "unit": "ownerMount", "act": "wear", "item": "a8655d77220e123dfc042b590a242ac2"},
     {"id": "wear-bear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "9b5900e0cc020332de6430ac46ee0509"},
     {"id": "mount", "do": "mount", "actor": "rider"},
     {"id": "settle", "do": "wait", "count": 3, "for": "seconds"},

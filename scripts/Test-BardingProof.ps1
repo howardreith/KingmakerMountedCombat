@@ -57,7 +57,7 @@ Test-Plan 'barding-horse' $horse 'a breastplate without its check penalty' 'mobi
 Test-Plan 'barding-horse' $horse 'another suit sold' 'the traded suit before' { (Row 'sell').thing = 9 }
 Test-Plan 'barding-horse' $horse 'a control nobody could reach' 'player''s clicks' { (Row 'take-off').click.reached = $false }
 Test-Plan 'barding-horse' $horse 'a bonus left behind' 'the bare Horse' { Truly (Row 'take-off') 'ac' 24 }
-Test-Plan 'barding-horse' $horse 'a refusal without its reason' 'the list says' { (Row 'no-medium').rows = @('Barding', 'Leather Barding: worn, take off', 'Breastplate Barding: put on: AC +4, speed -15') }
+Test-Plan 'barding-horse' $horse 'a refusal without its reason' 'the list says' { (Row 'no-medium').rows = @('Barding', 'Leather Barding: worn, take off', 'Breastplate Barding: put on: AC +4, speed -15, armor checks -4') }
 Test-Plan 'barding-horse' $horse 'a sheet that still shows the old armor class' 'ac on the sheet' { (Row 'wear').sheet.ac = (Row 'wear').before.ac }
 Test-Plan 'barding-horse' $horse 'a list where the game''s own slot is open' 'has no business' { (Row 'wear').place.reached = $true }
 Test-Plan 'barding-horse' $horse 'a missing picture' 'pictures' { (Row 'wear').shots = @((Row 'wear').shots[0]) }

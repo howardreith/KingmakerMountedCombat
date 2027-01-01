@@ -9,7 +9,7 @@ function Resized($Image, [int]$Size) {
     $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'; $g.CompositingQuality = 'HighQuality'; $g.DrawImage($Image, 0, 0, $Size, $Size); $g.Dispose(); return $to
 }
 try {
-    $names = 'Stagrunner', 'Cartguard', 'LastOutrider'; $sheet = New-Object Drawing.Bitmap 640, 200; $s = [Drawing.Graphics]::FromImage($sheet); $s.Clear([Drawing.ColorTranslator]::FromHtml('#d8c69c')); $at = 0
+    $names = 'Stagrunner', 'Cartguard', 'LastOutrider', 'KingsCourier'; $sheet = New-Object Drawing.Bitmap 852, 200; $s = [Drawing.Graphics]::FromImage($sheet); $s.Clear([Drawing.ColorTranslator]::FromHtml('#d8c69c')); $at = 0
     foreach ($name in $names) {
         $page = Join-Path $work "$name.html"; $svg = [IO.File]::ReadAllText((Join-Path $source "$name.svg")).Replace('<svg ', '<svg width="512" height="512" ')
         [IO.File]::WriteAllText($page, "<!doctype html><html><body style='margin:0;background:transparent'>$svg</body></html>"); $big = Join-Path $work "$name.png"

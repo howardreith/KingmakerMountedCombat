@@ -36,7 +36,7 @@ function Play([string]$Plan, [string]$Mine, [string]$Other, [int]$Money) {
     }
     return @{ steps = $steps; events = $events; units = @{ rider = @{ id = 'Man' }; owner = @{ id = 'Man' }; riderMount = @{ id = $Mine }; ownerMount = @{ id = $Other } } }
 }
-foreach ($n in 'barding-plain','barding-seen','barding-swaps','barding-fought') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
+foreach ($n in 'barding-plain','barding-seen','barding-swaps','barding-fought','barding-crowded') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
 
 # ---- one suit's life with nothing drawn
 $life = Play 'barding-plain' 'Bear' 'Horse' 1500
@@ -117,4 +117,13 @@ Try-Fought 'a look that stops the game in a fight' 'one look at the animals took
 Try-Fought 'a look that stops the game on the way down' 'one look at the animals took 345' { (Row 'end').service.longest = 345 }
 Try-Fought 'an armor made anew and thrown away in the fight' 'armors made and kept' { foreach ($x in $run.steps) { if ($x.id -cin 'ridden-drawn-3','fought-drawn-3','end') { $x.result.service.builds += 1 } } }
 Try-Fought 'an armor nobody took off' 'at the end' { (Row 'end').service.parts = 1 }
+$crowded = Play 'barding-crowded' 'Horse' 'Bear' 2000; foreach ($x in $crowded.steps) { if ([string]$x.id -clike 'fight-*') { $x.result.crowd = @{ count = 10; fighting = 10; struck = 8 }; $x.result.gone = $true } }
+function Try-Crowd([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-crowded' $crowded $What $Refusal $Change }
+Try-Crowd 'a sound run' ''
+Try-Crowd 'a crowd that is not there' 'no ten more enemies' { (Row 'fight-plain-2').PSObject.Properties.Remove('crowd') }
+Try-Crowd 'a crowd of which two fell or fled' 'no ten more enemies' { (Row 'fight-drawn-3').crowd.fighting = 8 }
+Try-Crowd 'a crowd that only stands there' 'only 1 of them struck' { (Row 'fight-drawn-1').crowd.struck = 1 }
+Try-Crowd 'a crowd that stays' 'Somebody of the crowd stayed' { (Row 'fight-plain-1').gone = $false }
+Try-Crowd 'drawn armor that makes the crowded fight slower' 'fight: a frame takes' { Slower 'fight-drawn-*' 1.6 }
+$d = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-crowded.json")); @($d.steps | Where-Object { $_.id -ceq 'still-warm' })[0] | Add-Member crowd 10; Try-Reader 'a crowd without a fight' 'brings its crowd to no fight' { Assert-KmcCavalierPlanDocument $d }
 Write-Output "Barding, the end: $($script:passed) checks passed."

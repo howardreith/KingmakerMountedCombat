@@ -13,7 +13,7 @@ namespace KingmakerMountedCombat.Diagnostics
 {
     // The act "draw" of the step "barding": the armor as it is drawn on an animal now, by objects and numbers, with pictures where the step asks for them. "by" switches the
     // drawing off for this run ("hidden"), lets every model count as unreadable ("unreadable"), does what switching the mod off does to it ("stopped"), and back ("shown"); it also
-    // hides the animal alone for a moment ("apart"), opens the equipment page's figure of it ("figure"), or measures it from now until the next plain look, through all that goes on ("watch"). To "count" is to say what is there, without the seconds it takes to measure how it lies.
+    // hides the animal alone for a moment ("apart"), opens the equipment page's figure of it ("figure"), or measures it from now until the next plain look or the next watch, through all that goes on ("watch"). To "count" is to say what is there, without the seconds it takes to measure how it lies.
     internal sealed partial class RuntimeAutomationHost
     {
         private IEnumerator PlanBardingDrawn(Game game, UnitEntityData unit, string how, bool pictures, string id, JObject result)
@@ -32,13 +32,13 @@ namespace KingmakerMountedCombat.Diagnostics
             var rider = unit.Descriptor.Master.Value;
             if (how == "apart") result["apart"] = BardingApart(unit, rider);
             if (how == "figure") { var figure = new JObject(); result["figure"] = figure; yield return PlanBardingFigure(game, unit, figure); }
-            if (how == null && planBardingWatch != null) { planBardingWatch.Tell(result, planTrace.Events.Count); planBardingWatch = null; }
+            if ((how == null || how == "watch") && planBardingWatch != null) { planBardingWatch.Tell(result, planTrace.Events.Count); planBardingWatch = null; }
             result["drawn"] = BardingDrawn(unit); if (how != "count") result["lies"] = BardingLies(unit);
             result["others"] = new JArray(planUnits.Values.Distinct().Where(other => other != unit && other.Descriptor.IsPet && other.View != null).Select(other => (object)BardingDrawn(other)).ToArray());
             result["service"] = BardingDrawnTotals(); if (how == "count") yield break;
             result["rider"] = PlanMounted(unit) ? BardingAgainstRider(unit, rider) : null;
             result["seat"] = PlanMounted(unit) ? BardingSeat(unit, rider) : null;
-            if (how == "watch") planBardingWatch = new BardingRide { Unit = unit, Rider = rider, Read = planTrace.Events.Count, From = planTrace.Events.Count };
+            if (how == "watch") planBardingWatch = new BardingRide { Unit = unit, Rider = rider, Read = planTrace.Events.Count, From = planTrace.Events.Count }.Begin(() => PlanMounted(unit), planUnits.Values.Distinct().Where(other => other != unit && other.Descriptor.IsPet).ToArray());
             if (!pictures) yield break;
             var tall = unit.View.transform.lossyScale.y; var distance = 7f * Math.Max(1f, tall); var name = "barding-" + id;
             foreach (var view in new[] { new { Name = "side", Yaw = 90f, High = 1.4f }, new { Name = "front", Yaw = 35f, High = 1.7f }, new { Name = "rear", Yaw = 150f, High = 2.0f } })
@@ -94,7 +94,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var service = BardingAppearanceService.Current;
             return new JObject
             {
-                ["attachments"] = service.Attachments, ["builds"] = service.MeshBuilds, ["refusals"] = service.Refusals, ["fits"] = service.FitCount, ["pictures"] = service.PictureCount, ["stained"] = service.StainedCount, ["lastFit"] = Math.Round(service.LastFitMilliseconds, 1), ["longest"] = Math.Round(service.LongestLookMilliseconds, 1),
+                ["attachments"] = service.Attachments, ["builds"] = service.MeshBuilds, ["refusals"] = service.Refusals, ["fits"] = service.FitCount, ["pictures"] = service.PictureCount, ["stained"] = service.StainedCount, ["lastFit"] = Math.Round(service.LastFitMilliseconds, 1), ["longest"] = Math.Round(service.LongestLookMilliseconds, 1), ["cleared"] = service.LongestLookCollections,
                 ["parts"] = Resources.FindObjectsOfTypeAll<BardingBinding>().Length,
                 // The same without the marks: whatever in the game shows a mesh of this service.
                 ["renderers"] = Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>().Count(own => own.sharedMesh != null && own.sharedMesh.name == BardingAppearanceService.ObjectName),
@@ -410,8 +410,27 @@ namespace KingmakerMountedCombat.Diagnostics
             internal UnitEntityData Unit, Rider; internal readonly JObject Seen = new JObject(); internal float Next; internal int Looks, Missed;
             // How far the trace was read, where it stood when the watch began, and the swings that were looked at, by their numbers in it.
             internal int Read, From; internal readonly JArray Blows = new JArray(); internal readonly BardingLasting Always = new BardingLasting(); internal readonly Dictionary<string, BardingLasting> By = new Dictionary<string, BardingLasting>();
+            // The first drawn frames in which somebody rides, up to 240, as the camera is about to draw them, after everything that changes a view: the frame, its time, how wide the back of the armor that is seen is
+            // open (-1 when none is seen), and how many other animals' armors are seen. An armor is made beside the game, so a closed one could lie across the rider's legs in just these frames.
+            private readonly JArray first = new JArray(); private UnitEntityData[] others; private int frame; private string fault; private Camera.CameraCallback drawn;
+            internal BardingRide Begin(Func<bool> ridden, UnitEntityData[] beside)
+            {
+                others = beside; drawn = camera =>
+                {
+                    if (camera != Camera.main || Time.frameCount == frame || first.Count >= 240 || fault != null) return; frame = Time.frameCount;
+                    try
+                    {
+                        if (!ridden()) return; Func<BardingBinding, bool> seen = part => part != null && part.Renderer != null && part.Renderer.enabled && part.Renderer.gameObject.activeInHierarchy;
+                        var marks = BardingMarks(Unit.View).Where(seen).ToArray();
+                        first.Add(new JArray(frame, Math.Round(Time.unscaledTime, 3), marks.Length == 0 ? -1.0 : Math.Round(marks.Min(mark => mark.Key.Saddle), 3), others.Count(other => seen(BardingAppearanceService.On(other.View)))));
+                    }
+                    catch (Exception exception) { fault = exception.GetType().Name + ": " + exception.Message; }
+                };
+                Camera.onPreCull += drawn; return this;
+            }
             internal void Tell(JObject result, int to)
             {
+                Camera.onPreCull -= drawn; result["first"] = new JObject { ["due"] = Math.Round(BardingFits.Of(Unit.Blueprint.AssetGuid).Opening(false, true), 3), ["frames"] = first, ["fault"] = fault };
                 foreach (var kind in By) ((JObject)Seen[kind.Key])["lasts"] = kind.Value.Told();
                 result["motion"] = Seen; var always = Always.Told(); always["looks"] = Looks; always["missed"] = Missed; always["from"] = From; always["to"] = to; always["blows"] = Blows; result["always"] = always;
             }

@@ -562,6 +562,8 @@ public static partial class CavalierChassisProbe
             var game = Blank<Game>(); Put(game, "Rulebook", new Rulebook()); Put(game, "TimeController", Blank<Kingmaker.Controllers.TimeController>());
             var player = Blank<Player>(); Put(player, "Difficulty", FormatterServices.GetUninitializedObject(typeof(Player).GetField("Difficulty", F).FieldType));
             var state = FormatterServices.GetUninitializedObject(typeof(Game).GetField("State", F).FieldType); Put(state, "PlayerState", player); Put(state, "Units", new Kingmaker.EntitySystem.EntityPool<UnitEntityData>()); Put(game, "State", state);
+            // A loaded campaign always has these two, and the check before a removal looks through them for suits of barding.
+            Put(state, "MapObjects", new Kingmaker.EntitySystem.EntityPool<Kingmaker.EntitySystem.Entities.MapObjectEntityData>()); Put(state, "SavedAreaStates", new List<Kingmaker.EntitySystem.AreaPersistentState>()); Put(player, "SharedVendorTables", new Kingmaker.UnitLogic.Parts.SharedVendorTables());
             instance.SetValue(null, game);
             catalogRoot = New<BlueprintRoot>("BlueprintRoot"); catalogRoot.Progression = Blank<ProgressionRoot>();
             catalogRoot.Progression.CharacterClasses = new[] { n.Fighter, n.Wizard }; catalogRoot.Progression.AnimalCompanion = n.Animal; catalogRoot.Progression.XPTable = Table("XPTable", level => level * 1000);

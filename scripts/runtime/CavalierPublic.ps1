@@ -680,6 +680,21 @@ function Assert-KmcPublicLoaded($Request, $Holder, $Producer) {
     }
 }
 
+# Barding (review R2): both merchants' tables stood with the mod's suits while the clean save was made, a suit in the bags stopped the preparation by its name and wrote nothing, and
+# afterwards every suit and every memory is back on the tables. That the save itself names none of them is the preparation's own scan (cleanup.hits) and the run without the mod.
+function Assert-KmcPublicBarding($Removal) {
+    $b = Read-KmcPublic $Removal 'barding'; Assert-KmcPublic ($b -isnot [string]) 'the suits were not offered in this campaign'
+    $leather = '14a227093a21b7f73c8b5fe05329c937'; $oleg = 'f720440559fc00949900bfa1575196ac'; $smith = '7de959347266092448d8a72089ef9778'
+    $stand = @(Read-KmcPublicRows $b 'tables.stand'); $known = @(Read-KmcPublicRows $b 'tables.remembered')
+    Assert-KmcPublic (@($stand | Where-Object { $_.StartsWith($oleg) }).Count -eq 2 -and @($stand | Where-Object { $_.StartsWith($smith) }).Count -eq 9 -and $stand.Count -eq 11 -and $stand -ccontains "$oleg has ${leather}x2") ('the two tables do not have their first suits: ' + ($stand -join ', '))
+    Assert-KmcPublic ((@($known | ForEach-Object { $_ -creplace ' knows ', ' has ' } | Sort-Object) -join ',') -ceq (@($stand | Sort-Object) -join ',')) 'the campaign remembers other suits than the tables have'
+    $had = [long](Read-KmcPublic $b 'moneyBefore'); $paid = [long](Read-KmcPublic $b 'moneyBought'); $got = [long](Read-KmcPublic $b 'moneySold')
+    Assert-KmcPublic ($had - $paid -eq 40 -and $got - $paid -eq 10 -and (Test-KmcPublicList (Read-KmcPublic $b 'bags') @("${leather}x1")) -and [long](Read-KmcPublic $b 'bagsAfter') -eq 0) 'the suit was not bought for 40 gold and sold back for 10'
+    $refusal = Read-KmcPublic $b 'refusal'; Read-KmcPublicFlag $refusal 'accepted' $false; $names = @(Read-KmcPublicRows $refusal 'references')
+    Assert-KmcPublic ((Read-KmcPublic $refusal 'state') -ceq 'Refused' -and $names.Count -eq 1 -and $names[0].Contains('Leather Barding')) ('the suit in the bags is not the one reason: ' + ($names -join ' | '))
+    Assert-KmcPublic (Test-KmcPublicSame (Read-KmcPublic $refusal 'filesBefore') (Read-KmcPublic $refusal 'filesAfter')) 'the refused preparation wrote a save'
+    foreach ($part in 'stand','remembered') { foreach ($later in 'tablesSold','tablesAfter') { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $b "$later.$part") @(Read-KmcPublicRows $b "tables.$part")) ("${later}: what is $part is not as it was") } }
+}
 function Assert-KmcPublicRemoval($Request, $Public, $Five, $Teamwork, $Feat) {
     $source = $Request.cavalierCold; $removal = Read-KmcPublic $Public 'removal'; $main = [string]$source.mainId
     # The halfling's own cast of the Will ward, successful, for exactly one use of it; it stood on him and on the main character, once on each.
@@ -738,6 +753,7 @@ function Assert-KmcPublicRemoval($Request, $Public, $Five, $Teamwork, $Feat) {
         foreach ($name in @('orders','bonds','ofMod','selections','pools','abilities','toggles','benefits','bar')) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $unit $name) @()) ('the retrained ' + $row[0] + ' keeps ' + $name) }
     }
     # Accepted: one save of the preparation's own name, checked by it, and the bars' own memory back.
+    Assert-KmcPublicBarding $removal
     Read-KmcPublicFlag $removal 'acceptance.accepted' $true
     Assert-KmcPublic (@(Read-KmcPublicRows $removal 'acceptance.references').Count -eq 0) 'the accepted preparation still names something'
     $cleanup = Read-KmcPublic $removal 'cleanup'
@@ -864,7 +880,7 @@ function Assert-KmcPublicMemory($Before, $After) {
 # The identities the mod registers: the start without the mod looks for each of them. The candidate's own list is pinned here by its digest, in the
 # commit the candidate is built from; Test-CavalierPublic.ps1 compares the pin with the compiled product. The removal run, the observer's request
 # and the set the observer really used all have to be this list.
-$KmcPublicRegistry = '4a08a2c51ce9d2830e73ce7982bbea00f2b5eef4d352b643c0436032c142900f'
+$KmcPublicRegistry = '2a903025017ecd1252d3029b139b84dcdb746dbb21a98815fa5055f38c9bb371'
 function Get-KmcPublicRegistry($Ids) {
     $sorted = [string[]]@($Ids); [Array]::Sort($sorted, [StringComparer]::Ordinal); $sha = [Security.Cryptography.SHA256]::Create()
     try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes(($sorted -join "`n")))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }

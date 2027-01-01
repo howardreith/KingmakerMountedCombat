@@ -31,11 +31,11 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 // From here on the mod offers its suits, as if it had only now been added to the campaign.
                 result["before"] = SiteRows(); BardingOffer.Open = true;
-                yield return PlanWait(() => SiteRows().Count == 3, 10, "the rows of the three finds");
+                yield return PlanWait(() => SiteRows().Count == BardingFinds.All.Count(row => !row.Former), 10, "the rows of the finds");
                 result["after"] = SiteRows(); yield break;
             }
             if (!PlanPeace(game) || !fixtureAdmission.Away) throw new InvalidOperationException("There is no place to look at");
-            var find = BardingFinds.All.Single(row => row.Suit == (string)step["find"]); var suit = BardingBlueprintIds.Guid(find.Suit);
+            var find = BardingFinds.All.Single(row => row.Suit == (string)step["find"] && row.Former == (step["former"] != null && (bool)step["former"])); var suit = BardingBlueprintIds.Guid(find.Suit);
             if (act == "retire")
             {
                 // As the story does with a place it has done with (MarkAreaFinished): what the game kept of it is thrown away, and its files stay. From another place only.
@@ -194,6 +194,8 @@ namespace KingmakerMountedCombat.Diagnostics
             using (Kingmaker.PubSubSystem.EventBus.Subscribe(new SiteLockWatch(locks)))
             using (var overlay = MovementScreenshotCaptureCoordinator.AcquireClosedUmmLease())
             {
+                // The place as a player sees it from the camera's own height, before anything is opened: what stands beside the container is for eyes.
+                game.UI.GetCameraRig().ScrollToImmediately(container.transform.position); yield return PlanFrames(60); var there = new JArray(); result["there"] = there; yield return PlanWindowShot(overlay, there, id + "-there", "barding");
                 result["clicked"] = new ClickMapObjectHandler().OnClick(view.gameObject, view.transform.position, 0); var since = elapsedSeconds;
                 yield return PlanWait(() =>
                 {

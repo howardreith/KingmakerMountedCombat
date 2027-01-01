@@ -7,7 +7,7 @@ $leather = [string](Bard 'buy-leather').thing; $plate = [string](Bard 'buy-plate
 $horse = [string](Bard 'wear').animal
 Case 'the cancelled exchange leaves everything as it was' {
     Traded (Bard 'buy-leather') 40 $true; Traded (Bard 'buy-plate') 800 $true; Offered (Bard 'wear') 'Leather Barding' 'the first suit'; Pictures (Bard 'wear') 2; Moved (Bard 'wear') 'the first suit' $leather '' '2'
-    foreach ($id in 'wear','keep','late') { Settled (Bard $id) 'Barding / Leather Barding: worn, take off / Breastplate Barding: put on: AC +4, speed -15' $id }
+    foreach ($id in 'wear','keep','late') { Settled (Bard $id) 'Barding / Leather Barding: worn, take off / Breastplate Barding: put on: AC +4, speed -15, armor checks -4' $id }
     $r = Bard 'keep'; Asked $r 'Leather Barding' 'Breastplate Barding' $horse; Unmoved $r 'the cancelled exchange'
     if ($r.done -ne $false -or (Worn $r.after 'item') -cnotlike "*:$KmcLeatherSuit") { throw 'The Horse does not keep its leather suit.' }
     Same $leather (Worn $r.after 'id') 'the kept suit'; Same 'cancelled' $r.outcome 'the answer'
@@ -24,7 +24,7 @@ Case 'a question answered after another portrait was shown, or while the window 
 }
 Case 'the confirmed exchange puts one suit on and gives the other back' {
     $r = Bard 'swap'; Asked $r 'Leather Barding' 'Breastplate Barding' $horse
-    Moved $r 'the exchange' $plate $leather '6'; Settled $r 'Barding / Breastplate Barding: worn, take off / Leather Barding: put on: AC -4, speed +15' 'the exchange'; if ((Worn $r.after 'item') -cnotlike "*:$KmcBreastplateSuit") { throw 'The breastplate is not worn.' }
+    Moved $r 'the exchange' $plate $leather '6'; Settled $r 'Barding / Breastplate Barding: worn, take off / Leather Barding: put on: AC -4, speed +15, armor checks +4' 'the exchange'; if ((Worn $r.after 'item') -cnotlike "*:$KmcBreastplateSuit") { throw 'The breastplate is not worn.' }
     Same 2 @($r.after.suits).Count 'suits'; Same 1 @($r.after.suits | Where-Object { $_.worn }).Count 'worn suits'; Same ([int]$r.before.ac + 4) $r.after.ac 'armor class'; Same $r.before.money $r.after.money 'gold'
 }
 Case 'every portrait shows its own list once, also after the window was closed and opened again' {
@@ -33,7 +33,7 @@ Case 'every portrait shows its own list once, also after the window was closed a
     foreach ($visit in '0','0-again','1','1-again') {
         $h = Seen "rider$visit"; if ($null -ne $h.shown -or $h.lists -ne 0 -or $h.buttons -ne 0 -or $h.openers -ne 0) { throw "The rider's page of visit $visit has a list." }
         $a = Seen "animal$visit"; if ($a.shown -cne $a.on -or $a.lists -ne 1 -or $a.openers -ne 0) { throw "The animal's page of visit $visit has $($a.lists) lists." }
-        Same 'Barding / Breastplate Barding: worn, take off / Leather Barding: put on: AC -4, speed +15' ($a.rows -join ' / ') "visit $visit"; Same 3 $a.buttons "visit $visit, buttons"; Same 2 $a.pictures "visit $visit, pictures"
+        Same 'Barding / Breastplate Barding: worn, take off / Leather Barding: put on: AC -4, speed +15, armor checks +4' ($a.rows -join ' / ') "visit $visit"; Same 3 $a.buttons "visit $visit, buttons"; Same 2 $a.pictures "visit $visit, pictures"
     }
     if (-not @((Bard 'pages').tooltip | Where-Object { [string]$_ -clike '*Breastplate Barding*' }).Count) { throw "The tooltip says $((Bard 'pages').tooltip -join ' / ')." }
 }
@@ -49,7 +49,7 @@ Case 'a young animal that nobody rides wears a suit of its own' {
     foreach ($look in $r.before, $r.after, (Bard 'young-off').before, (Bard 'young-off').after) { if ($look.mounted -ne $false) { throw 'Somebody rides the young animal.' } }
     Settled $r 'Barding / Leather Barding: worn, take off' 'the young animal'; $o = Bard 'young-off'; Listed $o 'Leather Barding: worn, take off' 'taking it off'; Pictures $o 2; Moved $o 'taking it off' '' $leather ''; Settled $o 'Barding / Leather Barding: put on: AC +2' 'taking it off'
     $o = Bard 'off'; Listed $o 'Breastplate Barding: worn, take off' 'taking the breastplate off'; Pictures $o 2; Moved $o 'taking the breastplate off' '' $plate ''
-    Same 'Barding / Breastplate Barding: put on: AC +6, speed -15 / Leather Barding: put on: AC +2' ((@($o.shownThen.list)[0], (@($o.shownThen.list | Select-Object -Skip 1 | Sort-Object) -join ' / ')) -join ' / ') 'the list at the end'
+    Same 'Barding / Breastplate Barding: put on: AC +6, speed -15, armor checks -4 / Leather Barding: put on: AC +2' ((@($o.shownThen.list)[0], (@($o.shownThen.list | Select-Object -Skip 1 | Sort-Object) -join ' / ')) -join ' / ') 'the list at the end'
     Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'; Same (Numbers (Bard 'swap').after) (Numbers (Bard 'horse-still').after) 'the Horse beside it'
     Same (Numbers $r.before) (Numbers (Bard 'young-off').after) 'the young animal without the suit'; Same 0 @((Bard 'off').after.suits | Where-Object { $_.worn }).Count 'worn suits at the end'
     Unbroken $Run @{ young = 'secondMount'; 'young-off' = 'secondMount' }

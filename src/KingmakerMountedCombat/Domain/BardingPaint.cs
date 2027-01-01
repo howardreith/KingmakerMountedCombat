@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace KingmakerMountedCombat.Domain
 {
-    public enum BardingPattern { Leather, Rings, Mail, Plate, Stagrunner, Cartguard, LastOutrider }
+    public enum BardingPattern { Leather, Rings, Mail, Plate, Stagrunner, Cartguard, LastOutrider, KingsCourier }
 
     // What a suit looks like: its shape by the weight class, its surface by the suit. Magic alone changes neither; a named suit has a surface of its own.
     public sealed class BardingLook
@@ -21,7 +21,7 @@ namespace KingmakerMountedCombat.Domain
             foreach (var suit in BardingSuits.All)
             {
                 var style = suit.Group < 2 ? BardingStyle.Light : suit.Group == 2 ? BardingStyle.Medium : BardingStyle.Heavy;
-                var pattern = suit.Key == "Stagrunner" ? BardingPattern.Stagrunner : suit.Key == "Cartguard" ? BardingPattern.Cartguard : suit.Key == "LastOutrider" ? BardingPattern.LastOutrider :
+                var pattern = suit.Key == "Stagrunner" ? BardingPattern.Stagrunner : suit.Key == "Cartguard" ? BardingPattern.Cartguard : suit.Key == "LastOutrider" ? BardingPattern.LastOutrider : suit.Key == "KingsCourier" ? BardingPattern.KingsCourier :
                     suit.Kind == "ChainShirt" ? BardingPattern.Rings : style == BardingStyle.Light ? BardingPattern.Leather : style == BardingStyle.Medium ? BardingPattern.Mail : BardingPattern.Plate;
                 looks[BardingBlueprintIds.Guid(suit.Key)] = new BardingLook(style, pattern);
             }
@@ -61,6 +61,7 @@ namespace KingmakerMountedCombat.Domain
                 case BardingPattern.Rings: return Scale(Ring(C(0.27f, 0.27f, 0.28f), x, y), grain);
                 case BardingPattern.Mail: return Scale(Ring(C(0.37f, 0.38f, 0.40f), x, y), grain);
                 case BardingPattern.Cartguard: return Scale(Wheel(x, y) ?? Ring(C(0.33f, 0.32f, 0.32f), x, y), grain);
+                case BardingPattern.KingsCourier: return Scale(Ribbon(x, y) ?? Ring(C(0.42f, 0.40f, 0.34f), x, y), grain);
                 case BardingPattern.LastOutrider: return Scale(Metal(C(0.16f, 0.19f, 0.25f), x, y), grain);
                 default: return Scale(Metal(C(0.34f, 0.35f, 0.38f), x, y), grain);
             }
@@ -69,7 +70,7 @@ namespace KingmakerMountedCombat.Domain
         private static Shade Edging(BardingPattern pattern, int x, int y, float grain)
         {
             var base_ = pattern == BardingPattern.Plate ? C(0.42f, 0.32f, 0.13f) : pattern == BardingPattern.LastOutrider ? C(0.46f, 0.48f, 0.53f) :
-                pattern == BardingPattern.Stagrunner ? C(0.24f, 0.17f, 0.08f) : pattern == BardingPattern.Cartguard ? C(0.32f, 0.08f, 0.06f) : C(0.15f, 0.09f, 0.05f);
+                pattern == BardingPattern.Stagrunner ? C(0.24f, 0.17f, 0.08f) : pattern == BardingPattern.Cartguard ? C(0.32f, 0.08f, 0.06f) : pattern == BardingPattern.KingsCourier ? C(0.24f, 0.07f, 0.27f) : C(0.15f, 0.09f, 0.05f);
             // A row of rivets, or on leather a dashed seam.
             var middle = 0.92f * Size; var step = 32; float dx = x % step - step / 2f, dy = y - middle; var far = (float)Math.Sqrt(dx * dx + dy * dy);
             var metal = pattern == BardingPattern.Plate || pattern == BardingPattern.LastOutrider;
@@ -99,6 +100,13 @@ namespace KingmakerMountedCombat.Domain
             const int step = 256; float dx = x % step - step / 2f, dy = y - 0.40f * Size; var far = (float)Math.Sqrt(dx * dx + dy * dy); if (far > 58f) return null;
             var spoke = Math.Abs(Math.Sin(4.0 * Math.Atan2(dy, dx))) * far < 9.0;
             return far > 47f || far < 13f || spoke ? C(0.34f, 0.08f, 0.06f) : (Shade?)null;
+        }
+
+        // A king's ribbon in purple with a golden hem, slanting over the rings, over and over along the armor.
+        private static Shade? Ribbon(int x, int y)
+        {
+            const int step = 256; var at = (x + y / 2 + Size) % step - step / 2f; var far = Math.Abs(at); if (far > 27f) return null;
+            return far > 21f ? C(0.44f, 0.33f, 0.11f) : C(0.24f, 0.07f, 0.27f);
         }
 
         // Brushed plates that overlap along the armor: each is lighter toward its free edge, throws a shadow on the next one and is held by a row of rivets.

@@ -40,7 +40,7 @@ namespace KingmakerMountedCombat.Integration
         // stay, because the game would take them for new ones when the mod is on again, and fill up what was bought out.
         internal void Publish(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId, bool on = true)
         {
-            foreach (var rows in BardingStock.Rows.GroupBy(row => row.Table))
+            foreach (var rows in BardingStock.Rows.Where(row => graph.Items.ContainsKey(row.Suit)).GroupBy(row => row.Table))
             {
                 try
                 {
@@ -85,13 +85,14 @@ namespace KingmakerMountedCombat.Integration
         {
             var game = Game.Instance; var shared = game?.Player?.SharedVendorTables;
             if (shared == null || game.CurrentlyLoadedArea?.IsCapital != true || game.CurrentMode != GameModeType.Default || LoadingProcess.Instance.IsLoadingInProcess || BardingMerchantMemory.Withholding) return;
-            foreach (var delivery in BardingStock.Deliveries)
+            foreach (var delivery in BardingStock.Deliveries.Where(delivery => graph.Deliveries.ContainsKey(delivery.Key)))
             {
                 try
                 {
                     if (!byId.TryGetValue(delivery.Quest, out var due) || !(due is BlueprintQuest quest)) throw new InvalidOperationException("the quest " + delivery.Quest + " is missing");
                     if (!byId.TryGetValue(delivery.Table, out var held) || !(held is BlueprintSharedVendorTable table)) continue; // Publish has said so
-                    if (game.Player.QuestBook.GetQuestState(quest) == QuestState.None || BardingMerchantMemory.Given(shared, table, graph.Deliveries[delivery.Key])) continue;
+                    if (delivery.Won == null ? game.Player.QuestBook.GetQuestState(quest) == QuestState.None : !Won(game, byId, delivery)) continue;
+                    if (BardingMerchantMemory.Given(shared, table, graph.Deliveries[delivery.Key])) continue;
                     // The game writes down all rows as received with a delivery: those that have not come yet would never come. After the next load both do.
                     if (BardingMerchantMemory.Behind(shared, table)) continue;
                     shared.AddLoot(table, graph.Deliveries[delivery.Key]);
@@ -103,6 +104,13 @@ namespace KingmakerMountedCombat.Integration
                     if (reported.Add(message)) logger?.Error(message);
                 }
             }
+        }
+
+        // A victory has to be one: the quest alone may be running, failed or over by another way.
+        private static bool Won(Game game, IDictionary<string, BlueprintScriptableObject> byId, BardingDelivery delivery)
+        {
+            if (!byId.TryGetValue(delivery.Won, out var held) || !(held is BlueprintQuestObjective task) || task.Quest?.AssetGuid != delivery.Quest) throw new InvalidOperationException("the task " + delivery.Won + " is missing");
+            return game.Player.QuestBook.GetObjectiveState(task) == QuestObjectiveState.Completed;
         }
 
         internal static BlueprintComponent Row(BlueprintItem item, int count, Func<string, LootItemsPackFixed> create)

@@ -4,8 +4,8 @@ param($Run)
 . (Join-Path $PSScriptRoot '../BardingChecks.ps1')
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 Case 'each of the two animals wears a named suit with its gift' {
-    Traded (Bard 'buy-stag') 2250 $true; Traded (Bard 'buy-cart') 2950 $true; Traded (Bard 'buy-outrider') 18150 $true; $horse = Bard 'wear-horse'; $bear = Bard 'wear-bear'
-    Offered $horse 'The Last Outrider' 'the Horse'; Moved $horse 'the Horse' ([string](Bard 'buy-outrider').thing) '' '12'; Offered $bear 'Cartguard' 'the Bear'; Moved $bear 'the Bear' ([string](Bard 'buy-cart').thing) '' '7'
+    Traded (Bard 'buy-stag') 2250 $true; Traded (Bard 'buy-cart') 2950 $true; Traded (Bard 'buy-outrider') 18150 $true; Traded (Bard 'buy-courier') 37550 $true; $horse = Bard 'wear-horse'; $bear = Bard 'wear-bear'
+    Offered $horse "The King's Courier" 'the Horse'; Moved $horse 'the Horse' ([string](Bard 'buy-courier').thing) '' '9'; Offered $bear 'Cartguard' 'the Bear'; Moved $bear 'the Bear' ([string](Bard 'buy-cart').thing) '' '7'
     foreach ($row in @($Run.steps | Where-Object { $_.do -ceq 'barding' })) { foreach ($look in $row.result.before, $row.result.after) { Gifted $look $row.id } }
 }
 Case 'both wear them at the save' {

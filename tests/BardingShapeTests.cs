@@ -136,11 +136,11 @@ namespace KingmakerMountedCombat.Tests
         private static void Looks()
         {
             Func<string, BardingLook> look = key => BardingLook.Of(BardingBlueprintIds.Guid(key));
-            TestRunner.Equal(17, BardingSuits.All.Count(suit => look(suit.Key) != null), "Suits with a look");
+            TestRunner.Equal(29, BardingSuits.All.Count(suit => look(suit.Key) != null), "Suits with a look");
             foreach (var suit in BardingSuits.All) TestRunner.Equal(new[] { BardingStyle.Light, BardingStyle.Light, BardingStyle.Medium, BardingStyle.Heavy }[suit.Group], look(suit.Key).Style, suit.Key);
-            foreach (var kind in new[] { "StuddedLeather", "Breastplate", "FullPlate" }) for (var magic = 1; magic < 4; magic++) TestRunner.Equal(look(kind).Pattern, look(kind + "." + magic).Pattern, kind + " with magic");
-            var named = new[] { "Stagrunner", "Cartguard", "LastOutrider" }.Select(key => look(key).Pattern).ToArray();
-            TestRunner.True(named.Distinct().Count() == 3 && !BardingSuits.Ordinary.Any(suit => named.Contains(look(suit.Key).Pattern)), "A named suit looks like another one.");
+            foreach (var kind in new[] { "StuddedLeather", "ChainShirt", "Breastplate", "FullPlate" }) for (var magic = 1; magic < 6; magic++) TestRunner.Equal(look(kind).Pattern, look(kind + "." + magic).Pattern, kind + " with magic");
+            var named = new[] { "Stagrunner", "Cartguard", "LastOutrider", "KingsCourier" }.Select(key => look(key).Pattern).ToArray();
+            TestRunner.True(named.Distinct().Count() == 4 && !BardingSuits.Ordinary.Any(suit => named.Contains(look(suit.Key).Pattern)), "A named suit looks like another one.");
             TestRunner.True(BardingLook.Of(null) == null && BardingLook.Of("9f76e9a3353e914479c5ddb4b4a82fb4") == null && BardingLook.Of(BardingBlueprintIds.Guid("Training")) == null, "Something else than a suit has a look.");
         }
 

@@ -26,16 +26,34 @@ is the game's way with any mod's rows, and it needs the mod to be taken out and 
 
 ### How it is tested
 
-- `barding-shop` (native plan): Oleg's own table in the game's trade window: the four suits beside all his own goods, bought out, one sold back; then one suit of every class and enhancement on a Horse.
+- `barding-shop` (native plan): Oleg's own table in the game's trade window: the four suits beside all his own goods, bought out, one sold back; then six suits of every class on a Horse.
 - `bearboar-bear-saveshop` and its loading run: a table with a kind bought out and one of it sold back, and a magic suit sold to him, over a save and a new process, and the last suit bought there.
 - `scripts/Test-BardingCatalog.ps1`: the written catalog, both readers against made-up faults, and the installed game's own table classes: a new campaign, one that knew Oleg before, bought out,
   sold back, sold back and visited again after weeks, rows withdrawn and offered again, the mod switched off and on, a suit enchanted by Craft Magic Items, foreign rows and lists, a missing or changed table, failed and repeated registration, and the save for removing the mod.
 
-## Saddler: nobody new at Irlene's place
+## Saddler: tried near Irlene's place, and in no ordinary game
 
-**Decision: the capital's own smith sells the suits. The saddler of the mod's own is not built.** The mission allows a new seller only if they are proven through a real upgrade of the
-capital, and says that a changed flag proves an isolated layout and no more. No save of the main campaign with a kingdom exists for these tests, so that proof cannot be had. This says the
+**Decision: the capital's own smith sells the suits. The saddler of the mod's own exists as a prototype in the test host alone.** A new seller is allowed only if they are proven through a real upgrade of the
+capital; a changed flag proves an isolated layout and no more. No save of the main campaign with a kingdom exists for these tests, so that proof cannot be had here. This says the
 proof is missing, not that such a seller is impossible.
+
+### The prototype
+
+Mara Venn is a saddler with a talk of her own (one greeting, "Show me your barding.", "Another time.") and a table of her own with the nine first designs. She is made from the game's own pieces: the figure of a citizen,
+and copies of the smith's person and talk with new words. `RuntimeAutomationHost.BardingSaddler.cs` makes her when the plan `barding-saddler` asks for it, on the free spot nearest to a horse that the survey of that square
+found, whether Irlene is there or not. Nothing else makes her: a test holds that the product outside the test host does not know her, and a plan that travels may not save.
+
+What the plan is for: in each of the two squares she stands once, can be reached, talks, trades, closes and opens again, buys back, keeps her shelf from the one square to the other, and is not in Irlene's way.
+
+What is missing before she may stand in a campaign, all of it from one disposable main campaign, a copy, with a kingdom that is upgraded from village to town in play:
+
+1. a design bought out and another sold back to her before the upgrade; after it, one reachable saddler with the same shelf, and the same again after another visit, a save in a new process and each later stage;
+2. her place and the way to it while Irlene is absent, comes, and has her shop, and beside the other sellers;
+3. a talk with her begun in the saddle;
+4. a campaign that already bought from Verdel: nothing filled up, nothing lost, and one seller at a time by the campaign's own history and not by a switch;
+5. the save for removing the mod without her, her talk and her table, loaded without the mod.
+
+Until then Verdel has the whole progression, Oleg keeps his two kinds, and BD04B3 stays open.
 
 The smith is Verdel (`478862ab88b8ef24385cb386c1644dc2`), with the table `7de959347266092448d8a72089ef9778`. He stands in every scene the game has for the square before and after the
 upgrade (`CapitalSquareVillage` `0eed7a8820af0c549a7eee0a6bd1feb9`, `CapitalSquare` `1544f37490679e4459c458199ed47240`), both with the first kingdom scenes and later. His table is
@@ -47,26 +65,39 @@ Irlene's own scene has a place for her at (12.1, -0.2, 64.6) in both squares, wi
 
 - `barding-capital` (native plan): both squares by the game's own test starts, with a suited Horse. Who sells there, whether a player walks up to the smith, where near Irlene's place
   another could stand with her and without her, a walk to the first such spot, and home again. **It shows two separate layouts. It is no played campaign and no upgrade.**
-- `scripts/Test-BardingSaddler.ps1`: the rules for a plan that travels, the survey's reader against made-up faults, and that no person, talk, spawner or vendor of the mod's own is in the product.
+- `barding-saddler` (native plan): the prototype in both squares, as above.
+- `scripts/Test-BardingSaddler.ps1`: the rules for a plan that travels, both readers against made-up faults, and that no person, talk, spawner or vendor of the mod's own is in the product outside the test host.
   A save therefore holds none either, and there is nothing of the kind for the removal to look for.
 
 | Criterion | State |
 |---|---|
 | BD04B1 | the survey, both squares apart |
-| BD04B2 | does not apply: nobody was built. Clicks on the existing seller belong to supply |
+| BD04B2 | the prototype alone, in its own plan; clicks on the existing seller belong to supply |
 | BD04B3 | not proven; it is the reason for the decision |
 | BD04B4 | the existing seller, with the absence check |
 
 ## Supply: what the capital's smith sells, and when
 
-Verdel sells all fourteen suits from his own table. He has two of each of the five plain suits and one of each +1 suit from the first visit on: those are rows, as Oleg's.
-The +2 suits come once Varnhold Vanished (`d17bf30b5c2e33544be4524d3b43c4ff`, third chapter) has begun and the +3 suits once The Twice-Born Warlord
-(`d0b158c96db81964f91208edc540cd6b`, fourth chapter) has, one of each. A quest that is over counts as begun.
+Verdel sells all twenty-five suits from his own table. He has two of each of the five plain suits and one of each +1 suit from the first visit on: those are rows, as Oleg's, nine designs.
+Then one of each of the four kinds comes with each stage:
 
-Those two are **deliveries** (`BardingStock.Deliveries`, `BardingMerchants.Deliver`): a list of goods of the mod's own that is added to his table by the game's own call, just as the game's capital
+| Stage | The mod asks for | Suits | Designs in all |
+|---|---|---|---|
+| Varnhold Vanished | the quest `d17bf30b5c2e33544be4524d3b43c4ff` has begun | +2 | 13 |
+| The Twice-Born Warlord | the quest `d0b158c96db81964f91208edc540cd6b` has begun | +3 | 17 |
+| War of the River Kings | the quest `a78ca15e92890294081d042743e8b34a` has begun | +4 | 21 |
+| Irovetti has fallen | its task "Fight Irovetti in the palace" `d9f498d3d6a34c446ae5676f4bb4afa9` is **done** | +5 | 25 |
+
+A quest that is over, or failed, counts as begun. The last stage is a victory and asks for one: the game marks that task as done when Irovetti falls in the palace and in no other way, so a war that is
+over by another end, or was lost, brings no +5. All of it is there at the first visit to the capital after that moment; it does not wait for a day or a quarter of the kingdom.
+
+Those four are **deliveries** (`BardingStock.Deliveries`, `BardingMerchants.Deliver`): a list of goods of the mod's own that is added to his table by the game's own call, just as the game's capital
 adds goods to another merchant in the third chapter. The save keeps which deliveries a table has had, sold or not, and that is the only record: no flag and no counter of the mod's own. So
-each comes once, a campaign that is already in the fourth chapter gets both with the first visit, and nothing is ever filled up again. The mod looks once a second, only in the capital, and never
+each comes once, a campaign that is already further on gets all that are due with the first visit, and nothing is ever filled up again. The mod looks once a second, only in the capital, and never
 in a trade, a load or a save.
+
+The first two deliveries are those of the older review builds, under the same identities, with a chain shirt more in each. The game compares what a delivery holds with what the table had of it whenever the table is
+first opened after a load, and adds the difference once: a campaign that had the deliveries without the chain shirts gets exactly those, and a suit that was bought out of them does not come back.
 
 Limits, by the game's own way with rows:
 
@@ -80,8 +111,11 @@ none; a test holds that. A player who names a suit in that mod's own search can 
 
 ### How it is tested
 
-- `barding-supply` (native plan): a player clicks on Verdel, asks for his goods in his own talk and trades in his window: the first eight suits, a light, a medium and a heavy one bought, the last of
-  a kind, a chapter that begins, a +2 suit, one sold back, the town's square with the same shelf, the fourth chapter, a +3 suit, and home, where it goes on the Horse. The squares are the
-  game's own test starts and a chapter begins by the first task of its quest alone. **No played campaign, no real upgrade of the capital.**
+- `barding-supply` (native plan): a player clicks on Verdel, asks for his goods in his own talk and trades in his window: the first nine suits, a light, a medium and a heavy one bought, the last of
+  a kind, a chapter that begins, a +2 suit, one sold back, the town's square with the same shelf, the fourth chapter, the war, the victory, a +5 suit, and home, where it goes on the Horse. The squares are the
+  game's own test starts and a chapter begins by the first task of its quest alone. The task in the palace is only written down as done: the game's own way to do that would also unlock an achievement
+  on the account of whoever runs the test. **No played campaign, no real upgrade of the capital.**
+- `barding-tiers-light` and `barding-tiers-heavy` (native plans): every one of the twenty-five bought for its price, put on the Horse in the place of the one before, compared with the question and the sheet, and sold
+  for a quarter. `scripts/Test-BardingTiers.ps1` holds their rules and reader.
 - `scripts/Test-BardingSupply.ps1`: that plan's rules and reader, and with the game's own table classes: chapter by chapter, a campaign far on, one that knew Verdel before the mod, a chapter
   that is over, bought out and sold back over loads, a table without a memory, outside the capital, during a trade, the save for removing the mod, a missing table and a missing quest.

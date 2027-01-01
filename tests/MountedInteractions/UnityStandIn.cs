@@ -414,6 +414,102 @@ public static class UnityStandIn
         if (keepWorldPlace) SetPositionAndRotation(t, ref position, ref rotation);
     }
 
+    // ---- What is drawn: kept as it was given, never drawn ----
+
+    private static readonly ConditionalWeakTable<object, Dictionary<string, object>> Drawn = new ConditionalWeakTable<object, Dictionary<string, object>>();
+    private static T Kept<T>(object o, string name, T otherwise) { object value; return Drawn.GetOrCreateValue(o).TryGetValue(name, out value) ? (T)value : otherwise; }
+    private static void Keep(object o, string name, object value) => Drawn.GetOrCreateValue(o)[name] = value;
+
+    // How many copies of a material fail from now on, as when the graphics card has just lost it.
+    public static int MaterialsFail;
+
+    [Native("UnityEngine.Renderer::get_sharedMaterial()")] public static Material GetRendererSharedMaterial(Renderer o) => Kept<Material>(o, "sharedMaterial", null);
+    [Native("UnityEngine.Renderer::set_sharedMaterial(UnityEngine.Material)")] public static void SetRendererSharedMaterial(Renderer o, Material value) => Keep(o, "sharedMaterial", value);
+    [Native("UnityEngine.Renderer::get_sharedMaterials()")] public static Material[] GetRendererSharedMaterials(Renderer o) => new[] { GetRendererSharedMaterial(o) };
+    [Native("UnityEngine.Renderer::get_enabled()")] public static bool GetRendererEnabled(Renderer o) => Kept(o, "enabled", true);
+    [Native("UnityEngine.Renderer::set_enabled(System.Boolean)")] public static void SetRendererEnabled(Renderer o, bool value) => Keep(o, "enabled", value);
+    [Native("UnityEngine.Renderer::get_receiveShadows()")] public static bool GetRendererReceiveShadows(Renderer o) => Kept(o, "receiveShadows", default(bool));
+    [Native("UnityEngine.Renderer::set_receiveShadows(System.Boolean)")] public static void SetRendererReceiveShadows(Renderer o, bool value) => Keep(o, "receiveShadows", value);
+    [Native("UnityEngine.Renderer::get_shadowCastingMode()")] public static UnityEngine.Rendering.ShadowCastingMode GetRendererShadowCastingMode(Renderer o) => Kept(o, "shadowCastingMode", default(UnityEngine.Rendering.ShadowCastingMode));
+    [Native("UnityEngine.Renderer::set_shadowCastingMode(UnityEngine.Rendering.ShadowCastingMode)")] public static void SetRendererShadowCastingMode(Renderer o, UnityEngine.Rendering.ShadowCastingMode value) => Keep(o, "shadowCastingMode", value);
+    [Native("UnityEngine.SkinnedMeshRenderer::get_sharedMesh()")] public static Mesh GetSkinnedMeshRendererSharedMesh(SkinnedMeshRenderer o) => Kept<Mesh>(o, "sharedMesh", null);
+    [Native("UnityEngine.SkinnedMeshRenderer::set_sharedMesh(UnityEngine.Mesh)")] public static void SetSkinnedMeshRendererSharedMesh(SkinnedMeshRenderer o, Mesh value) => Keep(o, "sharedMesh", value);
+    [Native("UnityEngine.SkinnedMeshRenderer::get_bones()")] public static Transform[] GetSkinnedMeshRendererBones(SkinnedMeshRenderer o) => Kept(o, "bones", new Transform[0]);
+    [Native("UnityEngine.SkinnedMeshRenderer::set_bones(UnityEngine.Transform[])")] public static void SetSkinnedMeshRendererBones(SkinnedMeshRenderer o, Transform[] value) => Keep(o, "bones", value);
+    [Native("UnityEngine.SkinnedMeshRenderer::get_rootBone()")] public static Transform GetSkinnedMeshRendererRootBone(SkinnedMeshRenderer o) => Kept<Transform>(o, "rootBone", null);
+    [Native("UnityEngine.SkinnedMeshRenderer::set_rootBone(UnityEngine.Transform)")] public static void SetSkinnedMeshRendererRootBone(SkinnedMeshRenderer o, Transform value) => Keep(o, "rootBone", value);
+    [Native("UnityEngine.SkinnedMeshRenderer::get_quality()")] public static SkinQuality GetSkinnedMeshRendererQuality(SkinnedMeshRenderer o) => Kept(o, "quality", default(SkinQuality));
+    [Native("UnityEngine.SkinnedMeshRenderer::set_quality(UnityEngine.SkinQuality)")] public static void SetSkinnedMeshRendererQuality(SkinnedMeshRenderer o, SkinQuality value) => Keep(o, "quality", value);
+    [Native("UnityEngine.SkinnedMeshRenderer::get_updateWhenOffscreen()")] public static bool GetSkinnedMeshRendererUpdateWhenOffscreen(SkinnedMeshRenderer o) => Kept(o, "updateWhenOffscreen", default(bool));
+    [Native("UnityEngine.SkinnedMeshRenderer::set_updateWhenOffscreen(System.Boolean)")] public static void SetSkinnedMeshRendererUpdateWhenOffscreen(SkinnedMeshRenderer o, bool value) => Keep(o, "updateWhenOffscreen", value);
+    [Native("UnityEngine.SkinnedMeshRenderer::get_localBounds()")] public static Bounds GetSkinnedMeshRendererLocalBounds(SkinnedMeshRenderer o) => Kept(o, "localBounds", default(Bounds));
+    [Native("UnityEngine.SkinnedMeshRenderer::set_localBounds(UnityEngine.Bounds)")] public static void SetSkinnedMeshRendererLocalBounds(SkinnedMeshRenderer o, Bounds value) => Keep(o, "localBounds", value);
+    [Native("UnityEngine.Mesh::Internal_Create")] public static void NewMesh(Mesh o) { }
+    [Native("UnityEngine.Mesh::get_isReadable()")] public static bool IsReadable(Mesh o) => true;
+    [Native("UnityEngine.Mesh::get_vertexCount()")] public static int VertexCount(Mesh o) => GetMeshVertices(o).Length;
+    [Native("UnityEngine.Mesh::RecalculateTangents()")] public static void Tangents(Mesh o) { }
+    [Native("UnityEngine.Mesh::RecalculateBounds()")] public static void Measure(Mesh o) { }
+    [Native("UnityEngine.Mesh::get_vertices()")] public static Vector3[] GetMeshVertices(Mesh o) => Kept(o, "vertices", new Vector3[0]);
+    [Native("UnityEngine.Mesh::set_vertices(UnityEngine.Vector3[])")] public static void SetMeshVertices(Mesh o, Vector3[] value) => Keep(o, "vertices", value);
+    [Native("UnityEngine.Mesh::get_normals()")] public static Vector3[] GetMeshNormals(Mesh o) => Kept(o, "normals", new Vector3[0]);
+    [Native("UnityEngine.Mesh::set_normals(UnityEngine.Vector3[])")] public static void SetMeshNormals(Mesh o, Vector3[] value) => Keep(o, "normals", value);
+    [Native("UnityEngine.Mesh::get_uv()")] public static Vector2[] GetMeshUv(Mesh o) => Kept(o, "uv", new Vector2[0]);
+    [Native("UnityEngine.Mesh::set_uv(UnityEngine.Vector2[])")] public static void SetMeshUv(Mesh o, Vector2[] value) => Keep(o, "uv", value);
+    [Native("UnityEngine.Mesh::get_boneWeights()")] public static BoneWeight[] GetMeshBoneWeights(Mesh o) => Kept(o, "boneWeights", new BoneWeight[0]);
+    [Native("UnityEngine.Mesh::set_boneWeights(UnityEngine.BoneWeight[])")] public static void SetMeshBoneWeights(Mesh o, BoneWeight[] value) => Keep(o, "boneWeights", value);
+    [Native("UnityEngine.Mesh::get_bindposes()")] public static Matrix4x4[] GetMeshBindposes(Mesh o) => Kept(o, "bindposes", new Matrix4x4[0]);
+    [Native("UnityEngine.Mesh::set_bindposes(UnityEngine.Matrix4x4[])")] public static void SetMeshBindposes(Mesh o, Matrix4x4[] value) => Keep(o, "bindposes", value);
+    [Native("UnityEngine.Mesh::get_triangles()")] public static int[] GetMeshTriangles(Mesh o) => Kept(o, "triangles", new int[0]);
+    [Native("UnityEngine.Mesh::set_triangles(System.Int32[])")] public static void SetMeshTriangles(Mesh o, int[] value) => Keep(o, "triangles", value);
+    [Native("UnityEngine.Material::CreateWithMaterial")]
+    public static void CopyMaterial(Material made, Material source)
+    {
+        if (source == null) throw new ArgumentNullException("source");
+        if (MaterialsFail > 0) { MaterialsFail--; throw new InvalidOperationException("the material is lost"); }
+        foreach (var pair in Drawn.GetOrCreateValue(source)) Keep(made, pair.Key, pair.Value);
+    }
+    [Native("UnityEngine.Material::get_shader()")] public static Shader GetShader(Material o) => Kept<Shader>(o, "shader", null);
+    [Native("UnityEngine.Material::set_shader(UnityEngine.Shader)")] public static void SetShader(Material o, Shader value) => Keep(o, "shader", value);
+    [Native("UnityEngine.Material::GetTexturePropertyNames()")] public static string[] TextureNames(Material o) => new[] { "_MainTex", "_BumpMap" };
+    [Native("UnityEngine.Material::SetTexture(System.String,UnityEngine.Texture)")] public static void SetTexture(Material o, string name, Texture value) => Keep(o, name, value);
+    [Native("UnityEngine.Material::SetTextureScale(System.String,UnityEngine.Vector2)")] public static void SetTextureScale(Material o, string name, Vector2 value) { }
+    [Native("UnityEngine.Material::SetTextureOffset(System.String,UnityEngine.Vector2)")] public static void SetTextureOffset(Material o, string name, Vector2 value) { }
+    [Native("UnityEngine.Material::HasProperty(System.String)")] public static bool HasProperty(Material o, string name) => false;
+    [Native("UnityEngine.Texture::set_wrapMode(UnityEngine.TextureWrapMode)")] public static void SetWrap(Texture o, TextureWrapMode value) { }
+    [Native("UnityEngine.Texture::set_filterMode(UnityEngine.FilterMode)")] public static void SetFilter(Texture o, FilterMode value) { }
+    [Native("UnityEngine.Texture::set_anisoLevel(System.Int32)")] public static void SetAniso(Texture o, int value) { }
+    [Native("UnityEngine.Texture2D::LoadRawTextureData(System.Byte[])")] public static void LoadPixels(Texture2D o, byte[] pixels) { }
+    [Native("UnityEngine.Texture2D::SetPixels32(UnityEngine.Color32[])")] public static void SetPixels(Texture2D o, Color32[] pixels) { }
+    [Native("UnityEngine.Texture2D::Apply(System.Boolean,System.Boolean)")] public static void Apply(Texture2D o, bool smaller, bool forget) { }
+
+    [Native("UnityEngine.Transform::get_localToWorldMatrix_Injected")]
+    public static void ToWorldMatrix(Transform t, out Matrix4x4 r)
+    {
+        var at = WorldPosition(t); r = Matrix4x4.identity;
+        for (var c = 0; c < 3; c++) { var axis = Vector3.zero; axis[c] = 1f; var to = ToWorld(t, axis) - at; for (var k = 0; k < 3; k++) r[k, c] = to[k]; r[c, 3] = at[c]; }
+    }
+    [Native("UnityEngine.Transform::get_worldToLocalMatrix_Injected")]
+    public static void ToLocalMatrix(Transform t, out Matrix4x4 r)
+    {
+        var at = ToLocal(t, Vector3.zero); r = Matrix4x4.identity;
+        for (var c = 0; c < 3; c++) { var axis = Vector3.zero; axis[c] = 1f; var to = ToLocal(t, axis) - at; for (var k = 0; k < 3; k++) r[k, c] = to[k]; r[c, 3] = at[c]; }
+    }
+    [Native("UnityEngine.Matrix4x4::Inverse_Injected")]
+    public static void Inverse(ref Matrix4x4 m, out Matrix4x4 r)
+    {
+        // Gauss and Jordan, on the matrix beside the one that changes nothing.
+        var a = new double[4, 8];
+        for (var i = 0; i < 4; i++) { for (var k = 0; k < 4; k++) a[i, k] = m[i, k]; a[i, 4 + i] = 1; }
+        for (var i = 0; i < 4; i++)
+        {
+            var best = i; for (var k = i + 1; k < 4; k++) if (Math.Abs(a[k, i]) > Math.Abs(a[best, i])) best = k;
+            for (var k = 0; k < 8; k++) { var held = a[i, k]; a[i, k] = a[best, k]; a[best, k] = held; }
+            var by = a[i, i]; for (var k = 0; k < 8; k++) a[i, k] /= by;
+            for (var j = 0; j < 4; j++) if (j != i) { var times = a[j, i]; for (var k = 0; k < 8; k++) a[j, k] -= times * a[i, k]; }
+        }
+        r = Matrix4x4.identity; for (var i = 0; i < 4; i++) for (var k = 0; k < 4; k++) r[i, k] = (float)a[i, 4 + k];
+    }
+
     // ---- Pictures: read, never seen ----
 
     [Native("UnityEngine.Texture2D::Internal_CreateImpl")]

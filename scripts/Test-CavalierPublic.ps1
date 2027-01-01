@@ -52,6 +52,21 @@ function New-Sample([string]$Scenario, $Public) {
 }
 $samples = [ordered]@{ PUB = (New-Sample 'cavalier-public-create' ([CavalierChassisProbe]::PublicSample)); BASE = (New-Sample 'cavalier-public-base' ([CavalierChassisProbe]::PublicBase)); COLD = (New-Sample 'cavalier-public-cold' ([CavalierChassisProbe]::PublicColdSample))
     PRE = (New-Sample 'cavalier-public-pre' ([CavalierChassisProbe]::PublicOlderSample)); REM = (New-Sample 'cavalier-removal' ([CavalierChassisProbe]::PublicRemovalSample)) }
+# The offline world has no merchants: what the run records of barding is made up here, once sound and then with faults.
+Check ((Read-KmcPublic $samples.REM.game 'cavalierIsolatedCold.public.removal.barding') -ceq 'not offered') 'a campaign without the suits says so'
+function Barding-Record {
+    $oleg = 'f720440559fc00949900bfa1575196ac'; $smith = '7de959347266092448d8a72089ef9778'; $plain = '14a227093a21b7f73c8b5fe05329c937','1a933910cf6030989a79e3e27a467754','78d27fca6e096596e89cf22056b5d743','290dad4a3d51c1b1b7a1226f6fccf2ad','9ed54d2df18439da00c29efdca719e9a'
+    $stand = @(@($plain[0..1] | ForEach-Object { "$oleg has ${_}x2" }) + @($plain | ForEach-Object { "$smith has ${_}x2" }) + @('5be12256ce91e8322911a0c8d7a3d1b9','140991e7f20188d0db5b06a721749c8d','464f3a69800f5f1fc8ce193608eca1e1','2093ef9a7dd679e8054f3ff4c7de02ee' | ForEach-Object { "$smith has ${_}x1" }))
+    $table = [pscustomobject]@{ stand = $stand; remembered = @($stand | ForEach-Object { $_ -creplace ' has ', ' knows ' }) }; $files = [pscustomobject]@{ 'Manual_1_KMC_CAV.zks' = ('a' * 64) }
+    return Copy-Record ([pscustomobject]@{ tables = $table; moneyBefore = 340; moneyBought = 300; moneySold = 310; bags = @("$($plain[0])x1"); bagsAfter = 0; tablesSold = $table; tablesAfter = $table
+        refusal = [pscustomobject]@{ accepted = $false; state = 'Refused'; status = 'Not prepared'; references = @('Leather Barding is in the bags'); filesBefore = $files; filesAfter = $files } })
+}
+$samples.REM.game.cavalierIsolatedCold.public.removal.barding = Barding-Record
+foreach ($fault in @(@('not offered', 'not offered', { $r.barding = 'not offered' }), @('a table without a suit', 'first suits', { $r.barding.tables.stand = @($r.barding.tables.stand | Select-Object -Skip 1) }), @('a suit nobody remembers', 'remembers other suits', { $r.barding.tables.remembered = @($r.barding.tables.remembered | Select-Object -Skip 1) }),
+    @('another price', '40 gold', { $r.barding.moneyBought = 200 }), @('a suit still in the bags', '40 gold', { $r.barding.bagsAfter = 1 }), @('a preparation that went on', 'accepted is not', { $r.barding.refusal.accepted = $true }), @('another reason', 'not the one reason', { $r.barding.refusal.references = @('something else') }),
+    @('a save after all', 'wrote a save', { $r.barding.refusal.filesAfter = [pscustomobject]@{} }), @('a suit that did not come back to its table', 'not as it was', { $r.barding.tablesAfter.stand = @($r.barding.tablesAfter.stand | Select-Object -Skip 1) }), @('a memory that did not come back', 'not as it was', { $r.barding.tablesAfter.remembered = @() }))) {
+    $r = [pscustomobject]@{ barding = Barding-Record }; & $fault[2]; $why = Why { Assert-KmcPublicBarding $r }; Check ($why -clike "*$($fault[1])*") ("the reader refuses $($fault[0]): $why")
+}
 $producers = @{ COLD = $samples.PUB.game; REM = $samples.PUB.game; PRE = (Copy-Record ([pscustomobject]@{ cavalierIsolatedCreate = [pscustomobject]@{ control = [pscustomobject]@{ before = $samples.PRE.game.cavalierIsolatedCold.public.older.main }; owner = [pscustomobject]@{ id = 'hire-8' }; pet = [pscustomobject]@{ id = 'hire-8-pet' }
     controlOwners = @([pscustomobject]@{ unit = 'main' },[pscustomobject]@{ unit = 'hire-8' },[pscustomobject]@{ unit = 'hire-8-pet' }) } })); PUB = $null; BASE = $null }
 foreach ($name in $samples.Keys) {

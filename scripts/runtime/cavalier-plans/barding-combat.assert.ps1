@@ -21,7 +21,7 @@ Case 'each suit gives its own numbers once, and the list foretells them' {
 }
 Case 'dexterity counts up to the limit of the suit' {
     Goes 'quick-plate' 'Full Plate Barding' 0 -15; Goes 'quick-breast' 'Breastplate Barding' -1 0; Goes 'slow-plate' 'Full Plate Barding' 9 -15
-    if (-not @((Bard 'quick-plate').rows | Where-Object { [string]$_ -ceq 'Full Plate Barding: put on: no AC gain, speed -15' }).Count) { throw "The list hides that plate gains nothing: $((Bard 'quick-plate').rows -join ' / ')." }
+    if (-not @((Bard 'quick-plate').rows | Where-Object { [string]$_ -ceq 'Full Plate Barding: put on: no AC gain, speed -15, armor checks -6' }).Count) { throw "The list hides that plate gains nothing: $((Bard 'quick-plate').rows -join ' / ')." }
     # The score itself stays; what counts of it shows in the touch armor class, which no suit adds to.
     foreach ($id in 'quick-plate','quick-breast','quick-off') { Same 10 (Bard $id).after.dexterity "the dexterity of the quick Horse, $id" }; foreach ($id in 'slow-plate','slow-off') { Same -1 (Bard $id).after.dexterity "the dexterity of the slow Horse, $id" }
     $all = [int](Bard 'quick-off').after.touch - 10; Same ($all + 1) (Bard 'quick-plate').after.touch 'dexterity in plate'; Same ($all + 3) (Bard 'quick-breast').after.touch 'dexterity in the breastplate'; Same (Bard 'slow-off').after.touch (Bard 'slow-plate').after.touch 'the slow Horse in plate'

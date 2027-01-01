@@ -195,6 +195,37 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool PublicMounted(UnitDescriptor rider) => relationship.World.Registry.FindActive(rider.Unit)?.Boundary.State == RelationshipState.Mounted;
 
+        // Every suit on the two merchants' tables, and what the campaign remembers of them.
+        private static JObject PublicTables(Game game) => new JObject
+        {
+            ["stand"] = new JArray(new[] { BardingTable, SquareTable }.SelectMany(table => game.Player.SharedVendorTables.GetTable(PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintSharedVendorTable>(table)).Items
+                .Where(item => BardingOwn(item.Blueprint)).Select(item => table + " has " + item.Blueprint.AssetGuid + "x" + item.Count)).OrderBy(line => line, StringComparer.Ordinal).ToArray()),
+            ["remembered"] = new JArray(BardingMerchantMemory.Record(game.Player.SharedVendorTables).OrderBy(line => line, StringComparer.Ordinal).ToArray())
+        };
+
+        // Barding, review R2: the campaign meets both merchants' tables with the mod's suits on them. A suit in the bags stops the preparation by its name; sold back it does not, and the
+        // suits on the tables are no reason at all. The clean save is written with them there, and the game without the mod loads it in the run after this one.
+        private void PublicBardingSteps(Game game, JToken into, Func<JObject> check)
+        {
+            UnitEntityData trader = null; JObject barding = null;
+            Then("barding", () => {
+                if (BardingBlueprints.Retained.Count == 0 || !BardingOffer.Open) { into["barding"] = "not offered"; return; }
+                into["barding"] = barding = new JObject { ["tables"] = PublicTables(game) };
+                var suit = PlanBlueprint<Kingmaker.Blueprints.Items.Armors.BlueprintItemArmor>(BardingBlueprintIds.Guid("Leather")); var money = game.Player.Money; if (money < suit.Cost) game.Player.GainMoney(suit.Cost - money);
+                trader = game.EntityCreator.SpawnUnit(PlanBlueprint<BlueprintUnit>(BardingTrader), game.Player.MainCharacter.Value.Position + UnityEngine.Vector3.right * 2f, UnityEngine.Quaternion.identity, game.State.LoadedAreaState.MainState);
+                barding["moneyBefore"] = game.Player.Money;
+                game.Vendor.BeginTrading(trader);
+                try { game.Vendor.AddForBuy(trader.VendorInventory.Items.Single(item => ReferenceEquals(item.Blueprint, suit)), 1); game.Vendor.Deal(); } finally { game.Vendor.EndTraiding(); }
+                barding["moneyBought"] = game.Player.Money; barding["bags"] = new JArray(game.Player.Inventory.Items.Where(item => BardingOwn(item.Blueprint)).Select(item => (object)(item.Blueprint.AssetGuid + "x" + item.Count)).ToArray());
+                var files = PublicFiles(); barding["refusal"] = check(); barding["refusal"]["filesBefore"] = files; barding["refusal"]["filesAfter"] = PublicFiles();
+                game.Vendor.BeginTrading(trader);
+                try { game.Vendor.AddForSell(game.Player.Inventory.Items.Single(item => ReferenceEquals(item.Blueprint, suit)), 1); game.Vendor.Deal(); } finally { game.Vendor.EndTraiding(); }
+                barding["moneySold"] = game.Player.Money; barding["bagsAfter"] = game.Player.Inventory.Items.Count(item => BardingOwn(item.Blueprint)); barding["tablesSold"] = PublicTables(game);
+                trader.Destroy();
+            });
+            Then("trader gone", () => trader == null || !trader.IsInState, 10);
+        }
+
         private void PublicRemovalSteps(Game game, CavalierClassService service, UnitDescriptor sword, UnitDescriptor paw, JToken into)
         {
             var graph = service.Graph;
@@ -281,6 +312,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 Then("bar drawn", () => ++frames % 30 == 0, 20);
             }
             Then("select main again", () => PublicSelect(main.Unit));
+            PublicBardingSteps(game, into, check);
             Then("nothing left", () => { into["left"] = removal.Assess().Summary; return removal.LastAssessment.Safe; }, 60);
 
             // Accepted: one new save of the preparation's own name, admitted only now and only once.
@@ -303,6 +335,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["fileName"] = saved?.FileName, ["internalName"] = saved?.Name, ["gameId"] = saved?.GameId, ["gameName"] = saved?.GameName, ["area"] = saved?.Area?.AssetGuidThreadSafe,
                     ["sha256"] = CreateHash(saved?.FolderName), ["length"] = saved == null ? 0 : new FileInfo(saved.FolderName).Length };
                 PublicAssert(saved != null && removal.State == RemovalPreparationState.Ready && removal.CleanupReferenceHits.Count == 0, "one clean save");
+                // The goods go back on the tables of the running game once the clean save is written.
+                if (into["barding"] is JObject barding) barding["tablesAfter"] = PublicTables(game);
             });
             // The manager asks a mod that is switched off for no more frames, so it is switched on again at once; the run needs its last ones.
             Then("switch off", () => {

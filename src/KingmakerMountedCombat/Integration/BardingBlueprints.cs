@@ -10,9 +10,11 @@ using Kingmaker.Blueprints.Items.Components;
 using Kingmaker.Blueprints.Items.Ecnchantments;
 using Kingmaker.Blueprints.Items.Equipment;
 using Kingmaker.Blueprints.Loot;
+using Kingmaker.Designers.Mechanics.EquipmentEnchants;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Localization;
 using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.Visual.CharacterSystem;
 using KingmakerMountedCombat.Domain;
 
@@ -40,7 +42,11 @@ namespace KingmakerMountedCombat.Integration
         internal readonly Dictionary<string, BlueprintArmorType> Types = new Dictionary<string, BlueprintArmorType>(StringComparer.Ordinal);
         internal readonly Dictionary<string, BlueprintItemArmor> Items = new Dictionary<string, BlueprintItemArmor>(StringComparer.Ordinal);
         internal readonly Dictionary<string, BlueprintUnitLoot> Deliveries = new Dictionary<string, BlueprintUnitLoot>(StringComparer.Ordinal);
-        internal IEnumerable<BlueprintScriptableObject> All => Types.Values.Cast<BlueprintScriptableObject>().Concat(Items.Values).Concat(Deliveries.Values);
+        // The enchantment of the mod's own, if there is one.
+        internal BlueprintArmorEnchantment Gift;
+        // Why the later part of the catalog is not there: no suit, row, delivery or find of it is then, and everything else is as ever.
+        internal string Missing;
+        internal IEnumerable<BlueprintScriptableObject> All => Types.Values.Cast<BlueprintScriptableObject>().Concat(Gift == null ? new BlueprintScriptableObject[0] : new BlueprintScriptableObject[] { Gift }).Concat(Items.Values).Concat(Deliveries.Values);
     }
 
     // Each suit is an ordinary native armor item with a type of its own: a copy of the native item of that kind with this mod's identity, numbers,
@@ -74,6 +80,10 @@ namespace KingmakerMountedCombat.Integration
             ItemCachedEnchantments = Field(typeof(BlueprintItem), "m_CachedEnchantments", 0x0400688C, typeof(List<BlueprintItemEnchantment>)),
             ItemEntity = Field(typeof(BlueprintItemEquipment), "m_EquipmentEntity", 0x040068E6, Entity),
             ItemEntities = Field(typeof(BlueprintItemEquipment), "m_EquipmentEntityAlternatives", 0x040068E7, Entities),
+            GiftName = Field(typeof(BlueprintItemEnchantment), "m_EnchantName", 0x040068F7, Text),
+            GiftDescription = Field(typeof(BlueprintItemEnchantment), "m_Description", 0x040068F8, Text),
+            GiftPrefix = Field(typeof(BlueprintItemEnchantment), "m_Prefix", 0x040068F9, Text),
+            GiftSuffix = Field(typeof(BlueprintItemEnchantment), "m_Suffix", 0x040068FA, Text),
             ItemType = Field(typeof(BlueprintItemArmor), "m_Type", 0x04006936, typeof(BlueprintArmorType)),
             ItemEnchantments = Field(typeof(BlueprintItemArmor), "m_Enchantments", 0x04006939, typeof(BlueprintEquipmentEnchantment[]));
 
@@ -82,7 +92,9 @@ namespace KingmakerMountedCombat.Integration
         internal static string DescriptionKey(BardingSuit suit) => "KMC.Barding." + suit.Key + ".Description";
         internal static IEnumerable<KeyValuePair<string, string>> EnglishText => BardingSuits.All.SelectMany(suit => new[]
             { new KeyValuePair<string, string>(NameKey(suit), suit.Name), new KeyValuePair<string, string>(DescriptionKey(suit), suit.Text) })
-            .Concat(BardingSuits.Basic.Select(suit => new KeyValuePair<string, string>(TypeKey(suit), suit.TypeName)));
+            .Concat(BardingSuits.Basic.Select(suit => new KeyValuePair<string, string>(TypeKey(suit), suit.TypeName)))
+            .Concat(BardingSuits.Named.Where(suit => suit.OwnGift).SelectMany(suit => new[] { new KeyValuePair<string, string>(GiftNameKey, "Freedom of Movement"), new KeyValuePair<string, string>(GiftNameKey + ".Text", suit.Gift) }));
+        private const string GiftNameKey = "KMC.Barding.Gift.Freedom";
 
         // The graphs of this process, one for each library: a reloaded mod takes its own back, because a loaded game may already hold its items.
         internal static readonly List<BardingGraph> Retained = new List<BardingGraph>();
@@ -93,26 +105,31 @@ namespace KingmakerMountedCombat.Integration
             if (byId == null || all == null || host == null) throw new InvalidOperationException("the blueprint library is unavailable");
             foreach (var retained in Retained) if (Holds(retained, byId)) return retained;
             var own = new HashSet<string>(BardingBlueprintIds.Suits, StringComparer.Ordinal);
+            var graph = new BardingGraph();
             // Named by the identity that is taken, which need not be the one its holder gives itself.
             foreach (var entry in byId.Where(entry => own.Contains(entry.Key)).Concat(all.Where(item => !ReferenceEquals(item, null) && item.AssetGuid != null && own.Contains(item.AssetGuid))
                 .Select(item => new KeyValuePair<string, BlueprintScriptableObject>(item.AssetGuid, item))))
-                throw new InvalidOperationException("the identity " + entry.Key + " is already held by '" + (ReferenceEquals(entry.Value, null) ? "nothing" : host.NameOf(entry.Value)) + "'");
-
-            var graph = new BardingGraph();
-            foreach (var suit in BardingSuits.All)
             {
-                if (!graph.Types.TryGetValue(suit.Kind, out var type)) graph.Types.Add(suit.Kind, type = BuildType(suit, Donor<BlueprintArmorType>(byId, suit.NativeTypeGuid), host));
-                // The game's own enhancement, by its identity: an armor bonus and an eased check penalty, once each.
-                var magic = suit.EnchantmentGuid == null ? null : Donor<BlueprintArmorEnchantment>(byId, suit.EnchantmentGuid);
-                if (magic != null && magic.GetComponent<ArmorEnhancementBonus>()?.EnhancementValue != suit.Enhancement) throw new InvalidOperationException("the native enhancement " + suit.EnchantmentGuid + " is not +" + suit.Enhancement);
-                var gift = suit.GiftGuid == null ? null : Donor<BlueprintArmorEnchantment>(byId, suit.GiftGuid);
-                graph.Items.Add(suit.Key, BuildItem(suit, type, new[] { magic, gift }.Where(one => one != null).ToArray(), Donor<BlueprintItemArmor>(byId, suit.NativeItemGuid), host));
+                var taken = "the identity " + entry.Key + " is already held by '" + (ReferenceEquals(entry.Value, null) ? "nothing" : host.NameOf(entry.Value)) + "'";
+                if (!Later.Contains(entry.Key)) throw new InvalidOperationException(taken);
+                graph.Missing = graph.Missing ?? taken;
             }
+
+            foreach (var suit in BardingSuits.All.Where(suit => !suit.IsLater)) graph.Items.Add(suit.Key, Build(graph, suit, byId, host));
+            // All of it or nothing: half a catalog would be sold as if it were the whole one.
+            if (graph.Missing == null)
+                try
+                {
+                    var later = BardingSuits.All.Where(suit => suit.IsLater).ToDictionary(suit => suit.Key, suit => Build(graph, suit, byId, host));
+                    foreach (var suit in later) graph.Items.Add(suit.Key, suit.Value);
+                }
+                catch (InvalidOperationException exception) { graph.Gift = null; graph.Missing = exception.Message; }
             foreach (var delivery in BardingStock.Deliveries)
             {
+                var suits = delivery.Suits.Where(graph.Items.ContainsKey).ToArray(); if (suits.Length == 0) continue;
                 var loot = host.Create<BlueprintUnitLoot>("KMC_Barding" + delivery.Key.Replace(".", ""));
                 loot.AssetGuid = BardingBlueprintIds.Guid(delivery.Key);
-                loot.ComponentsArray = delivery.Suits.Select(suit => BardingMerchants.Row(graph.Items[suit], 1, host.Create<LootItemsPackFixed>)).ToArray();
+                loot.ComponentsArray = suits.Select(suit => BardingMerchants.Row(graph.Items[suit], 1, host.Create<LootItemsPackFixed>)).ToArray();
                 graph.Deliveries.Add(delivery.Key, loot);
             }
             var added = new List<BlueprintScriptableObject>();
@@ -132,6 +149,33 @@ namespace KingmakerMountedCombat.Integration
                 throw;
             }
             return graph;
+        }
+
+        private static readonly HashSet<string> Later = new HashSet<string>(BardingSuits.All.Where(suit => suit.IsLater).Select(suit => suit.Key).Concat(new[] { "Gift.Freedom" })
+            .Concat(BardingStock.Deliveries.Where(delivery => delivery.Suits.All(key => BardingSuits.All.Single(suit => suit.Key == key).IsLater)).Select(delivery => delivery.Key)).Select(BardingBlueprintIds.Guid), StringComparer.Ordinal);
+
+        private static BlueprintItemArmor Build(BardingGraph graph, BardingSuit suit, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
+        {
+            if (!graph.Types.TryGetValue(suit.Kind, out var type)) graph.Types.Add(suit.Kind, type = BuildType(suit, Donor<BlueprintArmorType>(byId, suit.NativeTypeGuid), host));
+            // The game's own enhancement, by its identity: an armor bonus and an eased check penalty, once each.
+            var magic = suit.EnchantmentGuid == null ? null : Donor<BlueprintArmorEnchantment>(byId, suit.EnchantmentGuid);
+            if (magic != null && magic.GetComponent<ArmorEnhancementBonus>()?.EnhancementValue != suit.Enhancement) throw new InvalidOperationException("the native enhancement " + suit.EnchantmentGuid + " is not +" + suit.Enhancement);
+            var gift = suit.GiftGuid == null ? null : suit.OwnGift ? graph.Gift = BuildGift(Donor<BlueprintBuff>(byId, suit.GiftGuid), host) : Donor<BlueprintArmorEnchantment>(byId, suit.GiftGuid);
+            return BuildItem(suit, type, new[] { magic, gift }.Where(one => one != null).ToArray(), Donor<BlueprintItemArmor>(byId, suit.NativeItemGuid), host);
+        }
+
+        // As the game's Scepter has it: an enchantment that lays the game's own lasting effect on whoever wears the item, and takes it off again with the item.
+        private static BlueprintArmorEnchantment BuildGift(BlueprintBuff effect, CavalierBlueprintHost host)
+        {
+            var gift = host.Create<BlueprintArmorEnchantment>("KMC_BardingGiftFreedom");
+            gift.AssetGuid = BardingBlueprintIds.Guid("Gift.Freedom");
+            var lays = host.Create<AddUnitFactEquipment>("$KMC_BardingGiftFreedom");
+            lays.Blueprint = effect;
+            gift.ComponentsArray = new BlueprintComponent[] { lays };
+            GiftName.SetValue(gift, host.Text(GiftNameKey));
+            GiftDescription.SetValue(gift, host.Text(GiftNameKey + ".Text"));
+            foreach (var none in new[] { GiftPrefix, GiftSuffix }) none.SetValue(gift, new LocalizedString());
+            return gift;
         }
 
         internal static bool IsOwn(BlueprintItem item) => Origin(item, graph => true) != null;

@@ -82,7 +82,7 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
   extra-green-marker report is not attributed; a scripted scene that moves a seated rider during combat waits for the
   scene's own timeout (unsupported). Five developer test harnesses are stale and one needs missing evidence (T04–T09);
   they do not affect play.
-- **Barding** (in development, in no release yet): see [Barding](#barding). It is not drawn on the animal.
+- **Barding** (in development, in no release yet): see [Barding](#barding). Its armor is drawn on the animal.
 - **Not supported:** enemy mounted AI, borrowed, summoned, flying or exotic mounts, Run, Mythic
   Mounted Archery, and six-pair combat (two pairs are tested in combat, six in exploration and saving).
 
@@ -116,11 +116,12 @@ The folder, mod ID and DLL are still named `KingmakerMountedCombat`; only the di
 *In development; no release has it yet.* Barding is armor for your animal companion.
 
 **Before you try this draft on a campaign, keep a copy of its save from before, and the mod package you had.** From the first save or autosave
-on the campaign may need this version, even if you never buy a suit; see [Before removing the mod](#before-removing-the-mod). The draft still
-calls itself 0.3.8, but the 0.3.8 that was published does not know barding.
+on the campaign may need this version, even if you never buy a suit; see [Before removing the mod](#before-removing-the-mod). The draft calls itself
+0.3.10, as the release it is built on, but the 0.3.10 that was published does not know barding: the number does not tell the two apart.
 
 - **Buying it:** Oleg sells Leather and Studded Leather. Verdel, the smith in your capital, sells every kind, and stronger ones as the
-  story goes on. Three named suits lie in places you can explore.
+  story goes on: up to +3 by the fourth chapter, +4 once war with Pitax has begun, +5 after Irovetti has fallen. Four named suits lie in places you can
+  explore, near horses and wagons; nobody sells those.
 - **Putting it on:** open the inventory and choose the animal. Where the game covers its equipment, the mod shows a list named
   **Barding**; beside Call of the Wild a **Barding** button opens it. The list says what each suit changes and asks before it exchanges one for another.
 - **Who may wear it:** the companions you can ride and Ekundayo's wolf, whatever their size and whether or not they are ridden. No human wears it, and no summoned or borrowed animal.
@@ -129,7 +130,8 @@ calls itself 0.3.8, but the 0.3.8 that was published does not know barding.
   elsewhere counts as well. Beside Call of the Wild an untrained animal may wear any suit and attacks worse in it, as that mod has it.
 - **When the animal is lost or replaced,** its suit is back in your bags. A dead companion keeps its suit on.
 - **When a companion of the story leaves you,** its animal goes along **in its suit**: take a named suit off Ekundayo's wolf first if you want to keep it here.
-- **It is not drawn** on the animal yet. Its armor, speed and penalties count all the same.
+- **It is drawn on the animal:** leather, rings, mail and plate look different, and each named suit has a trim of its own. Whether it looks good enough is still
+  being decided; the suit works the same where nothing is drawn.
 
 ## Settings
 
@@ -157,7 +159,8 @@ The same holds, with barding (not released yet), for:
 
 - the Barding Training feat;
 - a suit of barding in your bags, on an animal or in the capital's chest;
-- the place of a named suit, for as long as the game keeps the container there and what it once held, also after you took the suit.
+- a suit of barding that lies in a container somewhere, because you put it there. A named suit nobody has touched yet does not count: it is taken out of
+  the save that is made for the removal. A campaign played with an older draft can still name such a place; visit it once more with this version.
 
 A campaign can also come to hold barding without your buying anything: Oleg's goods get it once his table is opened, and Verdel's once your
 capital has him. Such goods, and a suit you sold to one of the two, do not stop the preparation below: they are left out of the clean save.
