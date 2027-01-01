@@ -57,6 +57,7 @@ Try-It 'a spell of somebody else' 'not one failed Will save' { (Event 'hold-chai
 Try-It 'another spell with a longer name' 'not one failed Will save' { $x = Event 'hold-courier'; $x.source = $x.source -creplace '^HoldAnimal', 'HoldAnimalMass' }
 Try-It 'the spell for people at the Horse' 'not one failed Will save' { (Event 'hold-courier').source = 'HoldAnimal:c7104f7526c4c524f91474614054547e' }
 Try-It 'a spell without an identity' 'not one failed Will save' { (Event 'hold-courier').source = 'HoldAnimal' }
+Try-It 'nothing told of whether it can move' 'Whether it can move was not told' { (Row 'held-courier').hindered = $null }
 Try-It 'a suit that lost its magic in the fight' 'held-courier, its magic' { (Row 'held-courier').worn.marks = @() }
 Try-It 'a suit with other magic in the fight' 'held-chain, its magic' { (Row 'held-chain').worn.marks = @('ArmorEnhancementBonus1') }
 Try-It 'a Horse without its gift in the fight' 'held-courier, the gift in the fight' { (Row 'held-courier').gifts = @() }

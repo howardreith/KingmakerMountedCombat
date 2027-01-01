@@ -270,7 +270,7 @@ namespace KingmakerMountedCombat.Integration
                 new KeyValuePair<string, ItemsCollection>("party inventory [inventory]", player.Inventory), new KeyValuePair<string, ItemsCollection>("shared stash [stash]", player.SharedStash),
                 new KeyValuePair<string, ItemsCollection>("trade in progress [trade]", player.UISettings?.ItemsForBuy), new KeyValuePair<string, ItemsCollection>("trade in progress [trade]", player.UISettings?.ItemsForSell)
             };
-            places.AddRange(LoadedUnits(game).Select(unit => new KeyValuePair<string, ItemsCollection>("unit " + unit.CharacterName + " [" + unit.UniqueId + "]", unit.Descriptor?.Inventory)));
+            places.AddRange(LoadedUnits(game).Concat(BardingSites.Things(game).OfType<UnitEntityData>()).Distinct().Select(unit => new KeyValuePair<string, ItemsCollection>("unit " + unit.CharacterName + " [" + unit.UniqueId + "]", unit.Descriptor?.Inventory)));
             var seen = new HashSet<ItemsCollection>();
             foreach (var place in places)
             {

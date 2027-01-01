@@ -136,18 +136,22 @@ function Same-Seat($With, $Without, [string]$What) {
     if ($far -gt 0.05) { throw "${What}: the rider sits $($far.ToString('F3')) away from where they sit without armor." }; "    ${What}: the rider sits within $($far.ToString('F4')) m of the place without armor"
 }
 # The first drawn frames of a ride, as the camera drew them: in none of them is an armor seen whose back is closed on the rider. An armor that is still being made may be missing for a moment, but not for long and not at the end.
-# The frames are the very first ones, without a gap: the last frame before the ride is the one before them (with -Riding the watch began in the saddle, and there is none).
-function Room-At-Once($R, [double]$Room, [string]$What, [int]$Others = 0, [switch]$Riding) {
+# The frames are the very first ones, without a gap: the last frame before the ride is the one before them. With -Riding the watch began in the saddle, there is none, and the frames go over the one in which something changed (-Across):
+# the armor was there all the time, so in none of them may it be gone.
+function Room-At-Once($R, [double]$Room, [string]$What, [int]$Others = 0, $Across = $null, [switch]$Riding) {
     $f = Get-KmcPlanField $R 'first'; if ($null -eq $f -or (Get-KmcPlanField $f 'fault')) { throw "$What does not say what the first frames of the ride showed. $(if ($f) { $f.fault })" }; $rows = @($f.frames)
     if ([Math]::Abs([double]$f.due - $Room) -gt 0.006) { throw "${What}: the room a rider is due is $($f.due), not $Room." }; if ($rows.Count -lt 60) { throw "${What}: only $($rows.Count) frames of the ride were seen." }
     $was = Get-KmcPlanField $f 'before'; if ($null -eq $was) { throw "$What does not say which frame came before the ride." }; if (-not $Riding -and ($was -lt 0 -or @($rows[0])[0] - $was -notin 1, 2)) { throw "${What}: the frames begin at $(@($rows[0])[0]), and the last one before the ride was $was." }
+    if ($Riding -and $was -ne -1) { throw "${What}: the watch did not begin in the saddle." }
     # Each says its number, its time and two widths; the time in thousandths, as whole numbers.
     $ms = @(foreach ($row in $rows) { $n = @(@($row)[0..3] | Where-Object { $null -ne $_ -and ($_ -is [int] -or $_ -is [long] -or $_ -is [double] -or $_ -is [decimal]) -and -not [double]::IsNaN([double]$_) -and -not [double]::IsInfinity([double]$_) }); if ($n.Count -ne 4) { throw "${What}: a frame of the ride lacks its number, its time or what was seen in it." }; [long][Math]::Round([double]$n[1] * 1000) })
     for ($i = 0; $i -lt $rows.Count; $i++) { $row = @($rows[$i]); if ($i -and $row[0] -le @($rows[$i - 1])[0]) { throw "${What}: the frames are out of order." }; if ($ms[$i] -lt 0 -or ($i -and $ms[$i] -lt $ms[$i - 1])) { throw "${What}: the time of the frame $i is $($row[1])." }; if ($i -and $row[0] - @($rows[$i - 1])[0] -gt 2) { throw "${What}: nobody saw the frames between $(@($rows[$i - 1])[0]) and $($row[0])." }
         if ([double]$row[2] -ne -1 -and [Math]::Abs([double]$row[2] - $Room) -gt 0.006) { throw "${What}: in the frame $i of the ride an armor is seen whose back is only $($row[2]) wide." }; if ($row[3] -ne $Others) { throw "${What}: in the frame $i of the ride $($row[3]) other armors are seen, not $Others." } }
+    if ($Riding -and (-not (Test-KmcPlanInteger $Across) -or @($rows[0])[0] -ge $Across -or @($rows[$rows.Count - 1])[0] -le $Across)) { throw "${What}: the frames $(@($rows[0])[0]) to $(@($rows[$rows.Count - 1])[0]) do not show the change in the frame $Across." }
     if ([double]@($rows[$rows.Count - 1])[2] -eq -1) { throw "${What}: the armor did not come back." }
     # Once, and for a moment: one that is made afresh takes the time of its making, and goes for no other reason.
     $gone = @($rows | Where-Object { [double]@($_)[2] -eq -1 }); $times = 0; $since = $null; $long = [long]0; for ($i = 0; $i -lt $rows.Count; $i++) { if ([double]@($rows[$i])[2] -eq -1) { if ($null -eq $since) { $since = $ms[$i]; $times++ } } elseif ($null -ne $since) { $long = [Math]::Max($long, $ms[$i] - $since); $since = $null } }
+    if ($Riding -and $times) { throw "${What}: armor that was there was gone for $(($long / 1000).ToString('F2')) s." }
     if ($times -gt 1 -or $long -gt 3000) { throw "${What}: the armor was gone $times times, once for $(($long / 1000).ToString('F2')) s." } "    ${What}: $($rows.Count) frames, $($gone.Count) of them without armor$(if ($gone.Count) { ", for $(($long / 1000).ToString('F2')) s" })"
 }
 # Its four pictures, each from its own side. The pictures of a ride before it are told with the next look and stand beside them.

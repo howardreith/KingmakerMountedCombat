@@ -65,7 +65,8 @@ These are from the game's own scenes. Whether the walk, the window and the sight
 
 Two of them moved in R2. Stagrunner lay in the chest with the Cloak of Resistance behind the boxes at the Fort (`666567493e164a441abe48a38f06957b`, ef1ca02a-1fc3-4a2c-a3c6-b5197e038469), and The Last Outrider in the
 locked chest outside Armag's Tomb (`2d63e87d70f79884ab344b2487ff511a`, 904f4210-574a-44b1-8dbf-4e62b13c886f). Those two are **former places**: nothing new is laid there. A campaign that had the suit there, or where it lies
-there still, keeps what it has and gets none at the new place; the order of the visits does not matter.
+there still, keeps what it has and gets none at the new place; the order of the visits does not matter. Before a suit is laid at a new place, or left lying there untouched, the mod also looks for one the campaign already has: with the party, with a merchant, and in what the game
+kept of every other place.
 
 Other containers that were looked at: in the Grassland another box from a cart (`41a4b0ee…`, c67258d5-…, locked, DC 27), which would be the next choice.
 

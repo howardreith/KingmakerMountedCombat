@@ -67,6 +67,19 @@ Codex read `b5375550`: ready for guarded games, not for the draft. "Before" is t
 | The prototype saddler | She stayed behind, unseen, in a square the test had left | She goes before the test travels; and a test that could not clear away its own things is refused by its reader, which did not ask before | read in the code | read in the code; `barding-saddler` under *Played* |
 | Three readers | Other magic on the Courier in the fight, or a spell under another identity; frames without a time; a part called READY that cites a failed run, a run without its hashes or a plan nobody has written | They refuse all of it. The time a frame took is compared in whole thousandths | accepted | refused |
 
+### And its fourth reading
+
+Codex read `983076fb`: ready for guarded games, not for the draft. "Before" is that build.
+
+| Finding | What it was | What was done | Before | After |
+|---|---|---|---|---|
+| A suit of the very first draft, and the story is done with its place | The game throws away what it kept of such a place, and with it the only sign that the suit was had. Whoever came back then got a second | Before a named suit is laid anywhere new, the mod looks for one the campaign has already: in the bags, the chest, on anybody, with a merchant, and in what the game kept of every other place | 6 of 6 fail | 6 of 6 pass |
+| A second suit laid by the build of the day before, and saved beside it | That container remembered it, so nobody asked for the first one | One that nobody has touched is asked about like a new one, and goes if the campaign has another. One that the party had in hand and put back always stays | 2 of 3 fail | 3 of 3 pass |
+| Something of the place that is not seen any more | The game hides a thing of the surroundings that was emptied (the heavy pick at the Fort), saves it with the rest, and the window at the edge of the place can still lay a suit into it. The check before a removal did not see it; the scan of the finished save would have refused it | The check asks everything that is saved with the place and with the party, seen or not | fails | passes |
+| Readers and the prototype | A verdict of somebody's own making, a plan without a name, a claim without the game on a bare run; armor that was gone for 2.8 seconds while the two grew; nothing told of whether the Courier's wearer could move; a stranger under the saddler's identity | All refused; the saddler is known by the very object | accepted | refused |
+
+What cannot be told any more: somebody had a suit from the very first draft (`d5fde046a`, a commit of 2026-12-30 that was never released), threw it away, and the story is done with its place. That campaign gets the suit once more.
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise

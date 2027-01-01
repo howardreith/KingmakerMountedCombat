@@ -39,7 +39,7 @@ Case 'the room stays through a growth with its saddle and back again, and closes
     Resized 'regrow' @('Small','Medium') @('Medium','Large'); Resized 'reduce-again' @('Medium','Large') @('Small','Medium')
     # The same armor all the way: had the back closed for a moment while the saddle went or came, another armor would have been put on in between.
     foreach ($id in 'grown-heavy','again-heavy') { foreach ($f in 'attachments','builds') { Same (Bard 'after-heavy').service.$f (Bard $id).service.$f "$id, $f since the fight" }; Same (Bard 'after-heavy').drawn.mesh (Bard $id).drawn.mesh "$id, the armor it wore in the fight" }
-    Room-At-Once (Bard 'grown-heavy') $room 'the frames around the growth' -Riding
+    Room-At-Once (Bard 'grown-heavy') $room 'the frames around the growth' -Riding -Across (Get-KmcPlanField (Bard 'regrow') 'changedAt')
     Stands 'grown-heavy' 'heavy' 'Large' $true $true; Stands 'again-heavy' 'heavy' 'Medium' $false $true
     foreach ($id in 'grown-heavy','again-heavy') { Four $id; Apart (Bard $id) $id }; if ($null -ne (Get-KmcPlanField (Bard 'foot-heavy') 'rider')) { throw "Somebody still sits on the $beast." }
     Stands 'foot-heavy' 'heavy' 'Medium' $false $false; Four 'foot-heavy'

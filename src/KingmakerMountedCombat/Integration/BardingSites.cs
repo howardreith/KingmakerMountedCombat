@@ -136,23 +136,38 @@ namespace KingmakerMountedCombat.Integration
         // Of a suit that had two places in its time, a note from either counts for both, and so does a former container right here that still remembers it.
         private static bool Given(Player player, BardingFind find, bool elsewhere) => BardingFinds.All.Any(place => place.Suit == find.Suit && (!elsewhere || place.Container != find.Container) && (Noted(player, place) || !elsewhere && place.Former && Kept(place) is LootComponent.LootPersistentData kept && Had(kept, place)));
 
-        // The first review build wrote no note, and a former place may lie elsewhere: what the game kept of it, in its files, still names a suit that lay there once. Then it gets its note now, before the new place
-        // is made. Looked up once for each place the party comes to; a file nobody can read counts as yes, for this time.
-        private AreaPersistentState asked; private bool unsure;
-        private bool Elsewhere(BardingFind find, IDictionary<string, BlueprintScriptableObject> byId)
+        // The first review build wrote no note, and what a place remembers is gone once the story is done with that place. So before a suit is laid anywhere new, or left lying where nobody has touched it, the campaign is asked
+        // for one it has already: at a former place right here, in the bags, the chest, on anybody, with a merchant, and in what the game kept of every other place. If there is one, the former place gets its note now, or this one
+        // if there was no other. Looked up once for each place the party comes to; what nobody can read counts as yes, for this time. (A suit that was had from that build and is nowhere any more leaves no trace to ask for.)
+        private AreaPersistentState asked; private bool twin, unsure;
+        private void Ask(BardingFind find, IDictionary<string, BlueprintScriptableObject> byId)
         {
-            var player = Game.Instance?.Player; var here = Game.Instance?.State?.LoadedAreaState; if (player?.VisitedAreasData == null || here?.Blueprint?.AssetGuid != find.Area) return false;
-            if (ReferenceEquals(here, asked)) return unsure;
-            asked = here; unsure = false;
-            foreach (var former in BardingFinds.All.Where(place => place.Former && place.Suit == find.Suit && place.Area != find.Area && !Noted(player, place)))
-                try
-                {
-                    var folder = Stash?.GetValue(null, null) as string; if (folder == null) throw new InvalidOperationException("the places the party left could not be read"); if (!Directory.Exists(folder)) continue;
-                    if (!Directory.GetFiles(folder, former.Area + "*.json").Any(file => Identities(File.ReadAllText(file)).Contains(BardingBlueprintIds.Guid(find.Suit)))) continue;
-                    if (byId.TryGetValue(former.Area, out var held) && held is BlueprintArea area) Remember(player, area, former); else unsure = true;
-                }
-                catch (Exception exception) { unsure = true; logger?.Error("Whether " + former.Place + " had its suit could not be read; none lies in " + find.Place + " for now: " + exception.GetBaseException().Message); }
-            return unsure;
+            var game = Game.Instance; var player = game?.Player; var here = game?.State?.LoadedAreaState; if (player?.VisitedAreasData == null || here?.Blueprint?.AssetGuid != find.Area) { twin = unsure = false; return; }
+            if (ReferenceEquals(here, asked)) return;
+            asked = here; twin = unsure = false;
+            try
+            {
+                var guid = BardingBlueprintIds.Guid(find.Suit); var former = BardingFinds.All.FirstOrDefault(place => place.Former && place.Suit == find.Suit);
+                if (!(former != null && Had(Kept(former), former)) && !Owned(game, guid) && !Filed(here.Blueprint.AssetGuid, guid)) return;
+                twin = true; var from = former ?? find;
+                if (byId.TryGetValue(from.Area, out var held) && held is BlueprintArea area) Remember(player, area, from);
+            }
+            catch (Exception exception) { unsure = true; logger?.Error("Whether the campaign has " + find.Suit + " already could not be read; none is laid in " + find.Place + " for now: " + exception.GetBaseException().Message); }
+        }
+
+        private static bool Owned(Game game, string guid)
+        {
+            var player = game.Player; var all = new[] { player.Inventory, player.SharedStash, player.UISettings?.ItemsForBuy, player.UISettings?.ItemsForSell }
+                .Concat((player.CrossSceneState?.AllEntityData ?? new List<Kingmaker.EntitySystem.EntityDataBase>()).OfType<Kingmaker.EntitySystem.Entities.UnitEntityData>().Select(unit => unit.Descriptor?.Inventory));
+            return all.Where(items => items != null).Distinct().Any(items => items.Items.Any(item => item?.Blueprint != null && item.Blueprint.AssetGuid == guid)) || BardingMerchantMemory.Has(player.SharedVendorTables, guid);
+        }
+
+        // What the game kept of every place but this one, whose own file may name the very suit that lies here untouched.
+        private static bool Filed(string here, string guid)
+        {
+            var folder = Stash?.GetValue(null, null) as string; if (folder == null) throw new InvalidOperationException("the places the party left could not be read");
+            return Directory.Exists(folder) && Directory.GetFiles(folder, "*.json").Where(file => { var name = Path.GetFileName(file); return name.Length >= 37 && !name.StartsWith(here, StringComparison.OrdinalIgnoreCase) && name.Take(32).All(Uri.IsHexDigit); })
+                .Any(file => Identities(File.ReadAllText(file)).Contains(guid));
         }
 
         private static void Remember(Player player, BlueprintArea area, BardingFind find)
@@ -188,9 +203,11 @@ namespace KingmakerMountedCombat.Integration
                     var suit = graph.Suit(find.Suit); var guid = BardingBlueprintIds.Guid(find.Suit);
                     if (!byId.TryGetValue(find.Loot, out var held) || !(held is BlueprintLoot loot) || loot.name != find.LootName || loot.Area?.AssetGuid != find.Area || loot.Items == null)
                         throw new InvalidOperationException("the loot " + find.Loot + " is missing or another one");
-                    var had = Had(Kept(find), find); var unread = !had && !find.Former && Elsewhere(find, byId);
+                    var kept = Kept(find); var had = Had(kept, find); var open = !find.Former && (!had || Lying(kept, find) != null) && !BardingFinds.All.Any(place => place.Suit == find.Suit && Noted(Game.Instance?.Player, place)); if (open) Ask(find, byId);
+                    // A piece the party had in hand and put back stays, whatever the lists say.
+                    var returned = had && kept.Loot != null && kept.Loot.Items.Any(item => item?.Blueprint != null && item.Time != TimeSpan.Zero && item.Blueprint.AssetGuid == guid);
                     // One that is not offered now (the later part of the catalog, if it could not be made) comes to no new place, and its row of before goes.
-                    if (suit == null || !(had ? !Given(Game.Instance?.Player, find, true) : on && !unread && graph.Items.ContainsKey(find.Suit) && !find.Former && !Given(Game.Instance?.Player, find, false)))
+                    if (suit == null || !(had ? returned || !(open && twin) && !Given(Game.Instance?.Player, find, true) : on && !(open && (twin || unsure)) && graph.Items.ContainsKey(find.Suit) && !find.Former && !Given(Game.Instance?.Player, find, false)))
                     {
                         if (loot.Items.Any(entry => IsSuit(entry, guid))) loot.Items = loot.Items.Where(entry => !IsSuit(entry, guid)).ToArray();
                         continue;
@@ -217,8 +234,9 @@ namespace KingmakerMountedCombat.Integration
         // reference. The scan of the written save, which sees every other place as well, stays the last word.
         internal static IEnumerable<string> References(Game game)
         {
-            foreach (var thing in game.State.MapObjects)
-                if (thing?.View?.InteractionComponent is LootComponent container && container.Data is LootComponent.LootPersistentData data)
+            // Also what is not seen any more: the game hides a thing of the surroundings that was emptied, and the window at the edge of a place can still lay something into it. It is saved with the rest.
+            foreach (var thing in Things(game).OfType<Kingmaker.EntitySystem.Entities.MapObjectEntityData>())
+                if (thing.GetComponentData<LootComponent.LootPersistentData>() is LootComponent.LootPersistentData data)
                     foreach (var name in Names(data, Here().Where(find => find.Container == thing.UniqueId).Select(find => Lying(data, find)).FirstOrDefault(item => item != null))) yield return "a container here [" + thing.UniqueId + "] " + name;
             var kept = game.State.SavedAreaStates.Where(state => state != null && state != game.State.LoadedAreaState && state.Blueprint != null)
                 .GroupBy(state => state.Blueprint.AssetGuid).ToDictionary(states => states.Key, states => states.First().GetAdditionalSceneStates().Select(scene => scene.SceneName).ToArray());
@@ -228,6 +246,11 @@ namespace KingmakerMountedCombat.Integration
             var here = game.State.LoadedAreaState; if (here?.Blueprint == null || folder == null || !Directory.Exists(folder)) yield break;
             foreach (var reference in Files(folder, here.Blueprint.AssetGuid, here.GetAdditionalSceneStates().Where(scene => !scene.IsSceneLoadedThreadSafe).Select(scene => scene.SceneName))) yield return reference;
         }
+
+        // Everything that is saved with the place the party is in and with the party itself, seen or not.
+        internal static IEnumerable<Kingmaker.EntitySystem.EntityDataBase> Things(Game game) =>
+            (game.State.LoadedAreaState?.GetAllSceneStates() ?? Enumerable.Empty<SceneEntitiesState>()).Concat(new[] { game.Player.CrossSceneState }).Where(scene => scene?.AllEntityData != null).SelectMany(scene => scene.AllEntityData)
+                .Concat(game.State.MapObjects).Where(thing => thing != null).Distinct();
 
         // One that nobody touched belongs to nobody: that very piece and the memory of it are left out of the cleanup save, like what a merchant still offers. Whatever else lies there counts.
         internal static IEnumerable<string> Names(LootComponent.LootPersistentData data, ItemEntity untouched = null)

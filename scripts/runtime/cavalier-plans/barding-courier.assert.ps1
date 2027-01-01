@@ -7,7 +7,7 @@ function Named-In($R) { if (($R.asked -join ' ') -cnotmatch ' on (.+?) instead o
 # The moment after the spell, in the middle of the fight: the unit's own state, and the hostile caster still there.
 function Mid([string]$Id) { $row = Get-KmcPlanRow $Run $Id; if ($row.do -cne 'condition') { throw "$Id is no look at a unit in a fight." }; Same $Run.units.((Declared $Run $Id 'unit')).id $row.result.unit "$Id, the unit"; Same $true $row.result.fighting "$Id, in the fight"; return $row.result }
 function Gifts($Look) { return (@($Look.gifts) -join ',') }
-function Held($Look) { if ($null -eq $Look.PSObject.Properties['hindered']) { throw 'Nobody looked whether it can move.' }; return (@($Look.hindered | Where-Object { $_ } | Sort-Object) -join ',') }
+function Held($Look) { if ($null -eq $Look.PSObject.Properties['hindered']) { throw 'Nobody looked whether it can move.' }; if ($Look.hindered -isnot [array]) { throw 'Whether it can move was not told.' }; return (@($Look.hindered | Where-Object { $_ } | Sort-Object) -join ',') }
 $courier = 'a8655d77220e123dfc042b590a242ac2'; $like = 'c262ab8edbd96f6839b62e477abbc3bd'; $free = $KmcGiftFacts[$courier]; $rider = @('rider-beside-courier'); $bare = (Bard 'bare').after
 Unbroken $Run @{ 'rider-beside-courier' = 'rider' }
 # In the fight it wears the very piece it put on, with that suit's gift once or with none.

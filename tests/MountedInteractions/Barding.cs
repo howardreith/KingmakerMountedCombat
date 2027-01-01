@@ -1917,7 +1917,7 @@ static class Barding
     }
 
     // A place of a review build and the place of today, each with its own container; the party goes from one to the other in any order.
-    [Scenario("Of a suit whose place has changed a campaign gets one, whatever a review build left behind", "Stagrunner: a new campaign", "Stagrunner: taken at the former place", "Stagrunner: left lying at the former place", "Stagrunner: left there, and the new place is seen first", "Stagrunner: taken at the new place, and the former place remembers", "Stagrunner: two at once", "Stagrunner: the container is in a part of the place", "Stagrunner: first draft, taken at the former place", "Stagrunner: first draft, left lying at the former place", "Stagrunner: first draft, put back at the former place", "The Last Outrider: a new campaign", "The Last Outrider: taken at the former place", "The Last Outrider: left lying at the former place", "The Last Outrider: left there, and the new place is seen first", "The Last Outrider: taken at the new place, and the former place remembers", "The Last Outrider: two at once", "The Last Outrider: the container is in a part of the place", "The Last Outrider: first draft, taken at the former place", "The Last Outrider: first draft, left lying at the former place", "The Last Outrider: first draft, put back at the former place")]
+    [Scenario("Of a suit whose place has changed a campaign gets one, whatever a review build left behind", "Stagrunner: a new campaign", "Stagrunner: taken at the former place", "Stagrunner: left lying at the former place", "Stagrunner: left there, and the new place is seen first", "Stagrunner: taken at the new place, and the former place remembers", "Stagrunner: two at once", "Stagrunner: the container is in a part of the place", "Stagrunner: first draft, taken at the former place", "Stagrunner: first draft, left lying at the former place", "Stagrunner: first draft, put back at the former place", "Stagrunner: first draft, and the story is done with that place", "Stagrunner: first draft, sold since, and the story is done with that place", "Stagrunner: first draft, left somewhere else", "Stagrunner: laid twice by a later draft, saved beside it", "The Last Outrider: a new campaign", "The Last Outrider: taken at the former place", "The Last Outrider: left lying at the former place", "The Last Outrider: left there, and the new place is seen first", "The Last Outrider: taken at the new place, and the former place remembers", "The Last Outrider: two at once", "The Last Outrider: the container is in a part of the place", "The Last Outrider: first draft, taken at the former place", "The Last Outrider: first draft, left lying at the former place", "The Last Outrider: first draft, put back at the former place", "The Last Outrider: first draft, and the story is done with that place", "The Last Outrider: first draft, sold since, and the story is done with that place", "The Last Outrider: first draft, left somewhere else", "The Last Outrider: laid twice by a later draft, saved beside it", "The Last Outrider: laid twice and taken twice, one put back")]
     static void Moved(string how)
     {
         var name = how.Substring(0, how.IndexOf(':')); how = how.Substring(name.Length + 2);
@@ -1949,6 +1949,22 @@ static class Barding
                     made[old] = new LootData(place.Lists[old].Items.Concat(new[] { new Kingmaker.Blueprints.Loot.LootEntry { Item = place.Suit, Count = 1 } }).ToArray()); visited[place.Lists[old].Area] = new System.Collections.Generic.List<string> { "Scene", "had its find: " + Sites[old][4] };
                     if (taken) { made[old].Loot.Transfer(made[old].Loot.Single(item => item.Blueprint == place.Suit), bags); }
                 };
+                if (how.Contains("the story is done") || how.Contains("left somewhere else"))
+                {
+                    // Nothing is kept of the former place, no note and no file: only the suit itself is there to tell.
+                    game.Player.GameTime = TimeSpan.FromDays(40); draft(true); made.Clear(); visited[place.Lists[old].Area].RemoveAt(1); var suit = bags.Items.Last(item => item.Blueprint == place.Suit); var ours = 1;
+                    if (how.Contains("sold")) { bags.Remove(suit); ours = 0; game.Player.SharedVendorTables.GetTable(place.Post.Smithy).Add(place.Suit, 1); }
+                    if (how.Contains("somewhere else")) { bags.Remove(suit); ours = 0; System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "0123456789abcdef0123456789abcdef.json"), "{\"m_Blueprint\":\"" + place.Suit.AssetGuid + "\"}"); }
+                    for (var visit = 0; visit < 2; visit++) { go(now); Same(0, lies(now), "the new place, visit " + visit); away(); go(old); Same(0, lies(old), "the former place, visit " + visit); away(); } Same(start + ours, bags.Count(place.Suit), "in the bags"); return;
+                }
+                if (how.StartsWith("laid twice"))
+                {
+                    // A later draft did not look for the first one's suit, laid a second, and the campaign was saved beside it: that container remembers it, and nobody has touched it.
+                    game.Player.GameTime = TimeSpan.FromDays(40); draft(true); visited[place.Lists[old].Area].RemoveAt(1); made[now] = new LootData(place.Lists[now].Items.Where(row => row.Item != place.Suit).Concat(new[] { new Kingmaker.Blueprints.Loot.LootEntry { Item = place.Suit, Count = 1 } }).ToArray()); write();
+                    if (!how.Contains("taken twice")) { go(now); Same(0, lies(now), "the second"); away(); go(old); Same(0, lies(old), "the former place"); away(); go(now); Same(0, lies(now), "the second again"); Same(start + 1, bags.Count(place.Suit), "in the bags"); return; }
+                    bags.Transfer(bags.Items.Last(item => item.Blueprint == place.Suit), made[old].Loot); made[now].Loot.Transfer(made[now].Loot.Single(item => item.Blueprint == place.Suit), bags); write();
+                    for (var visit = 0; visit < 2; visit++) { go(old); Same(1, lies(old), "the one that was put back, visit " + visit); away(); go(now); Same(0, lies(now), "the new place, visit " + visit); away(); } Same(start + 1, bags.Count(place.Suit), "in the bags"); return;
+                }
                 if (how.StartsWith("first draft"))
                 {
                     // No note, and the new place is seen first.
@@ -2010,6 +2026,20 @@ static class Barding
             part.IsSceneLoadedThreadSafe = true; Same(0, place.Post.Stable.Guarded.Length, "a part that is there is written anew, and looked at itself");
         }
         finally { stash.SetValue(null, stashed); game.State.Set("LoadedAreaState", before); System.IO.Directory.Delete(folder, true); place.Post.Offer(false); }
+    }
+
+    [Scenario("The removal check names a suit in something of this place that is not seen any more")]
+    static void RememberedHidden()
+    {
+        // The game lists only what is seen; it saves the rest as well. The heavy pick in the Fort is hidden once it was taken, and the window at the edge of the place may still lay a suit into it.
+        var place = new Place("Stagrunner"); var game = GameWorld.Game; var before = game.State.LoadedAreaState; var held = new LootData(new Kingmaker.Blueprints.Loot.LootEntry[0]); var stable = place.Post.Stable; stable.Owner("Keeper");
+        try
+        {
+            var here = KeptAreas(place.Lists[1].Area, false, new System.Collections.Generic.Dictionary<string, LootData> { { "the pick", held } }); game.State.Set("LoadedAreaState", here); Same(0, stable.Guarded.Length, "nothing is there");
+            Check(!game.State.MapObjects.Any(thing => thing.UniqueId == "the pick"), "the game does not list it"); var suit = stable.Suit(Leather); game.Player.Inventory.Transfer(suit, held.Loot); 
+            var said = string.Join("; ", stable.Guarded); Check(said.StartsWith("a container here [the pick] holds "), "what is not seen: " + said);
+        }
+        finally { foreach (var item in held.Loot.Items.ToArray()) held.Loot.Remove(item); game.State.Set("LoadedAreaState", before); place.Post.Offer(false); }
     }
 
     [Scenario("The removal check names a suit in the shared chest, and the scan of the written save one that is anywhere in it", "nowhere", "in the shared chest", "in an area that is not loaded", "in the party's own part")]
