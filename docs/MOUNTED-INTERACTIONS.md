@@ -89,7 +89,7 @@ together, the friend's animal goes elsewhere alone. The mouse rests on the trap,
 clicked with both selected: on foot as the measure, mounted, and mounted with the attempt called off by a ride, Hold and Stop. The rider's Trickery is
 set so high that a bare failure is possible and setting the trap off is not; the die is the game's. The reader wants the walks of the selected ended by
 that click, the animal's own walk finished, and one roll of the rider's Trickery inside the one order that was carried out.
-**Not run yet.** It is a trap that a test laid, not one in a saved area; the plan says so in its purpose.
+**No result yet.** Its first run (53058632290, OLD LAPTOP, 31 December 2026, commit `054f7c97`) failed in the plan's own preparation, before a trap was laid: the step looked for two free strips only level with the pair, where the plan had put other party members. It now looks along the whole lane and names whatever is in the way. The next run is due. It is a trap that a test laid, not one in a saved area; the plan says so in its purpose.
 
 ## Review decisions that are not visible in the code
 

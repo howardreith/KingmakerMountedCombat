@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints.Root;
@@ -49,32 +50,62 @@ namespace KingmakerMountedCombat.Diagnostics
             result["injected"] = true;
             result["at"] = StrikeXYZ(at);
 
-            // Two free ways beside the lane, each with its beginning beside the pair and its end toward the start of the lane.
-            var taken = 0f;
-            Vector3[] Way(float farthest)
-            {
-                foreach (var width in Enumerable.Range(6, 16).Select(n => n * .5f).Where(w => w <= farthest))
-                    foreach (var hand in new[] { 1f, -1f })
-                    {
-                        if (taken != 0f && Math.Abs(hand * width - taken) < 3f) continue;
-                        Vector3 from, to;
-                        if (!PlanGround(mover.Position + side * (hand * width), out from) || !PlanGround(from - along * 7f, out to) || ObstacleAnalyzer.TraceAlongNavmesh(from, to) != to ||
-                            game.State.Units.Any(u => u.IsInGame && u.View != null && u != friend && u != other && Near(u.Position, from, to) < u.View.Corpulence + 1.5f)) continue;
-                        taken = hand * width;
-                        return new[] { from, to };
-                    }
-                throw new InvalidOperationException("No free way beside the lane");
-            }
+            // Where the friend sets off beside the pair toward the start of the lane, and any other free way for the animal that nobody selects.
+            // The arena has put the rest of the party beside the lane, so both are looked for along the lane and not only level with the pair.
+            var start = PlanLanePoint(0f);
+            var bystanders = game.State.Units.Where(u => u.IsInGame && u.View != null && u != friend && u != other && u != actor && u != mover).ToArray();
+            var refusals = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            bool Refuse(string why) { int n; refusals.TryGetValue(why, out n); refusals[why] = n + 1; return false; }
             float Near(Vector3 point, Vector3 from, Vector3 to)
             {
                 var way = PlanFlat(to - from);
                 return PlanFlat(point - from - way * Mathf.Clamp01(Vector3.Dot(PlanFlat(point - from), way) / way.sqrMagnitude)).magnitude;
             }
-            var beside = Way(5f);
-            var apart = Way(10.5f);
+            bool Free(Vector3 from, Vector3 to)
+            {
+                if (ObstacleAnalyzer.TraceAlongNavmesh(from, to) != to) return Refuse("the ground between");
+                // The trap is not to be walked over, and the pair needs its own room at the beginning.
+                if (Near(at, from, to) < radius + 2f) return Refuse("the trap");
+                if (Near(mover.Position, from, to) < mover.View.Corpulence + 1f) return Refuse("the pair");
+                var blocker = bystanders.FirstOrDefault(u => Near(u.Position, from, to) < u.View.Corpulence + 1f);
+                return blocker == null || Refuse(PlanName(blocker) ?? blocker.CharacterName);
+            }
+            IEnumerable<Vector3> SpotsBeside(int widest) =>
+                from width in Enumerable.Range(5, widest - 4).Select(n => n * .5f)
+                from back in new[] { 0f, 1f, 2f, 3f, 4f, 6f, 8f, -1f, -2f }
+                from hand in new[] { 1f, -1f }
+                select mover.Position + side * (hand * width) - along * back;
+            InvalidOperationException Nowhere(string what) =>
+                new InvalidOperationException("No free way for " + what + ": " + string.Join(", ", refusals.Select(pair => pair.Key + " " + pair.Value)));
+            Vector3[] beside = null, apart = null;
+            foreach (var place in SpotsBeside(12))
+            {
+                Vector3 from, to;
+                if (!PlanGround(place, out from)) { Refuse("no ground"); continue; }
+                var way = PlanFlat(start - from);
+                if (way.magnitude < 6f) { Refuse("too near to the start"); continue; }
+                if (!PlanGround(from + way.normalized * 5f, out to)) { Refuse("no ground ahead"); continue; }
+                if (Free(from, to)) { beside = new[] { from, to }; break; }
+            }
+            if (beside == null) throw Nowhere("the friend");
+            result["friend"] = StrikeXYZ(beside[0]);
+            refusals.Clear();
+            foreach (var place in SpotsBeside(30))
+            {
+                Vector3 from, to;
+                if (!PlanGround(place, out from)) { Refuse("no ground"); continue; }
+                foreach (var angle in new[] { 180f, 135f, 225f, 90f, 270f, 45f, 315f, 0f })
+                {
+                    if (!PlanGround(from + Quaternion.Euler(0f, angle, 0f) * along * 7f, out to)) { Refuse("no ground ahead"); continue; }
+                    // Clear of the ways of the friend and of the pair over its whole length.
+                    if (Enumerable.Range(0, 8).Select(n => Vector3.Lerp(from, to, n / 7f)).Any(point => Near(point, beside[0], start) < other.View.Corpulence + 1f || Near(point, mover.Position, start) < other.View.Corpulence + 1f)) { Refuse("the others' way"); continue; }
+                    if (Free(from, to)) { apart = new[] { from, to }; break; }
+                }
+                if (apart != null) break;
+            }
+            if (apart == null) throw Nowhere("the animal");
             friend.Position = beside[0];
             other.Position = apart[0];
-            result["friend"] = StrikeXYZ(beside[0]);
             result["other"] = StrikeXYZ(apart[0]);
             result["otherTo"] = StrikeXYZ(apart[1]);
             yield return PlanFrames(5);
