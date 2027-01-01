@@ -131,7 +131,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (length < 6f) return Refuse("too short a way for the pair");
                 // The pair is clicked back only where it has the room asked for below. It has that for a metre of its way before the walk counts as nearly over.
                 Vector3 Before(float rest) => Vector3.Lerp(one, mover.Position, rest / length);
-                if (then != "walk" && Near(at, Before(TrapWalkLeft + 1f), Before(TrapWalkLeft)) < (then == null ? TrapClick : TrapRoom) + .1f) return Refuse("the pair's way, too near to the trap");
+                if (Near(at, Before(TrapWalkLeft + 1f), Before(TrapWalkLeft)) < (then == null || then == "walk" ? TrapClick : TrapRoom) + .1f) return Refuse("the pair's way, too near to the trap");
                 return Free(mover.Position, one, true);
             }
             // The friend's way does not cross the pair's: each has its two ends on both sides of the other. The animal keeps off both ways and, where a ride calls the
@@ -473,7 +473,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     // Called off on the way, the pair needs room for a second way to the trap from there: it does not turn back before it has that.
                     // Also for the one click the reader wants a real way to the trap, of four metres at least: the mount may have begun nearer.
-                    ready &= then == "walk" || BannerDistance(mover.Position, at) >= (then == null ? TrapClick : TrapRoom);
+                    ready &= BannerDistance(mover.Position, at) >= (then == null || then == "walk" ? TrapClick : TrapRoom);
                     steady = ready && same ? steady + 1 : 0;
                     return steady >= 3;
                 }, 10, "all three on their way");
