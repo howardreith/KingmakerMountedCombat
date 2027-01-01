@@ -1,31 +1,115 @@
 The Leaving scenarios: attacks of opportunity for leaving reach on released main, offline on the development machine, no game started, 31 December 2026.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
 Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+Under a verdict: what the scenario measured.
 
 PASS Leaving.Leaves:mounted, real time
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: miss
+    = reactions left afterwards, before it 1: Rider 0, Mount 0
 PASS Leaving.Leaves:mounted, real time, reflexes
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: miss
+    = reactions left afterwards, before it 3: Rider 2, Mount 2
 PASS Leaving.Leaves:mounted, real time, spear
+    = reaction Rider>Enemy
+    = reaction Mount>Enemy
+    = its attack, Rider on Enemy: miss
+    = its attack, Mount on Enemy: miss
+    = reactions left afterwards, before it 1: Rider 0, Mount 0
 PASS Leaving.Leaves:mounted, turns
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: miss
+    = reactions left afterwards, before it 1: Rider 0, Mount 0
 PASS Leaving.Leaves:mounted, turns, reflexes
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reaction Mount>Enemy
+    = its attack, Mount on Enemy: miss
+    = reactions left afterwards, before it 3: Rider 2, Mount 2
 PASS Leaving.Leaves:mounted, turns, spear
+    = reaction Rider>Enemy
+    = reaction Mount>Enemy
+    = its attack, Rider on Enemy: miss
+    = its attack, Mount on Enemy: miss
+    = reactions left afterwards, before it 1: Rider 0, Mount 0
 PASS Leaving.Leaves:on foot, real time
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reactions left afterwards, before it 1: Rider 0
 PASS Leaving.Leaves:on foot, real time, spear
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reactions left afterwards, before it 1: Rider 0
 PASS Leaving.Leaves:on foot, turns
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reactions left afterwards, before it 1: Rider 0
 PASS Leaving.Leaves:on foot, turns, spear
-FAIL Leaving.Others:another pair   because: expected it left the first rider and came to the second: Rider>Enemy Second>Enemy
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reactions left afterwards, before it 1: Rider 0
+FAIL Leaving.Others:another pair
+    = reaction Rider>Enemy
+    = reaction Second>Enemy
+    = its attack, Rider on Enemy: miss
+    = its attack, Second on Enemy: miss
+    = reactions left afterwards: Rider 0, Second 0
+    because: expected it left the first rider and came to the second: Rider>Enemy Second>Enemy
 PASS Leaving.Others:one reaction
-FAIL Leaving.Others:reflexes   because: expected only the one that walks away: Rider>Enemy Rider>Other
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reactions left afterwards, before it 1: Rider 0
+FAIL Leaving.Others:reflexes
+    = reaction Rider>Enemy
+    = its attack, Rider on Enemy: miss
+    = reaction Rider>Other
+    = its attack, Rider on Other: miss
+    = reactions left afterwards, before it 3: Rider 1
+    because: expected only the one that walks away: Rider>Enemy Rider>Other
 PASS Leaving.RidesOff:one reaction, real time
+    = reaction Enemy>Rider
+    = its attack, Enemy on Rider: miss
+    = reactions left afterwards, before it 1: Enemy 0
 PASS Leaving.RidesOff:one reaction, turns
+    = reaction Enemy>Rider
+    = its attack, Enemy on Rider: hit
+    = reactions left afterwards, before it 1: Enemy 0
 PASS Leaving.RidesOff:reflexes, real time
+    = reaction Enemy>Rider
+    = its attack, Enemy on Rider: miss
+    = reactions left afterwards, before it 3: Enemy 2
 PASS Leaving.RidesOff:reflexes, turns
-FAIL Leaving.TurnsOnTheSpot:circles   because: expected 29 of 32 wrong: 5 degrees and 0.03 m a frame from 0.005 m inside: 1; 5 degrees and 0.03 m a frame from 0.05 m inside: 1; 5 degrees and 0.03 m
-FAIL Leaving.TurnsOnTheSpot:circles, spear   because: expected 29 of 32 wrong: 5 degrees and 0.03 m a frame from 0.005 m inside: 1; 5 degrees and 0.03 m a frame from 0.05 m inside: 1; 5 degrees and 0.03 m
-FAIL Leaving.TurnsOnTheSpot:comes nearer   because: expected 23 of 32 wrong: 20 degrees and 0.03 m a frame from 0.005 m inside: 1; 20 degrees and 0.03 m a frame from 0.05 m inside: 1; 20 degrees and 0.0
-FAIL Leaving.TurnsOnTheSpot:comes nearer, spear   because: expected 22 of 32 wrong: 20 degrees and 0.03 m a frame from 0.005 m inside: 1; 20 degrees and 0.03 m a frame from 0.05 m inside: 1; 20 degrees and 0.0
+    = reaction Enemy>Rider
+    = its attack, Enemy on Rider: hit
+    = reaction Enemy>Mount
+    = its attack, Enemy on Mount: miss
+    = reactions left afterwards, before it 3: Enemy 1
+FAIL Leaving.TurnsOnTheSpot:circles
+    = 32 cases of speed and place: the rider lost the reach in 29, was given 29 attacks of opportunity, and 29 cases are wrong
+    because: expected 29 of 32 wrong: 5 degrees and 0.03 m a frame from 0.005 m inside: 1; 5 degrees and 0.03 m a frame from 0.05 m inside: 1; 5 degrees and 0.03 m a frame from 0.15 m inside: 1; 5 degrees and 0.1 m a frame from 0.005 m inside: 1; 5 degrees and 0.1 m a frame from 0.05 m inside: 1; 20 degrees and 0.03 m a frame from 0.005 m inside: 1
+FAIL Leaving.TurnsOnTheSpot:circles, spear
+    = 32 cases of speed and place: the rider lost the reach in 29, was given 29 attacks of opportunity, and 29 cases are wrong
+    because: expected 29 of 32 wrong: 5 degrees and 0.03 m a frame from 0.005 m inside: 1; 5 degrees and 0.03 m a frame from 0.05 m inside: 1; 5 degrees and 0.03 m a frame from 0.15 m inside: 1; 5 degrees and 0.1 m a frame from 0.005 m inside: 1; 5 degrees and 0.1 m a frame from 0.05 m inside: 1; 20 degrees and 0.03 m a frame from 0.005 m inside: 1
+FAIL Leaving.TurnsOnTheSpot:comes nearer
+    = 32 cases of speed and place: the rider lost the reach in 23, was given 23 attacks of opportunity, and 23 cases are wrong
+    because: expected 23 of 32 wrong: 20 degrees and 0.03 m a frame from 0.005 m inside: 1; 20 degrees and 0.03 m a frame from 0.05 m inside: 1; 20 degrees and 0.03 m a frame from 0.15 m inside: 1; 20 degrees and 0.03 m a frame from 0.3 m inside: 1; 20 degrees and 0.1 m a frame from 0.005 m inside: 1; 20 degrees and 0.1 m a frame from 0.05 m inside: 1
+FAIL Leaving.TurnsOnTheSpot:comes nearer, spear
+    = 32 cases of speed and place: the rider lost the reach in 22, was given 22 attacks of opportunity, and 22 cases are wrong
+    because: expected 22 of 32 wrong: 20 degrees and 0.03 m a frame from 0.005 m inside: 1; 20 degrees and 0.03 m a frame from 0.05 m inside: 1; 20 degrees and 0.03 m a frame from 0.15 m inside: 1; 20 degrees and 0.03 m a frame from 0.3 m inside: 1; 20 degrees and 0.1 m a frame from 0.005 m inside: 1; 20 degrees and 0.1 m a frame from 0.05 m inside: 1
 PASS Leaving.TurnsOnTheSpot:stands
+    = 32 cases of speed and place: the rider lost the reach in 30, was given 0 attacks of opportunity, and 0 cases are wrong
 PASS Leaving.TurnsOnTheSpot:stands, spear
+    = 32 cases of speed and place: the rider lost the reach in 30, was given 0 attacks of opportunity, and 0 cases are wrong
 PASS Leaving.TurnsOnTheSpot:walks away
+    = 32 cases of speed and place: the rider lost the reach in 32, was given 32 attacks of opportunity, and 0 cases are wrong
 PASS Leaving.TurnsOnTheSpot:walks away, spear
+    = 32 cases of speed and place: the rider lost the reach in 32, was given 32 attacks of opportunity, and 0 cases are wrong
 
-Mounted interaction behaviour: 19 passed, 6 failed, 11 s.
+19 passed, 6 failed.

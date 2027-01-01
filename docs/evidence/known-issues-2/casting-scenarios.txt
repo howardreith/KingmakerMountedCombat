@@ -1,38 +1,91 @@
 The Casting scenarios: a spell cast beside enemies on released main, offline on the development machine, no game started, 31 December 2026.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
 Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+Under a verdict: what the scenario measured.
 
 PASS Casting.Exceptions:a potion's kind of ability
+    = CAST a potion's kind of ability: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.Exceptions:a ray alone
 PASS Casting.Exceptions:a refresh breaks off
-FAIL Casting.Exceptions:a refresh broke off before   because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+    = CAST a refresh breaks off: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+FAIL Casting.Exceptions:a refresh broke off before
+    = CAST a refresh broke off before: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
 PASS Casting.Exceptions:a shot alone
-FAIL Casting.Exceptions:a shot in the same moment   because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+FAIL Casting.Exceptions:a shot in the same moment
+    = CAST a shot in the same moment: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
 PASS Casting.Exceptions:a swift spell
+    = CAST a swift spell: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.Exceptions:on foot, a potion's kind of ability
+    = CAST on foot, a potion's kind of ability: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.Exceptions:on foot, a ray alone
 PASS Casting.Exceptions:on foot, a shot alone
 PASS Casting.Exceptions:on foot, a shot in the same moment
+    = CAST on foot, a shot in the same moment: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
 PASS Casting.Exceptions:on foot, a swift spell
+    = CAST on foot, a swift spell: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.Exceptions:on foot, the enemy does not see the rider
+    = CAST on foot, the enemy does not see the rider: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.Exceptions:on foot, the enemy leaves before the check
+    = CAST on foot, the enemy leaves before the check: defensive 0, after a wound 1, cast 1, reactions Rider>Enemy Enemy>Rider, left 0, Success
 PASS Casting.Exceptions:on foot, two enemies
+    = CAST on foot, two enemies: defensive 1, after a wound 2, cast 1, reactions Enemy>Rider Other>Rider, left 0, Success
 PASS Casting.Exceptions:on foot, two enemies, the first has no reaction left
+    = CAST on foot, two enemies, the first has no reaction left: defensive 1, after a wound 1, cast 1, reactions Other>Rider, left 1, Success
 PASS Casting.Exceptions:the enemy does not see the animal
+    = CAST the enemy does not see the animal: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.Exceptions:the enemy does not see the rider
+    = CAST the enemy does not see the rider: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.Exceptions:the enemy leaves before the check
-FAIL Casting.Exceptions:two enemies   because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
-FAIL Casting.Exceptions:two enemies, the first has no reaction left   because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+    = CAST the enemy leaves before the check: defensive 0, after a wound 0, cast 1, reactions Mount>Enemy Enemy>Mount, left 0, Success
+FAIL Casting.Exceptions:two enemies
+    = CAST two enemies: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+FAIL Casting.Exceptions:two enemies, the first has no reaction left
+    = CAST two enemies, the first has no reaction left: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    because: expected defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
 PASS Casting.InReach:both, real time
+    = CAST both, real time, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST both, real time, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST both, real time, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
 PASS Casting.InReach:both, turns
+    = CAST both, turns, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST both, turns, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST both, turns, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
 PASS Casting.InReach:nobody, real time
+    = CAST nobody, real time, defends: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST nobody, real time, is struck and holds: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST nobody, real time, is struck and loses it: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.InReach:nobody, turns
+    = CAST nobody, turns, defends: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST nobody, turns, is struck and holds: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST nobody, turns, is struck and loses it: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.InReach:on foot out of reach, real time
+    = CAST on foot out of reach, real time, defends: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST on foot out of reach, real time, is struck and holds: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST on foot out of reach, real time, is struck and loses it: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
 PASS Casting.InReach:on foot, real time
+    = CAST on foot, real time, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST on foot, real time, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST on foot, real time, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
 PASS Casting.InReach:on foot, turns
-FAIL Casting.InReach:only the animal, real time   because: expected defends: defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
-FAIL Casting.InReach:only the animal, turns   because: expected defends: defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+    = CAST on foot, turns, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST on foot, turns, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST on foot, turns, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
+FAIL Casting.InReach:only the animal, real time
+    = CAST only the animal, real time, defends: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    because: expected defends: defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
+FAIL Casting.InReach:only the animal, turns
+    = CAST only the animal, turns, defends: defensive 0, after a wound 0, cast 1, reactions , left 1, Success
+    because: expected defends: defensive casting is asked 1 time(s): defensive 0, after a wound 0, cast 1, reactions , left 1
 PASS Casting.InReach:only the saddle, real time
+    = CAST only the saddle, real time, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST only the saddle, real time, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST only the saddle, real time, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
 PASS Casting.InReach:only the saddle, turns
+    = CAST only the saddle, turns, defends: defensive 1, after a wound 0, cast 1, reactions , left 1, Success
+    = CAST only the saddle, turns, is struck and holds: defensive 1, after a wound 1, cast 1, reactions Enemy>Rider, left 0, Success
+    = CAST only the saddle, turns, is struck and loses it: defensive 1, after a wound 1, cast 0, reactions Enemy>Rider, left 0, Fail
 
-Mounted interaction behaviour: 26 passed, 6 failed, 24 s.
+26 passed, 6 failed.

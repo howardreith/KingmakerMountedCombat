@@ -101,7 +101,7 @@ static class Casting
         {
             if (turns && dice != "defends") { table.Turn.ForceToEnd(); table.TurnOf(enemy); table.TurnOf(table.Rider); }
             watch.Defends = dice == "defends"; watch.Holds = dice != "is struck and loses it";
-            var cast = Cast(spell); Runner.Trace("CAST " + kind + ", " + dice + ": " + Seen() + ", " + cast.Result);
+            var cast = Cast(spell); Runner.Measured("CAST " + kind + ", " + dice + ": " + Seen() + ", " + cast.Result);
             table.Check(watch.Defensive == due, dice + ": defensive casting is asked " + due + " time(s): " + Seen());
             var struck = watch.Defends ? 0 : due;
             table.Check(Leaving.reactions.Of(enemy, table.Rider) == struck && Leaving.reactions.All.Count == struck, dice + ": attacks on the caster: " + Seen());
@@ -190,7 +190,7 @@ static class Casting
         });
         // While the game's own refresh fails, nobody vouches for who is at the body: the game's own answer stands.
         if (kind == "a refresh breaks off") asked = struck = wounded = 0;
-        Runner.Trace("CAST " + (foot ? "on foot, " : "") + kind + ": " + Seen() + ", " + cast.Result);
+        Runner.Measured("CAST " + (foot ? "on foot, " : "") + kind + ": " + Seen() + ", " + cast.Result);
         table.Check(watch.Defensive == asked, "defensive casting is asked " + asked + " time(s): " + Seen());
         // The blows for the leaving itself are another matter (Leaving).
         if (kind.Contains("leaves")) return;
