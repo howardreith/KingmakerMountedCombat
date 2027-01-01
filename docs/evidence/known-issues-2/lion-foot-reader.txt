@@ -1,0 +1,46 @@
+The reader of the plan liege-foot, by itself and offline, on the development machine. No game was started. Written by scripts/cavalier/New-LionReaderRecord.ps1; the output is complete.
+
+Commit: b3f912fee5931f6249ce9dea1b7115cf9f19b77a (no changes in the worktree)
+Built mod: ef487d70ba6be639fbf9a79b3cadaadf260e89a2e035f90bfe0cfd9d4db571f5, built 2027-01-01T13:32:00Z
+Files of the check (SHA-256):
+  scripts/Test-CavalierPlanReader.ps1: 1749da8b75aaef980cfd650bd88905efdb67479c43d42839efa482d1a847b209
+  scripts/cavalier/Test-LiegeFootPlan.ps1: bf6c5cb989e6b525294f3d7257df44691cd341cc52148d93c91e6a643bf070fe
+  scripts/Test-CavalierPlan.ps1: e74d9c891dcc7fabf5679fabe20870454334c61bcc31ca4900afe8a55ebe3c0d
+Started: 2027-01-01T13:32:07Z
+Command: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Test-CavalierPlanReader.ps1
+Exit code: 0
+Seconds: 37.7
+Counted from the output below: 4 sound worlds accepted, 19 altered ones refused, 0 failed.
+
+Output
+    PASS OFFLINE liege-foot: the product, the trace and the reader agree on a correct run
+    PASS OFFLINE liege-foot on lane-45: the product, the trace and the reader agree on a correct run
+    PASS OFFLINE liege-foot on lane-165: the product, the trace and the reader agree on a correct run
+    PASS OFFLINE liege-foot on lane-285: the product, the trace and the reader agree on a correct run
+    PASS OFFLINE refused (strike-own actions of the Lion at the blow): a world where a redirect is free
+    PASS OFFLINE refused (strike-own holds not exactly one attack of t-one against rider): a world where an attack of opportunity never comes to the redirect
+    PASS OFFLINE refused (his next turn): a world where the debt is never paid
+    PASS OFFLINE refused (strike-own actions of the Lion at the blow): a redirect in his own turn that costs nothing
+    PASS OFFLINE refused (strike-own actions of the Lion): a swift action given back after the blow
+    PASS OFFLINE refused (strike-own marks of an immediate action): a debt beside the swift action
+    PASS OFFLINE refused (Step strike-own holds no attack of its actor): an attack in his turn that stayed on the ally
+    PASS OFFLINE refused (strike-own hit points lost by the ally): an ally who bleeds beside him
+    PASS OFFLINE refused (the turn of strike-own): an attack in somebody else's turn
+    PASS OFFLINE refused (strike-foot immediate actions paid): a free redirect in the enemy's turn
+    PASS OFFLINE refused (strike-foot was paid by owner): a payment of the ally
+    PASS OFFLINE refused (Step strike-broke holds no attack of its actor): a redirect that nothing pays for
+    PASS OFFLINE refused (strike-broke armor class over): an ally who lost the Lion's shield
+    PASS OFFLINE refused (strike-broke actions of the Lion): a refusal that costs a move action
+    PASS OFFLINE refused (rider-two actions): a next turn that has its swift action
+    PASS OFFLINE refused (rider-three actions): a debt paid twice
+    PASS OFFLINE refused (The foe of strike-foot was): a foe out of his reach
+    PASS OFFLINE refused (The ally of strike-own was): an ally too far away
+    PASS OFFLINE refused (The toggle did not stay on): a toggle that went off by itself
+  Cavalier plan reader LiegeFoot: PASS=23 FAIL=0 in 35 s; offline checks only
+
+Test budget of this sprint (kmc-ki2-09) when this ran: 90 minutes allowed, 87.1 used, 2.9 left; one block may take 30.
+  2027-01-01T08:49:48Z, 489 s, completed: Candidate
+  2027-01-01T09:01:00Z, 4244 s, completed: scripts/Test-CavalierPlan.ps1 (broad default), longer than one block may take
+  2027-01-01T12:47:45Z, 492 s, completed: Candidate
+  This check was run directly and not through the controller, which therefore has no entry for it; its seconds are above.
+  The next whole check of this pull request needs about 8.2 minutes. That does not fit: it waits for the owner to raise the limit, and was not run.

@@ -38,13 +38,22 @@ namespace KingmakerMountedCombat.Domain
         // Shield bonuses do not stack: what the bonus adds beyond the best other one.
         internal static int LiegeAdds(int bonus, int bestOther) { return bonus > bestOther ? bonus - (bestOther > 0 ? bestOther : 0) : 0; }
 
-        // A shield is lost once for one attack. Each of these effects took the whole shield (its armor class, as a positive number), and a weapon that
-        // passes shields takes it again at the end: one loss stays, the weapon's or else the largest, and the others are due back.
-        internal static int ShieldGivenBack(int[] taken, bool bypassed)
+        // Shields of one kind that do not stack: only the best bonus (and the worst penalty) counts. What the others add up to never changed the armor class.
+        internal static int ShieldIdle(int[] notStacking)
         {
-            int all = 0, most = 0;
-            foreach (int one in taken) { all += one; if (one > most) most = one; }
-            return bypassed ? all : all - most;
+            int all = 0, best = 0, worst = 0;
+            foreach (int one in notStacking) { all += one; if (one > best) best = one; if (one < worst) worst = one; }
+            return all - best - worst;
+        }
+
+        // A shield is lost once for one attack. Each of these effects took what the shields add up to (as a positive number), and a weapon that passes
+        // shields takes that again at the end. Of the effects' losses this one stays: none beside such a weapon; of several the largest, but no more
+        // than the shields had raised the armor class; a single one as it is.
+        internal static int ShieldLossKept(int[] taken, bool bypassed, int raised)
+        {
+            int most = 0;
+            foreach (int one in taken) if (one > most) most = one;
+            return bypassed ? 0 : taken.Length > 1 && most > raised ? (raised > 0 ? raised : 0) : most;
         }
 
         internal static int LiegeBonus(bool sourceConscious, bool self, bool ally, bool adjacent) { return sourceConscious && !self && ally && adjacent ? LiegeShieldBonus : 0; }
