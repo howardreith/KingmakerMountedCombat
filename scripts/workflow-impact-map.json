@@ -1124,6 +1124,9 @@
         "scripts/runtime/Sprint8PaladinEvidence.ps1",
         "scripts/Test-Sprint8PaladinReaders.ps1",
         "scripts/Test-DivineMountScenarios.ps1",
+        "scripts/Test-SmiteNestedReader.ps1",
+        "scripts/runtime/cavalier-plans/smite-nested.json",
+        "scripts/runtime/cavalier-plans/smite-nested.assert.ps1",
         "tests/MountedInteractions/Smite.cs",
         "tests/MountedInteractions/BondedMount.cs",
         "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.DivineMount.cs",
@@ -1132,10 +1135,11 @@
       "focusedTests": [
         "Test-Sprint8PaladinReaders.ps1",
         "Test-DivineMountScenarios.ps1",
+        "Test-SmiteNestedReader.ps1",
         "Test-CavalierChallenge.ps1",
         "Test-MountedPresentationContracts.ps1"
       ],
-      "nativeRoutes": [],
+      "nativeRoutes": ["plan smite-nested (a mount's attacks with and without its Smite, and one attack inside another, with the combat log)"],
       "neighbors": [
         "the Cavalier's Challenge, which decides per attack in the same way (CavalierChallengeBlueprints.cs)"
       ],

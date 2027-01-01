@@ -1,21 +1,142 @@
 The Smite scenarios on released main, offline on the development machine, no game started, 31 December 2026.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
 Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
+Under each verdict: what each attack had in its weapon statistics, on its roll and in each part of the damage dealt. The numbers without Smite come first.
 
 PASS Smite.Nested:its damage, mark
-FAIL Smite.Nested:its damage, other   because: expected the inner attack: no bonus in its own damage, not 7
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = the inner attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 13
+    = a later attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 8
+    = a later attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
+PASS Smite.Nested:its damage, mark, with fire
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3+0 dealt 6
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10+0 dealt 18
+    = the inner attack: Mount>Marked statistics 10 roll 4 hit parts 10+0 dealt 17
+    = a later attack on the other: Mount>Other statistics 3 roll 2 hit parts 3+0 dealt 12
+    = a later attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10+0 dealt 15
+FAIL Smite.Nested:its damage, other
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = the inner attack: Mount>Other statistics 10 roll 2 hit parts 10 dealt 13
+    because: expected the inner attack: no bonus in its own damage, not 7
+FAIL Smite.Nested:its damage, other, with fire
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3+0 dealt 6
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10+0 dealt 18
+    = the inner attack: Mount>Other statistics 10 roll 2 hit parts 10+0 dealt 17
+    because: expected the inner attack: no bonus in its own damage, not 7
 PASS Smite.Nested:its end, mark
-FAIL Smite.Nested:its end, other   because: expected the inner attack: no bonus in its own damage, not 7
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = the inner attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 13
+    = a later attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 8
+    = a later attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
+FAIL Smite.Nested:its end, other
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = the inner attack: Mount>Other statistics 10 roll 2 hit parts 10 dealt 13
+    because: expected the inner attack: no bonus in its own damage, not 7
+FAIL Smite.Nested:its end, other, with fire
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3+0 dealt 6
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10+0 dealt 18
+    = the inner attack: Mount>Other statistics 10 roll 2 hit parts 10+0 dealt 17
+    because: expected the inner attack: no bonus in its own damage, not 7
 PASS Smite.Nested:its end, second animal
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = the inner attack: Second>Marked statistics 10 roll 4 hit parts 10 dealt 13
+    = a later attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 8
+    = a later attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
 PASS Smite.Nested:its end, the other way round
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the outer attack: Mount>Other statistics 3 roll 2 hit parts 3 dealt 4
+    = the inner attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 13
+    = a later attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 8
+    = a later attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
 PASS Smite.Nested:its roll, mark
-FAIL Smite.Nested:its roll, other   because: expected the inner attack: no bonus in its own damage, not 7
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 13
+    = the inner attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = a later attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 8
+    = a later attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
+FAIL Smite.Nested:its roll, other
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 13
+    = the inner attack: Mount>Other statistics 10 roll 4 hit parts 10 dealt 11
+    because: expected the inner attack: no bonus in its own damage, not 7
+FAIL Smite.Nested:its roll, other, with fire
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3+0 dealt 6
+    = the outer attack: Mount>Marked statistics 10 roll 4 hit parts 10+0 dealt 17
+    = the inner attack: Mount>Other statistics 10 roll 4 hit parts 10+0 dealt 18
+    because: expected the inner attack: no bonus in its own damage, not 7
 PASS Smite.Own:critical
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = without Smite: Rider>Other statistics 0 roll 0 hit parts 0 dealt 1
+    = not marked yet: Mount>Marked statistics 3 roll 2 hit parts 3 dealt 6
+    = on its mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 29
+    = on another enemy: Mount>Other statistics 3 roll 2 hit parts 3 dealt 6
+    = the rider on the mark: Rider>Marked statistics 0 roll 0 hit parts 0 dealt 2
+    = another smiting animal on somebody else's mark: Second>Marked statistics 3 roll 2 hit parts 3 dealt 9
+    = the other animal on its own mark: Second>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = and the first one still: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
 PASS Smite.Own:ordinary
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = without Smite: Rider>Other statistics 0 roll 0 hit parts 0 dealt 1
+    = not marked yet: Mount>Marked statistics 3 roll 2 hit parts 3 dealt 6
+    = on its mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 15
+    = on another enemy: Mount>Other statistics 3 roll 2 hit parts 3 dealt 7
+    = the rider on the mark: Rider>Marked statistics 0 roll 0 hit parts 0 dealt 2
+    = another smiting animal on somebody else's mark: Second>Marked statistics 3 roll 2 hit parts 3 dealt 6
+    = the other animal on its own mark: Second>Marked statistics 10 roll 4 hit parts 10 dealt 16
+    = and the first one still: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
 PASS Smite.Own:with fire
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3+0 dealt 6
+    = without Smite: Rider>Other statistics 0 roll 0 hit parts 0+0 dealt 7
+    = not marked yet: Mount>Marked statistics 3 roll 2 hit parts 3+0 dealt 10
+    = on its mark: Mount>Marked statistics 10 roll 4 hit parts 10+0 dealt 19
+    = on another enemy: Mount>Other statistics 3 roll 2 hit parts 3+0 dealt 8
+    = the rider on the mark: Rider>Marked statistics 0 roll 0 hit parts 0+0 dealt 3
+    = another smiting animal on somebody else's mark: Second>Marked statistics 3 roll 2 hit parts 3+0 dealt 11
+    = the other animal on its own mark: Second>Marked statistics 10 roll 4 hit parts 10+0 dealt 19
+    = and the first one still: Mount>Marked statistics 10 roll 4 hit parts 10+0 dealt 16
+PASS Smite.Unwinds:cancelled
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the next attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 13
+    = the next attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 6
+    = an independent Smite: Second>Other statistics 10 roll 4 hit parts 10 dealt 16
+    = which does not reach the first one's mark: Second>Marked statistics 3 roll 2 hit parts 3 dealt 4
+    = and leaves the first one's as it was: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
 PASS Smite.Unwinds:its damage
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the attack in which it fails: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = the next attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
+    = the next attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 6
+    = an independent Smite: Second>Other statistics 10 roll 4 hit parts 10 dealt 13
+    = which does not reach the first one's mark: Second>Marked statistics 3 roll 2 hit parts 3 dealt 9
+    = and leaves the first one's as it was: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
 PASS Smite.Unwinds:its end
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the attack in which it fails: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = the next attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
+    = the next attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 6
+    = an independent Smite: Second>Other statistics 10 roll 4 hit parts 10 dealt 13
+    = which does not reach the first one's mark: Second>Marked statistics 3 roll 2 hit parts 3 dealt 9
+    = and leaves the first one's as it was: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
 PASS Smite.Unwinds:its roll
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the attack in which it fails: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
+    = the next attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
+    = the next attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 6
+    = an independent Smite: Second>Other statistics 10 roll 4 hit parts 10 dealt 13
+    = which does not reach the first one's mark: Second>Marked statistics 3 roll 2 hit parts 3 dealt 9
+    = and leaves the first one's as it was: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
 PASS Smite.Unwinds:miss
+    = without Smite: Mount>Other statistics 3 roll 2 hit parts 3 dealt 5
+    = the miss: Mount>Marked statistics 10 roll 4 no hit parts none dealt 0
+    = the next attack on the mark: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 14
+    = the next attack on the other: Mount>Other statistics 3 roll 2 hit parts 3 dealt 6
+    = an independent Smite: Second>Other statistics 10 roll 4 hit parts 10 dealt 13
+    = which does not reach the first one's mark: Second>Marked statistics 3 roll 2 hit parts 3 dealt 9
+    = and leaves the first one's as it was: Mount>Marked statistics 10 roll 4 hit parts 10 dealt 11
 
-Mounted interaction behaviour: 12 passed, 3 failed, 10 s.
+14 passed, 6 failed.
