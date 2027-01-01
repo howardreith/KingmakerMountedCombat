@@ -68,7 +68,7 @@ function Set-Size($Run, [string]$Step, [string]$Unit, [string]$Size) { @((Row $R
 # The defect: the game finds no mark on this one and passes over it, in the evening and in the night.
 function Set-Unmarked($Record, $Row, [string]$Unit) {
     foreach ($look in 'evening','after','later') { $old = Get-KmcPlanField $Row.result $look; if ($null -ne $old) { $n = $old.$Unit.n; $frame = $old.$Unit.frame; $seconds = $old.$Unit.seconds; $old.$Unit = ConvertFrom-Json (ConvertTo-Json $Row.result.before.$Unit -Depth 9); $old.$Unit.n = $n; $old.$Unit.frame = $frame; $old.$Unit.seconds = $seconds } }
-    Mute $Record $Row.id @('try','resurrected','rest') $Unit
+    Mute $Record $Row.id @('try','resurrected','night','rest') $Unit
     foreach ($call in Logged $Record $Row.id 'recover') { foreach ($one in $call.roster) { if ($one.unit -ceq $Unit) { $one.finallyDead = $true; $one.resurrectOnRest = 0; Set-Gone $one.is } }; foreach ($one in $call.ended) { if ($one.unit -ceq $Unit) { $one.finallyDead = $true; Set-Gone $one.is } } }
 }
 function Set-Gone($Look) { $Look.life = 'Dead'; $Look.conscious = $false; $Look.dead = $true; $Look.finallyDead = $true; $Look.hp = -200; $Look.damage = 230 }
@@ -422,8 +422,8 @@ foreach ($case in @(
     @('healing by something else than the game''s revival','*riderMount back 0 times*by other means*',{ param($r) Mute $r.life 'camp' @('try','resurrected') 'riderMount' }),
     @('two revivals of one Horse','*riderMount back 2 times*more than once*',{ param($r) $row = (Logged $r.life 'camp' 'resurrected' 'riderMount')[0]; Put $r.life $r.steps $row.n @{ k = 'resurrected'; unit = 'riderMount'; id = 'id-riderMount'; recovery = $row.recovery } }),
     @('one animal missing from the look after the rest','*says nothing of ownerMount*',{ param($r) $c = (Row $r 'camp').result; $c.after.PSObject.Properties.Remove('ownerMount') }),
-    @('a revival after the rest had ended','*does not belong to camp*',{ param($r) Mute $r.life 'camp' @('resurrected') 'riderMount'; Put $r.life $r.steps (Row $r 'camp').result.to @{ k = 'resurrected'; unit = 'riderMount'; id = 'id-riderMount' } }),
-    @('a Horse that slept only before its revival','*did not sleep after it was brought back*',{ param($r) Mute $r.life 'camp' @('rest') 'riderMount' }),
+    @('a revival after the rest had ended','*had its night in camp before it was brought back*',{ param($r) Mute $r.life 'camp' @('resurrected') 'riderMount'; Put $r.life $r.steps (Row $r 'camp').result.to @{ k = 'resurrected'; unit = 'riderMount'; id = 'id-riderMount' } }),
+    @('a Horse that the night never told to have rested','*riderMount not one night with its one rest, but: night.*',{ param($r) Mute $r.life 'camp' @('rest') 'riderMount' }),
     @('a Horse that fell again before the rest ended','*fell again in camp*',{ param($r) $row = (Logged $r.life 'camp' 'rest' 'riderMount')[0]; Put $r.life $r.steps $row.n @{ k = 'life'; unit = 'riderMount'; id = 'id-riderMount'; state = 'Unconscious'; was = 'Conscious' } }),
     @('the look of an earlier step used again as the start of the rest','*The look ''before'' of camp at riderMount lies outside its step*',{ param($r) (Row $r 'camp').result.before.riderMount = (Row $r 'lying').result.life.riderMount }),
     @('a look at the start of the rest in the frame of the look before it','*no later look at riderMount than lying*',{ param($r) $c = Row $r 'camp'; $c.f = (Row $r 'lying').result.life.riderMount.frame; $c.result.before.riderMount.frame = $c.f }),
