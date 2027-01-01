@@ -39,7 +39,7 @@ foreach ($which in 'light','heavy') {
 
 # ---- freedom of movement
 $K = 'a8655d77220e123dfc042b590a242ac2'; $C = 'c262ab8edbd96f6839b62e477abbc3bd'; New-World; $w.training.Horse = @('None','Light'); $e = @(); $s = @((Act 'stock-courier' 'Horse' 'stock' $K), (Act 'buy-courier' 'Horse' 'buy' $K), (Act 'stock-chain' 'Horse' 'stock' $C), (Act 'buy-chain' 'Horse' 'buy' $C), (Act 'bare' 'Horse' 'look'), (Act 'wear-courier' 'Horse' 'wear' $K))
-function Save-Of([string]$Id, [string]$Who, [string]$Spell) { $script:s += @{ id = $Id; do = 'cast'; result = @{} }; $script:e += @{ step = $Id; k = 'save'; by = $Who; type = 'Will'; source = "${Spell}:1"; stat = 2; dc = 13; total = 3; auto = $false; passed = $false; modifiers = @() } }
+function Save-Of([string]$Id, [string]$Who, [string]$Spell) { $script:s += @{ id = $Id; do = 'cast'; result = @{} }; $script:e += @{ step = $Id; k = 'save'; by = $Who; type = 'Will'; source = "${Spell}:1"; caster = $(if ($Id -ceq 'hold-chain') { 't-chain' } else { 't-courier' }); stat = 2; dc = 13; total = 3; auto = $false; passed = $false; modifiers = @() } }
 function Mid([string]$Id, [string]$Unit) { $k = Look $Unit; return @{ id = $Id; do = 'condition'; result = @{ unit = $Unit; fighting = $true; worn = $k.worn; gifts = $k.gifts; hindered = $k.hindered } } }
 Save-Of 'hold-courier' 'riderMount' 'HoldAnimal'; $s += Mid 'held-courier' 'Horse'; Save-Of 'hold-rider' 'rider' 'HoldPerson'; $held = @('Paralyzed','HoldPersonBuff'); $s += Mid 'held-rider' 'Man'; $held = @(); $s += Act 'wear-chain' 'Horse' 'wear' $C
 Save-Of 'hold-chain' 'riderMount' 'HoldAnimal'; $held = @('Paralyzed','HoldAnimalBuff'); $s += Mid 'held-chain' 'Horse'; $held = @(); $s += Act 'courier-again' 'Horse' 'wear' $K; $w.riding = $true; $s += Act 'ridden' 'Horse' 'look'; $s += Act 'rider-beside-courier' 'Man' 'look'; $w.riding = $false; $s += Act 'on-foot' 'Horse' 'look'; $s += Act 'off' 'Horse' 'off'
@@ -53,6 +53,12 @@ Try-It 'a Horse that is held in it' "the Horse in The King's Courier" { (Row 'he
 Try-It 'a spell that takes hold of nobody' 'the Horse in the ordinary suit' { (Row 'held-chain').hindered = @() }
 Try-It 'a save that was made' 'not one failed Will save' { $x = Event 'hold-courier'; $x.total = 20; $x.passed = $true }
 Try-It 'a spell that was never cast' 'not one failed Will save' { $run.events = @($run.events | Where-Object { $_.step -cne 'hold-courier' }) }
+Try-It 'a spell of somebody else' 'not one failed Will save' { (Event 'hold-chain').caster = 't-courier' }
+Try-It 'another spell with a longer name' 'not one failed Will save' { (Event 'hold-courier').source = 'HoldAnimalMass:1' }
+Try-It 'a Horse without its gift in the fight' 'held-courier, the gift in the fight' { (Row 'held-courier').gifts = @() }
+Try-It 'a gift that is there twice in the fight' 'held-courier, the gift in the fight' { (Row 'held-courier').gifts = @('FreedomOfMovementBuffPermanent','FreedomOfMovementBuffPermanent') }
+Try-It 'an ordinary suit with the gift in the fight' 'held-chain, the gift in the fight' { (Row 'held-chain').gifts = @('FreedomOfMovementBuffPermanent') }
+Try-It 'another piece of the same suit in the fight' 'held-courier, the piece' { (Row 'held-courier').worn.id = 4711 }
 Try-It 'a weaker spell at the Horse in it' 'the same spell' { (Event 'hold-courier').dc = 5 }
 Try-It 'a rider who is free as well' 'the rider' { (Row 'held-rider').hindered = @() }
 Try-It 'a rider who has the gift' 'the gifts of the rider' { (Row 'rider-beside-courier').after.gifts = @('FreedomOfMovementBuffPermanent') }

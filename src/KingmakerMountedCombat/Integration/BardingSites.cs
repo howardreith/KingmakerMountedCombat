@@ -71,9 +71,10 @@ namespace KingmakerMountedCombat.Integration
 
         // The suit as the game itself put it there, and nobody has touched it since: with the container's memory of it, and without the note. (Whoever takes it takes that memory along, so one that was put back is the player's.)
         // A review build wrote the note as soon as it laid a suit there and kept the memory for good, so of a suit with both nobody can tell whether the player had it and put it back: it counts as the player's.
+        // The first one wrote no note at all. But the game writes on a thing when it came into the party's bags, for good, and on one that never was there nothing.
         private static ItemEntity Lying(LootComponent.LootPersistentData kept, BardingFind find) =>
             Known == null || kept?.Loot == null || Noted(Game.Instance?.Player, find) || !(Known.GetValue(kept) is Dictionary<BlueprintItem, int> known) || !known.Any(row => row.Value > 0 && row.Key != null && row.Key.AssetGuid == BardingBlueprintIds.Guid(find.Suit)) ? null
-                : kept.Loot.Items.FirstOrDefault(item => item?.Blueprint != null && item.Blueprint.AssetGuid == BardingBlueprintIds.Guid(find.Suit));
+                : kept.Loot.Items.FirstOrDefault(item => item?.Blueprint != null && item.Time == TimeSpan.Zero && item.Blueprint.AssetGuid == BardingBlueprintIds.Guid(find.Suit));
 
         private static KeyValuePair<BlueprintItem, int>[] Forget(LootComponent.LootPersistentData kept, BardingFind find)
         {
@@ -211,20 +212,35 @@ namespace KingmakerMountedCombat.Integration
             foreach (var known in (Known.GetValue(data) as Dictionary<BlueprintItem, int>)?.Keys.ToArray() ?? new BlueprintItem[0]) if (IsBarding(known?.AssetGuid) && !(untouched != null && known.AssetGuid == untouched.Blueprint.AssetGuid)) yield return "remembers " + known.Name;
         }
 
-        // Of each place the game still keeps, the parts beside its main one. The names of the files are the game's (AreaDataStash.FileName).
+        // Every place the game still keeps, with a find or without: the window at the edge of a place lets the player leave a suit anywhere. Of each the parts beside its main one. The names of the files are the game's (AreaDataStash.FileName).
         internal static IEnumerable<string> Left(string folder, IDictionary<string, string[]> kept)
         {
             if (folder == null) { yield return "the places the party left [places] could not be read"; yield break; }
             if (!Directory.Exists(folder)) yield break;
-            foreach (var find in BardingFinds.All.Where(find => kept.ContainsKey(find.Area)).GroupBy(find => find.Area).Select(finds => finds.First()))
-                foreach (var part in new[] { "" }.Concat(kept[find.Area].Where(scene => scene != null)).Distinct(StringComparer.OrdinalIgnoreCase))
+            var names = BardingSuits.All.ToDictionary(suit => BardingBlueprintIds.Guid(suit.Key), suit => suit.Name, StringComparer.Ordinal);
+            foreach (var area in kept)
+                foreach (var part in new[] { "" }.Concat(area.Value.Where(scene => scene != null)).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
-                    var file = Path.Combine(folder, find.Area + part.ToLower() + ".json");
+                    var file = Path.Combine(folder, area.Key + part.ToLower() + ".json");
                     if (!File.Exists(file)) continue;
-                    var text = File.ReadAllText(file);
-                    foreach (var suit in BardingSuits.All) if (text.IndexOf(BardingBlueprintIds.Guid(suit.Key), StringComparison.Ordinal) >= 0) yield return find.Place + " [" + find.Area + "] remembers " + suit.Name;
+                    foreach (var guid in Identities(File.ReadAllText(file)).Where(names.ContainsKey).Distinct().ToArray())
+                        yield return (BardingFinds.All.FirstOrDefault(find => find.Area == area.Key)?.Place ?? "a place the party left") + " [" + area.Key + "] remembers " + names[guid];
                 }
         }
+
+        // Every run of exactly thirty-two hexadecimal signs. None can lie between two looks that are thirty-two signs apart, so a long file is read quickly.
+        private static IEnumerable<string> Identities(string text)
+        {
+            const int length = 32;
+            for (var look = length - 1; look < text.Length; look += length)
+            {
+                if (!IsHex(text[look])) continue;
+                int first = look, last = look; while (first > 0 && IsHex(text[first - 1])) first--; while (last + 1 < text.Length && IsHex(text[last + 1])) last++;
+                if (last - first + 1 == length) yield return text.Substring(first, length);
+                look = Math.Max(look, last);
+            }
+        }
+        private static bool IsHex(char sign) => sign >= '0' && sign <= '9' || sign >= 'a' && sign <= 'f';
 
         private static bool IsBarding(string guid) => guid != null && BardingBlueprintIds.Names(guid);
 

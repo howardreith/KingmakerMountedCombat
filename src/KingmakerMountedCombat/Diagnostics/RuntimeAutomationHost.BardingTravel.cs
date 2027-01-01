@@ -54,15 +54,17 @@ namespace KingmakerMountedCombat.Diagnostics
         // The game's own start of the area, without the one thing in it that is done by the game's own call for good: to complete or fail a task pays out, starts events of the kingdom and can unlock an
         // achievement. Of those tasks only the state is written, as PlanSquareWon does.
         private static readonly System.Reflection.FieldInfo TaskState = typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjective).GetField("m_State", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        // A task of a quest nobody has begun: the quest comes into the book as the game puts it there, not begun and without a word to anybody.
+        private static readonly System.Reflection.MethodInfo TaskPlace = typeof(Kingmaker.AreaLogic.QuestSystem.QuestBook).GetMethod("EnsureObjective", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         private static void PlanPreset(Game game, BlueprintAreaPreset preset, JObject result)
         {
-            if (TaskState?.FieldType != typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState)) throw new InvalidOperationException("The game's quests changed");
+            if (TaskState?.FieldType != typeof(Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState) || TaskPlace?.MetadataToken != 0x06009D04) throw new InvalidOperationException("The game's quests changed");
             var done = preset.FinishedQuests; var failed = preset.FailedQuests; var none = new List<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>();
             try { preset.FinishedQuests = none; preset.FailedQuests = none; preset.SetupState(); } finally { preset.FinishedQuests = done; preset.FailedQuests = failed; }
             var written = new JArray(); result["tasks"] = written;
             foreach (var row in (done ?? none).Select(task => new { Task = task, State = Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Completed }).Concat((failed ?? none).Select(task => new { Task = task, State = Kingmaker.AreaLogic.QuestSystem.QuestObjectiveState.Failed })).Where(row => row.Task != null))
             {
-                var kept = game.Player.QuestBook.GetObjective(row.Task); if (kept == null) throw new InvalidOperationException("The task " + row.Task.name + " cannot be marked");
+                var kept = (Kingmaker.AreaLogic.QuestSystem.QuestObjective)TaskPlace.Invoke(game.Player.QuestBook, new object[] { row.Task }); if (kept == null) throw new InvalidOperationException("The task " + row.Task.name + " cannot be marked");
                 TaskState.SetValue(kept, row.State); written.Add(row.Task.AssetGuid + " " + row.State);
             }
         }

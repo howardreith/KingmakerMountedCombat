@@ -149,6 +149,11 @@ Try-Reduced 'a back that stays open when the rider is down' 'foot-heavy: the ope
 Try-Reduced 'a closed back in the first frame of the ride' 'whose back is only 0 wide' { (Row 'ridden-heavy').first.frames[0][2] = 0.0 }
 Try-Reduced 'a closed back for one frame of the growth' 'the frames around the growth: in the frame 30' { (Row 'grown-heavy').first.frames[30][2] = 0.0 }
 Try-Reduced 'plate that never comes back' 'did not come back' { foreach ($f in (Row 'ridden-heavy').first.frames) { $f[2] = -1.0 } }
+Try-Reduced 'plate that is gone again in the last frame' 'did not come back' { (Row 'ridden-heavy').first.frames[-1][2] = -1.0 }
+Try-Reduced 'plate that comes back nine frames before the end' '' { foreach ($i in 0..70) { (Row 'ridden-heavy').first.frames[$i][2] = -1.0 } }
+Try-Reduced 'a frame before the ride that comes after its first' 'the last one before the ride was 905' { (Row 'ridden-heavy').first.before = 905 }
+Try-Reduced 'a frame that is the last before the ride and the first of it' 'the last one before the ride was 900' { (Row 'ridden-heavy').first.before = 900 }
+Try-Reduced 'a clock that runs back' 'the time of the frame 20' { (Row 'ridden-heavy').first.frames[20][1] = 1.0 }
 Try-Reduced 'a look that saw three frames' 'only 3 frames' { (Row 'ridden-heavy').first.frames = @((Row 'ridden-heavy').first.frames | Select-Object -First 3) }
 Try-Reduced 'an open plate that was there before' 'there before anybody rode' { (Row 'before-mount').service.builds = (Row 'ridden-heavy').service.builds }
 Try-Reduced 'plate in the reduced rider' 'inside the rider' { (Row 'ridden-heavy').rider.worn.deepest = 0.09 }

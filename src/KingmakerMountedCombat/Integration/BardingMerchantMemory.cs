@@ -36,10 +36,8 @@ namespace KingmakerMountedCombat.Integration
         internal static HashSet<string> Had(SharedVendorTables shared, BlueprintSharedVendorTable table) => shared == null ? new HashSet<string>() : !Readable(shared) ? null :
             new HashSet<string>(RowsOf(shared).Where(data => ReferenceEquals(Table?.GetValue(data), table)).SelectMany(data => KnownOf(data)?.Keys.Where(Own).Select(item => item.AssetGuid).ToArray() ?? new string[0]), StringComparer.Ordinal);
 
-        // Opened in this session before the mod's rows were on it (the mod was switched on since): the game looks for new rows when a table is opened after a load, and not again.
-        // That holds for every single row: of an older campaign some may be new.
-        internal static bool Behind(SharedVendorTables shared, BlueprintSharedVendorTable table) => Readable(shared) && OpenedOf(shared).ContainsKey(table) && RowsOf(shared).Where(data => ReferenceEquals(Table?.GetValue(data), table))
-            .Any(data => SharedVendorTables.GetFixedItems(LootOf(data)).Keys.Any(item => Own(item) && KnownOf(data)?.ContainsKey(item) != true));
+        // Opened since the last load: the game looks for new rows when it opens a table, and not again before the next load.
+        internal static bool IsOpen(SharedVendorTables shared, BlueprintSharedVendorTable table) => shared != null && OpenedOf(shared)?.ContainsKey(table) == true;
 
         // What the mod has on the tables, for the log and the tests.
         internal static IEnumerable<string> Held(SharedVendorTables shared)

@@ -130,6 +130,12 @@ namespace KingmakerMountedCombat.Integration
                 }
                 catch (InvalidOperationException exception) { graph.Gift = null; graph.Missing = exception.Message; }
             // A save may hold one from a better day, and the game cannot load a save with an unknown thing in it: whoever has one keeps it, without the magic that is not there.
+            // Its save names the enchantment too: that stands then even with nothing in it to lay on anybody, and no suit that is made from now on has it. (One of the game's own that is missing is the game's to miss.)
+            if (graph.Missing != null && !gone.Contains(BardingBlueprintIds.Guid("Gift.Freedom")))
+            {
+                BlueprintBuff effect = null; try { effect = Donor<BlueprintBuff>(byId, BardingSuits.All.Single(suit => suit.OwnGift).GiftGuid); } catch (InvalidOperationException) { }
+                graph.Gift = BuildGift(effect, host);
+            }
             if (graph.Missing != null)
                 foreach (var suit in BardingSuits.All.Where(suit => suit.IsLater && !gone.Contains(BardingBlueprintIds.Guid(suit.Key)))) graph.Held.Add(suit.Key, Build(graph, suit, byId, host, gone));
             foreach (var delivery in BardingStock.Deliveries.Where(delivery => !gone.Contains(BardingBlueprintIds.Guid(delivery.Key))))
@@ -176,7 +182,7 @@ namespace KingmakerMountedCombat.Integration
                 if (own.GetComponent<ArmorEnhancementBonus>()?.EnhancementValue != suit.Enhancement) throw new InvalidOperationException("the native enhancement " + suit.EnchantmentGuid + " is not +" + suit.Enhancement);
                 return own;
             });
-            var gift = suit.GiftGuid == null ? null : there(() => !suit.OwnGift ? Donor<BlueprintArmorEnchantment>(byId, suit.GiftGuid) : gone != null && gone.Contains(BardingBlueprintIds.Guid("Gift.Freedom")) ? null : graph.Gift = BuildGift(Donor<BlueprintBuff>(byId, suit.GiftGuid), host));
+            var gift = suit.GiftGuid == null ? null : there(() => !suit.OwnGift ? Donor<BlueprintArmorEnchantment>(byId, suit.GiftGuid) : gone != null ? (graph.Gift?.ComponentsArray.Length > 0 ? graph.Gift : null) : graph.Gift = BuildGift(Donor<BlueprintBuff>(byId, suit.GiftGuid), host));
             return BuildItem(suit, type, new[] { magic, gift }.Where(one => one != null).ToArray(), Donor<BlueprintItemArmor>(byId, suit.NativeItemGuid), host);
         }
 
@@ -185,9 +191,13 @@ namespace KingmakerMountedCombat.Integration
         {
             var gift = host.Create<BlueprintArmorEnchantment>("KMC_BardingGiftFreedom");
             gift.AssetGuid = BardingBlueprintIds.Guid("Gift.Freedom");
-            var lays = host.Create<AddUnitFactEquipment>("$KMC_BardingGiftFreedom");
-            lays.Blueprint = effect;
-            gift.ComponentsArray = new BlueprintComponent[] { lays };
+            gift.ComponentsArray = new BlueprintComponent[0];
+            if (effect != null)
+            {
+                var lays = host.Create<AddUnitFactEquipment>("$KMC_BardingGiftFreedom");
+                lays.Blueprint = effect;
+                gift.ComponentsArray = new BlueprintComponent[] { lays };
+            }
             GiftName.SetValue(gift, host.Text(GiftNameKey));
             GiftDescription.SetValue(gift, host.Text(GiftNameKey + ".Text"));
             foreach (var none in new[] { GiftPrefix, GiftSuffix }) none.SetValue(gift, new LocalizedString());

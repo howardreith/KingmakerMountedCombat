@@ -10,9 +10,11 @@ function Gifts($Look) { return (@($Look.gifts) -join ',') }
 function Held($Look) { if ($null -eq $Look.PSObject.Properties['hindered']) { throw 'Nobody looked whether it can move.' }; return (@($Look.hindered | Where-Object { $_ } | Sort-Object) -join ',') }
 $courier = 'a8655d77220e123dfc042b590a242ac2'; $like = 'c262ab8edbd96f6839b62e477abbc3bd'; $free = $KmcGiftFacts[$courier]; $rider = @('rider-beside-courier'); $bare = (Bard 'bare').after
 Unbroken $Run @{ 'rider-beside-courier' = 'rider' }
-# One cast at one target, with one save that fails on a one.
-function Failed([string]$Id, [string]$Unit, [string]$Spell) {
-    $all = @(Get-KmcPlanEvents $Run $Id 'save' @{ by = $Unit }); if ($all.Count -ne 1 -or $all[0].type -cne 'Will' -or [string]$all[0].source -cnotlike "$Spell*" -or $all[0].auto -or [int]$all[0].total - [int]$all[0].stat -ne 1 -or $all[0].passed -ne $false) { throw "$Id is not one failed Will save of $Unit against $Spell`: $(ConvertTo-Json @($all) -Compress -Depth 4)" }; return $all[0]
+# In the fight it wears the very piece it put on, with that suit's gift once or with none.
+function Worn-Mid([string]$Id, [string]$Put, [string]$Suit, [string]$Gift) { $look = Mid $Id; $piece = (Bard $Put).after.worn.id; if (-not $piece) { throw "$Put does not say which piece was put on." }; Same $Suit (Suit-Of $look) "$Id, the suit"; Same $piece $look.worn.id "$Id, the piece"; Same $Gift (Gifts $look) "$Id, the gift in the fight" }
+# One cast of this spell by that caster at one target, with one save that fails on a one.
+function Failed([string]$Id, [string]$Unit, [string]$Spell, [string]$Caster) {
+    $all = @(Get-KmcPlanEvents $Run $Id 'save' @{ by = $Unit }); if ($all.Count -ne 1 -or $all[0].type -cne 'Will' -or ([string]$all[0].source -split ':')[0] -cne $Spell -or [string]$all[0].caster -cne $Caster -or $all[0].auto -or [int]$all[0].total - [int]$all[0].stat -ne 1 -or $all[0].passed -ne $false) { throw "$Id is not one failed Will save of $Unit against $Spell of $Caster`: $(ConvertTo-Json @($all) -Compress -Depth 4)" }; return $all[0]
 }
 Case "The King's Courier has the numbers of its like, its own picture and price, and one gift more" {
     Same '' (Gifts $bare) 'the gifts of the bare Horse'; Same '' (Held $bare) 'the bare Horse'
@@ -24,11 +26,11 @@ Case "The King's Courier has the numbers of its like, its own picture and price,
     }
 }
 Case 'a spell that holds animals does not hold the Horse in it and holds it in the ordinary suit' {
-    $one = Failed 'hold-courier' 'riderMount' 'HoldAnimal'; $two = Failed 'hold-chain' 'riderMount' 'HoldAnimal'; Same $one.dc $two.dc 'the same spell'; Same $one.stat $two.stat 'the same will'
-    Same $courier (Suit-Of (Mid 'held-courier')) 'the suit of the first cast'; Same $like (Suit-Of (Mid 'held-chain')) 'the suit of the second cast'
+    $one = Failed 'hold-courier' 'riderMount' 'HoldAnimal' 't-courier'; $two = Failed 'hold-chain' 'riderMount' 'HoldAnimal' 't-chain'; Same $one.dc $two.dc 'the same spell'; Same $one.stat $two.stat 'the same will'
+    Worn-Mid 'held-courier' 'wear-courier' $courier $free; Worn-Mid 'held-chain' 'wear-chain' $like ''
     Same '' (Held (Mid 'held-courier')) "the Horse in The King's Courier"; Same 'HoldAnimalBuff,Paralyzed' (Held (Mid 'held-chain')) 'the Horse in the ordinary suit'; "    save 1 + $($one.stat) against $($one.dc), both times"
 }
-Case 'its rider can be held all the same' { $null = Failed 'hold-rider' 'rider' 'HoldPerson'; Same '' (Gifts (Mid 'held-rider')) 'the gifts of the rider'; Same 'HoldPersonBuff,Paralyzed' (Held (Mid 'held-rider')) 'the rider' }
+Case 'its rider can be held all the same' { $null = Failed 'hold-rider' 'rider' 'HoldPerson' 't-courier'; Same '' (Gifts (Mid 'held-rider')) 'the gifts of the rider'; Same 'HoldPersonBuff,Paralyzed' (Held (Mid 'held-rider')) 'the rider' }
 Case 'the gift goes and comes with the suit, in the saddle too' {
     $r = Bard 'courier-again'; Offered $r "The King's Courier" 'on again'; if ($r.done -ne $true) { throw 'It did not go on again.' }; Question $r $KmcSuits[$like][0] "The King's Courier" (Named-In $r); $on = $r.after; Same (Numbers (Bard 'wear-courier').after) (Numbers $on) 'on again, the numbers'
     Same $true (Bard 'ridden').after.mounted 'riding'; Same $on.speed (Bard 'ridden').after.speed 'the speed in the saddle'; Same '' (Gifts (Bard 'rider-beside-courier').after) 'the gifts of the rider in the saddle'

@@ -40,23 +40,54 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // What she is made of, until the plan is over or something of it fails: then she, her talk, her table and her words are gone again.
         private static readonly List<BlueprintScriptableObject> saddlerMade = new List<BlueprintScriptableObject>();
+        private static readonly Dictionary<string, string> saddlerWords = new Dictionary<string, string>(StringComparer.Ordinal);
         private static void SaddlerLeaves()
         {
-            if (saddlerMade.Count == 0) return;
-            var state = Game.Instance?.State;
+            if (saddlerMade.Count == 0 && saddlerWords.Count == 0) return;
+            var state = Game.Instance?.State; var player = Game.Instance?.Player;
             try { if (state != null) foreach (var unit in state.Units.Where(unit => unit.Blueprint != null && unit.Blueprint.AssetGuid == SaddlerUnit).ToArray()) unit.Destroy(); }
             finally
             {
-                var library = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; foreach (var made in saddlerMade) if (library.TryGetValue(made.AssetGuid, out var held) && ReferenceEquals(held, made)) library.Remove(made.AssetGuid);
-                saddlerMade.Clear(); var words = LocalizationManager.CurrentPack?.Strings; if (words != null) foreach (var key in words.Keys.Where(key => key.StartsWith("KMC.Prototype.Saddler.", StringComparison.Ordinal)).ToArray()) words.Remove(key);
+                // What the campaign of the test keeps of her: her table among the merchants', and what was said.
+                try { SaddlerForgotten(player); }
+                finally { SaddlerBlueprintsGo(); }
             }
         }
 
-        private static LocalizedString SaddlerText(string key, string text) { LocalizationManager.CurrentPack.Strings["KMC.Prototype.Saddler." + key] = text; return CavalierClassService.NewText("KMC.Prototype.Saddler." + key); }
+        private static void SaddlerBlueprintsGo()
+        {
+            var library = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; foreach (var made in saddlerMade) if (library.TryGetValue(made.AssetGuid, out var held) && ReferenceEquals(held, made)) library.Remove(made.AssetGuid);
+            saddlerMade.Clear(); var words = LocalizationManager.CurrentPack?.Strings; if (words != null) foreach (var word in saddlerWords) if (words.TryGetValue(word.Key, out var held) && held == word.Value) words.Remove(word.Key);
+            saddlerWords.Clear();
+        }
+
+        private static void SaddlerForgotten(Player player)
+        {
+            if (player == null) return;
+            Func<object, bool> hers = blueprint => blueprint is BlueprintScriptableObject one && saddlerMade.Any(made => ReferenceEquals(made, one));
+            const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            Func<object, string, object> of = (from, name) => from.GetType().GetField(name, fields)?.GetValue(from) ?? throw new MissingFieldException(from.GetType().FullName, name);
+            if (player.SharedVendorTables != null)
+            {
+                var open = (System.Collections.IDictionary)of(player.SharedVendorTables, "m_Dictionary"); foreach (var key in open.Keys.Cast<object>().Where(hers).ToArray()) open.Remove(key);
+                var kept = (System.Collections.IList)of(player.SharedVendorTables, "m_PersistentTables"); foreach (var row in kept.Cast<object>().Where(row => hers(of(row, "Table"))).ToArray()) kept.Remove(row);
+            }
+            var said = player.Dialog; if (said == null) return;
+            said.SelectedAnswers.RemoveWhere(one => hers(one)); said.ShownAnswerLists.RemoveWhere(one => hers(one)); said.ShownCues.RemoveWhere(one => hers(one)); said.ShownDialogs.RemoveWhere(one => hers(one));
+            foreach (var one in said.AnswerChecks.Keys.Where(one => hers(one)).ToArray()) said.AnswerChecks.Remove(one);
+        }
+
+        // Words of somebody else under one of her names stop the plan; they are never written over.
+        private static LocalizedString SaddlerText(string key, string text)
+        {
+            var name = "KMC.Prototype.Saddler." + key; if (LocalizationManager.CurrentPack.Strings.ContainsKey(name)) throw new InvalidOperationException("The text " + name + " is taken");
+            LocalizationManager.CurrentPack.Strings.Add(name, text); saddlerWords.Add(name, text); return CavalierClassService.NewText(name);
+        }
 
         private static BlueprintUnit SaddlerPerson()
         {
-            if (ResourcesLibrary.LibraryObject.BlueprintsByAssetId.TryGetValue(SaddlerUnit, out var made)) return (BlueprintUnit)made;
+            // Hers, made earlier in this plan, and nobody else's under that identity.
+            if (ResourcesLibrary.LibraryObject.BlueprintsByAssetId.TryGetValue(SaddlerUnit, out var made) && saddlerMade.Any(one => ReferenceEquals(one, made))) return (BlueprintUnit)made;
             try { return SaddlerMake(); } catch { SaddlerLeaves(); throw; }
         }
 

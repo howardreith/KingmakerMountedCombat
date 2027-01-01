@@ -33,6 +33,7 @@ namespace KingmakerMountedCombat.Integration
             merchants = new BardingMerchants(logger);
             sites = new BardingSites(logger);
             events = EventBus.Subscribe(this);
+            BardingTableWatch.Begin(this, logger);
         }
 
         private readonly IDisposable events;
@@ -50,7 +51,14 @@ namespace KingmakerMountedCombat.Integration
             if (BardingOffer.Open && Graph != null && ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, library)) { merchants.Publish(Graph, library, on); sites.Publish(Graph, library, on); }
         }
 
-        // Before anything of an area is made: the campaign may be another one, and its merchants open their tables later than this.
+        // Before a table of a campaign is opened for the first time, and before the game or another mod puts something on it: what is offered there is decided by that campaign's own memory. Another mod may
+        // open one while the campaign is still being loaded, before any word of a place, when the last decision was for another campaign or for none.
+        internal void Asked(Kingmaker.UnitLogic.Parts.SharedVendorTables shared, Kingmaker.Blueprints.Items.BlueprintSharedVendorTable table)
+        {
+            if (BardingOffer.Open && Graph != null && ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, library)) merchants.Publish(Graph, library, on, shared, table);
+        }
+
+        // Before anything of an area is made: the campaign may be another one.
         public void OnPreloadResources() => Offer();
 
         public void HandleItemsAdded(ItemsCollection collection, ItemEntity item, int count) => BardingMerchants.Keep(item);
@@ -58,7 +66,7 @@ namespace KingmakerMountedCombat.Integration
 
         // The mod is unloaded and the game goes on, perhaps with another campaign. Its suits stay in the library, and so do the merchants and places that have met them. What holds while the mod is
         // switched off has to hold from now on as well: no merchant and no place that has not met a suit gets one, and one that has keeps what the player left there. That is decided before each area is made,
-        // so the two listeners stay behind, and nothing else does. The next registration of this mod relieves them; if that fails, as it does for another copy of the mod, they go on.
+        // so the two listeners and the one on the merchants' tables stay behind, and nothing else does. The next registration of this mod relieves them; if that fails, as it does for another copy of the mod, they go on.
         public void Dispose()
         {
             custody.Dispose();
@@ -74,6 +82,7 @@ namespace KingmakerMountedCombat.Integration
         private void Leave()
         {
             events?.Dispose();
+            BardingTableWatch.End(this);
             merchants.Withdraw();
             sites.Dispose();
             Graph = null;

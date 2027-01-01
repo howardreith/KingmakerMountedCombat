@@ -38,11 +38,32 @@ Codex read commit `3256d0a8` before any game was played with it and called it no
 | The test host completed a quest | Travelling by a preset of the game's finished its quests with the game's own call, which can unlock achievements in Steam | The host writes only the state of a quest, and refuses every achievement while a plan is played. Two earlier games on the laptop (52684046769, 52753008707) had finished "Return to Jamandi"; neither that objective nor its quest carries an achievement in the game's data | | |
 | Three plans, and four readers | Three new plans would have been refused by the host before their first step; a right answer of the Fort's yard was refused by its reader; the first frames of a ride could have had gaps; a decision could have rested on an older host or on a plan nobody has written | The plans were corrected, and every plan's words are now compared with the host's own list; a look in the middle of a fight is a step of its own that asks no rule; the readers refuse all four | | |
 
+### And what its second reading found
+
+Codex read the repaired commit `ec640cfe`: ready for guarded games, not for the draft. "Before" is that build.
+
+| Finding | What it was | What was done | Before | After |
+|---|---|---|---|---|
+| A suit put back in the very first draft | The first draft build wrote no visit note, so a suit its player had taken and laid back into the chest passed for an untouched find and was taken away | The game writes on a thing when it came into the party's bags, and nothing on one that never was there. Only the latter is a find nobody touched | 2 of 2 fail | 2 of 2 pass |
+| A table opened while the mod was off | Oleg was met, the mod switched on, and then the game gave him something: it wrote down his two starter designs as received, and they never came | No new row goes to a table that is open already. They come with the next load, a delivery at once | 2 of 2 fail | 2 of 2 pass |
+| A table opened while a campaign is being loaded | Better Vendors opens the smith's table before any word of a place, when the rows were still those of another campaign or of the menu: with the mod switched off or unloaded, stock could vanish, and what was bought out could come again | The rows of a table are decided in the moment before it is opened, by the memory of the campaign that opens it. That hook stays after an unload, like the two listeners | 3 of 6 fail | 6 of 6 pass |
+| A suit left in any other place | The check before a removal looked only into the places that have a find. The window at the edge of a place lets the player leave a suit anywhere; only the scan of the finished save would have said so | It reads the file of every place the game still keeps | fails | passes |
+| A missing effect of the game | Without the game's Freedom of Movement the Courier's own enchantment was not there either, and a save that held the Courier could not be read | The enchantment stands, with nothing in it. The case writes the Courier as the game's save does and reads it again | 2 of 2 fail | 2 of 2 pass |
+| The test host | A preset that ends a quest the test campaign never began would have stopped four plans; the prototype saddler left her table and her talk in the test campaign, and could have taken a stranger's identity for her own | The quest comes into the book as the game puts it there, not begun; she takes everything of hers away, and nothing else | read in the code | read in the code; the games stand under *Played* |
+| Three readers | The Courier's reader did not ask for the gift in the fight, for the same piece, or for whose spell it was; the first frames of a ride could run backwards; READY for one part could rest on an older product | They refuse all of it | accepted | refused |
+
+One of the game's own enchantments that is missing (+4, +5) keeps every save with such a thing from loading, with this mod or without it. This mod puts nothing in its place.
+
+### Blood on a saddle
+
+On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise
+that saddle's own surface replaces it; and this computer's game shows no blood at all, so no game here can show it. It was there before barding and is left for a repair of its own. Reproduced offline with the released 0.3.10 build.
+
 A library of the game replaced in the running process by one that lacks the models but keeps this mod's suits is left as it is: the game never does that, and the suits would go on working.
 
 ## When the mod can be removed
 
-`KMC_CLEANUP` is refused, with the reason in its box and in the log, while the campaign holds anything of this mod: a suit worn, in the bags, in the stash, or laid into a container by the player; the memory of a suit that an older draft build left in a container; a suit that such a build laid there and nobody took, which counts as the player's; the feat; or an area file that cannot be read.
+`KMC_CLEANUP` is refused, with the reason in its box and in the log, while the campaign holds anything of this mod: a suit worn, in the bags, in the stash, or laid into a container by the player in any place the game still keeps; the memory of a suit that an older draft build left in a container; a suit that such a build laid there and nobody took, which counts as the player's; the feat; or an area file that cannot be read.
 It becomes possible when the suits are sold, the feat is gone with a respec, and a place with such an old memory was visited once more, and any suit there taken and sold. Not in the way are: what the merchants still offer and what they remember of it, which the clean save leaves out; a named suit that nobody has taken, which
 is this mod's own row and goes with it; and the visit notes, which stand in the game's own list of visited places, name nothing of this mod and mean nothing without it. What the game with and without the mod showed stands under *Played*.
 

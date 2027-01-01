@@ -261,6 +261,7 @@
     <Compile Include="Integration\BardingCustody.cs" />
     <Compile Include="Integration\BardingNumbers.cs" />
     <Compile Include="Integration\BardingMerchants.cs" />
+    <Compile Include="Integration\BardingTableWatch.cs" />
     <Compile Include="Integration\BardingSites.cs" />
     <Compile Include="Integration\BardingMerchantMemory.cs" />
     <Compile Include="Integration\BardingTraining.cs" />

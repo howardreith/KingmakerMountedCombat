@@ -19,7 +19,8 @@ sold. A suit stays in either case: the mod takes the time of the sale off it at 
 
 **Switched off.** While the mod is switched off in the mod manager, a merchant this campaign has not yet met with the mod's rows gets none, so playing on without it does not make the campaign need it. Where
 it has met them they stay, because the game would otherwise fill up what was bought out when the mod is switched on again.
-The rows change in the moment of switching and before each area is made, because the mod manager asks a mod that is switched off for no update.
+The rows change in the moment of switching, before each area is made and before a table is opened, because the mod manager asks a mod that is switched off for no update, and another mod (Better Vendors does) may open
+a table while the campaign is still being loaded. A table that is open already gets no new row before the next load: the game would write it down as received with the next thing it gives the merchant itself.
 
 If the rows are away for a while and come back, the game takes the unsold ones out and puts the same number in again; a player who had bought them out then finds new ones. That
 is the game's way with any mod's rows, and it needs the mod to be taken out and put back in between.
