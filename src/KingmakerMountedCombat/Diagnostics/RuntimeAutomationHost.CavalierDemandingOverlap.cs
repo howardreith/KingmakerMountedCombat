@@ -49,7 +49,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The native builder a hire or a plan's retraining has open, until its own commit closed it. Cancelling a level stops its preview
         // only; the window that owns it clears it in OnHide. So an early end cancels the level once, closes the window, and keeps its claim
-        // until both are gone. A builder that replaced it is never cancelled or closed, and nothing is settled while one is open.
+        // until both are gone. A builder that replaced it is never cancelled or closed, and nothing is settled while one is open. A window held
+        // without a level is one that the run itself closed and is about to open again.
         private Kingmaker.UI.LevelUp.CharacterBuildController heldUi;
         private Kingmaker.UnitLogic.Class.LevelUp.LevelUpController heldLevel;
         private UnitDescriptor heldUnit;
@@ -68,7 +69,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool ReleaseBuilder()
         {
-            if (heldLevel == null) return true;
+            if (heldLevel == null && (object)heldUi == null) return true;
             if (!PlayMayGoOn() || BuilderBusy()) return false;
             if (HoldsBuilder())
             {

@@ -63,7 +63,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // The claim on the window ends when it is seen closed, not before: until then an early end closes it, or settles nothing while it is open (ReleaseBuilder).
             PlanCloseAnswer.Invoke(ui, new object[] { DialogMessageBoxBase.BoxButton.Yes });
             if (ui.LevelUpController != null || ui.IsShow) throw new InvalidOperationException("The level window did not close");
-            HoldBuilder(null, null, null);
+            // From here to the new window the run holds the closed one: whoever opens it meanwhile keeps it, and nothing is settled while it is open.
+            HoldBuilder(ui, null, null);
             // The new animal comes while the window is closed: the deferred part of the retraining ends here.
             var arrival = PlanWait(() => actor.Descriptor.Pet != null && actor.Descriptor.Pet.IsInState, 20, "the new companion while the level window is closed");
             while (arrival.MoveNext()) yield return null;
@@ -71,16 +72,20 @@ namespace KingmakerMountedCombat.Diagnostics
             while (still.MoveNext()) yield return null;
             PlanLive();
             into["closed"] = new JObject { ["unit"] = PlanNextOwner(actor.Descriptor, graph), ["animals"] = PlanNextAnimals(actor), ["due"] = LevelUpController.CanLevelUp(actor.Descriptor) };
-            void Free() { if (ui.LevelUpController != null || ui.IsShow || BuilderBusy() || Game.Instance.Player.IsInCombat) throw new InvalidOperationException("The level window cannot be opened again"); }
+            void Free() { if (!ReferenceEquals(ui, Game.Instance.UI.CharacterBuildController) || ui.LevelUpController != null || ui.IsShow || BuilderBusy() || Game.Instance.Player.IsInCombat) throw new InvalidOperationException("The level window cannot be opened again"); }
             Free();
             if ((bool?)next["fill"] == true) { into["filled"] = PlanFillPlace(actor, place); Free(); }
-            try { EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(actor.Descriptor)); }
-            finally
+            // The run claims what the window's own handler opened in this very call, also where it then failed. What a listener before or after it opened is somebody
+            // else's. The game's event bus writes down whatever a listener throws and goes on, so the outcome is judged behind it.
+            LevelUpController made = null; var whole = false;
+            EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler =>
             {
-                // None was open before this call, so the one open after it is its doing, also where a listener threw. A level of anybody else is never
-                // cancelled by this claim, but nothing is settled while it is open.
-                if (ui.LevelUpController != null) HoldBuilder(ui, ui.LevelUpController, actor.Descriptor);
-            }
+                if (!ReferenceEquals(handler, ui)) { handler.HandleLevelUpStart(actor.Descriptor); return; }
+                if (ui.LevelUpController != null || ui.IsShow) return;
+                try { handler.HandleLevelUpStart(actor.Descriptor); whole = true; }
+                finally { made = ui.LevelUpController; if (made != null) HoldBuilder(ui, made, actor.Descriptor); }
+            });
+            if (!whole || made == null || !ReferenceEquals(made, ui.LevelUpController)) throw new InvalidOperationException("The level window did not open again whole, or was opened by somebody else");
             take();
         }
 
@@ -139,21 +144,24 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (slot == null || slot is MechanicActionBarSlotEmpty) continue;
                 var row = new JObject { ["index"] = index, ["kind"] = slot.GetType().Name, ["unit"] = slot.Unit?.UniqueId };
                 rows.Add(row);
-                // A place the game itself calls bad is emptied at its next look: it is named, so that it is neither taken for a button nor for a free place.
+                // A place the game itself calls bad is emptied at its next look: it is named, so that it is neither taken for a button nor for a free place. What it
+                // holds is read first: a place that cannot be read to its end still says which ability it is.
                 try
                 {
+                    if (slot is MechanicActionBarSlotAbility first) row["id"] = first.Ability?.Blueprint?.AssetGuid;
+                    else if (slot is MechanicActionBarSlotActivableAbility second) row["id"] = second.ActivatableAbility?.Blueprint?.AssetGuid;
                     row["bad"] = slot.IsBad();
                     var spell = (slot as MechanicActionBarSlotMemorizedSpell)?.Spell ?? (slot as MechanicActionBarSlotSpontaneusSpell)?.Spell ?? (slot as MechanicActionBarSlotSpontaneusConvertedSpell)?.Spell;
                     if (slot is MechanicActionBarSlotAbility held)
                     {
                         var ability = held.Ability; var blueprint = ability?.Blueprint; var fact = blueprint == null ? null : unit.Descriptor.Abilities.GetAbility(blueprint);
-                        row["id"] = blueprint?.AssetGuid; row["caster"] = ability?.Caster?.Unit?.UniqueId;
+                        row["caster"] = ability?.Caster?.Unit?.UniqueId;
                         row["live"] = fact != null && fact.Active && ReferenceEquals(fact.Data, ability) && ReferenceEquals(ability.Caster?.Unit, unit) && ReferenceEquals(slot.Unit, unit);
                     }
                     else if (slot is MechanicActionBarSlotActivableAbility turned)
                     {
                         var toggle = turned.ActivatableAbility;
-                        row["id"] = toggle?.Blueprint?.AssetGuid; row["caster"] = toggle?.Owner?.Unit?.UniqueId;
+                        row["caster"] = toggle?.Owner?.Unit?.UniqueId;
                         row["live"] = toggle != null && toggle.Active && ReferenceEquals(toggle.Owner?.Unit, unit) && ReferenceEquals(slot.Unit, unit) && unit.Descriptor.ActivatableAbilities.Enumerable.Any(fact => ReferenceEquals(fact, toggle));
                     }
                     else if (slot is MechanicActionBarSlotItem carried) row["id"] = carried.Item?.Blueprint?.AssetGuid;

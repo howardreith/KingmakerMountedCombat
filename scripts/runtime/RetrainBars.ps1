@@ -11,6 +11,8 @@ function Get-KmcBar($Bars, [string]$Unit, [string]$What) {
     $rows = @($bar.Value | Where-Object { $null -ne $_ }); $places = @($rows | ForEach-Object { $_.index })
     if (@($places | Where-Object { -not (Test-KmcPlanInteger $_) -or $_ -lt 0 }).Count -or @($places | Select-Object -Unique).Count -ne $places.Count) { throw "$What names a place of a bar twice, or none." }
     if (@($rows | Where-Object { (Get-KmcPlanField $_ 'bad') -isnot [bool] }).Count) { throw "$What does not say whether a place is good." }
+    # A place the game calls bad is one thing; an ability whose place could not be read may be a stale button, and is never passed over.
+    $unread = @($rows | Where-Object { $null -ne (Get-KmcPlanField $_ 'fault') -and [string]$_.kind -clike '*Ability' }); if ($unread.Count) { throw "$What could not read the ability '$(Get-KmcPlanField $unread[0] 'id')' at $($unread[0].index) on the bar of ${Unit}: $($unread[0].fault)." }
     return ,$rows
 }
 # The bars of exactly the four characters of the run: a bar more or less is a party this reader was not written for.
@@ -46,11 +48,14 @@ function Assert-KmcPlaceHolds($Bars, [string]$Unit, [int]$Index, [string]$Id, [s
     $there = @((Get-KmcBar $Bars $Unit $What) | Where-Object { $_.index -eq $Index })
     if ($there.Count -ne 1 -or [string](Get-KmcPlanField $there[0] 'id') -cne $Id -or -not (Test-KmcOwnPlace $there[0] $Unit)) { throw "${What}: the other ability did not stay at $Index." }
 }
+# The stock grant of the Smilodon that a Druid takes: that feature made the animal, and the Cavalier's own never does.
+$script:KmcRetrainGrant = '126712ef923ab204983d6f107629c895'
 # The one companion of a character as the game stores it on both sides: one active source that made this very animal, the link, the master, and the rank its levels give.
 function Assert-KmcOwned($Row, [string]$Owner, [string]$Pet, [string]$Blueprint, [int]$Level, [string]$What) {
     if ($null -eq $Row) { throw "$What has not exactly one companion from one source." }
     $o = Get-KmcPlanField $Row 'ownership'
     if ([string]$Row.id -cne $Pet -or [string]$Row.blueprint -cne $Blueprint) { throw "$What has the companion $($Row.id), not the one of this retraining." }
+    if ([string](Get-KmcPlanField $Row 'feature') -cne $script:KmcRetrainGrant) { throw "$What has the companion from $(Get-KmcPlanField $Row 'feature'), not from the Druid's own choice." }
     if ($Row.ownerLevel -ne $Level -or $Row.rank -ne $Level) { throw "$What is level $($Row.ownerLevel) with a companion of rank $($Row.rank), not $Level and $Level." }
     if ($null -eq $o -or [string]$o.owner -cne $Owner -or [string]$o.petId -cne $Pet -or [string]$o.spawnedId -cne $Pet -or [string]$o.masterId -cne $Owner -or [string]$o.master -cne $Owner -or $o.sources -ne 1 -or $o.active -ne $true -or
         (@($o.ofOwner) -join '+') -cne $Pet) { throw "$What and his companion do not name each other, or a second animal names him." }
@@ -70,6 +75,8 @@ function Assert-KmcRetrainCold($B, $SaveResult, $Units) {
             Assert-KmcOwned (Get-KmcPlanField $owned $id) $id $pet $script:KmcRetrainCat $(if ($name -ceq 'rider') { 3 } else { 2 }) "After the load ($when) $name"
         }
     }
+    # Each look by itself may hold what the game filled in meanwhile; what the first one showed is still there at the last.
+    foreach ($name in $script:KmcRetrainUnits) { Assert-KmcBarKept $now.first $now.last ([string]$Units.$name.id) 'The time after the load' }
     foreach ($name in 'rider','second') {
         $mine = @(Get-KmcPlanField $now.owners ([string]$Units.$name.id))
         if ($mine.Count -ne 1 -or [string]$mine[0] -cne [string]$Units.($name + 'Mount').id) { throw "After the load $name has the companions $($mine -join '+'), not the one he was saved with." }

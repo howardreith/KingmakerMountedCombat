@@ -268,12 +268,15 @@ public static class CavalierPlanProbe
     static string answer, listener; static int filledOnce;
     public static bool FillLevel(Action assertBuilder, ref JObject __result) { assertBuilder(); filledOnce++; __result = new JObject(); return false; }
     public static bool Answer() { if (answer == "stays") return false; if (answer == "throws") throw new InvalidOperationException("the window's own closing failed"); Set(builder, "LevelUpController", null); builder.IsShow = false; return false; }
-    public static IEnumerator NoFrames(object host, int frames) { return new object[0].GetEnumerator(); }
+    public static IEnumerator NoFrames(object host, int frames) { return new object[1].GetEnumerator(); }
     public static bool NoOwner(ref JObject __result) { __result = new JObject(); return false; }
     public static bool NoAnimals(ref JArray __result) { __result = new JArray(); return false; }
     public static bool Due(ref bool __result) { __result = true; return false; }
-    // The call that opens the window: opened, opened and then failing in a later listener, or a window of somebody else.
-    public static void OpenAgain(Action<Kingmaker.PubSubSystem.ILevelUpInitiateUIHandler> action) { Opened(listener == "foreign" ? Unit("id-foreign").Descriptor : retrained.Descriptor, 2); if (listener == "throws") throw new InvalidOperationException("a later listener failed"); }
+    // The call that opens the window goes to every listener, and the window is one of them: one before it may have opened the window for somebody else, one after it may replace
+    // what it opened, and it may open and then fail. What a listener throws the game writes down and goes on.
+    public static bool Start(UnitDescriptor unit) { if (listener != "silent") { ours = Opened(unit, 2); if (listener == "throws") throw new InvalidOperationException("the window's own opening failed"); } return false; }
+    static object ours;
+    public static void OpenAgain(Action<Kingmaker.PubSubSystem.ILevelUpInitiateUIHandler> action) { if (listener == "foreign") Opened(Unit("id-foreign").Descriptor, 2); try { action(builder); } catch (InvalidOperationException) { } if (listener == "replaced") Opened(retrained.Descriptor, 2); }
     static IEnumerable<Harmony12.CodeInstruction> Reopening(IEnumerable<Harmony12.CodeInstruction> code)
     {
         foreach (var each in code)
@@ -286,20 +289,31 @@ public static class CavalierPlanProbe
     static void Closing(Harmony12.HarmonyInstance harmony, Type type, Type build, object graph, Func<bool> released, Func<object> host, Action<object> take)
     {
         Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null); var changed = new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Reopening", F));
-        stub(build.GetMethod("FillBuilderLevel", F), "FillLevel"); stub(typeof(CharacterBuildController).GetMethod("OnHideDialogAnswer", F), "Answer"); stub(type.GetMethod("PlanNextOwner", F), "NoOwner"); stub(type.GetMethod("PlanNextAnimals", F), "NoAnimals"); stub(typeof(LevelUpController).GetMethod("CanLevelUp", F), "Due");
+        stub(build.GetMethod("FillBuilderLevel", F), "FillLevel"); stub(typeof(CharacterBuildController).GetMethod("OnHideDialogAnswer", F), "Answer"); stub(type.GetMethod("PlanNextOwner", F), "NoOwner"); stub(type.GetMethod("PlanNextAnimals", F), "NoAnimals"); stub(typeof(LevelUpController).GetMethod("CanLevelUp", F), "Due"); stub(typeof(CharacterBuildController).GetMethod("HandleLevelUpStart", F), "Start");
         Type iterator = type.GetNestedTypes(F).Single(t => t.Name.StartsWith("<PlanCloseAndReopen>d__")); harmony.Patch(iterator.GetMethod("MoveNext", F), null, null, changed);
         foreach (MethodInfo free in type.GetNestedTypes(F).Concat(new[] { type }).SelectMany(t => t.GetMethods(F)).Where(m => m.Name.StartsWith("<PlanCloseAndReopen>g__Free"))) harmony.Patch(free, null, null, changed);
         Func<bool> open = () => builder.LevelUpController != null || builder.IsShow;
-        foreach (var row in new[] { new[] { "", "" }, new[] { "stays", "" }, new[] { "throws", "" }, new[] { "", "throws" }, new[] { "", "foreign" } })
+        foreach (var row in new[] { new[] { "", "" }, new[] { "stays", "" }, new[] { "throws", "" }, new[] { "", "throws" }, new[] { "", "foreign" }, new[] { "", "replaced" }, new[] { "", "silent" }, new[] { "", "gap" }, new[] { "", "elsewhere" } })
         {
-            answer = row[0]; listener = row[1]; filledOnce = commits = closings = 0; sticks = false; cancelled.Clear(); retrained = Unit("id-retrained"); var animal = Unit("id-animal");
+            answer = row[0]; listener = row[1]; filledOnce = commits = closings = 0; sticks = false; ours = null; cancelled.Clear(); retrained = Unit("id-retrained"); var animal = Unit("id-animal");
             typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F).GetSetMethod(true).Invoke(animal, new object[] { Blank<Kingmaker.EntitySystem.SceneEntitiesState>() }); object link = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_Unit", F).SetValue(link, animal); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(link, animal.UniqueId); Set(retrained.Descriptor, "m_Pet", link);
             take(Blank(type)); var first = Opened(retrained.Descriptor, 2); type.GetMethod("HoldBuilder", F).Invoke(host(), new object[] { builder, first, retrained.Descriptor }); int taken = 0; var into = new JObject();
             var steps = (IEnumerator)type.GetMethod("PlanCloseAndReopen", F).Invoke(host(), new object[] { builder, Activator.CreateInstance(build, F, null, new object[] { null }, null), retrained, graph, JObject.Parse("{}"), 12, into, new Action(() => { }), new Action(() => taken++) });
-            string why = null; try { while (steps.MoveNext()) { } } catch (InvalidOperationException error) { why = error.Message; } catch (TargetInvocationException error) { why = error.InnerException.Message; }
-            object left = builder.LevelUpController; object claimed = Get(host(), "heldLevel"); string name = "the next level's window " + (row[0] + row[1] == "" ? "closes and opens again" : row[0] != "" ? "that " + (row[0] == "stays" ? "does not close" : "fails while it closes") : row[1] == "throws" ? "opens again and a later listener fails" : "is opened for somebody else");
+            // In the frames between the two windows: whose claim stands, and what a window that somebody opens then does to it.
+            bool barrier = false, between = false; Action pause = () =>
+            {
+                barrier = ReferenceEquals(Get(host(), "heldUi"), builder) && Get(host(), "heldLevel") == null && !open();
+                if (listener == "gap") { Opened(retrained.Descriptor, 2); between = !released() && cancelled.Count == 0 && closings == 0 && open(); }
+                if (listener == "elsewhere") Game.Instance.UI.CharacterBuildController = Blank<CharacterBuildController>();
+            };
+            string why = null; try { while (steps.MoveNext()) pause(); } catch (InvalidOperationException error) { why = error.Message; } catch (TargetInvocationException error) { why = error.InnerException.Message; }
+            Game.Instance.UI.CharacterBuildController = builder; object left = builder.LevelUpController; object claimed = Get(host(), "heldLevel"); string name = "the next level's window " + (row[0] + row[1] == "" ? "closes and opens again" : row[0] != "" ? "that " + (row[0] == "stays" ? "does not close" : "fails while it closes") : row[1] == "throws" ? "opens again and its own opening fails" : row[1] == "foreign" ? "is opened for somebody else before the game's own turn" : row[1] == "replaced" ? "opens again and is replaced for the same character" : row[1] == "silent" ? "does not open again" : row[1] == "gap" ? "is opened by somebody else while the companion comes" : "belongs to another screen when it is to open again");
+            if (row[0] == "") Check(barrier, name + ": in the frames between, the run still holds the closed window");
             if (row[0] + row[1] == "") Check(why == null && taken == 1 && filledOnce == 1 && !ReferenceEquals(left, first) && ReferenceEquals(claimed, left) && into["closed"] != null, name + ": it was filled once and the run holds the new one: " + why);
-            else if (row[1] == "foreign") Check(ReferenceEquals(claimed, left) && !released() && !released() && cancelled.Count == 0 && closings == 0 && ReferenceEquals(builder.LevelUpController, left), name + ": it is neither cancelled nor closed, and nothing is settled while it is open");
+            else if (row[1] == "silent" || row[1] == "elsewhere") Check(why != null && taken == 0 && ours == null && claimed == null && released() && Get(host(), "heldUi") == null && cancelled.Count == 0 && closings == 0, name + ": nothing was taken, and the claim ends: " + why);
+            else if (row[1] == "gap") { bool held = !released(); Set(builder, "LevelUpController", null); builder.IsShow = false; Check(why != null && taken == 0 && ours == null && between && held && cancelled.Count == 0 && closings == 0 && released(), name + ": it is left alone, and nothing is settled before it is closed: " + why); }
+            else if (row[1] == "replaced") Check(why != null && taken == 0 && ReferenceEquals(claimed, ours) && !ReferenceEquals(left, ours) && !released() && cancelled.Count == 0 && closings == 0 && ReferenceEquals(builder.LevelUpController, left), name + ": the newer one is neither cancelled nor closed, and nothing is settled while it is open: " + why);
+            else if (row[1] == "foreign") Check(why != null && taken == 0 && ours == null && claimed == null && !released() && !released() && cancelled.Count == 0 && closings == 0 && ReferenceEquals(builder.LevelUpController, left), name + ": it is neither cancelled nor closed, and nothing is settled while it is open");
             else Check(why != null && taken == 0 && ReferenceEquals(claimed, left) && released() && !open() && cancelled.Count == 1 && ReferenceEquals(cancelled[0], left) && closings == 1, name + ": the run still holds it, and its early end cancels that one level and closes it: " + why);
             Set(builder, "LevelUpController", null); builder.IsShow = false;
         }

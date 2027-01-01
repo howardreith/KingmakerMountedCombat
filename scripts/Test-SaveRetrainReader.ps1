@@ -18,16 +18,21 @@ function New-Bars([int]$Rider, [bool]$Filled, [int]$Second) {
 function New-Person([string]$Id, [int]$Level, [int]$Cavalier, [string]$Order, [string]$Animal) { return @{ id = $Id; level = $Level; cavalier = $Cavalier; continues = $Cavalier; orders = @(if ($Cavalier) { $Order }); linked = $Animal; sources = 1; spawned = @($Animal) } }
 function New-Preview([string]$Id, [string]$Order, [string]$Animal) { return @{ complete = $true; class = 'CavalierClass'; copy = (New-Person $Id 2 1 $Order $Animal); unit = (New-Person $Id 1 0 $Order $Animal) } }
 # The one companion as the game stores it on both sides, and the one placement of a new button: place 0 was taken, 1 is the first free one.
-function New-Owned([string]$Id, [string]$Animal, [int]$Level, [string]$Kind = $cat) { return @{ id = $Animal; blueprint = $Kind; ownerLevel = $Level; rank = $Level; ownership = @{ owner = $Id; petId = $Animal; spawnedId = $Animal; masterId = $Id; master = $Id; sources = 1; active = $true; ofOwner = @($Animal) } } }
+function New-Owned([string]$Id, [string]$Animal, [int]$Level, [string]$Kind = $cat) { return @{ id = $Animal; blueprint = $Kind; feature = '126712ef923ab204983d6f107629c895'; ownerLevel = $Level; rank = $Level; ownership = @{ owner = $Id; petId = $Animal; spawnedId = $Animal; masterId = $Id; master = $Id; sources = 1; active = $true; ofOwner = @($Animal) } } }
 function New-Placed { return @(@{ index = 1; frame = 100; bar = @('x') + @('') * 13 }) }
 function New-Window([string]$Animal) { return @{ level = 2; linked = $Animal; copy = $Animal; row = $true; settled = $true; shown = $true; click = $true } }
+# What one filled level wrote down about its list of companions.
+function New-Filled([string]$Order, $Choices) {
+    $list = $(if ($Order -ceq 'Paw') { 'CavalierPawMountSelection' } else { 'CavalierMountSelection' }); $level = @{ nextLevel = 2; class = 'CavalierClass'; choices = $Choices; ($list + 'Offered') = @('CavalierMountContinue') }
+    $level[$list + 'IllegalAttempts'] = @(@($script:KmcPlanMounts.Keys) + @(if ($Order -ceq 'Paw') { 'ContinueRidingDog' }) | ForEach-Object { @{ name = "CavalierMount$_"; accepted = $false } }); return $level
+}
 function New-Way([string]$Step, [string]$Id, [string]$Order, [string]$Old, [string]$Animal, $Bars, [switch]$Closed) {
     $choices = @("CavalierOrderSelection=CavalierOrder${Order}Progression", $(if ($Order -ceq 'Paw') { 'CavalierPawMountSelection=CavalierMountContinue' } else { 'CavalierMountSelection=CavalierMountContinue' })); $last = New-Window $Animal; $windows = @($last); $last.previews = @(New-Preview $Id $Order $Animal)
     if ($Closed) {
-        $first = New-Window $Animal; $first.tried = @{ nextLevel = 2; class = 'CavalierClass'; choices = $choices }; $first.closed = @{ unit = (New-Person $Id 1 0 $Order $Animal); animals = @($Animal); due = $true }; $first.filled = @{ index = 12; id = $other; button = 1 }
+        $first = New-Window $Animal; $first.tried = New-Filled $Order $choices; $first.closed = @{ unit = (New-Person $Id 1 0 $Order $Animal); animals = @($Animal); due = $true }; $first.filled = @{ index = 12; id = $other; button = 1 }
         $last.previews = @((New-Preview $Id $Order $Animal), (New-Preview $Id $Order $Animal)); $windows = @($first, $last)
     }
-    return @{ id = $Step; do = 'retrain'; result = @{ mount = @($Old, $Animal); button = @(12, 1); levels = @(@{ nextLevel = 1; class = 'DruidClass' }, @{ nextLevel = 2; class = 'CavalierClass'; choices = $choices })
+    return @{ id = $Step; do = 'retrain'; result = @{ mount = @($Old, $Animal); button = @(if ($Closed) { 12, 1 } else { -1, -1 }); levels = @(@{ nextLevel = 1; class = 'DruidClass' }, (New-Filled $Order $choices))
         nextLevels = $windows; owned = (New-Owned $Id $Animal 2); placements = @(if ($Closed) { New-Placed }); after = (New-Person $Id 2 1 $Order $Animal); animals = @($Animal); bars = $Bars } }
 }
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ events = @(); units = @{ rider = @{ id = 'u-rider' }; riderMount = @{ id = 'cat-one' }; second = @{ id = 'u-second' }; secondMount = @{ id = 'cat-two' }; owner = @{ id = 'u-owner' }; main = @{ id = 'u-main' } }; steps = @(
@@ -35,7 +40,7 @@ $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ events = @(); unit
     (New-Way 'to-smilodon' 'u-rider' 'Lion' 'horse' 'cat-one' (New-Bars 1 $true 1) -Closed)
     @{ id = 'drag-again'; do = 'shortcut'; result = @{ from = 1; place = 13; before = (New-Bars 1 $true 1); bars = (New-Bars 13 $true 1) } }
     @{ id = 'level'; do = 'levelUp'; result = @{ sheet = @{ level = 3 }; granted = (New-Owned 'u-rider' 'cat-one' 3); bars = (New-Bars 13 $true 1) } }
-    @{ id = 'other-dog'; do = 'retrain'; result = @{ mount = @('dog-one', 'dog-two'); placements = @(New-Placed); bars = (New-Bars 13 $true 1) } }
+    @{ id = 'other-dog'; do = 'retrain'; result = @{ mount = @('dog-one', 'dog-two'); button = @(1, 1); placements = @(New-Placed); bars = (New-Bars 13 $true 1) } }
     @{ id = 'off'; do = 'shortcut'; result = @{ from = 1; place = $null; before = (New-Bars 13 $true 1); bars = (New-Bars 13 $true -1) } }
     (New-Way 'second-smilodon' 'u-second' 'Paw' 'dog-two' 'cat-two' (New-Bars 13 $true -1))
     @{ id = 'save'; do = 'save'; result = @{ saved = @{ mounted = $true }; barsAtSave = (New-Bars 13 $true -1); ownedAtSave = @{ 'u-rider' = (New-Owned 'u-rider' 'cat-one' 3); 'u-second' = (New-Owned 'u-second' 'cat-two' 2); 'u-owner' = (New-Owned 'u-owner' 'horse-owner' 5 'horse'); 'u-main' = $null } } }) }
@@ -64,7 +69,7 @@ Try-Run 'a filled level that is not complete' 'Window 1 is no complete level of 
 Try-Run 'a preview linked to another animal' 'Window 2, the copy, is linked to ''horse''' { (Row 'to-smilodon').nextLevels[1].previews[1].copy.linked = 'horse' }
 Try-Run 'a preview with two sources of a companion' 'has 2 sources of a companion' { (Row 'to-smilodon').nextLevels[1].previews[1].copy.sources = 2 }
 Try-Run 'a preview that changes the character himself' 'Window 1, the character, is level 2 with Cavalier 1' { $p = (Row 'to-smilodon').nextLevels[1].previews[0]; $p.unit = $p.copy }
-Try-Run 'a second window unlike the first' 'The window opened again shows another level than the first one' { (Row 'to-smilodon').nextLevels[1].previews[1].copy.spawned = @('horse') }
+Try-Run 'a second window unlike the first' 'The window opened again shows another level than the first one' { (Row 'to-smilodon').nextLevels[1].previews[1].copy.id = 'u-second' }
 Try-Run 'another level taken than the one shown first' 'The level taken is not the one that was filled first' { (Row 'to-smilodon').levels[1].choices = @('CavalierOrderSelection=CavalierOrderLionProgression', 'CavalierMountSelection=CavalierMountHorse') }
 Try-Run 'Cavalier missing in the list of classes' 'second-smilodon bars Cavalier at level 2 (shown)' { (Row 'second-smilodon').nextLevels[0].shown = $false }
 Try-Run 'a window that never settled' 'to-smilodon bars Cavalier at level 2 (settled)' { (Row 'to-smilodon').nextLevels[1].settled = $false }
@@ -84,7 +89,20 @@ Try-Run 'a Cavalier without the continued companion' 'second-smilodon, the chara
 Try-Run 'another order' 'second-smilodon, the character, is level 2 with Cavalier 1, Lion' { (Row 'second-smilodon').after.orders = @('Lion') }
 Try-Run 'a second animal' 'to-smilodon left the animals cat-one+horse' { (Row 'to-smilodon').animals = @('cat-one', 'horse') }
 Try-Run 'an animal granted beside the living one' 'the granted horse' { (Row 'to-smilodon').after.spawned = @('horse') }
+# What the filled windows offered, and the animal each look names.
+Try-Run 'a Paw who could also continue a Riding Dog' 'second-smilodon, the level taken, offers' { (Row 'second-smilodon').levels[1].CavalierPawMountSelectionOffered = @('CavalierMountContinue', 'CavalierMountContinueRidingDog') }
+Try-Run 'a second companion taken beside the first' 'The first window let a second companion be taken' { (Row 'to-smilodon').nextLevels[0].tried.CavalierMountSelectionIllegalAttempts[3].accepted = $true }
+Try-Run 'a new animal nobody tried' 'to-smilodon, the level taken, refused' { $l = (Row 'to-smilodon').levels[1]; $l.CavalierMountSelectionIllegalAttempts = @($l.CavalierMountSelectionIllegalAttempts | Select-Object -Skip 1) }
+Try-Run 'a Riding Dog''s row that was never tried' 'second-smilodon, the level taken, refused' { $l = (Row 'second-smilodon').levels[1]; $l.CavalierPawMountSelectionIllegalAttempts = @($l.CavalierPawMountSelectionIllegalAttempts | Where-Object { $_.name -cne 'CavalierMountContinueRidingDog' }) }
+Try-Run 'both windows granting the old animal' 'has the granted horse, not the new animal' { foreach ($p in (Row 'to-smilodon').nextLevels[1].previews) { $p.copy.spawned = @('horse') } }
+Try-Run 'a wrong animal granted after closing' 'After closing the window the character has the granted horse' { (Row 'to-smilodon').nextLevels[0].closed.unit.spawned = @('horse') }
+Try-Run 'a Smilodon granted by the Cavalier' 'not from the Druid''s own choice' { (Row 'to-smilodon').owned.feature = '3fb4702cf3c22f2284c87c2a00cb171c' }
 # KI10A3: the bars.
+Try-Run 'a second rider who never had a button' 'had no Mount button that the other dog could replace' { foreach ($b in (Row 'drag').before, (Row 'drag').bars, (Row 'to-smilodon').bars, (Row 'drag-again').before, (Row 'drag-again').bars, (Row 'level').bars) { $b.'u-second' = @($b.'u-second' | Where-Object { $_.id -cne $mount }) }; (Row 'other-dog').button = @(-1, 1) }
+Try-Run 'a retraining that found the button elsewhere' 'to-smilodon found the Mount button at 4' { (Row 'to-smilodon').button = @(4, 1) }
+Try-Run 'a level that lost an ordinary ability' 'level changed the bar of u-rider at 0' { $b = (Row 'level').bars; $b.'u-rider' = @($b.'u-rider' | Where-Object { $_.index -ne 0 }) }
+Try-Run 'an ability that could not be read on a cleared bar' 'could not read the ability' { $b = (Row 'save').barsAtSave; $b.'u-second' = @($b.'u-second') + (ConvertFrom-Json (ConvertTo-Json @{ index = 1; kind = 'MechanicActionBarSlotAbility'; unit = 'u-second'; id = $mount; bad = $true; fault = 'NullReferenceException' })) }
+Try-Run 'an unread ability whose name is lost as well' 'could not read the ability' { $b = (Row 'off').bars; $b.'u-second' = @($b.'u-second') + (ConvertFrom-Json (ConvertTo-Json @{ index = 1; kind = 'MechanicActionBarSlotAbility'; unit = 'u-second'; id = $null; bad = $true; fault = 'NullReferenceException' })) }
 Try-Run 'a button that did not come back' 'left it at -1; the first free place was 1' { $b = (Row 'to-smilodon').bars; $b.'u-rider' = @($b.'u-rider' | Where-Object { $_.id -cne $mount }) }
 Try-Run 'a button that was never placed' 'to-smilodon placed the Mount button 0 time(s)' { (Row 'to-smilodon').placements = @() }
 Try-Run 'a button placed twice' 'other-dog placed the Mount button 2 time(s)' { $r = Row 'other-dog'; $r.placements = @($r.placements) + @($r.placements) }
@@ -128,6 +146,8 @@ Try-Load 'a load that moved the button' 'The load (first) changed the bar of u-r
 Try-Load 'a load with a stale button' 'The load (first) changed the bar of u-rider at 13' { (Place $b.bars.first 'u-rider' 13).live = $false }
 Try-Load 'a load that brought the removed button back' 'The load (last) changed the bar of u-second: its Mount button went from -1 to 1' { $b.bars.last.'u-second' = @($b.bars.last.'u-second') + (ConvertFrom-Json (ConvertTo-Json (New-Place 'u-second' 1 $mount))) }
 Try-Load 'a load that lost the other ability' 'The load (last) changed the bar of u-rider at 12' { $b.bars.last.'u-rider' = @($b.bars.last.'u-rider' | Where-Object { $_.index -ne 12 }) }
+Try-Load 'an ordinary ability that went after the first look' 'The time after the load changed the bar of u-owner at 7' { $b.bars.first.'u-owner' = @($b.bars.first.'u-owner') + (ConvertFrom-Json (ConvertTo-Json (New-Place 'u-owner' 7 ('9' * 32)))) }
+Try-Load 'a loaded Smilodon that the Cavalier granted' 'not from the Druid''s own choice' { $b.bars.owned.last.'u-second'.feature = '3fb4702cf3c22f2284c87c2a00cb171c' }
 Try-Load 'a load without one of the bars' 'The load (first) shows the bars of other characters' { $b.bars.first.PSObject.Properties.Remove('u-owner') }
 Try-Load 'a second animal after the load' 'After the load second has the companions cat-two+cat-three' { $b.bars.owners.'u-second' = @('cat-two', 'cat-three') }
 Try-Load 'a link lost at the end of the load' 'After the load (last) second has not exactly one companion' { $b.bars.owned.last.'u-second' = $null }

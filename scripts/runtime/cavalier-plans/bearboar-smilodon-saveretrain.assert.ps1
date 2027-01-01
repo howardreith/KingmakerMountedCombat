@@ -14,11 +14,20 @@ function Assert-Owner($Owner, [int]$Level, [int]$Cavalier, [string]$Order, [stri
     if ($Owner.level -ne $Level -or $Owner.cavalier -ne $Cavalier -or $Owner.continues -ne $Cavalier -or ($orders -join '+') -cne $Order) { throw "$What is level $($Owner.level) with Cavalier $($Owner.cavalier), $($orders -join '+') and the continued companion $($Owner.continues) time(s)." }
     if ([string]$Owner.linked -cne $Animal) { throw "$What is linked to '$($Owner.linked)', not to the new animal." }
     if ($Owner.sources -ne 1) { throw "$What has $($Owner.sources) sources of a companion." }
+    if ((@(Get-KmcPlanField $Owner 'spawned') -join '+') -cne $Animal) { throw "$What has the granted $(@(Get-KmcPlanField $Owner 'spawned') -join '+'), not the new animal." }
 }
 function Assert-Preview($Preview, $Way, [string]$Step, [string]$What) {
     if ($Preview.complete -ne $true -or [string]$Preview.class -cne 'CavalierClass') { throw "$What is no complete level of Cavalier." }
     Assert-Owner $Preview.copy 2 1 $order[$Step] $Way.animal "$What, the copy,"
     Assert-Owner $Preview.unit 1 0 '' $Way.animal "$What, the character,"
+}
+# What one filled window of the level offered as a companion: the one row that continues any animal. Every new animal, and for the Paw the row that continues a Riding Dog, was tried and refused.
+function Assert-OnlyContinue($Level, [string]$Step, [string]$What) {
+    $paw = $order[$Step] -ceq 'Paw'; $list = $(if ($paw) { 'CavalierPawMountSelection' } else { 'CavalierMountSelection' })
+    $offered = @(Get-KmcPlanField $Level ($list + 'Offered')) -join ','; if ($offered -cne 'CavalierMountContinue') { throw "$What offers '$offered' as a companion." }
+    $tried = @(Get-KmcPlanField $Level ($list + 'IllegalAttempts') | Where-Object { $null -ne $_ }); $want = @($KmcPlanMounts.Keys | ForEach-Object { "CavalierMount$_" }) + @(if ($paw) { 'CavalierMountContinueRidingDog' })
+    if ((@($tried | ForEach-Object { [string]$_.name } | Sort-Object) -join ',') -cne (@($want | Sort-Object) -join ',')) { throw "$What refused $(@($tried | ForEach-Object { $_.name }) -join ', ')." }
+    if (@($tried | Where-Object { $_.accepted -isnot [bool] -or $_.accepted }).Count) { throw "$What let a second companion be taken." }
 }
 Case 'KI10A1 the second level opens with the link to the new animal, and Cavalier may be taken' {
     foreach ($step in 'to-smilodon','second-smilodon') {
@@ -35,6 +44,7 @@ Case 'KI10A1 the second level opens with the link to the new animal, and Cavalie
 Case 'KI10A1 the window that was closed changed nothing, and the one opened again shows the same level' {
     $way = Get-Retraining 'to-smilodon'; $first = $way.windows[0]; $again = @(Get-KmcPlanField $way.windows[1] 'previews')
     if ($null -eq (Get-KmcPlanField $first 'tried') -or $again.Count -ne 2) { throw 'The level was not filled twice.' }
+    Assert-OnlyContinue $first.tried 'to-smilodon' 'The first window'
     foreach ($k in 0, 1) { Assert-Preview $again[$k] $way 'to-smilodon' "Window $($k + 1)" }
     if ((ConvertTo-Json $again[0] -Depth 6 -Compress) -cne (ConvertTo-Json $again[1] -Depth 6 -Compress)) { throw 'The window opened again shows another level than the first one.' }
     if ((@($first.tried.choices) -join '|') -cne (@($way.levels[1].choices) -join '|')) { throw 'The level taken is not the one that was filled first.' }
@@ -47,6 +57,7 @@ Case 'KI10A1 Cavalier is taken with the one companion the character already has'
     foreach ($step in 'to-smilodon','second-smilodon') {
         $way = Get-Retraining $step
         if ((@($way.levels | ForEach-Object { [string]$_.class }) -join '+') -cne 'DruidClass+CavalierClass') { throw "$step took the levels $(@($way.levels | ForEach-Object { [string]$_.class }) -join '+')." }
+        Assert-OnlyContinue $way.levels[1] $step "${step}, the level taken,"
         $shown = @(Get-KmcPlanField $way.windows[-1] 'previews')[-1]; Assert-Preview $shown $way $step "$step, the window,"
         Assert-Owner $way.result.after 2 1 $order[$step] $way.animal "$step, the character,"
         if ((@($way.result.after.spawned) -join '+') -cne $way.animal -or (@($way.result.animals) -join '+') -cne $way.animal) { throw "$step left the animals $(@($way.result.animals) -join '+') and the granted $(@($way.result.after.spawned) -join '+'), not the one." }
@@ -55,6 +66,12 @@ Case 'KI10A1 Cavalier is taken with the one companion the character already has'
         if ([string]$Run.units.($of[$step] + 'Mount').id -cne $way.animal) { throw "$step made an animal the run does not go on with." }
         $taken = @($way.levels[1].choices); foreach ($choice in $chosen[$step]) { if ($taken -cnotcontains $choice) { throw "$step took $($taken -join ', ') and not $choice." } }
     }
+}
+# The place of the button as the retraining itself found it is the one the bar before it shows.
+function Assert-OldButton([string]$Step, $Before, [string]$Unit) {
+    $at = Get-KmcMountPlace $Before $Unit "$Step, before,"; $own = @(Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'button')
+    if ($own.Count -ne 2 -or -not (Test-KmcPlanInteger $own[0]) -or $own[0] -ne $at) { throw "$Step found the Mount button at $($own[0]), and the bar before it shows it at $at." }
+    return $at
 }
 # The one new button of a retraining: at the first free place of the main bar as it stood when the product chose, and there when the step ends.
 function Assert-FreshButton([string]$Step, [string]$Unit, [int]$Left) {
@@ -74,17 +91,19 @@ function Get-Drag([string]$Step, [string]$Unit) {
 Case 'KI10A3 another companion starts with one fresh Mount button; an ability put on the old place stays' {
     $way = Get-Retraining 'to-smilodon'; $drag = Get-Drag 'drag' $way.id; $filled = Get-KmcPlanField $way.windows[0] 'filled'
     if ($drag.place -le $drag.from -or $drag.place -gt 13 -or (Get-KmcMountPlace $drag.bars $way.id 'The drag') -ne $drag.place) { throw 'The Mount button was not dragged to its new place.' }
-    [void](Assert-FreshButton 'to-smilodon' $way.id $drag.place)
+    [void](Assert-OldButton 'to-smilodon' $drag.bars $way.id); [void](Assert-FreshButton 'to-smilodon' $way.id $drag.place)
     if ($null -eq $filled -or $filled.index -ne $drag.place -or -not $filled.id -or [string]$filled.id -ceq $script:KmcMountControl) { throw 'Nothing else was put on the old place of the Mount button.' }
     Assert-KmcPlaceHolds $way.result.bars $way.id $drag.place ([string]$filled.id) 'The retraining'
     $dogs = @((Get-KmcPlanRow $Run 'other-dog').result.mount); $second = Get-Retraining 'second-smilodon'
     if ($dogs.Count -ne 2 -or -not $dogs[0] -or -not $dogs[1] -or [string]$dogs[0] -ceq [string]$dogs[1] -or [string]$dogs[1] -cne $second.old) { throw 'The second rider did not get another dog, the one he later gave up.' }
+    if ((Assert-OldButton 'other-dog' (Get-KmcPlanRow $Run 'level').result.bars $second.id) -lt 0) { throw 'The second rider had no Mount button that the other dog could replace.' }
     [void](Assert-FreshButton 'other-dog' $second.id -1)
 }
 Case 'KI10A3 a Mount button taken off stays off, and one that is moved stays through a level' {
     $second = Get-Retraining 'second-smilodon'; $rider = Get-Retraining 'to-smilodon'; $save = (Get-KmcPlanRow $Run 'save').result.barsAtSave; $old = (Get-KmcPlanRow $Run 'drag').result.place
     $off = Get-Drag 'off' $second.id
     if ($null -ne $off.place -or (Get-KmcMountPlace $off.bars $second.id 'Taking it off') -ne -1) { throw 'The Mount button was not taken off.' }
+    [void](Assert-OldButton 'second-smilodon' $off.bars $second.id)
     foreach ($at in @('The second retraining', $second.result.bars), @('The save', $save)) { if ((Get-KmcMountPlace $at[1] $second.id $at[0]) -ne -1) { throw "$($at[0]) put back the Mount button the player had taken off." } }
     if (@(Get-KmcPlanField $second.result 'placements' | Where-Object { $null -ne $_ }).Count) { throw 'The second retraining placed a Mount button the player had taken off.' }
     $level = (Get-KmcPlanRow $Run 'level').result; $again = Get-Drag 'drag-again' $rider.id
@@ -108,6 +127,8 @@ Case "KI10A3 nobody else's bar changes, and the save holds the bars as they stoo
             if ($name -cne $who[$step]) { Assert-KmcBarKept $bars $now $id $step }
             # The player's hand touched two places of this bar, the one it left and the one it went to.
             elseif ($hand) { Assert-KmcBarKept $bars $now $id $step @(@($result.from, $result.place) | Where-Object { $null -ne $_ }) -ButtonMoves }
+            # A level takes nothing off his bar. A retraining makes him a new man: only his button and the filled place are judged, above.
+            elseif ($step -ceq 'level') { Assert-KmcBarKept $bars $now $id $step }
             else { [void](Get-KmcMountPlace $now $id $step) }
         }
         $bars = $now
