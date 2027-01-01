@@ -12,7 +12,8 @@ using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using TurnBased.Controllers;
 
-namespace UnityEngine { public struct Vector3 { public float x, y, z; public Vector3(float x) { this.x = x; y = z = 0; } } }
+namespace UnityEngine { public struct Vector3 { public float x, y, z; public Vector3(float x) { this.x = x; y = z = 0; }
+    public static Vector3 operator -(Vector3 a, Vector3 b) => new Vector3(a.x - b.x); public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => new Vector3(a.x + (b.x - a.x) * t); } }
 namespace Kingmaker.Utility { using UnityEngine; public static class GeometryUtils { public static float MechanicsDistance(Vector3 a, Vector3 b) => Math.Abs(a.x - b.x); } }
 namespace Kingmaker.UnitLogic.Commands.Base { public class UnitCommand { public enum CommandType { Standard, Move } public UnitEntityData Executor, TargetUnit; public UnityEngine.Vector3 ApproachPoint; public float ApproachRadius; } }
 namespace Kingmaker.UnitLogic.Commands { public class UnitAttack : UnitCommand { public bool IsFullAttack; public static int EstimateFullAttacks(UnitEntityData unit) => unit.Estimate; } }
@@ -63,6 +64,8 @@ namespace TurnBased.Controllers
         public float TimeMoved, TimeMovedByFiveFootStep, MetersMovedByFiveFootStep; public bool Slow;
         public bool ImmuneAttackOfOpportunityOnDisengage;
         public bool HasFiveFootStep() => !(TimeMoved > 0f && TimeMovedByFiveFootStep == 0f || Slow) && MetersMovedByFiveFootStep < MetersOfFiveFootStep;
+        // An ordinary ride here always has room: how far it may go is not this model's question.
+        public float GetRemainingMovementRange(bool total, bool single) => 30f;
         public float GetRemainingFiveFootStepRange() => MetersOfFiveFootStep - MetersMovedByFiveFootStep;
         public bool EnabledFullAttack => m_AttackMode == AttackMode.FullAttack;
         public class SmartCursorVariant { public bool Enabled; public bool Step; public AttackMode Attack; }
@@ -88,6 +91,19 @@ namespace KingmakerMountedCombat.Integration
     internal sealed class Relationship { public UnitEntityData Rider, Mount; public RelationshipState State; }
     // The rider's own running order on that enemy, as the production controller answers it.
     internal sealed class Combat { public UnitEntityData Target; public bool RunsRiderAttackOn(UnitEntityData target) => target != null && ReferenceEquals(target, Target); }
+    // The test that admits a blow, and a way asked of the horse's mover: here no way is ever judged, because the horse has none (above).
+    internal enum MountedPairNativeAdmissionState { Unavailable, Admitted }
+    internal sealed class MountedPairSingleAttack
+    {
+        internal MountedPairSingleAttack(UnitEntityData target, UnitEntityData rider, UnitEntityData mount, bool riderReach, bool single) { }
+        internal void Init(UnitEntityData unit) { } internal float PairApproachRadius => 0f; internal float DelegatedMoveApproachRadius => 0f;
+        internal MountedPairNativeAdmissionState EvaluateNativeAdmissionAtMountPosition(Vector3 place, Vector3 travel) => throw new NotSupportedException("no way is judged here");
+    }
+    internal static class PairedAttackClickProbe
+    {
+        internal enum PathOutcome { None, Complete, Partial, Error }
+        internal static PathOutcome Query(Agent agent, Vector3 to, float radius, bool sight, int id, out List<Vector3> points) => throw new NotSupportedException("no way is asked for here");
+    }
     // The production reader over the production movement state; the allocation lookup and the tick are stand-ins (TickDelegated calls Settle,
     // Advance and Begin in this order, checked by scripts/Test-MountedRiderFullAttack.ps1).
     internal sealed partial class MountedMovementStateAdapter

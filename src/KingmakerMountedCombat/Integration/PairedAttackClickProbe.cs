@@ -1801,7 +1801,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // One native query of the mount's agent, waited for, classified by its native completion state.
-        private static PathOutcome Query(Kingmaker.View.UnitMovementAgent agent, Vector3 destination, float radius, bool needLos, int losId, out List<Vector3> points)
+        internal static PathOutcome Query(Kingmaker.View.UnitMovementAgent agent, Vector3 destination, float radius, bool needLos, int losId, out List<Vector3> points)
         {
             points = null;
             var path = agent.FindPath(destination, ignored => { }, radius, needLos, losId);

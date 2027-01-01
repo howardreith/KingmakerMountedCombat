@@ -1066,7 +1066,7 @@ namespace KingmakerMountedCombat.Integration
             pairedMovementInputContext = null;
             lastPresentedInputContext = null;
             hasMirroredGroundLimit = false;
-            riderStepTarget = null; riderStepTurn = null; seatFollowsStep = false; riderStepUnkept = false; riderKnownTarget = null;
+            riderStepTarget = null; riderStepTurn = null; seatFollowsStep = false; riderOfferTarget = null; riderOfferTurn = null; riderOfferUnkept = false; riderKnownTarget = null;
             mountStatesFilled = false;
             context?.Dispose();
         }

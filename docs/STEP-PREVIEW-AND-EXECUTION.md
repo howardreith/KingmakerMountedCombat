@@ -3,7 +3,7 @@
 Remediation II, KI06A, 31 December 2026. Unreleased. **Checked offline in the game's own rules only; no game was started.** Rules of the rider's full attack: [MOUNTED-RIDER-FULL-ATTACK.md](MOUNTED-RIDER-FULL-ATTACK.md).
 Scenarios: `tests/MountedInteractions/FiveFoot.cs`, run by `scripts/Test-FiveFootScenarios.ps1`, with [every measured number](evidence/known-issues-2/step-scenarios-now.txt) and the [verdicts on released main](evidence/known-issues-2/step-scenarios.txt).
 
-## Four faults, repaired
+## Six faults, repaired
 
 **1. A step that never began.** When the next point of the path is exactly where the mount stands, for example because the search names its start twice, the game's first tick moves nobody and goes on to the next point. The mod's bound of a
 step looked for movement in that tick, found none and ended the step at 0 m. It now grants the shortest tick there. The game still spends part of the step on coming up to speed, on foot as well: 2.0 m instead of 2.2 m for a nearly whole step.
@@ -13,12 +13,20 @@ the player's choice, and the next ride ended after 2.3 m. This was known from re
 stays. After a dismount in the same turn the game's own limit applies, as for anybody on foot. A step that the player chose for the ground is still a step afterwards.
 
 **3. A step spent on a way too long for it.** The cursor offers a step along the path it shows. If the way the mount is then given is longer, because something came in between, the mount walked its whole step along the detour, reached
-nobody, and the rider made no attack. The way is now judged before the first tick. If it needs more than is left of the step, or leads nowhere, the order is refused: nobody moves, strikes or pays, and the message says why.
-"Mounted attack not started: the way to the enemy is longer than the rest of the mount's step." The cursor is worked out again at once. It now offers the ride with one attack, and a second click makes exactly that. Without a way it stays refused.
+nobody, and the rider made no attack. The way is now judged before the first tick, for everything the cursor can offer: a step, all attacks after a short ride, or one attack after a ride. Along the way the mod asks the same test that later admits
+the blow (distance and sight, from the saddle), and it must be passed within what is left of the step, within the travel after which the game still allows a full attack, or within the mount's movement in this turn. If not, the order is refused: nobody
+moves, strikes or pays, and the message says why, for example "Mounted attack not started: the way to the enemy is longer than the rest of the mount's step." The cursor is worked out again at once. After a detour it offers the ride with one attack, and a
+second click makes exactly that. Without a way it stays refused. While the mouse is on that enemy the mount's way is searched again for every new prediction, so a detour that is gone is forgotten and the step is offered again.
+A longer way changes nothing for one attack after a ride, as long as the mount gets there: it is made, and costs the movement really used, as on foot.
 
 **4. A full attack that was no longer offered.** When the rider's attack was stopped before its first blow, nothing was paid, yet the cursor offered one attack at most for the rest of the turn. The game marks an attack as used when its order starts.
 The pair's order starts with the approach; that of a character on foot starts later. Found while the third fault was repaired; released main has it, and the game on foot has not. The marks are now worked out again from what was really paid. They are only
 what the player sees: no action is given back.
+
+**5. One bite less after a change of selection.** If the animal was selected while it stepped up for the rider's attack, it made one attack in place of two, for the same price. The game chooses between one and all attacks when the mouse is on an enemy; for the
+animal's own turn nothing had been chosen, and its first value is "one". Now the game's default applies until the game itself or the player chooses something for the animal. With and without the change the animal makes two attacks and pays a full turn.
+
+**6. A used-up step still shown with the animal selected.** A rounding remnant was enough for the game to keep the step cursor there ([SPENT-STEP.md](SPENT-STEP.md)). It now shows none, and the order is refused as before.
 
 ## Promise and result
 
@@ -40,9 +48,9 @@ attack. A step could be offered there only against the game's own cursor, which 
 ## What else was looked at
 
 - **What an order that is broken off leaves.** Stop, the enemy's death and a released step key, at once and on the way, and a change of the selected one during the order: the limit on the ground is again what it was, no order and no destination
-  mark of the pair stays, and nothing is paid twice. The next order is the whole ride, or the free rest of a step already begun. Another member of the party keeps their own walk, destination and mark throughout.
+  mark of the pair stays (read from the game's own pointer manager after its own update: which pointers are visible, and whether each is where its owner is going), and nothing is paid twice. The next order is the whole ride, or the free rest of a step already begun. Another member of the party keeps their own walk, destination and mark throughout.
 - **Stop in the middle of a step** leaves no order. The rest of the step can be used, and then no more. The same holds with the animal selected.
-- **A spent step** is not walked again, whichever of the two is selected. With the animal selected the game draws its own preview, which can still show a rounding remnant of the step ([SPENT-STEP.md](SPENT-STEP.md)). The order is refused.
+- **A spent step** is not walked again, whichever of the two is selected. In both cases nothing is offered any more: no step left, 0.0000 m to go.
 - **M04, the extra green marker,** and the one interrupted step of an earlier run (`cav08-plan-step-tb-01`) stay unresolved. The first fault above ends a step the same way, but that run recorded no grants, so it is not shown to be the cause.
 
 ## Rounding far from the middle of a map
@@ -70,4 +78,6 @@ withdrawn. No rule was changed.
 The table has no navigation mesh: it answers with straight lines, one way around, or a path cut short. The path's drawing and colour, and the 0.05 m by which the game's path ends inside a reach, are not judged here.
 
 **No pointer trace from a game exists for this change.** "The cursor offers" means in this note: the attack and movement limit that the game's own turn holds after its own hover, and that its own click then uses. It does not mean that the picture under a real
-mouse was seen. Changed code may run in a game only after its independent review, so the trace could not be made before. It stays owed: a real pointer on the enemy, the shown cursor and path, the click and the result, for a step, for a ride, and for a refused step.
+mouse was seen. Changed code may run in a game only after its independent review, so the trace could not be made before. It stays owed, and a person has to make it, because no test here can move the real mouse. About five minutes on a build of this branch, turn-based, mounted, the rider with more than one attack, an enemy about 1 m beyond reach: rest the mouse on the
+enemy and take a screenshot of the cursor and the path; click; then the same with the enemy a ride away; then order an attack, select the animal while it walks, and move the mouse back to the ground. The log of that game names for each attack the
+cursor's choice, the travel, the planned attacks and the payment ("Mounted rider attack planned", and the line of the attack's end), and a refusal with both lengths.
