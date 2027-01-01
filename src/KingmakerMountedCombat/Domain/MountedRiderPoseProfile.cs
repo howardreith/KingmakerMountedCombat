@@ -410,7 +410,7 @@ namespace KingmakerMountedCombat.Domain
         // From the ankle to the inner side and to the sole of a Small body's boot, its toes along the back, in metres. A boot is as large as the body, whatever the hip joints do.
         private const float BootInner = 0.03f, BootSole = 0.075f;
         // For each 1.0 of growth a boot under the leather comes up by so much, and moves out by so much, in the Dog's own measure; and no leg is spread wider than this share of its length.
-        private const float OutgrownRise = 0.75f, OutgrownOut = 0.10f, WidestSpread = 0.80f, StretchedLeg = 0.999f, TurnFrom = 0.15f, TurnOver = 0.15f;
+        private const float OutgrownRise = 0.75f, OutgrownOut = 0.10f, WidestSpread = 0.80f, StretchedLeg = 0.99f, TurnFrom = 0.15f, TurnOver = 0.15f;
         // GrownMountSeat.OrdinaryBand, written down again: many save and protocol tests compile this file without that one, and SaddleFitTests holds the two together.
         public const float OrdinaryBand = 0.005f;
         // The game draws a body 1/0.66 times as large for each size category, and its nine sizes lie eight steps apart (UnitEntityView.GetSizeScale). So no two bodies can change
@@ -474,6 +474,7 @@ namespace KingmakerMountedCombat.Domain
             float x = from.X + beside * keep, z = from.Z + ahead * keep; var stand = LeatherAt(x - BootInner / growth) + BootSole / growth;
             var y = Math.Max(rest.Y + Math.Min(Math.Max(0f, stand - rest.Y), OutgrownRise * over), from.Y - Below(reach, wide * keep, growth));
             // Too far for the leg: nearer along the same line, as the solver would draw it. Shortening the height alone would throw the foot as the leg comes to lie level.
+            // Never quite straight: of a leg at 0.999 of its length the next small step threw the knee 64 mm (outside review of KI11B).
             var place = new PoseVector3(x, y, z); float most = StretchedLeg * legLength, far = (place - from).Magnitude; if (far > most) place = from + (place - from) * (most / far);
             var passed = Hanging(growth);
             if (passed > 0f) place += (OnBack(under, backTop, right, up, forward, side) - place) * passed;
