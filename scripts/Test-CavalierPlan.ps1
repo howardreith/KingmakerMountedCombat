@@ -406,6 +406,7 @@ Refuse $mighty 'hostiles:' 'a target that was not removed' { param($p) @($p.step
 Refuse $mighty 'hires:' 'a rider of another level' { param($p) $p.actors.rider.sheet.level = 11 }
 Refuse $mighty 'units:' 'a rider that is the foundation owner' { param($p) $p.units.rider.id = $p.units.owner.id }
 Refuse $mighty 'restored:' 'a dice patch left in place' { param($p) $p.diceReleased = $false }
+Refuse $mighty 'could not clear away' 'something of the test that stayed behind' { param($p) $p | Add-Member leftBehind 'InvalidOperationException: the saddler' }
 Refuse $mighty 'restored:' 'combat that did not end' { param($p) $p.finish.peace = $false }
 Refuse $mighty 'restored:' 'a selection that did not return' { param($p) $p.finish.selection = $false }
 Refuse $mighty 'restored:' 'a faulted cleanup' { param($p, $f) $f.cleanup.errors = @('x') }

@@ -41,11 +41,12 @@ namespace KingmakerMountedCombat.Diagnostics
         // What she is made of, until the plan is over or something of it fails: then she, her talk, her table and her words are gone again.
         private static readonly List<BlueprintScriptableObject> saddlerMade = new List<BlueprintScriptableObject>();
         private static readonly Dictionary<string, string> saddlerWords = new Dictionary<string, string>(StringComparer.Ordinal);
+        private static UnitEntityData[] SaddlerHere(Game game) => game?.State?.Units == null ? new UnitEntityData[0] : game.State.Units.Where(unit => unit.Blueprint != null && unit.Blueprint.AssetGuid == SaddlerUnit).ToArray();
         private static void SaddlerLeaves()
         {
             if (saddlerMade.Count == 0 && saddlerWords.Count == 0) return;
-            var state = Game.Instance?.State; var player = Game.Instance?.Player;
-            try { if (state != null) foreach (var unit in state.Units.Where(unit => unit.Blueprint != null && unit.Blueprint.AssetGuid == SaddlerUnit).ToArray()) unit.Destroy(); }
+            var player = Game.Instance?.Player;
+            try { foreach (var unit in SaddlerHere(Game.Instance)) unit.Destroy(); }
             finally
             {
                 // What the campaign of the test keeps of her: her table among the merchants', and what was said.

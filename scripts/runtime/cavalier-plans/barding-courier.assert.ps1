@@ -11,10 +11,10 @@ function Held($Look) { if ($null -eq $Look.PSObject.Properties['hindered']) { th
 $courier = 'a8655d77220e123dfc042b590a242ac2'; $like = 'c262ab8edbd96f6839b62e477abbc3bd'; $free = $KmcGiftFacts[$courier]; $rider = @('rider-beside-courier'); $bare = (Bard 'bare').after
 Unbroken $Run @{ 'rider-beside-courier' = 'rider' }
 # In the fight it wears the very piece it put on, with that suit's gift once or with none.
-function Worn-Mid([string]$Id, [string]$Put, [string]$Suit, [string]$Gift) { $look = Mid $Id; $piece = (Bard $Put).after.worn.id; if (-not $piece) { throw "$Put does not say which piece was put on." }; Same $Suit (Suit-Of $look) "$Id, the suit"; Same $piece $look.worn.id "$Id, the piece"; Same $Gift (Gifts $look) "$Id, the gift in the fight" }
+function Worn-Mid([string]$Id, [string]$Put, [string]$Suit, [string]$Gift) { $look = Mid $Id; $piece = (Bard $Put).after.worn.id; if (-not $piece) { throw "$Put does not say which piece was put on." }; Same $Suit (Suit-Of $look) "$Id, the suit"; Same (@((Bard $Put).after.worn.marks) -join ',') (@($look.worn.marks) -join ',') "$Id, its magic"; Same $piece $look.worn.id "$Id, the piece"; Same $Gift (Gifts $look) "$Id, the gift in the fight" }
 # One cast of this spell by that caster at one target, with one save that fails on a one.
 function Failed([string]$Id, [string]$Unit, [string]$Spell, [string]$Caster) {
-    $all = @(Get-KmcPlanEvents $Run $Id 'save' @{ by = $Unit }); if ($all.Count -ne 1 -or $all[0].type -cne 'Will' -or ([string]$all[0].source -split ':')[0] -cne $Spell -or [string]$all[0].caster -cne $Caster -or $all[0].auto -or [int]$all[0].total - [int]$all[0].stat -ne 1 -or $all[0].passed -ne $false) { throw "$Id is not one failed Will save of $Unit against $Spell of $Caster`: $(ConvertTo-Json @($all) -Compress -Depth 4)" }; return $all[0]
+    $all = @(Get-KmcPlanEvents $Run $Id 'save' @{ by = $Unit }); if ($all.Count -ne 1 -or $all[0].type -cne 'Will' -or [string]$all[0].source -cne "${Spell}:$(Declared $Run $Id 'ability')" -or [string]$all[0].caster -cne $Caster -or $all[0].auto -or [int]$all[0].total - [int]$all[0].stat -ne 1 -or $all[0].passed -ne $false) { throw "$Id is not one failed Will save of $Unit against $Spell of $Caster`: $(ConvertTo-Json @($all) -Compress -Depth 4)" }; return $all[0]
 }
 Case "The King's Courier has the numbers of its like, its own picture and price, and one gift more" {
     Same '' (Gifts $bare) 'the gifts of the bare Horse'; Same '' (Held $bare) 'the bare Horse'

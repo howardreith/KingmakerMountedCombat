@@ -1136,7 +1136,7 @@ static class Barding
         finally { post.Service.Call("Watch", true); post.Offer(false); byId.Remove(gift.AssetGuid); }
     }
 
-    [Scenario("A merchant's table that another mod opens while the campaign is still being loaded has what that campaign is due", "after a campaign that has met nobody", "the mod is switched off at the menu", "the mod is switched off, and the campaign never had a suit", "the mod is unloaded, and the campaign never had a suit", "the mod is unloaded", "bought out, and the mod is switched off at the menu")]
+    [Scenario("A merchant's table that another mod opens while the campaign is still being loaded has what that campaign is due", "after a campaign that has met nobody", "the mod is switched off at the menu", "the mod is switched off, and the campaign never had a suit", "the mod is unloaded, and the campaign never had a suit", "the mod is unloaded", "the mod is unloaded, and the next copy cannot start", "bought out, and the mod is switched off at the menu")]
     static void OpenedEarly(string how)
     {
         // Better Vendors opens the capital's table in Player.PostLoad, before a word of any place.
@@ -1148,6 +1148,11 @@ static class Barding
             player.Set("SharedVendorTables", coming); if (!never) post.Offer(true); Same(never ? 0 : 2, leather(), "the campaign that is loaded later"); if (bought) coming.GetTable(post.Smithy).Remove(Kind(Leather), 2); load(); if (never) post.Offer(true);
             // The campaign before it, or the menu.
             player.Set("SharedVendorTables", outside); post.Again(); if (how.Contains("switched off")) service.Call("Watch", false); if (how.Contains("unloaded")) service.Call("Dispose");
+            if (how.EndsWith("cannot start"))
+            {
+                var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; var retained = (System.Collections.IList)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingBlueprints").GetField("Retained", Static).GetValue(null); var graphs = retained.Cast<object>().ToArray(); var mine = Kind(Leather);
+                byId[Leather] = post.Goods; var next = again(); post.Stable.Root.Set("barding", next); post.Again(); Check(next.Get("Graph") == null, "the next copy has no suits"); Reported("already held by"); byId[Leather] = mine; next.Call("Dispose");
+            }
             var due = never || bought ? 0 : 2;
             for (var visit = 0; visit < 3; visit++) { Same(due, leather(), "opened early, load " + visit); load(); if (!how.Contains("unloaded")) post.Again(); }
             if (how.Contains("unloaded")) return;
@@ -1912,7 +1917,7 @@ static class Barding
     }
 
     // A place of a review build and the place of today, each with its own container; the party goes from one to the other in any order.
-    [Scenario("Of a suit whose place has changed a campaign gets one, whatever a review build left behind", "Stagrunner: a new campaign", "Stagrunner: taken at the former place", "Stagrunner: left lying at the former place", "Stagrunner: left there, and the new place is seen first", "Stagrunner: taken at the new place, and the former place remembers", "Stagrunner: two at once", "Stagrunner: the container is in a part of the place", "The Last Outrider: a new campaign", "The Last Outrider: taken at the former place", "The Last Outrider: left lying at the former place", "The Last Outrider: left there, and the new place is seen first", "The Last Outrider: taken at the new place, and the former place remembers", "The Last Outrider: two at once", "The Last Outrider: the container is in a part of the place")]
+    [Scenario("Of a suit whose place has changed a campaign gets one, whatever a review build left behind", "Stagrunner: a new campaign", "Stagrunner: taken at the former place", "Stagrunner: left lying at the former place", "Stagrunner: left there, and the new place is seen first", "Stagrunner: taken at the new place, and the former place remembers", "Stagrunner: two at once", "Stagrunner: the container is in a part of the place", "Stagrunner: first draft, taken at the former place", "Stagrunner: first draft, left lying at the former place", "Stagrunner: first draft, put back at the former place", "The Last Outrider: a new campaign", "The Last Outrider: taken at the former place", "The Last Outrider: left lying at the former place", "The Last Outrider: left there, and the new place is seen first", "The Last Outrider: taken at the new place, and the former place remembers", "The Last Outrider: two at once", "The Last Outrider: the container is in a part of the place", "The Last Outrider: first draft, taken at the former place", "The Last Outrider: first draft, left lying at the former place", "The Last Outrider: first draft, put back at the former place")]
     static void Moved(string how)
     {
         var name = how.Substring(0, how.IndexOf(':')); how = how.Substring(name.Length + 2);
@@ -1928,19 +1933,29 @@ static class Barding
                 game.State.Set("LoadedAreaState", KeptAreas(area, how == "the container is in a part of the place", here.ToDictionary(one => Sites[one][4], one => made[one]))); if (!visited.ContainsKey(area)) visited[area] = new System.Collections.Generic.List<string> { "Scene" };
                 var sites = place.Post.Service.Get("sites"); Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IAreaLoadingStagesHandler>(handler => { if (ReferenceEquals(handler, sites)) handler.OnAreaLoadingComplete(); }); Made(place);
             };
-            Action away = () => { Leave(place); Preload(place, KeptArea(elsewhere, "somebody", null)); game.State.Set("LoadedAreaState", KeptArea(elsewhere, "somebody", null)); Made(place); };
+            // What the game keeps of every place the party left, as files beside the running campaign.
+            var folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-places-" + Guid.NewGuid().ToString("N")); var stash = typeof(Player).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash").GetField("s_Folder", Static); var stashed = stash.GetValue(null); var clock = game.Player.GameTime;
+            Action write = () => { foreach (var site in made.Keys) if (!same) System.IO.File.WriteAllText(System.IO.Path.Combine(folder, Sites[site][3] + ".json"), "{" + (Written(made[site], place.Suit) ? "\"Key\":\"" + place.Suit.AssetGuid + "\"" : "") + "}"); };
+            Action away = () => { Leave(place); write(); Preload(place, KeptArea(elsewhere, "somebody", null)); game.State.Set("LoadedAreaState", KeptArea(elsewhere, "somebody", null)); Made(place); };
             Func<int, int> lies = site => made.ContainsKey(site) ? made[site].Loot.Count(place.Suit) : 0;
             Action<string> one_ = when => { Check(lies(old) + lies(now) + bags.Count(place.Suit) - start <= 1, when + ": one suit of " + name); foreach (var site in made.Keys) Same(4, made[site].Loot.Count(place.Post.Goods), when + ", the goods"); };
             Action<int> take = site => { made[site].Loot.Transfer(made[site].Loot.Single(item => item.Blueprint == place.Suit), bags); one_("taken"); };
             try
             {
-                visited.Clear(); place.Post.Offer(true);
+                System.IO.Directory.CreateDirectory(folder); stash.SetValue(null, folder); visited.Clear(); place.Post.Offer(true);
                 // A review build published its rows there and wrote a note at once, and the container remembered the suit for good.
                 Action<bool> draft = taken =>
                 {
                     made[old] = new LootData(place.Lists[old].Items.Concat(new[] { new Kingmaker.Blueprints.Loot.LootEntry { Item = place.Suit, Count = 1 } }).ToArray()); visited[place.Lists[old].Area] = new System.Collections.Generic.List<string> { "Scene", "had its find: " + Sites[old][4] };
                     if (taken) { made[old].Loot.Transfer(made[old].Loot.Single(item => item.Blueprint == place.Suit), bags); }
                 };
+                if (how.StartsWith("first draft"))
+                {
+                    // No note, and the new place is seen first.
+                    game.Player.GameTime = TimeSpan.FromDays(40); var taken = how.Contains("taken"); draft(!how.Contains("left")); if (how.Contains("put back")) bags.Transfer(bags.Items.Last(item => item.Blueprint == place.Suit), made[old].Loot); visited[place.Lists[old].Area].RemoveAt(1); write();
+                    for (var visit = 0; visit < 2; visit++) { go(now); Same(0, lies(now), "the new place, visit " + visit); away(); go(old); Same(taken ? 0 : 1, lies(old), "the former place, visit " + visit); away(); }
+                    if (!taken) { go(old); take(old); away(); } go(now); Same(0, lies(now), "the new place at the end"); away(); go(old); Same(0, lies(old), "the former place at the end"); Same(start + 1, bags.Count(place.Suit), "in the bags"); return;
+                }
                 if (how == "a new campaign" || how == "the container is in a part of the place") { go(old); Same(0, lies(old), "the former place"); away(); go(now); Same(1, lies(now), "the new one"); take(now); away(); for (var visit = 0; visit < 2; visit++) { go(old); one_("the former again"); away(); go(now); one_("the new one again"); Same(0, lies(old) + lies(now), "no second"); away(); } return; }
                 if (how == "taken at the former place") { draft(true); for (var visit = 0; visit < 2; visit++) { go(now); Same(0, lies(now), "the new place has none"); away(); go(old); Same(0, lies(old), "nor the former"); away(); } Same(start + 1, bags.Count(place.Suit), "in the bags"); return; }
                 if (how == "two at once") { draft(false); go(old); one_("both seen"); Same(1, lies(old), "it still lies at the former place"); take(old); go(now); Same(0, lies(now), "the new place has none"); away(); go(old); one_("at the end"); Same(0, lies(old), "nor the former"); return; }
@@ -1949,7 +1964,7 @@ static class Barding
                 // A note of today's place, and a former container that still remembers its own: of two the campaign keeps the one it took.
                 draft(false); visited.Clear(); go(now); var from = made[lies(now) == 1 ? now : old].Loot; from.Transfer(from.Single(item => item.Blueprint == place.Suit), bags); away(); go(old); one_("the former place"); away(); go(now); one_("the new one"); Same(start + 1, bags.Count(place.Suit), "in the bags");
             }
-            finally { visited.Clear(); foreach (var row in known) visited[row.Key] = row.Value; game.State.Set("LoadedAreaState", before); Preload(place, before); place.Post.Offer(false); foreach (var item in bags.Items.Where(item => item.Blueprint == place.Suit).ToArray()) bags.Remove(item); }
+            finally { stash.SetValue(null, stashed); if (System.IO.Directory.Exists(folder)) System.IO.Directory.Delete(folder, true); game.Player.GameTime = clock; visited.Clear(); foreach (var row in known) visited[row.Key] = row.Value; game.State.Set("LoadedAreaState", before); Preload(place, before); place.Post.Offer(false); foreach (var item in bags.Items.Where(item => item.Blueprint == place.Suit).ToArray()) bags.Remove(item); }
         }
     }
 
@@ -1979,6 +1994,22 @@ static class Barding
             kept[Sites[2][3]] = new string[0]; Check(left(away) == "", "a part of the place the game does not keep: " + left(away)); kept.Remove(Sites[2][3]); Check(left(away) == "", "a place it does not keep: " + left(away));
         }
         finally { place.Post.Offer(false); if (System.IO.Directory.Exists(away)) System.IO.Directory.Delete(away, true); }
+    }
+
+    [Scenario("The removal check names a suit in a part of this very place that is not there now")]
+    static void RememberedPart()
+    {
+        // The game writes the parts it has loaded, and takes the file of any other along into the save as it is.
+        var place = new Place("Stagrunner"); var game = GameWorld.Game; var before = game.State.LoadedAreaState; var stash = typeof(Player).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash").GetField("s_Folder", Static); var stashed = stash.GetValue(null);
+        var folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-places-" + Guid.NewGuid().ToString("N")); place.Post.Stable.Owner("Leaver");
+        try
+        {
+            System.IO.Directory.CreateDirectory(folder); stash.SetValue(null, folder); var area = place.Lists[1].Area; var here = KeptAreas(area, true, new System.Collections.Generic.Dictionary<string, LootData>()); var part = here.GetAdditionalSceneStates().Single(); game.State.Set("LoadedAreaState", here);
+            Same(0, place.Post.Stable.Guarded.Length, "nothing is there"); System.IO.File.WriteAllText(System.IO.Path.Combine(folder, area.AssetGuid + "part_mechanics.json"), "{\"m_Blueprint\":\"" + Leather + "\"}");
+            var said = place.Post.Stable.Guarded; Check(said.Length == 1 && said[0].Contains(area.AssetGuid) && said[0].EndsWith("remembers " + Kind(Leather).Name), "the part that is away: " + string.Join("; ", said));
+            part.IsSceneLoadedThreadSafe = true; Same(0, place.Post.Stable.Guarded.Length, "a part that is there is written anew, and looked at itself");
+        }
+        finally { stash.SetValue(null, stashed); game.State.Set("LoadedAreaState", before); System.IO.Directory.Delete(folder, true); place.Post.Offer(false); }
     }
 
     [Scenario("The removal check names a suit in the shared chest, and the scan of the written save one that is anywhere in it", "nowhere", "in the shared chest", "in an area that is not loaded", "in the party's own part")]

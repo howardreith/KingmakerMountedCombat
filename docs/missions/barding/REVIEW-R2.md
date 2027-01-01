@@ -52,7 +52,20 @@ Codex read the repaired commit `ec640cfe`: ready for guarded games, not for the 
 | The test host | A preset that ends a quest the test campaign never began would have stopped four plans; the prototype saddler left her table and her talk in the test campaign, and could have taken a stranger's identity for her own | The quest comes into the book as the game puts it there, not begun; she takes everything of hers away, and nothing else | read in the code | read in the code; the games stand under *Played* |
 | Three readers | The Courier's reader did not ask for the gift in the fight, for the same piece, or for whose spell it was; the first frames of a ride could run backwards; READY for one part could rest on an older product | They refuse all of it | accepted | refused |
 
-One of the game's own enchantments that is missing (+4, +5) keeps every save with such a thing from loading, with this mod or without it. This mod puts nothing in its place.
+One of the game's own things that is missing keeps every save that names it from loading, with this mod or without it: the enchantments +4 and +5, and the lasting Freedom of Movement itself, which the save of an animal that *wears* the Courier names as well.
+This mod puts nothing in their place. No mod is known that takes them away.
+
+### And its third reading
+
+Codex read `b5375550`: ready for guarded games, not for the draft. "Before" is that build.
+
+| Finding | What it was | What was done | Before | After |
+|---|---|---|---|---|
+| The Last Outrider twice | The very first draft laid it outside Armag's Tomb and wrote no note. Who had it from there and then came to the Flintrock Grassland first was given a second; a Stagrunner left lying at its former place was taken away from there | Before the new place is made, the mod looks into what the game kept of the former one. If that names the suit, the campaign has had it. What lies at a former place stays there | 4 of 6 fail | 6 of 6 pass |
+| A part of the place the party is in | The game writes only the parts of a place it has loaded and takes the file of any other along. A suit left in such a part (the River Ford after the trolls) was not named by the check before a removal; the scan of the finished save would have refused it | The check reads those files too | fails | passes |
+| A copy of the mod that cannot start | It took the watch on the merchants' tables from the one that had stayed behind | It takes it only once it has started | fails | passes |
+| The prototype saddler | She stayed behind, unseen, in a square the test had left | She goes before the test travels; and a test that could not clear away its own things is refused by its reader, which did not ask before | read in the code | read in the code; `barding-saddler` under *Played* |
+| Three readers | Other magic on the Courier in the fight, or a spell under another identity; frames without a time; a part called READY that cites a failed run, a run without its hashes or a plan nobody has written | They refuse all of it. The time a frame took is compared in whole thousandths | accepted | refused |
 
 ### Blood on a saddle
 

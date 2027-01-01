@@ -72,8 +72,9 @@ namespace KingmakerMountedCombat.Integration
         // The suit as the game itself put it there, and nobody has touched it since: with the container's memory of it, and without the note. (Whoever takes it takes that memory along, so one that was put back is the player's.)
         // A review build wrote the note as soon as it laid a suit there and kept the memory for good, so of a suit with both nobody can tell whether the player had it and put it back: it counts as the player's.
         // The first one wrote no note at all. But the game writes on a thing when it came into the party's bags, for good, and on one that never was there nothing.
+        // What lies at a former place was laid there by such a build, and stays that campaign's own.
         private static ItemEntity Lying(LootComponent.LootPersistentData kept, BardingFind find) =>
-            Known == null || kept?.Loot == null || Noted(Game.Instance?.Player, find) || !(Known.GetValue(kept) is Dictionary<BlueprintItem, int> known) || !known.Any(row => row.Value > 0 && row.Key != null && row.Key.AssetGuid == BardingBlueprintIds.Guid(find.Suit)) ? null
+            find.Former || Known == null || kept?.Loot == null || Noted(Game.Instance?.Player, find) || !(Known.GetValue(kept) is Dictionary<BlueprintItem, int> known) || !known.Any(row => row.Value > 0 && row.Key != null && row.Key.AssetGuid == BardingBlueprintIds.Guid(find.Suit)) ? null
                 : kept.Loot.Items.FirstOrDefault(item => item?.Blueprint != null && item.Time == TimeSpan.Zero && item.Blueprint.AssetGuid == BardingBlueprintIds.Guid(find.Suit));
 
         private static KeyValuePair<BlueprintItem, int>[] Forget(LootComponent.LootPersistentData kept, BardingFind find)
@@ -135,6 +136,25 @@ namespace KingmakerMountedCombat.Integration
         // Of a suit that had two places in its time, a note from either counts for both, and so does a former container right here that still remembers it.
         private static bool Given(Player player, BardingFind find, bool elsewhere) => BardingFinds.All.Any(place => place.Suit == find.Suit && (!elsewhere || place.Container != find.Container) && (Noted(player, place) || !elsewhere && place.Former && Kept(place) is LootComponent.LootPersistentData kept && Had(kept, place)));
 
+        // The first review build wrote no note, and a former place may lie elsewhere: what the game kept of it, in its files, still names a suit that lay there once. Then it gets its note now, before the new place
+        // is made. Looked up once for each place the party comes to; a file nobody can read counts as yes, for this time.
+        private AreaPersistentState asked; private bool unsure;
+        private bool Elsewhere(BardingFind find, IDictionary<string, BlueprintScriptableObject> byId)
+        {
+            var player = Game.Instance?.Player; var here = Game.Instance?.State?.LoadedAreaState; if (player?.VisitedAreasData == null || here?.Blueprint?.AssetGuid != find.Area) return false;
+            if (ReferenceEquals(here, asked)) return unsure;
+            asked = here; unsure = false;
+            foreach (var former in BardingFinds.All.Where(place => place.Former && place.Suit == find.Suit && place.Area != find.Area && !Noted(player, place)))
+                try
+                {
+                    var folder = Stash?.GetValue(null, null) as string; if (folder == null) throw new InvalidOperationException("the places the party left could not be read"); if (!Directory.Exists(folder)) continue;
+                    if (!Directory.GetFiles(folder, former.Area + "*.json").Any(file => Identities(File.ReadAllText(file)).Contains(BardingBlueprintIds.Guid(find.Suit)))) continue;
+                    if (byId.TryGetValue(former.Area, out var held) && held is BlueprintArea area) Remember(player, area, former); else unsure = true;
+                }
+                catch (Exception exception) { unsure = true; logger?.Error("Whether " + former.Place + " had its suit could not be read; none lies in " + find.Place + " for now: " + exception.GetBaseException().Message); }
+            return unsure;
+        }
+
         private static void Remember(Player player, BlueprintArea area, BardingFind find)
         {
             if (!player.VisitedAreasData.TryGetValue(area, out var place) || place == null) player.VisitedAreasData[area] = place = new List<string>();
@@ -168,8 +188,9 @@ namespace KingmakerMountedCombat.Integration
                     var suit = graph.Suit(find.Suit); var guid = BardingBlueprintIds.Guid(find.Suit);
                     if (!byId.TryGetValue(find.Loot, out var held) || !(held is BlueprintLoot loot) || loot.name != find.LootName || loot.Area?.AssetGuid != find.Area || loot.Items == null)
                         throw new InvalidOperationException("the loot " + find.Loot + " is missing or another one");
+                    var had = Had(Kept(find), find); var unread = !had && !find.Former && Elsewhere(find, byId);
                     // One that is not offered now (the later part of the catalog, if it could not be made) comes to no new place, and its row of before goes.
-                    if (suit == null || !(Had(Kept(find), find) ? !Given(Game.Instance?.Player, find, true) : on && graph.Items.ContainsKey(find.Suit) && !find.Former && !Given(Game.Instance?.Player, find, false)))
+                    if (suit == null || !(had ? !Given(Game.Instance?.Player, find, true) : on && !unread && graph.Items.ContainsKey(find.Suit) && !find.Former && !Given(Game.Instance?.Player, find, false)))
                     {
                         if (loot.Items.Any(entry => IsSuit(entry, guid))) loot.Items = loot.Items.Where(entry => !IsSuit(entry, guid)).ToArray();
                         continue;
@@ -201,7 +222,11 @@ namespace KingmakerMountedCombat.Integration
                     foreach (var name in Names(data, Here().Where(find => find.Container == thing.UniqueId).Select(find => Lying(data, find)).FirstOrDefault(item => item != null))) yield return "a container here [" + thing.UniqueId + "] " + name;
             var kept = game.State.SavedAreaStates.Where(state => state != null && state != game.State.LoadedAreaState && state.Blueprint != null)
                 .GroupBy(state => state.Blueprint.AssetGuid).ToDictionary(states => states.Key, states => states.First().GetAdditionalSceneStates().Select(scene => scene.SceneName).ToArray());
-            foreach (var reference in Left(Stash?.GetValue(null, null) as string, kept)) yield return reference;
+            var folder = Stash?.GetValue(null, null) as string;
+            foreach (var reference in Left(folder, kept)) yield return reference;
+            // And of the place the party is in, the parts that are not there now: the game writes only what it has loaded, and takes the file of any other part along as it is.
+            var here = game.State.LoadedAreaState; if (here?.Blueprint == null || folder == null || !Directory.Exists(folder)) yield break;
+            foreach (var reference in Files(folder, here.Blueprint.AssetGuid, here.GetAdditionalSceneStates().Where(scene => !scene.IsSceneLoadedThreadSafe).Select(scene => scene.SceneName))) yield return reference;
         }
 
         // One that nobody touched belongs to nobody: that very piece and the memory of it are left out of the cleanup save, like what a merchant still offers. Whatever else lies there counts.
@@ -217,15 +242,19 @@ namespace KingmakerMountedCombat.Integration
         {
             if (folder == null) { yield return "the places the party left [places] could not be read"; yield break; }
             if (!Directory.Exists(folder)) yield break;
+            foreach (var area in kept) foreach (var reference in Files(folder, area.Key, new[] { "" }.Concat(area.Value))) yield return reference;
+        }
+
+        private static IEnumerable<string> Files(string folder, string area, IEnumerable<string> parts)
+        {
             var names = BardingSuits.All.ToDictionary(suit => BardingBlueprintIds.Guid(suit.Key), suit => suit.Name, StringComparer.Ordinal);
-            foreach (var area in kept)
-                foreach (var part in new[] { "" }.Concat(area.Value.Where(scene => scene != null)).Distinct(StringComparer.OrdinalIgnoreCase))
-                {
-                    var file = Path.Combine(folder, area.Key + part.ToLower() + ".json");
-                    if (!File.Exists(file)) continue;
-                    foreach (var guid in Identities(File.ReadAllText(file)).Where(names.ContainsKey).Distinct().ToArray())
-                        yield return (BardingFinds.All.FirstOrDefault(find => find.Area == area.Key)?.Place ?? "a place the party left") + " [" + area.Key + "] remembers " + names[guid];
-                }
+            foreach (var part in parts.Where(scene => scene != null).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var file = Path.Combine(folder, area + part.ToLower() + ".json");
+                if (!File.Exists(file)) continue;
+                foreach (var guid in Identities(File.ReadAllText(file)).Where(names.ContainsKey).Distinct().ToArray())
+                    yield return (BardingFinds.All.FirstOrDefault(find => find.Area == area)?.Place ?? "a place the party left") + " [" + area + "] remembers " + names[guid];
+            }
         }
 
         // Every run of exactly thirty-two hexadecimal signs. None can lie between two looks that are thirty-two signs apart, so a long file is read quickly.

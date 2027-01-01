@@ -153,6 +153,10 @@ Try-Reduced 'plate that is gone again in the last frame' 'did not come back' { (
 Try-Reduced 'plate that comes back nine frames before the end' '' { foreach ($i in 0..70) { (Row 'ridden-heavy').first.frames[$i][2] = -1.0 } }
 Try-Reduced 'a frame before the ride that comes after its first' 'the last one before the ride was 905' { (Row 'ridden-heavy').first.before = 905 }
 Try-Reduced 'a frame that is the last before the ride and the first of it' 'the last one before the ride was 900' { (Row 'ridden-heavy').first.before = 900 }
+Try-Reduced 'frames without a time' 'lacks its number, its time' { foreach ($i in 0..76) { (Row 'ridden-heavy').first.frames[$i][1] = $null; (Row 'ridden-heavy').first.frames[$i][2] = -1.0 } }
+Try-Reduced 'a width that is no number' 'lacks its number, its time' { (Row 'ridden-heavy').first.frames[3][2] = [double]::NaN }
+Try-Reduced 'plate that is back after three seconds to the thousandth' '' { $f = (Row 'ridden-heavy').first.frames; foreach ($i in 0..79) { $f[$i][1] = 125.002 + $i * 0.05; if ($i -lt 60) { $f[$i][2] = -1.0 } }; $f[60][1] = 128.002 }
+Try-Reduced 'plate that is back a thousandth too late' 'the armor was gone 1 times' { $f = (Row 'ridden-heavy').first.frames; foreach ($i in 0..79) { $f[$i][1] = 125.002 + $i * 0.05; if ($i -lt 60) { $f[$i][2] = -1.0 } }; $f[60][1] = 128.003 }
 Try-Reduced 'a clock that runs back' 'the time of the frame 20' { (Row 'ridden-heavy').first.frames[20][1] = 1.0 }
 Try-Reduced 'a look that saw three frames' 'only 3 frames' { (Row 'ridden-heavy').first.frames = @((Row 'ridden-heavy').first.frames | Select-Object -First 3) }
 Try-Reduced 'an open plate that was there before' 'there before anybody rode' { (Row 'before-mount').service.builds = (Row 'ridden-heavy').service.builds }

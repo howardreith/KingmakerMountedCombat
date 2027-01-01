@@ -36,6 +36,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("The party cannot travel now");
             result["injected"] = true;
             result["from"] = game.CurrentlyLoadedArea.AssetGuid; result["to"] = enter.Area.AssetGuid; result["autoSave"] = AutoSaveMode.None.ToString();
+            // The saddler of a test stays in no place that is written away.
+            if (SaddlerHere(game).Length != 0) { foreach (var unit in SaddlerHere(game)) unit.Destroy(); yield return PlanWait(() => SaddlerHere(game).Length == 0, 5, "the saddler to be gone"); }
             fixtureAdmission.Depart(enter.Area.AssetGuid);
             if (preset != null) PlanPreset(game, preset, result);
             game.LoadArea(enter, AutoSaveMode.None);

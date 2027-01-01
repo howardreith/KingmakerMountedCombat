@@ -33,7 +33,6 @@ namespace KingmakerMountedCombat.Integration
             merchants = new BardingMerchants(logger);
             sites = new BardingSites(logger);
             events = EventBus.Subscribe(this);
-            BardingTableWatch.Begin(this, logger);
         }
 
         private readonly IDisposable events;
@@ -153,6 +152,8 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             reported = null;
+            // Only now: one that cannot start must not take the watch from one that stayed behind.
+            BardingTableWatch.Begin(this, logger);
             if (behind != null && behind != this) behind.Leave();
             behind = null;
             if (BardingOffer.Open) { merchants.Publish(Graph, active, on); sites.Publish(Graph, active, on); }
