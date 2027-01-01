@@ -2256,6 +2256,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["button"] = button;   // the place of the Mount button on his bar before and after, -1 for none
             var next = new JArray();
             result["nextLevels"] = next;
+            var placements = nativeControls?.InitialPlacements.Count ?? 0;
             yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level, graph, next, (int)button[0]));
             RequireRestoredPublication(publication);
             if (step["next"] != null) { build.ClassFor = _ => own; build.Filled = null; build.Choices.Clear(); }
@@ -2280,7 +2281,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }, 20, "the companion after retraining");
             var pet = actor.Descriptor.Pet;
             // Read, not demanded: the plan's own reader decides what the button should have done.
-            for (int frames = 0; frames < 120 && (int)button[0] >= 0 && PlanButton(actor) < 0; frames++) yield return null;
+            if (RetrainNextSave(request.RunId) && (int)button[0] >= 0) { var until = Time.frameCount + 120; yield return PlanWait(() => PlanButton(actor) >= 0 || Time.frameCount >= until, 30, "a new Mount button"); }
             button.Add(PlanButton(actor));
             if (cavalier)
             {
@@ -2299,7 +2300,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["sheet"] = PlanSheet(actor, graph);
             result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
             if (step["next"] != null) { result["after"] = PlanNextOwner(actor.Descriptor, graph); result["animals"] = PlanNextAnimals(actor); }
-            if (RetrainNextSave(request.RunId)) { yield return PlanFrames(30); result["bars"] = PlanBars(); }
+            if (RetrainNextSave(request.RunId)) { yield return PlanFrames(30); result["bars"] = PlanBars(); result["placements"] = PlanPlacements(actor, placements); result["owned"] = PlanGranted(actor); }
             yield return PlanWait(PlanIdle, 20, "an idle party");
             PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }
@@ -2355,9 +2356,8 @@ namespace KingmakerMountedCombat.Diagnostics
                             opening = true;
                             var closing = PlanCloseAndReopen(ui, build, actor, graph, further, place, (JObject)nextLevels.Last, Require, Take);
                             while (closing.MoveNext()) { fixtureStepStarted = elapsedSeconds; yield return null; }
-                            yield return null;
-                            if (!Owns()) throw new InvalidOperationException("The reopened level window was replaced");
-                            nextLevels.Last["click"] = graph.Class.MeetsPrerequisites(own.Preview, own.State);
+                            var reopened = PlanNextWindow(ui, Owns, own, graph, (JObject)nextLevels.Last);
+                            while (reopened.MoveNext()) yield return null;
                         }
                     }
                     opening = true;
@@ -2369,7 +2369,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;
                     // The click is judged on the copy, on which the new animal is found from this frame on.
-                    if (!ended && Owns()) nextLevels.Last["click"] = graph.Class.MeetsPrerequisites(own.Preview, own.State);
+                    if (!ended && Owns())
+                    {
+                        if (further == null) nextLevels.Last["click"] = graph.Class.MeetsPrerequisites(own.Preview, own.State);
+                        else { var opened = PlanNextWindow(ui, Owns, own, graph, (JObject)nextLevels.Last); while (opened.MoveNext()) yield return null; }
+                    }
                     HorseCompanionAddPet.RespecObservation?.Invoke("next-frame", null, null);
                 }
             }

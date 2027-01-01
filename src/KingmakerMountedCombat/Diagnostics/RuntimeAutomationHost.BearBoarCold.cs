@@ -186,7 +186,7 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return BearBoarLook(game, rider, mount, "cold-first-rig", first);
             if (BearBoarLapses) { bearBoarCold["slots"] = BearBoarSlots(rider); yield return BearBoarOtherLook(game, "first"); }
 
-            if (RetrainNextSave(request.RunId)) bearBoarCold["bars"] = new JObject { ["first"] = PlanBars(), ["owners"] = new JObject(game.Player.PartyCharacters.Select(reference => reference.Value).Where(unit => unit != null)
+            if (RetrainNextSave(request.RunId)) bearBoarCold["bars"] = new JObject { ["first"] = PlanBars(), ["owned"] = new JObject { ["first"] = PlanOwned() }, ["owners"] = new JObject(game.Player.PartyCharacters.Select(reference => reference.Value).Where(unit => unit != null)
                 .Select(unit => new JProperty(unit.UniqueId, PlanNextAnimals(unit))).ToArray()) };
             bearBoarCold["transferMode"] = selection.Transfer;
             if (selection.Transfer != "none" && !BearBoarLapses) yield return BearBoarTransfer(game, rider, mount, selection.Transfer == "expire");
@@ -247,7 +247,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanFrames(10);
                 again["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };
             }
-            if (RetrainNextSave(request.RunId)) bearBoarCold["bars"]["last"] = PlanBars();
+            if (RetrainNextSave(request.RunId)) { bearBoarCold["bars"]["last"] = PlanBars(); bearBoarCold["bars"]["owned"]["last"] = PlanOwned(); }
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
             bearBoarCold["controls"] = ChallengeControlCounters();
             if (BearBoarLapses) bearBoarCold["heard"] = new JObject { ["until"] = Time.frameCount, ["rows"] = closingWitness.Rows };

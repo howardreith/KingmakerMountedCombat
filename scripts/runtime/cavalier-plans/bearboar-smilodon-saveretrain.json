@@ -6,9 +6,11 @@
     "KI10A1 the second level opens with the link to the new animal, and Cavalier may be taken",
     "KI10A1 the window that was closed changed nothing, and the one opened again shows the same level",
     "KI10A1 Cavalier is taken with the one companion the character already has",
-    "KI10A3 another companion starts with one fresh Mount button; the ability on its old place stays",
+    "KI10A3 another companion starts with one fresh Mount button; an ability put on the old place stays",
     "KI10A3 a Mount button taken off stays off, and one that is moved stays through a level",
-    "KI10A3 nobody else's bar changes, and the save holds the bars as they stood"
+    "KI10A3 nobody else's bar changes, and the save holds the bars as they stood",
+    "the pair is mounted and measured before the save",
+    "the game wrote one save of the mounted pair"
   ],
   "actors": {
     "rider": {"level": 2, "order": "Sword", "mount": "Horse"},

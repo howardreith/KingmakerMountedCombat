@@ -113,6 +113,7 @@ namespace KingmakerMountedCombat.Diagnostics
             InProgressLevel = record;
             Fill(controller, record);
             Filled?.Invoke(controller, record);
+            if (!controller.State.IsComplete()) throw new InvalidOperationException("The native level was not complete at " + controller.State.NextLevel + ": " + record);
             InProgressLevel = null;
             return record;
         }
@@ -137,8 +138,8 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
-                if (controller != null && !committed) controller.Cancel();
-                SettingsRoot.Instance.AutoLevelup.CurrentValue = original;
+                try { if (controller != null && !committed) controller.Cancel(); }
+                finally { SettingsRoot.Instance.AutoLevelup.CurrentValue = original; }
             }
             Hired = unit;
             Finish(record);

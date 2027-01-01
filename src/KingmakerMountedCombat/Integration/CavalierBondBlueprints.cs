@@ -444,9 +444,9 @@ namespace KingmakerMountedCombat.Integration
         internal static AddPet CurrentSource(UnitDescriptor unit, FeatureSelectionState selectionState, out bool ambiguous, BlueprintFeature[] ignored = null)
         {
             var selected = selectionState?.SelectedItem?.Feature;
-            var sources = unit.Progression.Features.Enumerable.Where(fact => fact.Get<AddPet>() != null && !ReferenceEquals(fact.Blueprint, selected) &&
+            var sources = unit.Progression.Features.Enumerable.Where(fact => !ReferenceEquals(fact.Blueprint, selected) &&
                     (ignored == null || Array.IndexOf(ignored, fact.Blueprint) < 0))
-                .Select(fact => fact.Get<AddPet>()).ToArray();
+                .SelectMany(fact => fact.SelectComponents<AddPet>()).ToArray();   // one feature may grant two
             // More than one companion source is not an ordinary state (a second class takes the empty companion): ambiguous.
             ambiguous = sources.Length > 1;
             var linked = unit.Pet?.Blueprint;
