@@ -43,7 +43,7 @@ worn save of a Riding Dog and a Mammoth, Ekundayo's own wolf (its template stand
 - `bearboar-bear-savegifts` and its loading run: the three named suits, The Last Outrider on the Horse, Cartguard on the ridden Bear, Stagrunner in the bags; after the load each gift is there once,
   Cartguard goes from the Bear to the Horse and Stagrunner onto the Bear, and nothing of a gift stays when a suit comes off.
 - `bearboar-<animal>-saveworn` and its loading run for the eight other animals, Ekundayo's wolf among them: the grown, ridden animal in a bought suit, over a save and a new process.
-- `barding-cost`: what it costs. Three times in turn without and with leather on two animals, in one game: 600 frames standing, 540 while the animal's page is opened again and again and 600 in a fight.
+- `barding-cost`: what it costs. Three times in turn without and with leather on two animals, in one game: 300 frames standing, 540 while the animal's page is opened again and again and 600 in a fight.
   It fails at a difference a player could notice (a quarter and a millisecond a frame, a wait for the
   page longer by a quarter and ten milliseconds, or many more frames over a tenth of a second) and prints every number. The memory is by how much the game's heap grew, no count of objects. With suits
   and without, nearly two megabytes a frame are asked for in these windows (by the game, this mod or the test host: not looked into), so the suits' own share shows only from about a tenth of that on; there is no
@@ -52,6 +52,8 @@ worn save of a Riding Dog and a Mammoth, Ekundayo's own wolf (its template stand
 - `barding-trips`: the way to the capital and home, twice with both animals in leather and twice without, in one game. It fails if the shorter of the two ways with the suits takes a quarter and a second
   more than the shorter one without.
   Both were one plan with longer windows until `barding-cost-01` ran out of the 480 seconds a plan may take (DATA, `c98dbdd4`, **failed**, everything restored): two of its three rounds were over.
+  With 600 frames standing it still ran out of that time twice on 2027-01-01, two steps before its end on DATA while other work went on there (`barding-cost-03`, `8a7dd89c`) and in its second round on OLD LAPTOP (run 53149457892, `2d54731e`), whose frames take twice as long; both **failed**,
+  everything restored. In their finished windows a frame with the suits differs from one without by no more than two windows of the same kind differ from each other. Since then the six standing windows have half their frames; no limit was changed. OLD LAPTOP is too slow for this plan.
 - `scripts/Test-BardingPlayable.ps1`: the readers of all these plans on made-up runs with planted faults, that an ordinary game offers the suits, and the ledger.
 
 No plan that saves may fight or travel; that is an older guard of the test plans and stays. The journey after a load is the loading run of `bearboar-bear-savesuit` that carries its pair to another area.
