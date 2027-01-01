@@ -197,7 +197,11 @@ try {
     $admission = $kmc.GetType('KingmakerMountedCombat.Diagnostics.CavalierCombatFixtureAdmission', $true).GetMethod('Recorded', $any); $odd = @()
     foreach ($run in 'cav08-plan-world-use-01','cav08-plan-frames-stack-05','cav01-own-01','') { if ($null -ne $admission.Invoke($null, @($run)) -or $null -ne $switch.GetValue($null)) { $odd += "'$run'" } }
     foreach ($run in 'cav08-plan-frames-idle-01','cav08-plan-frames-stack-01','cav07-plan-frames-stack-04') { try { if ($null -eq $admission.Invoke($null, @($run)) -or $null -eq $switch.GetValue($null)) { $odd += $run } } finally { $switch.SetValue($null, $null) } }
-    $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/CavalierCombatFixtureAdmission.cs')); if ($text -cnotmatch 'frames = Recorded\(RunId\);\s+AssertLive\(\);') { $odd += 'the constructor' }
+    # The compiled constructor, with requests that hold nothing but their run and so fail their first live check: by then the choice has been made.
+    $asks = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeRequest', $true); $made = $kmc.GetType('KingmakerMountedCombat.Diagnostics.CavalierCombatFixtureAdmission', $true).GetConstructors($any)[0]
+    foreach ($case in @('cav08-plan-frames-stack-01', $true), @('cav08-plan-world-use-01', $false)) {
+        $ask = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($asks); $asks.GetProperty('RunId', $any).SetValue($ask, $case[0], $null); $said = Reason { $made.Invoke(@($ask, $null, $null, $null, $null, $null)) }
+        if ($null -eq $said -or ($null -ne $switch.GetValue($null)) -ne $case[1]) { $odd += "the constructor for $($case[0])" }; $switch.SetValue($null, $null) }
     Check ($odd.Count -eq 0) ('only a recorded run is given the quiet custody, before its first check' + $(if ($odd.Count) { ': not ' + ($odd -join ', ') }))
     # One thousand frames of custody, four files and both locks as the plan and the admission ask for them, leave no garbage.
     $four = [Activator]::CreateInstance($files, $any, $null, @(4, 1), $null); $paths = [string[]]@(0..3 | ForEach-Object { $at = Join-Path $folder "custody-$_.json"; [IO.File]::WriteAllText($at, ('{"n":"' + ('z' * (3000 * ($_ + 1))) + '"}')); $at })
@@ -253,7 +257,7 @@ try {
     function Cell([string[]]$Text, [int]$Row, [string]$Column, [string]$Value) { $cells = $Text[$Row + 2] -split ','; $cells[[Array]::IndexOf(($script:KmcFrameColumns -split ','), $Column)] = $Value; $Text[$Row + 2] = $cells -join ','; return $Text }
     foreach ($name in 'frames-idle','frames-foot','frames-mounted','frames-fight','frames-stack') { Test-Frames $name 'a sound recording' '' }
     Test-Frames 'frames-stack' 'a second mod beside the one that was to be alone' 'without another mod' { param($run, $r) foreach ($c in $r.conditions, $r.conditionsAfter) { $c.mods = @($c.mods) + [pscustomobject]@{ id = 'Other'; version = '2.0' } } }
-    foreach ($c in @('actors', "rider:$('a' * 32):3", 'rider::3'), @('actors', "rider:$('a' * 32):3", "rider:$('a' * 32)"), @('pets', 'rider:riderMount:Medium', 'rider:stranger:Medium'), @('buffs', 'rider:0:', 'rider:2:aa'), @('buffs', 'rider:0:', 'rider:1:aa'), @('buffs', 'rider:0:', 'rider:0:+'), @('buffs', 'rider:0:', "rider:2:$('b' * 32)")) { Test-Frames 'frames-stack' "$($c[0]) that tell '$($c[2])'" "The $($c[0]) tell" ([scriptblock]::Create("param(`$run, `$r) `$r.conditionsAfter.$($c[0]) = @(`$r.conditionsAfter.$($c[0]) | ForEach-Object { if (`$_ -ceq '$($c[1])') { '$($c[2])' } else { `$_ } })")) }
+    foreach ($c in @('actors', "rider:$('a' * 32):3", 'rider::3'), @('actors', "rider:$('a' * 32):3", "rider:$('a' * 32)"), @('pets', 'rider:riderMount:Medium', 'rider:stranger:Medium'), @('buffs', 'rider:0:', 'rider:2:aa'), @('buffs', 'rider:0:', 'rider:1:aa'), @('buffs', 'rider:0:', 'rider:0:+'), @('buffs', 'rider:0:', "rider:2:$('b' * 32)"), @('buffs', 'rider:0:', "rider:2:$('c' * 32)+$('b' * 32)")) { Test-Frames 'frames-stack' "$($c[0]) that tell '$($c[2])'" "The $($c[0]) tell" ([scriptblock]::Create("param(`$run, `$r) `$r.conditionsAfter.$($c[0]) = @(`$r.conditionsAfter.$($c[0]) | ForEach-Object { if (`$_ -ceq '$($c[1])') { '$($c[2])' } else { `$_ } })")) }
     Test-Frames 'frames-stack' 'buffs of the game and of another mod' '' { param($run, $r) foreach ($c in $r.conditions, $r.conditionsAfter) { $c.buffs = @($c.buffs | ForEach-Object { if ($_ -ceq 'rider:0:') { "rider:2:$('b' * 32)+$('c' * 32)#more:1" } else { $_ } }) } }
     Test-Frames 'frames-stack' 'one line for two of the party' 'each of the party once' { param($run, $r) foreach ($c in $r.conditions, $r.conditionsAfter) { $c.actors = @($c.actors | Where-Object { $_ -cnotlike 'main:*' -and $_ -cnotlike 'owner:*' }) + "main,owner:$('a' * 32):3" } }
     Test-Frames 'frames-foot' 'a mod without its version' 'without its name or version' { param($run, $r) foreach ($c in $r.conditions, $r.conditionsAfter) { $c.mods[0].version = '' } }
@@ -304,6 +308,9 @@ try {
     Test-Frames $foot 'a fight on the way' 'were in combat' -Lines { param($t) Cell $t 10 'state' '2' }
     Test-Frames $foot 'a rider in the saddle' 'say otherwise who rides' -Lines { param($t) Cell $t 10 'state' '32' }
     Test-Frames $foot 'a pair that the plan does not have' 'The mounted pair' { param($run, $r) $r.pair = @('rider','riderMount') }
+    Test-Frames 'frames-mounted' 'one name for both of the pair' 'The mounted pair' { param($run, $r) $r.pair = @('rider,riderMount') }
+    Test-Frames $foot 'one name for two of the party' 'not the plan' { param($run, $r) $r.party = @('main','owner,ownerMount','rider','riderMount') }
+    Test-Frames $foot 'a version that is no text' 'without its name or version' { param($run, $r) foreach ($c in $r.conditions, $r.conditionsAfter) { $c.mods[0].version = $false } }
     Test-Frames $foot 'a party without its animal' 'not the plan' { param($run, $r) $r.party = @($r.party | Where-Object { $_ -cne 'riderMount' }) }
     Test-Frames $foot 'a camera that moved' 'camera moved' { param($run, $r) $r.camera.drift = 0.4 }
     Test-Frames $foot 'a changed frame cap' 'frameCap changed' { param($run, $r) $r.conditionsAfter.frameCap = 60 }

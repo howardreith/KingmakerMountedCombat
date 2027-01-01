@@ -32,6 +32,9 @@ function Read-KmcFrames([string]$Path, $Request, $Result, [string]$Workload, [do
     return $file
 }
 
+# Whether these are exactly those names, each by itself.
+function Test-KmcFrameNames([object[]]$Have, [object[]]$Want) { if (@($Have).Count -ne @($Want).Count) { return $false }; for ($i = 0; $i -lt @($Want).Count; $i++) { if (@($Have)[$i] -isnot [string] -or @($Have)[$i] -cne @($Want)[$i]) { return $false } }; return $true }
+
 # Who was there: one actor, one line on the companion and one on the buffs for each of the party, whole and by name. Gives nothing when it is so.
 function Get-KmcFrameActorsFault($Conditions, [string[]]$Party) {
     foreach ($field in 'actors','pets','buffs') {
@@ -39,7 +42,7 @@ function Get-KmcFrameActorsFault($Conditions, [string[]]$Party) {
         foreach ($line in $lines) {
             $good = switch ($field) { 'actors' { [string]$line -cmatch '^[^:]+:[0-9a-f]{32}:[0-9]+\z' } 'pets' { [string]$line -cmatch '^[^:]+:([^:]+):[A-Z][a-z]+\z' -and ($Matches[1] -ceq 'none' -or $Party -ccontains $Matches[1]) }
                 # Another mod may add something of its own behind the 32 digits of a blueprint.
-                'buffs' { if ([string]$line -cnotmatch '^[^:]+:(0|[1-9][0-9]*):(.*)\z') { $false } else { $count = [int]$Matches[1]; $rest = $Matches[2]; if ($count -eq 0) { $rest -ceq '' } else { $ids = @($rest -split '\+'); $ids.Count -eq $count -and @($ids | Where-Object { $_ -cnotmatch '^[0-9a-f]{32}' }).Count -eq 0 } } } }
+                'buffs' { if ([string]$line -cnotmatch '^[^:]+:(0|[1-9][0-9]*):(.*)\z') { $false } else { $count = [int]$Matches[1]; $rest = $Matches[2]; if ($count -eq 0) { $rest -ceq '' } else { $ids = @($rest -split '\+'); $fits = $ids.Count -eq $count -and @($ids | Where-Object { $_ -cnotmatch '^[0-9a-f]{32}' }).Count -eq 0; for ($i = 1; $i -lt $ids.Count; $i++) { if ([string]::CompareOrdinal($ids[$i - 1], $ids[$i]) -gt 0) { $fits = $false } }; $fits } } } }
             if (-not $good) { return "The $field tell '$line'." }
         }
     }
@@ -48,7 +51,7 @@ function Get-KmcFrameActorsFault($Conditions, [string[]]$Party) {
 # The mods as the game's loader listed them, in their order: each once, with its name and version, and Mounted Combat among them.
 function Assert-KmcFrameMods([string]$Id, $Conditions) {
     $mods = @(Get-KmcPlanField $Conditions 'mods')
-    foreach ($mod in $mods) { if ($null -eq $mod -or [string]::IsNullOrWhiteSpace([string](Get-KmcPlanField $mod 'id')) -or [string]::IsNullOrWhiteSpace([string](Get-KmcPlanField $mod 'version'))) { throw "$Id lists a mod without its name or version." } }
+    foreach ($mod in $mods) { $id, $version = $(if ($null -ne $mod) { (Get-KmcPlanField $mod 'id'), (Get-KmcPlanField $mod 'version') } else { $null, $null }); if ($id -isnot [string] -or $version -isnot [string] -or [string]::IsNullOrWhiteSpace($id) -or [string]::IsNullOrWhiteSpace($version)) { throw "$Id lists a mod without its name or version." } }
     if (@($mods | Where-Object { $_.id -ceq 'KingmakerMountedCombat' }).Count -ne 1 -or @($mods | ForEach-Object { $_.id } | Sort-Object -Unique).Count -ne $mods.Count) { throw "$Id does not list Mounted Combat and every mod once." }
 }
 
@@ -58,9 +61,9 @@ function Assert-KmcFrameWindow($Run, [string]$Workload, [bool]$Mounted) {
     if ($want.do -cne 'record' -or $want.workload -cne $Workload -or $r.workload -cne $Workload) { throw "The run recorded the workload $($r.workload), not $Workload." }
     if ($null -eq $Run.recorder -or $Run.recorder.released -ne $true -or $Run.recorder.complete -ne $true -or $null -ne $Run.recorder.fault) { throw 'The recorder did not end its window and take back its hooks.' }
     if ($r.warmup -lt $want.warmup) { throw 'The warm-up was cut short.' }
-    if ((@($r.party | Sort-Object) -join ',') -cne (@($Run.party | Sort-Object) -join ',')) { throw 'The recorded party is not the plan''s.' }
-    $pair = if ($Mounted) { 'rider,riderMount' } else { '' }
-    if ((@($r.pair | Where-Object { $_ }) -join ',') -cne $pair) { throw "The mounted pair is '$(@($r.pair) -join ',')', not '$pair'." }
+    if (-not (Test-KmcFrameNames @($r.party | Sort-Object) @($Run.party | Sort-Object))) { throw 'The recorded party is not the plan''s.' }
+    $pair = @(if ($Mounted) { 'rider','riderMount' })
+    if (-not (Test-KmcFrameNames @($r.pair | Where-Object { $_ }) $pair)) { throw "The mounted pair is '$(@($r.pair) -join ',')', not '$($pair -join ',')'." }
     if ($r.camera.drift -gt 0.05 -or $r.camera.turned -gt 0.5 -or $r.camera.zoomed -gt 0.1) { throw 'The camera moved during the window.' }
     foreach ($c in $r.conditions, $r.conditionsAfter) { $fault = Get-KmcFrameActorsFault $c @($Run.party); if ($fault) { throw $fault }; Assert-KmcFrameMods ([string]$Run.request.runId) $c }
     foreach ($field in Get-KmcFrameFixed $r.conditions) { if ((ConvertTo-Json $r.conditions.$field -Compress -Depth 6) -cne (ConvertTo-Json $r.conditionsAfter.$field -Compress -Depth 6)) { throw "The condition $field changed during the run." } }
