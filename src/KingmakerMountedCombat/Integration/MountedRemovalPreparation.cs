@@ -271,6 +271,8 @@ namespace KingmakerMountedCombat.Integration
                 new KeyValuePair<string, ItemsCollection>("trade in progress [trade]", player.UISettings?.ItemsForBuy), new KeyValuePair<string, ItemsCollection>("trade in progress [trade]", player.UISettings?.ItemsForSell)
             };
             places.AddRange(LoadedUnits(game).Concat(BardingSites.Things(game).OfType<UnitEntityData>()).Distinct().Select(unit => new KeyValuePair<string, ItemsCollection>("unit " + unit.CharacterName + " [" + unit.UniqueId + "]", unit.Descriptor?.Inventory)));
+            // A merchant with goods of his own (Bokken) keeps them with himself, so what was sold to him is saved there. It has to come back out.
+            places.AddRange(BardingSites.Things(game).OfType<UnitEntityData>().Select(unit => new KeyValuePair<string, ItemsCollection>("the goods of " + unit.CharacterName + " [" + unit.UniqueId + "] (buy it back, and sell it to a merchant like Oleg)", BardingSites.Wares(unit))));
             var seen = new HashSet<ItemsCollection>();
             foreach (var place in places)
             {

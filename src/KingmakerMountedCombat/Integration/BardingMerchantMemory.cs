@@ -7,6 +7,7 @@ using Kingmaker.Blueprints.Items;
 using Kingmaker.Blueprints.Loot;
 using Kingmaker.Items;
 using Kingmaker.UnitLogic.Parts;
+using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
 {
@@ -39,9 +40,12 @@ namespace KingmakerMountedCombat.Integration
         // Opened since the last load: the game looks for new rows when it opens a table, and not again before the next load.
         internal static bool IsOpen(SharedVendorTables shared, BlueprintSharedVendorTable table) => shared != null && OpenedOf(shared)?.ContainsKey(table) == true;
 
-        // Whether this very thing was sold to a merchant of this campaign, on the open tables and in the saved rows. What cannot be read counts as "yes".
-        internal static bool Has(SharedVendorTables shared, string guid) => shared != null && (!Readable(shared) || OpenedOf(shared).Any(table => table.Value.Items.Any(item => item?.Blueprint != null && item.Blueprint.AssetGuid == guid)) ||
-            RowsOf(shared).Any(data => EntriesOf(data).Any(entry => entry?.Item != null && entry.Count > 0 && entry.Item.AssetGuid == guid)));
+        // Whether this very thing was sold to a merchant of this campaign, on the open tables and in the saved rows. What cannot be read is no answer.
+        internal static bool Has(SharedVendorTables shared, string guid)
+        {
+            if (shared == null) return false; if (!Readable(shared)) throw new InvalidOperationException("the merchants' tables could not be read");
+            return OpenedOf(shared).Any(table => table.Value.Items.Any(item => BardingBlueprintIds.Is(item?.Blueprint?.AssetGuid, guid))) || RowsOf(shared).Any(data => EntriesOf(data).Any(entry => entry?.Item != null && entry.Count > 0 && BardingBlueprintIds.Is(entry.Item.AssetGuid, guid)));
+        }
 
         // What the mod has on the tables, for the log and the tests.
         internal static IEnumerable<string> Held(SharedVendorTables shared)

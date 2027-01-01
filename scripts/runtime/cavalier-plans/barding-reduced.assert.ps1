@@ -13,12 +13,16 @@ function Stands([string]$Id, [string]$Kind, [string]$Size, [bool]$Saddle, [bool]
     Same $Size $d.size "$Id, its size"; Same $Saddle $d.saddle.own "$Id, a saddle"; Same $Saddle $d.saddle.due "$Id, a saddle that is due"; $wide = $(if ($Open) { $room } else { 0.0 })
     if ([Math]::Abs([double]$d.open - $wide) -gt 0.006) { throw "$Id`: the opening on the back is $($d.open) wide, not $wide." }; foreach ($f in 'parts','renderers') { Same 1 $r.service.$f "$Id, armors in the whole game" }
 }
-# Both changed their size in one frame, as one pair, and every drawn frame of it was kept (RuntimeAutomationHost.ResizeBoundaries.cs): of its rows 2 and 3 are the sizes of rider and mount, 7 and 8 the pair.
+# Both changed their size in one frame, as one pair, and every drawn frame of it was kept (RuntimeAutomationHost.ResizeBoundaries.cs): of its rows 0 is the frame, 2 and 3 are the sizes of rider and mount, 6 whether its saddle is there, 7 and 8 the pair.
 function Resized([string]$Id, [string[]]$From, [string[]]$To) {
     $r = Bard $Id; $rows = @($r.frames); if (Get-KmcPlanField $r 'fault') { throw "$Id was not watched to its end: $($r.fault)" }; if ($rows.Count -lt 66) { throw "$Id holds $($rows.Count) drawn frames." }
     Same "$($To -join ' on ')" "$($r.sizes.rider) on $($r.sizes.mount)" "$Id, the new sizes"; $pair = [string]$rows[0][7]; if (-not $pair) { throw "$Id began without a pair." }
     Same "$($From -join ' on ')" "$($rows[0][2]) on $($rows[0][3])" "$Id, the sizes before"; Same "$($To -join ' on ')" "$($rows[-1][2]) on $($rows[-1][3])" "$Id, the sizes at the end"
     foreach ($row in $rows) { if ([string]$row[7] -cne $pair -or $row[8] -ne $rows[0][8]) { throw "$Id drew another pair or none in frame $($row[0])." } }
+    # Both sizes and the saddle change in the frame of the change, and in no other; and no frame is missing.
+    $at = Get-KmcPlanField $r 'changedAt'; if (-not (Test-KmcPlanInteger $at) -or $at -le $rows[0][0] -or $at -gt $rows[-1][0]) { throw "$Id does not show the frame of the change." }
+    for ($i = 0; $i -lt $rows.Count; $i++) { $row = $rows[$i]; if ($i -and $row[0] -ne $rows[$i - 1][0] + 1) { throw "$Id missed the frames between $($rows[$i - 1][0]) and $($row[0])." }; $is = $(if ($row[0] -lt $at) { $From } else { $To })
+        Same "$($is -join ' on ')" "$($row[2]) on $($row[3])" "$Id, the sizes in frame $($row[0])"; Same ($is[1] -ceq 'Large') $row[6] "$Id, the saddle in frame $($row[0])" }
 }
 Case "the back is closed over a $beast too small for a saddle while nobody sits there" {
     None (Bard 'bare').drawn 'bare'; Same 'Medium' (Bard 'bare').drawn.size "the $beast, its size"; Same $false (Bard 'bare').drawn.saddle.own "the bare $beast, a saddle"
@@ -39,7 +43,7 @@ Case 'the room stays through a growth with its saddle and back again, and closes
     Resized 'regrow' @('Small','Medium') @('Medium','Large'); Resized 'reduce-again' @('Medium','Large') @('Small','Medium')
     # The same armor all the way: had the back closed for a moment while the saddle went or came, another armor would have been put on in between.
     foreach ($id in 'grown-heavy','again-heavy') { foreach ($f in 'attachments','builds') { Same (Bard 'after-heavy').service.$f (Bard $id).service.$f "$id, $f since the fight" }; Same (Bard 'after-heavy').drawn.mesh (Bard $id).drawn.mesh "$id, the armor it wore in the fight" }
-    Room-At-Once (Bard 'grown-heavy') $room 'the frames around the growth' -Riding -Across (Get-KmcPlanField (Bard 'regrow') 'changedAt')
+    Room-At-Once (Bard 'grown-heavy') $room 'the frames around the growth' -Riding -Across (Get-KmcPlanField (Bard 'regrow') 'changedAt'); Room-At-Once (Bard 'again-heavy') $room 'the frames around the way back' -Riding -Across (Get-KmcPlanField (Bard 'reduce-again') 'changedAt')
     Stands 'grown-heavy' 'heavy' 'Large' $true $true; Stands 'again-heavy' 'heavy' 'Medium' $false $true
     foreach ($id in 'grown-heavy','again-heavy') { Four $id; Apart (Bard $id) $id }; if ($null -ne (Get-KmcPlanField (Bard 'foot-heavy') 'rider')) { throw "Somebody still sits on the $beast." }
     Stands 'foot-heavy' 'heavy' 'Medium' $false $false; Four 'foot-heavy'

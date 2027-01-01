@@ -80,6 +80,19 @@ Codex read `983076fb`: ready for guarded games, not for the draft. "Before" is t
 
 What cannot be told any more: somebody had a suit from the very first draft (`d5fde046a`, a commit of 2026-12-30 that was never released), threw it away, and the story is done with its place. That campaign gets the suit once more.
 
+### And its fifth reading
+
+Codex read `1b544697`: ready for guarded games, not for the draft. "Before" is that build.
+
+| Finding | What it was | What was done | Before | After |
+|---|---|---|---|---|
+| A suit sold to Bokken | He shares his goods with nobody, and the game saves them with him. The check before a removal did not look there; the scan of the finished save would have refused it | The check names him and says what to do | fails | passes |
+| A suit the campaign has, and the mod did not see | One lying on the ground at the very place, with a merchant like Bokken, or made better by Craft Magic Items | All of them count | 4 of 7 fail | 7 of 7 pass |
+| A name that is an identity | Craft Magic Items writes the name a player gives a thing into its identity. A thing named with the 32 signs of a suit, left in another place, cost the campaign that suit | Only an identity that stands by itself counts | fails | passes |
+| The lists made twice in one visit | After a file that could not be read, the second time forgot that nobody knew | The answer holds for the visit, and is asked again at the next | fails | passes |
+| The growth of a small rider's animal | The reader did not ask for the very frame of the change, nor that both bodies and the saddle change in it, and nobody watched the way back | It asks for all of it, and the way back is watched like the way there | accepted | refused |
+| The ledger | A criterion could rest on a game that does not ask its question; an honest "unknown" was refused; "read again" could name no commit | Each criterion of the game names its own plans; the other two are put right | accepted | refused |
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise
@@ -90,7 +103,8 @@ A library of the game replaced in the running process by one that lacks the mode
 ## When the mod can be removed
 
 `KMC_CLEANUP` is refused, with the reason in its box and in the log, while the campaign holds anything of this mod: a suit worn, in the bags, in the stash, or laid into a container by the player in any place the game still keeps; the memory of a suit that an older draft build left in a container; a suit that such a build laid there and nobody took, which counts as the player's; the feat; or an area file that cannot be read.
-It becomes possible when the suits are sold, the feat is gone with a respec, and a place with such an old memory was visited once more, and any suit there taken and sold. Not in the way are: what the merchants still offer and what they remember of it, which the clean save leaves out; a named suit that nobody has taken, which
+It is also refused while a merchant with goods of his own (Bokken) has a suit that was sold to him: the game saves those goods with him. The box names him; buy it back, and sell it to a merchant like Oleg.
+It becomes possible when the suits are sold to such a merchant, the feat is gone with a respec, and a place with such an old memory was visited once more, and any suit there taken and sold. Not in the way are: what the merchants still offer and what they remember of it, which the clean save leaves out; a named suit that nobody has taken, which
 is this mod's own row and goes with it; and the visit notes, which stand in the game's own list of visited places, name nothing of this mod and mean nothing without it. What the game with and without the mod showed stands under *Played*.
 
 ## What was added

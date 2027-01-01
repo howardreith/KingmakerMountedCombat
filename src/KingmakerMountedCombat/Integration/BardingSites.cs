@@ -140,34 +140,54 @@ namespace KingmakerMountedCombat.Integration
         // for one it has already: at a former place right here, in the bags, the chest, on anybody, with a merchant, and in what the game kept of every other place. If there is one, the former place gets its note now, or this one
         // if there was no other. Looked up once for each place the party comes to; what nobody can read counts as yes, for this time. (A suit that was had from that build and is nowhere any more leaves no trace to ask for.)
         private AreaPersistentState asked; private bool twin, unsure;
-        private void Ask(BardingFind find, IDictionary<string, BlueprintScriptableObject> byId)
+        private bool Ask(BardingFind find, LootComponent.LootPersistentData kept, bool had, IDictionary<string, BlueprintScriptableObject> byId)
         {
-            var game = Game.Instance; var player = game?.Player; var here = game?.State?.LoadedAreaState; if (player?.VisitedAreasData == null || here?.Blueprint?.AssetGuid != find.Area) { twin = unsure = false; return; }
-            if (ReferenceEquals(here, asked)) return;
-            asked = here; twin = unsure = false;
+            // Of a place the party is not in nothing is asked, and the answer for this one stays what it was.
+            var game = Game.Instance; var player = game?.Player; var here = game?.State?.LoadedAreaState; if (player?.VisitedAreasData == null || here?.Blueprint?.AssetGuid != find.Area) return false;
+            if (ReferenceEquals(here, asked)) return twin || unsure && !had;
+            twin = unsure = false;
             try
             {
                 var guid = BardingBlueprintIds.Guid(find.Suit); var former = BardingFinds.All.FirstOrDefault(place => place.Former && place.Suit == find.Suit);
-                if (!(former != null && Had(Kept(former), former)) && !Owned(game, guid) && !Filed(here.Blueprint.AssetGuid, guid)) return;
-                twin = true; var from = former ?? find;
-                if (byId.TryGetValue(from.Area, out var held) && held is BlueprintArea area) Remember(player, area, from);
+                twin = former != null && Had(Kept(former), former) || Owned(game, guid, kept) || Filed(here.Blueprint.AssetGuid, guid);
+                // With one that lies here untouched the note would say that the party had this very one; it goes, and the next visit asks again.
+                var from = former ?? find; if (twin && (former != null || !had) && byId.TryGetValue(from.Area, out var held) && held is BlueprintArea area) Remember(player, area, from);
             }
-            catch (Exception exception) { unsure = true; logger?.Error("Whether the campaign has " + find.Suit + " already could not be read; none is laid in " + find.Place + " for now: " + exception.GetBaseException().Message); }
+            catch (Exception exception) { twin = false; unsure = true; logger?.Error("Whether the campaign has " + find.Suit + " already could not be read; none is laid in " + find.Place + " for now: " + exception.GetBaseException().Message); }
+            asked = here; return twin || unsure && !had;
         }
 
-        private static bool Owned(Game game, string guid)
+        // Anywhere in what is loaded, but for the container that is asked about: in the bags, the chest and a trade, with everybody, in every merchant's goods, on the ground. One that Craft Magic Items made of it is the same suit.
+        private static bool Owned(Game game, string guid, LootComponent.LootPersistentData but)
         {
-            var player = game.Player; var all = new[] { player.Inventory, player.SharedStash, player.UISettings?.ItemsForBuy, player.UISettings?.ItemsForSell }
-                .Concat((player.CrossSceneState?.AllEntityData ?? new List<Kingmaker.EntitySystem.EntityDataBase>()).OfType<Kingmaker.EntitySystem.Entities.UnitEntityData>().Select(unit => unit.Descriptor?.Inventory));
-            return all.Where(items => items != null).Distinct().Any(items => items.Items.Any(item => item?.Blueprint != null && item.Blueprint.AssetGuid == guid)) || BardingMerchantMemory.Has(player.SharedVendorTables, guid);
+            var player = game.Player; var things = Things(game).ToArray(); var units = things.OfType<Kingmaker.EntitySystem.Entities.UnitEntityData>().ToArray();
+            return new[] { player.Inventory, player.SharedStash, player.UISettings?.ItemsForBuy, player.UISettings?.ItemsForSell }.Concat(units.Select(unit => unit.Descriptor?.Inventory)).Concat(units.Select(Wares))
+                .Concat(things.OfType<Kingmaker.EntitySystem.Entities.MapObjectEntityData>().Select(thing => thing.GetComponentData<LootComponent.LootPersistentData>()).Where(data => !ReferenceEquals(data, but)).Select(data => data?.Loot))
+                .Where(items => items != null).Distinct().Any(items => items.Items.Any(item => BardingBlueprintIds.Is(item?.Blueprint?.AssetGuid, guid))) || BardingMerchantMemory.Has(player.SharedVendorTables, guid);
         }
 
-        // What the game kept of every place but this one, whose own file may name the very suit that lies here untouched.
+        // The goods of a merchant who shares them with nobody (Bokken and others), as the game saves them with him; without making any.
+        private static readonly FieldInfo Own = typeof(Kingmaker.UnitLogic.Parts.UnitPartVendor).GetField("m_OwnInventory", BindingFlags.Instance | BindingFlags.NonPublic);
+        internal static ItemsCollection Wares(Kingmaker.EntitySystem.Entities.UnitEntityData unit)
+        {
+            var vendor = unit?.Descriptor?.Get<Kingmaker.UnitLogic.Parts.UnitPartVendor>(); if (vendor == null) return null;
+            if (Own == null || Own.FieldType != typeof(ItemsCollection)) throw new MissingFieldException(vendor.GetType().FullName, "m_OwnInventory"); return (ItemsCollection)Own.GetValue(vendor);
+        }
+
+        // What the game kept of every place but this one, which is loaded.
         private static bool Filed(string here, string guid)
         {
             var folder = Stash?.GetValue(null, null) as string; if (folder == null) throw new InvalidOperationException("the places the party left could not be read");
             return Directory.Exists(folder) && Directory.GetFiles(folder, "*.json").Where(file => { var name = Path.GetFileName(file); return name.Length >= 37 && !name.StartsWith(here, StringComparison.OrdinalIgnoreCase) && name.Take(32).All(Uri.IsHexDigit); })
-                .Any(file => Identities(File.ReadAllText(file)).Contains(guid));
+                .Any(file => Identified(File.ReadAllText(file), guid));
+        }
+
+        // As an identity stands in those files: at the beginning of a text of its own, and nothing after it but what Craft Magic Items adds. In the middle of a longer one it is only a name that somebody gave.
+        private static bool Identified(string text, string guid)
+        {
+            for (var at = text.IndexOf('"' + guid, StringComparison.Ordinal); at >= 0; at = text.IndexOf('"' + guid, at + 1, StringComparison.Ordinal))
+                if (at + guid.Length + 1 < text.Length && (text[at + guid.Length + 1] == '"' || text[at + guid.Length + 1] == '#')) return true;
+            return false;
         }
 
         private static void Remember(Player player, BlueprintArea area, BardingFind find)
@@ -203,11 +223,11 @@ namespace KingmakerMountedCombat.Integration
                     var suit = graph.Suit(find.Suit); var guid = BardingBlueprintIds.Guid(find.Suit);
                     if (!byId.TryGetValue(find.Loot, out var held) || !(held is BlueprintLoot loot) || loot.name != find.LootName || loot.Area?.AssetGuid != find.Area || loot.Items == null)
                         throw new InvalidOperationException("the loot " + find.Loot + " is missing or another one");
-                    var kept = Kept(find); var had = Had(kept, find); var open = !find.Former && (!had || Lying(kept, find) != null) && !BardingFinds.All.Any(place => place.Suit == find.Suit && Noted(Game.Instance?.Player, place)); if (open) Ask(find, byId);
+                    var kept = Kept(find); var had = Had(kept, find); var open = !find.Former && (!had || Lying(kept, find) != null) && !BardingFinds.All.Any(place => place.Suit == find.Suit && Noted(Game.Instance?.Player, place)); var other = open && Ask(find, kept, had, byId);
                     // A piece the party had in hand and put back stays, whatever the lists say.
                     var returned = had && kept.Loot != null && kept.Loot.Items.Any(item => item?.Blueprint != null && item.Time != TimeSpan.Zero && item.Blueprint.AssetGuid == guid);
                     // One that is not offered now (the later part of the catalog, if it could not be made) comes to no new place, and its row of before goes.
-                    if (suit == null || !(had ? returned || !(open && twin) && !Given(Game.Instance?.Player, find, true) : on && !(open && (twin || unsure)) && graph.Items.ContainsKey(find.Suit) && !find.Former && !Given(Game.Instance?.Player, find, false)))
+                    if (suit == null || !(had ? returned || !other && !Given(Game.Instance?.Player, find, true) : on && !other && graph.Items.ContainsKey(find.Suit) && !find.Former && !Given(Game.Instance?.Player, find, false)))
                     {
                         if (loot.Items.Any(entry => IsSuit(entry, guid))) loot.Items = loot.Items.Where(entry => !IsSuit(entry, guid)).ToArray();
                         continue;

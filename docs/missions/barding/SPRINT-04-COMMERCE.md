@@ -12,7 +12,7 @@ holds still work.
 
 **What a campaign remembers.** The game keeps the rows, sold out or not, in the save. A suit nobody bought belongs to nobody, so it is no reason to keep the mod: while the
 save for removing the mod is written, the tables are without the mod's suits and without the memory of its rows, and afterwards everything is back in its place (`BardingMerchantMemory`).
-A suit the player sold is in the merchant's stock and leaves with it. A suit the player owns still stops the removal, as before. A table that cannot be read stops it as well.
+A suit the player sold is in the merchant's stock and leaves with it. (Not with a merchant who has goods of his own, like Bokken: those are saved with him, so the removal is refused until it is bought back.) A suit the player owns still stops the removal, as before. A table that cannot be read stops it as well.
 
 **Sold back.** The game throws away a plain thing that was sold to a merchant when he is visited again a week later, but only if the campaign was not loaded in between: the save keeps no word of when it was
 sold. A suit stays in either case: the mod takes the time of the sale off it at the moment it comes onto a merchant's table, also while the mod is switched off.

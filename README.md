@@ -164,6 +164,7 @@ The same holds, with barding (not released yet), for:
 
 A campaign can also come to hold barding without your buying anything: Oleg's goods get it once his table is opened, and Verdel's once your
 capital has him. Such goods, and a suit you sold to one of the two, do not stop the preparation below: they are left out of the clean save.
+A suit you sold to a merchant with goods of his own, like Bokken, does: buy it back and sell it to one of the two.
 The other saves of that campaign still hold them. So a save from before you had barding is the only sure way back, and only a clean save that the
 mod itself has checked (`KMC_CLEANUP`, "Prepared") shows that a campaign can go without the mod.
 

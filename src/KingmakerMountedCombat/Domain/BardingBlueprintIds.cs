@@ -72,6 +72,9 @@ namespace KingmakerMountedCombat.Domain
         // A copy of a blueprint that another mod keeps under a longer name of the same identity: Craft Magic Items writes "<identity>#CraftMagicItems(...)" for a suit that was enchanted there.
         internal static bool IsCopy(string guid, string of) => guid != null && of != null && guid.Length > of.Length && guid[of.Length] == '#' && guid.StartsWith(of, StringComparison.Ordinal);
 
+        // This very suit, or what Craft Magic Items made of it.
+        internal static bool Is(string guid, string suit) => suit != null && (string.Equals(guid, suit, StringComparison.Ordinal) || IsCopy(guid, suit));
+
         // Whether a save that holds this name needs the mod for it.
         internal static bool Names(string guid) => All.Any(identity => string.Equals(identity.Guid, guid, StringComparison.Ordinal) || IsCopy(guid, identity.Guid));
 
