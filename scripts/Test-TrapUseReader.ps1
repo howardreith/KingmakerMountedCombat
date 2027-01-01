@@ -189,7 +189,7 @@ Test-Trap 'a disarmed trap that is still armed' 'armed afterwards' { (Row 'ridin
 Test-Trap 'a trap nobody had found' 'no armed trap' { (Row 'riding').trap.revealed = $false }
 Test-Trap 'a trap that was never armed' 'no armed trap' { (Row 'riding').trap.armed = $false }
 Test-Trap 'a trap without ground' 'no armed trap' { (Row 'riding').trap.ground = 0 }
-Test-Trap 'a run from before the ground was asked for' 'no armed trap' { (Row 'riding').trap.Remove('ground') }
+Test-Trap 'a run from before the ground was asked for' 'no armed trap' { (Row 'riding').trap.PSObject.Properties.Remove('ground') }
 Test-Trap 'a trap at the rider''s feet' 'not 4 to 30' { (Row 'riding').at = @(8.0, 0.0, 0.0) }
 Test-Trap 'only the rider selected' 'was selected for' { (Stage 'riding' 'click').selected = @('rider') }
 Test-Trap 'a mount that went on after the click' 'the walk of riderMount ended with Success' { @(Orders 'riding' 'riderMount' | Where-Object { $_.phase -ceq 'end' })[0].result = 'Success' }
