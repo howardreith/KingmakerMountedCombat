@@ -109,10 +109,16 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // Set only by the lab's own runs, around a withdrawal under a window that is not theirs: its rows stay, and are owed.
+        internal static bool RowsHeld;
+        internal static bool RowsOwed { get; private set; }
+
         // The mouse window builds its class rows once and keeps them for the whole game. Emptied and marked as new, the native selector builds
         // them again from the class list when it is next filled. The gamepad's are built for each session.
         internal static void RefreshRows()
         {
+            if (RowsHeld) { RowsOwed = true; return; }
+            RowsOwed = false;
             var window = Game.Instance?.UI?.CharacterBuildController;
             if (window == null) return;
             foreach (var phase in new CharBPhase[] { window.Class, window.ClassInChargen })

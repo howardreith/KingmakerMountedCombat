@@ -55,7 +55,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The window the game opened by itself is filled, closed by the player's own answer to "close without finishing?", and opened again as the level-up
         // button opens it. take binds the new builder in the call that opened it.
-        private IEnumerator PlanCloseAndReopen(CharacterBuildController ui, Sprint8Build build, UnitEntityData actor, CavalierClassGraph graph, JObject next, int place, JObject into, Action require, Action take)
+        private IEnumerator PlanCloseAndReopen(CharacterBuildController ui, RetrainOpenings openings, Sprint8Build build, UnitEntityData actor, CavalierClassGraph graph, JObject next, int place, JObject into, Action require, Action take)
         {
             into["tried"] = build.FillBuilderLevel(require);
             require();
@@ -76,16 +76,17 @@ namespace KingmakerMountedCombat.Diagnostics
             Free();
             if ((bool?)next["fill"] == true) { into["filled"] = PlanFillPlace(actor, place); Free(); }
             // The run claims what the window's own handler opened in this very call, also where it then failed. What a listener before or after it opened is somebody
-            // else's. The game's event bus writes down whatever a listener throws and goes on, so the outcome is judged behind it.
-            LevelUpController made = null; var whole = false;
+            // else's. The game's event bus writes down whatever a listener throws and goes on, so the outcome is judged behind it. What
+            // the window made first is the run's: its own showing calls listeners, too, and one of them may replace it before the handler returns.
+            LevelUpController made = null; var whole = false; var before = openings.Count;
             EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler =>
             {
                 if (!ReferenceEquals(handler, ui)) { handler.HandleLevelUpStart(actor.Descriptor); return; }
                 if (ui.LevelUpController != null || ui.IsShow) return;
                 try { handler.HandleLevelUpStart(actor.Descriptor); whole = true; }
-                finally { made = ui.LevelUpController; if (made != null) HoldBuilder(ui, made, actor.Descriptor); }
+                finally { made = openings.At(before); if (made != null) HoldBuilder(ui, made, actor.Descriptor); }
             });
-            if (!whole || made == null || !ReferenceEquals(made, ui.LevelUpController)) throw new InvalidOperationException("The level window did not open again whole, or was opened by somebody else");
+            if (!whole || made == null || openings.Count != before + 1 || !ReferenceEquals(made, ui.LevelUpController)) throw new InvalidOperationException("The level window did not open again whole, or was opened by somebody else");
             take();
         }
 

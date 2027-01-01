@@ -104,6 +104,8 @@ Case 'KI10A3 a Mount button taken off stays off, and one that is moved stays thr
     $off = Get-Drag 'off' $second.id
     if ($null -ne $off.place -or (Get-KmcMountPlace $off.bars $second.id 'Taking it off') -ne -1) { throw 'The Mount button was not taken off.' }
     [void](Assert-OldButton 'second-smilodon' $off.bars $second.id)
+    # Looked at right after the change as well: a button that came and went again came back.
+    $then = @($second.result.button)[1]; if (-not (Test-KmcPlanInteger $then) -or $then -ne -1) { throw "The second retraining had a Mount button at $then that the player had taken off." }
     foreach ($at in @('The second retraining', $second.result.bars), @('The save', $save)) { if ((Get-KmcMountPlace $at[1] $second.id $at[0]) -ne -1) { throw "$($at[0]) put back the Mount button the player had taken off." } }
     if (@(Get-KmcPlanField $second.result 'placements' | Where-Object { $null -ne $_ }).Count) { throw 'The second retraining placed a Mount button the player had taken off.' }
     $level = (Get-KmcPlanRow $Run 'level').result; $again = Get-Drag 'drag-again' $rider.id
