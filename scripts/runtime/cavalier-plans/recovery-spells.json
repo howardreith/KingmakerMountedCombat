@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "name": "recovery-spells",
+  "purpose": "Whether the game's own spells that raise the dead take a companion. The Horse of a level 3 Cavalier and the stock Dog of a halfling die for good. The game is asked, by its own question for a target, whom Raise Dead and Resurrection would take: both dead companions, the healthy rider, and the halfling, who stands at Death's Door for that moment. Nothing is cast. A full camp afterwards is what brings both companions back.",
+  "cases": [
+    "both companions die for good",
+    "Raise Dead and Resurrection take the halfling and neither companion",
+    "the camp is one full rest of the party",
+    "the camp brings both back as they were"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "raise-dead", "do": "inject", "unit": "owner", "fact": "a0fc99f0933d01643b2b8fe570caa4c5"},
+    {"id": "resurrection", "do": "inject", "unit": "owner", "fact": "80a1a388ee938aa4e90d427ce9a7a3e9"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "dies", "do": "inject", "unit": "riderMount", "damage": 900, "kills": true},
+    {"id": "dies-second", "do": "inject", "unit": "secondMount", "damage": 900, "kills": true},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "at-the-door", "do": "inject", "unit": "second", "condition": "DeathDoor", "on": true},
+    {"id": "ask-raise", "do": "observe", "units": ["rider", "second", "riderMount", "secondMount"], "actor": "owner", "ability": "a0fc99f0933d01643b2b8fe570caa4c5"},
+    {"id": "ask-resurrection", "do": "observe", "units": ["rider", "second", "riderMount", "secondMount"], "actor": "owner", "ability": "80a1a388ee938aa4e90d427ce9a7a3e9"},
+    {"id": "well-again", "do": "inject", "unit": "second", "condition": "DeathDoor", "on": false},
+    {"id": "asked", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}

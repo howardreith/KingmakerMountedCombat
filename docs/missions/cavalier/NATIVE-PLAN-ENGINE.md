@@ -40,8 +40,13 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | `levelUp`, `retrain` | the native level-up and respec controllers | native |
 | `window` | in `chosen-window` only: open the game's own level-up window for the hire, click Cavalier and the order there, read and scroll the list of animals, hover the two dogs, take four pictures and close it. No level is taken | native |
 | `bench` | in `bond-after` only, move the plan's own dismounted hire to the remote roster and back | native |
-| `observe` | a state snapshot; with `actor` and `ability` also which of the units that ability could take at that moment (`targets`: available, native `CanTarget`), without an order | read |
+| `policy` | in `recovery-*` plans only: the game's own death settings for this run, `permanent` (the dead stay dead until a rest) or `rise` (they get up after the fight). Held in memory, never saved, and returned at the end | injected |
+| `travel` | in `recovery-*` plans only: the whole party on foot to a known area (`field`, `olegs`, or `home`, where the foundation save stands), without an autosave | fixture |
+| `camp` | in `recovery-*` plans only: the game's real party rest. `field` opens the camp window, assigns the roles, starts the rest and waits for the game's own end of it; `olegs` is the rest scene of that place. It records everybody before, in the evening, after, and six seconds later, and each revival and night's rest the game gave | native |
+| `observe` | a state snapshot; with `life` the whole living state of the named units (life state, final death, hit points, identity, level, experience, features, equipment); with `actor` and `ability` also which of the units that ability could take at that moment (`targets`: available, native `CanTarget`), without an order | read |
 | `save` | one guarded Manual of the plan's own leaf, with the record it was written from and the record after it; only in a plan whose manifest row declares the leaf | fixture |
+
+In a `recovery-*` plan an `attack` or `inject` may say `"kills": true`: the step ends when the companion is dead, and `unseats` must stand beside it when somebody rides. Nothing may then order, heal or mount the dead one before a `camp`. What the runs must show is in [COMPANION-RECOVERY.md](../../COMPANION-RECOVERY.md).
 
 The first step of every plan is a `mode`: real time or turn-based is never left to the installation's preference. Each `mode` returns the one before it exactly, and the finish returns the last.
 

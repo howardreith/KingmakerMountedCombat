@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "name": "recovery-bear-ridden",
+  "purpose": "The Bear and the Boar of two level 7 Cavaliers die under their riders, as a fight leaves them: a hostile's own blow kills each while it carries its owner, the pair ends there, the fight is over, and the animal still lies dead when the party makes a full camp in the wild. It comes back as it was, and its owner mounts it anew.",
+  "cases": [
+    "both companions die by the hostile's blows under their riders",
+    "the camp is one full rest of the party",
+    "the Bear comes back as it was and is ridden",
+    "the Boar comes back as it was and is ridden"
+  ],
+  "actors": {
+    "rider": {"level": 7, "order": "Sword", "mount": "Bear"},
+    "second": {"level": 7, "order": "Sword", "mount": "Boar"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 300, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "mount-second", "do": "mount", "actor": "second"},
+    {"id": "saddled", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount"], "life": true},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 5},
+    {"id": "blow", "do": "attack", "actor": "t-foe", "target": "riderMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "blow-second", "do": "attack", "actor": "t-foe", "target": "secondMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "second", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "first-lane", "do": "arena", "actor": "rider"},
+    {"id": "first-up", "do": "mount", "actor": "rider"},
+    {"id": "first-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "first-off", "do": "dismount", "actor": "rider"},
+    {"id": "other-lane", "do": "arena", "actor": "second"},
+    {"id": "other-up", "do": "mount", "actor": "second"},
+    {"id": "other-ride", "do": "move", "actor": "second", "lane": 7},
+    {"id": "other-off", "do": "dismount", "actor": "second"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}

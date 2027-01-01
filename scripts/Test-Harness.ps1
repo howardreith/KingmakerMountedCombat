@@ -11085,8 +11085,9 @@ try {
 
         # Evidence that names its captured list: Call of the Wild's seven or the native twelve, alone or with a companion of another mod.
         $readRegistration = {
-            param([int]$Base, [string[]]$Added, [scriptblock]$Spoil)
+            param([int]$Base, [string[]]$Added, [scriptblock]$Spoil, [string]$Version = $currentProductVersion, [int]$Schema = 2)
             $copy = ($registrationArtifact | ConvertTo-Json -Depth 8) | ConvertFrom-Json
+            $copy.schemaVersion = $Schema; $registrationRequest.productVersion = $Version; $copy.productVersion = $Version
             $Added = @($Added | Where-Object { $null -ne $_ }); $addedCount = $Added.Count
             foreach ($name in @('initial','selectionDisabled','selectionReenabled')) {
                 $value = $copy.$name; $off = $name -ceq 'selectionDisabled'
@@ -11096,8 +11097,11 @@ try {
                     ridingDogFeatureGuid='5c8e2b9a417f4d63a1d07e3bf26c9184';ridingDogSelectionGuids=@(('6'*32));ridingDogFailure=$null}).GetEnumerator()) {
                     $value | Add-Member -NotePropertyName $field.Key -NotePropertyValue $field.Value
                 }
+                if ($Schema -eq 2) { $value.unitComponentCount = 4; foreach ($field in 'stockResurrectOnRestComponents','ownResurrectOnRestComponents') { $value | Add-Member -NotePropertyName $field -NotePropertyValue $true } }
             }
+            if ($Schema -eq 2) { $copy.assertions = @($copy.assertions) + [pscustomobject]@{name='native-rest-recovery-contract';status='PASS';detail='Synthetic exact contract.'} }
             if ($Spoil) { & $Spoil $copy }
+            $copy.assertionPassCount = @($copy.assertions).Count; $registrationSubresult.assertionPassCount = @($copy.assertions).Count
             Write-KmcJsonAtomic -Path $registrationPath -Value $copy
             $registrationRecord.length=(Get-Item -LiteralPath $registrationPath).Length
             $registrationRecord.sha256=(Get-KmcSha256 $registrationPath)
@@ -11110,6 +11114,38 @@ try {
         foreach ($sound in @(@(7,@()),@(12,@()),@(7,@($maximus)),@(12,@($maximus)),@(7,@($maximus,'one,two')),@(7,@('6adc3aab7cde56b40aa189a797254271')))) {
             $refusal = & $readRegistration $sound[0] $sound[1] $null
             Assert-Test ($refusal -ceq '') ("current registration evidence with base $($sound[0]) and added '$($sound[1])' was refused: $refusal")
+        }
+        # The snapshot the reader is tried on is the one the service writes: every property of the class, under the name its serializer gives it.
+        $snapshotClass = [regex]::Match($horseBlueprintSource, '(?s)class HorseCompanionBlueprintSnapshot\s*\{(.*?)\n    \}').Groups[1].Value
+        $written = @([regex]::Matches($snapshotClass, 'public [\w\[\]]+ (\w+) \{ get; set; \}') | ForEach-Object { $_.Groups[1].Value.Substring(0,1).ToLowerInvariant() + $_.Groups[1].Value.Substring(1) } | Sort-Object)
+        [void](& $readRegistration 7 @() $null); $tried = @((Read-KmcJson $registrationPath).initial.PSObject.Properties.Name | Sort-Object)
+        Assert-Test ($written.Count -gt 40 -and ($written -join ',') -ceq ($tried -join ',')) 'the registration test does not use the properties that the production snapshot has'
+        Assert-Test ($horseRegistrationAuditSource.Contains('["schemaVersion"] = 2,') -and $horseRegistrationAuditSource.Contains('"native-rest-recovery-contract",')) 'the registration audit does not write the schema that says how companions come back at a rest'
+        # The older schema: real evidence of 0.3.2 up to the published 0.3.8, and of nothing after it. The newer one: nothing before 0.3.8.
+        foreach ($version in @('0.3.2','0.3.7','0.3.8')) {
+            $refusal = & $readRegistration 7 @($maximus) $null $version 1
+            Assert-Test ($refusal -ceq '') "registration evidence of $version from before the rest recovery was refused: $refusal"
+        }
+        foreach ($case in @(@('0.3.9',1),@('0.3.10-alpha.1',1),@('0.4.0',1),@('0.3.7',2),@('0.3.2',2))) {
+            Assert-Test ((& $readRegistration 7 @() $null $case[0] $case[1]) -clike '*of a schema that this product version does not write*') "registration evidence of $($case[0]) was accepted in schema $($case[1])"
+        }
+        foreach ($bad in @(
+            @{schema=1;why='*mixes the older schema with the newer assertion*';name='an old snapshot and the new assertion';spoil={param($a) $a.assertions=@($a.assertions)+[pscustomobject]@{name='native-rest-recovery-contract';status='PASS';detail='x'}}},
+            @{schema=1;why='*snapshot*';name='old evidence with a new field';spoil={param($a) $a.selectionReenabled | Add-Member ownResurrectOnRestComponents $true}},
+            @{schema=1;why='*initial production snapshot is not exact*';name='old evidence of a Horse with four components';spoil={param($a) $a.initial.unitComponentCount=4}},
+            @{schema=2;why='*schema or evidence kind is invalid*';name='an unknown schema';spoil={param($a) $a.schemaVersion=3}},
+            @{schema=2;why='*snapshot*';name='a new snapshot without the field of the own animals';spoil={param($a) $a.selectionDisabled.PSObject.Properties.Remove('ownResurrectOnRestComponents')}},
+            @{schema=2;why='*snapshot*';name='a new snapshot without the field of the stock animals';spoil={param($a) $a.initial.PSObject.Properties.Remove('stockResurrectOnRestComponents')}},
+            @{schema=2;why='*does not show the native rest recovery: initial ownResurrectOnRestComponents*';name='own animals that a rest passes over';spoil={param($a) $a.initial.ownResurrectOnRestComponents=$false}},
+            @{schema=2;why='*does not show the native rest recovery: selectionReenabled ownResurrectOnRestComponents*';name='own animals that lost it after the restore';spoil={param($a) $a.selectionReenabled.ownResurrectOnRestComponents=$false}},
+            @{schema=2;why='*does not show the native rest recovery: initial stockResurrectOnRestComponents*';name='stock animals that are not the model';spoil={param($a) $a.initial.stockResurrectOnRestComponents=$false}},
+            @{schema=2;why='*does not show the native rest recovery*';name='a text in the place of the answer';spoil={param($a) $a.initial.ownResurrectOnRestComponents='true'}},
+            @{schema=2;why='*production snapshot is not exact*';name='a Horse with two components';spoil={param($a) $a.initial.unitComponentCount=2}},
+            @{schema=2;why='*four components: selectionDisabled*';name='a Horse with five components while disabled';spoil={param($a) $a.selectionDisabled.unitComponentCount=5}},
+            @{schema=2;why='*omitted required assertion: native-rest-recovery-contract*';name='no assertion of the rest recovery';spoil={param($a) $a.assertions=@($a.assertions | Where-Object { $_.name -cne 'native-rest-recovery-contract' })}},
+            @{schema=2;why='*does not name its captured Ranger list*';name='the oldest snapshots under the newest schema';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){foreach($f in 'rangerBaseOptionCount','rangerAddedOptionGuids','rangerOriginalInPlace','ridingDogUnitGuid','ridingDogFeatureGuid','ridingDogSelectionGuids','ridingDogFailure'){$a.$n.PSObject.Properties.Remove($f)}}}})) {
+            $refusal = & $readRegistration 7 @($maximus) $bad.spoil $currentProductVersion $bad.schema
+            Assert-Test ($refusal -cne '' -and $refusal -clike $bad.why) ('registration evidence was accepted, or refused for another reason, with ' + $bad.name + ': ' + $refusal)
         }
         foreach ($bad in @(
             @{name='an unknown base';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerBaseOptionCount=8}}},

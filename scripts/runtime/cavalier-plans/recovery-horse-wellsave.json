@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "name": "recovery-horse-wellsave",
+  "purpose": "A save after a recovery: in the wild a hostile's own blow kills a Cavalier's Horse under its rider, the fight is over, a full camp brings the Horse back, the party travels home and the game is saved there. A fresh process then loads it (cav08-recovery-cold-horse-wellsave-*).",
+  "cases": [
+    "the companion dies by the hostile's blow under its rider",
+    "the camp brings it back as it was",
+    "the save holds it alive"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "name", "do": "rename", "unit": "riderMount", "name": "Bramble"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "saddled", "do": "observe", "units": ["rider", "riderMount"], "life": true},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 5},
+    {"id": "blow", "do": "attack", "actor": "t-foe", "target": "riderMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "home", "do": "travel", "to": "home"},
+    {"id": "save", "do": "save"}
+  ]
+}

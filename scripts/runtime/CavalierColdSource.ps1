@@ -185,7 +185,8 @@ function Assert-KmcMinimalIsolation($LabRoot,$Evidence,$Request,$Game,$Final) {
 
 function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint,[switch]$ChargeCheckpoint,[string]$ConsumerRunId,[switch]$PartyCheckpoint,[switch]$OwnCheckpoint) {
     # Bear and Boar cold run: the Manual of its one plan run that ended in save (scripts/runtime/BearBoarCold.ps1).
-    if (Get-KmcBearBoarProducer $ConsumerRunId) {
+    # So does a recovery plan that begins from another's save.
+    if ((Get-KmcBearBoarProducer $ConsumerRunId) -or (Get-KmcRecoveryInput $ConsumerRunId)) {
         if ($SpentCheckpoint -or $ChargeCheckpoint -or $PartyCheckpoint -or $OwnCheckpoint) { throw 'A Bear and Boar cold run reads only its own save run.' }
         return Get-KmcBearBoarColdSource $LabRoot $BudgetRecord $ProducerRunId $ExpectedSha256 $ConsumerRunId
     }
@@ -289,6 +290,11 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
 # The combat fixture consumes the independently verified L1 Manual. Ordinary cold still requires
 # producer and consumer to have identical candidates. All underlying producer checks run in both cases.
 function Assert-KmcCavalierCombatProducer($Source,[string]$ConsumerRunId) {
+    # Its producer was read as a whole, ledger, transaction and bytes included (Get-KmcBearBoarColdSource); here only that it is the declared one.
+    if (Get-KmcRecoveryInput $ConsumerRunId) {
+        if (!(Test-KmcPlanFoundation $ConsumerRunId $Source.request.producerRunId $Source.request.manual.sha256) -or $Source.request.manual.fileName -cne (Get-KmcPlanInputLeaf $ConsumerRunId)) { throw 'A retraining over a save needs that save.' }
+        return
+    }
     if ((Test-KmcCleanWriter $ConsumerRunId) -or (Test-KmcOrdinaryRun $ConsumerRunId)) {
         if (!(Test-KmcPlanFoundation $ConsumerRunId $Source.request.producerRunId $Source.request.manual.sha256) -or
             $Source.commit -cne '302944728be2744634a68f67e3fcc4afd9a7b340' -or

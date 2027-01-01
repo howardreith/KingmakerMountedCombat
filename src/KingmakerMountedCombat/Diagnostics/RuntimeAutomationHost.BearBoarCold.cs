@@ -38,6 +38,12 @@ namespace KingmakerMountedCombat.Diagnostics
         private void BearBoarCustody(Game game)
         {
             var a = coldIsolation.Authority;
+            // A recovery load goes on to play: it stands under the launcher's revocable launch phase from before the load to the end of its cleanup.
+            if (RecoveryReload)
+            {
+                if (!PlanHeld()) throw new InvalidOperationException("The recovery load lost its launch phase or transaction lock");
+                RecoveryColdIdentity(game);
+            }
             if (game.CutsceneLock && !bearBoarTravelling || !coldIsolation.RuntimeAuthorityHeld || !saveAuthorization.IsExactPersistenceScope(a) || !NativePersistenceIsolation.IsExactAuthority(a) ||
                 !a.MatchesLoadedIsolatedCampaignColdPlan(request.CavalierCold.Manual.FileName, request.CavalierCold.Manual.Sha256, game.Player.GameId) ||
                 game.SaveManager.SavePath != a.Root) throw new InvalidOperationException("Bear and Boar cold custody");
@@ -60,6 +66,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 read(Path.Combine(evidence.Parent.Parent.FullName, "runtime-state", "run-transactions", request.RunId + ".json")), read(Path.Combine(evidence.FullName, "runtime-request.json")),
                 read(Path.Combine(evidence.FullName, "orchestration.json")), pid);
             if (refusal != null) throw new InvalidOperationException("Bear and Boar cold custody before the load: " + refusal);
+            if (RecoveryReload) RecoveryColdOpen();
             bearBoarCold["admitted"] = true;
         }
 
@@ -119,6 +126,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void BearBoarWatch()
         {
+            if (bearBoarSpent.Count == 0 && RuntimeRequest.RecoverySave(request.RunId)) return;   // nobody rode at that save: nothing is given back and nothing watched
             if (Time.frameCount == bearBoarSpentFrame) return;
             bearBoarSpentFrame = Time.frameCount;
             bearBoarWatched["gap"] = Math.Max((int)bearBoarWatched["gap"], Time.frameCount - (int)bearBoarWatched["until"]); bearBoarWatched["until"] = Time.frameCount;
@@ -132,7 +140,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        private IEnumerator BearBoarColdRun(Game game) => PlanFlatten(BearBoarColdSteps(game), () => { BearBoarCustody(game); BearBoarWatch(); });
+        private IEnumerator BearBoarColdRun(Game game) => PlanFlatten(BearBoarColdSteps(game), () => { BearBoarCustody(game); planPolicy?.VerifyEffective(); BearBoarWatch(); });
 
         // Nothing of the load or of the product's restoration is under way any more.
         private bool BearBoarSettled() => !IsLoadingProcessActive() && persistence.ControlPlacementSettled && !persistence.CombatRestorationPending &&
@@ -145,7 +153,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator BearBoarColdSteps(Game game)
         {
             var selection = request.BearBoarCold;
-            coldEvidence["bearBoarCold"] = bearBoarCold;
+            // A recovery load has its record there since before the load; a second assignment would put a copy in its place.
+            if (bearBoarCold.Parent == null) coldEvidence["bearBoarCold"] = bearBoarCold;
             bearBoarCold["producer"] = request.CavalierCold.ProducerRunId;
             bearBoarCold["expect"] = selection.Expect;
             bearBoarCold["waitSeconds"] = selection.WaitSeconds;
@@ -171,6 +180,7 @@ namespace KingmakerMountedCombat.Diagnostics
             planUnits["rider"] = rider; planNames[rider] = "rider";
             planUnits["riderMount"] = mount; planNames[mount] = "riderMount";
 
+            if (RuntimeRequest.RecoverySave(request.RunId)) { yield return RecoveryColdSteps(game, rider, mount); RecoveryColdClosed(game, rider); yield break; }
             if (!bearBoarSpent.ContainsKey(rider) || !bearBoarSpent.ContainsKey(mount)) throw new InvalidOperationException("The saved rider and its mount were not watched from their restoration on");
             if (ClosingReload) { yield return ClosingColdSteps(game, rider, mount); yield break; }
 

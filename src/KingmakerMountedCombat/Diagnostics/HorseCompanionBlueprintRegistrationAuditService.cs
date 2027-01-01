@@ -56,7 +56,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var selectionDisabled = false;
             var artifact = new JObject
             {
-                ["schemaVersion"] = 1,
+                // 2: every snapshot says whether a party rest can bring the companions back. 1 is the evidence of the builds before that.
+                ["schemaVersion"] = 2,
                 ["evidenceKind"] = EvidenceKind,
                 ["runId"] = request.RunId,
                 ["scenario"] = request.Scenario,
@@ -131,6 +132,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     horseUnit?.GetComponent<AllowDyingCondition>() != null,
                     "native-dying-condition-contract",
                     "The Horse owns one native dying-condition component after exact stock Mammoth/Dog companion parity was verified.",
+                    ref passed, ref failed);
+                AddAssertion(assertions, errors,
+                    initial.StockResurrectOnRestComponents && initial.OwnResurrectOnRestComponents,
+                    "native-rest-recovery-contract",
+                    "The Horse and the Riding Dog each own one native rest-recovery component, as the stock Mammoth and Dog do, and one fixer for units saved without its mark.",
                     ref passed, ref failed);
                 AddAssertion(assertions, errors,
                     horseUnit != null && horseUnit.Size == Size.Large && horseUnit.Speed.Value == 50 &&

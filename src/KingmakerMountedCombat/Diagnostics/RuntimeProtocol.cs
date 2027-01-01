@@ -175,7 +175,8 @@ namespace KingmakerMountedCombat.Diagnostics
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
         // A writer of the Cavalier's own state with Mounted Combat alone names its foundation here; every other run has the one the launcher
         // binds too (AttackFoundation: the ordinary attack controls and the base-game Bear, Boar and dwarf attempts share the minimal profile).
-        internal static bool Foundation(string run, CavalierColdSource cold) => !CleanWriter(run) ? AttackFoundation(run, cold) :
+        internal static bool Foundation(string run, CavalierColdSource cold) => RecoveryInput(run) != null ? cold?.ProducerRunId == RecoveryInput(run) && cold.Manual?.FileName == CavalierColdSource.RecoveryLeaf &&
+                cold.Manual.InternalName == CavalierColdSource.RecoveryName && Regex.IsMatch(cold.Manual.Sha256 ?? "", "^[0-9a-f]{64}$") : !CleanWriter(run) ? AttackFoundation(run, cold) :
             cold?.ProducerRunId == "cav08-minimal-horse-02" && cold.Manual?.Sha256 == FoundationHash(run);
         internal bool OwnSave => Scenario == CavalierPlanScenario && OwnWriter(RunId);
         // Bear and Boar: a plan named bearboar-<animal>-save... ends in the one step save and writes one guarded Manual; each run of
@@ -183,11 +184,23 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string BearBoarColdScenario = "bearboar-cold";
         // A dwarf on the Horse takes the same route under its own names (0.2.30 follow-up): plan dwarf-horse-save, runs cav08-dwarfhorse-cold-*, its own Manual.
         internal static bool DwarfHorseSave(string run) => run != null && Regex.IsMatch(run, "^cav08-(plan-dwarf-horse-save-0[1-4]|dwarfhorse-cold-0[1-4][b-d]?)$", RegexOptions.CultureInvariant);
-        internal static bool BearBoarWriter(string run) => run != null && Regex.IsMatch(run, "^(cav0[78]-plan-bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*|cav08-plan-dwarf-horse-save)-0[1-4]$", RegexOptions.CultureInvariant);
+        // Companion recovery takes the route a third time: a plan that ends in the save of a Horse or a Riding Dog, lying dead or brought back by a rest, and the runs
+        // that load it, rest, ride, and go through a second death and rest. Its Manual may come from an earlier build: that is what an existing save is.
+        internal static bool RecoverySave(string run) => run != null && Regex.IsMatch(run, "^cav08-(plan-recovery-((horse|ridingdog)-(dead|well)|horse-(new|redead|rewell))save-0[1-4]|recovery-cold-((horse|ridingdog)-(dead|well)|horse-(new|redead|rewell))save-0[1-4][b-d]?)$", RegexOptions.CultureInvariant);
+        // Two of its plans begin from such a save instead of the foundation: the rider and the Horse, alive or dead, of the plan run with the same number.
+        internal static string RecoveryInput(string run)
+        {
+            var match = run == null ? null : Regex.Match(run, "^cav08-plan-recovery-horse-re((dead|well)save-0[1-4])$", RegexOptions.CultureInvariant);
+            return match != null && match.Success ? "cav08-plan-recovery-horse-" + match.Groups[1].Value : null;
+        }
+        // What they write, and the runs that load it: a third Manual of the campaign, beside the one they began from.
+        internal static bool RecoveryAgain(string run) => run != null && Regex.IsMatch(run, "^cav08-(plan-recovery|recovery-cold)-horse-re(dead|well)save-0[1-4][b-d]?$", RegexOptions.CultureInvariant) && RecoverySave(run);
+        internal static bool BearBoarWriter(string run) => run != null && Regex.IsMatch(run, "^(cav0[78]-plan-bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*|cav08-plan-dwarf-horse-save|cav08-plan-recovery-((horse|ridingdog)-(dead|well)|horse-(new|redead|rewell))save)-0[1-4]$", RegexOptions.CultureInvariant);
         internal static string BearBoarProducer(string run)
         {
             var match = run == null ? null : Regex.Match(run, "^(cav0[78])-bearboar-cold-((bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*-0[1-4])[b-d]?$", RegexOptions.CultureInvariant);
             if (match != null && match.Success) return match.Groups[1].Value + "-plan-bearboar-" + match.Groups[2].Value;
+            if (RecoverySave(run) && run.StartsWith("cav08-recovery-cold-", StringComparison.Ordinal)) return "cav08-plan-recovery-" + Regex.Replace(run.Substring("cav08-recovery-cold-".Length), "[b-d]$", "");
             return DwarfHorseSave(run) && run.StartsWith("cav08-dwarfhorse-cold-", StringComparison.Ordinal) ? "cav08-plan-dwarf-horse-save-" + run.Substring("cav08-dwarfhorse-cold-".Length, 2) : null;
         }
         internal bool BearBoarSave => Scenario == CavalierPlanScenario && BearBoarWriter(RunId);
@@ -200,13 +213,15 @@ namespace KingmakerMountedCombat.Diagnostics
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
             scenario == CavalierChallengeRulesScenario || scenario == CavalierChallengeLifeScenario || scenario == CavalierChallengeSpentScenario ||
             scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave || scenario == CavalierPlanScenario;
+        // Companion recovery: a plan that brings a companion to its death and the party to a real rest, with Mounted Combat alone.
+        internal static bool RecoveryRun(string run) => run != null && Regex.IsMatch(run, "^cav08-plan-recovery-[a-z]+(-[a-z]+)?-0[1-4]$", RegexOptions.CultureInvariant);
         internal static bool OrdinaryRun(string run) => run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
             run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02";
         internal static bool AttackFoundation(string run, CavalierColdSource source)
         {
             // The Bear and Boar plans' and the dwarf seat plans' base-game attempts share the minimal profile (scripts/runtime/OrdinaryAttackFoundation.ps1).
             if (OrdinaryRun(run) ||
-                System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|restart-tb)-0[1-4]$"))
+                System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|restart-tb|recovery-[a-z]+(-[a-z]+)?)-0[1-4]$"))
                 return source?.ProducerRunId == "cav08-minimal-horse-02" &&
                     source.Manual?.Sha256 == "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
             return source?.ProducerRunId == "cav02-foundation-horse-01" &&
@@ -863,7 +878,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     errors.Add("The comparison needs its own matching Mammoth writer.");
             }
             else if (bearBoarReload) errors.AddRange(BearBoarColdSelection.Errors(this));
-            else if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload, ownReload));
+            else if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload, ownReload, Scenario == CavalierPlanScenario ? RunId : null));
             else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");
         }
 
@@ -1721,12 +1736,16 @@ namespace KingmakerMountedCombat.Diagnostics
             // The dwarf's route exists for the restart followed by an area change: without the second it proves nothing it is named for.
             if (RuntimeRequest.DwarfHorseSave(request.RunId) && (selection?.Transfer != "carry" || selection.Expect != "restored"))
                 errors.Add("The dwarf's load on the Horse carries its restored pair to another area.");
+            // A recovery load has its own steps and record: nobody rides at the save, and no other outcome or area change is declared for it.
+            if (RuntimeRequest.RecoverySave(request.RunId) && (selection?.Transfer != "none" || selection.Expect != "on-foot" || selection.WaitSeconds != 0 || selection.ProfileId != RecoveryProfile))
+                errors.Add("The load of a recovery save begins on foot and declares nothing else.");
             if (selection != null && (selection.Roof != (producer != null && producer.Contains("-saveroof-")) || selection.Roof && selection.Transfer != "carry"))
                 errors.Add("Only the loading run of the roof's own save plan, carried to another area, gets off under a roof.");
             return errors;
         }
 
         // The pair a plan's save is for, asked in the frame of the write: still mounted, on the rider's own companion, and the very pair that got on.
+        internal const string RecoveryProfile = "recovery";
         internal static string SaveRefusal(bool mounted, string pairMount, string companion, string pair, string declaredPair) =>
             !mounted ? "the rider is not mounted" : string.IsNullOrEmpty(companion) || pairMount != companion ? "the rider is on another animal" :
             string.IsNullOrEmpty(declaredPair) || pair != declaredPair ? "it is another pair than the one that got on" : null;
@@ -1772,11 +1791,19 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string OwnLeaf = "Manual_2_KMC_CAV_OWN.zks";
         internal const string BearBoarName = "KMC_BEARBOAR";
         internal const string BearBoarLeaf = "Manual_2_KMC_BEARBOAR.zks";
+        internal const string RecoveryName = "KMC_RECOVERY";
+        internal const string RecoveryLeaf = "Manual_2_KMC_RECOVERY.zks";
+        internal const string AgainName = "KMC_RECOVERY_NEW";
+        internal const string AgainLeaf = "Manual_3_KMC_RECOVERY_NEW.zks";
         internal const string DwarfHorseName = "KMC_DWARFHORSE";
         internal const string DwarfHorseLeaf = "Manual_2_KMC_DWARFHORSE.zks";
         // The one Manual a plan's save step writes and its cold runs load: named by the run on either side, never by the other's.
-        internal static string PlanSaveName(string run) => RuntimeRequest.DwarfHorseSave(run) ? DwarfHorseName : BearBoarName;
-        internal static string PlanSaveLeaf(string run) => RuntimeRequest.DwarfHorseSave(run) ? DwarfHorseLeaf : BearBoarLeaf;
+        internal static string PlanSaveName(string run) => RuntimeRequest.DwarfHorseSave(run) ? DwarfHorseName : RuntimeRequest.RecoveryAgain(run) ? AgainName : RuntimeRequest.RecoverySave(run) ? RecoveryName : BearBoarName;
+        internal static string PlanSaveLeaf(string run) => RuntimeRequest.DwarfHorseSave(run) ? DwarfHorseLeaf : RuntimeRequest.RecoveryAgain(run) ? AgainLeaf : RuntimeRequest.RecoverySave(run) ? RecoveryLeaf : BearBoarLeaf;
+        // The Manual a plan begins from, and the game's own number for the next one beside it.
+        internal static string PlanInputLeaf(string run) => RuntimeRequest.RecoveryInput(run) != null ? RecoveryLeaf : ManualLeaf;
+        internal static string PlanInputName(string run) => RuntimeRequest.RecoveryInput(run) != null ? RecoveryName : ManualName;
+        internal static int PlanSaveNumber(string run) => RuntimeRequest.RecoveryInput(run) != null ? 3 : 2;
         public string ChargeTargetId { get; set; }
         public const string SpentLeaf = "Manual_2_KMC_CAV_SPENT.zks";
         public const string SpentName = "KMC_CAV_SPENT";
@@ -1789,7 +1816,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public string PawOwnerId { get; set; }
         public string PawPetId { get; set; }
 
-        internal static List<string> Errors(CavalierColdSource source, bool spentReload = false, bool chargeReload = false, bool partyReload = false, bool ownReload = false)
+        internal static List<string> Errors(CavalierColdSource source, bool spentReload = false, bool chargeReload = false, bool partyReload = false, bool ownReload = false, string run = null)
         {
             var errors = new List<string>();
             if (source == null) { errors.Add("The Cavalier isolated-cold scenario requires its cold source."); return errors; }
@@ -1797,8 +1824,8 @@ namespace KingmakerMountedCombat.Diagnostics
             Guid minted;
             if (source.ProducerRunId == null || !System.Text.RegularExpressions.Regex.IsMatch(source.ProducerRunId, "^[A-Za-z0-9._-]{1,120}$"))
                 errors.Add("The cold source names no exact producer run.");
-            if (manual == null || manual.FileName != (chargeReload ? ChargeLeaf : partyReload ? PartyLeaf : ownReload ? OwnLeaf : spentReload ? SpentLeaf : ManualLeaf) ||
-                manual.InternalName != (chargeReload ? ChargeName : partyReload ? PartyName : ownReload ? OwnName : spentReload ? SpentName : ManualName) || manual.Length <= 0 ||
+            if (manual == null || manual.FileName != (chargeReload ? ChargeLeaf : partyReload ? PartyLeaf : ownReload ? OwnLeaf : spentReload ? SpentLeaf : PlanInputLeaf(run)) ||
+                manual.InternalName != (chargeReload ? ChargeName : partyReload ? PartyName : ownReload ? OwnName : spentReload ? SpentName : PlanInputName(run)) || manual.Length <= 0 ||
                 manual.Sha256 == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Sha256, "^[0-9a-f]{64}$") ||
                 !Guid.TryParse(manual.GameId ?? "", out minted) || minted == Guid.Empty || string.IsNullOrWhiteSpace(manual.GameName) ||
                 manual.Area == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Area, "^[0-9a-f]{32}$"))

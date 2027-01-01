@@ -612,7 +612,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { LionRideLive(Game.Instance); return true; }
                 catch (Exception error) { ride["custodyLost"] = error.Message; return false; }
             }
+            if (RecoveryReload && coldIsolation?.Authority != null)
+            {
+                try { BearBoarCustody(Game.Instance); return !bearBoarTravelling; }
+                catch (Exception error) { bearBoarCold["custodyLost"] = error.Message; return false; }
+            }
             if (fixtureAdmission?.Plan != true) return true;
+            if (fixtureAdmission.Travelling) return false;
             try { PlanLive(); return true; }
             catch (Exception error) { plan["custodyLost"] = error.Message; return false; }
         }

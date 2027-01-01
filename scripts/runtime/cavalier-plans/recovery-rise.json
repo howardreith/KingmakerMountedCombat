@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "name": "recovery-rise",
+  "purpose": "The game's other death setting: the dead get up after the fight. The chosen Horse of a level 3 Cavalier is killed under him, beside it the stock Dog of a halfling. Both are up again before any rest, a full camp afterwards has nobody to bring back, and the Horse is ridden on.",
+  "cases": [
+    "both companions die by the hostile's blows and not for good",
+    "both are up after the fight without a rest",
+    "the camp heals them and revives nobody",
+    "the Horse is ridden and left again"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "rise"},
+    {"id": "name", "do": "rename", "unit": "riderMount", "name": "Bramble"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 5},
+    {"id": "blow", "do": "attack", "actor": "t-foe", "target": "riderMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "blow-second", "do": "attack", "actor": "t-foe", "target": "secondMount", "kills": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "risen", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "horse-lane", "do": "arena", "actor": "rider"},
+    {"id": "horse-up", "do": "mount", "actor": "rider"},
+    {"id": "horse-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "horse-off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "name": "recovery-horse-newsave",
+  "purpose": "A save of what the game's own retraining gives: a level 3 Cavalier with a living Horse becomes a Gendarme, and the save holds the new Horse with the owner's companion rank, its level and its experience. A fresh process then loads it (cav08-recovery-cold-horse-newsave-*).",
+  "cases": [
+    "the retrained Gendarme has a new Horse of rank 3, level 3 and 5,000 experience",
+    "the save holds the new Horse alive"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "gendarme", "do": "retrain", "actor": "rider", "class": "Cavalier", "archetype": "Archetype.Gendarme", "order": "Sword", "mount": "Horse"},
+    {"id": "retrained", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "while", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "settled", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "save", "do": "save"}
+  ]
+}

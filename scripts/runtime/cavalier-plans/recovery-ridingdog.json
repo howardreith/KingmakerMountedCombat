@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "name": "recovery-ridingdog",
+  "purpose": "A level 3 halfling of the Order of the Paw and the Riding Dog he chose, which has a name: a hostile kills it under him with one blow and he lands on his feet. In the same fight dies the stock Dog of another halfling. Death lasts until a rest: both lie dead when the party makes a full camp in the wild. The stock Dog shows what the game does for a companion; the Riding Dog must come back the same way, and is ridden and fights again.",
+  "cases": [
+    "both companions die by the hostile's blows and the thrown rider lands safely",
+    "the camp is one full rest of the party",
+    "the stock Dog comes back and is ridden",
+    "the Riding Dog comes back as it was",
+    "the Riding Dog is ridden, fights and is left again"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Paw", "mount": "RidingDog", "race": "halfling"},
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "name", "do": "rename", "unit": "riderMount", "name": "Bramble"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 5},
+    {"id": "blow", "do": "attack", "actor": "t-foe", "target": "riderMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "blow-second", "do": "attack", "actor": "t-foe", "target": "secondMount", "kills": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "stock-lane", "do": "arena", "actor": "second"},
+    {"id": "stock-up", "do": "mount", "actor": "second"},
+    {"id": "stock-ride", "do": "move", "actor": "second", "lane": 7},
+    {"id": "stock-off", "do": "dismount", "actor": "second"},
+    {"id": "dog-lane", "do": "arena", "actor": "rider"},
+    {"id": "dog-up", "do": "mount", "actor": "rider"},
+    {"id": "dog-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "next", "do": "spawn", "target": "foe", "as": "t-next", "actor": "rider", "lane": 11},
+    {"id": "hit", "do": "attack", "actor": "rider", "target": "t-next"},
+    {"id": "next-clear", "do": "remove", "unit": "t-next"},
+    {"id": "next-peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "dog-off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}

@@ -785,6 +785,16 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanUse.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BearBoarSave.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BearBoarCold.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CompanionRecovery.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CompanionRecoveryLog.cs",
+        "src/KingmakerMountedCombat/Diagnostics/NativeDeathPolicyLease.cs",
+        "scripts/runtime/Assert-CompanionRecovery.ps1",
+        "scripts/runtime/Assert-RecoveryStock.ps1",
+        "scripts/runtime/Assert-RecoveryGendarme.ps1",
+        "scripts/runtime/CompanionRecoverySave.ps1",
+        "scripts/Test-CompanionRecovery.ps1",
+        "scripts/Test-CompanionRecoveryEngine.ps1",
+        "scripts/cavalier/CompanionRecoveryProbe.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.ClosingSave.cs",
         "scripts/runtime/CavalierPlan.ps1",
         "scripts/runtime/Read-CavalierPlanRun.ps1",
@@ -837,6 +847,8 @@
       ],
       "focusedTests": [
         "Test-CavalierPlan.ps1",
+        "Test-CompanionRecovery.ps1",
+        "Test-CompanionRecoveryEngine.ps1",
         "Test-RoofDismountReader.ps1",
         "Test-DwarfHorseReload.ps1",
         "Test-CompanionAttackReader.ps1",
@@ -863,7 +875,8 @@
         "Test-CavalierChallengeFixture.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-plan on the read-only foundation Manual: each run of scripts/runtime/cavalier-plans/manifest.json executes its one reviewed plan (hires through the real level-up path, native mounts, charges, casts and attacks, disposable hostiles, declared dice); only the 21 plans with a save step write one, each its one declared Manual in its own isolated save root"
+        "cavalier-plan on the read-only foundation Manual: each run of scripts/runtime/cavalier-plans/manifest.json executes its one reviewed plan (hires through the real level-up path, native mounts, charges, casts and attacks, disposable hostiles, declared dice); only the plans with a save step write one, each its one declared Manual in its own isolated save root",
+        "cavalier-plan recovery-*: a companion killed in the field and the party's real camp or the rest scene at Oleg's; bearboar-cold cav08-recovery-cold-*: a fresh process loads the save of a dead or recovered companion, rests, rides, and repeats (docs/COMPANION-RECOVERY.md)"
       ],
       "neighbors": [
         "the Challenge combat fixture, its admission, the diagnostic target service and the private publication (cavalier-tactician and cavalier-party families)",
@@ -873,7 +886,7 @@
       "safetyChecks": [
         "only a plan listed by name, hash and run in the reviewed manifest is admitted, by the launcher, the request readers and the engine",
         "every injected position, stat, fact, item and die is marked in the record; a native order never is",
-        "no plan without a save step writes a save: own-save, lion-keep, mark-save and peace-mark (family cavalier-own), dwarf-horse-save, and the save plans of the stock companions, bearboar-bear-saveroof among them; the dice patch, the turn-based preference, the AI flags and the selection return on every path"
+        "no plan without a save step writes a save: own-save, lion-keep, mark-save and peace-mark (family cavalier-own), dwarf-horse-save, the recovery-*-save plans, and the save plans of the stock companions, bearboar-bear-saveroof among them; the dice patch, the turn-based preference, the AI flags and the selection return on every path"
       ]
     },
     {

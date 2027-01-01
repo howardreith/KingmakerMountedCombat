@@ -102,8 +102,29 @@ namespace KingmakerMountedCombat.Diagnostics
             AssertLive();
         }
 
+        // A companion recovery plan leaves the foundation's area by a declared area change. While the game is between the two, its units and its
+        // area are in no defined state: the authority, the saves and the transaction are held all the same, and everything again on arrival.
+        private string plannedArea;
+        private bool travelling, astray;
+        internal bool Travelling => travelling;
+        internal void Travel(string area)
+        {
+            AssertLive();
+            if (!Plan || travelling || astray || !RuntimeRequest.RecoveryRun(RunId)) throw new InvalidOperationException("Only a recovery plan changes its area");
+            plannedArea = area; travelling = true;
+        }
+        internal void Arrived()
+        {
+            travelling = false;
+            try { AssertLive(); }
+            catch { astray = true; throw; }
+        }
+        // The change of the area ended in any other way: from here on this admission never holds again.
+        internal void Astray() { travelling = false; astray = true; }
+
         internal void AssertLive()
         {
+            if (astray) throw new InvalidOperationException("The declared area change did not arrive");
             var source = request.CavalierCold;
             var game = Game.Instance;
             if (!RuntimeRequest.IsDeclaredCavalierCombat(request.Scenario, RunId) ||
@@ -115,12 +136,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     : SpentSelection || Checkpoint ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
                     : isolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId)) ||
                 isolation.Authority.AdmittedNativeLoadRequests != 1 || isolation.Authority.AdmittedNativeWriteRequests != (committedCharge != null ? 1 : 0) ||
-                game.Player.GameId != source.Manual.GameId || game.CurrentlyLoadedArea?.AssetGuidThreadSafe != source.Manual.Area ||
+                !travelling && (game.Player.GameId != source.Manual.GameId || game.CurrentlyLoadedArea?.AssetGuidThreadSafe != (plannedArea ?? source.Manual.Area) ||
                 game.Player.MainCharacter.Value?.UniqueId != source.MainId || Rider?.UniqueId != source.OwnerId || Horse?.UniqueId != source.PetId ||
                 !Rider.IsInGame || !Horse.IsInGame || Rider.Destroyed || Horse.Destroyed || Rider.ShouldBeDestroyed || Horse.ShouldBeDestroyed ||
                 !ReferenceEquals(Rider.Descriptor.Pet, Horse) || !ReferenceEquals(Horse.Descriptor.Master.Value, Rider) ||
                 Horse.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || Rider.Descriptor.Progression.GetClassLevel(graph.Class) < 1 ||
-                !Rider.Descriptor.Progression.Features.HasFact(graph.BondHorse) || !game.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, Rider)))
+                !Rider.Descriptor.Progression.Features.HasFact(graph.BondHorse) || !game.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, Rider))))
                 throw new InvalidOperationException("Load identity mismatch");
 
             var evidence = new DirectoryInfo(Path.GetFullPath(request.EvidenceRoot));
@@ -187,6 +208,23 @@ namespace KingmakerMountedCombat.Diagnostics
                 !ReferenceEquals(pet.Descriptor.Master.Value, unit))
                 throw new InvalidOperationException("Plan hire admission");
             tacticianHires[unit] = ceiling;
+        }
+        // The one Cavalier an earlier plan hired, as its save holds him: his companion may lie finally dead. Only for the two plans that begin from such a save.
+        internal UnitEntityData AdmitSavedHire(int level, int ceiling, string mount)
+        {
+            AssertLive();
+            var chosen = CavalierMounts.ByKey(mount) ?? throw new InvalidOperationException("Unknown plan mount " + mount);
+            var main = Game.Instance.Player.MainCharacter.Value;
+            var found = Game.Instance.Player.PartyCharacters.Select(u => u.Value).Where(u => u != null && !ReferenceEquals(u, Rider) && !ReferenceEquals(u, main) && u.Descriptor.Progression.GetClassLevel(graph.Class) > 0).ToArray();
+            var unit = found.Length == 1 ? found[0] : null;
+            var pet = unit?.Descriptor.Pet;
+            var grants = unit?.Descriptor.Progression.Features.Enumerable.Where(fact => fact.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null).Select(fact => fact.Blueprint.AssetGuid).ToArray();
+            if (!Plan || RuntimeRequest.RecoveryInput(RunId) == null || tacticianHires.Count != 0 || pet == null || ceiling < level || ceiling > 20 || !unit.IsInGame || unit.Destroyed || pet.Destroyed ||
+                unit.Descriptor.Progression.CharacterLevel != level || unit.Descriptor.Progression.GetClassLevel(graph.Class) != level ||
+                grants.Length != 1 || grants[0] != CavalierBlueprintIds.Guid(chosen.IdentityKey) || pet.Blueprint.AssetGuid != chosen.UnitGuid || !ReferenceEquals(pet.Descriptor.Master.Value, unit))
+                throw new InvalidOperationException("Saved plan hire admission");
+            tacticianHires[unit] = ceiling;
+            return unit;
         }
         // A plan's hire retrained natively into a class of the game that chose a stock companion (Druid, Ranger): the same unit, that class alone,
         // and the companion its own chosen feature made.

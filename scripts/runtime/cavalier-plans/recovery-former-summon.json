@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "name": "recovery-former-summon",
+  "purpose": "Whom a rest is not about. A hostile's blows kill the chosen Horse, the game's own Dog and a creature that the main character of the foundation save called up by a spell. Then both owners lose the feature that gave them their animal: two former companions lie dead beside each other, the chosen one and the game's own. After a full camp in the wild the game has done the same with both, and nothing for the summoned creature.",
+  "cases": [
+    "the two companions and the summoned creature die by the hostile's blows",
+    "both owners lose their dead animals, which stay where they lie",
+    "the camp is one full rest of the party",
+    "the rest treats the former Horse as the game's own former Dog",
+    "the rest does nothing for the summoned creature"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "spell", "do": "inject", "unit": "owner", "fact": "8fd74eddd9b6c224693d9ab241f25e84"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "saddled", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount"], "life": true},
+    {"id": "foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 5},
+    {"id": "call", "do": "cast", "actor": "owner", "ability": "8fd74eddd9b6c224693d9ab241f25e84", "as": "s-called"},
+    {"id": "blow-called", "do": "attack", "actor": "t-foe", "target": "s-called", "kills": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "blow", "do": "attack", "actor": "t-foe", "target": "riderMount", "kills": true, "unseats": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "blow-second", "do": "attack", "actor": "t-foe", "target": "secondMount", "kills": true, "dice": [{"unit": "t-foe", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "lose", "do": "inject", "unit": "rider", "remove": "Bond.Horse"},
+    {"id": "lose-second", "do": "inject", "unit": "second", "remove": "Bond.Dog"},
+    {"id": "without", "do": "observe", "units": ["rider", "second", "owner", "ownerMount", "main"], "life": true, "others": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "second", "owner", "ownerMount", "main"], "life": true, "others": true}
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "name": "recovery-conditions",
+  "purpose": "A rest that brings companions back takes no ailment off anybody that the game's own rest leaves on. The chosen Horse of a level 3 Cavalier and the stock Dog of a halfling have the same curse, the same fatigue and the same carried disease when they die; the Horse of the foundation save and the main character are cursed and tired too and live. The game ends a curse and fatigue with a death and leaves the carried disease; a night ends fatigue and leaves a curse. After a full camp in the wild the Horse has what the Dog has, the living have their curse, and the Horse is ridden.",
+  "cases": ["the Horse and the Dog die for good with the same ailments", "the camp is one full rest that brings back the dead alone", "the Horse comes back with what the stock Dog comes back with", "the living lose their fatigue, the animal its curse too and the person not", "the Horse is ridden and left again"],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "horse-cursed", "do": "inject", "unit": "riderMount", "fact": "caae9592917719a41b601b678a8e6ddf"},
+    {"id": "horse-tired", "do": "inject", "unit": "riderMount", "fact": "e6f2fc5d73d88064583cb828801212f4"},
+    {"id": "horse-carries", "do": "inject", "unit": "riderMount", "fact": "d97e60ae53bb37742beb787678cb9552"},
+    {"id": "dog-cursed", "do": "inject", "unit": "secondMount", "fact": "caae9592917719a41b601b678a8e6ddf"},
+    {"id": "dog-tired", "do": "inject", "unit": "secondMount", "fact": "e6f2fc5d73d88064583cb828801212f4"},
+    {"id": "dog-carries", "do": "inject", "unit": "secondMount", "fact": "d97e60ae53bb37742beb787678cb9552"},
+    {"id": "living-cursed", "do": "inject", "unit": "ownerMount", "fact": "caae9592917719a41b601b678a8e6ddf"},
+    {"id": "living-tired", "do": "inject", "unit": "ownerMount", "fact": "e6f2fc5d73d88064583cb828801212f4"},
+    {"id": "leader-cursed", "do": "inject", "unit": "main", "fact": "caae9592917719a41b601b678a8e6ddf"},
+    {"id": "leader-tired", "do": "inject", "unit": "main", "fact": "e6f2fc5d73d88064583cb828801212f4"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "dies", "do": "inject", "unit": "riderMount", "damage": 900, "kills": true},
+    {"id": "dies-second", "do": "inject", "unit": "secondMount", "damage": 900, "kills": true},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "up", "do": "mount", "actor": "rider"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}

@@ -67,6 +67,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
             if (!PlanWriting()) fixtureAdmission.AssertLive();
+            planPolicy?.VerifyEffective();
             if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The plan's combat mode was changed by something else");
         }
 
@@ -117,6 +118,8 @@ namespace KingmakerMountedCombat.Diagnostics
             foreach (var unit in fixturePair ?? new UnitEntityData[0])
                 // The native end of turn-based combat turns every controllable character's AI on again (CombatController.HandleCombatEnd).
                 if ((bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
+            if (planFallen != null) foreach (var unit in planFallen.Keys)
+                if (unit.IsInState && (bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
             foreach (var service in new[] { fixtureTargets, challengeBystander })
                 if (service?.Target != null && service.CombatMemoryQueued && !service.CombatMemoryRemoved && service.Target.Descriptor.State.IsConscious &&
                     !service.RefreshBidirectionalCombatMemoryLease())
@@ -134,8 +137,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private IEnumerator PlanFrames(int frames)
         {
-            var until = Time.frameCount + frames;
-            return PlanWait(() => Time.frameCount >= until, 20, "frames");
+            var until = PlanFrame() + frames;
+            return PlanWait(() => PlanFrame() >= until, 20, "frames");
         }
 
         // The plan of this run, only if the delivered manifest of reviewed plans lists its exact name, hash and run.
@@ -177,7 +180,10 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanBind("ownerMount", fixtureAdmission.Horse);
             PlanBind("main", game.Player.MainCharacter.Value);
             yield return PlanWait(() => planUnits.Values.All(unit => unit.Commands.Empty), 20, "an idle party");
-            PlanLease(planUnits.Values.ToArray());
+            // A companion that lies finally dead in the save this plan begins from is held as one that dies in a plan (PlanFatal): outside the common lease.
+            var lying = RuntimeRequest.RecoveryInput(request.RunId) == null ? new UnitEntityData[0] : planUnits.Values.Where(unit => unit.Descriptor.State.IsFinallyDead).ToArray();
+            foreach (var unit in lying) { (planFallen = planFallen ?? new Dictionary<UnitEntityData, bool>()).Add(unit, (bool)PartyAi.GetValue(unit)); unit.IsAIEnabled = false; }
+            PlanLease(planUnits.Values.Except(lying).ToArray());
 
             planTrace = new CavalierPlanTrace(CavalierPlanTrace.NativeDie, PlanName, () => Time.frameCount, PlanHeld, planUnits.Values, PlanOrderOf);
             if (fixtureAdmission.CotwComparison) planTrace.ChargeObservation = ObserveCotwCharge;
@@ -192,6 +198,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var row = new JObject { ["id"] = step["id"], ["do"] = step["do"], ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                     rows.Add(row);
+                    PlanRejoin((string)step["id"]);
                     var result = new JObject();
                     planTrace.BeginStep(step, result);
                     var observed = PlanStepUnits.Named(step).Where(name => planUnits.ContainsKey((string)name)).Select(PlanUnit)
@@ -241,6 +248,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 var spec = (JObject)actor.Value;
                 var record = new JObject();
                 into[actor.Name] = record;
+                if ((bool?)spec["saved"] ?? false)
+                {
+                    // Nobody is hired and nobody is levelled: he and his companion are what the loaded save holds.
+                    var kept = fixtureAdmission.AdmitSavedHire((int)spec["level"], PlanCeiling(actor.Name), (string)spec["mount"]);
+                    yield return PlanWait(() => kept.IsInState && kept.Descriptor.Pet.IsInState && kept.View != null && kept.Descriptor.Pet.View != null, 20, "the saved rider and his companion");
+                    PlanBind(actor.Name, kept);
+                    PlanBind(actor.Name + "Mount", kept.Descriptor.Pet);
+                    record["saved"] = true; record["levels"] = new JArray(); record["sheet"] = PlanSheet(kept, graph); record["granted"] = PlanGranted(kept); record["ranks"] = new JArray(PlanRank(kept));
+                    continue;
+                }
                 var build = PlanBuild(graph, spec, "KMC Plan " + actor.Name);
                 record["levels"] = build.Levels;
                 var prior = game.Player.PartyCharacters.Select(u => u.Value).ToArray();
@@ -289,9 +306,13 @@ namespace KingmakerMountedCombat.Diagnostics
             var pet = unit.Descriptor.Pet;
             var petLevels = new JArray();
             into["petLevels"] = petLevels;
+            // For the recovery plans: the companion rank and its experience after each settled level, the measure of a retraining's own (PlanRebuild).
+            var ranks = RuntimeRequest.RecoveryRun(request.RunId) ? new JArray() : null;
+            if (ranks != null) into["ranks"] = ranks;
             while (true)
             {
                 yield return PlanWait(() => ChallengePetSettled(unit, pet, petLevels), 30, "the companion's native level");
+                ranks?.Add(PlanRank(unit));
                 if (unit.Descriptor.Progression.CharacterLevel >= to) yield break;
                 PlanChoices(build, spec, unit.Descriptor.Progression.CharacterLevel + 1);
                 if (request.CavalierPlan.Name == "marks-l12")
@@ -546,8 +567,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { if (planTextures != null) PlanTexturesBack(); }
                 finally
                 {
-                    planTrace.Dispose();
-                    plan["diceReleased"] = planTrace.DiceReleased;
+                    try { PlanRecoveryBack(); }
+                    finally
+                    {
+                        planTrace.Dispose();
+                        plan["diceReleased"] = planTrace.DiceReleased;
+                    }
                 }
             }
         }

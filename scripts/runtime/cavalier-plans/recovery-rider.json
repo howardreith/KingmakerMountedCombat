@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "name": "recovery-rider",
+  "purpose": "A rider who is knocked out beside a healthy Horse. Out of a fight the game puts everyone who is out cold, but not finally dead, on their feet in the same moment, with one hit point for each level (UnitReturnToConsciousController), so no rest ever begins with a rider out cold. The rider is hurt, the stock Dog of a halfling lies dead for good. A full camp in the wild heals the rider and brings back the Dog. The Horse, which needs no revival, gets none: it is the same healthy animal and carries its rider again.",
+  "cases": [
+    "the rider is knocked out and up again at once beside a healthy Horse, and the stock Dog is dead for good",
+    "the camp is one full rest that brings back the Dog alone",
+    "the stock Dog comes back as it was",
+    "the rider is healed and the Horse is untouched",
+    "the Horse is ridden and left again"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "name", "do": "rename", "unit": "riderMount", "name": "Bramble"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "out-cold", "do": "inject", "unit": "rider", "damage": 33},
+    {"id": "dies-second", "do": "inject", "unit": "secondMount", "damage": 900, "kills": true},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "horse-lane", "do": "arena", "actor": "rider"},
+    {"id": "horse-up", "do": "mount", "actor": "rider"},
+    {"id": "horse-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "horse-off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}

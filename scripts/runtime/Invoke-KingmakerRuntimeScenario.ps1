@@ -452,7 +452,8 @@ $cavalierLiveCreated=$false
 $lionColdPhase = $Scenario -ceq 'cavalier-own-cold' -and (Test-KmcLionReload $RunId)
 $markColdPhase = $Scenario -ceq 'cavalier-own-cold' -and (Test-KmcMarkReload $RunId)
 $passageColdPhase = $Scenario -ceq 'cavalier-own-cold' -and (Get-KmcCavalierPassage $RunId)
-if (($lionColdPhase -or $markColdPhase -or $passageColdPhase) -and ((Test-Path -LiteralPath $cavalierLivePath) -or (Test-Path -LiteralPath $cavalierAuthorizationPath))) {
+$recoveryColdPhase = $Scenario -ceq 'bearboar-cold' -and (Test-KmcRecoverySave $RunId)
+if (($lionColdPhase -or $markColdPhase -or $passageColdPhase -or $recoveryColdPhase) -and ((Test-Path -LiteralPath $cavalierLivePath) -or (Test-Path -LiteralPath $cavalierAuthorizationPath))) {
     throw 'An earlier Cavalier launch phase or authorization needs verification before the active reload.'
 }
 # Parameter-shape refusals depend on the request alone: they are decided before the budget is
@@ -507,6 +508,8 @@ if([string]$Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','
     }
     if(-not$PSBoundParameters.ContainsKey('TimeoutSeconds')){$TimeoutSeconds=600}
     elseif($TimeoutSeconds-lt600){throw 'The Cavalier isolated-cold scenario requires its declared 600-second outer budget.'}
+    # The load of a recovery save goes on to two real rests inside a 540-second host deadline.
+    if((Test-KmcRecoverySave $RunId)-and$TimeoutSeconds-lt780){if($PSBoundParameters.ContainsKey('TimeoutSeconds')){throw 'The load of a recovery save requires its declared 780-second outer budget.'};$TimeoutSeconds=780}
 }
 if($BootstrapOfflineCloudEvidence -and [string]$Scenario -cne 'mod-load-smoke'){
     throw '-BootstrapOfflineCloudEvidence is restricted to the no-save mod-load-smoke scenario.'
@@ -527,6 +530,7 @@ $f1Budget=Read-KmcWorkflowBudget $repoRoot (Get-KmcWorkflowBudgetId '')
 if([string]$Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-own-cold','bearboar-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')){
     $cavalierColdSource=Get-KmcCavalierColdSource $labRoot $f1Budget.Record $PersistenceSourceRunId $ExpectedPersistenceSourceSha256 -SpentCheckpoint:($Scenario -ceq 'cavalier-challenge-reload') -ChargeCheckpoint:($Scenario -ceq 'cavalier-strike-cold') -PartyCheckpoint:($Scenario -ceq 'cavalier-party-cold') -OwnCheckpoint:($Scenario -ceq 'cavalier-own-cold') -ConsumerRunId $RunId
     if ($Scenario -ceq 'bearboar-cold' -and (Test-KmcDwarfHorseSave $RunId) -and ($BearBoarColdTransfer -cne 'carry' -or $BearBoarColdExpect -cne 'restored')) { throw 'The dwarf''s load on the Horse needs -BearBoarColdTransfer carry and -BearBoarColdExpect restored.' }
+    if ($Scenario -ceq 'bearboar-cold' -and (Test-KmcRecoverySave $RunId) -and ($BearBoarColdTransfer -cne 'none' -or $BearBoarColdExpect -cne 'on-foot' -or $BearBoarColdWaitSeconds -ne 0)) { throw 'The load of a recovery save needs -BearBoarColdExpect on-foot and nothing else.' }
     if (Test-KmcBoundProducerRun $RunId) {
         if (!$PackagePath -or ![IO.Path]::IsPathRooted($PackagePath)) {throw 'Use the exact absolute checkpoint package path.'}
         Assert-KmcStrikeProducerPackage $labRoot $RunId $PersistenceSourceRunId $PackagePath (Read-KmcJson ($PackagePath+'.manifest.json'))
@@ -1089,6 +1093,8 @@ try{
         if($Scenario -ceq 'bearboar-cold'){Assert-KmcBearBoarSameSource $cavalierColdSource $currentColdSource}
         # Ordinary cold uses the identical candidate. The combat selection accepts only the verified foundation producer.
         if($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $currentColdSource $RunId }
+        # A recovery save may be an earlier build's: its writer was verified as it stands, and the root below names the build that loads it.
+        elseif($Scenario -ceq 'bearboar-cold' -and (Test-KmcRecoverySave $actualRunId)){Write-Host ('Recovery save written by '+$currentColdSource.commit+' '+$currentColdSource.dllSha256)}
         elseif($currentColdSource.dllSha256-cne[string]$manifest.dllSha256-or$currentColdSource.commit-cne[string]$manifest.commit){throw 'The cold producer ran another candidate than this package.'}
         Assert-KmcNotReparsePoint $runtimeStaging 'runtime staging root'
         $coldRoot=Assert-KmcChildPath (Join-Path $runtimeStaging ('persistence-'+$actualRunId)) $runtimeStaging 'owned isolated cold root'
@@ -1097,7 +1103,7 @@ try{
         [void][IO.Directory]::CreateDirectory((Join-Path $coldRoot 'Areas'))
         Assert-KmcNotReparsePoint $coldRoot 'owned isolated cold root'
         $inputLeaf=if ($Scenario -ceq 'cavalier-strike-cold') { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($Scenario -ceq 'cavalier-party-cold') { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($Scenario -ceq 'cavalier-own-cold') { $script:KmcOwnLeaf } elseif ($Scenario -ceq 'cavalier-challenge-reload') { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
-        if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId }
+        if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId } elseif ($Scenario -ceq 'cavalier-plan') { $inputLeaf = Get-KmcPlanInputLeaf $actualRunId }
         if ($currentColdSource.request.manual.fileName -cne $inputLeaf) { throw 'Wrong verified Manual for locked staging.' }
         $coldCopy=Join-Path (Join-Path $coldRoot 'Saved Games') $inputLeaf
         Copy-Item -LiteralPath $currentColdSource.path -Destination $coldCopy
@@ -1115,7 +1121,7 @@ try{
             sourceSha256=$ExpectedPersistenceSourceSha256;producerRunId=$PersistenceSourceRunId;saveRoot=(Join-Path $coldRoot 'Saved Games')
             packageSha256=[string]$manifest.packageSha256;dllSha256=[string]$manifest.dllSha256;declaredOperations=$coldOperations}
         # The pair and the build as the producer was read again under the lock: the game compares both with its request before it loads.
-        if ($Scenario -ceq 'bearboar-cold') { $coldOwner['commit'] = [string]$currentColdSource.commit; $coldOwner['pair'] = $currentColdSource.pair }
+        if ($Scenario -ceq 'bearboar-cold') { $coldOwner['commit'] = $(if (Test-KmcRecoverySave $actualRunId) { [string]$manifest.commit } else { [string]$currentColdSource.commit }); $coldOwner['producerCommit'] = [string]$currentColdSource.commit; $coldOwner['pair'] = $currentColdSource.pair }
         Write-KmcJsonAtomic (Join-Path $coldRoot 'owner.json') $coldOwner
     }
     if($isSaveBacked){
@@ -1461,7 +1467,7 @@ try{
         $cavalierAuthorizationIssued=$true
         $cavalierLiveStream=[IO.File]::Open($cavalierLivePath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
         $cavalierLiveCreated=$true
-    } elseif ($markColdPhase -or $passageColdPhase) {
+    } elseif ($markColdPhase -or $passageColdPhase -or $recoveryColdPhase) {
         $cavalierLiveStream=New-KmcActiveColdPhase $runtimeState $Scenario $actualRunId
         $cavalierLiveCreated=$true
     } elseif ($lionColdPhase) {
@@ -1978,7 +1984,7 @@ finally{
                 [ordered]@{name=$_.Name;directory=[bool]$_.PSIsContainer;length=$(if($_.PSIsContainer){0}else{[long]$_.Length});sha256=$(if($_.PSIsContainer){$null}else{Get-KmcSha256 $_.FullName})} })
             $expectedLeaves = @{}
             $inputLeaf=if ($Scenario -ceq 'cavalier-strike-cold') { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($Scenario -ceq 'cavalier-party-cold') { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($Scenario -ceq 'cavalier-own-cold') { $script:KmcOwnLeaf } elseif ($Scenario -ceq 'cavalier-challenge-reload') { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
-            if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId }
+            if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId } elseif ($Scenario -ceq 'cavalier-plan') { $inputLeaf = Get-KmcPlanInputLeaf $actualRunId }
             $expectedLeaves[$inputLeaf] = $ExpectedPersistenceSourceSha256
             # Bear and Boar: a plan that ended in save leaves its one declared Manual beside its input.
             if ($Scenario -ceq 'cavalier-plan' -and (Test-KmcBearBoarWriter $actualRunId)) {

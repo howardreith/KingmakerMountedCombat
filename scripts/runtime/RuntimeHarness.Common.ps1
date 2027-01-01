@@ -5581,10 +5581,13 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
         'schemaVersion','evidenceKind','runId','scenario','branch','commit','productVersion','createdAtUtc',
         'initial','selectionDisabled','selectionReenabled','assertions','assertionPassCount','assertionFailCount','errors','status'
     ) 'horse companion registration evidence'
-    if (-not (Test-KmcExactJsonInteger $artifact.schemaVersion) -or [long]$artifact.schemaVersion -ne 1 -or
+    if (-not (Test-KmcExactJsonInteger $artifact.schemaVersion) -or @(1,2) -notcontains [long]$artifact.schemaVersion -or
         [string]$artifact.evidenceKind -cne $kind) {
         throw 'Horse companion registration schema or evidence kind is invalid.'
     }
+    # Schema 2 is the evidence of the builds whose companions come back at a party's rest: it says so in every snapshot, and the Horse has the two components
+    # for it. The version cannot tell the two apart by itself: the published 0.3.8 still writes schema 1, and the repair was built under that number.
+    $restRecovery = [long]$artifact.schemaVersion -eq 2
     foreach ($name in @('runId','scenario','branch','commit','productVersion')) {
         if ($artifact.$name -isnot [string] -or $Request.$name -isnot [string] -or -not [string]::Equals($artifact.$name, $Request.$name, [StringComparison]::Ordinal)) {
             throw "Horse companion registration identity mismatch: $name"
@@ -5646,11 +5649,18 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
         if (-not $capturesBase -and ([string]$Request.productVersion -cnotmatch '^([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z' -or [version]$Matches[1] -ge [version]'0.3.2')) {
             throw 'Horse companion registration does not name its captured Ranger list, which this product version must do.'
         }
+        # Nothing after 0.3.8 may write the older schema, and nothing before it can have written the newer one.
+        if ($capturesBase -and ([string]$Request.productVersion -cnotmatch '^([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z' -or
+            $(if ($restRecovery) { [version]$Matches[1] -lt [version]'0.3.8' } else { [version]$Matches[1] -gt [version]'0.3.8' }))) {
+            throw 'Horse companion registration is of a schema that this product version does not write.'
+        }
+        if ($restRecovery -and -not $capturesBase) { throw 'Horse companion registration mixes the newest schema with the oldest snapshots.' }
         $rangerOriginal = 7; $rangerAppended = 8
         if ($capturesBase) {
             $snapshotProperties += @('rangerBaseOptionCount','rangerAddedOptionGuids','rangerOriginalInPlace',
                 'ridingDogUnitGuid','ridingDogFeatureGuid','ridingDogSelectionGuids','ridingDogFailure')
         }
+        if ($restRecovery) { $snapshotProperties += @('stockResurrectOnRestComponents','ownResurrectOnRestComponents') }
         foreach ($snapshotName in @('initial','selectionDisabled','selectionReenabled')) {
             if ($null -eq $artifact.$snapshotName) { throw "PASS horse companion registration omitted snapshot: $snapshotName" }
             Assert-KmcExactProperties $artifact.$snapshotName $snapshotProperties "horse companion registration $snapshotName snapshot"
@@ -5728,7 +5738,7 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
             [long]$initial.upgradeLevel -ne 4 -or [string]$initial.biteName -cne 'Bite1d4' -or
             [string]$initial.hoofGuid -cne 'b0e472a49ff2a294f93faa3ab757a4a5' -or
             [string]$initial.hoofName -cne 'Hoof1d4' -or [long]$initial.naturalAttackCount -ne 3 -or
-            [long]$initial.unitComponentCount -ne 2 -or [long]$initial.upgradeComponentCount -ne 2 -or
+            [long]$initial.unitComponentCount -ne $(if ($restRecovery) { 4 } else { 2 }) -or [long]$initial.upgradeComponentCount -ne 2 -or
             [long]$initial.strength -ne 16 -or [long]$initial.dexterity -ne 13 -or
             [long]$initial.constitution -ne 15 -or [long]$initial.intelligence -ne 2 -or
             [long]$initial.wisdom -ne 12 -or [long]$initial.charisma -ne 6 -or
@@ -5745,7 +5755,17 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
             $artifact.selectionReenabled.rangerSelectionDesired -ne $true) {
             throw 'PASS horse companion registration exact disable/re-enable lease snapshots are wrong.'
         }
+        if ($restRecovery) {
+            foreach ($snapshotName in @('initial','selectionDisabled','selectionReenabled')) {
+                foreach ($flag in @('stockResurrectOnRestComponents','ownResurrectOnRestComponents')) {
+                    if ($artifact.$snapshotName.$flag -isnot [bool] -or -not $artifact.$snapshotName.$flag) { throw "Horse companion registration does not show the native rest recovery: $snapshotName $flag" }
+                }
+                if (-not (Test-KmcExactJsonInteger $artifact.$snapshotName.unitComponentCount) -or [long]$artifact.$snapshotName.unitComponentCount -ne 4) { throw "Horse companion registration has not the Horse's four components: $snapshotName" }
+            }
+        }
+        elseif ($assertionNames.Contains('native-rest-recovery-contract')) { throw 'Horse companion registration mixes the older schema with the newer assertion.' }
         foreach ($requiredAssertion in @(
+            $(if ($restRecovery) { 'native-rest-recovery-contract' })
             'registration-state','initialized-blueprint-library','exact-library-identities','add-pet-contract',
             'companion-class-contract','native-dying-condition-contract','native-view-size-speed','base-ability-scores','natural-attack-loadout',
             'rank-four-upgrade','localization-contract','ranger-append','exact-disable-restore','exact-reenable-append'

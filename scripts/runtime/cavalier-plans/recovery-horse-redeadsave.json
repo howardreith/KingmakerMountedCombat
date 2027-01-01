@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "name": "recovery-horse-redeadsave",
+  "purpose": "The game's own retraining of a rider from a loaded save. The run begins from the save that recovery-horse-deadsave wrote under the same number, in which the level 3 Cavalier's Horse lies finally dead. The Cavalier becomes a Gendarme, the companion rank and the experience of the Horse are read after each level, and a third save of the campaign holds the new Horse. A fresh process then loads it (cav08-recovery-cold-horse-redeadsave-*).",
+  "cases": [
+    "the run begins with the saved rider and the saved Horse, which lies finally dead until the retraining",
+    "the retrained Gendarme has a new Horse of rank 3, level 3 and 5,000 experience",
+    "the save holds the new Horse alive"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse", "saved": true}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "loaded", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "still", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "later", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "gendarme", "do": "retrain", "actor": "rider", "class": "Cavalier", "archetype": "Archetype.Gendarme", "order": "Sword", "mount": "Horse"},
+    {"id": "retrained", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "while", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "settled", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "save", "do": "save"}
+  ]
+}
