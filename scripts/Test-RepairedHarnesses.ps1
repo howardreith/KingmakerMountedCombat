@@ -56,6 +56,8 @@ $rows=@(
     # Which loaders this machine has decides the rest; the script itself reports each one it could not judge, and a judged one that fails is a failure.
     @{script='Test-UmmLoaderContractChecks.ps1';line='UMM LOADER CONTRACT CHECKS';atLeast=17}
     # The earlier passes that this sprint retains (T04, T05, T08).
+    # The refused settlement of a run and its reviewed recovery (K07), with a throwaway registry key and folder. Each of its checks is shown.
+    @{script='Test-CavalierDisplay.ps1';line='CAVALIER DISPLAY';checks=79;show=$true}
     @{script='Test-ChargeOwnershipContracts.ps1';line='CHARGE OWNERSHIP ADAPTER';checks=178}
     @{script='chunk7/Test-Chunk7SixPairNativeOwnership.ps1';line='SIX-PAIR NATIVE OWNERSHIP';checks=42}
     @{script='chunk7/Test-Chunk7SixPairArchiveAdapter.ps1';line='SIX-PAIR ARCHIVE ADAPTER';checks=51}
@@ -152,7 +154,7 @@ while($waiting.Count-ne0-or$running.Count-ne0){
         [void]$running.Remove($each);$row=$each.row;$text=$each.out.GetAwaiter().GetResult();$errors=$each.err.GetAwaiter().GetResult();$code=$each.process.ExitCode
         $verdict=Get-HarnessVerdict $row $code $text
         switch($verdict.result){
-            'pass'{$pass++;Write-Output ('PASS '+$row.script+' | '+$verdict.line)}
+            'pass'{$pass++;Write-Output ('PASS '+$row.script+' | '+$verdict.line);if($row.ContainsKey('show')){$text-split"\r?\n"|Where-Object{$_-clike'PASS *'}|ForEach-Object{Write-Output ('    '+$_)}}}
             'not run'{$missing++;Write-Output ('NOT RUN '+$row.script+' | '+$verdict.line)}
             default{$fail++;Write-Output ('FAIL '+$row.script+" exit=${code}: "+$verdict.why+' | '+$verdict.line);Write-Output (@(($text+$errors)-split"\r?\n"|Where-Object{$_}|Select-Object -Last 8)-join[Environment]::NewLine)}
         }
