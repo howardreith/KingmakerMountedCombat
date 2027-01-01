@@ -210,7 +210,7 @@ namespace KingmakerMountedCombat.Integration
             var shown = references.Where(works).Concat(references.Where(reference => told(reference) && !works(reference)).GroupBy(way).Select(same => same.First()))
                 .Concat(references.Where(reference => !works(reference) && !told(reference)).GroupBy(who).Select(creature => creature.First())).Take(ShownReferences).ToArray();
             var first = new List<string>();
-            if (references.Any(works)) first.Add("finish or cancel the work with Craft Magic Items before anything else (a respec would lose it and what was paid for it, and a piece that was sold has to be bought back to finish it)");
+            if (references.Any(works)) first.Add("finish or cancel the work with Craft Magic Items before anything else (a respec would lose it and what was paid for it, and a piece that was sold may have to be bought back to finish it)");
             if (references.Any(told)) first.Add("do what stands beside each effect, ability or spell that still has to do with a suit or with KMC");
             if (references.Any(holds)) first.Add("sell every suit of barding to a merchant like Oleg");
             if (references.Any(reference => !works(reference) && !told(reference) && !holds(reference) && !remembers(reference))) first.Add("remove or respec that companion or character and let its effects end");

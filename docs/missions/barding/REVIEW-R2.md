@@ -164,6 +164,10 @@ Codex read `3fa3302a`: ready for guarded games, not for the draft. "Before" is t
 | Work that only later comes to a bonded item | A ring can become the bonded item while work on it waits, and Craft Magic Items lets the work of a ring that was sold go over to another of its kind, a bonded one too. The box saw neither beforehand | It does not guess. Whoever has unfinished work is told to ask again once it is finished, before anybody is respecced or dismissed | 4 of 4 fail | 4 of 4 pass |
 | What cancelling gives back | "What was paid": a scroll used up for the work does not come back | "The money" | read in the code | read in the code |
 
+### And its twelfth reading
+
+Codex read `547e70e1`: ready for guarded games; both findings of the eleventh reading repaired. One sentence of the box, older than that commit, was still untrue: a suit that was sold "has to" be bought back to finish the work on it. Craft Magic Items goes on with a spare of the same kind if the party has one, so buying the first back could cost 75 gold for nothing. It now says "may have to".
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise
