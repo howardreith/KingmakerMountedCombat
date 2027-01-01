@@ -550,6 +550,8 @@ namespace KingmakerMountedCombat.Tests
             // Two Halflings on a dipping back, between the phases played below: 74 and 75 mm with a drop that begins with a jump.
             play(3, 6, 2, 7, 1, -0.039f, true, -1, step => 8f * (float)Math.Sin(3f + 0.25f * step), step => 19f, 0.071f, 0.050f, "a Halfling between the phases, ", 0f, 0f);
             play(3, 6, 2, 7, 6, -0.039f, true, -1, step => 8f * (float)Math.Sin(3.06f + 0.25f * step), step => 19f, 0.071f, 0.050f, "another Halfling between the phases, ", 0f, 0f);
+            // A Gnome on a back that is turned by less than that: the knee went 64 mm, and bent by 32 degrees, out of a leg that was all but straight.
+            play(3, 6, 2, 7, 3, 0.039f, true, 1, step => 8f * (float)Math.Sin(2.07f + 0.25f * step), step => -19f, 0.060f, 0.055f, "a leg all but straight, ", -14f, 0f);
             for (var rider = 0; rider <= 8; rider++) for (var dog = rider + 1; dog <= 8; dog++) for (var change = 0; change < 9; change++)
             {
                 int nextRider = rider + change / 3 - 1, nextDog = dog + change % 3 - 1; if (nextRider < 0 || nextDog > 8 || nextDog <= nextRider) continue;
@@ -558,15 +560,15 @@ namespace KingmakerMountedCombat.Tests
                         play(rider, dog, nextRider, nextDog, body, lean, upright, side, step => 8f * (float)Math.Sin(start + 0.25f * step), step => dip == 99f ? 19f * (float)Math.Sin(0.7f + start + 0.17f * step) : dip, dip == 0f ? 0.064f : 0.073f, dip == 0f ? 0.058f : 0.061f, dip == 0f ? "" : "back dipping by " + dip + ", ", 0f, 0f);
             }
             // Closely spaced phases over the changes that begin or end beyond three sizes, where the leg passes over to hanging still: with the hips as they stand and as an idle clip closes them,
-            // on a back that dips and is straight or turned to either side. Sizes that differ equally draw the same leg, so each difference is played once.
+            // on a back that dips and is straight or turned to either side, a little or much. Sizes that differ equally draw the same leg, so each difference is played once.
             var passing = (from apart in Enumerable.Range(1, 8) from change in Enumerable.Range(0, 9) let rider = Math.Max(0, 1 - change / 3) let dog = rider + apart let nextRider = rider + change / 3 - 1 let nextDog = dog + change % 3 - 1
                 where dog <= 8 && nextDog <= 8 && nextDog > nextRider && Math.Max(apart, nextDog - nextRider) >= 4 && Math.Min(apart, nextDog - nextRider) <= 4 from body in Enumerable.Range(0, 12) select new[] { rider, dog, nextRider, nextDog, body }).ToArray();
             System.Threading.Tasks.Parallel.ForEach(passing, one =>
             {
-                foreach (var close in new[] { 0f, 0.0552f, 0.0393f }) foreach (var lean in new[] { -0.039f, 0.039f }) for (var side = -1; side <= 1; side += 2) for (var phase = 0; phase < 63; phase++) foreach (var dip in new[] { 19f, -19f }) foreach (var yaw in new[] { 0f, 20f, -20f })
+                foreach (var close in new[] { 0f, 0.0552f, 0.0393f }) foreach (var lean in new[] { -0.039f, 0.039f }) for (var side = -1; side <= 1; side += 2) for (var phase = 0; phase < 63; phase++) foreach (var dip in new[] { 19f, -19f }) foreach (var yaw in new[] { 0f, 8f, -8f, 14f, -14f, 20f, -20f })
                     play(one[0], one[1], one[2], one[3], one[4], lean, true, side, step => 8f * (float)Math.Sin(0.1f * phase + 0.25f * step), step => dip, 0.073f, 0.061f, "back turned by " + yaw + ", dipping by " + dip + ", phase " + phase + ", hips " + close + ", ", yaw, close);
             });
-            TestRunner.True(ways == 566786 + 4 + passing.Length * 4536, "Only " + ways + " ways were played.");
+            TestRunner.True(ways == 566786 + 5 + passing.Length * 10584, "Only " + ways + " ways were played.");
         }
         private const float StepOfOne = 0.044f, StepOfBoth = 0.060f; // The longest steps are those of the seat before this bound (0.0432 and 0.0586, between two and three sizes); its knees went 0.0451 and 0.0618.
 
