@@ -820,6 +820,10 @@
         "scripts/Test-PlanStepUnits.ps1",
         "scripts/Test-GrowingMountReader.ps1",
         "scripts/Test-PlanFrames.ps1",
+        "scripts/Test-FrameRecord.ps1",
+        "scripts/runtime/FrameRecord.ps1",
+        "scripts/runtime/KmcFrameRecord.cs",
+        "scripts/runtime/Write-FrameRecord.ps1",
         "src/KingmakerMountedCombat/Diagnostics/FrameRecorder.cs"
       ],
       "focusedTests": [
@@ -831,6 +835,7 @@
         "Test-PlanStepUnits.ps1",
         "Test-GrowingMountReader.ps1",
         "Test-PlanFrames.ps1",
+        "Test-FrameRecord.ps1",
         "Test-CavalierPlanTraceBinding.ps1",
         "Test-CavalierBondAfter.ps1",
         "Test-CavalierPartnerCover.ps1",
