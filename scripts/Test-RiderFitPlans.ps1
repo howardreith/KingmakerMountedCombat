@@ -31,9 +31,14 @@ function Get-BarebackShots($Run, [string]$Step, [int]$Count) { return @((Get-Kmc
 function Case([string]$Name, [scriptblock]$Body) { try { & $Body; $script:said += 'ok ' + $Name } catch { $script:said += 'no ' + $Name + ': ' + $_.Exception.Message } }
 '@)
 $animals = [ordered]@{ dog = 'Dog'; wolf = 'Wolf'; elk = 'Elk'; smilodon = 'Smilodon'; leopard = 'Leopard'; monitorlizard = 'Monitor Lizard' }
+# The columns of the looks the host keeps one by one are read from its own source.
+$source = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BarebackPlan.cs'))
+$lookFields = @(foreach ($start in 'JArray PlanLookFields()','string[] PlanLookPlaces','string[] PlanLookValues') { $at = $source.IndexOf($start); $open = $source.IndexOf('{', $at); [Regex]::Matches($source.Substring($open, $source.IndexOf('}', $open) - $open), '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value } })
+Check ($lookFields.Count -eq 60 -and @($lookFields | Select-Object -Unique).Count -eq 60) 'the host names sixty columns of a look'
+function New-Lines([string]$Wait, [int]$Count) { return ,@(1..$Count | ForEach-Object { '["' + $Wait + '",' + (800 + 6 * $_) + ',false,false,false' + ',0.1' * 55 + ']' }) }
 # The look at a seat between two steps, as the host reports it: of a pair that only stood, or one that moved.
 function New-Look([string]$Wait, [int]$Moving, [double]$Turn) {
-    return [pscustomobject]@{ frames = 140; framesByStep = [pscustomobject]@{ $Wait = 140 }; legsOnOneSideByStep = [pscustomobject]@{}; maximumHipsOffSeat = 0.008; worstHipsOffSeat = "$Wait@805"; lookFields = @(1..58); looks = @('[]') * 140; looksLost = 0; moving = $Moving; acting = 0; striking = 5; fault = $null; framesLegsOnOneSide = 0; maximumHipsInside = 0.0; maximumHipsAboveSurface = 0.2; worstHips = ''; maximumThighInside = 0.0; maximumKneeInside = 0.0; maximumShinInside = 0.01; maximumFootInside = 0.02
+    return [pscustomobject]@{ frames = 140; framesByStep = [pscustomobject]@{ $Wait = 140 }; legsOnOneSideByStep = [pscustomobject]@{}; maximumHipsOffSeat = 0.008; worstHipsOffSeat = "$Wait@805"; lookFields = $lookFields; looks = New-Lines $Wait 140; looksLost = 0; moving = $Moving; acting = 0; striking = 5; fault = $null; framesLegsOnOneSide = 0; maximumHipsInside = 0.0; maximumHipsAboveSurface = 0.2; worstHips = ''; maximumThighInside = 0.0; maximumKneeInside = 0.0; maximumShinInside = 0.01; maximumFootInside = 0.02
         worstLeg = ''; maximumBackTiltDegrees = 3.0; maximumBackYawDegrees = $Turn + 2; worstYaw = 'stood@900'; stillYaw = (New-Object psobject -Property @{ $Wait = $Turn }); maximumDeclaredTopError = 0.01; maximumRiderEntityDistance = 0.3; headFrames = 140; headBoneFrames = 0; minimumHeadBoneToTrunk = $null; worstHeadBone = $null
         minimumHeadToTrunk = 0.5; worstHead = ''; framesHeadUnclear = 0; firstHeadUnclear = $null; minimumHeadGap = 0.3; meshFrames = 140; meshFault = $null; meshDeepest = [pscustomobject]@{ shin = 0.03; boot = 0.05 }; meshWorst = [pscustomobject]@{ shin = "$Wait@800"; boot = "$Wait@801" } }
 }
@@ -133,7 +138,7 @@ foreach ($answer in $answers) {
         & $bad 'one frame without the drawn rider on the way into the seat' 'was measured in 139 of 140 frames' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.meshFrames = 139 }
         & $bad 'a lost surface on the way into the seat' 'could not be measured: no live surface' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.fault = 'no live surface under the seat'; $w.frames = $w.headFrames = $w.meshFrames = 11 }
         & $bad 'a way into the seat without one frame' 'Nobody watched the way into the pose' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.frames = $w.headFrames = $w.meshFrames = 0 }
-        & $bad 'a frame of the Mount order, and none of the settling' 'measured on no frame of settle-elf-female-0' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.frames = $w.headFrames = $w.meshFrames = 1; $w.looks = @('[]'); $w.framesByStep = [pscustomobject]@{ 'on-elf-female-0' = 1 } }
+        & $bad 'a frame of the Mount order, and none of the settling' 'measured on no frame of settle-elf-female-0' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.frames = $w.headFrames = $w.meshFrames = 1; $w.looks = New-Lines 'on-elf-female-0' 1; $w.framesByStep = [pscustomobject]@{ 'on-elf-female-0' = 1 } }
         & $bad 'a way into the seat that does not tell its steps' 'measured on no frame of settle-elf-female-0' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.PSObject.Properties.Remove('framesByStep') }
         & $bad 'a frame of the Mount order beside those of the settling' '' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.framesByStep = [pscustomobject]@{ 'on-elf-female-0' = 1; 'settle-elf-female-0' = 139 } }
         & $bad 'legs that crossed over while the rider settled' 'both legs were on one side in 2 frames of settle-elf-female-0' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.framesLegsOnOneSide = 2; $w.legsOnOneSideByStep = [pscustomobject]@{ 'settle-elf-female-0' = 2 } }
@@ -143,7 +148,14 @@ foreach ($answer in $answers) {
         & $bad 'a rule position far away while the rider settled' 'the rule position reached 0.9' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.maximumRiderEntityDistance = 0.9 }
         & $bad 'a seat point off the coat while the rider settled' 'the seat point erred 0.1' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.maximumDeclaredTopError = 0.1 }
         & $bad 'hips six centimetres beside the saddle while the rider settled' 'the hips were 0.06 m off their place' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.maximumHipsOffSeat = 0.06 }
-        & $bad 'a way into the seat that lost one of its looks' '139 of 140 looks were kept' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.looks = @('[]') * 139 }
+        & $bad 'a way into the seat that lost one of its looks' '139 of 140 looks were kept' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.looks = New-Lines 'settle-elf-female-0' 139 }
+        & $bad 'one frame without the field of its looks' '0 of 1 looks were kept' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.frames = $w.headFrames = $w.meshFrames = 1; $w.PSObject.Properties.Remove('looks') }
+        & $bad 'looks without their values' 'is not whole or was kept twice' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.looks = @('[]') * 140 }
+        & $bad 'one look kept twice' 'is not whole or was kept twice' { $w = (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast; $w.looks[7] = $w.looks[6] }
+        & $bad 'looks that do not name the saddle size' 'do not name their columns: saddleSize' { $w = (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast; $w.lookFields = @($w.lookFields | ForEach-Object { $_ -creplace '^saddleSize$','size' }) }
+        & $bad 'a fault while the rider before came down' 'The dismount before on-elf-female-0 could not be measured' { $w = New-Look 'off-halforc-male-0-left' 0 0; $w.fault = 'no live surface'; (Get-KmcPlanRow $r 'on-elf-female-0').result.watched = $w }
+        & $bad 'a last dismount that lost its looks' '0 of 140 looks were kept' { $w = New-Look 'off-human-male-0-left' 0 0; $w.looks = @(); (Get-KmcPlanRow $r 'release').result.watched = $w }
+        & $bad 'legs that cross as the rider comes down' '' { $w = New-Look 'off-halforc-male-0-left' 0 0; $w.legsOnOneSideByStep = [pscustomobject]@{ 'off-halforc-male-0-left' = 1 }; (Get-KmcPlanRow $r 'on-elf-female-0').result.watched = $w }
         & $bad 'a watched seat without its looks' '0 of 140 looks were kept' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.looks = @() }
         & $bad 'a rider that sat down beside its saddle' 'the hips were 0.06 m off their place' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.maximumHipsOffSeat = 0.06 }
         & $bad 'a watch that does not say where the hips were' 'off their place on the saddle' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.PSObject.Properties.Remove('maximumHipsOffSeat') }
@@ -176,6 +188,9 @@ foreach ($answer in $answers) {
             @('a rider lost while the enemy was cleared away', 'off', 'watched', 'no mounted rider', { $w.fault = 'no mounted rider' }), @('crossed legs while the enemy was cleared away', 'off', 'watched', 'both legs were on one side', { $w.framesLegsOnOneSide = 1 }),
             @('a rider off its saddle after the long wait', 'down', 'watched', 'm off their place', { $w.maximumHipsOffSeat = 0.1 }), @('a rider off its saddle on the run', 'ran', 'sinceLast', 'm off their place', { $w.maximumHipsOffSeat = 0.1 })) {
             $r = New-Run $plan $unit $profile 'Bite1d6'; $w = (Get-KmcPlanRow $r $case[1]).result.($case[2]); . $case[4]; Judge "$($case[0]) on the $key" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 $case[3] }
+        # The armoured rider mounts straight into the fight: its leg swings over in the Mount order, and from then on no leg may.
+        foreach ($case in @('up', 0, ''), @('hit-pair', 1, 'both legs were on one side')) { $r = New-Run $plan $unit $profile 'Bite1d6'; $w = (Get-KmcPlanRow $r 'fought').result.sinceLast; $w.legsOnOneSideByStep = [pscustomobject]@{ $case[0] = 1 }; $w.framesLegsOnOneSide = $case[1]
+            Judge "legs that cross in '$($case[0])' on the $key" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 $case[2] }
         foreach ($look in 'ran','turned','stood','fought') { $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r $look).result.sinceLast.fault = 'no mounted rider to look at'
             Judge "a look that was due before '$look' and found nobody on the $key" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'no mounted rider to look at' }
         Judge "a tall rider on the $key" (Read-Run (New-Run $plan $unit $profile 'Bite1d6') 'Assert-BarebackTall.ps1' $species $unit $profile) 3 ''

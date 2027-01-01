@@ -12,9 +12,24 @@ function Get-RiderFitWatched($Run, [string]$Step) {
 function Assert-RiderFitOnSeat($Watch, [string]$Step) {
     $off = Get-KmcPlanField $Watch 'maximumHipsOffSeat'; if ($null -eq $off -or -not ([double]$off -le 0.03)) { throw "Before $Step the hips were $off m off their place on the saddle ($(Get-KmcPlanField $Watch 'worstHipsOffSeat'))." }
 }
-# Every look by itself, so that the run can be judged again: one line for each frame that was measured.
+# Every look by itself, so that the run can be judged again: one line for each frame that was measured, each with all its columns, and no frame twice.
 function Assert-RiderFitLooks($Watch, [string]$Step) {
-    if (@(Get-KmcPlanField $Watch 'looks').Count -ne [int]$Watch.frames -or [int](Get-KmcPlanField $Watch 'looksLost') -ne 0 -or @(Get-KmcPlanField $Watch 'lookFields').Count -lt 50) { throw "Before $Step $(@(Get-KmcPlanField $Watch 'looks').Count) of $($Watch.frames) looks were kept by themselves." }
+    $looks = Get-KmcPlanField $Watch 'looks'; $fields = Get-KmcPlanField $Watch 'lookFields'
+    if ($null -eq $looks -or $null -eq $fields -or @($looks).Count -ne [int]$Watch.frames -or [int](Get-KmcPlanField $Watch 'looksLost') -ne 0) { throw "Before $Step $(if ($null -eq $looks) { 0 } else { @($looks).Count }) of $($Watch.frames) looks were kept by themselves." }
+    $fields = @($fields); $missing = @(@('step','frame','hipsOffSeat','saddleSize','thigh','hips','declaredSeatTop','backUp','backForward','leftKnee','rightKnee','leftFoot','rightFoot','kneeInside','footInside','headToTrunk','headBoneToTrunk','headContact.gap','riderMesh.shin.deepest','riderMesh.boot.deepest') | Where-Object { $fields -cnotcontains $_ })
+    if ($missing.Count -or $fields[0] -cne 'step' -or $fields[1] -cne 'frame' -or @($fields | Select-Object -Unique).Count -ne $fields.Count) { throw "Before $Step the looks do not name their columns: $($missing -join ', ')." }
+    $seen = @{}
+    foreach ($line in @($looks)) {
+        $one = ConvertFrom-Json $line
+        if (@($one).Count -ne $fields.Count -or -not $one[0] -or -not (Test-KmcPlanInteger $one[1]) -or $seen.ContainsKey([string]$one[1])) { throw "Before $Step a look is not whole or was kept twice: $(([string]$line).Substring(0, [Math]::Min(60, ([string]$line).Length)))" }
+        $seen[[string]$one[1]] = $true
+    }
+}
+# The frames of the dismount itself, which the next Mount order or the release closes: the pair comes apart there, so no bound is asked, but what was due was measured.
+function Assert-RiderFitApart($Watch, [string]$Step) {
+    if ($null -eq $Watch) { return }
+    foreach ($name in 'fault','meshFault') { $said = Get-KmcPlanField $Watch $name; if ($null -ne $said) { throw "The dismount before $Step could not be measured: $said" } }
+    if ([int]$Watch.frames -gt 0) { Assert-RiderFitLooks $Watch $Step }
 }
 # What was seen of a settled rider beside the watches of the plan's own reader: the pictures of the first look at a tall one, and whatever came between the last look and the dismount.
 function Assert-RiderFitLeft($Watch, [string]$Step, [bool]$Antlers) {
@@ -48,6 +63,7 @@ foreach ($step in @($Run.plan.steps)) {
         $skeleton = [string](Get-KmcPlanField (Get-KmcPlanField $made 'body') 'skeleton'); if (-not $skeleton) { throw "$id does not say which skeleton it made." }
     }
     elseif ($step.do -ceq 'mount') {
+        Assert-RiderFitApart (Get-RiderFitWatched $Run $id) $id
         $pair = Get-KmcPlanField (Get-KmcPlanRow $Run $id).result 'pair'
         if ($null -eq $pair -or [string]$pair.rider -cne [string]$Run.units.rider.id -or [string]::IsNullOrEmpty([string]$pair.mount) -or [string]::IsNullOrEmpty([string]$pair.id)) { throw "$id attached another pair." }
         if ($null -eq $pet) { $pet = [string]$pair.mount } elseif ([string]$pair.mount -cne $pet) { throw "$id mounted $($pair.mount), not the companion $pet." }
@@ -88,5 +104,6 @@ foreach ($step in @($Run.plan.steps)) {
         Assert-BarebackStood $watch $id "still-$key" 0
     }
 }
+Assert-RiderFitApart (Get-RiderFitWatched $Run 'release') 'release'
 if ($seats -lt 5) { throw "Only $seats seats were looked at." }
 if ([string](Get-KmcPlanRow $Run 'release').result.released -cne $pet) { throw "The plan released $((Get-KmcPlanRow $Run 'release').result.released), not its companion $pet." }

@@ -689,7 +689,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var off = once ? PlanHipsOffSeat(rider, mount) : 0f;
                     // The Mount order's own frames are kept in the looks; what is due of the seat is due from the settling on.
                     if (PlanSeatSampling.LookedAtThroughout(plan, step)) { if (!float.IsNaN(watch.MaximumHipsOffSeat) && !(off <= watch.MaximumHipsOffSeat)) { watch.MaximumHipsOffSeat = off; watch.WorstOffSeat = where; } }
-                    if ((bool)seat["legsOnOneSide"] || once && PlanSeatSampling.Crossed((float)legsBeside["leftKnee"], (float)legsBeside["rightKnee"], (float)legsBeside["leftFoot"], (float)legsBeside["rightFoot"])) { int crossed; watch.OneSideByStep.TryGetValue(step, out crossed); watch.OneSideByStep[step] = crossed + 1; watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
+                    if ((bool)seat["legsOnOneSide"] || once && PlanSeatSampling.Crossed((float)legsBeside["leftKnee"], (float)legsBeside["rightKnee"], (float)legsBeside["leftFoot"], (float)legsBeside["rightFoot"])) { int crossed; watch.OneSideByStep.TryGetValue(step, out crossed); watch.OneSideByStep[step] = crossed + 1; if (PlanSeatSampling.LegsAreDue(plan, step)) { watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; } }
                     watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
                     var hips = (float)seat["hipsAboveSurface"];
                     if (hips < watch.MinimumHipsAboveSurface) { watch.MinimumHipsAboveSurface = hips; watch.WorstHips = where; }

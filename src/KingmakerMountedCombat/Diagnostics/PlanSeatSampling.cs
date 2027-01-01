@@ -47,6 +47,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 : step.StartsWith("settle-", StringComparison.Ordinal) || step.StartsWith("still-", StringComparison.Ordinal) || step.StartsWith("seat-", StringComparison.Ordinal);
         }
 
+        // Whether a look at crossed legs counts against the watch: in those plans from the first frame after the Mount order on, for a leg swings over the back in that order itself. Every look
+        // is counted by its step all the same. In every other plan each look counts, as it always did.
+        internal static bool LegsAreDue(string plan, string step) { return !OncePerFrame(plan) || LookedAtThroughout(plan, step); }
+
         // Whether the drawn rider of one look was measured whole, by the rules a single observation is held to (Assert-BarebackMesh): the merged body on its own bones, every mesh told apart by
         // its bones, no skin of either unread, and both legs drawn below the knee, a shin and a boot on each side: without points of its own a part is zero deep, which is no finding.
         // Shins and boots: the points on the left and on the right. Null if the rider was whole, else what was missing.
