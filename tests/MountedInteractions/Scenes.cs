@@ -71,13 +71,13 @@ static class Scenes
         public void Look()
         {
             var now = table.Rider.Position;
-            if ((now - last).magnitude > 1) { Jumps++; Runner.Trace("the rider jumps from " + last + " to " + now); }
+            if ((now - last).magnitude > 1) { Jumps++; Runner.Measured("the rider jumps from " + last + " to " + now); }
             last = now;
         }
         public void Look(double seconds) { for (var frame = 0; frame < seconds / GameWorld.FrameSeconds; frame++) { table.Frames(1); Look(); } }
     }
 
-    static void Say(string when) => Runner.Trace(when + ": rider " + table.Rider.Position + ", mount " + table.Mount.Position + ", riding " + table.Riding);
+    static void Say(string when) => Runner.Measured(when + ": rider " + table.Rider.Position + ", mount " + table.Mount.Position + ", riding " + table.Riding);
     static int Said(string part) => ErrorLog.Lines.Count(line => line.Contains(part));
     static bool Near(UnitEntityData unit, float x, float z, float within = 0.5f) => new Vector2(unit.Position.x - x, unit.Position.z - z).magnitude < within;
     static void StandsOnTheGround() => table.Check(Mathf.Abs(table.Rider.Position.y) < 0.05f && table.Rider.View.AgentASP.enabled, "the rider stands on the ground: " + table.Rider.Position);
@@ -178,7 +178,7 @@ static class Scenes
             StandsOnTheGround();
         }
         else table.Check(table.Riding && Near(table.Mount, 1, at, 2.5f), "the mount came to its rider and carries it");
-        Runner.Trace("jumps " + steps.Jumps);
+        Runner.Measured("jumps " + steps.Jumps);
         table.Check(steps.Jumps <= 1, "at most the one step up into the saddle");
         Obeys();
     }
