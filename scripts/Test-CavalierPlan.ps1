@@ -370,6 +370,9 @@ $pawRetrain = New-KmcPlanSample $kmc 'cav08-plan-paw-base-01'
 Accept $pawRetrain 'paw-base publication'
 Refuse $pawRetrain 'lacks exact restoration of withdrawnExact' 'retraining left the class published' { param($p) (Row $p 'retrain').result.publication.withdrawnExact=$false }
 Refuse $pawRetrain 'lacks exact restoration of autoLevelRestored' 'retraining omitted auto level restoration' { param($p) (Row $p 'retrain').result.publication.PSObject.Properties.Remove('autoLevelRestored') }
+Check ($null -eq (Read-Sample $pawRetrain { param($p) $p | Add-Member selectionGone @([string](Row $p 'retrain').result.mount[0]) })) 'OFFLINE the companion that the retraining replaced may be gone from the selection'
+Refuse $pawRetrain 'lost somebody it had selected' 'the rider gone from the selection' { param($p) $p | Add-Member selectionGone @([string]$p.units.rider.id) }
+Refuse $pawRetrain 'lost somebody it had selected' 'the new companion gone from the selection' { param($p) $m = (Row $p 'retrain').result.mount; $p | Add-Member selectionGone @([string]$m[0], [string]$m[1]) }
 Refuse $mighty 'mounted pair' 'another actor owns the mount' { param($p) (Row $p 'mount-11').result.pair.mount=$p.units.ownerMount.id }
 Refuse $mighty 'mounted pair' 'another rider' { param($p) (Row $p 'mount-11').result.pair.rider=$p.units.owner.id }
 Refuse $mighty 'mounted pair' 'a zero pair identity' { param($p) (Row $p 'mount-11').result.pair.id=[guid]::Empty.ToString() }

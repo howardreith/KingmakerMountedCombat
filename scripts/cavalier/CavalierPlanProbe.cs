@@ -87,6 +87,7 @@ public static class CavalierPlanProbe
     // The cleanup after an early end, on the product's own method: the selection an order changed returns before the fixture settles.
     public static bool Yes(ref bool __result) { __result = true; return false; }
     static UnitEntityData[] returned;
+    public static void Stands(Kingmaker.EntitySystem.EntityDataBase __instance, ref bool __result) { __result = __instance.HoldingState != null; }   // the game's own rule, over the answer another part has fixed
     public static void Select(Kingmaker.UI.Selection.SelectionManager manager, IEnumerable<Kingmaker.View.UnitEntityView> views, bool additive) { selections++; if (returned != null) { manager.SelectedUnits.Clear(); manager.SelectedUnits.AddRange(returned); } }
     public static IEnumerable<Harmony12.CodeInstruction> SelectHere(IEnumerable<Harmony12.CodeInstruction> code)
     {
@@ -113,10 +114,18 @@ public static class CavalierPlanProbe
         {
             shown.GetSetMethod(true).Invoke(null, new object[] { manager }); Func<bool> settle = () => (bool)type.GetMethod("SettlePlan", F).Invoke(host, null);
             Check(settle(), "a plan that never took the selection has nothing to settle");
+            var scene = Blank<Kingmaker.EntitySystem.SceneEntitiesState>(); rider.HoldingState = other.HoldingState = scene;
             Set(host, "planSelection", new[] { rider, other }); returned = null;
             Check(!settle(), "an early end is not settled while the selection stays as an order left it");
             returned = new[] { rider, other };
             Check(settle() && manager.SelectedUnits.SequenceEqual(returned) && (bool)((JObject)Get(host, "plan"))["reselected"], "an early end returns the selection the plan found, and records it");
+            Check(((JObject)Get(host, "plan"))["selectionGone"] == null, "a selection that is all there names nobody as gone");
+            MethodInfo here = typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("IsInState", F).GetGetMethod(true), stands = typeof(CavalierPlanProbe).GetMethod("Stands", F); harmony.Patch(here, null, new Harmony12.HarmonyMethod(stands), null);
+            UnitEntityData old = Unit("id-old"); Set(host, "planSelection", new[] { rider, old, other }); manager.SelectedUnits.Remove(other);
+            Check(settle() && manager.SelectedUnits.SequenceEqual(returned) && string.Join(",", ((JObject)Get(host, "plan"))["selectionGone"].Select(id => (string)id)) == "id-old", "a companion that the retraining took out of the game is left out of the returned selection, and named");
+            old.HoldingState = scene; ((JObject)Get(host, "plan")).Remove("selectionGone"); manager.SelectedUnits.Remove(other);
+            Check(!settle() && ((JObject)Get(host, "plan"))["selectionGone"] == null, "a companion still in the game must be selected again");
+            Set(host, "planSelection", new[] { rider, other }); harmony.Unpatch(here, stands);
             harmony.Patch(type.GetMethod("LionRideLive", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("LionLiveProbe", F)), null, null);
             foreach (string stop in new[] { "phase", "isolation", "dialog", "clear" })
             {

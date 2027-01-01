@@ -433,8 +433,16 @@ namespace KingmakerMountedCombat.Diagnostics
             var since = elapsedSeconds;
             yield return PlanWait(() => elapsedSeconds - since >= 3, 10, "the ride");
             up["held"] = PlanMounted(rider);
-            yield return PlanDismount(rider, off());
+            var registry = relationship.World.Registry; var owner = registry.FindActive(rider); var down = off();
+            yield return PlanDismount(rider, down);
             yield return PlanWait(() => PlanControlsSettled() && planUnits.Values.All(unit => !unit.IsInState || unit.Commands.Empty), 30, "the pair on foot");
+            // The mod lets a pair go in an update of its own, once nothing of it is owed: how long that takes after the dismount, and what still held it then.
+            Func<int> owned = () => registry.Owners.Length + registry.EarlierWorldCleanupOwners.Length;
+            var at = PlanFrame(); since = elapsedSeconds;
+            var gone = new JObject { ["owned"] = owned(), ["state"] = owner.State.ToString(), ["owes"] = owner.RetainsObligations(), ["prepared"] = !owner.Boundary.Runtime.NoPreparedPairResidue };
+            down["letGo"] = gone;
+            yield return PlanWait(() => owned() == 0, 10, "the pair to be let go");
+            gone["frames"] = PlanFrame() - at; gone["seconds"] = Math.Round(elapsedSeconds - since, 3);
         }
 
         // ---- the area

@@ -1952,6 +1952,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         if ($run.finish -isnot [pscustomobject] -or $run.finish.peace -isnot [bool] -or !$run.finish.peace -or
             $run.finish.selection -isnot [bool] -or !$run.finish.selection -or !(Test-KmcPlanInteger $run.finish.mounted) -or $run.finish.mounted -ne 0 -or
             !(Test-KmcPlanInteger $run.finish.marks) -or $run.finish.marks -ne 0) { throw 'The plan did not finish at peace, dismounted, unmarked and with its selection returned.' }
+        # Of the selection only a companion may be gone that the native retraining of its owner replaced.
+        $gone = @(Get-KmcPlanField $p 'selectionGone' | Where-Object { $null -ne $_ }); $old = @($run.steps | Where-Object { $_.do -ceq 'retrain' } | ForEach-Object { [string]@($_.result.mount)[0] })
+        if (@($gone | Where-Object { [string]$_ -cnotin $old }).Count) { throw 'The plan lost somebody it had selected.' }
         if ([string]$Request.runId -cnotlike 'cav04-*' -and ($run.finish.drained -isnot [array] -or $run.finish.drained.Count -ne 4 -or
             @($run.finish.drained | Where-Object { !(Test-KmcPlanInteger $_) -or $_ -ne 0 }).Count)) { throw 'The plan ended with an order, a queue or a reaction still open.' }
         if ($p.diceReleased -isnot [bool] -or !$p.diceReleased -or $null -ne $p.PSObject.Properties['abortedMode']) { throw 'The dice patch or the mode was not released in order.' }

@@ -470,8 +470,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool PlanReselect()
         {
             var manager = SelectionManager.Instance;
-            if (!manager.SelectedUnits.SequenceEqual(planSelection)) manager.MultiSelect(planSelection.Select(unit => unit.View), false);
-            return manager.SelectedUnits.SequenceEqual(planSelection);
+            // The native retraining takes the old companion out of the game: nobody can select it again. The record names whoever is gone.
+            var back = planSelection.Where(unit => unit.IsInState).ToArray();
+            if (back.Length != planSelection.Length) plan["selectionGone"] = new JArray(planSelection.Except(back).Select(unit => unit.UniqueId));
+            if (!manager.SelectedUnits.SequenceEqual(back)) manager.MultiSelect(back.Select(unit => unit.View), false);
+            return manager.SelectedUnits.SequenceEqual(back);
         }
 
         // The game's texture quality is one engine value: High 0, Medium 1, Low 2 (its own graphics settings set the same). It is never written

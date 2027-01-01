@@ -189,7 +189,10 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
     Step 'ridden after each rest' {
         $pairs = @(foreach ($name in 'up','up-again') { $r = (Get-KmcPlanRow $run $name).result; Assert-KmcPlanMountRecord $r.pair ([string]$pick.riderId) ([string]$pick.mountId); if ($r.held -ne $true) { throw "The ride of $name did not last." }; [string]$r.pair.id })
         if ($pairs[0] -ceq $pairs[1]) { throw 'The second ride is the pair that died.' }
-        foreach ($name in 'off','off-again') { if ((Get-KmcPlanRow $run $name).result.dismounted -ne $true) { throw "Nobody got off in $name." } }
+        foreach ($name in 'off','off-again') { $down = (Get-KmcPlanRow $run $name).result; if ($down.dismounted -ne $true) { throw "Nobody got off in $name." }
+            # The mod lets the pair go by itself, in a moment: at most the one pair was left, and a second later nothing.
+            $gone = Get-KmcPlanField $down 'letGo'; if ($gone -isnot [pscustomobject] -or @('owned','frames','seconds' | Where-Object { $null -eq (Get-KmcPlanField $gone $_) }).Count) { throw "Nothing says when the pair of $name was let go." }
+            if ($gone.owned -notin 0, 1 -or $gone.frames -lt $gone.owned -or ($gone.owned -eq 0 -and $gone.frames -ne 0) -or $gone.seconds -lt 0 -or $gone.seconds -gt 1) { throw "The pair of $name was not let go at once: $($gone.owned) left, $($gone.frames) frames, $($gone.seconds) s." } }
     }
     Step 'the end as the run wrote it down' {
         $last = Get-KmcPlanField (Get-KmcPlanField $b 'final') 'state'; $row = Get-KmcPlanRow $run 'end'; Assert-KmcRecoverySnapshot $last $row.result.life 'The end of the run'
