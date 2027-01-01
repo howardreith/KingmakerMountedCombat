@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$CallOfTheWild = '')
 # Cavalier Sprint 05B focused gate (charter C05B-1 to C05B-3). Offline only; not native evidence.
 #  1. The exact production rules (src/KingmakerMountedCombat/Domain/CavalierLionRules.cs) compiled from source, every level.
 #  2. The compiled product's registration and its own contract, and its components on the genuine native rulebook, event bus, buffs,
@@ -35,8 +35,14 @@ foreach ($i in 0..63) {
 }
 Check ($R::Redirects($true, $true, $true, $false, $true, $true)) 'C05B-3 a redirect needs all six: chosen, in the fight, an enemy''s attack, not on his enemy, adjacent, in reach (64 cases)'
 
-. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierLionProbe.cs, CavalierPawProbe.cs, CavalierLiegeProbe.cs, CavalierChargeProbe.cs, CavalierPolicyProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierLionProbe.cs, CavalierLionWild.cs, CavalierPawProbe.cs, CavalierLiegeProbe.cs, CavalierChargeProbe.cs, CavalierPolicyProbe.cs
+# The one supported build of Call of the Wild, by its hash; -CallOfTheWild names a copy of it while the installed folder is in use.
+if (!$CallOfTheWild) { $CallOfTheWild = Join-Path $probeLayout.kingmakerInstallDir 'Mods\CallOfTheWild\CallOfTheWild.dll' }
+if (Test-Path -LiteralPath $CallOfTheWild -PathType Leaf) {
+    if ((Get-FileHash -LiteralPath $CallOfTheWild).Hash.ToLowerInvariant() -cne '4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915') { throw 'This is not the supported build of Call of the Wild (1.14.4c-2.1).' }
+    [CavalierLionProbe]::Wild = [Reflection.Assembly]::LoadFile([IO.Path]::GetFullPath($CallOfTheWild))
+}
 Check ([CavalierLionProbe]::Run($kmc) -eq 0) 'the compiled product''s Order of the Lion probe passed'
 Check ([CavalierPawProbe]::RunLiege($kmc) -eq 0) 'the compiled product''s Shield of the Liege redirect probe passed'
-Write-Output ("  Cavalier Order of the Lion: PASS=$($script:pass) FAIL=$($script:fail); offline rules, registration and component behaviour, not native gameplay")
+Write-Output ("  Cavalier Order of the Lion: PASS=$($script:pass) FAIL=$($script:fail); real Call of the Wild classes: $(if ([CavalierLionProbe]::Wild) { 'yes' } else { 'NOT RUN, not installed' }); offline rules, registration and component behaviour, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }
