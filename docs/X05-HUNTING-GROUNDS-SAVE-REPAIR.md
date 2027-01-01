@@ -70,12 +70,12 @@ archive that was written after such a repair; a battle that overtakes a save; th
 
 ## Superseding note, 2026-12-31 (Remediation II, KI03B)
 
-**The life of one save request.** Every request ends once: in one of the rows from "Refused" on, or dropped by the game with its whole queue. In the log each request has a line when it is asked for, one when its turn has come and, if it was written, one that says so. With the mod switched on, a wait, a refusal and a drop by the game are named too; one that had nothing to wait for has no line about waiting. With the mod switched off, a save that the game drops before its turn leaves only the first line.
+**The life of one save request.** Every request ends once: in one of the rows from "Refused" on, or dropped by the game with its whole queue. In the log each request has a line when it is asked for, one when its turn has come and, if it was written, one that says so. With the mod switched on, a wait, a refusal and a drop by the game are named too; one that had nothing to wait for has no line about waiting, and one that a battle overtakes before its turn has the refusal but no numbered line of a wait. With the mod switched off, a save that the game drops before its turn leaves only the first line.
 
 | Step | What holds | What ends it |
 |---|---|---|
 | Queued behind other loading | Nothing | Its turn; or the game drops the queue: "ended before its turn" |
-| Waiting (asked again at every step of the game's loading queue; the first answer after 30 seconds from its turn that is still "no" refuses it) | The start of new orders of everybody, except as below; the game runs, also from a pause | Everything has settled; or a refusal by name: a battle, a menu, dialog, cutscene or loading screen, another world, the 30 seconds, a fault |
+| Waiting (asked again at every step of the game's loading queue; the first answer after 30 seconds from its turn that is still "no" refuses it) | The start of new orders of everybody, except as below; the game runs, also from a pause (only while a pair comes apart because of its size does a pause stay) | Everything has settled; or a refusal by name: a battle, a menu, dialog, cutscene or loading screen, another world, the 30 seconds, a fault |
 | Admitted, for the rest of that tick | The same orders | The writer's first step, which reads everything again |
 | Begun, until the game has read the state of the world | As in the row below | The reading. A battle that begins before it still refuses the save |
 | Writing, from then on | Mounted Combat's own changes to pairs and controls; the game itself stands still | The game's archive worker has ended. Nothing overtakes or stops it any more, a battle neither |
