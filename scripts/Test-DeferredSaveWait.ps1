@@ -363,14 +363,16 @@ $strandedMutations = @(
        cases = @('saves the game drops on the way to the main menu each end by name, the queued one too, and free everything') }
     @{ id = 'S38-pause-left-behind'; file = 'patch'; old = 'InterruptedSpellPausePrefix(UnitCommand command) => !NativeSaveEffectBoundary.IsEndedForSave(command);'; new = 'InterruptedSpellPausePrefix(UnitCommand command) => true;'
        cases = @("ending a dead caster's spell asks for no pause, and every other pause stays") }
-    @{ id = 'S50-other-pause-taken-back'; file = 'defer'; old = 'try { NativeSaveEffectBoundary.EndStrandedCommands(owed.Key); }'; new = 'try { NativeSaveEffectBoundary.EndStrandedCommands(owed.Key); Game.Instance.IsPaused = false; }'
+    @{ id = 'S54-other-pause-taken-back'; file = 'defer'; old = 'try { NativeSaveEffectBoundary.EndStrandedCommands(owed.Key); }'; new = 'try { NativeSaveEffectBoundary.EndStrandedCommands(owed.Key); Game.Instance.IsPaused = false; }'
        cases = @("ending a dead caster's spell asks for no pause, and every other pause stays") }
-    @{ id = 'S51-caster-never-asks-again'; file = 'effect'; old = 'finally { endedForSave = null; }'; new = 'finally { }'
+    @{ id = 'S55-caster-never-asks-again'; file = 'effect'; old = 'finally { endedForSave = null; }'; new = 'finally { }'
        cases = @("ending a dead caster's spell asks for no pause, and every other pause stays") }
-    @{ id = 'S52-reaction-held-after-admission'; file = 'effect'; old = 'command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command);'; new = 'command is UnitAttackOfOpportunity && NativeDeferredSave.Waiting(LoadingProcess.Instance) || IsCommittedTouchDelivery(command);'
+    @{ id = 'S56-reaction-held-after-admission'; file = 'effect'; old = 'command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command);'; new = 'command is UnitAttackOfOpportunity && NativeDeferredSave.Waiting(LoadingProcess.Instance) || IsCommittedTouchDelivery(command);'
        cases = @('a reaction that starts in the tick that admits a save is kept: that save is refused, the blow lands once and the retry is written') }
-    @{ id = 'S53-committed-touch-is-a-new-attack'; file = 'effect'; old = 'command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command);'; new = 'command is UnitAttackOfOpportunity;'
+    @{ id = 'S57-committed-touch-is-a-new-attack'; file = 'effect'; old = 'command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command);'; new = 'command is UnitAttackOfOpportunity;'
        cases = @('the waiting order table: what starts, what is held, and what each costs the save') }
+    @{ id = 'S58-manual-window-forgotten'; file = 'defer'; old = 'observation?.WaitingFor, mode == requestedMode));'; new = 'observation?.WaitingFor, mode == requestedMode && scope.Requested?.Type != SaveInfo.SaveType.Manual));'
+       cases = @('a manual save refused from an open window is written at its old place once the window is closed and all is settled') }
     @{ id = 'S39-queued-save-not-seen-at-unload'; file = 'native'; old = 'return ((IEnumerable)Queue.GetValue(owner)).Cast<object>().Any(record => Enumerator(record) is DeferredSaveEnumerator<object>);'; new = 'return false;'
        cases = @('the guard of the unload sees a save that waits, writes or stands in the queue, and nothing else') }
     @{ id = 'S41-drop-after-the-wait-not-settled'; file = 'defer'; old = 'if (operation?.Dropped == true && operation.SerializationStarted) SettleDropped(scope, request, label);'; new = ';'

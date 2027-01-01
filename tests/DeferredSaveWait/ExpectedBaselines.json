@@ -69,6 +69,7 @@
       "a world replaced, or a battle begun, by a command's end refuses the save before it starts",
       "a disabled mod's save refused during a live effect costs only that save, and the next one is written",
       "a long cast under way: a disabled mod's save is refused and its slot written once the cast is over, an enabled one waits for it, and with nothing under way both write at once",
+      "a manual save refused from an open window is written at its old place once the window is closed and all is settled",
       "a save requested while disabled and refused after enabling costs only that save",
       "orders stay held for the rest of the tick that admits a save, and a disabled mod holds none",
       "a battle that begins after a save is admitted refuses it up to the snapshot, already over=False",
@@ -133,6 +134,7 @@
     "fd80fb12466a205851e94cd142f22f6aa0d7eed2": {
       "what": "v0.2.24 and main before the X05 repair",
       "failed": [
+        "stranded: a manual save refused from an open window is written at its old place once the window is closed and all is settled",
         "stranded: a save whose own writer fails is a fault, not a drop, before the controls are held",
         "stranded: a save whose own writer fails is a fault, not a drop, after the controls are held, and the cleanup fails with it",
         "wait: combat that begins while exploration saves wait frees orders at once and retires every one of them",
@@ -230,6 +232,7 @@
     "a32664d2fd9028d4de4733ae348c8d2178887ccc": {
       "what": "first X05 repair",
       "failed": [
+        "stranded: a manual save refused from an open window is written at its old place once the window is closed and all is settled",
         "stranded: a save whose own writer fails is a fault, not a drop, before the controls are held",
         "stranded: a save whose own writer fails is a fault, not a drop, after the controls are held, and the cleanup fails with it",
         "wait: a size dismount preserves combat pause while a later projectile still gets game time",
@@ -315,6 +318,7 @@
     "af4108c6d7116d011b439f2575fdfc4426721784": {
       "what": "head reviewed in Pro review R1 of PR #121",
       "failed": [
+        "stranded: a manual save refused from an open window is written at its old place once the window is closed and all is settled",
         "stranded: a save whose own writer fails is a fault, not a drop, before the controls are held",
         "stranded: a save whose own writer fails is a fault, not a drop, after the controls are held, and the cleanup fails with it",
         "wait: a size dismount preserves combat pause while a later projectile still gets game time",
@@ -396,6 +400,7 @@
     "91a0b098b7dfaf35b08d14fae39a3504640557a1": {
       "what": "head reviewed in review round 2 of PR #200",
       "failed": [
+        "stranded: a manual save refused from an open window is written at its old place once the window is closed and all is settled",
         "wait: a save asked for from an open window that cannot wait there says so, and asks to close it",
         "stranded: ending a dead caster's spell asks for no pause, and every other pause stays",
         "stranded: the guard of the unload sees a save that waits, writes or stands in the queue, and nothing else",

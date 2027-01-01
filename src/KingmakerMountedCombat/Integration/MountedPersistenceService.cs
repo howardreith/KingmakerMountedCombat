@@ -557,21 +557,12 @@ namespace KingmakerMountedCombat.Integration
         // decision is testable on a bare service; the caller reports.
         internal OwnedWorkerTeardownVerdict DrainForTeardown(int milliseconds)
         {
-            if (activeSave == null && drainingSave == null && (HasSaveAdmissionFence || AnyChargeFence))
-            {
-                LastTeardownDrainSettled = false;
-                return OwnedWorkerTeardownVerdict.Refused;
-            }
             var scope = activeSave ?? drainingSave;
+            if (scope == null && (HasSaveAdmissionFence || AnyChargeFence)) return RefuseTeardown(null);
             // A native iterator paused before publishing its worker can still write on its next
             // frame. A settled worker also does not retire that iterator. Only its wrapper's
             // terminal/disposal callback establishes that it can never resume after unpatching.
-            if (scope != null && scope.Began && !scope.EnumerationRetired)
-            {
-                TeardownDrainCount++;
-                LastTeardownDrainSettled = false;
-                return OwnedWorkerTeardownVerdict.Refused;
-            }
+            if (scope != null && scope.Began && !scope.EnumerationRetired) return RefuseTeardown(scope);
             System.Threading.Tasks.Task worker = null;
             var established = scope != null && ResolveWorker(scope, out worker);
             if (scope != null) TeardownDrainCount++;
@@ -585,6 +576,18 @@ namespace KingmakerMountedCombat.Integration
             }
             return verdict;
         }
+
+        private OwnedWorkerTeardownVerdict RefuseTeardown(SaveScope scope)
+        {
+            if (scope != null) TeardownDrainCount++;
+            LastTeardownDrainSettled = false;
+            return OwnedWorkerTeardownVerdict.Refused;
+        }
+
+        // KI03B4: asked before anything is taken away. A save that waits or stands in the queue has no worker to drain, and still needs the hooks.
+        // One that is being written is refused and counted here as the drain itself would.
+        internal bool RefusesTeardownForUnendedSave() =>
+            NativeDeferredSave.HasOwned(LoadingProcess.Instance) && RefuseTeardown(activeSave ?? drainingSave) == OwnedWorkerTeardownVerdict.Refused;
 
         // The worker, if there was one, has settled, so nothing on another
         // thread reads the live graphs any more. Finalize exactly once whichever

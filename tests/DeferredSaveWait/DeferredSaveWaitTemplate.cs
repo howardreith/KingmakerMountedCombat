@@ -673,11 +673,14 @@ __NATIVE_METHODS__
 
             Check("a save asked for from an open window that cannot wait there says so, and asks to close it", () =>
             {
-                Game.Instance.CurrentMode = GameModeType.FullScreenUi;
-                var p = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Akasa's UnitAttack" };
-                Activate(p.Wrap(out var writer));
-                True(writer.Moves == 0 && NativeDeferredSave.Retired.Count == 1 &&
-                    NativeDeferredSave.Retired[0] == "Save was not written: it cannot wait for Akasa's UnitAttack while this window is open. Close it and save again.", "told: " + string.Join(" | ", NativeDeferredSave.Retired));
+                foreach (var type in new[] { SaveInfo.SaveType.Quick, SaveInfo.SaveType.Manual, SaveInfo.SaveType.Auto })
+                {
+                    NativeDeferredSave.Retired.Clear(); Game.Instance.CurrentMode = GameModeType.FullScreenUi;
+                    var p = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Akasa's UnitAttack" };
+                    Activate(p.Wrap(out var writer, type));
+                    True(writer.Moves == 0 && NativeDeferredSave.Retired.Count == 1 &&
+                        NativeDeferredSave.Retired[0] == "Save was not written: it cannot wait for Akasa's UnitAttack while this window is open. Close it and save again.", type + " was told: " + string.Join(" | ", NativeDeferredSave.Retired));
+                }
             });
 
             // Pro review R1 of af4108c6, finding 3: a battle that has begun overtakes an exploration save for good.

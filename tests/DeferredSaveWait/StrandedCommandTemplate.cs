@@ -435,13 +435,14 @@ __NATIVE_METHODS__
             var manager = Game.Instance.SaveManager;
             var request = new Requested { Save = existing ? manager.Existing(type) : new SaveInfo { Type = type, Name = "new" } };
             request.Path = request.Save.FolderName;
+            request.Told = Program.Asked(type.ToString(), request.Path);
             LoadingProcess.Instance.StartLoadingProcess(manager.SaveRoutine(request.Save), () => request.Succeeded = true);
             return request;
         }
         // The player asks for the same slot again.
         internal Requested Again(Requested refused)
         {
-            var request = new Requested { Save = refused.Save, Path = refused.Path };
+            var request = new Requested { Save = refused.Save, Path = refused.Path, Told = Program.Asked(refused.Save.Type.ToString(), refused.Save.FolderName) };
             LoadingProcess.Instance.StartLoadingProcess(Game.Instance.SaveManager.SaveRoutine(request.Save), () => request.Succeeded = true);
             return request;
         }
@@ -454,16 +455,25 @@ __COMBAT_MEMBERS__
 __DEFER_METHODS__
 __SCOPE_TYPE__
     }
+    // One request, numbered before it enters the game's queue, with its slot and what came of it.
+    class Attempt { internal int Id; internal string Slot, Outcome; public override string ToString() => "attempt " + Id + ", " + Slot + ": " + Outcome; }
     class Requested
     {
-        internal SaveInfo Save; internal string Path; internal bool Succeeded;
+        internal SaveInfo Save; internal string Path; internal bool Succeeded; internal Attempt Told;
         internal string Archive => System.IO.File.Exists(Path) ? System.IO.File.ReadAllText(Path) : null;
     }
 
     static class Program
     {
         internal static readonly List<UnitCommand> Ended = new List<UnitCommand>();
-        static int pass, fail;
+        static int pass, fail, asked;
+        static readonly List<string> told = new List<string>(), slots = new List<string>();
+        // The same file is the same slot, whatever descriptor asks for it.
+        internal static Attempt Asked(string type, string path)
+        {
+            var file = path ?? "new"; if (!slots.Contains(file)) slots.Add(file);
+            return new Attempt { Id = ++asked, Slot = type + " slot " + (slots.IndexOf(file) + 1), Outcome = "asked" };
+        }
         static Persistence save;
         static UnitEntityData Unit(string name) { var unit = new UnitEntityData(name); Game.Instance.State.Units.Add(unit); return unit; }
         static void Ticks(int count) { for (var i = 0; i < count; i++) foreach (var unit in Game.Instance.State.Units) unit.NativeTick(); }
@@ -492,12 +502,14 @@ __SCOPE_TYPE__
             True(request.Archive == "previous archive" && manager.Saves.Count == 1 && ReferenceEquals(manager.Saves[0], request.Save), because + ": the previous archive or its listing changed");
             True(NativePersistenceIsolation.Leases.Count == 0, because + ": the isolated write lease was kept");
             True(save.Idle && Admitted() && !LoadingProcess.Instance.LockedNotification, because + ": something stayed held");
+            request.Told.Outcome = "refused, " + save.Failures[0]; told.Add(because + ": " + request.Told);
         }
         static void True(bool condition, string message) { if (!condition) throw new Exception(message); }
         static void Check(string name, Action test)
         {
             Reset();
-            try { test(); pass++; Console.WriteLine("PASS " + name); }
+            told.Clear(); slots.Clear(); asked = 0;
+            try { test(); pass++; Console.WriteLine("PASS " + name); foreach (var line in told) Console.WriteLine("    " + line); }
             catch (Exception exception) { fail++; Console.WriteLine("FAIL " + name + " :: " + exception.Message); }
         }
         // The attacker has delivered one of its hits and that hit's animation still plays.
@@ -506,9 +518,10 @@ __SCOPE_TYPE__
         {
             var manager = Game.Instance.SaveManager; var before = NativeMountedArchiveCommit.CommitCount;
             True(request.Save.FolderName == request.Path && manager.Saves.Count(s => ReferenceEquals(s, request.Save)) == 1, because + ": the slot was not given back");
-            save.Failures.Clear(); var again = save.Again(request); Frames(10);
+            save.Failures.Clear(); var again = save.Again(request); True(again.Told.Id > request.Told.Id && again.Told.Slot == request.Told.Slot && again.Told.Outcome == "asked", because + ": not a second request for the same slot"); Frames(10);
             True(again.Succeeded && save.Failures.Count == 0 && again.Archive == "omitted=0" && NativeMountedArchiveCommit.CommitCount == before + 1, because + ": the same slot was not written once: " + string.Join(" | ", save.Failures));
             True(manager.Saves.Count == 1 && manager.Saves[0].FolderName == request.Path && System.IO.Directory.GetFiles(SaveManager.Root, "new-*").Length == 0, because + ": the slot is listed " + manager.Saves.Count + " times, or a second file stayed");
+            again.Told.Outcome = "written once"; told.Add(because + ": " + again.Told);
         }
         // The game's own answer to an interrupted spell, for a player who asked for it: AutoPauseController.HandleUnitCommandDidEnd behind the production hook.
         internal static bool AutoPause;
@@ -809,6 +822,15 @@ __SCOPE_TYPE__
                         True(cast.Delivered == 4 && cast.Result == UnitCommand.ResultType.Success && Ended.Count == 0, what + ": the cast was changed: " + cast.Delivered);
                     }
             });
+            Check("a manual save refused from an open window is written at its old place once the window is closed and all is settled", () =>
+            {
+                NativeSaveEffectBoundary.Projectile = new object(); Game.Instance.CurrentMode = GameModeType.FullScreenUi;
+                var request = save.Request(SaveInfo.SaveType.Manual); Frames(4);
+                True(save.Failures.Count == 1 && save.Failures[0].EndsWith("while this window is open. Close it and save again."), "told: " + string.Join(" | ", save.Failures));
+                Refused(request, "a manual save from an open window");
+                Game.Instance.CurrentMode = GameModeType.Default; NativeSaveEffectBoundary.Projectile = null; Frames(2);
+                Retried(request, "after the window was closed");
+            });
             Check("a save requested while disabled and refused after enabling costs only that save", () =>
             {
                 var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true); save.Enabled = false;
@@ -980,6 +1002,7 @@ __SCOPE_TYPE__
                     Frames(4); True(!request.Succeeded && save.Failures.Count == 1 && !reaction.IsFinished && reaction.Result != UnitCommand.ResultType.Interrupt, "the reaction was cut short, or the save claims success, late=" + late);
                     True(request.Archive == "previous archive" && save.Idle && Game.Instance.MainMenu == null, "the refusal left something behind, late=" + late);
                     Frames(6); True(reaction.Delivered == 1 && reaction.IsFinished, "the reaction landed " + reaction.Delivered + " times, late=" + late);
+                    Refused(request, "a reaction, late=" + late);
                     Retried(request, "after a reaction, late=" + late);
                 }
             });

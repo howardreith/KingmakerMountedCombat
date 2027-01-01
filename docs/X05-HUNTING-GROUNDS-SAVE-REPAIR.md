@@ -84,11 +84,11 @@ archive that was written after such a repair; a battle that overtakes a save; th
 | Not written although begun | Nothing | Said as such. The old archive is looked for: the message says that it is unchanged, or that it is no longer in place, or that there was none |
 | Not confirmed | Nothing | It cannot be proved that this request's archive is there. "Check this save slot before relying on it": the old one may be gone |
 
-**Orders while a save waits outside combat** (each row but the last is played through the whole route):
+**Orders while a save waits outside combat.** The rules of the rows are played with the mod's own methods over a modelled engine. Help for a friend, an attack on an enemy, a ride and a Mounted Charge are also played with the real build through the game's own start of an order:
 
 | Order | Starts | The save |
 |---|---|---|
-| Attack by the party, also on a neutral unit; attack on the party; a new ability aimed at an enemy (a Challenge too); a harmful area spell | At once | Refused: "combat began" |
+| Attack by the party, also on a neutral unit; attack on the party; a new ability aimed at an enemy (a Challenge too); a harmful area spell | At once | Refused: "combat began". Ask again |
 | Guarded Hearth: a ward that the game marks like a harmful area spell | At once | Refused, although nobody is attacked. Ask again |
 | An opening attack that a later guard then refuses | No | Refused all the same, with the message. Ask again |
 | Healing, also at a place; a channel or burst around the caster, a harmful one too; anything aimed at a friend, a neutral unit or oneself; a scene's attack between others | Waits | Written |
@@ -100,9 +100,9 @@ These priorities are unchanged. They need a new save only where the table says "
 
 **Corrected here:**
 
-- **An attack that fails after the game has taken it.** An error at that moment was answered with "failed closed". On released main, in turns, the blow was struck and paid all the same, without an owner. In real time nobody struck and nobody paid within the four
-  seconds watched, but the order stayed behind and a save would wait for it. Now the refusal withdraws the order, and it does so before and without any report: when the log failed a second time, the first version of this correction kept the
-  order and gave it again at the next update ([main](evidence/known-issues-2/save-wait-scenarios.txt), [the first version](evidence/known-issues-2/save-wait-scenarios-round1.txt), [now](evidence/known-issues-2/save-wait-scenarios-now.txt)).
+- **An attack that fails after the game has taken it.** An error at that moment was answered with "failed closed", yet the order stayed with the game. What then happened on released main within the four seconds watched, in turns and in real time,
+  stands on the "seen" lines of its verdicts. Now the refusal withdraws that one order, and a reaction beside it goes on. It does so before and without any report: when the log failed a second time, the first version of this correction kept the
+  order to be given again ([main](evidence/known-issues-2/save-wait-scenarios.txt), [the first version](evidence/known-issues-2/save-wait-scenarios-round1.txt), [now](evidence/known-issues-2/save-wait-scenarios-now.txt)).
   In section 5 this was only read from source, as a way to hold saves for ever. The endless wait itself was not reproduced: the offline game has no attack animation to stop in.
 - **Unloading Mounted Combat** while one of its saves waits, is written or is queued is refused with the reason. Before, a queued one would have failed inside the game's queue. Reached only through the mod manager's reload button.
 - **An extra pause.** The game can pause when a spell is interrupted, if the player wants that. For the spell of a dead caster that a save ends, the game is no longer asked. Only that one question is left out: no pause is ever taken back,
