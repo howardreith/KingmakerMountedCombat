@@ -96,10 +96,10 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Every skinned mesh of the mount, baked in this frame's pose, each on its own grid, in the mount root's frame.
-        private static List<PlanSkinGrid> PlanMountSkins(UnitEntityData mount, UnitEntityData rider) => PlanMountSkins(mount, rider, out _);
-        private static List<PlanSkinGrid> PlanMountSkins(UnitEntityData mount, UnitEntityData rider, out int failed)
+        private static List<PlanSkinGrid> PlanMountSkins(UnitEntityData mount, UnitEntityData rider) => PlanMountSkins(mount, rider, out _, out _);
+        private static List<PlanSkinGrid> PlanMountSkins(UnitEntityData mount, UnitEntityData rider, out int failed, out JArray small)
         {
-            failed = 0;
+            failed = 0; small = new JArray();   // small: skins too little to be judged by, told by name and size
             var root = mount.View.transform;
             var skins = new List<PlanSkinGrid>();
             foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false).Where(value => !MountSaddleService.IsSaddle(value))
@@ -111,7 +111,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     renderer.BakeMesh(mesh);
                     var toWorld = Matrix4x4.TRS(renderer.transform.position, renderer.transform.rotation, Vector3.one);
                     var points = mesh.vertices.Select(vertex => root.InverseTransformPoint(toWorld.MultiplyPoint3x4(vertex))).ToArray();
-                    if (points.Length >= 200) skins.Add(new PlanSkinGrid(points, mesh.triangles));
+                    if (points.Length >= 200) skins.Add(new PlanSkinGrid(points, mesh.triangles)); else if (points.Length != 0) small.Add(renderer.name + " " + points.Length);
                 }
                 catch (Exception) { failed++; }
                 finally { UnityEngine.Object.Destroy(mesh); }
@@ -213,7 +213,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 var root = mount.View.transform; var avatar = rider.View.CharacterAvatar.transform;
-                int mountSkinsLost; var skins = PlanMountSkins(mount, rider, out mountSkinsLost);
+                int mountSkinsLost; JArray smallSkins; var skins = PlanMountSkins(mount, rider, out mountSkinsLost, out smallSkins);
                 var scale = Math.Abs(root.lossyScale.y);
                 result["mountMeshes"] = skins.Count; result["mountTriangles"] = skins.Sum(skin => skin.TriangleCount);
                 if (skins.Count == 0) { result["fault"] = "no mount skin could be baked"; return result; }
@@ -381,7 +381,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     for (var index = 0; index < drawnBody.Length; index += step) { var at = drawnBody[index]; farthest = Math.Max(farthest, baked.Min(value => (value - at).sqrMagnitude)); }
                 result["bodyCheck"] = new JObject { ["skinned"] = bodySkinned, ["points"] = drawnBody?.Length ?? 0, ["merged"] = expected, ["baked"] = baked.Count,
                     ["farthestFromBaked"] = bodySkinned && baked.Count != 0 ? new JValue(Math.Round(Math.Sqrt(farthest), 4)) : JValue.CreateNull() };
-                result["meshes"] = meshes; result["vertices"] = vertices; result["unreadable"] = unreadable; result["byNearest"] = byNearest; result["unweightedLegs"] = legsUnweighted; result["unreadSkins"] = skinsUnread; result["lostMountSkins"] = mountSkinsLost;
+                result["meshes"] = meshes; result["vertices"] = vertices; result["unreadable"] = unreadable; result["byNearest"] = byNearest; result["unweightedLegs"] = legsUnweighted; result["unreadSkins"] = skinsUnread; result["lostMountSkins"] = mountSkinsLost; result["smallMountSkins"] = smallSkins;
                 result["byBone"] = new JObject(byBone.OrderByDescending(entry => entry.Value).Take(8).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4))));
                 // The bake is believed only when it puts drawn vertices where the rider's own bones are (world metres).
                 result["bakeCheck"] = new JObject { ["nearestToHead"] = PlanMeasure((float)Math.Sqrt(nearHead) * scale), ["nearestToKnee"] = PlanMeasure((float)Math.Sqrt(nearKnee) * scale),

@@ -27,14 +27,18 @@ foreach ($step in @($Run.plan.steps)) {
         # Every skin of both and every cover of a leg was read, or the depths of this look are not the whole rider's.
         $mesh = Get-KmcPlanField $row.seat 'riderMesh'
         foreach ($name in 'unweightedLegs','unreadSkins','lostMountSkins') { $count = Get-KmcPlanField $mesh $name; if (-not (Test-KmcPlanInteger $count) -or $count -ne 0) { throw "$id did not measure the drawn rider whole: $name $count." } }
-        if (-not $id.StartsWith('seat-', [StringComparison]::Ordinal)) { continue }
+        # Two seconds or a minute and a half in which nobody moves or acts: measured in every frame, and in none of them did somebody act.
+        $stands = $id.StartsWith('seat-', [StringComparison]::Ordinal)
+        if ($stands -or $id -ceq 'stood') {
+            $watch = (Get-KmcPlanRow $Run $id).result.sinceLast; if ($null -eq $watch) { throw "$id was measured on no frame after settling." }
+            if ([int]$watch.acting -ne 0) { throw "Before $id somebody still acted in $($watch.acting) frames after the seat should have settled." }
+            if ([int]$watch.meshFrames -ne [int]$watch.frames) { throw "Before $id the drawn rider was measured in $($watch.meshFrames) of $($watch.frames) frames." }
+        }
+        if (-not $stands) { continue }
         # The way into the pose was watched by itself: of it the animal's head counts, as everywhere. Then two seconds in which nobody moves or acts.
         $key = $id.Substring(5); $still = (Get-KmcPlanRow $Run "still-$key").result
         if ($null -ne (Get-KmcPlanField $still 'before')) { Assert-BarebackHeadClear $still.before "still-$key" $false }
-        $watch = (Get-KmcPlanRow $Run $id).result.sinceLast; if ($null -eq $watch) { throw "$id was measured on no frame after settling." }
         Assert-BarebackWatch $Run $id 5 0
-        if ([int]$watch.acting -ne 0) { throw "Before $id somebody still acted in $($watch.acting) frames after the seat should have settled." }
-        if ([int]$watch.meshFrames -ne [int]$watch.frames) { throw "Before $id the drawn rider was measured in $($watch.meshFrames) of $($watch.frames) frames." }
         Assert-BarebackStood $watch $id "still-$key" 0
     }
 }

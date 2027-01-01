@@ -138,6 +138,8 @@ foreach ($answer in $answers) {
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'fought').result.seat.rig.armor = $null; Judge "$key in a fight without the plate" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 "wears ''"
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'stood').result.sinceLast.stillYaw.stand = 2.0
         Judge "$key that never looked round" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 $(if ($key -ceq 'wolf') { 'the trunk turned at most 2' } else { '' })
+        $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'stood').result.sinceLast.acting = 1; Judge "$key with somebody acting while it only stood" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'still acted in 1 frames'
+        $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'stood').result.sinceLast.meshFrames = 1; Judge "$key measured in one frame while it stood" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'was measured in 1 of 140 frames'
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'turned').result.seat.rig.mirror = $true; Judge "$key with an Elf of the other hand" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'not the body that was made'
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'fought').result.seat.rig.skeleton = 'MaleElfOther'; Judge "$key with another skeleton in the fight" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'on foot it was'
     }
