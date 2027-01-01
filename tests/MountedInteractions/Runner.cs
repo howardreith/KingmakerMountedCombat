@@ -91,6 +91,10 @@ static class Runner
 
     public static void Trace(string line) => Console.WriteLine("    " + line);
 
+    // What a scenario measured: shown with its verdict, also when it passes.
+    public static void Measured(string line) => Console.WriteLine(MeasuredMark + line);
+    private const string MeasuredMark = "    = ";
+
     private const string Passed = "SCENARIO PASSED";
 
     private struct Result
@@ -127,6 +131,7 @@ static class Runner
             if (!passed) failed++;
             Console.WriteLine((passed ? "PASS " : "FAIL ") + scenarios[index].Name + " - " + scenarios[index].Title);
             if (!passed || exact) Console.WriteLine(exact ? results[index].Output : AfterStart(results[index].Output));
+            else foreach (var line in results[index].Output.Split('\n').Where(line => line.StartsWith(MeasuredMark))) Console.WriteLine(line.TrimEnd());
         }
         Console.WriteLine("Mounted interaction behaviour: " + (scenarios.Length - failed) + " passed, " + failed + " failed, " + clock.Elapsed.TotalSeconds.ToString("F0") + " s.");
         return failed == 0 ? 0 : 1;

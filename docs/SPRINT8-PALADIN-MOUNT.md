@@ -213,14 +213,20 @@ made before the first was over (some feats and effects grant one at the moment o
 attacker made the current mark on its target. Nothing is lent to the mount, so nothing is left to take back after a miss or a fault. The amounts are the
 same, and the Hit Dice stay in the weapon's part of the damage, which a critical hit multiplies as before.
 
-**Checks.** `tests/MountedInteractions/Smite.cs`, 15 scenarios with the game's own attack and damage rules on stand-in Unity: before the mark, on the mark, on another enemy, the rider
-on the mark, a second smiting animal; a plain hit, a critical one, one with extra fire damage; an attack inside an attack at the roll, at the damage and at the end, on the
-mark, on another enemy, by the other animal and the other way round; a miss and a failing reaction at each of the three moments. On main `c24da019b` three fail, each an
-inner attack on another enemy that got 7 damage too much; the other twelve pass there too ([every verdict there](evidence/known-issues-2/smite-scenarios.txt)).
-`scripts/Test-DivineMountScenarios.ps1` plays them as a selected check of a gate.
+**Checks.** `tests/MountedInteractions/Smite.cs`, 20 scenarios with the game's own attack and damage rules on stand-in Unity. The animal marks an evil enemy by its own ability, ordered
+as a command, and the mark costs its one use. Every attack is measured by itself: its statistics, its roll, each part of the damage that was dealt. Before the mark, on the mark, on another
+enemy, the rider on the mark, a second smiting animal; a plain hit, a critical one, one with extra fire damage; an attack inside an attack at the roll, at the damage and at the end, on the
+mark, on another enemy, by the other animal and the other way round, with and without fire; a miss, an attack order stopped by the player on the way, and a failing reaction at each of the three
+moments, each followed by the animal's next attack and another animal's own Smite. On main `c24da019b` six fail, each an inner attack on another enemy that got 7 damage too much; the other
+fourteen pass there too ([every verdict and number there](evidence/known-issues-2/smite-scenarios.txt)). `scripts/Test-DivineMountScenarios.ps1` plays them as a selected check of a gate.
 
-**Not shown.** The game itself, its combat log, and the same beside Call of the Wild: no Paladin with a smiting mount and a granted second attack exists as a fixture. An attack cancelled
-before it is rolled runs no rule of ours; that was read, not played.
+**In the game.** The plan `smite-nested` (`scripts/runtime/cavalier-plans/smite-nested.json`) is prepared: a Cavalier with a Horse takes eleven Paladin levels, keeps the Horse as Divine
+Mount, and the Horse gets Cleaving Finish, the game's own feat for one more attack when a foe falls, and Charisma 14 (both injected and declared). It attacks before and after its Smite, makes an attack inside a smiting
+attack on an unmarked foe, and one inside an ordinary attack on its mark. Its reader binds statistics, roll, damage and parent of each attack by identity and compares the game's own
+combat log with the damage of each rule; `scripts/Test-SmiteNestedReader.ps1` shows it refusing the released fault and 25 other defects. Its runs `cav08-...` start the game with
+Mounted Combat alone, its runs `cav07-...` with the test machine's own mods, Call of the Wild among them. **Not run yet.**
+
+**Not shown yet.** The game itself, its combat log, and the same beside Call of the Wild: the plan above is there to show them.
 
 ## Superseding note, 2026-11-19 (Known issues Sprint 7, U03)
 
