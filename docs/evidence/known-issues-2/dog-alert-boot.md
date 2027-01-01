@@ -66,4 +66,17 @@ Seven recorded moments of the clip are a component test ("a rider's boots stay o
 
 ## In the game
 
-Not played yet. The plan `dog-alert` is ready: a Halfling on the Riding Dog at the usual sizes, then both one size larger; 70 seconds at rest and a ride each, and dismounting. It measures both boots in every drawn frame of `_alert` and writes down every look with its clip and time. Its reader refuses a run in which the Dog never looked round, or in which that stretch was not seen whole. The change of size under way, the Horse and the remaining checks stay in `small-enlarged`, which has to pass as well.
+Both plans passed on 31 December 2026 on OLD LAPTOP (HOWARD-LAPTOP), at commit `bcb8cbd8`, DLL SHA-256 `cfa46b70fa8fb6decb2b89e5fe303692ca54f701af7c7db72075cd4464b516db`, which has the seat code of this page. GitHub calls both runs "unknown", because it refused the upload of the results. They were recovered from the laptop, where the game and the runner had passed and the installation was verified as restored, and judged once more with their readers on the development PC: every check passed.
+
+| Run | Rider and Dog | Looks (of them in `_alert`) | Left boot, worst share | Right boot, worst share |
+| --- | --- | --- | --- | --- |
+| 53052296241, `dog-alert` | usual sizes, at rest | 475 (140) | 0.00 | 0.00 |
+| 53052296241, `dog-alert` | usual sizes, riding | 23 (0) | 0.00 | 0.00 |
+| 53052296241, `dog-alert` | both one size larger, at rest | 532 (210) | 0.12 | 0.00 |
+| 53052296241, `dog-alert` | both one size larger, riding | 23 (0) | 0.00 | 0.00 |
+| 53056489019, `small-enlarged` | a rider of usual size on the grown Dog | 129 (not counted) | 0.00 | 0.00 |
+| 53056489019, `small-enlarged` | both one size larger | 171 (not counted) | 0.00 | 0.00 |
+
+0.25 is allowed; the released seat had 0.337 in run 52913095104. `dog-alert` refuses a run in which the Dog never looked round, or in which that stretch was not seen whole. `small-enlarged`, which had failed for this boot in 0.3.9, passes with all four of its cases, the Horse among them. Three pictures of `dog-alert` were looked at; the one from the front shows both legs outside the leather.
+
+Not played: Gnomes, and Halfling women. They are in the table above only. Whether the slightly wider seat looks right is for the owner to say.
