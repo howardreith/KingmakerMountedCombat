@@ -339,6 +339,8 @@ namespace KingmakerMountedCombat.Integration
                     null, null, nameof(PatchMethods.DeferredSaveStartTranspiler));
                 PatchExact(typeof(LoadingProcess), "TickLoading", 0x06007FC2, Type.EmptyTypes,
                     null, null, nameof(PatchMethods.DeferredSaveTickTranspiler));
+                PatchExact(typeof(LoadingProcess), "Update", 0x06007FC1, Type.EmptyTypes,
+                    null, null, nameof(PatchMethods.DeferredSaveFailureTranspiler));
                 PatchExact(typeof(LoadingProcess), "get_IsLoadingInProcess", 0x06007FBC, Type.EmptyTypes,
                     null, nameof(PatchMethods.DeferredSaveLoadingPostfix));
                 PatchExact(typeof(LoadingProcess), "StopAll", 0x06007FC3, Type.EmptyTypes,
@@ -845,6 +847,8 @@ namespace KingmakerMountedCombat.Integration
 
         internal static void ReportFailedSave(Exception exception, object operation) =>
             PatchBridge.Persistence?.ReportFailedSave(exception, operation);
+
+        internal static void ReportAbandonedSave(Exception exception) => PatchBridge.Persistence?.ReportAbandonedSave(exception);
 
         // Observation for the unload-refusal probe: the bridged services are
         // still installed. This only ever turns false once Dispose has run.
@@ -1589,8 +1593,11 @@ namespace KingmakerMountedCombat.Integration
             internal static IEnumerable<CodeInstruction> DeferredSaveTickTranspiler(IEnumerable<CodeInstruction> instructions) =>
                 NativeDeferredSave.TransformTick(instructions);
 
+            internal static IEnumerable<CodeInstruction> DeferredSaveFailureTranspiler(IEnumerable<CodeInstruction> instructions) =>
+                NativeDeferredSave.TransformFailure(instructions);
+
             internal static void AbandonOwnedLoadingPrefix(LoadingProcess __instance) =>
-                NativeDeferredSave.AbandonOwned(__instance, error => PatchBridge.Persistence?.ReportAbandonedSave(error));
+                NativeDeferredSave.AbandonOwned(__instance, ReportAbandonedSave);
 
             internal static bool ChargeExecutionPrefix(UnitCommand __instance) =>
                 (PatchBridge.CombatFor(__instance?.Executor)?.AllowChargeExecution(__instance) != false) &&

@@ -25,17 +25,32 @@ through the whole save route over the modelled engine, with files on the disk:
 | Two autosaves wait for a living attacker, and a scene puts up its own loading screen (or fades out) | Both refused by name; neither reaches the writer; both old archives and the list stay; every hit still lands; the retry is written once and the next fight starts at once | the same |
 | The same with a dead attacker | Both written | the same |
 | The game drops its whole queue (the way back to the main menu) while one save waits and one is queued | Both unwritten, everything free, but **the queued one ended without a word in the log** | Each ends by name |
+| The same after the wait is over, before anything is written | **No word in the log.** An autosave stands there for a whole frame with its new entry already in the save list: the new entry stayed, the old one was missing, and the "saving" notice stayed up | It ends once, by name; the old entry is back, the notice is gone, and the next save is written once |
+| The same after the archive was written | No word in the log | It ends once, as written |
+| A loading fails while saves are queued behind it. The game empties the queue itself, before it returns to the main menu | **No word in the log for any of them** | Each ends by name; the game's own failure and its way to the main menu stay as they are, and another mod's queued loading is not touched |
 | A travel save before the exit, after the arrival, or refused | Each holds the area it was made in; a refused one leaves the travel going | the same |
 
-So the refusals were right. Only the silent end is corrected: one line in the log, no change to any save. The model shows the order of these steps, not that the game's own area unload ran.
+So the refusals were right. What is corrected is the end of a save that the game drops: it is named once in the log, and a new entry without an archive no longer replaces the old one in the list. No archive is changed. The
+model shows the order of these steps, not that the game's own area unload ran. That the two hooks stand where the game drops its queue is checked on the game's own code (`Test-PersistenceContracts.ps1`).
 
 **S01 (Ratnook Hill).** Still without an established cause, and not repeated: the only log from there is of 0.2.4. Every request recorded by a later build on this machine was completed (33 on 0.2.5, 1 on 0.2.19, 54 in two sessions on
 0.2.27), except those of 0.2.14, which are X05. The older incident of 0.2.3 is a different one, repaired in 0.2.4.
 
-**Still not shown:** Hunting Grounds itself, watched or skipped; the door at Ratnook Hill; loading an archive that was written after such a repair; a battle that overtakes a save in the game. The saves named in the
-reports (`Quick_433` of 22 December and one before the Ratnook door) are not available here, and the owner's saves were not opened.
+**Both replays are incomplete, and both reports stay open.** The 50 saves above come from other places. They show that the repair works, not what happens at these two.
 
-**Proposal for the owner:** close X05, and S01 as not repeated, or reopen either with a log.
+| Route | State | What is missing | Smallest next experiment |
+|---|---|---|---|
+| Hunting Grounds (X05), watched and skipped | **Incomplete, not run** | A save from just before the wyvern scene. The one named in the report (`Quick_433` of 22 December) is not on this machine, and the owner's saves were not opened | The owner names one such save. A copy in an isolated save folder is loaded, the scene runs once watched and once skipped, each followed by a quicksave, the exit, and a fresh start that loads the quicksave |
+| The door at Ratnook Hill (S01) | **Incomplete, not run** | A save from in front of the door, of any build; the only log is of 0.2.4 and has no save lines | The same with a copy of such a save: quicksave, the door, quicksave, the exit, a fresh start that loads the second one |
+
+Without such a save, the owner can settle either by playing it once on a current release: the log now names the end of every request.
+
+**Writing and loading in the game.** The order of a travel save was measured in the real game on an earlier build: preview.211, 11 October 2026, `final211-p07-area-cross-exit` and `-entry` with their fresh starts `-cold` and
+`-auto`, six runs, all passed ([ledger](chunk5-ledger.json), with request and evidence identities). They cover leaving and arriving, the archive of each side, and loading each in a fresh process. They are older than the repair and
+say nothing about it. They cannot be repeated today: they need the saves `KMC_AUTOMATION_BASELINE` and `KMC_AUTOMATION_WORKING` with their qualification record, and neither this machine nor the test laptop has them.
+The smallest step that would allow it is a newly qualified pair of these saves, which is the owner's to allow.
+
+**Still not shown in the game:** the two routes above; loading an archive that was written after such a repair; a battle that overtakes a save; the two ends by name.
 
 ## Superseding note, 2026-12-31 (Remediation II, KI03B)
 

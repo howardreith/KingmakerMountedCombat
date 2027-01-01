@@ -32,6 +32,7 @@ namespace KingmakerMountedCombat.Domain
         private bool waitingScope;
         private bool disposed;
         private bool stepped;
+        private bool finished;
 
         internal bool Waiting { get; private set; }
         // Whether this save may still refuse new commands: while it waits, and after it was admitted until its writer's first
@@ -45,6 +46,8 @@ namespace KingmakerMountedCombat.Domain
         // observer can tell a timeout from a cancellation or a world refusal.
         internal bool TimedOut { get; private set; }
         internal bool Disposed => disposed;
+        // Ended neither by its own last step nor by a fault: the game let go of it.
+        internal bool Dropped => disposed && !finished && Failure == null;
         // The exception that ended this operation, recorded before its disposal
         // (review of 0b4b8fa4, F2): a wait ended by a fault is not a cancellation.
         internal Exception Failure { get; private set; }
@@ -109,6 +112,7 @@ namespace KingmakerMountedCombat.Domain
                 }
                 stepped = true;
                 if (inner.MoveNext()) return true;
+                finished = true;
             }
             catch (Exception exception) { Fail(exception); throw; }
             Dispose();

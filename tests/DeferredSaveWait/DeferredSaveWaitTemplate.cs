@@ -43,12 +43,13 @@ namespace KingmakerMountedCombat.Integration
     class DoorCommand : UnitCommand { }
     class ReactionCommand : UnitCommand { }
     class SaveInfo { internal enum SaveType { Manual, Quick, Auto } internal SaveType Type = SaveType.Quick; internal string Name = "Quicksave1"; }
-    class SaveScope { internal Action RequireOwnBattle; internal bool Began; internal SaveInfo Requested = new SaveInfo(); }
+    class SaveScope { internal Action RequireOwnBattle, RecoverRefusedHeader; internal bool Began; internal string Json; internal SaveInfo Requested = new SaveInfo(), Prepared; }
     class SaveWaitFault { internal bool Active; }
     class Logger
     {
         internal readonly List<string> Lines = new List<string>();
         internal bool Throws;
+        internal void Exception(string line, Exception error) => Info(line + ": " + error.Message);
         internal void Info(string line) { if (Throws) throw new InvalidOperationException("logger failed"); Lines.Add(line); }
     }
 
@@ -108,6 +109,8 @@ namespace KingmakerMountedCombat.Integration
 
 __READINESS_TYPE__
 __COMBAT_MEMBERS__
+        private SaveScope drainingSave = null;
+        private Exception DescribeOutcome(SaveScope scope, string detail) => new Exception("of no interest here");
 __DEFER_METHOD__
 __OBSERVE_METHOD__
 __END_METHOD__

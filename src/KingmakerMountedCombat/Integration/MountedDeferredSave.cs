@@ -451,6 +451,7 @@ namespace KingmakerMountedCombat.Integration
                     // reported as ReadyToSerialize, so this reports only the other ends.
                     if (observation == null) ReportNeverStarted(request, label);
                     ReportSaveWaitEnd(observation, operation, refused, refusedReason, clock());
+                    if (operation?.Dropped == true && operation.SerializationStarted) SettleDropped(scope, request, label);
                     // ready() precedes the inner scope's begin. Cancellation/timeout there
                     // still releases this exact operation's fence. A started worker retains it
                     // through ReleaseSaveScope/the existing deferred-worker drain.
@@ -460,11 +461,30 @@ namespace KingmakerMountedCombat.Integration
             return operation;
         }
 
-        // KI03A3: the game dropped its whole queue (the way back to the main menu) before this request had its turn.
+        // KI03A3: the game dropped its whole queue (the way back to the main menu, or a loading that failed) before this request had its turn.
         private void ReportNeverStarted(long request, string label)
         {
             try { logger.Info("Mounted save request ended before its turn: request=" + request + "; name=" + label + "; the game dropped it while it was queued; nothing was written."); }
             catch { /* An unloggable end changes nothing. */ }
+        }
+
+        // KI03A3: the game dropped a save whose wait was over. Until the header nothing is written and there is no worker, but native
+        // has already listed the new descriptor in place of the old one and shows "saving"; an autosave stands there for a whole frame.
+        private void SettleDropped(SaveScope scope, long request, string label)
+        {
+            try
+            {
+                string outcome;
+                if (scope.Json == null)
+                {
+                    if (scope.Prepared != null) scope.RecoverRefusedHeader?.Invoke();
+                    outcome = "nothing was written.";
+                }
+                else if (ReferenceEquals(drainingSave, scope)) outcome = "its archive is being written and cannot be stopped; its outcome follows as an interrupted save.";
+                else outcome = DescribeOutcome(scope, null).Message;
+                logger.Info("Mounted save request was dropped by the game after its wait: request=" + request + "; name=" + label + "; " + outcome);
+            }
+            catch (Exception exception) { try { logger.Exception("A dropped save could not be settled", exception); } catch { /* Its fence is released regardless. */ } }
         }
 
         // Called after native serialization actually started (ReadyToSerialize) and
