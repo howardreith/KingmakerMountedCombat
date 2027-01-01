@@ -46,8 +46,8 @@ namespace KingmakerMountedCombat.Tests
 
             runner.Run("in real time the mount waits at most one round for its attack after the charge", () =>
             {
-                TestRunner.True(!MountedChargeFollowThroughPolicy.WaitExpired(0d) && !MountedChargeFollowThroughPolicy.WaitExpired(6d), "A recovering mount lost its attack.");
-                TestRunner.True(MountedChargeFollowThroughPolicy.WaitExpired(6.6d) && MountedChargeFollowThroughPolicy.WaitExpired(-1d) &&
+                TestRunner.True(!MountedChargeFollowThroughPolicy.WaitExpired(0d) && !MountedChargeFollowThroughPolicy.WaitExpired(6d) && !MountedChargeFollowThroughPolicy.WaitExpired(6.5d), "A recovering mount lost its attack.");
+                TestRunner.True(MountedChargeFollowThroughPolicy.WaitExpired(6.501d) && MountedChargeFollowThroughPolicy.WaitExpired(6.6d) && MountedChargeFollowThroughPolicy.WaitExpired(-1d) &&
                     MountedChargeFollowThroughPolicy.WaitExpired(double.NaN), "The order waited forever.");
             });
 

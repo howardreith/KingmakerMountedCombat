@@ -8,6 +8,7 @@ using Kingmaker.Designers.Mechanics.Facts;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.PubSubSystem;
+using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
@@ -24,7 +25,8 @@ static partial class Charges
     // The game's own Charge effect as it ships: -2 AC, no stealth, +2 on attacks that are not of opportunity, for one round.
     private const string ChargeBuff = "f36da144a379d534cad8e21667079066";
 
-    private static T Part<T>(Action<T> fill) where T : BlueprintComponent { var part = ScriptableObject.CreateInstance<T>(); fill(part); return part; }
+    // Each part has a name of its own, by which a loaded effect finds it again.
+    private static T Part<T>(Action<T> fill) where T : BlueprintComponent { var part = ScriptableObject.CreateInstance<T>(); part.name = "$" + typeof(T).Name; fill(part); return part; }
 
     internal static void Ship(GameWorld world)
     {
@@ -58,6 +60,7 @@ static partial class Charges
         // An attack that only begins is no strike.
         public void OnEventAboutToTrigger(RuleAttackWithWeapon rule)
         {
+            notices?.Story.Add(rule.Initiator.UniqueId + " strikes" + notices.How());
             Notice();
             var carrier = Carrier(rule); Given order = null;
             if (carrier != null) seen.TryGetValue(carrier, out order);
@@ -73,6 +76,53 @@ static partial class Charges
             Runner.Trace("STRIKE " + strike + "; " + strike.Impact);
         }
         public Strike[] Of(UnitEntityData by) => All.Where(one => one.By == by).ToArray();
+    }
+    // What the game took for each command that acted, read around the game's own payment (UpdateCooldowns of its action controller and, for what opens a fight in turns, of the unit).
+    private sealed class Payment
+    {
+        public UnitCommand For; public float Standard, Move, Started; public double At;
+        public override string ToString() => For.Executor.UniqueId + " pays Standard " + Standard.ToString("0.##") + ", Move " + Move.ToString("0.##") + " for " + For.GetType().Name + " on " + (For.TargetUnit == null ? "nobody" : For.TargetUnit.UniqueId);
+    }
+    private static readonly List<Payment> payments = new List<Payment>();
+    private static int paying;
+    private static double Now => Kingmaker.Game.Instance.TimeController.GameTime.TotalSeconds;
+    private static void BeforePaying(UnitCommand command, out float[] __state) { paying++; var cost = command.Executor.CombatState.Cooldown; __state = new[] { cost.StandardAction, cost.MoveAction }; }
+    private static void AfterPaying(UnitCommand command, float[] __state)
+    {
+        // In turns the one calls the other.
+        if (--paying > 0) return;
+        var cost = command.Executor.CombatState.Cooldown;
+        payments.Add(new Payment { For = command, Standard = cost.StandardAction - __state[0], Move = cost.MoveAction - __state[1], Started = command.TimeSinceStart, At = Now });
+        Runner.Measured(payments.Last().ToString());
+    }
+    // What this one paid for anything.
+    private static Payment[] Paid(UnitEntityData by) => payments.Where(one => one.For.Executor == by && (one.Standard > 0 || one.Move > 0)).ToArray();
+    // The rider pays the charge with its ability, once, and the blow itself costs nothing more; the animal pays its own blow, once, with a Standard and nothing else. What was paid before this time does not count.
+    private static void ChargePaid(bool rider, bool animal, double since = 0)
+    {
+        Payment[] byRider = Paid(table.Rider).Where(one => one.At >= since).ToArray(), byAnimal = Paid(table.Mount).Where(one => one.At >= since).ToArray();
+        table.Check(byRider.Length == (rider ? 1 : 0) && byRider.All(one => one.For is Kingmaker.UnitLogic.Commands.UnitUseAbility && one.Standard > 5.5f), "the rider pays the charge " + (rider ? "once" : "not again") + ": " + string.Join("; ", byRider.Select(one => one.ToString()).ToArray()));
+        var blows = strikes.Of(table.Mount).Where(one => !one.Reaction && one.Charge).Select(one => one.Command).ToArray();
+        table.Check(byAnimal.Length == (animal ? 1 : 0) && byAnimal.All(one => blows.Contains(one.For) && one.Standard > 0 && one.Move == 0), "the animal pays " + (animal ? "its blow once" : "nothing") + ": " + string.Join("; ", byAnimal.Select(one => one.ToString()).ToArray()));
+    }
+    // Every blow that is no reaction has its one Standard: the rider's charge in the ability, each other in the command that struck. And no Standard went without a blow.
+    private static void EachPaid()
+    {
+        foreach (var unit in new[] { table.Rider, table.Mount })
+        {
+            var blows = strikes.Of(unit).Where(one => !one.Reaction).ToArray(); var paid = Paid(unit).Where(one => one.Standard > 0).ToArray();
+            table.Check(paid.Length == blows.Length && blows.All(blow => paid.Count(one => blow.Charge && unit == table.Rider ? one.For is Kingmaker.UnitLogic.Commands.UnitUseAbility : one.For == blow.Command) == 1),
+                unit.UniqueId + " pays one Standard for each blow: " + blows.Length + " blows, " + string.Join("; ", paid.Select(one => one.ToString()).ToArray()));
+        }
+    }
+    // Since when the animal's blow is owed after its rider's, and the round within which it has to begin runs; 0 while none is.
+    private static double Owed
+    {
+        get
+        {
+            var record = Restart.Read(Restart.Bridge("Combat"), "chargeRecord");
+            return record == null || (long)Restart.Read(record, "Generation") < 0 ? 0 : (double)Restart.Read(record, "Began");
+        }
     }
     // The game's own measure of a threat: both bodies and the weapon.
     internal static float Own(UnitEntityData by, UnitEntityData on) => by.View.Corpulence + on.View.Corpulence + (by.GetThreatHand()?.Weapon.AttackRange.Meters ?? 0);
@@ -93,6 +143,8 @@ static partial class Charges
         // Weapons are held without being shown.
         Harmony12.HarmonyInstance.Create("kmc.tests.charges").Patch(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment).GetMethod("HideOffWeapon"),
             new Harmony12.HarmonyMethod(typeof(Charges).GetMethod(nameof(Unseen), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)));
+        var pay = typeof(Kingmaker.Controllers.Units.UnitActionController).GetMethod("UpdateCooldowns"); Func<string, Harmony12.HarmonyMethod> mine = name => new Harmony12.HarmonyMethod(typeof(Charges).GetMethod(name, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic));
+        foreach (var one in new[] { pay, typeof(UnitEntityData).GetMethod("UpdateCooldowns") }) Harmony12.HarmonyInstance.Create("kmc.tests.payments").Patch(one, mine(nameof(BeforePaying)), mine(nameof(AfterPaying)));
         var mounted = animal != null;
         table = new Table(false, animal ?? "Horse", world => { Stock.Register(world); Ship(world); });
         Kingmaker.Game.Instance.TurnBasedCombatController.Set("m_Enabled", turns);
@@ -160,8 +212,8 @@ static partial class Charges
     // What the game itself worked out for each strike: attack bonus, defense met, dice and fixed damage.
     private sealed class Sum
     {
-        public UnitEntityData By, On; public bool Charge, Reaction; public int Attack, Flank, Defense, Dice, Damage; public string[] Named;
-        public override string ToString() => By.UniqueId + (Charge ? " charges " : Reaction ? " reacts to " : " strikes ") + On.UniqueId + ": +" + Attack + " against " + Defense + ", " + Dice + " dice +" + Damage + " (" + string.Join(", ", Named) + ")";
+        public UnitEntityData By, On; public bool Charge, Reaction; public int Attack, Flank, Defense, Damage; public DiceFormula Dice; public string[] Named;
+        public override string ToString() => By.UniqueId + (Charge ? " charges " : Reaction ? " reacts to " : " strikes ") + On.UniqueId + ": +" + Attack + " against " + Defense + ", " + Dice + "+" + Damage + " (" + string.Join(", ", Named) + ")";
     }
     private sealed class Sums : IGlobalSubscriber, IGlobalRulebookHandler<RuleAttackWithWeapon>, IGlobalRulebookHandler<RuleCalculateAttackBonus>
     {
@@ -176,7 +228,7 @@ static partial class Charges
         {
             var damage = rule.WeaponStats.DamageDescription[0];
             All.Add(new Sum { By = rule.Initiator, On = rule.Target, Charge = rule.IsCharge, Reaction = rule.IsAttackOfOpportunity, Attack = rule.AttackRoll.AttackBonus, Flank = rule.AttackRoll.AttackBonusRule.FlankingBonus, Defense = rule.AttackRoll.TargetAC,
-                Dice = damage.Dice.Rolls, Damage = damage.Bonus, Named = named });
+                Dice = damage.Dice, Damage = damage.Bonus, Named = named });
             Runner.Measured(All.Last().ToString());
         }
         public Sum[] Of(UnitEntityData by) => All.Where(one => one.By == by).ToArray();
@@ -192,6 +244,7 @@ static partial class Charges
 
     // The only creature the game gives it to is the grown Elk: two more dice and one and a half times its Strength more, at the first blow of its charge.
     private const string PowerfulCharge = "70206f918cecc9440925dad944760928";
+    private static Kingmaker.Items.ItemEntityWeapon Gore() => Like(table.Rider.Body.PrimaryHand.Weapon.Blueprint, "gore", type => type.Set("m_IsNatural", true).Set("m_BaseDamage", new DiceFormula(1, DiceType.D8)));
     private static Kingmaker.Blueprints.Classes.BlueprintFeature Powerful(string id) => table.World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(id, made =>
     {
         made.Groups = new Kingmaker.Blueprints.Classes.FeatureGroup[0]; made.Ranks = 1;
@@ -205,6 +258,8 @@ static partial class Charges
         var turns = kind.EndsWith("turns");
         Begin("Elk", turns, 8);
         table.Mount.Stats.Strength.BaseValue = 18; table.Rider.Stats.Strength.BaseValue = 14;
+        // Its own gore throws d8, as the game's Elk does; the Small rider's club d3.
+        Takes(table.Mount.Body.AdditionalLimbs[0], Gore());
         if (kind.Contains("Large")) table.Mount.Descriptor.State.Size = Kingmaker.Enums.Size.Large;
         var feature = Powerful(PowerfulCharge);
         var has = kind.StartsWith("Elk, ") ? table.Mount : kind.StartsWith("only") ? table.Rider : null;
@@ -227,8 +282,8 @@ static partial class Charges
         var own = sums.All.Last();
         table.Check(animal.Dice == own.Dice && animal.Damage == own.Damage, "the animal's strike under a rider is worth what it is in its own charge: " + animal + "; own: " + own);
         // A Large weapon's dice are scaled by the game's table once more, after the feature: there only the comparison above holds exactly.
-        table.Check(kind.Contains("Large") ? animal.Dice > plain.Dice && animal.Damage == plain.Damage + 6 : has == table.Mount ? animal.Dice == plain.Dice + 2 && animal.Damage == plain.Damage + 6 : animal.Dice == plain.Dice && animal.Damage == plain.Damage, "the feature counts for its owner only: " + animal + "; ordinary: " + plain);
-        table.Check(has == table.Rider ? rider.Dice == riderPlain.Dice + 2 : rider.Dice == riderPlain.Dice, "and the rider's strike is the rider's: " + rider + "; ordinary: " + riderPlain);
+        table.Check(kind.Contains("Large") ? plain.Dice == new DiceFormula(2, DiceType.D6) && animal.Dice == new DiceFormula(6, DiceType.D6) && animal.Damage == plain.Damage + 6 : plain.Dice == new DiceFormula(1, DiceType.D8) && has == table.Mount ? animal.Dice == new DiceFormula(3, DiceType.D8) && animal.Damage == plain.Damage + 6 : animal.Dice == plain.Dice && animal.Damage == plain.Damage, "the feature counts for its owner only: " + animal + "; ordinary: " + plain);
+        table.Check(riderPlain.Dice == new DiceFormula(1, DiceType.D3) && (has == table.Rider ? rider.Dice == new DiceFormula(3, DiceType.D3) : rider.Dice == riderPlain.Dice), "and the rider's strike is the rider's: " + rider + "; ordinary: " + riderPlain);
         table.Check(animal.Attack == own.Attack, "and the bonus to hit is given once: " + animal.Attack + ", own: " + own.Attack);
     }
 
@@ -313,20 +368,31 @@ static partial class Charges
 
     private static string[] Log(string part) => Restart.Lines(part).ToArray();
 
-    [Scenario("An animal that still recovers when its rider strikes: it strikes once when it is ready, up to 6.5 s later, and pays once; later than that the attack is lost and nothing is paid. Reactions meanwhile happen too, once each, and cost it nothing",
-        "ready after 2 s", "ready after 6.2 s", "ready after 6.9 s", "the rider reacts", "the rider reacts twice", "the animal reacts", "the animal reacts twice", "the enemy dies first, nobody else near", "never ready, Stop")]
+    [Scenario("An animal that still recovers when its rider strikes: it strikes once when it is ready, if that is within 6.5 s, and pays once; later than that the attack is lost and nothing is paid. Reactions meanwhile happen too, once each, and cost it nothing",
+        "ready after 2 s", "ready after 6.2 s", "ready after 6.2 s, an Elk", "ready after 6.5 s", "ready after 6.55 s", "ready after 6.6 s", "ready after 6.9 s", "the rider reacts", "the rider reacts twice", "the animal reacts", "the animal reacts twice", "the enemy dies first, nobody else near", "never ready, Stop")]
     private static void LateStrike(string kind)
     {
-        Begin("Horse", false, 8);
+        var elk = kind.EndsWith("Elk");
+        Begin(elk ? "Elk" : "Horse", false, 8);
+        table.Mount.Stats.Strength.BaseValue = 18;
+        if (elk)
+        {
+            Takes(table.Mount.Body.AdditionalLimbs[0], Gore());
+            table.Mount.Descriptor.Progression.Features.AddFeature(Powerful(PowerfulCharge));
+        }
         var state = table.Mount.CombatState;
+        int defense = Met(table.Mount);
+        var sums = new Sums(); EventBus.Subscribe(sums);
         state.Cooldown.StandardAction = 30;
         table.Cast(Order, enemy);
         UntilStrike(table.Rider, 1, "the rider strikes");
         table.Check(strikes.Of(table.Mount).Length == 0, "the animal does not strike beside the rider");
-        var engage = ((Kingmaker.GameModes.GameMode)table.World.Get("mode")).GetController<UnitCombatEngagementController>();
+        ChargePaid(true, false);
         float ready = kind.StartsWith("ready after") ? float.Parse(kind.Split(' ')[2], System.Globalization.CultureInfo.InvariantCulture) : kind.StartsWith("never") ? 30 : 2;
+        // For the limit it counts from the moment in which the blow is owed; a reaction is there before that.
+        if (kind.StartsWith("ready after")) table.Until(() => Owed > 0, 3, "the blow is owed");
         state.Cooldown.StandardAction = ready;
-        var from = Kingmaker.Game.Instance.TimeController.GameTime;
+        var from = Now;
         table.Rider.CombatState.AttackOfOpportunityCount = 3;
         if (kind.Contains("rider reacts")) for (var i = 0; i < (kind.EndsWith("twice") ? 2 : 1); i++) table.Rider.Commands.AddToQueue(new Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity(enemy));
         state.AttackOfOpportunityCount = 3;
@@ -334,20 +400,94 @@ static partial class Charges
         if (kind.Contains("dies")) enemy.Descriptor.State.Set("LifeState", UnitLifeState.Dead).Set("IsFinallyDead", true);
         if (kind.EndsWith("Stop")) { table.Seconds(1); table.Stop(); state.Cooldown.StandardAction = 0.5f; }
         Func<Strike[]> own = () => strikes.Of(table.Mount).Where(one => !one.Reaction).ToArray();
-        double after = 0;
-        table.Watch = () => { if (after == 0 && own().Length > 0) after = (Kingmaker.Game.Instance.TimeController.GameTime - from).TotalSeconds; };
+        double began = 0, owed = 0, after = 0; var lasts = false; var met = 0;
+        table.Watch = () =>
+        {
+            owed = Math.Max(owed, Owed);
+            if (began == 0) { var blow = Table.Orders(table.Mount).FirstOrDefault(one => one.IsStarted && !(one is Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity) && one.Type == UnitCommand.CommandType.Standard); if (blow != null) began = Now - blow.TimeSinceStart; }
+            if (after == 0 && own().Length > 0) { after = Now; lasts = Lasts; met = Met(table.Mount); }
+        };
         table.Seconds(9);
         foreach (var line in Log("Mounted charge summary")) Runner.Trace(line);
-        var lost = ready > 6.5f ||  kind.Contains("dies") || kind.EndsWith("Stop");
-        table.Check(own().Length == (lost ? 0 : 1), "strikes of the animal: " + own().Length + (after > 0 ? " after " + after : ""));
-        // Its wind-up is about a second.
-        if (!lost) table.Check(after > ready && after < ready + 1.2 && own()[0].Charge && own()[0].On == enemy, "as soon as it is ready, and as part of the charge: " + after);
-        if (lost) table.Check(Table.Standard(table.Mount) == 0, "nothing is paid: " + Table.Standard(table.Mount));
-        var reactions = strikes.All.Count(one => one.Reaction);
-        table.Check(reactions == (kind.EndsWith("twice") ? 2 : kind.Contains("react") ? 1 : 0), "every reaction happens once: " + reactions);
+        if (owed == 0) Runner.Measured("no blow is owed"); else Runner.Measured("the blow is owed from 0 s, the animal is ready after " + (from + ready - owed).ToString("0.00") + " s, " + (began == 0 ? "no attack of its own begins" : "its attack begins after " + (began - owed).ToString("0.00") + " s") + (after == 0 ? " and no blow falls" : " and strikes " + own()[0].On.UniqueId + " after " + (after - owed).ToString("0.00") + " s; the rider's effect still lasts then: " + lasts + ", the animal's Armor Class " + met + " of " + defense));
+        // The limit is looked at once in a frame, after the orders: who is ready in the first frame after it still begins.
+        var lost = ready > 6.5f + GameWorld.FrameSeconds + 0.01f || kind.Contains("dies") || kind.EndsWith("Stop");
+        table.Check(own().Length == (lost ? 0 : 1), "strikes of the animal: " + own().Length);
+        table.Check(lost == (began == 0), "an attack that is lost does not begin");
+        if (!lost)
+        {
+            table.Check(began >= from + ready - 0.051 && began < from + ready + 0.16 && began - owed <= 6.501 + GameWorld.FrameSeconds, "it begins as soon as the animal is ready, within 6.5 s and a frame: " + (began - owed));
+            var blow = own()[0];
+            table.Check(blow.Charge && blow.On == enemy && after < began + 1.2, "and the blow is the charge's, on its enemy");
+            // The blow belongs to the charge, also when the round of the effect is over by then; the defense goes with the effect.
+            table.Check(lasts == (ready < 6) && met == (lasts ? defense - 2 : defense), "the effect lasts: " + lasts + ", Armor Class " + met + " of " + defense);
+            var sum = sums.Of(table.Mount).Single(one => !one.Reaction);
+            table.Check(sum.Named.Count(one => one == "ChargeBuff 2") == 1, "+2 to hit, once: " + sum);
+            Kingmaker.RuleSystem.Rulebook.Trigger(new RuleAttackWithWeapon(table.Mount, enemy, table.Mount.Body.AdditionalLimbs[0].Weapon, 0) { IsFirstAttack = true });
+            var plain = sums.Of(table.Mount).Last();
+            table.Check(sum.Attack - sum.Flank == plain.Attack - plain.Flank + 2, "two better than an ordinary one: " + sum + "; ordinary: " + plain);
+            table.Check(elk ? sum.Dice.Rolls == plain.Dice.Rolls + 2 && sum.Dice.Dice == plain.Dice.Dice && sum.Damage == plain.Damage + 6 : sum.Dice == plain.Dice && sum.Damage == plain.Damage, "and worth " + (elk ? "the Elk's Powerful Charge" : "the same damage"));
+        }
+        ChargePaid(true, !lost);
+        var reactions = strikes.All.Where(one => one.Reaction).ToArray();
+        table.Check(reactions.Length == (kind.EndsWith("twice") ? 2 : kind.Contains("react") ? 1 : 0), "every reaction happens once: " + reactions.Length);
+        table.Check(reactions.All(one => one.On == enemy && one.By == (kind.StartsWith("the animal") ? table.Mount : table.Rider)), "by the one who had it");
         table.Check(strikes.Of(table.Rider).Count(one => !one.Reaction) == 1, "and the rider's strike is not repeated");
         var summary = Log("Mounted charge summary");
-        table.Check(summary.Length == 1 && (lost ? summary[0].Contains("mountStrike=skipped") && !summary[0].Contains("reason=<none>") : summary[0].Contains("mountStrike=issued")), "one line in the log says how it ended");
+        var why = kind.Contains("dies") ? "target" : kind.EndsWith("Stop") ? "reason=" : "reason=the mount had no action within a round of the charge";
+        table.Check(summary.Length == 1 && (lost ? summary[0].Contains("mountStrike=skipped") && summary[0].Contains(why) && !summary[0].Contains("reason=<none>") : summary[0].Contains("mountStrike=issued")), "one line in the log says how it ended: " + string.Join("|", summary));
+    }
+
+    [Scenario("An animal that still recovers and a new order of the player: the order takes the place of the blow that is owed, whether it comes during the ride or after the rider's blow; the last one counts, is given once, and each who strikes then strikes an ordinary blow and pays for it. A reaction that only waits in a queue replaces nothing",
+        "during the ride: another enemy", "after the rider's blow: another enemy", "during the ride: the last of two", "after the rider's blow: the last of two", "after the rider's blow: the same enemy", "after the rider's blow: a walk", "after the rider's blow: only a reaction waits")]
+    private static void Replaced(string kind)
+    {
+        Begin("Horse", false, 12);
+        var second = Beside("Second enemy", 0.6f, 2.2f); var third = Beside("Third enemy", 0.6f, -2.2f);
+        foreach (var one in new[] { enemy, second, third }) one.Descriptor.State.AddCondition(UnitCondition.DisableAttacksOfOpportunity, null);
+        var state = table.Mount.CombatState;
+        state.Cooldown.StandardAction = 30;
+        var start = table.Mount.Position;
+        table.Cast(Order, enemy);
+        var what = kind.Substring(kind.IndexOf(": ") + 2); var early = kind.StartsWith("during");
+        if (early) { table.Until(() => (table.Mount.Position - start).magnitude > 2, 5, "the charge is under way"); table.Check(strikes.All.Count == 0, "nobody has struck yet"); }
+        else { UntilStrike(table.Rider, 1, "the rider strikes"); table.Until(() => Owed > 0, 3, "the blow is owed"); table.Check(strikes.Of(table.Mount).Length == 0, "the animal has not struck"); }
+        var place = table.Mount.Position;
+        switch (what)
+        {
+            case "another enemy": table.Attack(second); break;
+            case "the last of two": table.Attack(third); table.Frames(2); table.Attack(second); break;
+            case "the same enemy": table.Attack(enemy); break;
+            case "a walk": table.Walk(place.x, 7); break;
+            default: table.Rider.CombatState.AttackOfOpportunityCount = 3; table.Rider.Commands.AddToQueue(new Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity(enemy)); break;
+        }
+        table.Frames(1);
+        UntilStrike(table.Rider, 1, "the rider strikes");
+        state.Cooldown.StandardAction = 2;
+        table.Seconds(9);
+        foreach (var line in Log("Mounted charge")) Runner.Trace(line);
+        foreach (var one in strikes.All) Runner.Measured(one.By.UniqueId + (one.Reaction ? " reacts to " : one.Charge ? " charges " : " strikes ") + one.On.UniqueId);
+        var ofAnimal = strikes.Of(table.Mount); var ofRider = strikes.Of(table.Rider);
+        var summary = Log("Mounted charge summary");
+        if (what == "only a reaction waits")
+        {
+            table.Check(ofRider.Count(one => one.Reaction) == 1 && ofAnimal.Length == 1 && ofAnimal[0].Charge && ofAnimal[0].On == enemy, "the reaction happens and the owed blow falls");
+            ChargePaid(true, true);
+            return;
+        }
+        table.Check(ofRider[0].Charge && ofRider[0].On == enemy && ofRider.Count(one => one.Charge) == 1, "the rider's charge is not touched");
+        table.Check(ofAnimal.All(one => !one.Charge), "the blow that was owed is gone");
+        table.Check(summary.Length == 1 && summary[0].Contains("mountStrike=skipped") && !summary[0].Contains("reason=<none>"), "and the log says why: " + string.Join("|", summary));
+        if (early) table.Check(Log("the waiting order is given").Length == 1, "the order is given once");
+        if (what == "a walk")
+        {
+            table.Check(table.Mount.Position.z > 5 && ofRider.Length == 1 && ofAnimal.Length == 0, "the pair walks, and nobody strikes");
+            ChargePaid(true, false);
+            return;
+        }
+        var on = what == "the same enemy" ? enemy : second;
+        table.Check(ofAnimal.Length > 0 && ofRider.Length > 1 && ofAnimal.Concat(ofRider.Skip(1)).All(one => one.On == on), "both strike the enemy of the last order and nobody else");
+        EachPaid();
     }
 
     [Scenario("What the player orders while the charge runs waits and happens once after it: the last order counts, a dead enemy's is dropped, Stop drops it and leaves the charge",
@@ -388,6 +528,8 @@ static partial class Charges
         if (parts[0] == "a walk") table.Check((table.Mount.Position - ends).magnitude > 1 || table.Mount.Position.z > 3, "the pair walks after the charge");
         // In turns the charge has spent both actions: the order is given in that turn, refused there, and not kept for a later one.
         else table.Check(later.Length > 0 == (!turns && parts[0] != "Stop" && !parts[0].EndsWith("dies")), "attacks after the charge: " + later.Length);
+        foreach (var one in strikes.All) Runner.Measured(one.By.UniqueId + (one.Reaction ? " reacts to " : one.Charge ? " charges " : " strikes ") + one.On.UniqueId);
+        EachPaid();
     }
     private static UnitEntityData Beside(string name, float x, float z)
     {
@@ -399,30 +541,127 @@ static partial class Charges
         return one;
     }
 
-    [Scenario("A game loaded in the round of the charge: the animal that is ridden again keeps the -2 as long as its rider; one whose rider had dismounted before the save has none", "ridden", "dismounted")]
+    // The class as far as its charge asks for it: a level and the two features, which the mod finds in the graph that its registration would hand out.
+    // The registration needs the game's shipped blueprints and is not played here.
+    private static void Cavalier(int level, bool pushes)
+    {
+        var type = Loaded("CavalierClassGraph"); var graph = Activator.CreateInstance(type, true);
+        var cavalier = table.World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>("cavalier");
+        table.Rider.Descriptor.Progression.Classes.Add(new Kingmaker.UnitLogic.ClassData(cavalier) { Level = level });
+        graph.Set("Class", cavalier).Set("Charge", Learns(table.Rider, "cavalier's charge")).Set("MightyCharge", Learns(table.Rider, "mighty charge"));
+        foreach (var name in new[] { "MightyTrip", "MightyBullRush" })
+        {
+            var toggle = table.World.Blueprint<Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility>(name, made => made.Buff = table.World.Blueprint<BlueprintBuff>(name + " buff"));
+            graph.Set(name, toggle);
+            var fact = table.Rider.Descriptor.ActivatableAbilities.AddFact(toggle, null);
+            if (pushes && name == "MightyBullRush") fact.Set("m_IsOn", true).Set("IsRunning", true);
+        }
+        var service = Loaded("CavalierChallengeService"); var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        service.GetField("readGraph", flags).SetValue(null, System.Linq.Expressions.Expression.Lambda(typeof(Func<>).MakeGenericType(type), System.Linq.Expressions.Expression.Constant(graph)).Compile());
+        service.GetProperty("Enabled", flags).GetSetMethod(true).Invoke(null, new object[] { true });
+    }
+    private sealed class Pushes : IGlobalSubscriber, IGlobalRulebookHandler<RuleCombatManeuver>
+    {
+        public readonly List<RuleCombatManeuver> All = new List<RuleCombatManeuver>();
+        public Action Pushed = () => { };
+        public void OnEventAboutToTrigger(RuleCombatManeuver rule) { }
+        public void OnEventDidTrigger(RuleCombatManeuver rule) { All.Add(rule); Pushed(); }
+    }
+
+    [Scenario("Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here",
+        "the animal strikes too, real time", "the animal strikes too, turns", "the animal still recovers, real time", "the animal does not reach, real time", "the animal does not reach, turns", "Bull Rush is off, real time")]
+    private static void Push(string kind)
+    {
+        var parts = kind.Split(new[] { ", " }, StringSplitOptions.None); var turns = parts[1] == "turns";
+        bool recovers = parts[0].Contains("recovers"), far = parts[0].Contains("reach"), off = parts[0].EndsWith("off");
+        Begin(far ? "Smilodon" : "Horse", turns, 8, far);
+        Cavalier(11, !off);
+        table.Rider.Stats.Strength.BaseValue = 30;
+        if (recovers) table.Mount.CombatState.Cooldown.StandardAction = 30;
+        var pushes = new Pushes(); EventBus.Subscribe(pushes);
+        double rider = 0, mount = 0, pushed = 0; var before = 0; var open = false;
+        // The rider's own command is still at its blow: nothing came between the hit and the push.
+        pushes.Pushed = () => { pushed = Now; before = strikes.Of(table.Mount).Length; open = Table.Orders(table.Rider).Any(one => one.Type == UnitCommand.CommandType.Standard && !one.IsFinished) && Paid(table.Rider).Count(one => one.For is Kingmaker.UnitLogic.Commands.UnitUseAbility == false) == 0; };
+        table.Watch = () => { if (rider == 0 && strikes.Of(table.Rider).Length > 0) rider = Now; if (mount == 0 && strikes.Of(table.Mount).Length > 0) mount = Now; };
+        table.Cast(Order, enemy);
+        UntilStrike(table.Rider, 1, "the rider strikes");
+        if (recovers) table.Mount.CombatState.Cooldown.StandardAction = 2;
+        table.Seconds(5);
+        Runner.Measured("the rider's blow falls at 0 s, the animal's " + (mount == 0 ? "not at all" : "at " + (mount - rider).ToString("0.00") + " s") + ", the push " + (pushed == 0 ? "not at all" : "at " + (pushed - rider).ToString("0.00") + " s, after " + before + " blows of the animal, within the rider's blow: " + open));
+        var alone = recovers || far;
+        table.Check(pushes.All.Count == (off ? 0 : 1) && pushes.All.All(one => one.Type == CombatManeuver.BullRush && one.Initiator == table.Rider && one.Target == enemy), "the rider pushes the charged enemy once: " + pushes.All.Count);
+        if (!off) table.Check(before == (alone ? 0 : 1) && pushed == rider && open, "the push comes with the rider's hit and, if the animal strikes beside them, after that blow");
+        table.Check(strikes.Of(table.Mount).Count(one => one.Charge) == (far ? 0 : 1) && (far || (mount > rider + 1) == recovers), "the animal strikes " + (far ? "not at all" : recovers ? "later" : "beside the rider"));
+        ChargePaid(true, !far);
+    }
+
+    // Units stay where they are; the effect alone goes through the game's own serializer and is brought back as the game does it with a loaded one. Whom it names, it finds again.
+    private sealed class Names : Newtonsoft.Json.Serialization.IReferenceResolver
+    {
+        private readonly Dictionary<object, string> names = new Dictionary<object, string>(); private readonly Dictionary<string, object> values = new Dictionary<string, object>();
+        public Names(params object[] known) { for (var i = 0; i < known.Length; i++) AddReference(null, "unit " + i, known[i]); }
+        public void AddReference(object context, string name, object value) { values[name] = value; names[value] = name; }
+        public string GetReference(object context, object value) { string name; if (!names.TryGetValue(value, out name)) names[value] = name = "" + names.Count; return name; }
+        public bool IsReferenced(object context, object value) => names.ContainsKey(value);
+        public object ResolveReference(object context, string name) { object value; values.TryGetValue(name, out value); return value; }
+    }
+    private static Kingmaker.UnitLogic.Buffs.Buff SavedAndLoaded(Kingmaker.UnitLogic.Buffs.Buff effect)
+    {
+        Func<Newtonsoft.Json.JsonSerializer> serializer = () =>
+        {
+            var made = Newtonsoft.Json.JsonSerializer.Create(Kingmaker.EntitySystem.Persistence.JsonUtility.DefaultJsonSettings.DefaultSettings);
+            made.ReferenceResolver = new Names(table.Rider.Descriptor, table.Mount.Descriptor, table.Rider, table.Mount);
+            return made;
+        };
+        effect.PreSave();
+        var text = new System.IO.StringWriter(); serializer().Serialize(text, effect);
+        Runner.Trace("SAVED " + text);
+        var all = table.Rider.Buffs.RawFacts; var place = all.IndexOf(effect);
+        effect.TurnOff(true); all.RemoveAt(place); effect.Dispose();
+        var loaded = serializer().Deserialize<Kingmaker.UnitLogic.Buffs.Buff>(new Newtonsoft.Json.JsonTextReader(new System.IO.StringReader(text.ToString())));
+        all.Insert(place, loaded); loaded.PostLoad(); loaded.TurnOn();
+        table.Rider.Buffs.Call("UpdateNextEvent");
+        return loaded;
+    }
+
+    [Scenario("The charge's effect written and read by the game's own serializer in the middle of its round, beside the same charge that is not saved: for the rider it lasts to the same moment; the animal that is ridden keeps its -2 as long, and one whose rider had dismounted before the save has none afterwards",
+        "ridden, not saved", "ridden, loaded", "dismounted, not saved", "dismounted, loaded")]
     private static void LoadedEffect(string kind)
     {
         Begin("Smilodon", false, 8);
         int rider = Met(table.Rider), mount = Met(table.Mount);
         table.Cast(Order, enemy);
+        table.Until(() => Lasts, 12, "the effect begins");
+        var began = Now;
         table.Until(() => strikes.Of(table.Rider).Length > 0 && strikes.Of(table.Mount).Length > 0, 12, "both strike");
         table.Seconds(1);
-        if (kind == "dismounted") table.GetOff();
+        bool off = kind.StartsWith("dismounted"), loads = kind.EndsWith("loaded");
+        if (off) table.GetOff();
         table.Check(Met(table.Rider) == rider - 2 && Met(table.Mount) == mount - 2, "both have it before the save");
         var left = Left;
-        // What a load leaves: the effect with its own saved origin and end, and nothing the mod remembered beside it.
-        var service = AppDomain.CurrentDomain.GetAssemblies().Select(one => one.GetType("KingmakerMountedCombat.Integration.MountedChargeMountService")).First(one => one != null);
-        var effect = table.Rider.Buffs.Enumerable.Single(buff => buff.Blueprint == TheEffect);
-        foreach (var known in new[] { new KeyValuePair<string, object>("origins", effect), new KeyValuePair<string, object>("carried", table.Mount) })
+        if (loads)
         {
-            var store = service.GetField(known.Key, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
-            table.Check((bool)store.GetType().GetMethod("Remove").Invoke(store, new[] { known.Value }), "the mod knew it by " + known.Key);
+            var old = table.Rider.Buffs.Enumerable.Single(buff => buff.Blueprint == TheEffect);
+            var effect = SavedAndLoaded(old);
+            table.Check(!ReferenceEquals(effect, old) && old.IsDisposed && effect.Context != old.Context && table.Rider.Buffs.Enumerable.Single(buff => buff.Blueprint == TheEffect) == effect, "it is another effect, read from what was written");
+            // The mod remembers the animal beside the effect; that is not saved.
+            var store = AppDomain.CurrentDomain.GetAssemblies().Select(one => one.GetType("KingmakerMountedCombat.Integration.MountedChargeMountService")).First(one => one != null).GetField("carried", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+            store.GetType().GetMethod("Remove").Invoke(store, new object[] { table.Mount });
+            table.Check(Math.Abs(Left - left) < 0.001, "the time left is the same: " + Left + " of " + left);
         }
-        table.Check(Met(table.Rider) == rider - 2, "the rider's is saved by the game");
-        table.Check(Met(table.Mount) == (kind == "ridden" ? mount - 2 : mount), "the animal's: " + Met(table.Mount) + " of " + mount);
-        table.Check(Math.Abs(Left - left) < 0.001, "the time left is the same");
-        table.Seconds(left + 0.2);
-        table.Check(!Lasts && Met(table.Rider) == rider && Met(table.Mount) == mount, "and both are free of it when it ends");
+        // From now to the end, frame by frame, and when each is free of it.
+        double riderFree = 0, mountFree = 0;
+        for (var end = Now + 8; Now < end; table.Frames(1))
+        {
+            int first = Met(table.Rider), other = Met(table.Mount);
+            table.Check((first == rider || first == rider - 2) && (other == mount || other == mount - 2), "the whole -2 or nothing: " + first + ", " + other);
+            table.Check(riderFree == 0 || first == rider, "gone for the rider"); table.Check(mountFree == 0 || other == mount, "gone for the animal");
+            if (riderFree == 0 && first == rider) riderFree = Now; if (mountFree == 0 && other == mount) mountFree = Now;
+        }
+        Runner.Measured("the rider is free of the -2 after " + (riderFree - began).ToString("0.00") + " s, the animal after " + (mountFree - began).ToString("0.00") + " s; saved after " + (loads ? (6 - left).ToString("0.00") + " s" : "no time"));
+        table.Check(Math.Abs(riderFree - began - 6) < 0.06, "one round for the rider, saved or not");
+        table.Check(off && loads ? mountFree - began < 6 - left + 0.06 : mountFree == riderFree, "the animal: " + (mountFree - began));
+        table.Check(!Lasts && strikes.Of(table.Mount).Count(one => one.Charge) == 1, "nothing is left");
     }
 
     // Before a fight: the enemy stands there and knows nothing of the party.
@@ -457,11 +696,14 @@ static partial class Charges
     private sealed class Notices : IGlobalSubscriber, IUnitMakeOffensiveActionGlobalHandler
     {
         public readonly List<string> All = new List<string>();
-        public void HandleUnitMakeOffensiveAction(UnitEntityData unit, UnitEntityData target) => All.Add(unit.UniqueId + ">" + target.UniqueId);
+        // With what else happens in the opening, in its order.
+        public readonly List<string> Story = new List<string>();
+        public Func<string> How = () => "";
+        public void HandleUnitMakeOffensiveAction(UnitEntityData unit, UnitEntityData target) { All.Add(unit.UniqueId + ">" + target.UniqueId); Story.Add("told " + unit.UniqueId + ">" + target.UniqueId + How()); }
     }
     private static Notices notices;
 
-    [Scenario("A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; hidden or invisible riders are seen when they ask for the fight; beside another selected unit it is refused in turns; if a companion opens first, it is delivered once or not at all, and the player is told",
+    [Scenario("A Mounted Charge that opens the fight, with the game's own start of it: with the rider alone selected each strike is delivered once, however many notices the enemy gets; in turns hidden or invisible riders are seen when they ask for the fight, and the surprised enemy waits; in real time a hidden one when the ride begins, an invisible one after the blow; beside another selected unit it is refused in turns; a companion may strike first, and it is delivered all the same",
         "alone, turns", "alone, real time", "another selected too, turns", "another selected too, real time", "hidden, turns", "hidden, real time", "invisible, turns", "invisible, real time",
         "a companion attacks first, turns", "a companion attacks first, real time")]
     private static void Opening(string kind)
@@ -494,25 +736,44 @@ static partial class Charges
             table.Moves(companion, enemy.Position.x, 1.4f); table.Frames(1);
             companion.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitAttack(enemy));
         }
-        var place = table.Mount.Position; var at = place; bool? seenAt = null;
+        var place = table.Mount.Position; var at = place; bool? seenAt = null; var surprise = false; var fight = TurnBased.Controllers.CombatController.IsInTurnBasedCombat();
+        notices.How = () => (unseen() ? ", unseen" : "") + (((table.Mount.Position - place).magnitude > 0.05f ? ", on the way" : ", before the ride"));
         table.Cast(Order, enemy);
-        table.Watch = () => { if (seenAt == null && !unseen()) { seenAt = true; at = table.Mount.Position; } };
+        table.Watch = () =>
+        {
+            if (seenAt == null && !unseen()) { seenAt = true; at = table.Mount.Position; if (parts[0] == "hidden" || parts[0] == "invisible") notices.Story.Add("seen" + notices.How()); }
+            var turnsNow = Kingmaker.Game.Instance.TurnBasedCombatController;
+            if (!surprise && turnsNow.Initialized && turnsNow.IsSurprised(enemy)) { surprise = true; notices.Story.Add("the enemy is surprised" + notices.How() + ", acting in the surprise round: " + string.Join(" ", new[] { table.Rider, table.Mount, companion, enemy }.Where(turnsNow.IsActingSurpriseCommands).Select(one => one.UniqueId).ToArray())); }
+        };
         table.Seconds(turns ? 6 : 9);
         foreach (var line in Log("Mounted charge ")) Runner.Trace(line);
         Runner.Trace("NOTICES " + string.Join(" ", notices.All.ToArray()) + "; told " + string.Join("|", table.Warnings.ToArray()) + "; turn " + (table.Turn == null ? "none" : table.Turn.Unit.UniqueId) + "; seen after " + (at - place).magnitude);
+        foreach (var one in notices.Story) Runner.Measured(one);
         int rider = strikes.Of(table.Rider).Count(one => !one.Reaction), mount = strikes.Of(table.Mount).Count(one => one.Charge);
         table.Check(rider <= 1 && mount <= 1, "no strike twice: rider " + rider + ", animal " + mount + ", notices " + notices.All.Count);
-        if (rider == 0)
+        table.Check(rider == 1 && mount == 1, "both strike");
+        // The opener in its order. Who is told, and what was seen of the rider then.
+        var unseenStill = parts[0] == "hidden" || parts[0] == "invisible";
+        var expected = new List<string>();
+        if (parts[0].StartsWith("a companion")) expected.AddRange(new[] { "Companion strikes, before the ride", "told Companion>Enemy, before the ride" });
+        if (turns)
         {
-            table.Check(parts[0] == "a companion attacks first" && mount == 0, "only a companion's fight can take the charge away");
-            table.Check(table.Warnings.Count == 1, "and the player is told once: " + string.Join("|", table.Warnings.ToArray()));
-            if (table.Turn != null) table.TurnOf(table.Rider);
-            table.Check(Table.Standard(table.Rider) == 0 && Table.Standard(table.Mount) == 0, "the rider's turn is whole");
-            return;
+            expected.Add("told Rider>Enemy" + (unseenStill ? ", unseen" : "") + ", before the ride"); if (unseenStill) expected.Add("seen, before the ride");
+            expected.Add("the enemy is surprised, before the ride, acting in the surprise round: Rider");
         }
-        table.Check(mount == 1, "both strike: " + mount);
-        table.Check(notices.All.Count(one => one == "Rider>Enemy") >= 1, "the enemy got the notice");
-        if (parts[0] == "hidden" || parts[0] == "invisible") table.Check(!unseen(), "and the rider is seen after it");
-        table.Check(Table.Standard(table.Rider) > 0 || !turns, "the strike is paid");
+        else if (parts[0] == "hidden") expected.Add("seen, on the way");
+        var veil = !turns && parts[0] == "invisible" ? ", unseen" : "";
+        foreach (var name in new[] { "Mount", "Rider" }) { expected.Add(name + " strikes" + veil + ", on the way"); expected.Add("told " + name + ">Enemy" + veil + ", on the way"); }
+        if (veil != "") expected.Add("seen, on the way");
+        table.Check(notices.Story.SequenceEqual(expected), "what happens, in its order: " + string.Join("|", notices.Story.ToArray()) + "; expected " + string.Join("|", expected.ToArray()));
+        if (parts[0] == "hidden") table.Check((at - place).magnitude < 1, "seen when the ride begins: after " + (at - place).magnitude);
+        if (unseenStill) table.Check(!unseen(), "and the rider is seen after it");
+        // The game charges nobody for what opens a fight in real time, as its own attack of the companion shows; a strike that finds the fight open is charged.
+        if (turns) ChargePaid(true, true);
+        else
+        {
+            table.Check(Paid(table.Rider).Length == 0 && Paid(companion).Length == 0, "what opened the fight is free in real time");
+            table.Check(Paid(table.Mount).Length == (parts[0].StartsWith("a companion") ? 1 : 0), "the animal pays if the fight was open: " + Paid(table.Mount).Length);
+        }
     }
 }

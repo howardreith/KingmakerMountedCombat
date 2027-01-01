@@ -1,0 +1,32 @@
+The gore of a grown Elk and the sword of its rider in a Mounted Charge, as the game recorded them: plan bearboar-elk-charge, real time, game 2.1.7b.
+Taken from the result files of the runs; each file is named by its SHA-256. "attack bonus" is the whole bonus, "from the charge" the entry of the Charge effect in it.
+
+== Before the repair: run 51966729096, OLD LAPTOP
+   commit 12dd87a8845bbad27f2e3ecd4dc612df503dc64f
+   DLL SHA-256 825d80fc46c550b2bfd67d5c595a1a3d7aebdb6a36bd1ccc429867e96142239d, MVID 8e4190b1-e6f6-4f92-a7f8-d3306845936c
+   result of the game PASS, 2026-12-26T15:41:03Z, file 099892abe583c97469d4532188593a60e5294508120d20861ad85f7a7aade432
+   Rider at 13.246 s: StandardLongsword, 1d8+7, hit, d20 15, attack bonus 8, from the charge +2, damage 11; charge True, first attack True, reaction False
+   Elk   at 13.286 s: GoreTwoHanded1d8, 2d6+7, miss, d20 9, attack bonus 6, from the charge +2, damage none; charge True, first attack True, reaction False
+   Rider UnitUseAbility: pays
+   Rider MountedPairAttackCommand: free
+   Elk   MountedPairAttackCommand: pays
+
+== Before the repair: bearboar-elk-charge-01, DATA
+   commit 02760bd233c46ba81240b95f325407fbda55807c
+   DLL SHA-256 d4816f064385ac16a9093ba13e49e9b8e8ddd47f6b46be4101b8f0d0c91003d4, MVID 0bde5ced-712f-41dd-aecc-cf6438c4fdfe
+   result of the game PASS, 2026-12-30T19:29:19Z, file d02f1e2201bc5c64d7ad6810c37fae92a9fe415c5ba205b215bddf1800548d9f
+   Elk   at 10.563 s: GoreTwoHanded1d8, 2d6+7, miss, d20 6, attack bonus 6, from the charge +2, damage none; charge True, first attack True, reaction False
+   Rider at 10.659 s: StandardLongsword, 1d8+7, miss, d20 3, attack bonus 8, from the charge +2, damage none; charge True, first attack True, reaction False
+   Rider UnitUseAbility: pays
+   Elk   MountedPairAttackCommand: pays
+   Rider MountedPairAttackCommand: free
+
+== With the repair: run 52999635309, OLD LAPTOP. Verdict at GitHub: unknown (no result arrived there). Verdict recovered from the laptop: pass
+   commit 722de99588d5a12bb6ce62eb8771b9dc884a247a
+   DLL SHA-256 6938f0202a5cce9f4e299617b6667b6a7c76e1f2875a23ade51437a4294219ba, MVID 4d9284b6-4d56-4f29-b6b1-4c9195f0a737
+   result of the game PASS, 2026-12-31T17:16:37Z, file 163998042399961e1bbff15b33018c47e1029cae00b8a03a2319b32340a2a6e1
+   Elk   at 10.287 s: GoreTwoHanded1d8, 6d6+15, hit, d20 16, attack bonus 6, from the charge +2, damage 28; charge True, first attack True, reaction False
+   Rider at 10.384 s: StandardLongsword, 1d8+7, hit, d20 18, attack bonus 8, from the charge +2, damage 12; charge True, first attack True, reaction False
+   Rider UnitUseAbility: pays
+   Elk   MountedPairAttackCommand: pays
+   Rider MountedPairAttackCommand: free

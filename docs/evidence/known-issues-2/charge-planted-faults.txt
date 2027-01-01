@@ -1,0 +1,119 @@
+Faults planted one at a time in a throwaway copy of this branch, offline on the development machine, 1 January 2027, and what the scenarios of charge-scenarios-now.txt say of each. None of them is in any commit.
+The number is the finding of the first review that it belongs to. "Planted in the test" stands for a fault of the game's own saving. Under a fault: how many cases of the scenario pass and fail, and which fail, for what reason.
+Three first attempts changed nothing that anybody could see and were replaced by the ones below: a notice planted where only a fight in turns passes, an interruption of the companion after its blow, and one of two guards taken off a waiting order.
+
+1: The attack beside the rider costs nothing
+    Charges.HeldOrder: 1 pass, 7 fail
+        a walk, real time: Mount pays one Standard for each blow: 1 blows, 
+        its enemy dies, real time: Mount pays one Standard for each blow: 1 blows, 
+        one order, real time: Mount pays one Standard for each blow: 2 blows, Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Second enemy
+        one order, turns: both strikes of the charge go to its enemy: 1
+        Stop, real time: Mount pays one Standard for each blow: 1 blows, 
+        the last of three, real time: Mount pays one Standard for each blow: 2 blows, Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Second enemy
+        the last of three, turns: both strikes of the charge go to its enemy: 1
+    Charges.Opening: 5 pass, 5 fail
+        a companion attacks first, real time: the animal pays if the fight was open: 0
+        a companion attacks first, turns: what happens, in its order: Companion strikes, before the ride|told Companion>Enemy, before the ride|told Rider>Enemy, before the ride|the enemy is surprised, before the ride, acting in the surprise r
+        alone, turns: what happens, in its order: told Rider>Enemy, before the ride|the enemy is surprised, before the ride, acting in the surprise round: Rider|Rider strikes, on the way|told Rider>Enemy, on the way|Mount 
+        hidden, turns: what happens, in its order: told Rider>Enemy, unseen, before the ride|seen, before the ride|the enemy is surprised, before the ride, acting in the surprise round: Rider|Rider strikes, on the way|told 
+        invisible, turns: what happens, in its order: told Rider>Enemy, unseen, before the ride|seen, before the ride|the enemy is surprised, before the ride, acting in the surprise round: Rider|Rider strikes, on the way|told 
+    Charges.Push: 3 pass, 3 fail
+        Bull Rush is off, real time: the animal pays its blow once: 
+        the animal strikes too, real time: the animal pays its blow once: 
+        the animal strikes too, turns: the push comes with the rider's hit and, if the animal strikes beside them, after that blow
+
+1: The delayed attack of the animal costs nothing
+    Charges.LateStrike: 4 pass, 9 fail
+        ready after 2 s: the animal pays its blow once: 
+        ready after 6.2 s: the animal pays its blow once: 
+        ready after 6.2 s, an Elk: the animal pays its blow once: 
+        ready after 6.5 s: the animal pays its blow once: 
+        ready after 6.55 s: the animal pays its blow once: 
+        the animal reacts: the animal pays its blow once: 
+        the animal reacts twice: the animal pays its blow once: 
+        the rider reacts: the animal pays its blow once: 
+        the rider reacts twice: the animal pays its blow once: 
+    Charges.Push: 5 pass, 1 fail
+        the animal still recovers, real time: the animal pays its blow once: 
+
+2: The game's serializer loses the origin of the effect (planted in the test)
+    Charges.LoadedEffect: 3 pass, 1 fail
+        ridden, loaded: the animal: 2.59999999999854
+
+2: The loaded effect begins its round anew (planted in the test)
+    Charges.LoadedEffect: 2 pass, 2 fail
+        dismounted, loaded: the time left is the same: 6 of 3.4
+        ridden, loaded: the time left is the same: 6 of 3.4
+
+2: The mod does not know a loaded effect as a mounted charge's
+    Charges.LoadedEffect: 3 pass, 1 fail
+        ridden, loaded: the animal: 2.59999999999854
+
+3: In real time the hidden or invisible rider is seen at the request; the enemy is told three times
+    Charges.Opening: 5 pass, 5 fail
+        a companion attacks first, real time: what happens, in its order: Companion strikes, before the ride|told Companion>Enemy, before the ride|told Rider>Enemy, before the ride|Mount strikes, on the way|told Mount>Enemy, on the way|Rider stri
+        alone, real time: what happens, in its order: told Rider>Enemy, before the ride|Mount strikes, on the way|told Mount>Enemy, on the way|Rider strikes, on the way|told Rider>Enemy, on the way; expected Mount strikes, on 
+        another selected too, real time: what happens, in its order: told Rider>Enemy, before the ride|Mount strikes, on the way|told Mount>Enemy, on the way|Rider strikes, on the way|told Rider>Enemy, on the way; expected Mount strikes, on 
+        hidden, real time: what happens, in its order: told Rider>Enemy, unseen, before the ride|seen, before the ride|Mount strikes, on the way|told Mount>Enemy, on the way|Rider strikes, on the way|told Rider>Enemy, on the wa
+        invisible, real time: what happens, in its order: told Rider>Enemy, unseen, before the ride|seen, before the ride|Mount strikes, on the way|told Mount>Enemy, on the way|Rider strikes, on the way|told Rider>Enemy, on the wa
+
+3: The request is told twice
+    Charges.Opening: 6 pass, 4 fail
+        a companion attacks first, turns: what happens, in its order: Companion strikes, before the ride|told Companion>Enemy, before the ride|told Rider>Enemy, before the ride|told Rider>Enemy, before the ride|the enemy is surprised, before 
+        alone, turns: what happens, in its order: told Rider>Enemy, before the ride|told Rider>Enemy, before the ride|the enemy is surprised, before the ride, acting in the surprise round: Rider|Mount strikes, on the way|t
+        hidden, turns: what happens, in its order: told Rider>Enemy, unseen, before the ride|told Rider>Enemy, unseen, before the ride|seen, before the ride|the enemy is surprised, before the ride, acting in the surprise ro
+        invisible, turns: what happens, in its order: told Rider>Enemy, unseen, before the ride|told Rider>Enemy, before the ride|seen, before the ride|the enemy is surprised, before the ride, acting in the surprise round: Rid
+
+3: The request of the charge ends the attack of a companion
+    Charges.Opening: 8 pass, 2 fail
+        a companion attacks first, real time: what happens, in its order: Mount strikes, on the way|told Mount>Enemy, on the way|Rider strikes, on the way|told Rider>Enemy, on the way; expected Companion strikes, before the ride|told Companion>En
+        a companion attacks first, turns: what happens, in its order: told Rider>Enemy, before the ride|the enemy is surprised, before the ride, acting in the surprise round: Rider|Mount strikes, on the way|told Mount>Enemy, on the way|Rider 
+
+4: A new order after the strike is not taken while the attack is owed
+    Charges.Replaced: 4 pass, 3 fail
+        after the rider's blow: another enemy: the blow that was owed is gone
+        after the rider's blow: the last of two: the blow that was owed is gone
+        after the rider's blow: the same enemy: the blow that was owed is gone
+
+4: An order given during the ride is dropped while the animal recovers
+    Charges.Replaced: 5 pass, 2 fail
+        during the ride: another enemy: the blow that was owed is gone
+        during the ride: the last of two: the blow that was owed is gone
+
+4: The first of two orders counts
+    Charges.Replaced: 6 pass, 1 fail
+        during the ride: the last of two: both strike the enemy of the last order and nobody else
+
+4: The limit does not include 6.5 s
+    Charges.LateStrike: 12 pass, 1 fail
+        ready after 6.55 s: strikes of the animal: 0
+
+5: The Elk's two dice are always d4
+    Charges.OwnPowerfulCharge: 3 pass, 3 fail
+        Elk, grown to Large, turns: the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +5 against 10, 4d4+10 (ChargeBuff 2,  -1); own: Mount charges Enemy: +5 against 10, 6d6+10 ( -1, ChargeBuf
+        Elk, real time: the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +6 against 10, 3d4+10 (ChargeBuff 2,  0); own: Mount charges Enemy: +6 against 10, 3d8+10 ( 0, ChargeBuff 
+        Elk, turns: the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +6 against 10, 3d4+10 (ChargeBuff 2,  0); own: Mount charges Enemy: +6 against 10, 3d8+10 ( 0, ChargeBuff 
+    Charges.LateStrike: 12 pass, 1 fail
+        ready after 6.2 s, an Elk: and worth the Elk's Powerful Charge
+
+6: The push waits although the animal does not strike
+    Charges.Push: 1 pass, 5 fail
+        the animal does not reach, real time: the push comes with the rider's hit and, if the animal strikes beside them, after that blow
+        the animal does not reach, turns: the push comes with the rider's hit and, if the animal strikes beside them, after that blow
+        the animal still recovers, real time: the push comes with the rider's hit and, if the animal strikes beside them, after that blow
+        the animal strikes too, real time: the push comes with the rider's hit and, if the animal strikes beside them, after that blow
+        the animal strikes too, turns: the push comes with the rider's hit and, if the animal strikes beside them, after that blow
+
+7: The defense stays lower after the effect
+    Charges.LateStrike: 9 pass, 4 fail
+        ready after 6.2 s: the effect lasts: False, Armor Class 8 of 10
+        ready after 6.2 s, an Elk: the effect lasts: False, Armor Class 8 of 10
+        ready after 6.5 s: the effect lasts: False, Armor Class 8 of 10
+        ready after 6.55 s: the effect lasts: False, Armor Class 8 of 10
+
+7: The late attack has no +2 once the effect is over
+    Charges.LateStrike: 9 pass, 4 fail
+        ready after 6.2 s: +2 to hit, once: Mount charges Enemy: +3 against 10, 1d6+6 ( -1)
+        ready after 6.2 s, an Elk: +2 to hit, once: Mount charges Enemy: +4 against 10, 3d8+10 ( 0)
+        ready after 6.5 s: +2 to hit, once: Mount charges Enemy: +3 against 10, 1d6+6 ( -1)
+        ready after 6.55 s: +2 to hit, once: Mount charges Enemy: +3 against 10, 1d6+6 ( -1)

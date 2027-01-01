@@ -545,9 +545,9 @@ static class Restart
     }
 
     const BindingFlags All = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-    static object Bridge(string field) => AppDomain.CurrentDomain.GetAssemblies().Single(one => one.GetName().Name == "KingmakerMountedCombat").GetTypes()
+    internal static object Bridge(string field) => AppDomain.CurrentDomain.GetAssemblies().Single(one => one.GetName().Name == "KingmakerMountedCombat").GetTypes()
         .Single(type => type.Name == "PatchBridge").GetField(field, All).GetValue(null);
-    static object Read(object from, string field)
+    internal static object Read(object from, string field)
     {
         for (var type = from.GetType(); type != null; type = type.BaseType) { var found = type.GetField(field, All); if (found != null) return found.GetValue(from); }
         throw new MissingFieldException(field);
