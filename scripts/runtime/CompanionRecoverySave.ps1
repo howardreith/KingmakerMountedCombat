@@ -144,6 +144,9 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
     Step 'the first rest' {
         if ($wasDead) { Assert-RecoveryBack $run 'camp' 'riderMount' } else { Assert-RecoveryNobodyBack $run 'camp' }
         $was = Get-RecoverySeen $run 'loaded' 'riderMount'; $is = Get-RecoverySeen $run 'woke' 'riderMount'
+        # A companion that was well in the save rests while healthy: whole and free of conditions at the load, on the way, as the camp begins, through it and after it.
+        if (-not $wasDead) { foreach ($row in $run.steps) { if ([string]$row.id -ceq 'up') { break }; foreach ($name in 'life','before','evening','after','later') { $look = Get-KmcPlanField $row.result $name; if ($look -isnot [pscustomobject]) { continue }; $its = Get-RecoveryLife $look 'riderMount' "$($row.id) ($name)"
+            if ($its.conscious -ne $true -or $its.damage -ne 0 -or $its.hp -ne $its.maxHp -or $its.maxHp -ne $was.maxHp -or @($its.conditions).Count) { throw "The healthy companion has $($its.hp) of $($its.maxHp) hit points and the conditions '$(@($its.conditions) -join ', ')' in $($row.id) ($name)." } } } }
         Assert-RecoveryAlive $run $is 'riderMount' 'The companion after the first rest'; Assert-RecoverySameAnimal $was $is 'The companion after the first rest'
     }
     # Two ground orders on foot. The game sends no companion after its owner: ordered alone, the owner leaves it behind, with no order of its own. Ordered together, both go.
@@ -187,10 +190,10 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         if ($hit.hp -ne $deal.left) { throw "The hostile's damage left $($deal.left) hit points, and the look after it finds $($hit.hp)." }
         if ($dead.hp -ne $deal.left) { throw "The companion lies with $($dead.hp) hit points, the hostile's damage left $($deal.left)." }
         if ((Get-KmcPlanField $r 'mindsReturned') -ne $true) { throw 'The pair did not have its own mind again after the second death.' }
-        # The word of the step, and what every look at the two says: the mind that each had in the loaded game before the fight is the one it has after it, to the end.
-        $again = (Get-KmcPlanRow $run 'camp-again').result; foreach ($unit in 'rider','riderMount') { $own = Get-KmcPlanField (Get-RecoverySeen $run 'loaded' $unit) 'ai'; if ($own -isnot [bool]) { throw "Nobody says what mind $unit had in the loaded game." }
-            foreach ($look in @(@('woke', (Get-RecoverySeen $run 'woke' $unit)), @('lying', (Get-RecoverySeen $run 'lying' $unit))) + @(foreach ($name in 'before','evening','after','later') { ,@("camp-again ($name)", (Get-RecoveryLife (Get-KmcPlanField $again $name) $unit "camp-again ($name)")) }) + @(@('woke-again', (Get-RecoverySeen $run 'woke-again' $unit)), @('end', (Get-RecoverySeen $run 'end' $unit)))) {
-                if ((Get-KmcPlanField $look[1] 'ai') -ne $own -or (Get-KmcPlanField $look[1] 'ai') -isnot [bool]) { throw "The mind of $unit is $(Get-KmcPlanField $look[1] 'ai') in $($look[0]), and was $own in the loaded game." } } }
+        # The word of the step, and what every look outside that fight says: everybody has the mind that the loaded game gave, before the fight, after it and to the end.
+        foreach ($row in $run.steps) { if ([string]$row.do -ceq 'strike') { continue }; foreach ($name in 'life','before','evening','after','later') { $look = Get-KmcPlanField $row.result $name; if ($look -isnot [pscustomobject]) { continue }
+            foreach ($unit in $run.party) { $own = Get-KmcPlanField (Get-RecoverySeen $run 'loaded' $unit) 'ai'; $now = Get-KmcPlanField (Get-RecoveryLife $look $unit "$($row.id) ($name)") 'ai'
+                if ($own -isnot [bool]) { throw "Nobody says what mind $unit had in the loaded game." }; if ($now -isnot [bool] -or $now -ne $own) { throw "The mind of $unit is $now in $($row.id) ($name), and was $own in the loaded game." } } } }
         if ($r.removed -ne $true -or -not (Test-KmcPlanInteger $r.peace)) { throw 'The fight of the second death was not over.' }
         # Dead for good while the fight still stood: the game's own word, its confirmation and the look after it come before the peace, and that before the step's end.
         $fell = @((Get-RecoveryLog $run) | Where-Object { [string]$_.step -ceq 'dies' -and [string]$_.k -cin 'life','finally' }); $end = Get-RecoveryLife $r.left 'riderMount' 'The end of the second death'
@@ -245,6 +248,9 @@ function Assert-KmcRecoveryCold($Request, $Cold, $ProducerFixture) {
     foreach ($unit in 'riderMount','ownerMount') {
         $at = Get-RecoveryLife $saved.result.lives $unit 'The save'; $is = Get-RecoverySeen $run 'loaded' $unit
         Assert-RecoverySameAnimal $at $is "The loaded $unit"
-        foreach ($field in 'life','conscious','dead','finallyDead','hp','damage','ai') { if ([string]$at.$field -cne [string]$is.$field) { throw "The loaded $unit has $field $($is.$field), saved was $($at.$field)." } }
+    }
+    # And everybody in the save: as alive, as hurt and with the same mind.
+    foreach ($unit in $run.party) { $at = Get-RecoveryLife $saved.result.lives $unit 'The save'; $is = Get-RecoverySeen $run 'loaded' $unit
+        foreach ($field in 'id','life','conscious','dead','finallyDead','hp','damage','ai') { if ([string]$at.$field -cne [string]$is.$field) { throw "The loaded $unit has $field $($is.$field), saved was $($at.$field)." } }
     }
 }

@@ -1037,6 +1037,11 @@ function Assert-RecoveryWhole($Run) {
         foreach ($one in @(Get-KmcPlanField $row.result 'others')) { if (Test-RecoveryLook $one) { & $alone $one $row.id; & $add $one "$($names[[string]$one.id]) without an owner in $($row.id)" (& $when 'life') $i '' } elseif ($one -is [pscustomobject]) { foreach ($look in $one.PSObject.Properties) { foreach ($l in @($look.Value)) { if (Test-RecoveryLook $l) { & $alone $l "$($row.id) ($($look.Name))"; & $add $l "$($names[[string]$l.id]) without an owner in $($row.id) ($($look.Name))" (& $when $look.Name) $i '' } } } } } }
     # Where the record says that something happened to one of them: before its own look for a new state, after it for an attempt, and as the recovery call of an
     # attempt is over, which wakes the animal without a word.
+    # Where each was within a call that brought it back, where it had its own rest of a camp's night, and the damage that was dealt to it.
+    $raised = @{}; $slept = @{}; $hits = @{}; $note = { param($Table, $Id, $What) if (-not $Table.ContainsKey($Id)) { $Table[$Id] = New-Object 'System.Collections.Generic.List[object]' }; $Table[$Id].Add($What) }
+    foreach ($one in @(Get-KmcPlanField $Run 'events')) { if ($null -ne $one -and [string]$one.k -ceq 'deal' -and $one.fake -eq $false) { & $note $hits ([string]$one.to) $one } }
+    foreach ($row in $Run.steps) { if ([string]$row.do -ceq 'strike') { $blow = Get-KmcPlanField $row.result 'deal'; if ($null -ne $blow -and $names.ContainsKey([string]$blow.to)) { $prey = $names[[string]$blow.to]; & $note $hits $prey ([pscustomobject]@{ f = $row.result.hurt.$prey.frame; damage = $blow.damage }) } } }
+    foreach ($row in $log) { if ([string]$row.k -ceq 'try' -and $null -ne (Get-KmcPlanField $row 'recovery')) { & $note $raised ([string]$row.id) @($row.recovery, ($log[$row.recovery - 1].done + 0.35)) } elseif ([string]$row.k -ceq 'rest' -and $null -ne (Get-KmcPlanField $row 'interval')) { & $note $slept ([string]$row.id) $row.n } }
     $events = @{}; $tell = { param($Id, $At) if (-not $events.ContainsKey($Id)) { $events[$Id] = New-Object 'System.Collections.Generic.List[double]' }; $events[$Id].Add($At) }
     $last = @{}
     foreach ($row in $log) { $where = "row $($row.n) ($($row.k) of $($row.step))"; $script:its.f = $row.f; $script:its.field = 'row'; $script:its.in = $place[[string]$row.step]
@@ -1064,6 +1069,17 @@ function Assert-RecoveryWhole($Run) {
             if ($null -ne $was) { $w = $was.look; $told = $events.ContainsKey($one.id) -and @($events[$one.id] | Where-Object { $_ -ge $was.at -and $_ -le $one.at }).Count
                 if (-not $told -and ([string]$l.life -cne [string]$w.life -or $l.finallyDead -ne $w.finallyDead)) { throw "$($one.name) is $($w.life) (finally dead $($w.finallyDead)) in $($was.where) and $($l.life) ($($l.finallyDead)) in $($one.where), and the record has nothing between them." }
                 if (-not $told -and $l.dead -eq $true -and $l.hp -ne $w.hp) { throw "$($one.name) lies dead with $($w.hp) hit points in $($was.where) and with $($l.hp) in $($one.where)." } }
+            # Every hit point has its cause. Over all recorded games nobody alive has other damage than in the look before it except by damage that was dealt, and
+            # by the own rest of a camp's night: that heals an animal whole and a person by one hit point a level. Whoever gets up by itself has a hit point for
+            # each level, and whoever the rest brought back has one until the night.
+            if ($null -ne $was -and $l.conscious -eq $true -and -not @($raised[$one.id] | Where-Object { $null -ne $_ -and $one.at -ge $_[0] -and $one.at -le $_[1] }).Count) {
+                $own = $(if ($l.PSObject.Properties['level']) { $l.level } elseif ($null -ne $grade) { $grade.level }); $rests = @($slept[$one.id] | Where-Object { $null -ne $_ -and $_ -gt $was.at -and $_ -le $one.at }).Count
+                if (@($raised[$one.id] | Where-Object { $null -ne $_ -and $was.at -ge $_[0] -and $was.at -le $_[1] }).Count) { if ($l.hp -gt 1) { throw "$($one.name) has $($l.hp) hit points in $($one.where), brought back with no more than one." } }
+                elseif ($w.conscious -ne $true) { if ($null -ne $own -and $l.hp -ne [Math]::Min($own, $l.maxHp)) { throw "$($one.name) got up with $($l.hp) hit points in $($one.where), and not with one for each of its $own levels." } }
+                elseif ($l.damage -ne $w.damage -or ($rests -and $w.damage -gt 0)) {
+                    $due = $w.damage + (@($hits[$one.name] | Where-Object { $null -ne $_ -and $_.f -ge $was.f -and $_.f -le $one.f } | ForEach-Object { $_.damage }) | Measure-Object -Sum).Sum
+                    if ($rests) { $due = $(if ($one.name -clike '*Mount' -or $null -eq $own) { 0 } else { [Math]::Max(0, $due - $own * $rests) }) }
+                    if ($l.damage -ne $due) { throw "$($one.name) has $($w.damage) damage in $($was.where) and $($l.damage) in $($one.where), and what the record has between them leaves $([int]$due)." } } }
             $was = $one
             if (-not $l.PSObject.Properties['level']) { continue }
             # Those without an owner are listed with their level and without their experience.
@@ -1073,7 +1089,28 @@ function Assert-RecoveryWhole($Run) {
                 $gave = @(for ($k = $grade.step + 1; $k -le $one.step; $k++) { $s = $Run.steps[$k - 1]; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0]; if ([string]$s.do -ceq 'levelUp' -and [string]$want.actor -ceq ($one.name -creplace 'Mount$', '')) { $s.id } })
                 if (-not $gave.Count -and $grade.level -ne 0) { throw "$($one.name) has $($grade.now) in $($grade.where) and $now in $($one.where), and no step gave it a level." } }
             $grade = [pscustomobject]@{ now = $now; where = $one.where; step = $one.step; level = $l.level } } }
-    Assert-RecoveryEvents $Run; Assert-RecoveryRaised $Run; Assert-RecoveryRested $Run
+    Assert-RecoveryKept $Run $all; Assert-RecoveryEvents $Run; Assert-RecoveryRaised $Run; Assert-RecoveryRested $Run
+}
+# What no look at everybody may change without its cause, in all recorded games: portrait and ownership never; what somebody is able to do and wears only with a
+# level, a retraining or a feature that the plan takes away; the area only on a journey; the own mind only for the write of a save. Everybody is in the world and in
+# the party, and whoever is up is awake and free of conditions, except what the plan gave, Death's Door, and a companion just brought back, which lies helpless
+# until the night. Buffs are not held to this: a rest gives and ends some of its own.
+function Assert-RecoveryKept($Run, $All) {
+    $given = @($Run.plan.steps | Where-Object { [string]$_.do -ceq 'inject' -and (Get-KmcPlanField $_ 'fact') }).Count -gt 0
+    foreach ($its in @($All | Where-Object { $_.step -and $_.field -cin 'life','before','evening','after','later' -and $_.name -cnotmatch '^[st]-' -and ($_.name -cnotlike '*Mount' -or $null -ne $_.look.master) } | Group-Object id)) { $was = $null
+        foreach ($one in @($its.Group | Sort-Object at, order)) { $l = $one.look; $has = $l.PSObject.Properties; $who = "$($one.where)"; $pet = $one.name -clike '*Mount'; $do = [string]$Run.steps[$one.step - 1].do
+            foreach ($field in @(@('isPet',$pet),@('party',$true),@('listed',$true),@('inState',$true),@('view',$true))) { if (-not $has[$field[0]] -or $l.($field[0]) -ne $field[1]) { throw "$who has $($field[0]) $(Get-KmcPlanField $l $field[0]), not $($field[1])." } }
+            $woken = $one.field -ceq 'evening' -and $pet
+            if ($l.conscious -eq $true) {
+                if ($l.hidden -ne $false -or ($l.awake -ne $true -and -not $woken -and -not ($null -eq $was -and $pet -and @($Run.plan.steps | Where-Object { [string]$_.do -ceq 'retrain' }).Count))) { throw "$who is up and hidden $($l.hidden), awake $($l.awake)." }
+                $more = @($l.conditions | Where-Object { [string]$_ -cne 'DeathDoor' -and -not ($given -and [string]$_ -ceq 'Fatigued') -and -not ($woken -and $l.hp -le 1 -and [string]$_ -cin 'Helpless','Unconscious') }); if ($more.Count) { throw "$who is up with $($more -join ', '), which nothing gave." } }
+            if ($null -ne $was) { $w = $was.look; $between = @(for ($k = $was.step + 1; $k -le $one.step; $k++) { $id = [string]$Run.steps[$k - 1].id; @($Run.plan.steps | Where-Object { [string]$_.id -ceq $id })[0] })
+                $made = @($between | Where-Object { ([string]$_.do -ceq 'retrain' -and [string]$_.actor -ceq $one.name) }).Count; $lost = @($between | Where-Object { [string]$_.do -ceq 'inject' -and (Get-KmcPlanField $_ 'remove') -and [string]$_.unit -ceq $one.name }).Count
+                foreach ($field in 'portrait','petsOfMaster','features','equipment','area','ai') { if (-not $has[$field] -or -not $w.PSObject.Properties[$field]) { if ([bool]$has[$field] -ne [bool]$w.PSObject.Properties[$field]) { throw "$who says nothing of $field, or the look before it does not." }; continue }
+                    if ((@($w.$field | Sort-Object) -join ' ') -ceq (@($l.$field | Sort-Object) -join ' ')) { continue }
+                    if (($field -cin 'features','equipment' -and $made) -or ($field -ceq 'features' -and ($lost -or $l.level -ne $w.level)) -or ($field -ceq 'area' -and $do -ceq 'travel' -and $one.field -ceq 'after')) { continue }
+                    throw "$($one.name) has another $field in $who than in $($was.where), and nothing between them changes it." } }
+            $was = $one } }
 }
 # Who was called back to life, over the whole run: in a camp, inside one of the game's own recoveries of the dead (whom is said by Assert-RecoveryOnlyDead); and the
 # one who is retrained, alive, once, by the game's own retraining. Nothing else in any recorded run does it, a companion that gets up after a fight included.
