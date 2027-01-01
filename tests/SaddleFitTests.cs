@@ -552,6 +552,10 @@ namespace KingmakerMountedCombat.Tests
             play(3, 6, 2, 7, 6, -0.039f, true, -1, step => 8f * (float)Math.Sin(3.06f + 0.25f * step), step => 19f, 0.071f, 0.050f, "another Halfling between the phases, ", 0f, 0f);
             // A Gnome on a back that is turned by less than that: the knee went 64 mm, and bent by 32 degrees, out of a leg that was all but straight.
             play(3, 6, 2, 7, 3, 0.039f, true, 1, step => 8f * (float)Math.Sin(2.07f + 0.25f * step), step => -19f, 0.060f, 0.055f, "a leg all but straight, ", -14f, 0f);
+            // Two sizes too small and a back that dips to and fro: 74 mm. And the worst that a search over all of these movements at once found before the drop of a level leg was eased: 82 mm,
+            // as both come back to their ordinary sizes.
+            play(3, 5, 2, 6, 8, -0.039f, true, -1, step => 8f * (float)Math.Sin(4.827f + 0.25f * step), step => 19f * (float)Math.Sin(5.527f + 0.17f * step), 0.060f, 0.050f, "a back that dips to and fro, ", 20f, 0.0393f);
+            play(2, 5, 3, 4, 3, 0.0075f, true, 1, step => 8f * (float)Math.Sin(5.203f + 0.25f * step), step => 19f * (float)Math.Sin(2.47f + 0.17f * step), 0.070f, 0.050f, "both back to their sizes, ", 16.77f, 0.0393f);
             for (var rider = 0; rider <= 8; rider++) for (var dog = rider + 1; dog <= 8; dog++) for (var change = 0; change < 9; change++)
             {
                 int nextRider = rider + change / 3 - 1, nextDog = dog + change % 3 - 1; if (nextRider < 0 || nextDog > 8 || nextDog <= nextRider) continue;
@@ -568,7 +572,7 @@ namespace KingmakerMountedCombat.Tests
                 foreach (var close in new[] { 0f, 0.0552f, 0.0393f }) foreach (var lean in new[] { -0.039f, 0.039f }) for (var side = -1; side <= 1; side += 2) for (var phase = 0; phase < 63; phase++) foreach (var dip in new[] { 19f, -19f }) foreach (var yaw in new[] { 0f, 8f, -8f, 14f, -14f, 20f, -20f })
                     play(one[0], one[1], one[2], one[3], one[4], lean, true, side, step => 8f * (float)Math.Sin(0.1f * phase + 0.25f * step), step => dip, 0.073f, 0.061f, "back turned by " + yaw + ", dipping by " + dip + ", phase " + phase + ", hips " + close + ", ", yaw, close);
             });
-            TestRunner.True(ways == 566786 + 5 + passing.Length * 10584, "Only " + ways + " ways were played.");
+            TestRunner.True(ways == 566786 + 7 + passing.Length * 10584, "Only " + ways + " ways were played.");
         }
         private const float StepOfOne = 0.044f, StepOfBoth = 0.060f; // The longest steps are those of the seat before this bound (0.0432 and 0.0586, between two and three sizes); its knees went 0.0451 and 0.0618.
 
