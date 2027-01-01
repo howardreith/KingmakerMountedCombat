@@ -104,6 +104,19 @@ Codex read `22082a89`: ready for guarded games, not for the draft. "Before" is t
 | The growth of a small rider's animal | Another pair on the way back, bodies that stay small, a way back in the frames of the way there, a watch that ends too early and a later look without armor were all accepted | All refused. The watch now holds a whole growth | accepted | refused |
 | The ledger | Claims without a game could rest on any test, the old places on games alone, and the games of removing the mod could not be named | Each names the test that asks its question; those games count | accepted | refused |
 
+### And its seventh reading
+
+Codex read `3bf898b7`: ready for guarded games, not for the draft. "Before" is that build.
+
+| Finding | What it was | What was done | Before | After |
+|---|---|---|---|---|
+| What a sold suit leaves with a creature | Call of the Wild's Magical Vestment keeps the armor it was laid on until it ends; an ability that Craft Magic Items put into a suit stays on the action bar, set for automatic use, or held as a touch. The check named none of it; the scan of the finished save refused, without a word on what to do | The check names creature, suit and way out for each. Should anything else ever hold a suit, the refusal after the scan says what to try | 5 of 8 fail; the other three ask for silence | 8 of 8 pass |
+| The box could cost a crafter their work | It showed the first thing of each character, so a feat hid the unfinished work, and it recommended a respec, which loses the work and its price | Work stands first and by itself, and is to be finished or cancelled before a respec; a respec is advised only for what goes with one | fails: the work is not shown, and a respec is the advice | passes |
+| An old chest with a suit in it | The box spoke only of a suit the player laid there; an older draft may have left one too | It says to take that one and sell it | in the same case | passes |
+| Better Vendors | Its own settings keep a kind of item marked as trash, outside the campaign | [README](../../../README.md#before-removing-the-mod) says to take the mark off first. This mod does not touch another mod's settings | not said | said |
+| The readers of a growth | Frames between the old and the new size were not asked about, nor whether the frames were those of the step, nor whether anybody saw the armor, and how it lay, during the change | All asked: both bodies on their way and equally far, the step's own frames, three looks or more in the change itself, and the limits of a ride | accepted | refused |
+| The ledger | "The mod can be removed", said of the game, could rest on any game | It needs the one that makes the clean save and the one that plays on without the mod | accepted | refused |
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise
@@ -115,6 +128,7 @@ A library of the game replaced in the running process by one that lacks the mode
 
 `KMC_CLEANUP` is refused, with the reason in its box and in the log, while the campaign holds anything of this mod: a suit worn, in the bags, in the stash, or laid into a container by the player in any place the game still keeps; the memory of a suit that an older draft build left in a container; a suit that such a build laid there and nobody took, which counts as the player's; the feat; or an area file that cannot be read.
 It is also refused while a merchant with goods of his own (Bokken) has a suit that was sold to him: the game saves those goods with him. The box names him; buy it back, and sell it to a merchant like Oleg.
+And while something still has to do with a suit that was sold: unfinished work of Craft Magic Items, a spell that was laid on it (Magical Vestment with Call of the Wild), or an ability another mod put into it, on the action bar, set for automatic use, or held as a touch. The box names the creature and the way out.
 It becomes possible when the suits are sold to such a merchant, the feat is gone with a respec, and a place with such an old memory was visited once more, and any suit there taken and sold. Not in the way are: what the merchants still offer and what they remember of it, which the clean save leaves out; a named suit that nobody has taken, which
 is this mod's own row and goes with it; and the visit notes, which stand in the game's own list of visited places, name nothing of this mod and mean nothing without it. What the game with and without the mod showed stands under *Played*.
 
@@ -140,6 +154,9 @@ is this mod's own row and goes with it; and the visit notes, which stand in the 
 | `cavalier-removal` and its second part | both merchants stocked, a suit bought, the removal refused, the suit sold, the save cleaned and opened without the mod |
 
 ## Played
+
+One game failed by its own plan and stays recorded as failed (laptop, run 53112892000, 3bf898b7, `barding-tiers-light`). The names of the two tier plans were not on the list of plans that run with this mod alone, so the whole mod set was loaded and Call of the Wild uncovered the game's own slot, which the reader rightly did not
+take for this mod's list; and as nobody mounted, the trace of events was empty. All twelve light designs were bought, worn and sold back for the written prices in it, through the game's own slot. The names are on the list now, the plans mount once, and `Test-CrowdedAttackPlans.ps1` asks every barding plan for its mod set.
 
 @PLAYED@
 

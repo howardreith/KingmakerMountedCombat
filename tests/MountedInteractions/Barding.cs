@@ -2096,6 +2096,39 @@ static class Barding
         finally { effect.Components.Remove(timer); smith.Descriptor.Buffs.RemoveFact(effect); }
     }
 
+    private sealed class Vestment : Kingmaker.UnitLogic.Buffs.Components.BuffLogic { [Newtonsoft.Json.JsonProperty] private ItemEntity armor; [Newtonsoft.Json.JsonProperty] private Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment mark; private ItemEntity aside; public void Hold(ItemEntity suit, object by, bool saved) { if (by != null) mark = (Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment)by; else if (saved) armor = suit; else aside = suit; } }
+
+    [Scenario("The removal check names what a suit that was sold left with a creature", "an effect with the armor", "an effect with its enchantment", "an effect that does not save it", "the action bar", "automatic use", "a held touch", "another armor", "worn still")]
+    static void RememberedLeft(string what)
+    {
+        var stable = new Stable(); var owner = stable.Owner("Rider"); var suit = stable.Suit(Leather); GameWorld.Game.Player.Inventory.Remove(suit); var unit = owner.Descriptor; var clean = what == "an effect that does not save it" || what == "another armor" || what == "worn still";
+        var spell = stable.World.Blueprint<Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbility>("a spell in a suit", ability => { }); var fact = new Kingmaker.UnitLogic.Abilities.Ability(spell, unit) { SourceItem = suit };
+        var part = (Vestment)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Vestment)); var effect = unit.Buffs.AddBuff(stable.World.Blueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>("vestment", buff => buff.Stacking = Kingmaker.UnitLogic.Buffs.Blueprints.StackingType.Replace), owner, null); effect.Components.Add(part);
+        var touch = new Kingmaker.UnitLogic.Abilities.Ability(stable.World.Blueprint<Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbility>("a touch", ability => { }), unit); var slots = unit.UISettings.Slots;
+        try
+        {
+            Same(0, stable.Guarded.Length, "nothing is left");
+            if (what == "an effect with the armor") part.Hold(suit, null, true); else if (what == "an effect that does not save it") part.Hold(suit, null, false); else if (what == "another armor") part.Hold(stable.World.Find<BlueprintItemArmor>(Wares)?.CreateEntity(), null, true);
+            else if (what == "an effect with its enchantment") { var mark = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment)); mark.Set("Owner", suit); part.Hold(null, mark, true); }
+            else if (what == "the action bar") unit.UISettings.Slots = new Kingmaker.UI.UnitSettings.MechanicActionBarSlot[] { new Kingmaker.UI.UnitSettings.MechanicActionBarSlotEmpty(), new Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility { Ability = fact.Data, Unit = owner } };
+            else if (what == "automatic use") owner.Set("m_AutoUseAbility", fact.Data); else if (what == "a held touch") { touch.StickyTouch = fact.Data; unit.Abilities.RawFacts.Add(touch); }
+            else if (what == "worn still") { suit.Set("Wielder", unit); part.Hold(suit, null, true); }
+            var said = string.Join("; ", stable.Guarded); Check(clean ? said == "" : said.StartsWith("character ") && said.Contains("] still ") && said.Contains(suit.Blueprint.Name) && said.EndsWith(")"), "what is left: " + said);
+            if (what == "the action bar") Check(said.Contains("slot 2 "), "the slot: " + said);
+        }
+        finally { effect.Components.Remove(part); unit.Buffs.RemoveFact(effect); unit.Abilities.RawFacts.Remove(touch); owner.Set("m_AutoUseAbility", null); unit.UISettings.Slots = slots; }
+    }
+
+    [Scenario("The box of the removal check puts unfinished work first and never sends its owner into losing it")]
+    static void RememberedAdvice()
+    {
+        new Stable(); Func<string[], string> told = all => (string)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.MountedRemovalPreparation").Call("ReferenceReason", all.ToList());
+        const string feat = "character Smith [1] has the KMC Mounted Combat feat", work = "character Smith [1] is still working on Leather Barding with Craft Magic Items (finish or cancel that first)", effect = "character Horse [2] still has \"Magical Vestment\" from Leather Barding (let it end first)";
+        var both = told(new[] { feat, work }); Check(both.Contains(feat) && both.Contains(work) && both.IndexOf("finish or cancel the work") > 0 && both.IndexOf("finish or cancel the work") < both.IndexOf("remove or respec"), "both are told, the work first: " + both);
+        Check(!told(new[] { work }).Contains("remove or respec") && !told(new[] { effect }).Contains("remove or respec"), "nobody is sent to a respec for work or an effect"); var bags = told(new[] { "party inventory [inventory] holds Leather Barding" }); Check(bags.Contains("sell every suit") && !bags.Contains("remove or respec"), "a suit is sold: " + bags);
+        var chest = told(new[] { "a place the party left [area] remembers Stagrunner" }); Check(chest.Contains("unless a suit lies there") && chest.Contains("sell it to a merchant like Oleg") && !chest.Contains("First "), "the old chest: " + chest); Check(told(new[] { feat }).Contains("remove or respec"), "a feat goes with a respec");
+    }
+
     [Scenario("The removal check names a suit in something of this place that is not seen any more")]
     static void RememberedHidden()
     {

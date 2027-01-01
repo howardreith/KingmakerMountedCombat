@@ -409,7 +409,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             internal UnitEntityData Unit, Rider; internal readonly JObject Seen = new JObject(); internal float Next; internal int Looks, Missed;
             // How far the trace was read, where it stood when the watch began, and the swings that were looked at, by their numbers in it.
-            internal int Read, From; internal readonly JArray Blows = new JArray(); internal readonly BardingLasting Always = new BardingLasting(); internal readonly Dictionary<string, BardingLasting> By = new Dictionary<string, BardingLasting>();
+            internal int Read, From; internal readonly JArray Blows = new JArray(), At = new JArray(); internal readonly BardingLasting Always = new BardingLasting(); internal readonly Dictionary<string, BardingLasting> By = new Dictionary<string, BardingLasting>();
             // The first drawn frames in which somebody rides, up to 240 (900 if the watch began in the saddle, where a whole growth has to fit in), as the camera is about to draw them, after everything that changes a view: the frame, its time, how wide the back of the armor that is seen is
             // open (-1 when none is seen), and how many other animals' armors are seen. An armor is made beside the game, so a closed one could lie across the rider's legs in just these frames.
             // And the last drawn frame before the ride, so that nobody takes a later stretch for its beginning.
@@ -434,7 +434,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 Stop(); result["first"] = new JObject { ["before"] = before, ["due"] = Math.Round(BardingFits.Of(Unit.Blueprint.AssetGuid).Opening(false, true), 3), ["frames"] = first, ["fault"] = fault };
                 foreach (var kind in By) ((JObject)Seen[kind.Key])["lasts"] = kind.Value.Told();
-                result["motion"] = Seen; var always = Always.Told(); always["looks"] = Looks; always["missed"] = Missed; always["from"] = From; always["to"] = to; always["blows"] = Blows; result["always"] = always;
+                result["motion"] = Seen; var always = Always.Told(); always["looks"] = Looks; always["missed"] = Missed; always["from"] = From; always["to"] = to; always["blows"] = Blows; always["at"] = At; result["always"] = always;
             }
         }
         // What was so at every look: by panel, piece and leg the least of all looks, and of those the worst.
@@ -468,7 +468,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (watch.Unit.Descriptor.State.IsCharging || watch.Rider.Descriptor.State.IsCharging) kinds.Add("charge"); if (strikes(watch.Unit)) kinds.Add("mountStrikes"); if (strikes(watch.Rider)) kinds.Add("riderStrikes");
             if (watch.Unit.View.AgentASP != null && watch.Unit.View.AgentASP.IsReallyMoving) kinds.Add("moves"); if (kinds.Count == 0) kinds.Add("stands");
             var lie = new BardingLie(watch.Unit); var armor = lie.Armor.Where((point, i) => i % 4 == 0).ToArray(); var grids = BardingRiderSkins(watch.Unit, watch.Rider, out var unread); var legs = BardingLegs(watch.Unit, watch.Rider);
-            var rider = BardingInside(armor, grids, legs, lie.Scale); var lies = BardingParts(lie, 300, point => point); var panels = Enumerable.Range(0, lie.Panels).Select(i => lie.Panel(i, 12)).ToArray(); watch.Looks++; foreach (var swing in swings) watch.Blows.Add(swing);
+            var rider = BardingInside(armor, grids, legs, lie.Scale); var lies = BardingParts(lie, 300, point => point); var panels = Enumerable.Range(0, lie.Panels).Select(i => lie.Panel(i, 12)).ToArray(); watch.Looks++; watch.At.Add(Time.frameCount); foreach (var swing in swings) watch.Blows.Add(swing);
             var lasts = new List<BardingLasting> { watch.Always }; foreach (var kind in kinds) { if (!watch.By.TryGetValue(kind, out var own)) watch.By[kind] = own = new BardingLasting(); lasts.Add(own); }
             Action<Func<BardingLasting, Dictionary<int, double>>, int, double> note = (of, which, now) => { foreach (var last in lasts) BardingLasting.Least(of(last), which, now); };
             foreach (var panel in panels) { note(last => last.Buried, (int)panel["panel"], (double)panel["under"]); note(last => last.Away, (int)panel["panel"], (double)panel["middle"]); }

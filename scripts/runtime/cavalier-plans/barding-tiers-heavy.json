@@ -13,6 +13,8 @@
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "foot", "do": "dismount", "actor": "rider"},
     {"id": "learn-light", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
     {"id": "learn-medium", "do": "inject", "unit": "riderMount", "fact": "46f4fb320f35704488ba3d513397789d"},
     {"id": "learn-heavy", "do": "inject", "unit": "riderMount", "fact": "1b0f68188dcc435429fb87a022239681"},

@@ -13,6 +13,7 @@ using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.Items;
 using Kingmaker.UI.UnitSettings;
 using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Parts;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
@@ -202,11 +203,18 @@ namespace KingmakerMountedCombat.Integration
         // One high-level cavalier alone has dozens of references: the box shows the first of each creature, the log all.
         internal static string ReferenceReason(List<string> references)
         {
-            var shown = references.GroupBy(reference => reference.Substring(0, reference.IndexOf(']') + 1)).Select(creature => creature.First()).Take(ShownReferences).ToArray();
+            // What somebody is working on comes first and by itself: a respec, which the rest may ask for, would lose it and what was paid for it.
+            Func<string, bool> works = reference => reference.Contains("] is still working on "), told = reference => reference.Contains("] still "), holds = reference => reference.Contains("] holds ") || reference.Contains(") holds "), remembers = reference => reference.Contains("] remembers ");
+            var shown = references.Where(works).Concat(references.Where(reference => !works(reference)).GroupBy(reference => reference.Substring(0, reference.IndexOf(']') + 1)).Select(creature => creature.First())).Take(ShownReferences).ToArray();
+            var first = new List<string>();
+            if (references.Any(works)) first.Add("finish or cancel the work with Craft Magic Items before anything else (a respec would lose it and what was paid for it, and a piece that was sold has to be bought back to finish it)");
+            if (references.Any(told)) first.Add("do what stands beside each effect, ability or spell that still has to do with a suit or with KMC");
+            if (references.Any(holds)) first.Add("sell every suit of barding to a merchant like Oleg");
+            if (references.Any(reference => !works(reference) && !told(reference) && !holds(reference) && !remembers(reference))) first.Add("remove or respec that companion or character and let its effects end");
             return "This campaign still uses KMC content (" + string.Join("; ", shown) + (references.Count > shown.Length ? "; and " + (references.Count - shown.Length) + " more, listed in the mod log" : "") +
-                "). " + (references.All(reference => reference.Contains("] remembers ")) ? "Whether a save with it can be opened without KMC is not known, so keep KMC installed for this campaign." :
-                "A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign.") +
-                (references.Any(reference => reference.Contains("] remembers ")) ? " An older version of KMC let a chest go on naming the suit of barding it once had. Go to that place once more and leave it again: then it does not any longer, unless you laid a suit into it yourself. If you sold one to a merchant there who has goods of his own, like Bokken, buy it back and sell it to a merchant like Oleg." : "");
+                "). " + (references.All(remembers) ? "Whether a save with it can be opened without KMC is not known, so keep KMC installed for this campaign." :
+                "A save with it cannot be opened without KMC. First " + string.Join("; then ", first) + ". Or keep KMC installed for this campaign.") +
+                (references.Any(remembers) ? " An older version of KMC let a chest go on naming the suit of barding it once had. Go to that place once more and leave it again: then it does not any longer, unless a suit lies there, which that version or you left. Take that one and sell it to a merchant like Oleg. If you sold one to a merchant there who has goods of his own, like Bokken, buy it back and sell it to a merchant like Oleg." : "");
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -281,7 +289,7 @@ namespace KingmakerMountedCombat.Integration
                     if (IsBarding(item?.Blueprint))
                         yield return place.Key + " holds " + item.Name + (item.Wielder?.Unit == null ? "" : ", worn by " + item.Wielder.Unit.CharacterName);
             }
-            foreach (var unit in LoadedUnits(game).Concat(BardingSites.Things(game).OfType<UnitEntityData>()).Distinct()) foreach (var work in Unfinished(unit)) yield return work;
+            foreach (var unit in LoadedUnits(game).Concat(BardingSites.Things(game).OfType<UnitEntityData>()).Distinct()) foreach (var left in Unfinished(unit).Concat(Lingering(unit))) yield return left;
             // What a merchant still offers is left out of the cleanup save (BardingMerchantMemory); only a stock that cannot be read is in the way.
             if (!BardingMerchantMemory.Readable(player.SharedVendorTables)) yield return "merchant stock [merchants] could not be read";
             foreach (var place in BardingSites.References(game)) yield return place;
@@ -301,6 +309,44 @@ namespace KingmakerMountedCombat.Integration
                     if (suit != null) yield return "character " + unit.CharacterName + " [" + unit.UniqueId + "] is still working on " + suit.Name + " with Craft Magic Items (finish or cancel that first)";
                 }
             }
+        }
+
+        // What a suit leaves with a creature after it was taken off and sold, and the game saves with its name: an effect that was laid on it (Magical Vestment, which Call of the Wild keeps in a part of its own), and an ability another
+        // mod put into it, on the action bar, set for automatic use, or held as a touch. A suit that is still worn is named by its own place.
+        private static IEnumerable<string> Lingering(UnitEntityData unit)
+        {
+            var descriptor = unit.Descriptor; if (descriptor == null) yield break; var who = "character " + unit.CharacterName + " [" + unit.UniqueId + "] still ";
+            foreach (var fact in new FactCollection[] { descriptor.Buffs, descriptor.Abilities, descriptor.ActivatableAbilities }.Where(facts => facts?.RawFacts != null).SelectMany(facts => facts.RawFacts).Where(fact => fact != null).ToArray())
+            {
+                var suit = Left(fact.SourceItem) ?? (fact.Components ?? Enumerable.Empty<GameLogicComponent>()).Where(part => part != null).SelectMany(Saved).Select(Left).FirstOrDefault(item => item != null);
+                if (suit != null) yield return who + "has \"" + Called(fact.Blueprint) + "\" from " + suit.Name + " (let it end first)";
+                var held = Left((fact as Ability)?.StickyTouch); if (held != null) yield return who + "holds the spell \"" + Called(fact.Blueprint) + "\" from " + held.Name + " (use it or rest first)";
+            }
+            var slots = descriptor.UISettings?.Slots ?? new MechanicActionBarSlot[0];
+            for (var index = 0; index < slots.Length; index++)
+            {
+                var suit = Left((slots[index] as MechanicActionBarSlotAbility)?.Ability) ?? Left((slots[index] as MechanicActionBarSlotActivableAbility)?.ActivatableAbility?.SourceItem);
+                if (suit != null) yield return who + "shows an ability of " + suit.Name + " on action bar slot " + (index + 1) + " (select the character once to clear it)";
+            }
+            var own = Left(unit.AutoUseAbility); if (own != null) yield return who + "has \"" + Called(unit.AutoUseAbility.Blueprint) + "\" of " + own.Name + " set for automatic use (right-click another ability to set that one instead)";
+        }
+
+        private static string Called(BlueprintFact blueprint) => blueprint is BlueprintUnitFact fact ? Title(fact) : blueprint?.name;
+
+        // The fields of a part of an effect that the game writes into the save (Fact.PreSave).
+        private static IEnumerable<object> Saved(GameLogicComponent part)
+        {
+            for (var type = part.GetType(); type != null && type != typeof(UnityEngine.ScriptableObject); type = type.BaseType)
+                foreach (var field in type.GetFields(BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                    if (field.IsDefined(typeof(Newtonsoft.Json.JsonPropertyAttribute), true)) yield return field.GetValue(part);
+        }
+
+        private static BlueprintItem Left(object kept)
+        {
+            // A cast made from another holds that one, and a held touch the spell it came from.
+            for (var depth = 0; depth < 4 && kept is AbilityData ability; depth++) kept = (object)ability.Fact?.SourceItem ?? ability.ConvertedFrom ?? ability.StickyTouch;
+            var item = kept as Kingmaker.Items.ItemEntity ?? (kept as Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment)?.Owner;
+            return item != null ? item.Wielder == null && IsBarding(item.Blueprint) ? item.Blueprint : null : IsBarding(kept as BlueprintItem) ? (BlueprintItem)kept : null;
         }
 
         private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.Names(item.AssetGuid);
@@ -634,7 +680,8 @@ namespace KingmakerMountedCombat.Integration
             if (hits.Count != 0)
             {
                 Fail("the cleanup archive still carries KMC blueprint references (" + string.Join("; ", hits) +
-                    "); a save with them cannot be opened without KMC, so this campaign must keep KMC installed.");
+                    "); a save with them cannot be opened without KMC, so this campaign must keep KMC installed." + (hits.Any(hit => BardingBlueprintIds.Names(hit.Substring(hit.LastIndexOf(':') + 1))) ?
+                    " One of them is a suit of barding: an effect, an ability, unfinished work or a place may still hold one that was sold. Let effects end, rest, finish or cancel such work, select each character once, and prepare again." : ""));
                 return false;
             }
             string hash;

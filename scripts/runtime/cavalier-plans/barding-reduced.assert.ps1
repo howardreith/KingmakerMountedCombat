@@ -23,9 +23,23 @@ function Resized([string]$Id, [string[]]$From, [string[]]$To) {
     $at = Get-KmcPlanField $r 'changedAt'; if (-not (Test-KmcPlanInteger $at) -or $at -le $rows[0][0] -or $at -gt $rows[-1][0]) { throw "$Id does not show the frame of the change." }
     for ($i = 0; $i -lt $rows.Count; $i++) { $row = $rows[$i]; if ($i -and $row[0] -ne $rows[$i - 1][0] + 1) { throw "$Id missed the frames between $($rows[$i - 1][0]) and $($row[0])." }; $is = $(if ($row[0] -lt $at) { $From } else { $To })
         Same "$($is -join ' on ')" "$($row[2]) on $($row[3])" "$Id, the sizes in frame $($row[0])"; Same ($is[1] -ceq 'Large') $row[6] "$Id, the saddle in frame $($row[0])" }
-    # And both bodies really grow or shrink: drawn at the old size before it, at the new one for the last forty-five frames.
+    # These are all the frames of the step, as the trace counts them: twenty before the change, and at least forty-five after it.
+    $step = Get-KmcPlanRow $Run $Id; if ($rows[0][0] - $step.f -notin 0, 1, 2 -or $step.done.f - $rows[-1][0] -notin 0, 1, 2) { throw "$Id went from frame $($step.f) to $($step.done.f), and its frames from $($rows[0][0]) to $($rows[-1][0])." }
+    if (@($rows | Where-Object { $_[0] -lt $at }).Count -lt 20 -or @($rows | Where-Object { $_[0] -ge $at }).Count -le 45) { throw "$Id shows too little on one side of the change." }
+    # And both bodies really grow or shrink: drawn at the old size before it, at the new one for the last forty-five frames, and in between each goes its way without a step back, both as far as one another (UnitEntityView).
     $drawn = @{ Small = 0.66; Medium = 1.0 }; $grown = @{ Medium = 1.0; Large = 1 / 0.66 }
     for ($i = 0; $i -lt $rows.Count; $i++) { $of = $(if ($rows[$i][0] -lt $at) { $From } elseif ($i -ge $rows.Count - 45) { $To } else { continue }); if (-not ([Math]::Abs([double]$rows[$i][4] - $drawn[$of[0]]) -le 0.015 -and [Math]::Abs([double]$rows[$i][5] - $grown[$of[1]]) -le 0.015)) { throw "$Id drew $($of -join ' on ') in frame $($rows[$i][0]) at $($rows[$i][4]) and $($rows[$i][5])." } }
+    if ([Math]::Abs([double]$r.sizes.riderDrawn - $drawn[$From[0]]) -gt 0.015 -or [Math]::Abs([double]$r.sizes.mountDrawn - $grown[$From[1]]) -gt 0.015) { throw "$Id drew $($r.sizes.riderDrawn) and $($r.sizes.mountDrawn) before either body could move." }
+    $was = 0.0, 0.0; foreach ($row in @($rows | Where-Object { $_[0] -ge $at })) {
+        $way = @((([double]$row[4] - $drawn[$From[0]]) / ($drawn[$To[0]] - $drawn[$From[0]])), (([double]$row[5] - $grown[$From[1]]) / ($grown[$To[1]] - $grown[$From[1]])))
+        foreach ($who in 0, 1) { if (-not ($way[$who] -ge $was[$who] - 0.01 -and $way[$who] -le 1.05)) { throw "$Id`: in frame $($row[0]) the $(('rider', 'animal')[$who]) is drawn at $($row[4 + $who]), which is not on its way." } }
+        if (-not ([Math]::Abs($way[0] - $way[1]) -le 0.05)) { throw "$Id`: in frame $($row[0]) the rider and the animal are not equally far ($($row[4]) and $($row[5]))." }; $was = $way }
+}
+# The armor while they change: the watch goes from its own step to the look that ends it, it looked at the armor during the change itself, and what it saw then is held to what holds for a ride.
+function Watched([string]$Begin, [string]$Change, [string]$End, [string]$What) {
+    $f = @((Bard $End).first.frames); $b = Get-KmcPlanRow $Run $Begin; $e = Get-KmcPlanRow $Run $End; if (@($f[0])[0] -lt $b.f -or @($f[0])[0] -gt $b.done.f + 2 -or @($f[-1])[0] -gt $e.done.f -or ($f.Count -lt 900 -and @($f[-1])[0] -lt $e.f - 2)) { throw "$What`: the watch went from frame $($b.f) to $($e.done.f), and its frames from $(@($f[0])[0]) to $(@($f[-1])[0])." }
+    Moves $End @('stands') $What; $rows = @((Bard $Change).frames); $at = (Bard $Change).changedAt; $still = @($rows[$rows.Count - 45])[0]
+    $n = @(@(Get-KmcPlanField (Bard $End).always 'at') | Where-Object { $null -ne $_ -and $_ -ge $at -and $_ -lt $still }).Count; if ($n -lt 3) { throw "$What`: only $n looks at the armor fell into the change itself." }
 }
 Case "the back is closed over a $beast too small for a saddle while nobody sits there" {
     None (Bard 'bare').drawn 'bare'; Same 'Medium' (Bard 'bare').drawn.size "the $beast, its size"; Same $false (Bard 'bare').drawn.saddle.own "the bare $beast, a saddle"
@@ -48,6 +62,7 @@ Case 'the room stays through a growth with its saddle and back again, and closes
     # The same armor all the way: had the back closed for a moment while the saddle went or came, another armor would have been put on in between.
     foreach ($id in 'grown-heavy','again-heavy') { foreach ($f in 'attachments','builds') { Same (Bard 'after-heavy').service.$f (Bard $id).service.$f "$id, $f since the fight" }; Same (Bard 'after-heavy').drawn.mesh (Bard $id).drawn.mesh "$id, the armor it wore in the fight" }
     Room-At-Once (Bard 'grown-heavy') $room 'the frames around the growth' -Riding -Across (Bard 'regrow'); Room-At-Once (Bard 'again-heavy') $room 'the frames around the way back' -Riding -Across (Bard 'reduce-again')
+    Watched 'before-growth' 'regrow' 'grown-heavy' 'the armor in the growth'; Watched 'before-reduction' 'reduce-again' 'again-heavy' 'the armor on the way back'
     Stands 'grown-heavy' 'heavy' 'Large' $true $true; Stands 'again-heavy' 'heavy' 'Medium' $false $true
     foreach ($id in 'grown-heavy','again-heavy') { Four $id; Apart (Bard $id) $id }; if ($null -ne (Get-KmcPlanField (Bard 'foot-heavy') 'rider')) { throw "Somebody still sits on the $beast." }
     Stands 'foot-heavy' 'heavy' 'Medium' $false $false; Four 'foot-heavy'

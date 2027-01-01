@@ -86,9 +86,15 @@ foreach ($id in 'cav08-plan-barding-horse-02','cav08-plan-barding-beside-05','ca
 }
 Expect-ProfileRefusal { New-KmcBesideDependency 'cav08-plan-turnwalk-tabletop-02' ([IO.Path]::GetTempPath() + [guid]::NewGuid()) 'C:\none' } '*needs the installed mod*'
 # The product keeps the same pattern: a run must not be admitted by one side alone.
+# Every barding plan runs with Mounted Combat alone, but for the one beside another mod. A plan whose name the route does not know would run with every mod of the PC.
+$barding = @((ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/manifest.json')))).plans | Where-Object { [string]$_.name -clike 'barding-*' })
+if ($barding.Count -lt 44) { throw "Only $($barding.Count) barding plans were found." }
+foreach ($plan in $barding) { foreach ($id in $plan.runs) {
+    if (!(Test-KmcOrdinaryProfile $id cavalier-plan $true $false) -or (Get-KmcBesideMod $id) -cne $(if ($plan.name -ceq 'barding-beside') { 'CallOfTheWild' } else { '' })) { throw "Wrong source for $id" }
+} }
 $protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/RuntimeProtocol.cs'))
 $route = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/OrdinaryAttackFoundation.ps1'))
-$shared = '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|restart-tb|barding-[a-z]+)-0[1-4]$'
+$shared = '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|restart-tb|barding-(tiers-)?[a-z]+)-0[1-4]$'
 if (!$protocol.Contains('"' + $shared + '"') -or !$route.Contains("'" + $shared + "'")) { throw 'The two minimal profile patterns differ.' }
 foreach ($other in 'cav07-plan-dwarf-horse-02','cav08-plan-dwarf-horse-05','cav08-plan-dwarf-pony-01','cav08-plan-bearboar-centipede-01','cav08-plan-bearboar-ridingdog-01','cav08-plan-bearboar-dog-arms-05','cav08-plan-bearboar-monitor-01','cav08-plan-chosen-01','cav08-plan-chosen-wolf-pack-01','cav07-plan-chosen-paw-01','cav08-plan-saddle-legs-01','cav08-plan-crowded-rt-03','cav08-plan-reach-tb-01','cav08-plan-ordinary-rt-03','CAV08-PLAN-ORDINARY-TB-01') {
     if ((Test-KmcOrdinaryRun $other) -or (Test-KmcAttackFoundation $other $producer $pin) -or

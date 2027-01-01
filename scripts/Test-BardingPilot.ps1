@@ -30,7 +30,7 @@ function Play([string]$Plan) {
             'retrain' { $m.up = $false; $before = "$($m.animal)$($m.nr)"; $m.animal = [string]$s.mount; $m.nr++; $r.mount = @($before, "$($m.animal)$($m.nr)"); $m.grown = -not (Small-First); $m.saddles = $true }
             'mount' { $m.riding = $true; $r.pair = @{ id = 'pair'; generation = 1 } } 'dismount' { $m.riding = $false } 'move' { if ($m.watched) { $m.watched += 'moves' } }
             'inject' { if (Get-KmcPlanField $s 'kill') { $m.dead = $true }; if ($id -clike 'grow-up-*') { $m.up = $true }; if ($id -cin 'regrow','reduce-again') { $m.up = $m.grown = $id -ceq 'regrow'; $m.at = $(if ($m.up) { 900 } else { 1900 }); $sizes = @(@('Small','Medium'), @('Medium','Large')); if (-not $m.up) { $sizes = $sizes[1], $sizes[0] }
-                $r = @{ injected = $true; fault = $null; changedAt = $m.at + 20; sizes = @{ rider = $sizes[1][0]; mount = $sizes[1][1] }; frames = @(foreach ($f in 0..69) { $z = $sizes[[int]($f -ge 20)]; $w = $sizes[[int]($f -ge 24)]; ,@(($m.at + $f), 0.03, $z[0], $z[1], @{ Small = 0.66; Medium = 1.0 }[$w[0]], @{ Medium = 1.0; Large = 1.5152 }[$w[1]], ($z[1] -ceq 'Large'), 'pair', 1) }) } } }
+                $r = @{ injected = $true; fault = $null; changedAt = $m.at + 20; sizes = @{ rider = $sizes[1][0]; mount = $sizes[1][1]; riderDrawn = @{ Small = 0.66; Medium = 1.0 }[$sizes[0][0]]; mountDrawn = @{ Medium = 1.0; Large = 1.5152 }[$sizes[0][1]] }; frames = @(foreach ($f in 0..69) { $z = $sizes[[int]($f -ge 20)]; $w = [Math]::Max(0, [Math]::Min(1, ($f - 19) / 5)); if (-not $m.up) { $w = 1 - $w }; ,@(($m.at + $f), 0.03, $z[0], $z[1], (0.66 + 0.34 * $w), (1.0 + 0.5152 * $w), ($z[1] -ceq 'Large'), 'pair', 1) }) } } }
             'wait' { if ($id -clike 'grown-*') { $m.grown = $true } }
             { $_ -cin 'attack','charge' } { if ($m.watched) { $m.watched += 'riderStrikes','mountStrikes','riderBlow','mountBlow'; if ($s.do -ceq 'charge') { $m.watched += 'charge' } }; foreach ($by in 'rider','riderMount') { $n++; $events += @{ step = $id; k = 'attack'; n = $n; id = $n; parent = 0; by = $by; to = [string]$s.target; weapon = 'W:1'; roll = 12 } } }
             'observe' { $r.seat = Model-Seated ($m.animal -cin 'Horse','RidingDog') ($m.animal -ceq 'Mammoth') }
@@ -46,7 +46,9 @@ function Play([string]$Plan) {
             $r.rider = $(if ($m.riding -and $r.drawn.count) { Model-Rider } else { $null })
             if (Get-KmcPlanField $s 'marked') { $r.shots = Views $id }
         }
-        $steps += @{ id = $id; do = [string]$s.do; result = $r }
+        # In which frames each step of a growth ran, and when the watch looked.
+        $steps += @{ id = $id; do = [string]$s.do; result = $r }; $ran = @{ 'before-growth' = 898, 899; regrow = 900, 970; 'grown-heavy' = 979, 981; 'before-reduction' = 1898, 1899; 'reduce-again' = 1900, 1970; 'again-heavy' = 1979, 1981 }[$id]
+        if ($ran) { $steps[-1].f = $ran[0]; $steps[-1].done = @{ f = $ran[1] }; if ($id -cin 'grown-heavy','again-heavy' -and $r.always) { $r.always.at = @(5, 21, 22, 23, 60 | ForEach-Object { $m.at + $_ }) } }
     }
     return @{ steps = $steps; events = $events; units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = "$($m.animal)$($m.nr)" }; secondMount = @{ id = "$($m.beside)90" } } }
 }
@@ -174,7 +176,18 @@ Try-Reduced 'a later look that found no armor' 'looks found no sound armor' { (R
 Try-Reduced 'another pair on the way back' 'reduce-again drew another pair' { foreach ($r in (Row 'reduce-again').frames) { $r[7] = 'other' } }
 Try-Reduced 'a later ride of the pair on the way back' 'reduce-again drew another pair' { foreach ($r in (Row 'reduce-again').frames) { $r[8] = 2 } }
 Try-Reduced 'bodies that stay small under the new sizes' 'regrow drew Medium on Large' { foreach ($r in (Row 'regrow').frames) { $r[4] = 0.66; $r[5] = 1.0 } }
-Try-Reduced 'a way back in the frames of the way there' 'begins before the growth has ended' { foreach ($r in (Row 'reduce-again').frames) { $r[0] -= 1000 }; (Row 'reduce-again').changedAt -= 1000 }
+Try-Reduced 'a way back in the frames of the way there' 'reduce-again went from frame 1900' { foreach ($r in (Row 'reduce-again').frames) { $r[0] -= 1000 }; (Row 'reduce-again').changedAt -= 1000 }
+Try-Reduced 'bodies that vanish for a frame of the growth' 'is not on its way' { $r = (Row 'regrow').frames[22]; $r[4] = 0.0; $r[5] = 0.0 }
+Try-Reduced 'a rider who stays small while the animal grows' 'not equally far' { foreach ($i in 20..23) { (Row 'regrow').frames[$i][4] = 0.66 } }
+Try-Reduced 'bodies that jump to the new size at once' 'before either body could move' { (Row 'regrow').sizes.riderDrawn = 1.0; (Row 'regrow').sizes.mountDrawn = 1.5152 }
+Try-Reduced 'frames before the change that nobody handed on' 'regrow went from frame 900' { $r = Row 'regrow'; $r.frames = @($r.frames | Where-Object { $_[0] -eq 919 -or $_[0] -ge 920 }) + @(foreach ($i in 970..989) { $l = @($r.frames[-1]); $l[0] = $i; , $l }) }
+Try-Reduced 'a change in the last frame' 'too little on one side' { $r = Row 'reduce-again'; $r.changedAt = 1969; $k = $r.frames[0]; foreach ($i in 20..68) { foreach ($c in 2..6) { $r.frames[$i][$c] = $k[$c] } } }
+Try-Reduced 'a watch that began long before' 'the watch went from frame 898' { $f = (Row 'grown-heavy').first; $f.frames = @(foreach ($i in 890..899) { , @($i, 9.9, 0.594, 0) }) + @($f.frames) }
+Try-Reduced 'a growth at which nobody looked' 'does not say what lasted' { (Row 'grown-heavy').always.looks = 0 }
+Try-Reduced 'looks that all fell before and after the change' 'only 0 looks' { (Row 'again-heavy').always.at = @(1905, 1960) }
+Try-Reduced 'a rider nobody could read in the growth' 'a look that saw nothing' { (Row 'grown-heavy').motion.stands.unread = 1 }
+Try-Reduced 'plate in the rider while they grow' 'the armor goes into the rider' { (Row 'grown-heavy').motion.stands.deepest = 0.2 }
+Try-Reduced 'a leg in the armor all the way back' 'a leg is in the armor' { (Row 'again-heavy').always.legDeep = 0.12 }
 Try-Reduced 'a rider who grew a frame before the animal' 'regrow, the sizes in frame 919' { (Row 'regrow').frames[19][2] = 'Medium' }
 Try-Reduced 'a saddle on an animal too small for it' 'regrow, the saddle in frame 905' { (Row 'regrow').frames[5][6] = $true }
 Try-Reduced 'armor that was gone while the two shrank' 'the frames around the way back: armor that was there' { foreach ($i in 10..40) { (Row 'again-heavy').first.frames[$i][2] = -1.0 } }
