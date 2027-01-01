@@ -96,7 +96,7 @@ The step looks for the whole layout at once: where the two are sent (straight ba
 crosses neither. The two goals are those of the game's own formation, asked without an order, and the reader compares them with the orders then given. All three must be on the same walks for three
 looks, really moving, with at least 2.5 m left; each later stage lasts until all three have gone on for a tenth of a metre, so neither a slow nor a fast picture rate decides. The game stops those selected within the click itself: the reader wants both walks gone when the click returns, one stop that reached the mount
 (`TrapGroupStopForwardCount`) and no travel that the order had to end afterwards. Where the mover stood at the attempt is measured apart from the order, whose goal Mounted Combat may move:
-nearer than before, outside the trap's ground, and within a quarter of a metre of it by the game's own question. An order that disarmed the trap may end interrupted, because the game cuts the
+nearer than before, outside the trap's ground, and the mount's or the rider's body within a quarter of a metre of it by the game's own question. An order that disarmed the trap may end interrupted, because the game cuts the
 rest of the hand's movement short once the trap is gone (`Traps.OwnEnd`); any other may not. The ride, which calls the attempt off, has to arrive at its own goal by the game's word.
 An attempt is called off only after the pair came a metre nearer on the live move that carries the order, and that move is named at that moment. After the click nobody may get another walk than
 the ride that was asked for. The die, the check, the act and the order's end have to follow each other in the trace.

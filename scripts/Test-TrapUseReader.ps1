@@ -52,7 +52,7 @@ foreach ($step in 'foot','riding','walked','held','stopped') {
     $events += @{ k = 'die'; f = $act; step = $step; rule = 9000 + $n; roll = 'skill'; by = 'rider'; rolls = 1; die = 20; value = 9 }
     $events += @{ k = 'skill'; f = $act; step = $step; id = 9000 + $n; parent = 0; by = 'rider'; to = $null; d20 = 9; total = 24; passed = $true; stat = 'SkillThievery'; dc = 20; value = 15; modifiers = @(); source = $null }
     $events += $rest
-    $attempts += @{ by = 'rider'; what = 'disarmed'; frame = $act; order = $last.order; mounted = $mounted; mover = @(8.4, 0.0, 0.0); body = 0.9; ahead = $true; on = $false; inReach = $true; radius = 2.0; riderDistance = 2.6; seat = $(if ($mounted) { 0.1 } else { 0.0 }); riderWalks = -not $mounted; way = 0; walk = 0; trapActive = $false }
+    $attempts += @{ by = 'rider'; what = 'disarmed'; frame = $act; order = $last.order; mounted = $mounted; mover = @(8.4, 0.0, 0.0); body = 0.9; ahead = $true; rider = $(if ($mounted) { @{ at = @(8.5, 1.4, 0.0); body = 0.5; ahead = $false } } else { @{ at = @(8.4, 0.0, 0.0); body = 0.9; ahead = $true } }); on = $false; inReach = $true; radius = 2.0; riderDistance = 2.6; seat = $(if ($mounted) { 0.1 } else { 0.0 }); riderWalks = -not $mounted; way = 0; walk = 0; trapActive = $false }
     $steps += @{ id = $step; do = 'trap'; result = @{ injected = $true; at = @(11.0, 0.0, 0.0); friend = @(7.0, 0.0, 3.0); other = @(7.0, 0.0, -6.0); goals = @(@(0.0, 0.0, 0.0), @(0.0, 0.0, 3.0)); otherTo = @(0.0, 0.0, -6.0); removed = $true; entered = @(); stages = $stages; attempts = $attempts
         trap = @{ kind = 'Trap:00'; dc = 20; dcShift = 0; margin = 5; radius = 1.5; trickery = 15; armed = $true; revealed = $true; usable = $true; ground = 1; after = $false; shown = $false } } }
 }
@@ -82,7 +82,11 @@ Test-Trap 'a friend who tried it' 'by second' { (Attempt 'riding').by = 'second'
 Test-Trap 'a rider who got off for it' 'mounted: False' { (Attempt 'riding').mounted = $false }
 Test-Trap 'a rider beside the mount' 'was not carried' { (Attempt 'riding').seat = 1.5 }
 Test-Trap 'an attempt from afar' 'out of the order' { (Attempt 'riding').inReach = $false }
-Test-Trap 'an order whose own point was reached while the pair was metres away' 'before the mover had reached it' { (Attempt 'riding').mover = @(6.0, 0.0, 0.0); (Attempt 'riding').ahead = $false }
+Test-Trap 'an order whose own point was reached while the pair was metres away' 'before the mover had reached it' { (Attempt 'riding').mover = @(6.0, 0.0, 0.0); (Attempt 'riding').ahead = $false; (Attempt 'riding').rider.ahead = $false }
+Test-Trap 'a slope on which the rider''s body reaches the trap and the mount''s does not' '' { (Attempt 'riding').mover = @(8.35, 0.0, 0.0); (Attempt 'riding').ahead = $false; (Attempt 'riding').seat = 0.47; (Attempt 'riding').rider = @{ at = @(8.82, 1.4, 0.0); body = 0.5; ahead = $true } }
+Test-Trap 'the same slope, and neither body reaches it' 'before the mover had reached it' { (Attempt 'riding').mover = @(8.35, 0.0, 0.0); (Attempt 'riding').ahead = $false; (Attempt 'riding').rider = @{ at = @(8.82, 1.4, 0.0); body = 0.5; ahead = $false } }
+Test-Trap 'a rider who says it is there and is not' 'before the mover had reached it' { (Attempt 'riding').ahead = $false; (Attempt 'riding').rider.ahead = $true }
+Test-Trap 'the mount''s distance with the rider''s word' 'before the mover had reached it' { (Attempt 'riding').ahead = $false; (Attempt 'riding').rider = @{ at = @(8.5, 1.4, 0.0); body = 0.5; ahead = $true } }
 Test-Trap 'a mover that says it is there and is not' 'before the mover had reached it' { (Attempt 'riding').mover = @(7.0, 0.0, 0.0) }
 Test-Trap 'a pair that never moved' 'came no nearer' { (Attempt 'riding').mover = @(5.1, 0.0, 0.0) }
 Test-Trap 'a pair on the trap''s ground by the game''s word' 'stood on the trap' { (Attempt 'riding').on = $true }

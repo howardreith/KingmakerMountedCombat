@@ -309,9 +309,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 body.SetActive(true);
                 game.EntityCreator.SpawnEntityWithView(zone, main);
                 yield return PlanWait(() => game.State.MapObjects.Any(thing => ReferenceEquals(thing.View, zone)), 5, "the trap's ground");
-                // Its ground is there before anybody walks: its middle and a place just within its edge belong to it, one just outside does not.
-                bool Ground(float metres) => zone.ContainsPosition(at + Vector3.forward * metres) && zone.ContainsPosition(at - Vector3.forward * metres);
-                if (zone.Shapes.Count() != 1 || !Ground(0) || !Ground(radius - .05f) || Ground(radius + .05f)) throw new InvalidOperationException("The trap has no ground: " + zone.Shapes.Count() + " shape(s)");
+                // Its ground is there before anybody walks: its middle and the places just within its edge on four sides belong to it, none just outside does.
+                int Ground(float metres) => new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right }.Count(way => zone.ContainsPosition(at + way * metres));
+                if (zone.Shapes.Count() != 1 || Ground(0) != 4 || Ground(radius - .05f) != 4 || Ground(radius + .05f) != 0) throw new InvalidOperationException("The trap has no ground: " + zone.Shapes.Count() + " shape(s)");
                 var kind = BlueprintRoot.Instance.RE.TrapsForRandomEncounters.Where(k => k != null).OrderBy(k => k.DisableDC).ThenBy(k => k.AssetGuid, StringComparer.Ordinal).First();
                 known = new HashSet<string>(Units().Select(unit => unit.UniqueId));
                 trap = game.EntityCreator.SpawnTrap(kind, zone, main, null, trapId).View;
@@ -335,9 +335,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     // The way still under way at this moment; 0 once the mount has been let go.
                     row["way"] = carried.Live;
                     // Where the mover really stands, without the order's own word on it: the mod may move the point that the order goes to. ahead: the game's question before it
-                    // stops at a trap, whether the next quarter of a metre of this body would touch its ground.
+                    // stops at a trap, whether the next quarter of a metre of this body would touch its ground. The game asks it of the one who has the order, from where he sits;
+                    // Mounted Combat asks it of the mount first. Either may stop the pair.
+                    bool Ahead(UnitEntityData who) => zone.ContainsPosition(who.Position + (trap.transform.position - who.Position).normalized * (who.View.Corpulence + .25f));
                     row["body"] = mover.View.Corpulence;
-                    row["ahead"] = zone.ContainsPosition(mover.Position + (trap.transform.position - mover.Position).normalized * (mover.View.Corpulence + .25f));
+                    row["ahead"] = Ahead(mover);
+                    row["rider"] = new JObject { ["at"] = StrikeXYZ(actor.Position), ["body"] = actor.View.Corpulence, ["ahead"] = Ahead(actor) };
                     row["on"] = zone.ContainsPosition(mover.Position);
                     row["walk"] = CavalierPlanTrace.Id(mover.Commands.Raw.OfType<UnitMoveTo>().FirstOrDefault(order => !order.IsFinished));
                     attempts.Add(row);
