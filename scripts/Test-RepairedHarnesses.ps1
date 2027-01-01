@@ -8,6 +8,8 @@ $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 # script; the words of its closing line; its number of checks. atLeast: the number depends on what is on this machine, and this many need nothing from it.
 # without: the script needs a recording, and this is its number of checks when the recording is absent.
 $rows=@(
+    # The reviewed recovery after a remote desktop (K07): the recovery scripts themselves, each call a process of its own. First, because it takes longest. Each check is shown.
+    @{script='Test-ReviewedScreenRecovery.ps1';line='REVIEWED SCREEN RECOVERY';checks=57;show=$true}
     @{script='chunk7/Test-Chunk7RepeatedWorldProtocol.ps1';line='REPEATED WORLD RUNNER/COMPLETION';checks=12}
     @{script='chunk7/Test-Chunk7AreaRestorePreflightAdapter.ps1';line='AREA RESTORE PREFLIGHT ADAPTER';checks=15}
     @{script='chunk7/Test-Chunk7OwnedAreaAutosaveBoundary.ps1';line='OWNED AREA BOUNDARY';checks=46}
@@ -56,8 +58,8 @@ $rows=@(
     # Which loaders this machine has decides the rest; the script itself reports each one it could not judge, and a judged one that fails is a failure.
     @{script='Test-UmmLoaderContractChecks.ps1';line='UMM LOADER CONTRACT CHECKS';atLeast=17}
     # The earlier passes that this sprint retains (T04, T05, T08).
-    # The refused settlement of a run and its reviewed recovery (K07), with a throwaway registry key and folder. Each of its checks is shown.
-    @{script='Test-CavalierDisplay.ps1';line='CAVALIER DISPLAY';checks=79;show=$true}
+    # The refused settlement of a run (K07), with a throwaway registry key and folder. Each of its checks is shown.
+    @{script='Test-CavalierDisplay.ps1';line='CAVALIER DISPLAY';checks=66;show=$true}
     @{script='Test-ChargeOwnershipContracts.ps1';line='CHARGE OWNERSHIP ADAPTER';checks=178}
     @{script='chunk7/Test-Chunk7SixPairNativeOwnership.ps1';line='SIX-PAIR NATIVE OWNERSHIP';checks=42}
     @{script='chunk7/Test-Chunk7SixPairArchiveAdapter.ps1';line='SIX-PAIR ARCHIVE ADAPTER';checks=51}

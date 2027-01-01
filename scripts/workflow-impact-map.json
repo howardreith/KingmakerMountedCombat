@@ -1151,17 +1151,21 @@
       "paths": [
         "scripts/runtime/PersistenceProfileProtection.ps1",
         "scripts/runtime/CavalierDisplay.ps1",
-        "scripts/Test-CavalierDisplay.ps1"
+        "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
+        "scripts/Test-CavalierDisplay.ps1",
+        "scripts/Test-ReviewedScreenRecovery.ps1"
       ],
       "focusedTests": [
-        "Test-CavalierDisplay.ps1"
+        "Test-CavalierDisplay.ps1",
+        "Test-ReviewedScreenRecovery.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [
         "the settlement of every guarded native run"
       ],
       "safetyChecks": [
-        "a refused settlement writes nothing and keeps its lock; a remote desktop is named only when nothing but screen settings changed"
+        "a refused settlement writes nothing and keeps its lock; a remote desktop is named only when nothing but screen settings changed",
+        "a recovery takes only the sums of the review, looks again under its own lock, and writes one receipt"
       ]
     },
     {
