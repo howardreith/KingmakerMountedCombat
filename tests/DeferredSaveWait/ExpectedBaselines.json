@@ -115,7 +115,8 @@
       "a dropped save whose cleanup fails once is still told by name, once, and is released later, first=True, still writing=True",
       "a dropped save whose cleanup fails once is still told by name, once, and is released later, first=False, still writing=False",
       "a dropped save whose cleanup fails once is still told by name, once, and is released later, first=False, still writing=True",
-      "a save whose own writer fails is a fault, not a drop, also when the cleanup fails with it",
+      "a save whose own writer fails is a fault, not a drop, before the controls are held",
+      "a save whose own writer fails is a fault, not a drop, after the controls are held, and the cleanup fails with it",
       "saves queued behind a loading that fails each end by name and nothing is written, in its callback=False",
       "saves queued behind a loading that fails each end by name and nothing is written, in its callback=True",
       "a travel save holds the area it was made in, whether it is written before the exit, after the arrival, or refused"

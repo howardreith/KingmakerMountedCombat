@@ -32,7 +32,7 @@ through the whole save route over the modelled engine, with files on the disk:
 | A loading fails while saves are queued behind it. The game empties the queue itself, before it returns to the main menu | **No word in the log for any of them** | Each ends by name; the game's own failure and its way to the main menu stay as they are, and another mod's queued loading is not touched |
 | A travel save before the exit, after the arrival, or refused | Each holds the area it was made in; a refused one leaves the travel going | the same |
 
-The suite has 116 cases and 66 deliberate faults, each noticed. On the head of the second review (`91a0b098`) exactly ten of them fail: six first writes that were told wrongly, and four outcomes lost with a failed cleanup. In the
+The suite has 117 cases and 66 deliberate faults, each noticed. On the head of the second review (`91a0b098`) exactly ten of them fail: six first writes that were told wrongly, and four outcomes lost with a failed cleanup. In the
 model a first write now raises no replacement count, as in the game; before, the model did, and hid the first of these faults.
 
 So the refusals were right. What is corrected is the end of a save that the game drops: it is named once in the log, and a new entry without an archive no longer replaces the old one in the list. No archive is changed. The

@@ -1002,13 +1002,21 @@ __SCOPE_TYPE__
                         True(save.Idle && Admitted() && outcomes().Length == 1 && save.Completed == 0, "not released once, or told again");
                         manager.WorkerHeld = false; save.Snapshot();
                     });
-            Check("a save whose own writer fails is a fault, not a drop, also when the cleanup fails with it", () =>
-            {
-                save.BeforeHeader = () => { throw new NullReferenceException("the header broke"); };
-                save.controls.EndFails = 1; var request = save.Request(SaveInfo.SaveType.Manual); Frames(4);
-                True(!request.Succeeded && !save.logger.Lines.Any(l => l.Contains("dropped")), "a fault was told as a drop: " + string.Join(" | ", save.logger.Lines));
-                save.BeforeHeader = null; save.controls.EndFails = 0; save.Drain(); True(save.Idle, "something stayed held");
-            });
+            // Before the controls are held there is nothing to let go of; afterwards letting go can fail as well.
+            foreach (var held in new[] { false, true })
+                Check("a save whose own writer fails is a fault, not a drop, " + (held ? "after the controls are held, and the cleanup fails with it" : "before the controls are held"), () =>
+                {
+                    Action fails = () => { throw new NullReferenceException("the header broke"); };
+                    if (held) { save.SaveSnapshotStaged += fails; save.controls.EndFails = 1; } else save.BeforeHeader = fails;
+                    var request = save.Request(SaveInfo.SaveType.Manual); Frames(4);
+                    // The injections are checked before anything is put back.
+                    True(save.controls.EndFails == 0 && save.controls.Serializing == held, "the cleanup did not fail as meant: " + save.controls.EndFails + ", held=" + save.controls.Serializing);
+                    True(!request.Succeeded && save.Completed == 0 && save.Failures.Concat(save.logger.Lines).Any(l => l.Contains("the header broke")), "the fault was not told: " + string.Join(" | ", save.Failures.Concat(save.logger.Lines)));
+                    True(!save.logger.Lines.Concat(save.Notices).Any(l => l.Contains("dropped")), "a fault was told as a drop: " + string.Join(" | ", save.logger.Lines));
+                    True(save.Idle != held, "the cleanup is " + (held ? "no longer owned" : "still owned"));
+                    save.BeforeHeader = null; save.SaveSnapshotStaged -= fails; save.Drain();
+                    True(save.Idle && !save.controls.Serializing && Admitted(), "something stayed held");
+                });
             foreach (var late in new[] { false, true })
                 Check("saves queued behind a loading that fails each end by name and nothing is written, in its callback=" + late, () =>
                 {
