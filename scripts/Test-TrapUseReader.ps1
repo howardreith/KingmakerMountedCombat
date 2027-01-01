@@ -93,6 +93,8 @@ Test-Trap 'an order cut short after a bare failure' 'the rider''s order went' { 
 Test-Trap 'an act without a success' 'the rider''s order went' { @(Orders 'riding' 'rider' | Where-Object { $_.phase -ceq 'act' })[0].result = 'None' }
 Test-Trap 'a mount that went on moving without a way' 'the mount went on moving after the click' { (Stage 'riding' 'click').inputs[1].after = @($true, $false, $true) }
 Test-Trap 'a mount called off later that had gone on moving' 'the mount went on moving after the click' { (Stage 'held' 'click').inputs[1].after = @($true, $false, $true) }
+Test-Trap 'a mount that went on moving after the second click' 'the mount went on moving after the click of ''again''' { (Stage 'held' 'again').inputs[1].after = @($true, $false, $false) }
+Test-Trap 'a mount already on its second way when the click returns' '' { $c = Stage 'held' 'again'; $c.walksClicked = @([int]$c.approaches[0].move, 0, 0); $c.inputs[1].after = @($true, $false, $false) }
 Test-Trap 'a mount already on its way to the trap when the click returns' '' { $c = Stage 'riding' 'click'; $c.walksClicked = @([int]$c.approaches[0].move, 0, [int]$c.walksClicked[2]); $c.inputs[1].after = @($true, $false, $true) }
 Test-Trap 'an act that failed' 'the rider''s order went' { @(Orders 'riding' 'rider' | Where-Object { $_.phase -ceq 'act' })[0].result = 'Fail' }
 Test-Trap 'a pair that stood on the trap' 'stood on the trap' { (Attempt 'riding').mover = @(10.0, 0.0, 0.0) }
@@ -150,7 +152,8 @@ Test-Trap 'a selection that stopped the pair, and not the click' 'riderMount was
 Test-Trap 'a selection that stopped the friend, and not the click' 'second was moving before ''select'' of ''click''' { (Input 'foot' 'click' 'select').after = @($true,$false,$true) }
 Test-Trap 'a selection that stopped the way to the trap, and not Hold' 'riderMount was moving before ''select rider'' of ''click''' { (Input 'held' 'click' 'select rider').after = @($false,$false,$true) }
 Test-Trap 'a mount that stood when it was called off' 'was not moving when it was called off' { (Stage 'stopped' 'click').carrying.moving = $false }
-Test-Trap 'a stage that does not say who moved' 'the player did ''select'' in ''click''' { (Stage 'riding' 'click').inputs = @((Input 'riding' 'click' 'select')) }
+Test-Trap 'a stage that does not say who moved' '''click'' of ''click'' does not say who was moving' { (Stage 'riding' 'click').inputs = @((Input 'riding' 'click' 'select')) }
+Test-Trap 'a refused order that does not say who moved' 'the player did ''select'' in ''refused''' { (Stage 'riding' 'refused').inputs = @((Input 'riding' 'refused' 'select')) }
 Test-Trap 'an animal sent off again by the click' 'off its walk' { (Stage 'riding' 'click').walksClicked = @(0,0,902) }
 Test-Trap 'an animal with a second walk' 'secondMount had another walk' { $run.events += @(Orders 'riding' 'secondMount' | ForEach-Object { $c = $_ | ConvertTo-Json | ConvertFrom-Json; $c.command = 903; $c }) }
 Test-Trap 'a walk replaced while the mouse rested there' 'one and the same walk' { (Stage 'riding' 'hover').walksAfter = @(904,(Stage 'riding' 'hover').walks[1],(Stage 'riding' 'hover').walks[2]) }

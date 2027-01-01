@@ -93,6 +93,9 @@ function Assert-Tried([string]$Step, [string[]]$Played) {
         # Each of these clicks gave the rider the game's stop once, and it reached the mount. No order had to end a travel that the stop had left.
         if ([int]$stage.stopsAfter - [int]$stage.stops -ne 1 -or [int]$stage.replacedAfter -ne [int]$stage.replaced) { throw "In $Step the click of '$($stage.what)' reached the mount with $([int]$stage.stopsAfter - [int]$stage.stops) stop(s), and its order ended $([int]$stage.replacedAfter - [int]$stage.replaced) travel(s)." }
         if ([int]$own[0].order -ne [int]$stage.order -or [string]$own[0].rider -cne 'rider' -or [string]$own[0].mount -cne 'riderMount') { throw "In $Step the way of '$($stage.what)' belonged to order $($own[0].order) of $($own[0].rider) on $($own[0].mount)." }
+        # The game's stop has two parts, the order and the movement itself: when such a click returns, the mount stands, or is on this click's own way already.
+        $clickOf = @(@($stage.inputs) | Where-Object { [string]$_.what -ceq 'click' }); if ($clickOf.Count -ne 1 -or @($clickOf[0].after).Count -ne 3) { throw "In $Step 'click' of '$($stage.what)' does not say who was moving." }
+        if ([int]@($stage.walksClicked)[0] -ne [int]$own[0].move -and @($clickOf[0].after)[0] -ne $false) { throw "In $Step the mount went on moving after the click of '$($stage.what)' had ended its walk." }
         # From the first sight of the live move to the first that found it over. Whatever the game said of it besides lies within the same time.
         $way = $own[0]; $mine = @($ways | Where-Object { [int]$_.command -eq [int]$way.move }); $used += [int]$way.move; $gone = Get-KmcPlanField $way 'released'
         if ([int]$way.move -le 0 -or $null -eq $gone -or $way.finished -ne $true -or [int]$way.frame -lt [int]$stage.frame -or [int]$gone -lt [int]$way.frame -or [int]$gone -gt [int]$stage.endFrame -or
@@ -149,10 +152,6 @@ function Assert-Stopped([string]$Step) {
         if ($cut.Count -ne 1 -or [string]$cut[0].result -cne 'Interrupt' -or [int]$cut[0].f -ne [int]$click.frame) { throw "In $Step the walk of $($unit[0]) ended $(if ($cut.Count) { "with $($cut[0].result) in frame $($cut[0].f)" } else { 'never' }), not by the click in frame $($click.frame)." }
         $still = [int]@($click.walksClicked)[$unit[1]]; $ways = @(@($click.approaches) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_.move })
         if ($still -ne 0 -and -not ($unit[1] -eq 0 -and $ways -contains $still)) { throw "In $Step $($unit[0]) was still on a walk ($still) right after the click." }
-    }
-    # The game's stop has two parts, the order and the movement itself: a mount that no longer has any way stands when the click returns.
-    if ($mine -ceq 'riderMount' -and $ways -notcontains [int]@($click.walksClicked)[0]) {
-        $row = @(@($click.inputs) | Where-Object { [string]$_.what -ceq 'click' }); if ($row.Count -ne 1 -or @($row[0].after)[0] -ne $false) { throw "In $Step the mount went on moving after the click had ended its walk." }
     }
     # The farthest the friend ever was from where the click stopped them, and where they stood at the end.
     $far = @((Get-KmcPlanRow $Run $Step).result.stages | Where-Object { [string]$_.what -cin @('click','again') } | ForEach-Object { [double]$_.friendStrayed }) + (Get-Gap $click.from[1] (Get-Stage $Step $(if ($Step -cin @('foot','riding')) { 'click' } else { 'again' })).to[1])

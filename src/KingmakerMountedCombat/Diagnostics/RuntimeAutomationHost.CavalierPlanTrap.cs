@@ -32,7 +32,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private Func<bool> planTrapGone;
 
         // Of a walk so much is left when the mouse comes to the trap, and so far from the trap a pair is clicked back that is then called off.
-        private const float TrapWalkLeft = 2.5f, TrapRoom = 5.3f;
+        private const float TrapWalkLeft = 2.5f, TrapRoom = 5.3f, TrapClick = 4f;
 
         private IEnumerator PlanTrap(Game game, UnitEntityData actor, UnitEntityData friend, UnitEntityData other, float lane, string then, JObject result)
         {
@@ -129,9 +129,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 pair = new[] { mover.Position, one };
                 var length = BannerDistance(mover.Position, one);
                 if (length < 6f) return Refuse("too short a way for the pair");
-                // Called off on the way, the pair is clicked back only where it has room for a second way to the trap. It has that for a metre of its way before the walk counts as nearly over.
+                // The pair is clicked back only where it has the room asked for below. It has that for a metre of its way before the walk counts as nearly over.
                 Vector3 Before(float rest) => Vector3.Lerp(one, mover.Position, rest / length);
-                if (then != null && then != "walk" && Near(at, Before(TrapWalkLeft + 1f), Before(TrapWalkLeft)) < TrapRoom + .1f) return Refuse("the pair's way, too near to the trap");
+                if (then != "walk" && Near(at, Before(TrapWalkLeft + 1f), Before(TrapWalkLeft)) < (then == null ? TrapClick : TrapRoom) + .1f) return Refuse("the pair's way, too near to the trap");
                 return Free(mover.Position, one, true);
             }
             // The friend's way does not cross the pair's: each has its two ends on both sides of the other. The animal keeps off both ways and, where a ride calls the
@@ -472,7 +472,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         ready &= !order.IsStarted && walkers[i].View.AgentASP.IsReallyMoving && BannerDistance(walkers[i].Position, set[i]) >= .3f;
                     }
                     // Called off on the way, the pair needs room for a second way to the trap from there: it does not turn back before it has that.
-                    ready &= then == null || then == "walk" || BannerDistance(mover.Position, at) >= TrapRoom;
+                    // Also for the one click the reader wants a real way to the trap, of four metres at least: the mount may have begun nearer.
+                    ready &= then == "walk" || BannerDistance(mover.Position, at) >= (then == null ? TrapClick : TrapRoom);
                     steady = ready && same ? steady + 1 : 0;
                     return steady >= 3;
                 }, 10, "all three on their way");
