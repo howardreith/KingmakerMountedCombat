@@ -556,11 +556,12 @@ public static class MountedPresentationProbe {
   var classRead=unitProgression.GetMethod("GetClassProgressions",F);var entryRead=progression.GetField("LevelEntries",F);
   var tooltipType=native.GetType("Kingmaker.UI.Tooltip.DescriptionTemplatesLevelup",true);var blockType=native.GetType("Kingmaker.UI.ServiceWindow.CharacterScreen.CharSComponentClassBlock",true);
   var screenType=native.GetType("Kingmaker.UI._ConsoleUI.CharacterInfo.Sections.Progression.CharInfoProgressionClassVM",true);
-  foreach(var display in new[]{
+  // In the other mod's ordinary place (400, which it gets without asking) and ahead of everybody (800).
+  foreach(var place in new[]{400,800})foreach(var display in new[]{
     Tuple.Create("the tooltip of one class level",(MethodBase)tooltipType.GetMethod("LevelUpClassFeatures",F),"DivineBondLevelTooltipTranspiler","DivineBondLevelRows"),
     Tuple.Create("the controller interface's character screen",(MethodBase)screenType.GetConstructors(F).Single(c=>c.MetadataToken==0x06006D4D),"DivineBondClassRowsTranspiler","DivineBondClassRows"),
     Tuple.Create("the class panel",(MethodBase)blockType.GetMethod("GetUIProgressionLayout",F),"DivineBondClassRowsTranspiler","DivineBondClassRows")}){
-   var what=display.Item1;var method=display.Item2;var level=display.Item4=="DivineBondLevelRows";
+   var what=display.Item1;var when=place==400?" (ordinary priority)":" (high priority)";var method=display.Item2;var level=display.Item4=="DivineBondLevelRows";
    // The earlier section's patch of this probe goes first.
    harmony.GetType().GetMethod("Unpatch",new[]{typeof(MethodBase),typeof(MethodInfo)}).Invoke(harmony,new object[]{method,patchMethods.GetMethod(display.Item3,F)});
    readByOther=level?(MemberInfo)entryRead:classRead;
@@ -576,16 +577,16 @@ public static class MountedPresentationProbe {
    try{
     register();patch(last,TranspilerOf("LastLook",0));
     Case(has(display.Item4)&&told()==0,"KI02B other mods: "+what+" alone calls our projection");
-    var failed=Fault(()=>patch(theirs,TranspilerOf("Somebody",800)));
-    Case(failed==null&&has("SomebodysRead")&&!has(display.Item4),"KI02B other mods: a mod that is loaded later and changes "+what+" gets its patch, and ours leaves the code as it is"+(failed==null?"":" ("+failed+")"));
+    var failed=Fault(()=>patch(theirs,TranspilerOf("Somebody",place)));
+    Case(failed==null&&has("SomebodysRead")&&!has(display.Item4),"KI02B other mods: a mod that is loaded later and changes "+what+" gets its patch, and ours leaves the code as it is"+when+(failed==null?"":" ("+failed+")"));
     failed=Fault(()=>patch(theirs,TranspilerOf("LastLook",1)));
-    Case(failed==null&&told()==1,"KI02B other mods: the log names "+what+" once, however often it is built again ("+told()+")"+(failed==null?"":" ("+failed+")"));
+    Case(failed==null&&told()==1,"KI02B other mods: the log names "+what+" once, however often it is built again ("+told()+")"+when+(failed==null?"":" ("+failed+")"));
     failed=Fault(()=>{unpatch.Invoke(harmony,new object[]{"somebody.else"});});
-    Case(failed==null&&has(display.Item4),"KI02B other mods: without that mod our projection is back in "+what+(failed==null?"":" ("+failed+")"));
+    Case(failed==null&&has(display.Item4),"KI02B other mods: without that mod our projection is back in "+what+when+(failed==null?"":" ("+failed+")"));
     Fault(clean);log.Calls.Clear();builtCalls=null;
-    patch(theirs,TranspilerOf("Somebody",800));failed=Fault(register);
+    patch(theirs,TranspilerOf("Somebody",place));failed=Fault(register);
     var later=failed==null?Fault(()=>patch(last,TranspilerOf("LastLook",0))):failed;
-    Case(later==null&&has("SomebodysRead")&&!has(display.Item4)&&told()==1,"KI02B other mods: a mod that was there first keeps its change of "+what+", Mounted Combat starts, and the log says so once ("+told()+")"+(later==null?"":" ("+later+")"));
+    Case(later==null&&has("SomebodysRead")&&!has(display.Item4)&&told()==1,"KI02B other mods: a mod that was there first keeps its change of "+what+", Mounted Combat starts, and the log says so once ("+told()+")"+when+(later==null?"":" ("+later+")"));
    }
    finally{Fault(clean);SetStatic(patchBridge,"Logger",bridgeLogger);}
   }
@@ -1381,12 +1382,29 @@ public static class MountedPresentationProbe {
  }
 
  // ---- Registration of every new seam in the product -----------------------------------------------------------------
+ static List<string> HooksWith(MethodBase ctor,int token){
+  var il=ctor.GetMethodBody().GetILAsByteArray();var hooks=new List<string>();
+  for(var i=0;i+4<il.Length;i++){
+   if(il[i]!=0x20||BitConverter.ToInt32(il,i+1)!=token)continue;
+   for(var k=i+5;k+4<il.Length;k++){
+    var operand=BitConverter.ToInt32(il,k+1);
+    if(il[k]==0x72)try{var text=ctor.Module.ResolveString(operand);if(patchMethods.GetMethod(text,F)!=null)hooks.Add(text);k+=4;}catch(ArgumentException){}
+    if(il[k]==0x28)try{if(ctor.Module.ResolveMethod(operand).Name.StartsWith("Patch"))return hooks;}catch(ArgumentException){}catch(BadImageFormatException){}
+   }
+  }
+  return hooks;
+ }
  static void ProbeRegistration(){
   var ctor=controller.GetConstructors(F)[0];var tokens=Int32Operands(ctor);
   foreach(var pair in new[]{Tuple.Create(0x0600704F,"PairedMoveDistancePrefix"),Tuple.Create(0x06002F68,"PublicSlotSelectionPostfix"),
     Tuple.Create(0x06004A32,"DivineBondClassRowsTranspiler"),Tuple.Create(0x06006D4D,"DivineBondClassRowsTranspiler"),Tuple.Create(0x06003185,"DivineBondLevelTooltipTranspiler"),Tuple.Create(0x06004F16,"FoldedMountHoverPostfix"),Tuple.Create(0x06004F16,"FoldedMountHoverPrefix"),
     Tuple.Create(0x06003F02,"MountedBadgePostfix"),Tuple.Create(0x06003EF6,"MountedBadgePostfix")})
    Check(tokens.Contains(pair.Item1)&&patchMethods.GetMethod(pair.Item2,F)!=null,"the product registers "+pair.Item2+" at exact token 0x"+pair.Item1.ToString("X8"));
+  // Which hook the constructor hands over with each of these three methods: what it loads between the method's token and the registering call.
+  foreach(var pair in new[]{Tuple.Create(0x06004A32,"DivineBondClassRowsTranspiler"),Tuple.Create(0x06006D4D,"DivineBondClassRowsTranspiler"),Tuple.Create(0x06003185,"DivineBondLevelTooltipTranspiler")}){
+   var given=HooksWith(ctor,pair.Item1);
+   Check(given.SequenceEqual(new[]{pair.Item2}),"KI02B: the product registers exactly "+pair.Item2+" on 0x"+pair.Item1.ToString("X8")+" ("+string.Join(",",given.ToArray())+")");
+  }
   // Native UpdateSlotInternal draws through Unity internal calls, so its patched replacement cannot be compiled outside the
   // engine. Its binding is checked instead: the exact method, and a postfix whose parameters native's names and types bind.
   var slot=native.GetType("Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility",true).GetMethod("UpdateSlotInternal",F);

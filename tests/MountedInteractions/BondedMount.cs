@@ -96,6 +96,7 @@ static class BondedMount
         table.Check(Tiers(table.Mount) == first && Tiers(stranger) == "0 0 0", "at first the step of its Hit Dice, on the bonded animal alone: " + Tiers(table.Mount) + ", " + Tiers(stranger));
         var smite = Held(Of<BlueprintFeature>("divineMountSmite"));
         table.Check(smite.Length == 1 && Left(table.Mount) == 1, "and Celestial Smite with its use, from the owner's feature");
+        table.Check(Smites(table.Mount) == "1 1 True" && Smites(stranger) == "0 0 False", "the other animal has no smite, no ability and no use: " + Smites(table.Mount) + ", " + Smites(stranger));
         table.Mount.Descriptor.Resources.Spend(Uses, 1);
         var player = Game.Instance.Player;
         player.PartyCharacters.Remove(table.Rider); player.PartyCharacters.Remove(table.Mount);
@@ -104,6 +105,7 @@ static class BondedMount
         table.Mount.Descriptor.Progression.Set("CharacterLevel", dice); stranger.Descriptor.Progression.Set("CharacterLevel", dice);
         table.Frames(5);
         table.Check(Tiers(table.Mount) == first, "nothing is written while the owner is away: " + Tiers(table.Mount));
+        table.Check(Tiers(stranger) == "0 0 0" && Smites(stranger) == "0 0 False", "nor on the other animal: " + Tiers(stranger) + ", " + Smites(stranger));
         table.World.Join(table.Rider); table.World.Join(table.Mount);
         var wanted = kind == "from 4 to 5" ? "0 1 0" : middle ? "0 0 1" : "1 0 0";
         object[] settled = null;
@@ -117,10 +119,13 @@ static class BondedMount
             settled = now;
             table.Check(Held(Of<BlueprintFeature>("divineMountSmite")).SequenceEqual(smite), "Celestial Smite was not taken away and granted anew");
         }
-        table.Check(Tiers(stranger) == "0 0 0", "the other animal has none: " + Tiers(stranger));
+        table.Check(Tiers(stranger) == "0 0 0" && Smites(stranger) == "0 0 False", "the other animal has none of it: " + Tiers(stranger) + ", " + Smites(stranger));
         table.Check(Left(table.Mount) == 0, "and the spent use did not come back");
     }
 
+    // Celestial Smite on an animal: the feature, the ability, and whether it has uses of it at all.
+    private static string Smites(UnitEntityData animal) => animal.Descriptor.Progression.Features.RawFacts.Count(fact => ReferenceEquals(fact.Blueprint, Of<BlueprintFeature>("divineMountSmite"))) + " " +
+        animal.Descriptor.Abilities.Enumerable.Count(ability => ReferenceEquals(ability.Blueprint, Of<BlueprintAbility>("divineMountSmiteAbility"))) + " " + animal.Descriptor.Resources.ContainsResource(Uses);
     private static object[] Held(params BlueprintFeature[] any) => table.Mount.Descriptor.Progression.Features.RawFacts.Where(fact => any.Contains(fact.Blueprint)).Cast<object>().ToArray();
 
     private static object Bonus(UnitEntityData animal)
@@ -222,16 +227,16 @@ static class BondedMount
         }
         table.Check(accepted && Marks(enemy) == 1 && Left(table.Mount) == 0, "marked, one use spent: accepted " + accepted + ", marks " + Marks(enemy) + ", left " + Left(table.Mount) + ", casts " + table.Casts(SmiteOf(table.Mount)) + ", costs " + Costs());
         table.Check(Swift(table.Rider) == 0 && Table.Standard(table.Rider) == 0 && Table.Walked(table.Rider) == 0, "the rider pays nothing: " + Costs());
-        table.Check(Swift(table.Mount) > 0 && Table.Standard(table.Mount) == 0 && Table.Walked(table.Mount) == 0, "the animal pays its swift action alone: " + Costs());
+        table.Check(Costs() == "0/0/0 6/0/0", "the animal pays its swift action alone, once: " + Costs());
         if (kind != "a second time") return;
-        var paid = Swift(table.Mount);
+        var paid = Costs();
         // The game's own click does not ask for the uses, its order does.
         table.Check(SmiteOf(table.Mount).CanTarget(another), "the other enemy could still be marked; only the use is gone");
         Runner.Measured("a second click, at another evil enemy: accepted " + Click(SmiteOf(table.Mount), another));
         table.Seconds(2);
         table.Check(table.Idle, "no order is left waiting");
         table.Check(Marks(enemy) == 1 && Marks(another) == 0 && Left(table.Mount) == 0, "the first mark alone stands");
-        table.Check(Swift(table.Mount) == paid, "the swift action stays spent, neither given back nor paid twice: " + Swift(table.Mount) + ", before " + paid);
+        table.Check(Costs() == paid, "the swift action stays spent, neither given back nor paid twice, and nobody pays anything else: " + Costs() + ", before " + paid);
         table.Check(table.Casts(SmiteOf(table.Mount)) == 1, "it was cast once: " + table.Casts(SmiteOf(table.Mount)));
     }
 

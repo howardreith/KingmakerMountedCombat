@@ -1276,6 +1276,8 @@ namespace KingmakerMountedCombat.Integration
                 return service != null ? service.ProjectClassProgressions(progression, characterClass) : progression.GetClassProgressions(characterClass);
             }
 
+            // Last: another mod's change of the same read comes first, so it finds what it looks for, and ours sees the result.
+            [HarmonyPriority(Priority.Last)]
             internal static IEnumerable<CodeInstruction> DivineBondClassRowsTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
             {
                 var native = typeof(Kingmaker.UnitLogic.UnitProgressionData).GetMethod("GetClassProgressions",
@@ -1315,6 +1317,7 @@ namespace KingmakerMountedCombat.Integration
                 return service != null ? service.ProjectLevelEntries(progression, data?.Unit?.Descriptor) : progression.LevelEntries;
             }
 
+            [HarmonyPriority(Priority.Last)]
             internal static IEnumerable<CodeInstruction> DivineBondLevelTooltipTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
             {
                 var list = instructions.ToList();
