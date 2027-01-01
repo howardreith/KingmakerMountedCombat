@@ -21,7 +21,7 @@ static class Bodies
     private static bool Undrawn() => false;
     private static bool OnTheGround(UnitEntityData unit) => Mathf.Abs(unit.Position.y) < 0.05f && Mathf.Abs(unit.View.transform.position.y) < 0.05f;
     private static float Apart(Table table) => new Vector2(table.Rider.Position.x - table.Mount.Position.x, table.Rider.Position.z - table.Mount.Position.z).magnitude;
-    private static void Say(Table table, string when) => Runner.Trace(when + ": rider " + table.Rider.Position + ", model at " + table.Rider.View.transform.position.y + ", mount " + table.Mount.Position + ", riding " + table.Riding);
+    private static void Say(Table table, string when) => Runner.Measured(when + ": rider " + table.Rider.Position + ", model at " + table.Rider.View.transform.position.y + ", mount " + table.Mount.Position + ", riding " + table.Riding);
 
     private static void Obeys(Table table)
     {
@@ -124,7 +124,7 @@ static class Bodies
         if (kind.EndsWith("saved"))
         {
             // All the game keeps of it (UnitState.Prone), written and read by its own library.
-            var saved = Newtonsoft.Json.JsonConvert.SerializeObject(prone); Runner.Trace("saved " + saved);
+            var saved = Newtonsoft.Json.JsonConvert.SerializeObject(prone); Runner.Measured("saved " + saved);
             prone.Active = false; prone.Duration = System.TimeSpan.Zero;
             Newtonsoft.Json.JsonConvert.PopulateObject(saved, prone);
             table.Check(prone.Active && prone.Duration.TotalSeconds > 0.9 && prone.Duration.TotalSeconds < 1.5, "it lies there as saved: " + prone.Duration);
