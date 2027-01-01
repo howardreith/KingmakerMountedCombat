@@ -381,7 +381,9 @@ The same set as the [ledger](CURRENT-KNOWN-ISSUES.md#every-id):
 - **X02–X04 (after release 0.2.13):** released in 0.2.14 and not played in the game. X04's original report, a mounted
   ranged rider unable to attack a *prone* enemy, is unreproduced; only an explicit attack on an already-unconscious
   enemy is corrected ([ledger](CURRENT-KNOWN-ISSUES.md#after-release-0213)). Offline, a conscious prone enemy is shot
-  like a standing one, and an attack now goes on when its target is knocked out ([details](ORDINARY-ATTACKS-AND-TARGETS.md), unreleased).
+  like a standing one, and an attack now goes on when its target is knocked out.
+  In real time an order to shoot now outlasts a strike its animal misses, and ends when a melee weapon is taken instead of
+  riding into melee ([details](ORDINARY-ATTACKS-AND-TARGETS.md), unreleased).
 - **X05 (after release 0.2.14):** the post-combat save and door lock. 0.2.15 adds its diagnostics and accurate save
   messages; the cause is not established and nothing was played in the game
   ([ledger](CURRENT-KNOWN-ISSUES.md#after-release-0214)).
