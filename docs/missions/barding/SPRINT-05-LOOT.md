@@ -56,12 +56,21 @@ Every one lies with something of horses, wagons and roads, in an open container 
 | Area | `StagLordFort` 083fa331576e43047b3159d32c3474e5 | `MonsterLairHodag` b73e04776eac5e7499b1dbfd1690f4cd | `BrevoyBorderlandsOutdoor` 609170613556500419cc6e051db1dc0a, the Flintrock Grassland | `PitaxTown` 87eb9e17e4d796741960c48b0226e124, its part `PitaxTownPort` |
 | Container | 8c4b6427-8cbf-489e-89a2-ff7b018cd71b at (7.3, 0, 3.7) | 9dc89475-b413-4bde-8811-651e7fe8e32c at (10.89, 0.74, 0.35) | a623aa52-91d8-4017-9219-da489fc832c3 at (-67, 0.4, -23.8) | 31696a9e-937e-4ef6-bf4f-c9f27de8c424 at (-351.7, 0.7, 16.9) |
 | Its list of loot | `Forest_Chest1_244#2` ba2429d0f5b0f7043af90e00ee9d34a1 | `Forest_LootPoor` da9b19f85f722ea41bf67489b01c35ed | `RichHuman_BB_ChestFromCart` 9e0182371c1285c4a92bd82505a52bdb | `PoorHuman_PoorLoot_02` 1b319e91ea2c9a343920fe60291bcb55 |
-| Beside it | the loaded wagon in the yard, where the bandits talk of their stolen goods | the broken cart | the broken supply wagon and a body, between the entry and Gwart's camp | the covered wagon and the trader's cart, 12 m from Kharne Vereel |
+| Beside it | the loaded wagon in the yard, where the bandits talk of their stolen goods | the broken cart | the broken supply wagon and a body, at the western edge of the battlefield | the covered wagon and the trader's cart, 12 m from Kharne Vereel |
 | In it already | 19 gold, a turquoise, a Potion of Shield of Faith, two daggers | four Cure Light Wounds, a Heroism | an Elven Curve Blade +2 (frost), 17 rations | two heavy shields, two scrolls of Resist Sonic, a map, a green quartz, 344 gold |
 | Lock | none | none | none | none |
+| The way there | through the Fort's gate, as the story opens it | on foot from the entry | only with the story, which takes the party from the ledge at the entry down to the battlefield, whichever plan it chose; see below | on foot from the harbor's entry |
 | Its scene | always there | always there | the base scene, the same before and after the battle | the mechanics of the harbor, the same in war and in peace |
 
 These are from the game's own scenes. Whether the walk, the window and the sight of it are as they should be is for the native runs to say (see below).
+
+**The Last Outrider has one visit.** The entry of the Flintrock Grassland is a ledge of 568 m² that no path joins to the plain of 14,280 m² below (the scene's own walking map, `BrevoyBorderlandsOutdoor_GraphCache`, and
+`barding-sites` on OLD LAPTOP, 53168307963). From there the game's own dialogue takes the party down, to the edge of the battlefield (`BrevoyBorderlandsOutdoor_BattleStart`) or first into the camp; from the battlefield the
+way to the wagon is open, 66 seconds on foot, during the battle and after it. Who leaves the Grassland and comes back stands on the ledge again and cannot go down, as the game is made; the sword and the rations in the same
+chest are lost to them in the same way. So a campaign that is past the battle cannot get this suit, and the rule "there again at the next visit" helps nobody here. Whether that is right for a find, or whether it should lie in
+a place one can return to, is the owner's to decide.
+
+**A find is not always known at once.** The game identifies a suit for a member with a rank in Knowledge (Arcana) who makes the roll, as with every magic item. Its name and text are shown either way.
 
 Two of them moved in R2. Stagrunner lay in the chest with the Cloak of Resistance behind the boxes at the Fort (`666567493e164a441abe48a38f06957b`, ef1ca02a-1fc3-4a2c-a3c6-b5197e038469), and The Last Outrider in the
 locked chest outside Armag's Tomb (`2d63e87d70f79884ab344b2487ff511a`, 904f4210-574a-44b1-8dbf-4e62b13c886f). Those two are **former places**: nothing new is laid there. A campaign that had the suit there, or where it lies

@@ -61,7 +61,7 @@ function Quiet([string]$Id) { $script:s += @{ id = "quiet-$Id"; do = 'site'; res
 function Open-It([string]$Id, [string]$Take, [bool]$Mounted = $false) {
     $p = $places[$here]; $r = @{ injected = $true; act = 'open'; mounted = $Mounted; before = Site-Look $here; available = $true; clicked = $true; orders = @(@{ by = 'Man'; on = $p.box; result = 'Success' }); near = 1.4; checks = @()
         window = @{ mode = 'Default'; containers = 1; own = $true; bags = $false; title = 'Chest' }; pick = @{ reached = $true; met = @('Slot') }; shots = Shots $Id 2; there = @(Shots "$Id-there" 1) }
-    if (-not $Mounted) { $r.walk = @{ joined = $true; result = 'Success'; seconds = 6.1; left = 0.1; arrived = $true; from = @(9, 0, 9); goal = @(1, 0, 2) }; if ($Id -cin 'take-stag','take-courier') { $r.walk.entry = @{ injected = $true; name = 'InsideEntry' }; $r.walk.entries = @(@{ name = 'InsideEntry'; at = @(9.2, 0, 9.1); joined = $true }, @{ name = 'FirstEntry'; at = @(60, 0, 45); joined = $false }) }; if ($Id -cin 'shut-again','rest-outrider') { $r.walk.from = @(1, 0, 2.4); $r.before.player = @(1, 0, 2.4) } }
+    if (-not $Mounted) { $r.walk = @{ joined = $true; result = 'Success'; seconds = 6.1; left = 0.1; arrived = $true; from = @(9, 0, 9); goal = @(1, 0, 2) }; if ($Id -cin 'take-stag','take-courier','take-outrider') { $entry = @{ 'take-stag' = 'StagLordFort_StagFortOut'; 'take-courier' = 'PitaxTownPort_Enter'; 'take-outrider' = 'BrevoyBorderlandsOutdoor_BattleStart' }[$Id]; $r.walk.entry = @{ injected = $true; name = $entry }; $r.walk.entries = @(@{ name = $entry; at = @(9.2, 0, 9.1); joined = $true }, @{ name = 'FirstEntry'; at = @(60, 0, 45); joined = $false }) }; if ($Id -cin 'shut-again','rest-outrider') { $r.walk.from = @(1, 0, 2.4); $r.before.player = @(1, 0, 2.4) } }
     $p.open = $true; if ($Take -ceq 'all') { $p.things = @() }
     if ($Take -ceq 'suit') { $x = @($p.things | Where-Object { $_.item -ceq $p.suit })[0]; $r.thing = $x.id; $r.shown = $p.name; $r.shownAfter = $p.name; $r.identifiedBefore = $false; $r.identified = $true; $p.things = @($p.things | Where-Object { $_.id -ne $x.id }); $p.here = $false; $p.noted = $true; $script:bags = @($bags) + $x }
     if ($Take -ceq 'nothing') { $r.Remove('pick') }
@@ -83,6 +83,7 @@ $sound = @{ steps = $s; units = @{ riderMount = @{ id = 'Horse' }; rider = @{ id
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-sites' $sound $What $Refusal $Change }
 function In-It([string]$Id, [string]$When = 'before') { return (Row $Id).$When }
 Try-It 'a sound run' ''
+Try-It 'a walk that ended a little beside its spot, and suits the member does not know' '' { $x = (Row 'take-courier').walk; $x.result = 'Interrupt'; $x.left = 0.53; foreach ($id in 'take-stag','take-courier','take-outrider','take-cart') { (Row $id).identified = $false } }
 Try-It 'a suit there before the offer' 'suits in the container' { (In-It 'look-fort-before').items = @((In-It 'look-fort-before').items) + (Copy-Deep @{ item = $stag; count = 1; id = 3 }) }
 Try-It 'a list with two rows' 'rows after it' { (Row 'offer').after = @((Row 'offer').after) + (Row 'offer').after[0] }
 Try-It 'a list that lost its row' 'rows after it' { (Row 'offer').after = @((Row 'offer').after[0..2]) }
@@ -111,7 +112,11 @@ Try-It 'an entry beside the chest' 'nobody came walking' { $x = (Row 'take-couri
 Try-It 'a member who already stood there' 'nobody came walking' { $x = (Row 'take-courier').walk; $x.PSObject.Properties.Remove('entry'); $x.from = $x.goal; $x.seconds = 0 }
 Try-It 'an entry the place does not have' 'did not begin at an entry' { (Row 'take-courier').walk.entry.name = 'NoSuchPlace' }
 Try-It 'an entry nobody recorded' 'did not begin at an entry' { (Row 'take-courier').walk.entries = @() }
-Try-It 'a member put somewhere at the grassland' 'did not begin at an entry' { $x = (Row 'take-outrider').walk; $x | Add-Member entry ([pscustomobject]@{ name = 'GrassEntry' }); $x | Add-Member entries (Copy-Deep @(, @{ name = 'GrassEntry'; at = @(9, 0, 9); joined = $true })) }
+Try-It 'a member put at another entry of the grassland' 'did not begin at an entry' { $x = (Row 'take-outrider').walk; $x.entry.name = 'BrevoyBorderlandsOutdoor_LebedaAmbush'; $x.entries[0].name = 'BrevoyBorderlandsOutdoor_LebedaAmbush' }
+Try-It 'a member who came down from the ledge of the grassland on foot' 'nobody came walking' { $x = (Row 'take-outrider').walk; $x.PSObject.Properties.Remove('entry') }
+Try-It 'a member put somewhere at the cart' 'did not begin at an entry' { $x = (Row 'empty').walk; $x | Add-Member entry ([pscustomobject]@{ name = 'CartEntry' }); $x | Add-Member entries (Copy-Deep @(, @{ name = 'CartEntry'; at = @(9, 0, 9); joined = $true })) }
+Try-It 'a walk broken off on the way' 'nobody walked there' { $x = (Row 'take-courier').walk; $x.result = 'Interrupt'; $x.left = 1.2 }
+Try-It 'a walk the game gave up' 'nobody walked there' { (Row 'take-courier').walk.result = 'Fail' }
 Try-It 'a lock where none is known' 'its locks' { foreach ($look in 'before','after') { (Row 'take-stag').$look.locks = Copy-Deep @(, @{ kind = 'DisableDeviceRestriction'; dc = 22 }) } }
 Try-It 'other daggers after a look into the chest' 'every piece in it' { $x = @((Row 'shut-again').after.items | Where-Object { $_.item -ceq $dagger })[0]; $x.id = 995 }
 Try-It 'a cart that never remembers its suit' 'whether the container remembers' { foreach ($id in 'look-hodag','take-cart') { foreach ($look in 'before','after') { $x = Get-KmcPlanField (Row $id) $look; if ($x) { $x.remembers = @() } } } }
@@ -149,7 +154,7 @@ Try-It 'a second Cartguard that came home into the chest' 'other armor and the c
 Try-It 'the rider''s own armor lost on a journey' 'other armor and the chest over all the journeys' { foreach ($id in 'wear','worn','off') { foreach ($look in 'before','after') { (Row $id).$look.armors = @() } } }
 Try-It 'a find worn at home by another Horse' 'the books: the animal' { foreach ($id in 'bare','wear','worn','off') { foreach ($look in 'before','after') { $l = (Row $id).$look; $l.unit = 'Dog'; foreach ($x in @($l.suits)) { if ($x.on) { $x.on = 'Dog' } } } } }
 Try-It 'a cart opened from far away' 'm away' { (Row 'take-cart').near = 50 }
-Try-It 'a suit nobody can identify' 'identified in the bags' { (Row 'take-outrider').identified = $false }
+Try-It 'a suit of which nobody says whether it is identified' 'whether the suit is identified' { (Row 'take-outrider').identified = $null }
 Try-It 'a second suit in a place made again' 'look-grass-anew, suits' { (In-It 'look-grass-anew').items = @((In-It 'look-grass').items) }
 Try-It 'a place made again that will have it at the next visit' 'the campaign knows' { (In-It 'look-grass-anew').noted = $false }
 Try-It 'a place made again that needs the mod' 'whether the container remembers' { (In-It 'look-grass-anew').remembers = @('remembers The Last Outrider') }

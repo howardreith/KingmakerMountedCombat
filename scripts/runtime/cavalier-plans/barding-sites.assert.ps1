@@ -3,16 +3,16 @@ param($Run)
 # What it proves is the container: which one, what lies in it, how it opens, who takes it, and that no second suit ever comes. The road there and the fights are no part of it.
 . (Join-Path $PSScriptRoot '../BardingChecks.ps1')
 function Got([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
-$fort = @{ suit = '9f02805c56462ebf2ee3a783439e6c66'; name = 'Stagrunner'; list = 'ba2429d0f5b0f7043af90e00ee9d34a1'; area = '083fa331576e43047b3159d32c3474e5'; box = '8c4b6427-8cbf-489e-89a2-ff7b018cd71b'; locks = ''; gate = $true
+$fort = @{ suit = '9f02805c56462ebf2ee3a783439e6c66'; name = 'Stagrunner'; list = 'ba2429d0f5b0f7043af90e00ee9d34a1'; area = '083fa331576e43047b3159d32c3474e5'; box = '8c4b6427-8cbf-489e-89a2-ff7b018cd71b'; locks = ''; gate = 'StagLordFort_StagFortOut'
     goods = 'f2bc0997c24e573448c6c91d2be88afax19', '0e0a31aaffda6464d9dd7fe97a14d267x1', 'bc93a78d71bef084fa155e529660ed0dx1', 'aa514dbf4c3d61f4e9c0738bd4d373cbx2' }
-$hodag = @{ suit = '9b5900e0cc020332de6430ac46ee0509'; name = 'Cartguard'; list = 'da9b19f85f722ea41bf67489b01c35ed'; area = 'b73e04776eac5e7499b1dbfd1690f4cd'; box = '9dc89475-b413-4bde-8811-651e7fe8e32c'; locks = ''; gate = $false
+$hodag = @{ suit = '9b5900e0cc020332de6430ac46ee0509'; name = 'Cartguard'; list = 'da9b19f85f722ea41bf67489b01c35ed'; area = 'b73e04776eac5e7499b1dbfd1690f4cd'; box = '9dc89475-b413-4bde-8811-651e7fe8e32c'; locks = ''; gate = ''
     goods = 'd52566ae8cbe8dc4dae977ef51c27d91x4', '42f01c3ad12d4f84c93f89e165384780x1' }
-$grass = @{ suit = 'df4f8d2cd280e075d5b3c6e307d66731'; name = 'The Last Outrider'; list = '9e0182371c1285c4a92bd82505a52bdb'; area = '609170613556500419cc6e051db1dc0a'; box = 'a623aa52-91d8-4017-9219-da489fc832c3'; locks = ''; gate = $false
+$grass = @{ suit = 'df4f8d2cd280e075d5b3c6e307d66731'; name = 'The Last Outrider'; list = '9e0182371c1285c4a92bd82505a52bdb'; area = '609170613556500419cc6e051db1dc0a'; box = 'a623aa52-91d8-4017-9219-da489fc832c3'; locks = ''; gate = 'BrevoyBorderlandsOutdoor_BattleStart'
     goods = '539d7b188db4a24449cdffa46171f8bfx1', 'efa6c2ee9e630384188a50b1ce6600fex17' }
-$harbor = @{ suit = 'a8655d77220e123dfc042b590a242ac2'; name = "The King's Courier"; list = '1b319e91ea2c9a343920fe60291bcb55'; area = '87eb9e17e4d796741960c48b0226e124'; box = '31696a9e-937e-4ef6-bf4f-c9f27de8c424'; locks = ''; gate = $true
+$harbor = @{ suit = 'a8655d77220e123dfc042b590a242ac2'; name = "The King's Courier"; list = '1b319e91ea2c9a343920fe60291bcb55'; area = '87eb9e17e4d796741960c48b0226e124'; box = '31696a9e-937e-4ef6-bf4f-c9f27de8c424'; locks = ''; gate = 'PitaxTownPort_Enter'
     goods = 'f4cef3ba1a15b0f4fa7fd66b602ff32bx2', 'd784ca4606b0e534786a140c1debf7d7x2', 'f59bd0c7c1f32074aa898b7cdcc563a3x1', '550aee738b3c3fc40b7be5dba9d152c0x1', 'f2bc0997c24e573448c6c91d2be88afax344' }
 # Where Stagrunner lay in the review builds: behind the boxes at the Fort, with a cloak.
-$former = @{ suit = $fort.suit; name = $fort.name; list = '666567493e164a441abe48a38f06957b'; area = $fort.area; box = 'ef1ca02a-1fc3-4a2c-a3c6-b5197e038469'; locks = 'DisableDeviceRestriction 22'; gate = $true; goods = @('4aea6773c1da01c42bd382c1b7c384bcx1') }
+$former = @{ suit = $fort.suit; name = $fort.name; list = '666567493e164a441abe48a38f06957b'; area = $fort.area; box = 'ef1ca02a-1fc3-4a2c-a3c6-b5197e038469'; locks = 'DisableDeviceRestriction 22'; gate = 'StagLordFort_StagFortOut'; goods = @('4aea6773c1da01c42bd382c1b7c384bcx1') }
 $places = $fort, $hodag, $grass, $harbor; $all = @($places | ForEach-Object { $_.suit })
 $fresh = 'empty','take-stag','take-courier','take-outrider' # the first opening on foot of a visit
 function Lay-In($Of) { return (@($Of.goods | Sort-Object) -join ',') }
@@ -36,13 +36,15 @@ function Seen([string]$Id, $Of, [string]$Suits, [string]$But = '') { $l = Box (G
 function Opened([string]$Id, $Of, [bool]$Takes = $true, [switch]$Empties) {
     $r = Got $Id; $b = Box $r.before $Of "$Id, before"; $a = Box $r.after $Of "$Id, after"
     if ($r.available -ne $true -or $r.clicked -ne $true -or $r.window.own -ne $true -or $r.window.containers -ne 1 -or $r.window.bags -ne $false -or (($Takes -or $Empties) -and $r.pick.reached -ne $true)) { throw "$Id`: not opened by a player: $(ConvertTo-Json $r.window -Compress)" }
-    Same (Rides $Id) $r.mounted "$Id, riding"; if ($r.mounted -ne $true -and ($r.walk.joined -ne $true -or $r.walk.result -cne 'Success' -or $r.walk.arrived -ne $true)) { throw "$Id`: nobody walked there: $(ConvertTo-Json $r.walk -Compress)" }
-    # Only the Fort's gate, which the story opens, and the way between the town of Pitax and its harbor, which is the game's own passage, may lie between: then the walk begins at one of the game's own entry points on that side, and is a walk.
+    # The game calls a walk interrupted also when it came to its end a little beside the spot, more than the 0.3 m asked for (UnitMovementAgent.CompleteMovement): that is there, if it is beside the container in truth, which is asked below.
+    Same (Rides $Id) $r.mounted "$Id, riding"; if ($r.mounted -ne $true -and ($r.walk.joined -ne $true -or $r.walk.result -cnotin 'Success','Interrupt' -or ($r.walk.result -ceq 'Interrupt' -and [double]$r.walk.left -gt 1) -or $r.walk.arrived -ne $true)) { throw "$Id`: nobody walked there: $(ConvertTo-Json $r.walk -Compress)" }
+    # Only three ways of the game's own may lie between: the Fort's gate, which the story opens; the passage between the town of Pitax and its harbor; and the ledge above the Flintrock Grassland, from which the story itself takes the party to
+    # the edge of the battlefield whichever plan it chose. Then the walk begins at that one entry point of the game, and is a walk.
     if ($r.mounted -ne $true) { $in = Get-KmcPlanField $r.walk 'entry'; $go = Apart-From $r.walk.goal $r.walk.from
         if ($in) { $way = @((Get-KmcPlanField $r.walk 'entries') | Where-Object { $null -ne $_ -and $_.name -ceq $in.name -and $_.joined -eq $true })
-            if (-not $Of.gate -or $way.Count -ne 1 -or [Math]::Sqrt([Math]::Pow($way[0].at[0] - $r.walk.from[0], 2) + [Math]::Pow($way[0].at[2] - $r.walk.from[2], 2)) -gt 1.5) { throw "$Id`: the walk did not begin at an entry of the place: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
+            if (-not $Of.gate -or $in.name -cne $Of.gate -or $way.Count -ne 1 -or [Math]::Sqrt([Math]::Pow($way[0].at[0] - $r.walk.from[0], 2) + [Math]::Pow($way[0].at[2] - $r.walk.from[2], 2)) -gt 1.5) { throw "$Id`: the walk did not begin at an entry of the place: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
         # Who has only just come to the place comes from some way off; who has opened it already stands there.
-        if ($Id -cin $fresh -and ($go -lt 5 -or [double]$r.walk.seconds -le 0 -or $Of.gate -ne ($null -ne $in))) { throw "$Id`: nobody came walking: $(ConvertTo-Json $r.walk -Compress -Depth 5)" }
+        if ($Id -cin $fresh -and ($go -lt 5 -or [double]$r.walk.seconds -le 0 -or [bool]$Of.gate -ne ($null -ne $in))) { throw "$Id`: nobody came walking: $(ConvertTo-Json $r.walk -Compress -Depth 5)" }
         # The goal is beside the container, the walk ended there, and it began where the member stood, or at the entry.
         if ((Apart-From $r.walk.goal $b.at) -gt 3 -or [double]$r.walk.left -gt 1 -or (Apart-From $a.player $r.walk.goal) -gt 3 -or (-not $in -and (Apart-From $b.player $r.walk.from) -gt 1.5)) { throw "$Id`: the walk did not end beside the container: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
     # From the saddle too the pair comes from some way off and ends beside it.
@@ -65,7 +67,8 @@ function Opened([string]$Id, $Of, [bool]$Takes = $true, [switch]$Empties) {
 function Took([string]$Id, $Of) {
     $r = Opened $Id $Of; $b = $r.before; $a = $r.after; Same "$($Of.suit)x1" (Named $b.items) "$Id, suits in the container before"; Same '' (Named $a.items) "$Id, suits in the container after"; Same (Rest $b.items) (Rest $a.items) "$Id, the rest of the container"; Same (Single $b.items) (Single $a.items) "$Id, every piece of the rest"
     $new = @($a.bags | Where-Object { $_.id -eq $r.thing }); if ($new.Count -ne 1 -or $new[0].item -cne $Of.suit -or $new[0].count -ne 1 -or @($b.bags | Where-Object { $_.id -eq $r.thing }).Count) { throw "$Id`: the suit did not come into the bags." }
-    Same (@($b.bags).Count + 1) @($a.bags).Count "$Id, suits in the bags"; Same $b.money $a.money "$Id, the gold"; Same $Of.name $r.shown "$Id, its name"; Same $Of.name $r.shownAfter "$Id, its name in the bags"; Same $false $r.identifiedBefore "$Id, identified in the container"; Same $true $r.identified "$Id, identified in the bags"
+    Same (@($b.bags).Count + 1) @($a.bags).Count "$Id, suits in the bags"; Same $b.money $a.money "$Id, the gold"; Same $Of.name $r.shown "$Id, its name"; Same $Of.name $r.shownAfter "$Id, its name in the bags"; Same $false $r.identifiedBefore "$Id, identified in the container"; # Whether it is known in the bags is the game's own roll for a member with a rank in Knowledge (Arcana) (RuleIdentifyItem); its name is there either way.
+    if ($r.identified -isnot [bool]) { throw "$Id`: nobody says whether the suit is identified in the bags." }
     if ($Of.locks) { Same $false $b.unlocked "$Id, the lock nobody has opened yet" }
     $lock = @($r.checks | ForEach-Object { "$($_.stat) $($_.value)+$($_.d20) against $($_.dc)" }) -join '; '
     return "    ${Id}: $(if ($r.mounted -eq $true) { 'from the saddle' } else { "walked in $($r.walk.seconds) s$(if (Get-KmcPlanField $r.walk 'entry') { " from $($r.walk.entry.name)" })" })$(if ($lock) { "; $lock" }); $(@($b.items).Count) things in it"
