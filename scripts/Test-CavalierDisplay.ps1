@@ -49,15 +49,14 @@ function Test-MinimalTransition {
 }
 Test-MinimalTransition
 
-# A remote desktop session arrives during a run (K07), played to its end on the throwaway profile. It uses the run, receipts and lock of the script below.
-# The changed values stay exactly as the refused settlement left them; nothing puts them back before the reviewed recovery does.
+# A remote desktop session arrives during a run (K07): what the run's own settlement refuses, and with which words. It uses the run, receipts and lock of the script below.
+# The recovery that follows is played by the recovery scripts themselves in Test-ReviewedScreenRecovery.ps1.
 function Test-InterruptedSettlement {
     $use='Screenmanager Resolution Use Native_h1405027254'; $count='unity.player_session_count_h922449978'; $binary=[Microsoft.Win32.RegistryValueKind]::Binary; $number=[Microsoft.Win32.RegistryValueKind]::DWord
     function Words($Snapshot,[string]$Now,[bool]$After) { try { [void](Get-KmcStartupPreferenceChanges $Snapshot $backups $Now $(if($After){$receiptHash}else{''}) $After); '' } catch { $_.Exception.Message } }
     $key.SetValue($height,1080,$number); $key.SetValue($res,[Convert]::FromBase64String('OAA='),$binary); $key.SetValue($use,0,$number); $key.Flush()
     $interrupted=Get-KmcPersistencePlayerPrefs
 
-    # 1. The run's own settlement, under its own lock.
     Reject {Restore-TestSettings $receiptHash} 'only the screen settings, as after a remote desktop session'
     Reject {Restore-TestSettings $receiptHash} 'Changed: *Resolution Use Native*'
     Check ((Get-KmcPersistencePlayerPrefs) -ceq $interrupted -and [bool](Assert-KmcRuntimeLockOwner $lock)) 'an interrupted settlement writes nothing and keeps its lock'
@@ -78,56 +77,9 @@ function Test-InterruptedSettlement {
     Check ($words -notlike ('*'+$count+'*') -and $words -like '*remote desktop*') 'an ordinary session counter is passed over'
     Check ((Get-KmcPersistencePlayerPrefs) -ceq $interrupted) 'none of these checks changed a value'
 
-    # 2. The transaction of Mods and saves is completed first, as Recover-KingmakerRuntimeTransaction.ps1 leaves it; the run's lock is released by that. Only the profile is still open.
-    $done=[ordered]@{schemaVersion=1;runId=$run;token=$snap.token;mode='no-save-v1';phase='restored';preparedAtUtc='2026-12-31T00:00:00Z';liveModsRoot=(Join-Path $gameRoot 'Mods');saveRoot=$save;modsDigestBefore='d'*64
-        saveInventoryDigestBefore='e'*64;startupSmokeScenario=$request.scenario;modsRestored=$true;saveProtectionPassed=$true;baselineImmutable=$true;workingRestored=$true;saveWriteAllowlistPassed=$true
-        restoredModsDigest='d'*64;restoredSaveInventoryDigest='e'*64;restoredAtUtc='2026-12-31T00:00:01Z'}
-    $combined=Get-KmcRunTransactionStatePath $state $run; $mods=Get-KmcTransactionStatePath $state $run
-    foreach($path in $combined,$mods) { [void][IO.Directory]::CreateDirectory((Split-Path $path)) }
-    Write-KmcJsonAtomic $combined $done; Write-KmcJsonAtomic $mods @{runId=$run;token=$snap.token;phase='restored'}
-    Close-KmcRuntimeLock $lock; $lockPath=Join-Path $state 'active-transaction.lock'
-    function Admit($Held) { Assert-KmcCompletedTransactionRecovery -StateRoot $state -EvidenceRoot (Join-Path $testRoot 'runtime-evidence') -RunId $run -Snapshot $snap -HeldLock $Held }
-    [void](Admit $null)
     $words=Words $snap $interrupted $true
-    Check ($words -like '*remote desktop*' -and $words -notlike '*lock*' -and -not (Test-Path -LiteralPath $lockPath)) 'the check before the recovery has no lock, refuses as well and claims none'
-
-    # 3. The review: this run, this snapshot, and exactly the values found. In a real case it is a pin for the one run, read by a second pair of eyes and never pushed
-    # (last on 30 December 2026). Here it exists only inside this function; the repository's own list of reviewed runs is not touched.
-    $listed=${function:Test-KmcObservedDisplayResetPreference}
-    $review=@{runId=$run;snapshot=Get-KmcSha256 $snapPath;found=Get-KmcTextSha256 $interrupted}
-    function Test-KmcObservedDisplayResetPreference {
-        param([string]$RunId,$Before,$After)
-        if(& $listed $RunId $Before $After){return $true}
-        return $RunId -ceq $review.runId -and (Get-KmcSha256 $snapPath) -ceq $review.snapshot -and (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs)) -ceq $review.found -and
-            $Before.name -ceq $use -and $Before.kind -ceq 'DWord' -and $After.kind -ceq 'DWord' -and [long]$Before.value -eq 1 -and [long]$After.value -eq 0
-    }
-    $settle=Open-KmcRuntimeLock $state $run -Purpose 'profile-recovery'
-    try {
-        [void](Admit $settle)
-        function Recover([string]$Found,[string]$Token,[switch]$Preview) {
-            Restore-KmcPersistenceStartupSettings -Lock $settle -Snapshot $snap -BackupRoot $backups -RecoveredTransactionToken $Token -CavalierDisplayReceiptSha256 $receiptHash -ExpectedCurrentParamsSha256 (Get-KmcSha256 $paramsPath) -ExpectedCurrentPrefsSha256 $Found -WhatIf:$Preview -Confirm:$false
-        }
-        $review.runId='cav02-foundation-horse-02'; Reject {Recover $review.found $snap.token} 'only the screen settings'
-        $review.runId=$run; $sound=$review.snapshot; $review.snapshot='0'*64; Reject {Recover $review.found $snap.token} 'only the screen settings'
-        $review.snapshot=$sound; Reject {Recover $review.found ('1'*64)} 'no matching completed transaction'
-        # The values are the ones found, and their hash is given rightly; only the review was written for others. Everything else would admit this recovery.
-        $sound=$review.found; $review.found='2'*64; Reject {Recover $sound $snap.token} 'only the screen settings'
-        $review.found=$sound; Check ((Get-KmcPersistencePlayerPrefs) -ceq $interrupted) 'a review of other values admits nothing and writes nothing'
-        # The values changed after the review: the reviewed hash no longer fits, and a fresh hash does not fit the review.
-        $key.SetValue($width,1280,$number); $key.Flush(); $stale=Get-KmcPersistencePlayerPrefs
-        Reject {Recover $review.found $snap.token} 'changed after the restoration review'
-        Reject {Recover (Get-KmcTextSha256 $stale) $snap.token} 'outside the observed'
-        Check ((Get-KmcPersistencePlayerPrefs) -ceq $stale) 'a refused recovery writes nothing'
-        $key.SetValue($width,1920,$number); $key.Flush()
-        Check ((Get-KmcPersistencePlayerPrefs) -ceq $interrupted) 'the recovery begins with the values that the interruption left'
-        Recover $review.found $snap.token -Preview
-        Check ((Get-KmcPersistencePlayerPrefs) -ceq $interrupted -and [bool](Assert-KmcRuntimeLockOwner $settle)) 'its WhatIf changes nothing'
-        Recover $review.found $snap.token
-        Check ((Get-KmcPersistencePlayerPrefs) -ceq $original -and $key.GetValueKind($use) -eq 'DWord' -and $key.GetValueKind($height) -eq 'DWord' -and $key.GetValueKind($res) -eq 'Binary' -and [int]$key.GetValue($use) -eq 1) 'the reviewed recovery returns every value with its kind, Use Native among them'
-    } finally { Close-KmcRuntimeLock $settle }
-    Check (-not (Test-Path -LiteralPath $lockPath)) 'after it no lock is left'
-    Write-KmcJsonAtomic (Join-Path $evidence 'profile-recovery.json') @{runId=$run;status='PASS'}
-    Reject {Admit $null} 'already has a receipt'
+    Check ($words -like '*remote desktop*' -and $words -notlike '*lock*') 'the same words serve a check without a lock, and speak of none'
+    Close-KmcRuntimeLock $lock
 }
 
 $run='cav02-foundation-horse-01'
@@ -253,7 +205,7 @@ try {
     $lock=$null
 
     # Another PC's own settled screen: the second PC's real values (1600x900, saved fixed 1280x720).
-    foreach($leaf in 'cavalier-display-start.json','orchestration.json','profile-recovery.json') { Remove-Item -LiteralPath (Join-Path $evidence $leaf) }
+    foreach($leaf in 'cavalier-display-start.json','orchestration.json') { Remove-Item -LiteralPath (Join-Path $evidence $leaf) }
     Move-Item -LiteralPath (Split-Path $snapPath) -Destination (Join-Path $testRoot 'first-profile')
     $native='Screenmanager Resolution Use Native_h1405027254'; $full='Screenmanager Fullscreen mode_h3630240806'
     function Set-Screen([int]$W,[int]$H,[int]$N) {

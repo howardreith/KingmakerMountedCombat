@@ -39,14 +39,14 @@ handoff; they are now named. Three more compared with words or limits that had b
 
 ## Before and after
 
-`Test-RepairedHarnesses.ps1` now runs 51 scripts, the settlement and recovery test of K07 among them, whose checks it prints one by one. For each it asks for that script's own closing line with its full number of checks and no failure; an exit code alone is not enough.
+`Test-RepairedHarnesses.ps1` now runs 52 scripts, the two of K07 among them, whose checks it prints one by one. For each it asks for that script's own closing line with its full number of checks and no failure; an exit code alone is not enough.
 It first tries its own rules on 26 made-up closing lines: an empty output, a shorter count, a failure behind exit code 0 and a missing recording behind exit code 0 are all refused.
 The loader script may report more or fewer checks, because that depends on which loaders a machine has; its 17 checks that need none are the least it must make.
 Scripts that use the built mod get the configuration that was chosen: with `-Configuration Debug` and no Debug build, those that read it fail and name `bin\Debug`; with the build they pass.
 
 | | Pass | Fail | No recording |
 |---|---|---|---|
-| This branch | 49 | 0 | 2 |
+| This branch | 50 | 0 | 2 |
 
 On released main, the first version of the list (29 scripts) ended with 3 passes and 26 others. These 26 were not one kind: 23 stopped before their last check, most of them at a compile
 error; `Test-Chunk7NativeBootstrapEvidence.ps1` ended well with 132 checks, asking for a list one option too short; it has 135 now, three more wrong lists among them; and the two that need a recording stopped with
@@ -119,8 +119,23 @@ Windows changes the game's screen settings when a remote desktop connects or lea
 differed. It now names the changed settings, and it mentions the remote desktop only when nothing but screen settings changed, each in its own kind of value. It says that this check wrote nothing; whether a
 lock is held it leaves to its caller, because the same check also runs before a recovery, when there is none.
 
-`Test-CavalierDisplay.ps1` plays the whole way with throwaway files. The refused settlement leaves the changed values and the lock as they are. The run's transaction is then completed and
-its lock released, as the recovery script does it. The recovery of the settings takes a lock of its own and accepts only a review bound to this run, its snapshot and exactly the values found:
-another run, another snapshot, another token and values that changed after the review are refused. Its preview changes nothing. Then every value returns with its kind, *Use Native* among them, the
-lock is gone, and a second recovery is refused. In a real case that review is a pin for the one run, written and read at that time and never pushed; the repository's own list of reviewed runs is unchanged.
-No session was disconnected for this and no lock was passed over.
+`Test-CavalierDisplay.ps1` (66 checks) shows the refusal: under the run's own lock nothing is written, the lock stays, and another changed setting, or a value of another kind, is named and never called a remote desktop.
+
+`Test-ReviewedScreenRecovery.ps1` (57 checks) plays what follows with the recovery scripts themselves, `Recover-KingmakerRuntimeTransaction.ps1` and then `Recover-KmcPersistenceProfile.ps1 -AfterTransactionRecovery`.
+They run from a copy of this repository's runtime scripts in a temporary lab, which has its own game folder, Mods, saves, profile, backups and records; each call is a process of its own, and both scripts are compared
+byte for byte with the repository's. The interrupted run makes its records with the ordinary functions and ends without releasing its lock. After every refusal and every preview the whole lab is compared:
+each file with its bytes and its time, and each setting with its kind.
+
+| Stage | What is shown |
+|---|---|
+| The transaction | It is recovered by its own script. Mods and saves are those from before the run, the records carry the sums of these files, and the run's lock is gone. Before that, the settings are refused. |
+| The review | The sums of the snapshot, of `Params.xml` and of the settings are taken once and given to every later call. |
+| Refused before a lock is taken | No review; a review of another run or of another value; another snapshot; a file added to the Mods; a save written later; a record without its proof of the saves. |
+| Changed after the review | A later update check in `Params.xml`, and another session counter: both are ordinary changes, which pass a preview with fresh sums. With the sums of the review they are refused and left as they are. |
+| The preview | Passes with the real inventories, writes nothing, takes no lock. |
+| Under the recovery's lock | A save, a transaction record and `Params.xml` are each changed just after the lock is taken. All three are refused, no setting is written, no receipt appears, and the lock stays. The next attempt takes it over. |
+| The recovery | `Params.xml` returns with its bytes and time, every setting with its value and kind, *Use Native* among them. Beside that only the script's own receipt is new. The lock is released, and a second recovery is refused. |
+
+Simulated, and nothing else: the game (a block that writes the values which a remote desktop leaves); the screen that the run's start reads; the registry key, whose name is replaced in the copy, so that the game's own key is neither
+read nor written; the review, one line in the copy for this run and this one change of *Use Native*; and, for the changes under the lock, one line in the copy behind the taking of it. In a real case the review is such a line for the one run,
+written and read at that time and never pushed; the repository's own list of reviewed runs is unchanged. No session was disconnected for this and no guard was loosened. Like the recovery scripts, the test refuses to run beside an open game.
