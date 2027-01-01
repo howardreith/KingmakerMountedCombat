@@ -178,11 +178,8 @@ namespace KingmakerMountedCombat.Integration
                 try { detail = string.Join(" | ", owed.Value.Select(c => NativeSaveEffectBoundary.DescribeCommand(owed.Key, c, owed.Key.Commands.Queue.Contains(c))).ToArray()); }
                 catch (Exception error) { detail = "undescribed (" + error.GetType().Name + ")"; }
                 Exception failure = null;
-                var paused = Game.Instance.IsPaused;
                 try { NativeSaveEffectBoundary.EndStrandedCommands(owed.Key); }
                 catch (Exception error) { failure = error; fault = fault ?? error; }
-                // KI03B3: the game pauses for an interrupted spell if the player wants that. This one ended with its caster, long before the save.
-                if (!paused && Game.Instance.IsPaused) Game.Instance.IsPaused = false;
                 var remaining = owed.Value.Count(NativeSaveEffectBoundary.IsStrandedByFinalDeath);
                 left += remaining;
                 try

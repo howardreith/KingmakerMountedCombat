@@ -829,7 +829,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 LastFeedback = availability.Feedback;
                 LastRejectionCodes = availability.RejectionCodes.ToArray();
-                logger.Info("Rejected mounted combat request: inputSurface=" + inputSurface +
+                TryLog(() => "Rejected mounted combat request: inputSurface=" + inputSurface +
                     "; abilityCasterId=" + (abilityCaster?.UniqueId ?? "<none>") +
                     "; codes=" + string.Join(",", LastRejectionCodes.Select(code => code.ToString()).ToArray()) +
                     "; feedback=" + LastFeedback);
@@ -972,7 +972,7 @@ namespace KingmakerMountedCombat.Integration
                 WithdrawRefused(orderOfThisCall);
                 LastFeedback = "Mounted pair command failed closed: " + exception.GetType().Name + ".";
                 LastRejectionCodes = new[] { MountedCombatRejectionCode.CommandAdmissionFailure };
-                logger.Exception("Mounted combat request from " + inputSurface, exception);
+                TryLogException("Mounted combat request from " + inputSurface, exception);
                 return MountedCombatClickResult.HandledRejected;
             }
         }
@@ -984,7 +984,7 @@ namespace KingmakerMountedCombat.Integration
             var actor = command?.Executor;
             if (actor == null || command.IsFinished) return;
             try { actor.Commands.InterruptAll(own => ReferenceEquals(own, command)); }
-            catch (Exception exception) { try { logger.Exception("Mounted combat refused order withdrawal", exception); } catch { } }
+            catch (Exception exception) { TryLogException("Mounted combat refused order withdrawal", exception); }
         }
 
         public void Update()
@@ -3665,7 +3665,7 @@ namespace KingmakerMountedCombat.Integration
                 var present = UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(distinctActorRefusal, pendingRefusal != null);
                 LastFeedback = feedback;
                 LastStandardRefusalTrace = trace;
-                logger.Info("Mounted stock attack refused for its spent actor: " + LastStandardRefusalTrace +
+                TryLog(() => "Mounted stock attack refused for its spent actor: " + LastStandardRefusalTrace +
                     (present ? string.Empty : ";presented=False(no Standard action available)"));
                 if (present) ShowStockFeedback();
                 else SuppressedExhaustionNoticeCount++;
@@ -3900,11 +3900,13 @@ namespace KingmakerMountedCombat.Integration
                 dispatchBeforeReadiness && action == earlyAction);
             if (result != MountedCombatClickResult.HandledAccepted || activeCommand == null)
             {
-                // Read before clearing: whether the request already dispatched decides its answer. Every rejection
-                // is logged, since several admission faults have no other diagnostic.
+                // Read before clearing: whether the request already dispatched decides its answer.
                 var codes = LastRejectionCodes ?? new MountedCombatRejectionCode[0];
                 var feedback = stockIntent.GetDispatchRejectionFeedback(LastFeedback, codes);
-                logger.Info("Mounted stock attack dispatch rejected: action=" + action +
+                // KI03B4: the order is given up before anything is reported, or the next update would give it again without a click.
+                ClearStockAttackIntent(automaticOrigin ? "automatic dispatch rejected" : "stock dispatch rejected", true);
+                // Every rejection is logged, since several admission faults have no other diagnostic.
+                TryLog(() => "Mounted stock attack dispatch rejected: action=" + action +
                     "; origin=" + (automaticOrigin ? "automatic" : "player") +
                     "; generation=" + generation +
                     "; actorId=" + ((action == MountedCombatActionKind.MountPrimaryNatural ? mount : rider)?.UniqueId ?? "<none>") +
@@ -3915,11 +3917,9 @@ namespace KingmakerMountedCombat.Integration
                 if (automaticOrigin)
                 {
                     // No player click to answer: the brain's next proposal re-decides, without a player-facing warning.
-                    ClearStockAttackIntent("automatic dispatch rejected", true);
                     LastStockAttackObservation = "automatic-intent-cancel-dispatch-rejected;action=" + action;
                     return;
                 }
-                ClearStockAttackIntent("stock dispatch rejected", true);
                 LastStockAttackObservation = "intent-cancel-dispatch-rejected;action=" + action;
                 if (feedback != null) ShowStockFeedback();
                 return;

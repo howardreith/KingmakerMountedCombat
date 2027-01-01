@@ -471,7 +471,7 @@ static class Restart
     }
 
     // What the product answers when Mounted Charge is aimed at the enemy.
-    static string Charge(Table table, UnitEntityData enemy)
+    internal static string Charge(Table table, UnitEntityData enemy)
     {
         var bridge = AppDomain.CurrentDomain.GetAssemblies().Single(one => one.GetName().Name == "KingmakerMountedCombat").GetTypes().Single(type => type.Name == "PatchBridge");
         var combat = bridge.GetField("Combat", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);

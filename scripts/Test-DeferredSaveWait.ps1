@@ -143,6 +143,8 @@ function Get-StrandedSource([hashtable]$Text) {
         (Get-MemberOr $plain.effect 'internal static bool IsStrandedByFinalDeath(UnitCommand command)' ''),
         (Get-MemberOr $plain.effect 'internal static UnitCommand[] StrandedCommands(UnitEntityData unit)' ''),
         (Get-MemberOr $plain.effect 'internal static void EndStrandedCommands(UnitEntityData unit)' ''),
+        (Get-MemberOr $plain.effect 'private static UnitEntityData endedForSave;' ''),
+        (Get-MemberOr $plain.effect 'internal static bool IsEndedForSave(UnitCommand command)' ''),
         (Get-MemberOr $plain.effect 'internal static bool OpensBattle(UnitCommand command)' '')) -join [Environment]::NewLine
     if ($ProductionCommit) {
         # Members of the earlier repair commits, absent since.
@@ -154,7 +156,8 @@ function Get-StrandedSource([hashtable]$Text) {
     $source = [IO.File]::ReadAllText($strandedTemplate).
         Replace('__PREDICATE_METHODS__', $predicate).
         Replace('__PATCH_METHODS__', (Join-Members $plain.patch @('internal static bool SaveCommandStartPrefix(', 'internal static void DeferredSaveLoadingPostfix(',
-            'internal static void SavePostfix(SaveInfo saveInfo, ref IEnumerator<object> __result, bool __state)', 'internal static void NativeSaveHeaderPrefix('))).
+            'internal static void SavePostfix(SaveInfo saveInfo, ref IEnumerator<object> __result, bool __state)', 'internal static void NativeSaveHeaderPrefix(')) + [Environment]::NewLine +
+            (Get-MemberOr $plain.patch 'internal static bool InterruptedSpellPausePrefix(UnitCommand command)' 'internal static bool InterruptedSpellPausePrefix(UnitCommand command) => true;')).
         Replace('__NATIVE_METHODS__', ((Join-Members $plain.native @('internal static bool Waiting(LoadingProcess owner)', 'internal static void StartScreen(',
             'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)', 'private static bool RetireFailedSave(', 'internal static void AbandonOwned(')) + [Environment]::NewLine + (Get-MemberOr $plain.native 'internal static bool HasOwned(LoadingProcess owner)' 'internal static bool HasOwned(LoadingProcess owner) => false;') + [Environment]::NewLine +
             (Get-MemberOr $plain.native 'internal static bool HoldsCommands(LoadingProcess owner)' '') + [Environment]::NewLine +
@@ -358,10 +361,18 @@ $strandedMutations = @(
        cases = @('a battle that begins once the snapshot is captured cancels nothing') }
     @{ id = 'S36-dropped-save-not-reported'; file = 'defer'; old = 'if (observation == null) ReportNeverStarted(request, label);'; new = ';'
        cases = @('saves the game drops on the way to the main menu each end by name, the queued one too, and free everything') }
-    @{ id = 'S38-pause-left-behind'; file = 'defer'; old = 'if (!paused && Game.Instance.IsPaused) Game.Instance.IsPaused = false;'; new = ';'
-       cases = @("ending a dead caster's spell leaves no pause behind, and a pause of the player's own stays") }
+    @{ id = 'S38-pause-left-behind'; file = 'patch'; old = 'InterruptedSpellPausePrefix(UnitCommand command) => !NativeSaveEffectBoundary.IsEndedForSave(command);'; new = 'InterruptedSpellPausePrefix(UnitCommand command) => true;'
+       cases = @("ending a dead caster's spell asks for no pause, and every other pause stays") }
+    @{ id = 'S50-other-pause-taken-back'; file = 'defer'; old = 'try { NativeSaveEffectBoundary.EndStrandedCommands(owed.Key); }'; new = 'try { NativeSaveEffectBoundary.EndStrandedCommands(owed.Key); Game.Instance.IsPaused = false; }'
+       cases = @("ending a dead caster's spell asks for no pause, and every other pause stays") }
+    @{ id = 'S51-caster-never-asks-again'; file = 'effect'; old = 'finally { endedForSave = null; }'; new = 'finally { }'
+       cases = @("ending a dead caster's spell asks for no pause, and every other pause stays") }
+    @{ id = 'S52-reaction-held-after-admission'; file = 'effect'; old = 'command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command);'; new = 'command is UnitAttackOfOpportunity && NativeDeferredSave.Waiting(LoadingProcess.Instance) || IsCommittedTouchDelivery(command);'
+       cases = @('a reaction that starts in the tick that admits a save is kept: that save is refused, the blow lands once and the retry is written') }
+    @{ id = 'S53-committed-touch-is-a-new-attack'; file = 'effect'; old = 'command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command);'; new = 'command is UnitAttackOfOpportunity;'
+       cases = @('the waiting order table: what starts, what is held, and what each costs the save') }
     @{ id = 'S39-queued-save-not-seen-at-unload'; file = 'native'; old = 'return ((IEnumerable)Queue.GetValue(owner)).Cast<object>().Any(record => Enumerator(record) is DeferredSaveEnumerator<object>);'; new = 'return false;'
-       cases = @('an unload is refused while a save waits, writes or stands in the queue, and only then') }
+       cases = @('the guard of the unload sees a save that waits, writes or stands in the queue, and nothing else') }
     @{ id = 'S41-drop-after-the-wait-not-settled'; file = 'defer'; old = 'if (operation?.Dropped == true && operation.SerializationStarted) SettleDropped(scope, request, label);'; new = ';'
        cases = @('a save dropped 0 frame(s) after its wait ends once, by name, and the old one is listed again, auto=False, dead attacker=False', 'a save dropped 2 frame(s) after its wait ends once, by name, and the old one is listed again, auto=True, dead attacker=True') }
     @{ id = 'S42-dropped-autosave-stays-listed'; file = 'defer'; old = 'if (scope.Prepared != null) scope.RecoverRefusedHeader?.Invoke();'; new = ';'

@@ -116,7 +116,18 @@ namespace KingmakerMountedCombat.Integration
         // already left out. The interruption that native death skipped is therefore completed for exactly these commands,
         // through the native overload that ends and removes the commands it is given, queue included. It spends, refunds and
         // delivers nothing. It raises native events, so the caller must read the world again afterwards.
-        internal static void EndStrandedCommands(UnitEntityData unit) => unit.Commands.InterruptAll(IsStrandedByFinalDeath);
+        internal static void EndStrandedCommands(UnitEntityData unit)
+        {
+            endedForSave = unit;
+            try { unit.Commands.InterruptAll(IsStrandedByFinalDeath); }
+            finally { endedForSave = null; }
+        }
+
+        // KI03B3: AutoPauseController.HandleUnitCommandDidEnd does one thing: it asks for a pause when a spell was interrupted, if the player
+        // wants that. A spell ended above was lost with its caster long ago, so that question alone is not put for it. Nobody's pause is
+        // ever taken back: a pause asked for by anything else, at once or in a later tick, stays.
+        private static UnitEntityData endedForSave;
+        internal static bool IsEndedForSave(UnitCommand command) => endedForSave != null && ReferenceEquals(command?.Executor, endedForSave);
 
         // X05: the first blow of a battle, struck by or at the party. Party combat begins only once the other side notices,
         // and a blow that is held is never noticed, so waiting for the combat flag would keep the battle from starting.

@@ -70,26 +70,30 @@ archive that was written after such a repair; a battle that overtakes a save; th
 
 ## Superseding note, 2026-12-31 (Remediation II, KI03B)
 
-**The life of one save request.** Every request ends in exactly one of the last three rows, and its name is in the log line.
+**The life of one save request.** Every request ends once: in one of the rows from "Refused" on, or dropped by the game with its whole queue. A request that had to wait, was refused, failed or was dropped leaves a line with its name; one that was admitted at once has no line about waiting, only the one that says it was written.
 
 | Step | What holds | What ends it |
 |---|---|---|
 | Queued behind other loading | Nothing | Its turn; or the game drops the queue: "ended before its turn" |
-| Waiting (at most 30 seconds, counted from its turn) | New orders of everybody, except as below; the game runs, also from a pause | Everything has settled; or a refusal by name: a battle, a menu, dialog, cutscene or loading screen, another world, the 30 seconds, a fault |
+| Waiting (at most 30 seconds, counted from its turn) | The start of new orders of everybody, except as below; the game runs, also from a pause | Everything has settled; or a refusal by name: a battle, a menu, dialog, cutscene or loading screen, another world, the 30 seconds, a fault |
 | Admitted, for the rest of that tick | The same orders | The writer's first step, which reads everything again |
+| Writing | Mounted Combat's own changes to pairs and controls; the game itself stands still | The game's archive worker has ended. Nothing overtakes or stops it any more, a battle neither |
 | Refused | Nothing. The old archive and its place in the list stay, the "saving" notice goes, what was queued behind runs | Ask again: a refused request never comes back by itself |
-| Completed | Nothing | |
-| Failed while writing | Nothing | The game's own error; the old archive stays |
+| Written | Nothing | |
+| Written, and a later step failed | Nothing | Said as such: the new archive is complete and has taken the place of the old one |
+| Not written although begun | Nothing | Said as such. The old archive is looked for: the message says that it is unchanged, or that it is no longer in place, or that there was none |
+| Not confirmed | Nothing | It cannot be proved that this request's archive is there. "Check this save slot before relying on it": the old one may be gone |
 
 **Orders while a save waits outside combat** (each row but the last is played through the whole route):
 
 | Order | Starts | The save |
 |---|---|---|
-| Attack by the party, also on a neutral unit; attack on the party; an ability aimed at an enemy (a Challenge too); a harmful area spell | At once | Refused: "combat began" |
+| Attack by the party, also on a neutral unit; attack on the party; a new ability aimed at an enemy (a Challenge too); a harmful area spell | At once | Refused: "combat began" |
 | Guarded Hearth: a ward that the game marks like a harmful area spell | At once | Refused, although nobody is attacked. Ask again |
 | An opening attack that a later guard then refuses | No | Refused all the same, with the message. Ask again |
-| Healing, also at a place; a channel or burst around the caster, a harmful one too; anything aimed at a friend, a neutral unit or oneself; walking; a scene's attack between others | Waits | Written |
-| A reaction, or a touch already cast | At once | Waits for it. In the very tick that admits a save: refused, the reaction stays, ask again |
+| Healing, also at a place; a channel or burst around the caster, a harmful one too; anything aimed at a friend, a neutral unit or oneself; a scene's attack between others | Waits | Written |
+| Walking or riding, also the way to a target | At once: the game walks before it starts an order, and only the start is held | Written, and waits for no walk |
+| A reaction, or the touch of a spell already cast | At once | Waits for it and is written. In the very tick that admits a save: refused, the reaction stays and lands once, ask again |
 | Mounted Charge | Refused, as before | Written |
 
 These priorities are unchanged. They need a new save only where the table says "ask again".
@@ -99,7 +103,8 @@ These priorities are unchanged. They need a new save only where the table says "
 - **An attack that fails after the game has taken it.** An error at that moment was answered with "failed closed", but the blow was struck and paid all the same, without an owner. In section 5 this was only read from source, as a
   way to hold saves for ever; now the refusal withdraws the order ([verdicts](evidence/known-issues-2/save-wait-scenarios.txt)). The endless wait itself was not reproduced: the offline game has no attack animation to stop in.
 - **Unloading Mounted Combat** while one of its saves waits, is written or is queued is refused with the reason. Before, a queued one would have failed inside the game's queue. Reached only through the mod manager's reload button.
-- **An extra pause.** Ending a dead caster's spell no longer leaves the game paused for a player who pauses on interrupted spells. The player's own pause stays.
+- **An extra pause.** The game can pause when a spell is interrupted, if the player wants that. For the spell of a dead caster that a save ends, the game is no longer asked. Only that one question is left out: no pause is ever taken back,
+  so the player's own, one that a battle brings and one that another spell asks for all stay.
 - **A save from an open window** that cannot wait there now says so and asks to close it. It used to say that the window had opened.
 
 **Mod switched off (X06).** Unchanged: such a save is refused during an unfinished attack, spell or projectile, the player stays in the game, the old slot and the list are kept, the next save is written. *For* refusing: the save
@@ -226,7 +231,7 @@ The engine, worker and event timing are modelled. No case dispatches an area loa
 - **Dropped travel autosave.** If combat begins while the autosave before an area exit waits, that autosave is dropped at
   once and the unload stays queued behind it. Before, it blocked for up to 30 seconds and was then dropped the same way. The
   tests show the queue only, with a stand-in for the unload.
-- **Possible extra pause.** Ending a dead caster's stranded spell raises the native end event, so a player with "pause when a
+- **Possible extra pause** (corrected in the superseding note above). Ending a dead caster's stranded spell raises the native end event, so a player with "pause when a
   spell is interrupted" enabled can see one pause at the save.
 - **Reaction in the admitting tick.** An attack of opportunity is never held. If one starts in the rest of the tick that admits a
   save, that save is refused with a message, and saving again works.

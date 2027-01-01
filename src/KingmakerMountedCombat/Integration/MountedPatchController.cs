@@ -345,6 +345,8 @@ namespace KingmakerMountedCombat.Integration
                     null, nameof(PatchMethods.DeferredSaveLoadingPostfix));
                 PatchExact(typeof(LoadingProcess), "StopAll", 0x06007FC3, Type.EmptyTypes,
                     nameof(PatchMethods.AbandonOwnedLoadingPrefix));
+                PatchExact(typeof(Kingmaker.Controllers.AutoPauseController), "HandleUnitCommandDidEnd", 0x06009003, new[] { typeof(UnitCommand) },
+                    nameof(PatchMethods.InterruptedSpellPausePrefix));
                 PatchExact(typeof(SaveManager), "PrepareSave", 0x06008025, new[] { typeof(SaveInfo) }, null, nameof(PatchMethods.SavePreparedPostfix));
                 PatchExact(typeof(SaveManager).Assembly.GetType("Kingmaker.EntitySystem.Persistence.ZipSaver", true),
                     "SaveJson", 0x06008063, new[] { typeof(string), typeof(string) }, nameof(PatchMethods.NativeSaveHeaderPrefix));
@@ -1581,6 +1583,8 @@ namespace KingmakerMountedCombat.Integration
                  PatchBridge.UnifiedTurn?.MayStartNativePreparationDuringSave(__instance) == true ||
                  !NativeDeferredSave.HoldsCommands(LoadingProcess.Instance) || PatchBridge.Persistence.YieldToOpeningAttack(__instance)) &&
                 ChargeExecutionPrefix(__instance);
+
+            internal static bool InterruptedSpellPausePrefix(UnitCommand command) => !NativeSaveEffectBoundary.IsEndedForSave(command);
 
             internal static void DeferredSaveLoadingPostfix(LoadingProcess __instance, ref bool __result)
             {

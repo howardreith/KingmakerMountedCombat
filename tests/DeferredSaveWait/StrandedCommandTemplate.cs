@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Integration
             if (Delivered < Owed) { Delivered++; IsActed = true; Animation = new Animation(); if (Delivered == Owed) Result = ResultType.Success; return; }
             IsFinished = true;
         }
-        internal void Interrupt() { if (IsFinished || Result == ResultType.Interrupt) return; Result = ResultType.Interrupt; IsFinished = true; Program.Ended.Add(this); }
+        internal void Interrupt() { if (IsFinished || Result == ResultType.Interrupt) return; Result = ResultType.Interrupt; IsFinished = true; Program.CommandDidEnd(this); }
     }
     class UnitMoveContiniously : UnitCommand { }
     class UnitAttack : UnitCommand { }
@@ -438,6 +438,13 @@ __NATIVE_METHODS__
             LoadingProcess.Instance.StartLoadingProcess(manager.SaveRoutine(request.Save), () => request.Succeeded = true);
             return request;
         }
+        // The player asks for the same slot again.
+        internal Requested Again(Requested refused)
+        {
+            var request = new Requested { Save = refused.Save, Path = refused.Path };
+            LoadingProcess.Instance.StartLoadingProcess(Game.Instance.SaveManager.SaveRoutine(request.Save), () => request.Succeeded = true);
+            return request;
+        }
 __SERVICE_METHODS__
 __READINESS_TYPE__
 __READY_METHOD__
@@ -464,7 +471,7 @@ __SCOPE_TYPE__
         {
             Game.Instance = new Game(); LoadingProcess.Instance = new LoadingProcess(); save = PatchBridge.Persistence = new Persistence(); Ended.Clear();
             NativePersistenceIsolation.Leases.Clear(); NativeSaveWorkerBoundary.Task = null; NativeMountedArchiveCommit.CommitCount = 0; NativeMountedArchiveCommit.LastCommittedDestination = null;
-            NativeSaveEffectBoundary.Projectile = null; NativeSaveEffectBoundary.Process = null; NativeSaveEffectBoundary.FailDescription = false;
+            NativeSaveEffectBoundary.Projectile = null; NativeSaveEffectBoundary.Process = null; NativeSaveEffectBoundary.FailDescription = false; AutoPause = false;
         }
         static IEnumerator<object> Failing() { if (Game.Instance != null) throw new InvalidOperationException("the area is broken"); yield break; }
         private sealed class Foreign : IEnumerator<object>
@@ -494,6 +501,18 @@ __SCOPE_TYPE__
             catch (Exception exception) { fail++; Console.WriteLine("FAIL " + name + " :: " + exception.Message); }
         }
         // The attacker has delivered one of its hits and that hit's animation still plays.
+        // The very slot of a refused save, asked for again: written once, readable, at its old place, and listed once.
+        static void Retried(Requested request, string because)
+        {
+            var manager = Game.Instance.SaveManager; var before = NativeMountedArchiveCommit.CommitCount;
+            True(request.Save.FolderName == request.Path && manager.Saves.Count(s => ReferenceEquals(s, request.Save)) == 1, because + ": the slot was not given back");
+            save.Failures.Clear(); var again = save.Again(request); Frames(10);
+            True(again.Succeeded && save.Failures.Count == 0 && again.Archive == "omitted=0" && NativeMountedArchiveCommit.CommitCount == before + 1, because + ": the same slot was not written once: " + string.Join(" | ", save.Failures));
+            True(manager.Saves.Count == 1 && manager.Saves[0].FolderName == request.Path && System.IO.Directory.GetFiles(SaveManager.Root, "new-*").Length == 0, because + ": the slot is listed " + manager.Saves.Count + " times, or a second file stayed");
+        }
+        // The game's own answer to an interrupted spell, for a player who asked for it: AutoPauseController.HandleUnitCommandDidEnd behind the production hook.
+        internal static bool AutoPause;
+        internal static void CommandDidEnd(UnitCommand command) { Ended.Add(command); if (AutoPause && command is UnitUseAbility && PatchMethods.InterruptedSpellPausePrefix(command)) Game.Instance.IsPaused = true; }
         static UnitAttack MidSwing(UnitEntityData unit, int owed = 3)
         {
             var attack = unit.Run(new UnitAttack { Owed = owed });
@@ -776,6 +795,20 @@ __SCOPE_TYPE__
                     NativeSaveEffectBoundary.Projectile = null; save.Failures.Clear(); Frames(30); save.Snapshot();
                 }
             });
+            Check("a long cast under way: a disabled mod's save is refused and its slot written once the cast is over, an enabled one waits for it, and with nothing under way both write at once", () =>
+            {
+                foreach (var enabled in new[] { false, true })
+                    foreach (var busy in new[] { true, false })
+                    {
+                        Reset(); save.Enabled = enabled; var what = "enabled=" + enabled + ", casting=" + busy; UnitUseAbility cast = null;
+                        if (busy) { cast = Unit("wizard").Run(new UnitUseAbility { Spell = new AbilityData(), Owed = 4 }); cast.Tick(); }
+                        var request = save.Request(SaveInfo.SaveType.Quick); Frames(4);
+                        if (!busy) { True(request.Succeeded && request.Archive == "omitted=0", what + ": not written at once"); continue; }
+                        if (enabled) { True(!request.Succeeded && save.Failures.Count == 0 && Game.Instance.SaveManager.Snapshots == 0 && !Admitted(), what + ": it does not wait"); Frames(20); True(request.Succeeded && request.Archive == "omitted=0", what + ": not written afterwards"); }
+                        else { Refused(request, what); Frames(20); Retried(request, what); }
+                        True(cast.Delivered == 4 && cast.Result == UnitCommand.ResultType.Success && Ended.Count == 0, what + ": the cast was changed: " + cast.Delivered);
+                    }
+            });
             Check("a save requested while disabled and refused after enabling costs only that save", () =>
             {
                 var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true); save.Enabled = false;
@@ -900,7 +933,7 @@ __SCOPE_TYPE__
             // KI03B2: one row for each order the player can give while a save waits outside combat.
             Check("the waiting order table: what starts, what is held, and what each costs the save", () =>
             {
-                foreach (var row in new[] { "attack|foe|yields", "attack|neutral|yields", "harmful|foe|yields", "touch|foe|yields", "harmful|place|yields", "warding|place|yields", "challenge|foe|yields",
+                foreach (var row in new[] { "attack|foe|yields", "attack|neutral|yields", "harmful|foe|yields", "touch|foe|starts", "harmful|place|yields", "warding|place|yields", "challenge|foe|yields",
                     "healing|friend|holds", "harmful|friend|holds", "healing|place|holds", "channel|self|holds", "burst|self|holds", "harmful|neutral|holds", "walk|foe|holds", "scripted|foe|holds", "reaction|foe|starts" })
                 {
                     Reset(); var cell = row.Split('|');
@@ -908,10 +941,18 @@ __SCOPE_TYPE__
                     var at = cell[1] == "foe" ? foe : cell[1] == "neutral" ? neutral : cell[1] == "friend" ? friend : cell[1] == "self" ? hero : null;
                     var command = cell[0] == "reaction" ? new UnitAttackOfOpportunity { Executor = hero, TargetUnit = foe } : cell[0] == "scripted" ? order("attack", foe, neutral) :
                         order(cell[0] == "attack" ? "attack" : cell[0] == "walk" ? "other" : cell[0] == "challenge" ? "ability" : "harmful", hero, at);
+                    // The second half of a spell already cast: the game's own held touch with this very ability.
+                    if (cell[0] == "touch") hero.Touch = new UnitPartTouch { Ability = new Ability { Data = ((UnitUseAbility)command).Spell } };
                     if (cell[0] == "healing" || cell[0] == "channel") ((UnitUseAbility)command).Spell.Blueprint.EffectOnAlly = AbilityEffectOnUnit.Helpful;
                     NativeSaveEffectBoundary.Projectile = new object(); var request = save.Request(SaveInfo.SaveType.Quick); Frames(2);
                     var started = PatchMethods.SaveCommandStartPrefix(command);
                     True(started == (cell[2] != "holds"), row + ": started=" + started);
+                    if (cell[2] == "starts")
+                    {
+                        hero.Run(command); True(!Admitted(), row + ": the rest is no longer held");
+                        NativeSaveEffectBoundary.Projectile = null; Frames(1); True(!request.Succeeded && !command.IsFinished && Game.Instance.SaveManager.Snapshots == 0, row + ": the save did not wait for it");
+                        Frames(10); True(command.Delivered == 1 && command.IsFinished && request.Succeeded && request.Archive == "omitted=0", row + ": delivered " + command.Delivered + ", written=" + request.Succeeded);
+                    }
                     NativeSaveEffectBoundary.Projectile = null; Frames(10);
                     True(request.Succeeded == (cell[2] != "yields") && save.Idle && Admitted(), row + ": written=" + request.Succeeded + "; " + string.Join(" | ", save.Failures));
                     True(cell[2] != "yields" || save.Failures.Count == 1 && save.Failures[0].Contains("combat began"), row + ": the player is not told");
@@ -924,30 +965,40 @@ __SCOPE_TYPE__
                 PatchMethods.ChargeRefuses = true;
                 try { True(!PatchMethods.SaveCommandStartPrefix(order("attack", hero, foe)), "the guard was passed over"); } finally { PatchMethods.ChargeRefuses = false; }
                 NativeSaveEffectBoundary.Projectile = null; Frames(10); Refused(request, "a refused opener");
-                save.Failures.Clear(); save.Snapshot();
+                Retried(request, "after a refused opener");
             });
             Check("a reaction that starts in the tick that admits a save is kept: that save is refused, the blow lands once and the retry is written", () =>
             {
-                var hero = Unit("hero"); hero.IsPlayerFaction = true; UnitAttackOfOpportunity reaction = null;
-                var request = save.Request(SaveInfo.SaveType.Quick);
-                save.BeforeHeader = () => { if (reaction != null) return; reaction = new UnitAttackOfOpportunity(); True(PatchMethods.SaveCommandStartPrefix(reaction), "the reaction was held"); hero.Run(reaction); };
-                Frames(4); True(!request.Succeeded && save.Failures.Count == 1 && !reaction.IsFinished && reaction.Result != UnitCommand.ResultType.Interrupt, "the reaction was cut short, or the save claims success");
-                True(request.Archive == "previous archive" && save.Idle && Game.Instance.MainMenu == null, "the refusal left something behind");
-                Frames(6); True(reaction.Delivered == 1 && reaction.IsFinished, "the reaction landed " + reaction.Delivered + " times");
-                save.Snapshot(); True(NativeMountedArchiveCommit.CommitCount == 1, "the retry was not written once");
-            });
-            Check("ending a dead caster's spell leaves no pause behind, and a pause of the player's own stays", () =>
-            {
-                foreach (var playerPaused in new[] { false, true })
+                // At once: nothing waited, the save is admitted and its writer has not made a step. Late: as the header is being written.
+                foreach (var late in new[] { false, true })
                 {
-                    Reset(); var caster = Unit("caster"); MidSwing(caster); caster.Kill(final: true);
-                    // The game's own answer to an interrupted spell, for a player who asked for it.
-                    caster.Commands.AfterInterrupt = () => Game.Instance.IsPaused = true;
-                    Game.Instance.IsPaused = playerPaused; save.Snapshot();
-                    True(Game.Instance.IsPaused == playerPaused, "paused=" + Game.Instance.IsPaused + " after a save from paused=" + playerPaused);
+                    Reset(); var hero = Unit("hero"); hero.IsPlayerFaction = true; UnitAttackOfOpportunity reaction = null;
+                    Action react = () => { if (reaction != null) return; reaction = new UnitAttackOfOpportunity(); True(PatchMethods.SaveCommandStartPrefix(reaction), "the reaction was held, late=" + late); hero.Run(reaction); };
+                    var request = save.Request(SaveInfo.SaveType.Quick);
+                    if (late) save.BeforeHeader = react;
+                    else { True(!Admitted() && Game.Instance.SaveManager.Sequence == 0, "an ordinary order is not held between admission and the first step"); react(); True(!Admitted(), "the reaction lifted the hold for others"); }
+                    Frames(4); True(!request.Succeeded && save.Failures.Count == 1 && !reaction.IsFinished && reaction.Result != UnitCommand.ResultType.Interrupt, "the reaction was cut short, or the save claims success, late=" + late);
+                    True(request.Archive == "previous archive" && save.Idle && Game.Instance.MainMenu == null, "the refusal left something behind, late=" + late);
+                    Frames(6); True(reaction.Delivered == 1 && reaction.IsFinished, "the reaction landed " + reaction.Delivered + " times, late=" + late);
+                    Retried(request, "after a reaction, late=" + late);
                 }
             });
-            Check("an unload is refused while a save waits, writes or stands in the queue, and only then", () =>
+            Check("ending a dead caster's spell asks for no pause, and every other pause stays", () =>
+            {
+                Func<UnitEntityData, UnitUseAbility> casting = by => { var spell = by.Run(new UnitUseAbility { Spell = new AbilityData(), Owed = 3 }); spell.Tick(); return spell; };
+                foreach (var pause in new[] { "nobody", "the player", "a handler", "a battle" })
+                {
+                    Reset(); AutoPause = true; var caster = Unit("caster"); var spell = casting(caster); caster.Kill(final: true);
+                    if (pause == "a handler") caster.Commands.AfterInterrupt = () => Game.Instance.IsPaused = true;
+                    if (pause == "a battle") caster.Commands.AfterInterrupt = () => Game.Instance.IsPaused = Game.Instance.Player.IsInCombat = true;
+                    Game.Instance.IsPaused = pause == "the player"; var request = save.Request(SaveInfo.SaveType.Quick); Frames(10);
+                    True(spell.IsFinished && Ended.Count == 1 && Game.Instance.IsPaused == (pause != "nobody"), pause + ": paused=" + Game.Instance.IsPaused);
+                    True(request.Succeeded == (pause != "a battle"), pause + ": written=" + request.Succeeded);
+                    // The player's wish counts again for the next spell, of the same caster too.
+                    Game.Instance.IsPaused = false; caster.Resurrect(); casting(caster).Interrupt(); True(Game.Instance.IsPaused, pause + ": a later interruption asks for no pause");
+                }
+            });
+            Check("the guard of the unload sees a save that waits, writes or stands in the queue, and nothing else", () =>
             {
                 Func<bool> refused = () => NativeDeferredSave.HasOwned(LoadingProcess.Instance);
                 True(!refused(), "refused in peace");
