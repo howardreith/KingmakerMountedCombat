@@ -129,6 +129,11 @@ foreach ($answer in $answers) {
         & $bad 'a boot nine centimetres deep after settling' 'while it only stood' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.meshDeepest.boot = 0.09 }
         & $bad 'somebody who still acted' 'still acted' { (Get-KmcPlanRow $r 'seat-elf-female-0').result.sinceLast.acting = 1 }
         & $bad 'an animal that touched its rider with its head on the way into the seat' 'touched the drawn rider' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.framesHeadUnclear = 1 }
+        & $bad 'a boot that was not measured on the way into the seat' 'On the way into the pose before still-elf-female-0' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.meshFault = '210 and 205 points were drawn on the shins, 310 and 0 on the boots at on-elf-female-0@800' }
+        & $bad 'one frame without the drawn rider on the way into the seat' 'was measured in 139 of 140 frames' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.meshFrames = 139 }
+        & $bad 'a lost surface on the way into the seat' 'could not be measured: no live surface' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.fault = 'no live surface under the seat'; $w.frames = $w.headFrames = $w.meshFrames = 11 }
+        & $bad 'a way into the seat without one frame' 'Nobody watched the way into the pose' { $w = (Get-KmcPlanRow $r 'still-elf-female-0').result.before; $w.frames = $w.headFrames = $w.meshFrames = 0 }
+        & $bad 'a way into the seat that nobody watched' 'Nobody watched the way into the pose' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before = $null }
         & $bad 'a boot nine centimetres deep on the way into the seat' '' { (Get-KmcPlanRow $r 'still-elf-female-0').result.before.meshDeepest.boot = 0.09 }
         $r = New-Run $plan $unit $profile ''; (Get-KmcPlanRow $r 'seat-halforc-female-0').result.seat.rig.race = 'HumanRace'; Judge 'a human instead of a Half-Orc' (Read-Run $r 'Assert-BarebackSweep.ps1' $species $unit $profile) 6 'seats HumanRace'
         $r = New-Run $plan $unit $profile ''; (Get-KmcPlanRow $r 'seat-elf-male-0-left').result.seat.rig.mirror = $false; Judge 'a right-handed Elf instead of a left-handed one' (Read-Run $r 'Assert-BarebackSweep.ps1' $species $unit $profile) 6 'mirror False'
@@ -148,6 +153,8 @@ foreach ($answer in $answers) {
         [void]($read[0] -cmatch "'([^']+)' '([0-9a-f]{32})' '([^']+)'`$"); $species, $unit, $profile = $Matches[1], $Matches[2], $Matches[3]
         Check (@([IO.File]::ReadAllLines((Join-Path $plans "bearboar-$key-tall.assert.ps1")))[-1] -clike '*Assert-RiderFit.ps1*') "$key with a tall rider is bound to its body, its companion and its pairs"
         Judge "a tall rider on the $key" (Read-Run (New-Run $plan $unit $profile 'Bite1d6') 'Assert-BarebackTall.ps1' $species $unit $profile) 3 ''
+        foreach ($case in @('a boot that was not measured', 'of 140 frames: 0 boots', { $w.meshFault = '0 boots' }), @('a lost surface', 'could not be measured: no live surface', { $w.fault = 'no live surface' }), @('no frame', 'Nobody watched', { $w.frames = 0 })) {
+            $r = New-Run $plan $unit $profile 'Bite1d6'; $w = (Get-KmcPlanRow $r 'rest').result.sinceLast; . $case[2]; Judge "$($case[0]) before the tall rider on the $key rests" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 $case[1] }
         Judge "$key that strikes with nothing of its own" (Read-Run (New-Run $plan $unit $profile 'Longsword') 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'Not exercised: the carried'
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'stood').t = (Get-KmcPlanRow $r 'stand').t + 60; Judge "$key that stood a minute only" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 'not 90'
         $r = New-Run $plan $unit $profile 'Bite1d6'; (Get-KmcPlanRow $r 'fought').result.seat.rig.armor = $null; Judge "$key in a fight without the plate" (Read-Run $r 'Assert-BarebackTall.ps1' $species $unit $profile) 3 "wears ''"

@@ -3,6 +3,12 @@ param($Run)
 # the plan, which judges each seat: that every seat carries exactly the body the plan had made, by race, sex, hand and preset; that one companion and the pair of the last Mount
 # order are looked at throughout, and that this companion is the one released; and, in the sweeps, that the seat was still sound for two seconds after it had settled for two.
 $races = @{ halforc = 'HalfOrcRace'; elf = 'ElfRace'; human = 'HumanRace' }
+# The way into the pose, before the seat is judged: how deep a limb lay there is not held to a bound, but it must have been watched, and the whole rider measured in every frame of it.
+function Assert-RiderFitEntry($Watch, [string]$Step) {
+    if ($null -eq $Watch -or [int](Get-KmcPlanField $Watch 'frames') -lt 1) { throw "Nobody watched the way into the pose before $Step." }
+    if ($null -ne (Get-KmcPlanField $Watch 'fault')) { throw "The way into the pose before $Step could not be measured: $($Watch.fault)" }
+    if ($null -ne (Get-KmcPlanField $Watch 'meshFault') -or [int](Get-KmcPlanField $Watch 'meshFrames') -ne [int]$Watch.frames) { throw "On the way into the pose before $Step the drawn rider was measured in $(Get-KmcPlanField $Watch 'meshFrames') of $($Watch.frames) frames: $(Get-KmcPlanField $Watch 'meshFault')" }
+}
 $body = $null; $pair = $null; $pet = $null; $skeleton = $null; $seats = 0
 foreach ($step in @($Run.plan.steps)) {
     $id = [string]$step.id
@@ -29,6 +35,7 @@ foreach ($step in @($Run.plan.steps)) {
         foreach ($name in 'unweightedLegs','unreadSkins','lostMountSkins') { $count = Get-KmcPlanField $mesh $name; if (-not (Test-KmcPlanInteger $count) -or $count -ne 0) { throw "$id did not measure the drawn rider whole: $name $count." } }
         # A shin and a boot on each side had points of their own: a part without any is reported as zero deep.
         foreach ($name in 'shinPoints','bootPoints') { $count = @(Get-KmcPlanField $mesh $name); if ($count.Count -ne 2 -or @($count | Where-Object { -not (Test-KmcPlanInteger $_) -or $_ -lt 1 }).Count) { throw "$id did not measure both legs: $name $($count -join ' and ')." } }
+        if ($id -ceq 'rest') { Assert-RiderFitEntry (Get-KmcPlanRow $Run $id).result.sinceLast $id }
         # Two seconds or a minute and a half in which nobody moves or acts: measured in every frame, and in none of them did somebody act.
         $stands = $id.StartsWith('seat-', [StringComparison]::Ordinal)
         if ($stands -or $id -ceq 'stood') {
@@ -39,7 +46,8 @@ foreach ($step in @($Run.plan.steps)) {
         if (-not $stands) { continue }
         # The way into the pose was watched by itself: of it the animal's head counts, as everywhere, and of an Elk its antlers in every frame. Then two seconds in which nobody moves or acts.
         $key = $id.Substring(5); $still = (Get-KmcPlanRow $Run "still-$key").result
-        if ($null -ne (Get-KmcPlanField $still 'before')) { Assert-BarebackHeadClear $still.before "still-$key" ([string](Get-KmcPlanField $row.companion 'blueprint') -ceq '8e43d402ca1a2ad44ac9d2c9fe99f32c') }
+        Assert-RiderFitEntry (Get-KmcPlanField $still 'before') "still-$key"
+        Assert-BarebackHeadClear $still.before "still-$key" ([string](Get-KmcPlanField $row.companion 'blueprint') -ceq '8e43d402ca1a2ad44ac9d2c9fe99f32c')
         Assert-BarebackWatch $Run $id 5 0
         Assert-BarebackStood $watch $id "still-$key" 0
     }
