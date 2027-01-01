@@ -31,7 +31,7 @@ $body=[IO.File]::ReadAllText((Join-Path $overlay 'Test-RuntimeRequest.ps1'))
 $body=$body.Replace(". (Join-Path $PSScriptRoot 'RuntimeHarness.Common.ps1')",'# Common functions supplied by isolated caller')
 # The source literal contains its own PSScriptRoot, not this test directory.
 $line=". (Join-Path "+'$PSScriptRoot'+" 'RuntimeHarness.Common.ps1')"
-$body=$body.Replace($line,'# Common functions supplied by isolated caller')
+$body=$body.Replace($line,'# Common functions supplied by isolated caller').Replace('$PSScriptRoot',"'"+$overlay.Replace("'","''")+"'")
 $validator=[scriptblock]::Create($body)
 function Descriptor([string]$Name,[string]$Hash){[pscustomobject]@{internalName=$Name;fileName='Manual_1_'+$Name+'.zks';sha256=$Hash;length=1024L;lastWriteTimeUtcTicks=1L;gameId='11111111-1111-4111-8111-111111111111';gameName='owned';area='a'*32}}
 $baseline=Descriptor 'KMC_AUTOMATION_BASELINE' ('4'*64);$working=Descriptor 'KMC_AUTOMATION_WORKING' ('5'*64)
@@ -128,7 +128,7 @@ Check 'owner-seed checkpoint Manual name is distinct from every other Manual nam
 foreach($case in @('legacy-mounted-pending-tb-manual','multi-area-autosave')){Check ('owner-seed pair retains connected checkpoint '+$case) {if($case-cnotin(Get-KmcChunk7OwnerSeedCheckpoints)){throw 'An established owner-seed checkpoint was dropped.'}}}
 foreach($case in @('owned-schema1-manual','multi-owned-worker-cancel-manual','multi-nonselected-mount-unsettled-manual')){Check ('owner-seed pair keeps source-only checkpoint distinct '+$case) {if($case-cin(Get-KmcChunk7OwnerSeedCheckpoints)-or$case-cnotin(Get-KmcChunk7OwnerSeedSourceOnlyCheckpoints)){throw 'Source-only checkpoint direction changed.'}}}
 $quota=[IO.File]::ReadAllText((Join-Path $overlay 'Test-RuntimeGameResult.ps1'))
-$start=$quota.IndexOf('    $expectedNativeWrites = ');$end=$quota.IndexOf('    $expectedWorkingLoads = ',$start)
+$start=$quota.IndexOf('    $f2Upgrade=');$end=$quota.IndexOf('    $expectedWorkingLoads = ',$start)
 $quotaBlock=[scriptblock]::Create($quota.Substring($start,$end-$start)+[Environment]::NewLine+'return $expectedNativeWrites')
 foreach($scenario in @('chunk7-persistence-save','chunk7-persistence-load')){$game=[pscustomobject]@{scenario=$scenario};$request=Copy-Test $base;$assistedFixture=$false;$assistedWriteCount=0;$absentKmc=$false;$alternating=$false;$campaignB=$false;$nativeBootstrap=Test-KmcChunk7NativeBootstrapScenario $game.scenario;Check ('exact native save quota '+$scenario) {$expected=if($scenario-ceq'chunk7-persistence-save'){1}else{0};if((& $quotaBlock)-ne$expected){throw 'Native write quota differs.'}}}
 $game=[pscustomobject]@{scenario='chunk7-persistence-load'};$request=Copy-Test $base;$request.persistenceCase='legacy-schema1-resave-manual'

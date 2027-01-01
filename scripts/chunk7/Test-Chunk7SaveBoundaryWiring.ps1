@@ -6,7 +6,9 @@ function Check([string]$Name,[scriptblock]$Body){&$Body;$script:passed++;Write-O
 function Refuse([string]$Name,[scriptblock]$Body){$failed=$false;try{&$Body}catch{$failed=$true};if(-not$failed){throw ('Unexpected acceptance: '+$Name)};$script:passed++;Write-Output ('PASS refuses '+$Name)}
 $path=Join-Path $repo 'scripts/runtime/Test-RuntimeGameResult.ps1';$tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors);if($errors.Count){throw 'Result reader parse failed'}
 $quota=@($ast.FindAll({param($x)$x-is[Management.Automation.Language.AssignmentStatementAst]-and$x.Left.Extent.Text-ceq'$expectedNativeWrites'},$true));if($quota.Count-ne1){throw 'Exact result quota assignment ambiguous'}
-$apply=[scriptblock]::Create($quota[0].Extent.Text)
+# The reader sets this value in a line of its own, and both counts read it.
+$upgrade=@($ast.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$f2Upgrade'},$true));if($upgrade.Count-ne1){throw 'Exact upgrade selection boundary differs.'}
+$apply=[scriptblock]::Create($upgrade[0].Extent.Text+[Environment]::NewLine+$quota[0].Extent.Text)
 foreach($owned in @($false,$true)){foreach($cold in @($false,$true)){foreach($worker in @($false,$true)){
  $game=[pscustomobject]@{scenario=if($owned){'chunk7-owned-two-pair-campaign'}elseif($cold){'chunk7-persistence-load'}else{'chunk7-persistence-save'}}
  $request=[pscustomobject]@{persistenceCase=if($worker){'multi-owned-worker-cancel-manual'}else{'multi-nonselected-mount-unsettled-manual'};ownedPairs=[pscustomobject]@{case=if($cold){'persistence-load'}else{'persistence-save'}}}

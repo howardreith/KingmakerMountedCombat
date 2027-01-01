@@ -24,7 +24,7 @@ Good 'closed bootstrap registered once as save-backed compound' {if(@(Get-KmcSav
 foreach($name in @('CHUNK7-NATIVE-MAIN-BOOTSTRAP','chunk7-native-bootstrap','chunk7-native-main-bootstrap-any')){Good ('inexact family remains unavailable '+$name){if(Test-KmcChunk7NativeBootstrapScenario $name){throw 'Alias accepted'}}}
 $body=[IO.File]::ReadAllText((Join-Path $bootstrapWiringRuntime 'Test-RuntimeRequest.ps1'));$import=". (Join-Path "+'$PSScriptRoot'+" 'RuntimeHarness.Common.ps1')"
 if(([regex]::Matches($body,[regex]::Escape($import))).Count-ne1){throw 'Actual request import boundary changed'}
-$validator=[scriptblock]::Create($body.Replace($import,'# Already loaded Common; actual validator body follows.'))
+$validator=[scriptblock]::Create($body.Replace($import,'# Already loaded Common; actual validator body follows.').Replace('$PSScriptRoot',"'"+$bootstrapWiringRuntime.Replace("'","''")+"'"))
 function Validate($Q){$path=Join-Path $bootstrapWiringOutput 'request.json';[IO.File]::WriteAllText($path,(ConvertTo-KmcChunk7Canonical $Q),[Text.UTF8Encoding]::new($false));&$validator -RequestPath $path|Out-Null}
 Good 'full actual request accepts exact zero-load one-write bootstrap' {Validate (Request)}
 # The runner holds its request as an ordered dictionary until serialization; the native bootstrap selection assert must detect dictionary keys too.
@@ -61,9 +61,11 @@ foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){
  Bad ($leaf+' duplicated named row'){$q=CopyValue $result;$q.subscenarioResults[1].name=$q.subscenarioResults[0].name;Assert-SubscenarioResults $q}
 }
 $gameAst=Ast (Join-Path $bootstrapWiringRuntime 'Test-RuntimeGameResult.ps1')
+# The reader sets this value in a line of its own, and both counts read it.
+$upgrade=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$f2Upgrade'},$true));if($upgrade.Count-ne1){throw 'Exact upgrade selection boundary differs.'}
 foreach($name in @('expectedNativeWrites','expectedWorkingLoads')){
  $nodes=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq('$'+$name)},$true));if($nodes.Count-ne1){throw 'Exact quota assignment changed'}
- $quota=[scriptblock]::Create($nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$name)
+ $quota=[scriptblock]::Create($upgrade[0].Extent.Text+[Environment]::NewLine+$nodes[0].Extent.Text+[Environment]::NewLine+'return $'+$name)
  foreach($family in @('chunk7-native-main-bootstrap','fixture-intake')){
   $game=[pscustomobject]@{scenario=$family};$request=Request;$request.scenario=$family;$nativeBootstrap=Test-KmcChunk7NativeBootstrapScenario $family;$assistedFixture=$alternating=$campaignB=$absentKmc=$false;$assistedWriteCount=0
   $wanted=if($name-ceq'expectedNativeWrites'){if($nativeBootstrap){1}else{0}}else{if($nativeBootstrap){0}else{1}}

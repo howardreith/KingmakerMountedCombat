@@ -22,7 +22,7 @@ $metadata=Get-Command (Join-Path $wiringRuntime 'Invoke-KingmakerRuntimeScenario
 Good 'explicit progression selection runner parameter and exact enum value' {if(-not$metadata.Parameters.ContainsKey('ProgressionSelectionPath')-or'chunk7-native-progression'-cnotin@($metadata.Parameters['Scenario'].Attributes|Where-Object{$_-is[Management.Automation.ValidateSetAttribute]})[0].ValidValues){throw 'Progression runner admission absent.'}}
 $body=[IO.File]::ReadAllText((Join-Path $wiringRuntime 'Test-RuntimeRequest.ps1'));$import=". (Join-Path "+'$PSScriptRoot'+" 'RuntimeHarness.Common.ps1')"
 if(([regex]::Matches($body,[regex]::Escape($import))).Count-ne1){throw 'Actual request import boundary changed.'}
-$validator=[scriptblock]::Create($body.Replace($import,'# Existing Common loaded by caller; exact validator body follows.'))
+$validator=[scriptblock]::Create($body.Replace($import,'# Existing Common loaded by caller; exact validator body follows.').Replace('$PSScriptRoot',"'"+$wiringRuntime.Replace("'","''")+"'"))
 function Descriptor([string]$Name,[string]$Hash){[pscustomobject]@{internalName=$Name;fileName='Manual_1_'+$Name+'.zks';sha256=$Hash;length=1024L;lastWriteTimeUtcTicks=1L;gameId='88888888-1111-4222-8333-aaaaaaaaaaaa';gameName='Synthetic';area='3'*32}}
 function Request([string]$Case='horse-native-level') {
     $q=(New-ProgressionFixture $Case).request;$q.productVersion=(Read-KmcJson (Join-Path $RepositoryRoot 'version.json')).productVersion
@@ -60,9 +60,11 @@ foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){
     Bad ($leaf+' foreign manufactured row'){$q=Copy-O $v;$q.subscenarioResults[0].name='C7-progression-manufactured';Assert-SubscenarioResults $q}
 }
 $gameAst=Ast (Join-Path $wiringRuntime 'Test-RuntimeGameResult.ps1')
+# The reader sets this value in a line of its own, and both counts read it.
+$upgrade=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$f2Upgrade'},$true));if($upgrade.Count-ne1){throw 'Exact upgrade selection boundary differs.'}
 foreach($name in @('expectedNativeWrites','expectedWorkingLoads')){
     $assign=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq('$'+$name)},$true));if($assign.Count-ne1){throw 'Exact native quota boundary differs.'}
-    $quota=[scriptblock]::Create($assign[0].Extent.Text+"`nreturn `$"+$name);$game=[pscustomobject]@{scenario='chunk7-native-progression'};$request=Request;$assistedFixture=$false;$assistedWriteCount=0;$alternating=$false;$campaignB=$false;$absentKmc=$false;$nativeBootstrap=Test-KmcChunk7NativeBootstrapScenario $game.scenario
+    $quota=[scriptblock]::Create($upgrade[0].Extent.Text+[Environment]::NewLine+$assign[0].Extent.Text+"`nreturn `$"+$name);$game=[pscustomobject]@{scenario='chunk7-native-progression'};$request=Request;$assistedFixture=$false;$assistedWriteCount=0;$alternating=$false;$campaignB=$false;$absentKmc=$false;$nativeBootstrap=Test-KmcChunk7NativeBootstrapScenario $game.scenario
     $wantedQuota=if($name-ceq'expectedNativeWrites'){1}else{1}
     Good ('progression actual native quota '+$name){if((&$quota)-ne$wantedQuota){throw 'Progression request quota changed.'}}
     $request=Request 'horse-native-dismiss';$wantedQuota=if($name-ceq'expectedNativeWrites'){0}else{1}

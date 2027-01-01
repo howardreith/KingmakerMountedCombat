@@ -33,7 +33,7 @@ foreach($case in Get-KmcChunk7PersistenceCases){Good ('historical selected persi
 $body=[IO.File]::ReadAllText((Join-Path $OverlayDirectory 'Test-RuntimeRequest.ps1'))
 $import=". (Join-Path "+'$PSScriptRoot'+" 'RuntimeHarness.Common.ps1')"
 if(([regex]::Matches($body,[regex]::Escape($import))).Count-ne1){throw 'Request module import boundary changed.'}
-$validator=[scriptblock]::Create($body.Replace($import,'# Common supplied by focused caller'))
+$validator=[scriptblock]::Create($body.Replace($import,'# Common supplied by focused caller').Replace('$PSScriptRoot',"'"+$OverlayDirectory.Replace("'","''")+"'"))
 function Descriptor([string]$Name,[string]$Hash){[pscustomobject]@{internalName=$Name;fileName='Manual_1_'+$Name+'.zks';sha256=$Hash;length=1024L;lastWriteTimeUtcTicks=1L;gameId='88888888-1111-4222-8333-aaaaaaaaaaaa';gameName='Synthetic';area='3'*32}}
 function New-Request([bool]$Paid=$true){
     $q=(New-OrdinaryFixture $Paid).request
@@ -78,7 +78,9 @@ foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){
 $gameAst=Read-Ast (Join-Path $OverlayDirectory 'Test-RuntimeGameResult.ps1')
 $quota=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$expectedNativeWrites'},$true))
 if($quota.Count-ne1){throw 'Native write quota assignment is missing or ambiguous.'}
-$quotaBlock=[scriptblock]::Create($quota[0].Extent.Text+[Environment]::NewLine+'return $expectedNativeWrites')
+# The reader sets this value in a line of its own, and both counts read it.
+$upgrade=@($gameAst.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$f2Upgrade'},$true));if($upgrade.Count-ne1){throw 'Exact upgrade selection boundary differs.'}
+$quotaBlock=[scriptblock]::Create($upgrade[0].Extent.Text+[Environment]::NewLine+$quota[0].Extent.Text+[Environment]::NewLine+'return $expectedNativeWrites')
 foreach($spec in @(@('chunk7-ordinary-acquisition',1,$null),@('chunk7-persistence-save',1,'multi-exploration-manual'),@('chunk7-persistence-load',0,'multi-exploration-manual'),@('chunk7-persistence-load',1,'legacy-schema1-resave-manual'),@('chunk7-persistence-load',1,'legacy-mounted-pending-tb-manual'),@('chunk7-two-pair-exploration',0,$null))){
     $game=[pscustomobject]@{scenario=$spec[0]};$request=New-Request;$assistedFixture=$false;$assistedWriteCount=0;$absentKmc=$false;$alternating=$false;$campaignB=$false;$nativeBootstrap=(Test-KmcChunk7NativeBootstrapScenario $game.scenario)
     if($null-ne$spec[2]){$request|Add-Member -NotePropertyName persistenceCase -NotePropertyValue $spec[2]}

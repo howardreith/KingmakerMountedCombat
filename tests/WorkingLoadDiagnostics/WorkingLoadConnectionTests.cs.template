@@ -52,13 +52,14 @@ namespace KingmakerMountedCombat.Diagnostics {
   public string ProductVersion{get;set;}="test";public string EvidenceRoot{get;set;} public RuntimeFixtureIdentity Fixture{get;set;}
   __OPTION_PROPERTY__
   public RuntimeSaveDescriptor PersistenceLoad{get;set;} public object PersistenceAlternate{get;set;}
-  public object PersistenceCase{get;set;} public object PersistenceAreaTarget{get;set;} public object PersistenceReplayTargets{get;set;}
+  public string PersistenceCase{get;set;} public object PersistenceAreaTarget{get;set;} public object PersistenceReplayTargets{get;set;}
   public object SmallFixture{get;set;} public object StockMammothFixture{get;set;}
   public object OwnedPairs{get;set;} public object AcquiredManual{get;set;} public object ManualDerived{get;set;} public object CumulativeAcquisition{get;set;}
   public object ManualSeed{get;set;} public object BootstrapInventory{get;set;} public object NativeBootstrap{get;set;} public object SmallCalibration{get;set;}
   public object OrdinaryField{get;set;} public object OrdinaryAcquisition{get;set;} public object Progression{get;set;}
   public object AssistedFixture{get;set;} public object AssistedColdInventory{get;set;}
   public string ExpectedNativeLoadType{get;set;}="Manual"; internal bool ForceInvalid;
+  internal static bool IsChunk7PersistenceScenario(string scenario)=>scenario=="chunk7-persistence-save"||scenario=="chunk7-persistence-load";
   public IReadOnlyList<string> Validate(){var errors=new List<string>();__ADMISSION_PREFIX__ if(ForceInvalid)errors.Add("external prior admission");return errors;}
  }
  internal enum WorkingFixtureLoadState {NotStarted,Loading,LoadedAndVerified,Failed}
@@ -147,7 +148,7 @@ namespace KingmakerMountedCombat.Diagnostics {
    Check("old DTO shape omitted",()=>{var r=Request("shape");r.ObserveWorkingDeserialization=null;Need(JObject.Parse(JsonConvert.SerializeObject(r,Json))["observeWorkingDeserialization"]==null);});
    Check("new DTO true shape",()=>Need(JObject.Parse(JsonConvert.SerializeObject(Request("shape-true"),Json))["observeWorkingDeserialization"].Type==JTokenType.Boolean));
    Check("exact new admission",()=>Need(Request("valid").Validate().Count==0));
-   foreach(var field in new[]{"PersistenceAlternate","PersistenceCase","PersistenceAreaTarget","PersistenceReplayTargets","OwnedPairs","AcquiredManual","ManualDerived","CumulativeAcquisition","ManualSeed","BootstrapInventory","NativeBootstrap","SmallCalibration","OrdinaryField","OrdinaryAcquisition","Progression"}){var f=field;Check("refuse foreign selection "+f,()=>{var r=Request("foreign-"+f);typeof(RuntimeRequest).GetProperty(f).SetValue(r,new object());Need(r.Validate().Count==1);});}
+   foreach(var field in new[]{"PersistenceAlternate","PersistenceCase","PersistenceAreaTarget","PersistenceReplayTargets","OwnedPairs","AcquiredManual","ManualDerived","CumulativeAcquisition","ManualSeed","BootstrapInventory","NativeBootstrap","SmallCalibration","OrdinaryField","OrdinaryAcquisition","Progression"}){var f=field;Check("refuse foreign selection "+f,()=>{var r=Request("foreign-"+f);var p=typeof(RuntimeRequest).GetProperty(f);p.SetValue(r,p.PropertyType==typeof(string)?(object)"foreign":new object());Need(r.Validate().Count==1);});}
    Check("refuse alternate load",()=>{var r=Request("foreign-load");r.PersistenceLoad=r.Fixture.Working;Need(r.Validate().Count==1);});
    Check("refuse old schema",()=>{var r=Request("schema");r.SchemaVersion=1;Need(r.Validate().Count==1);});
    Check("refuse false selection",()=>{var r=Request("false");r.ObserveWorkingDeserialization=false;Need(r.Validate().Count==1);});
