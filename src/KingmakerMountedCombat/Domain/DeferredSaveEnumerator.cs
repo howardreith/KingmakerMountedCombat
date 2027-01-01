@@ -46,8 +46,9 @@ namespace KingmakerMountedCombat.Domain
         // observer can tell a timeout from a cancellation or a world refusal.
         internal bool TimedOut { get; private set; }
         internal bool Disposed => disposed;
-        // Ended neither by its own last step nor by a fault: the game let go of it.
-        internal bool Dropped => disposed && !finished && Failure == null;
+        // Ended neither by its own last step nor by a fault: the game let go of it. Settled before any cleanup runs, so a cleanup
+        // that fails cannot make it look like a fault of the save (KI03A3).
+        internal bool Dropped { get; private set; }
         // The exception that ended this operation, recorded before its disposal
         // (review of 0b4b8fa4, F2): a wait ended by a fault is not a cancellation.
         internal Exception Failure { get; private set; }
@@ -173,6 +174,7 @@ namespace KingmakerMountedCombat.Domain
         {
             if (disposed) return;
             disposed = true;
+            Dropped = !finished && Failure == null;
             Waiting = false;
             startSerialization = null;
             Exception failure = null;

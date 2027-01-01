@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using KingmakerMountedCombat.Integration;
 
 namespace KingmakerMountedCombat.Tests
@@ -22,6 +23,9 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a recorded commit whose archive is absent is unconfirmed", CommitAbsent);
             runner.Run("a commit with no recorded destination is unconfirmed", NoDestination);
             runner.Run("a first-ever save that never committed is not written", FirstEver);
+            runner.Run("a first save with no readable or still running worker is unconfirmed", FirstWriteUnknown);
+            runner.Run("a first save whose worker never existed or whose output was taken back is not written", FirstWriteTakenBack);
+            runner.Run("a first save is written only with a settled worker, a settled descriptor and its file", FirstWriteSettled);
             runner.Run("a second queued save is not credited with the first save's commit", QueuedAttribution);
             runner.Run("report: written even when later cleanup failed, and not counted as failed", ReportCommitted);
             runner.Run("report: unconfirmed never promises unchanged bytes", ReportUnconfirmed);
@@ -31,6 +35,47 @@ namespace KingmakerMountedCombat.Tests
         }
 
         private static Func<string, bool> Present(bool present) => path => present;
+
+        private static NativeSaveCommitKind First(bool known, Task worker, string path, bool settled, bool present) =>
+            NativeSaveCommitOutcome.DecideFirstWrite(known, worker, path, settled, Present(present));
+
+        private static Task Broken()
+        {
+            var source = new TaskCompletionSource<int>();
+            source.SetException(new InvalidOperationException("broken"));
+            GC.KeepAlive(source.Task.Exception); // observed
+            return source.Task;
+        }
+
+        private static Task Cancelled()
+        {
+            var source = new TaskCompletionSource<int>();
+            source.SetCanceled();
+            return source.Task;
+        }
+
+        private static void FirstWriteUnknown()
+        {
+            TestRunner.Equal(NativeSaveCommitKind.Unconfirmed, First(false, null, Prepared, true, true), "The worker could not be read.");
+            TestRunner.Equal(NativeSaveCommitKind.Unconfirmed, First(true, new TaskCompletionSource<int>().Task, Prepared, true, true), "Still running.");
+        }
+
+        private static void FirstWriteTakenBack()
+        {
+            TestRunner.Equal(NativeSaveCommitKind.NotWritten, First(true, null, Prepared, true, true), "No worker ever wrote.");
+            TestRunner.Equal(NativeSaveCommitKind.NotWritten, First(true, Task.FromResult(0), null, true, true), "The engine took the path back.");
+            TestRunner.Equal(NativeSaveCommitKind.NotWritten, First(true, Broken(), Prepared, false, false), "Broken and no file.");
+            TestRunner.Equal(NativeSaveCommitKind.NotWritten, First(true, Cancelled(), Prepared, false, false), "Cancelled and no file.");
+        }
+
+        private static void FirstWriteSettled()
+        {
+            TestRunner.Equal(NativeSaveCommitKind.Committed, First(true, Task.FromResult(0), Prepared, true, true), "Settled, with its file.");
+            TestRunner.Equal(NativeSaveCommitKind.Unconfirmed, First(true, Task.FromResult(0), Prepared, true, false), "Settled without a file.");
+            TestRunner.Equal(NativeSaveCommitKind.Unconfirmed, First(true, Task.FromResult(0), Prepared, false, true), "The descriptor still says saving.");
+            TestRunner.Equal(NativeSaveCommitKind.Unconfirmed, First(true, Broken(), Prepared, true, true), "Broken, with a file.");
+            TestRunner.Equal(NativeSaveCommitKind.Unconfirmed, First(true, Cancelled(), Prepared, true, true), "Cancelled, with a file.");
+        }
 
         private static void NoCommit()
         {
