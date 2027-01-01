@@ -281,13 +281,15 @@ namespace KingmakerMountedCombat.Integration
             var nominalUsed = NominalForMode(physicalSpeed, nominalSpeed, stepMode);
             allocation.SettleStepTravel(mount.Position);
             allocation.MoveTravel.Settle(mount.Position);
-            if (attacker != null) MountedAgentSteering.PassRepeatedStart(mount.View?.AgentASP, mount.Position);
             speedScopeActor = mount; speedScopePhysical = physicalSpeed; speedScopeNominal = nominalSpeed;
             try
             {
             var gatedTick = false;
             var approvedTick = float.NaN;
             var frameDelta = deltaTime;
+            var gate = FirstTickGate;
+            var decides = gate != null && gate.Carrier != null && ReferenceEquals(mount.Commands?.GetCommand(UnitCommand.CommandType.Move), gate.Carrier);
+            if (attacker != null) deltaTime = MountedAgentSteering.KeepToWay(mount.View?.AgentASP, mount.Position, decides, physicalSpeed, deltaTime);
             // PR #70 round 16 (R13-F5, R15-F1, R15-F2): the executable current tick is resolved BEFORE any decision or debit. A step tick's
             // permitted duration (the frame's delta within the allocation's Remaining, the limit Advance applies) is shortened to the longest
             // duration whose installed tick (the waypoint native selects at that duration, skipping included; its steering; endpoint completion
@@ -341,8 +343,7 @@ namespace KingmakerMountedCombat.Integration
                 }
                 // A forced line (a charge's) is not an applicable delegated step: NoBoundApplies, its own semantics unchanged.
             }
-            var gate = FirstTickGate;
-            if (gate != null && gate.Carrier != null && ReferenceEquals(mount.Commands?.GetCommand(UnitCommand.CommandType.Move), gate.Carrier))
+            if (decides)
             {
                 var gateRemaining = allocation.Movement.Remaining(physicalSpeed > 0f ? physicalSpeed : 0f, nominalUsed, TurnController.MetersOfFiveFootStep,
                     Math.Max(mount.CombatState.Cooldown.MoveAction, allocation.MoveUsed), allocation.StandardUsed || mount.UsedStandardAction(),

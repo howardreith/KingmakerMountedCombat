@@ -25,7 +25,7 @@ action") and with a mount that has one action only. Nothing is added to what the
 
 The same holds for the animal's own attack, with the animal selected. Its blow is judged by its own reach, without the 5 cm that the rider's has. It normally walks the very way the cursor showed, as a character on foot does, so a wall that appears in
 between does not change that way. If the way has to be searched again, for example because the mouse went to a window after the click, the new way is judged, and one that is too long is refused. For a blow of its own after a ride the animal may use one Move and no more, because the second takes the Standard action that the blow needs (seventh fault). The refusal then says that the mount would have no action left to attack. The end of the way could still cost it that action. The game lends the last few centimetres of a way a
-whole frame; a frame that would end beyond the first Move now ends with it. A way that names its start twice used to cost a ride up to two frames: one standing still, and as much again to come up to speed. On the way to an ordered attack, step or ride, the mount now goes straight on to the next point, as the game's own mover does in two of its modes, and walks the same way as with the start named once.
+whole frame; a frame that would end beyond the first Move now ends with it. A way that names its start twice used to cost a ride up to two frames: one standing still, and as much again to come up to speed. At a corner the game's mover runs on to the end of its frame and then comes round by halves, which costs about as much again. The offer counts neither. So on the way to an ordered attack, step or ride, the mount is kept to its way: it passes the repeated start at once, as the game's own mover can when it is forced along a line, the frame before a corner ends at the corner, and there it turns at once, as the game does at the start of a way. Each metre costs what it always costs. Every other movement turns as before.
 The check also holds after a load in the middle of a turn, when what was ridden before is worked out from its time and from the speed of the moment.
 
 **4. A full attack that was no longer offered.** When the rider's attack was stopped before its first blow, nothing was paid, yet the cursor offered one attack at most for the rest of the turn. The game marks an attack as used when its order starts.
@@ -44,7 +44,7 @@ has paid nothing for the way. Within one Move, and in real time, nothing changes
 
 ## Promise and result
 
-The cursor's promise was compared with both outcomes in 28 cases: the rider or the animal selected, each of them first in the initiative; in reach, a step away, at the end of a step, a ride away, after a step and after a ride. In each case the rolls of
+The cursor's promise was compared with both outcomes in 34 cases: the rider or the animal selected, each of them first in the initiative; in reach, a step away, at the end of a step, a ride away, after a step and after a ride. In each case the rolls of
 the one who was ordered are those the cursor offered, and the pair's other half strikes as this table says. Step, ride and payment agree too. With the animal selected it strikes alone, and its own reach counts.
 
 | Before the click, the rider selected | Rider | Animal with two natural attacks |

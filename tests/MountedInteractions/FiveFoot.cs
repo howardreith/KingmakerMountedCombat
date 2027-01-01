@@ -182,13 +182,16 @@ static class FiveFoot
 
     // The click on the enemy as the game takes it, and the order to its end.
     private static int struckRider, struckMount; private static float came;
+    // What the animal's Move had cost before the first blow: with the blow the game itself rounds a ride begun up to the whole Move.
+    private static float ridePaid;
     // With the animal selected the game's way for the cursor is the animal's own, and the order walks it as it was shown. When the mouse leaves for
     // a window right after the click that way is gone, and the animal's is searched anew, as the pair's always is for the rider.
     private static void Order(bool mouseLeaves = false, double seconds = 6)
     {
         int rider = Struck(table.Rider), mount = Struck(table.Mount); var metres = table.Came(table.Walker); Taken = false; var told = table.Warnings.Count;
         Table.Input(() => { if (table.Turn.IgnoreClick()) return; Taken = true; new Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler().OnClick(enemy.View.gameObject, enemy.Position, 0); if (mouseLeaves) Ground.MouseToWindow(); });
-        table.Seconds(seconds);
+        ridePaid = Table.Walked(table.Mount);
+        for (var frames = (int)Math.Ceiling(seconds / GameWorld.FrameSeconds); frames > 0; frames--) { table.Frames(1); if (Table.Standard(table.Mount) == 0 && Table.Standard(table.Rider) == 0) ridePaid = Table.Walked(table.Mount); }
         struckRider = Struck(table.Rider) - rider; struckMount = Struck(table.Mount) - mount; came = table.Came(table.Walker) - metres;
         Runner.Measured("the click was " + (Taken ? "taken" : "dropped") + "; then: came " + came.ToString("F3") + " m, rider " + struckRider + " blows, animal " + struckMount + "; paid: " + Budgets +
             (table.Warnings.Count > told ? "; told: " + string.Join(" | ", table.Warnings.Skip(told).ToArray()) : ""));
@@ -197,7 +200,7 @@ static class FiveFoot
 
     [Scenario("What is offered to the one who is ordered is what both make, whoever of the two is selected and whoever of them rolled the higher initiative",
         "rider: in reach", "rider: a step away", "rider: at the edge of a step", "rider: just beyond the shown step", "rider: just beyond the shown step, the way's start twice", "rider: a ride away", "rider: after a step", "rider: after a ride",
-        "animal: in reach", "animal: a step away", "animal: at the edge of a step", "animal: a ride away", "animal: after a step", "animal: after a ride", "animal: a tenth of a step left, 10 cm to go", "animal: a tenth of a step left, 10 cm to go, the way's start twice",
+        "animal: in reach", "animal: a step away", "animal: at the edge of a step", "animal: a ride away", "animal: after a step", "animal: after a ride", "animal: a step around a corner", "animal: a step around a corner, a long frame", "animal: a step around a corner at the end of a frame", "animal: a step around a corner at the end of a frame, the way's start twice", "rider: a step around a corner", "animal: a ride around a corner", "animal: a tenth of a step left, 10 cm to go", "animal: a tenth of a step left, 10 cm to go, the way's start twice",
         "rider: in reach, animal first", "rider: a step away, animal first", "rider: at the edge of a step, animal first", "rider: a ride away, animal first", "rider: after a step, animal first", "rider: after a ride, animal first",
         "animal: in reach, animal first", "animal: a step away, animal first", "animal: at the edge of a step, animal first", "animal: a ride away, animal first", "animal: after a step, animal first", "animal: after a ride, animal first")]
     static void Offered(string kind)
@@ -206,7 +209,11 @@ static class FiveFoot
         var by = kind.StartsWith("rider") ? table.Rider : table.Mount; var x = table.Walker.Position.x; var tenth = kind.Contains("a tenth");
         if (tenth) { Key(table, true); StepTo(table, x, 2.032f); Key(table, false); table.Moves(enemy, enemy.Position.x + Longer(by), table.Walker.Position.z); table.Frames(2); Runner.Measured("of the step " + (Step - Restart.Partner.MetersMovedByFiveFootStep).ToString("F3") + " m are left"); }
         Ground.StartTwice = kind.Contains("start twice");
-        if (by == table.Mount && !kind.Contains("after") && !tenth) { table.Moves(enemy, enemy.Position.x + Longer(by), 0); table.Frames(2); }
+        var bends = kind.Contains("a corner");
+        // The way leads ahead, to a corner, and there by a right angle to the enemy; 2.15 m in all until the animal can strike, 1.6 m until the rider can (whose step is offered no farther than that), 15.1 m for the ride.
+        if (bends) Behind(kind.Contains("end of a frame") ? 1.016f : 0.5f, kind.Contains("a ride") ? 15.1f : by == table.Mount ? 2.15f : 1.6f, by);
+        if (kind.Contains("long frame")) { GameWorld.FrameSeconds = 0.08f; table.Mount.View.AgentASP.MaxSpeedOverride = 8.128f; }
+        if (by == table.Mount && !kind.Contains("after") && !tenth && !bends) { table.Moves(enemy, enemy.Position.x + Longer(by), 0); table.Frames(2); }
         if (kind.Contains("after a step")) { Key(table, true); StepTo(table, x, 2.2f); Key(table, false); table.Moves(enemy, enemy.Position.x, 2.2f); table.Frames(2); }
         else if (kind.Contains("after a ride")) { table.WalkByMap(x, 4); table.Seconds(2); table.WalkByMap(x, 0); table.Seconds(2); }
         var offer = Look(by); var step = Restart.Partner.MetersMovedByFiveFootStep;
@@ -215,6 +222,26 @@ static class FiveFoot
         var stepped = Restart.Partner.MetersMovedByFiveFootStep - step;
         table.Check(offer.Needed == came > 0.01f && (offer.Needed && offer.Step) == (stepped > 0.01f), "it stands, steps or rides as offered: " + came + " m, of its step " + stepped + " m");
         table.Check(!offer.Needed || offer.Step || Table.Walked(table.Mount) > 0, "a ride is paid");
+        if (bends) table.Check(offer.Needed && offer.Step == !kind.Contains("a ride") && offer.Mount > 0, "the offer leads around the corner: " + offer);
+        if (bends && !offer.Step) Exact(0.5f, table.Walker.Position.z);
+    }
+
+    // The enemy around a right angle: so far ahead, then to the side, as many metres in all until the blow.
+    private static void Behind(float ahead, float metres, UnitEntityData by)
+    {
+        var from = table.Walker.Position; var corner = new Vector3(from.x + ahead, 0, from.z);
+        table.Moves(enemy, corner.x, corner.z + metres - ahead + Reach + Longer(by)); table.Frames(2);
+        Ground.Barrier = (start, end) => start.x < corner.x - 0.01f && Math.Abs(end.z - corner.z) > 0.01f ? 0.05f : (float?)null;
+        Ground.Around = corner;
+    }
+
+    // What a ride from rest costs until the blow at its end: each leg but the last its metres at the mover's speed, the last whole frames,
+    // and all together no more than the one Move. No frame is paid for nothing, and none is free.
+    private static void Exact(params float[] legs)
+    {
+        var speed = table.Mount.View.AgentASP.MaxSpeed; var frame = speed * GameWorld.FrameSeconds;
+        var seconds = legs.Take(legs.Length - 1).Sum() / speed + (float)Math.Ceiling(legs.Last() / frame - 0.001f) * GameWorld.FrameSeconds;
+        table.Check(Math.Abs(ridePaid - Math.Min(3, seconds)) < 0.002f, "a ride of " + string.Join(" + ", legs.Select(leg => leg.ToString("F3")).ToArray()) + " m costs " + Math.Min(3, seconds).ToString("F3") + " s, paid " + ridePaid.ToString("F3"));
     }
 
     [Scenario("The cursor promises the rider's attacks as they are made", "in reach", "a short step away", "nearly a whole step away", "farther than a step", "far away", "after a step", "after a ride", "after a ride, a step away")]
@@ -359,6 +386,7 @@ static class FiveFoot
         table.Check(Taken && (within ? Table.Walked(table.Walker) <= 3 : Table.Walked(table.Walker) > 3), "the one who walks comes there, and that takes " + (within ? "one Move" : "more than one Move"));
         table.Check(struckRider == (kind.StartsWith("rider") ? 1 : 0) && struckMount == (within ? 1 : 0), "blows: rider " + struckRider + ", animal " + struckMount);
         table.Check(Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position) <= Reach + Longer(by) + 0.005f, "the one who is ordered stands in reach: " + Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position).ToString("F3") + " m of " + (Reach + Longer(by)).ToString("F3"));
+        if (within) Exact(came);
         // By the game's own question: who rode or walked too far has no Standard action; the rider, who sat, keeps it for whatever comes next, unless the rider struck.
         table.Check(table.Mount.HasStandardAction() == (walks || kind.StartsWith("rider") && Table.Walked(table.Mount) <= 3) && table.Rider.HasStandardAction() == (!walks && !kind.StartsWith("rider")), "who has a Standard action left: animal " + table.Mount.HasStandardAction() + ", rider " + table.Rider.HasStandardAction());
         table.Check(Table.Standard(table.Mount) == (within ? 6 : 0) && Table.Standard(table.Rider) == (kind.StartsWith("rider") ? 6 : 0), "who strikes pays with the Standard action, nobody else");

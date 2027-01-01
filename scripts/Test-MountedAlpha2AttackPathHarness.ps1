@@ -97,6 +97,8 @@ $members=[ordered]@{
  'ADAPTER_STEP_SPENT'=(Extract $adapter 'internal bool StepIsSpent(UnitEntityData actor)')
  'ADAPTER_HAS'=(Extract $adapter 'internal bool HasGrantedMovement(UnitEntityData actor, bool step, bool singleMove)')
  'ADAPTER_FIRST_TICK'=(Extract $adapter 'internal bool FirstTickOnly(UnitEntityData actor, bool step, bool singleMove)')
+ 'STEERING_KEEP_TO_WAY'=(ExtractRegion ([IO.File]::ReadAllText((Join-Path $integration 'MountedAgentSteering.cs'))) '        // What a place may be off and still be the same one' '        private static FieldInfo Field(')
+ 'CONTROLLER_ORDERED_ATTACKER'=(ExtractExpression $controller 'internal UnitEntityData OrderedAttacker =>')
  'CONTROLLER_STOCK_ROUTE'=(Extract $controller 'public bool TryRouteMountedStockAttack(UnitCommands commands, UnitCommand command)')
  'CONTROLLER_ACCEPT_REQUEST'=(Extract $controller 'private bool AcceptStockRequest(')
  'CONTROLLER_STOCK_CLICK'=(Extract $controller 'private MountedStockClick ObserveStockClick(')
