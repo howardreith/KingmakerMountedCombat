@@ -344,26 +344,37 @@ namespace KingmakerMountedCombat.Diagnostics
             bearBoarCold["finished"] = true;
         }
 
-        // The owner alone is sent nine metres on by the player's own ground order. Nobody orders the companion: what it does then is its own following.
+        // The player's own ground orders on foot. First the owner alone goes nine metres on: the game has no rule that sends a companion after its owner, so
+        // it stays where it is. Then both are selected and ordered together, as a player moves them, and the companion comes along by its own move.
         private IEnumerator RecoveryColdFollow(UnitEntityData rider, UnitEntityData mount, JObject result) => HeldSelection(RecoveryFollowOrders(rider, mount, result), result, "Recovery cold selection");
 
         private IEnumerator RecoveryFollowOrders(UnitEntityData rider, UnitEntityData mount, JObject result)
         {
+            result["ai"] = (bool)PartyAi.GetValue(mount);
+            yield return RecoveryWalk(new[] { rider }, rider, mount, points => points.OrderByDescending(point => BannerDistance(point, mount.Position)), result);
+            var together = new JObject();
+            result["together"] = together;
+            yield return RecoveryWalk(new[] { rider, mount }, rider, mount, points => points.OrderBy(point => BannerDistance(point, mount.Position)), together);
+        }
+
+        private IEnumerator RecoveryWalk(UnitEntityData[] ordered, UnitEntityData rider, UnitEntityData mount, Func<IEnumerable<Vector3>, IEnumerable<Vector3>> first, JObject result)
+        {
             Func<JArray> places = () => new JArray(StrikeXYZ(rider.Position), StrikeXYZ(mount.Position), Math.Round(BannerDistance(rider.Position, mount.Position), 2));
-            var goal = PlacementOrigins(rider.Position, 9f).Where(point => ObstacleAnalyzer.GetArea(point) == ObstacleAnalyzer.GetArea(rider.Position) &&
-                BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(rider.Position, point), point) < .3f).Select(point => (Vector3?)point).OrderByDescending(point => BannerDistance(point.Value, mount.Position)).FirstOrDefault();
+            var goal = first(PlacementOrigins(rider.Position, 9f).Where(point => BannerDistance(rider.Position, point) > 7 && ObstacleAnalyzer.GetArea(point) == ObstacleAnalyzer.GetArea(rider.Position) &&
+                BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(rider.Position, point), point) < .3f)).Select(point => (Vector3?)point).FirstOrDefault();
             if (goal == null) throw new InvalidOperationException("The owner has no clear way of nine metres");
-            result["goal"] = StrikeXYZ(goal.Value); result["ai"] = (bool)PartyAi.GetValue(mount); result["before"] = places();
-            SelectionManager.Instance.SelectUnit(rider.View, true, true, false);
+            result["goal"] = StrikeXYZ(goal.Value); result["before"] = places();
+            SelectionManager.Instance.SelectUnit(ordered[0].View, true, true, false);
+            foreach (var unit in ordered.Skip(1)) SelectionManager.Instance.SelectUnit(unit.View, false, true, false);
             result["selected"] = new JArray(SelectionManager.Instance.SelectedUnits.Select(unit => (object)PlanName(unit)).ToArray());
             ClickGroundHandler.MoveSelectedUnitsToPoint(PlanOnSurface(goal.Value), false);
             var orders = new JArray();
             result["orders"] = orders;
             Action watch = () => { foreach (var command in mount.Commands.Raw.Where(command => command != null)) { var kind = command.GetType().Name; if (!orders.Any(one => (string)one == kind)) orders.Add(kind); } };
             var given = elapsedSeconds;
-            yield return PlanWait(() => { watch(); return elapsedSeconds - given > 1 && rider.Commands.Empty; }, 25, "the owner's walk");
+            yield return PlanWait(() => { watch(); return elapsedSeconds - given > 1 && ordered.All(unit => unit.Commands.Empty); }, 25, "the walk");
             var still = elapsedSeconds; var at = mount.Position;
-            yield return PlanWait(() => { watch(); if (BannerDistance(mount.Position, at) > .1f) { at = mount.Position; still = elapsedSeconds; } return elapsedSeconds - still >= 2; }, 25, "the companion beside its owner");
+            yield return PlanWait(() => { watch(); if (BannerDistance(mount.Position, at) > .1f) { at = mount.Position; still = elapsedSeconds; } return elapsedSeconds - still >= 2; }, 25, "the companion at rest");
             result["after"] = places();
         }
 
@@ -378,7 +389,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 foreach (var unit in held.Keys) unit.IsAIEnabled = false;
-                var point = PlacementOrigins(rider.Position, 5f, 6f, 7f).First(spot => BannerDistance(spot, mount.Position) > 3f && ObstacleAnalyzer.GetArea(spot) == ObstacleAnalyzer.GetArea(rider.Position));
+                var point = PlacementOrigins(rider.Position, 5f, 6f, 7f).First(spot => BannerDistance(spot, rider.Position) > 3.5f && BannerDistance(spot, mount.Position) > 3f && ObstacleAnalyzer.GetArea(spot) == ObstacleAnalyzer.GetArea(rider.Position));
                 var foe = service.Spawn(rider, mount, point, request.RunId, true, false);
                 foe.Stats.HitPoints.BaseValue = 256;
                 result["foe"] = new JObject { ["id"] = foe.UniqueId, ["blueprint"] = foe.Blueprint.AssetGuid, ["hostile"] = service.BidirectionalHostilityVerified };

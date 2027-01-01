@@ -435,11 +435,11 @@ public static class CompanionRecoveryProbe
 
     // ---- the owner's walk in a loading run: the product's own steps and its own guarded return of the selection, stopped in each of its two waits
     static int reselected; static List<UnitEntityData> chosen;
-    public static bool Origins(ref List<UnityEngine.Vector3> __result) { __result = new List<UnityEngine.Vector3> { new UnityEngine.Vector3(9f, 0f, 0f) }; return false; }
+    public static bool Origins(UnityEngine.Vector3 start, ref List<UnityEngine.Vector3> __result) { __result = new List<UnityEngine.Vector3> { start, start + new UnityEngine.Vector3(9f, 0f, 0f), start - new UnityEngine.Vector3(9f, 0f, 0f) }; return false; }
     public static bool Region(ref uint __result) { __result = 1; return false; }
     public static bool Straight(UnityEngine.Vector3 end, ref UnityEngine.Vector3 __result) { __result = end; return false; }
     public static bool Surface(UnityEngine.Vector3 point, ref UnityEngine.Vector3 __result) { __result = point; return false; }
-    public static bool SelectOne() { chosen.Clear(); chosen.Add(cast[0]); return false; }
+    public static bool SelectOne(bool single) { if (single) chosen.Clear(); chosen.Add(cast[single ? 0 : 1]); return false; }
     public static bool Reselect(ref bool __result) { reselected++; chosen.Clear(); chosen.AddRange(new[] { cast[0], cast[2] }); __result = true; return false; }
     static void Follow(Game game)
     {
@@ -449,22 +449,23 @@ public static class CompanionRecoveryProbe
         try
         {
             var box = Blank<Kingmaker.UI.Selection.SelectionManager>(); chosen = new List<UnitEntityData>(); Set(box, "SelectedUnits", chosen); shown.GetSetMethod(true).Invoke(null, new object[] { box });
-            foreach (string wait in new[] { "walk", "settling" }) foreach (string stop in new[] { "nothing", "dialog", "phase", "pair" })
+            foreach (string wait in new[] { "walk", "settling", "together" }) foreach (string stop in new[] { "nothing", "dialog", "phase", "pair" })
             {
-                object host = Host(game, true); Set(host, "heldReturns", Activator.CreateInstance(hostType.GetField("heldReturns", F).FieldType)); var result = new JObject(); var failures = (List<string>)Get(host, "coldFailures"); chosen.Clear(); chosen.AddRange(new[] { cast[0], cast[2] }); reselected = 0; bool alone = false;
+                object host = Host(game, true); Set(host, "heldReturns", Activator.CreateInstance(hostType.GetField("heldReturns", F).FieldType)); var result = new JObject(); var failures = (List<string>)Get(host, "coldFailures"); chosen.Clear(); chosen.AddRange(new[] { cast[0], cast[2] }); reselected = 0; bool alone = false, stopped = false;
                 foreach (int i in new[] { 0, 1 }) Set(cast[i], "Commands", new UnitCommands(cast[i])); var walk = ((Kingmaker.UnitLogic.Commands.Base.UnitCommand[])Get(Get(cast[0], "Commands"), "m_Commands")); walk[0] = Blank<UnitMoveTo>();
                 string why = Drive(host, Flat(game, host, true, (IEnumerator)Call(host, "RecoveryColdFollow", cast[0], cast[1], result)), i =>
                 {
                     if (i == 1) alone = chosen.Count == 1 && chosen[0] == cast[0];
                     if (i == 5) { walk[0] = null; Set(cast[0], "m_Position", new UnityEngine.Vector3(9f, 0f, 0f)); Set(cast[1], "m_Position", new UnityEngine.Vector3(7f, 0f, 0f)); }
-                    if (i != (wait == "walk" ? 3 : 7) || stop == "nothing") return true;
+                    if (stop == "nothing" || stopped || (wait == "together" ? result["together"] == null || result["together"]["selected"] == null : i != (wait == "walk" ? 3 : 7))) return true;
+                    stopped = true;
                     if (stop == "dialog") { dialog = true; return false; }
                     if (stop == "phase") phaseLock.Dispose(); else Set(cast[0].Descriptor, "m_Pet", (UnitReference)cast[3]);
                     return true;
                 });
-                bool back = (bool)result["reselected"]; int asked = reselected; bool passed = stop == "nothing", over = result["after"] != null; string said = wait + ", " + stop + ": " + why + "; returned " + back + ", " + asked + " time(s); " + string.Join(" | ", failures.ToArray());
-                if (passed) { Check(why == null && alone && over && back && asked == 1 && failures.Count == 0 && chosen.Count == 2, "the owner's walk ends with the selection it found: " + said); continue; }
-                Check(why != null && alone && !over && !back && asked == 0 && chosen.Count == 1 && failures.Count == 1 && failures[0].Contains("Recovery cold selection") && !(bool)Call(host, "ReturnHeld") && reselected == 0, "a walk that is stopped selects nothing while the run may not go on, and fails: " + said);
+                bool back = (bool)result["reselected"]; int asked = reselected; bool passed = stop == "nothing", both = result["together"] != null && result["together"]["selected"] != null && string.Join(",", result["together"]["selected"].Select(unit => (string)unit).ToArray()) == "rider,riderMount", over = result["together"] != null && result["together"]["after"] != null; string said = wait + ", " + stop + ": " + why + "; returned " + back + ", " + asked + " time(s); " + string.Join(" | ", failures.ToArray());
+                if (passed) { Check(why == null && alone && both && over && back && asked == 1 && failures.Count == 0 && chosen.Count == 2, "the owner's walk ends with the selection it found: " + said); continue; }
+                Check(why != null && alone && !over && !back && asked == 0 && both == (wait == "together") && chosen.Count == (both ? 2 : 1) && failures.Count == 1 && failures[0].Contains("Recovery cold selection") && !(bool)Call(host, "ReturnHeld") && reselected == 0, "a walk that is stopped selects nothing while the run may not go on, and fails: " + said);
                 if (stop != "dialog") continue;
                 dialog = false; Check((bool)Call(host, "ReturnHeld") && (bool)Call(host, "ReturnHeld") && reselected == 1 && chosen.Count == 2 && (bool)result["reselected"] && failures.Count == 1, "once the dialog is gone the selection goes back once, and the failure stays: " + said);
             }

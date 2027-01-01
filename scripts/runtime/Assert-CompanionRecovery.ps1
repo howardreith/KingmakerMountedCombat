@@ -1104,11 +1104,16 @@ function Assert-RecoveryFormer($Run, [string]$Camp, [string]$Before, [string]$Af
     if (@($said.Values | Select-Object -Unique).Count -ne 1) { throw "The rest did not treat both alike: $(@($Units | ForEach-Object { "$_ $($said[$_])" }) -join ' | ')." }
 }
 # A creature that a spell called up: its caster's, no companion, without the mark; killed by the hostile's blow, and nothing in the rest was for it.
-function Assert-RecoverySummoned($Run, [string]$Cast, [string]$Death, [string]$Camp, [string]$Unit, [string]$Caster, [string]$By) {
+function Assert-RecoverySummoned($Run, [string]$Cast, [string]$Death, [string]$Camp, [string]$Unit, [string]$Caster, [string]$By = '') {
     $call = (Get-KmcPlanRow $Run $Cast).result; $row = Get-KmcPlanRow $Run $Death; $id = [string]$Run.units.$Unit.id; $born = Get-KmcPlanField $call 'summoned'; $dead = Get-KmcPlanField $row.result 'killed'
     if ($null -eq $born -or [string]$born.id -cne $id -or [string]$call.summoner -cne [string]$Run.units.$Caster.id -or $born.conscious -ne $true -or $born.isPet -ne $false -or $born.resurrectOnRest -ne 0) { throw "$Cast called up no creature of $Caster that a rest passes over." }
     if ($null -eq $dead -or [string]$dead.id -cne $id -or $dead.dead -ne $true -or $dead.finallyDead -ne $true) { throw "$Death did not kill $Unit for good." }
-    Assert-RecoveryBlow $Run $Death $Unit $By $dead
+    if ($By) { Assert-RecoveryBlow $Run $Death $Unit $By $dead }
+    else {   # By the declared wounds, with nobody else's hand in it: whole until then, and what they left is what it died with.
+        $wound = @($Run.plan.steps | Where-Object { $_.id -ceq $Death })[0]; $hit = @($Run.events | Where-Object { [string]$_.step -ceq $Death -and [string]$_.k -ceq 'deal' })
+        if ([string]$wound.do -cne 'inject' -or [string]$wound.unit -cne $Unit -or -not (Test-KmcPlanInteger (Get-KmcPlanField $wound 'damage')) -or $hit.Count) { throw "$Death is not the declared wounds of $Unit alone." }
+        if ($born.hp -ne $born.maxHp -or $dead.hp -ne $born.maxHp - $wound.damage -or $row.result.after -ne $dead.hp) { throw "The wounds of $Death took $Unit from $($born.hp) of $($born.maxHp) hit points to $($row.result.after), and it died with $($dead.hp)." }
+    }
     $log = Get-RecoveryLog $Run; $from = (Get-KmcPlanRow $Run $Camp).result.from
     $fell = @($log | Where-Object { [string]$_.k -ceq 'life' -and [string](Get-KmcPlanField $_ 'id') -ceq $id -and [string]$_.state -ceq 'Dead' }); if ($fell.Count -ne 1 -or [string]$fell[0].step -cne $Death) { throw "The record of the lives has $($fell.Count) deaths of $Unit." }
     foreach ($one in $fell + @($log | Where-Object { [string]$_.k -ceq 'finally' -and [string](Get-KmcPlanField $_ 'id') -ceq $id })) { if ([string]$one.step -cne $Death -or $one.f -gt $dead.frame -or $one.is.hp -ne $dead.hp) { throw "The game's word of the death of $Unit (row $($one.n)) is not of the death that $Death confirmed." } }

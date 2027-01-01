@@ -80,7 +80,7 @@ These plans add what the first ones leave open. In each a disposable hostile kil
 | `recovery-druid-fight` | a Ranger's Horse and a Druid's Riding Dog, ridden | owners who never were Cavaliers since their retraining |
 | `recovery-door-fight` | Horse and stock Dog, twice, in two fights | the first death leaves Death's Door, the second is final |
 | `recovery-next-fight` | Horse and Riding Dog, ridden | Mount on a dead animal is refused; a camp whose window is closed again revives nobody; after the full camp each pair fights in turns, with the order of the turns and what its ride, the rider's attack and the animal's own attack after it cost |
-| `recovery-former-summon` | Horse, stock Dog and a creature called up by a spell | both owners then lose the feature that gave the animal; the rest must treat the former Horse as the game's own former Dog |
+| `recovery-former-summon` | Horse, stock Dog and a creature called up by a spell | both owners then lose the feature that gave the animal; the rest must treat the former Horse as the game's own former Dog. The creature is called up after the fight and dies by wounds: the test driver admits nobody new to the party while a hostile is there |
 | `recovery-wolf-fight` | Ekundayo's Wolf ridden, the Giant Centipede with nobody on it, on disposable Fighters | the Centipede has no seat and is never offered for riding |
 | `recovery-conditions-fight` | Horse and stock Dog, nobody on them, with the same curse, fatigue and carried disease | whom Raise Dead and Resurrection would take; what the living lose and keep |
 | `recovery-rider-fight` | stock Dog, nobody on it | the rider knocked out beside a healthy Horse |
@@ -89,13 +89,13 @@ These plans add what the first ones leave open. In each a disposable hostile kil
 
 The four `deadsave` and `wellsave` plans now have such a fight too; earlier runs of them had wounds. The engine writes a save after one only if the hostile, its group, its faction and its memory are gone and every unit of the world stands in a faction of the game's own library.
 
-A loading run now also sends the owner alone nine metres on and records that the companion comes after it by itself, and its second death is damage of a hostile in a fight.
+A loading run now also gives the player's ground orders on foot. The game has no rule that sends a companion after its owner: when the owner alone is ordered, a companion stays where it is. Then both are ordered together, and the companion comes along by its own move. Its second death is damage of a hostile in a fight.
 
 What counts as a hostile's kill: the last damage to the animal in that step comes from an attack the hostile was ordered to make and that hit; it took the animal from alive to below the game's threshold (its constitution below zero); the game called it dead in the same frame; both were in combat; and the roll met the animal under exactly the rider the plan names, or under nobody.
 
 A plan over a save takes the pair as the save holds it: nobody is hired and nobody gains a level first. The save must be the one of the same number, checked on disk again before the launch and in the verdict. The first look at rider and Horse, alive or finally dead, and the companion rank must be what the earlier run recorded at its save. The run may load that one save once and write one new one beside it. Only the plan run opens the temporary publication of the Cavalier class that its retraining needs; the loading run after it has none.
 
-The driver keeps every unit's own mind still during a plan, and the game writes that switch into its saves. A save plan therefore gives each unit its own value back for the write. The saves written before this change hold the animals with their mind off, so no following was judged on them.
+The driver keeps every unit's own mind still during a plan, and the game writes that switch into its saves. A save plan therefore gives each unit its own value back for the write. The saves written before this change hold the animals with their mind off.
 
 ### Which plan answers which question
 

@@ -144,11 +144,21 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         $was = Get-RecoverySeen $run 'loaded' 'riderMount'; $is = Get-RecoverySeen $run 'woke' 'riderMount'
         Assert-RecoveryAlive $run $is 'riderMount' 'The companion after the first rest'; Assert-RecoverySameAnimal $was $is 'The companion after the first rest'
     }
-    Step 'it follows its owner' {
-        $f = (Get-KmcPlanRow $run 'follow').result; $was = @($f.before); $is = @($f.after)
-        if ((Get-KmcPlanField $f 'reselected') -ne $true) { throw 'The selection was not returned after the walk.' }; if ($f.ai -ne $true -or (@($f.selected) -join ',') -cne 'rider' -or $was.Count -ne 3 -or $is.Count -ne 3) { throw 'The walk was not the owner''s alone.' }
-        $way = @(foreach ($k in 0,1) { [Math]::Sqrt([Math]::Pow([double]$is[$k][0] - [double]$was[$k][0], 2) + [Math]::Pow([double]$is[$k][2] - [double]$was[$k][2], 2)) })
-        if ($way[0] -lt 7 -or $way[1] -lt 3 -or [double]$is[2] -gt 6 -or @($f.orders).Count -lt 1) { throw "The owner went $([Math]::Round($way[0], 1)) m and the companion $([Math]::Round($way[1], 1)) m, and they stand $($is[2]) m apart (its own orders: $(@($f.orders) -join ', '))." }
+    # Two ground orders on foot. The game sends no companion after its owner: ordered alone, the owner leaves it behind, with no order of its own. Ordered together, both go.
+    Step 'it goes with its owner' {
+        $f = (Get-KmcPlanRow $run 'follow').result; $both = Get-KmcPlanField $f 'together'
+        if ((Get-KmcPlanField $f 'reselected') -ne $true) { throw 'The selection was not returned after the walk.' }; if ($both -isnot [pscustomobject]) { throw 'The pair was not ordered together.' }
+        $at = $null
+        foreach ($walk in @(@($f, 'rider', 'alone'), @($both, 'rider,riderMount', 'together'))) {
+            $one = $walk[0]; $was = @(Get-KmcPlanField $one 'before'); $is = @(Get-KmcPlanField $one 'after'); $orders = @(Get-KmcPlanField $one 'orders')
+            if ((@(Get-KmcPlanField $one 'selected') -join ',') -cne $walk[1] -or $was.Count -ne 3 -or $is.Count -ne 3) { throw "The walk $($walk[2]) was not ordered to $($walk[1])." }
+            $way = @(foreach ($k in 0,1) { [Math]::Sqrt([Math]::Pow([double]$is[$k][0] - [double]$was[$k][0], 2) + [Math]::Pow([double]$is[$k][2] - [double]$was[$k][2], 2)) })
+            $said = "The owner went $([Math]::Round($way[0], 1)) m and the companion $([Math]::Round($way[1], 1)) m, and they stand $($is[2]) m apart $($walk[2]) (its own orders: $($orders -join ', '))."
+            if ($walk[2] -ceq 'alone') { if ($f.ai -ne $true -or $way[0] -lt 7 -or $way[1] -gt 0.5 -or $orders.Count) { throw $said } }
+            elseif ($way[0] -lt 3 -or $way[1] -lt 3 -or [double]$is[2] -gt 6 -or $orders -cnotcontains 'UnitMoveTo') { throw $said }
+            # The second walk begins where the first one ended.
+            if ($null -ne $at) { foreach ($k in 0,1) { if ([Math]::Abs([double]$was[$k][0] - [double]$at[$k][0]) + [Math]::Abs([double]$was[$k][2] - [double]$at[$k][2]) -gt 0.5) { throw 'The two walks do not belong together.' } } }; $at = $is
+        }
     }
     Step 'the second death' {
         Assert-RecoveryDeath $run 'dies' 'riderMount' ''; $r = (Get-KmcPlanRow $run 'dies').result; $deal = Get-KmcPlanField $r 'deal'

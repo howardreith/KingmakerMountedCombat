@@ -211,8 +211,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         # From there to the next rest it is given no order and no rider; the reader, not this rule, decides whether the rest brought it back.
         if (Get-KmcPlanField $step 'kills') {
             $dies = [string]$(if ($do -ceq 'inject') { $step.unit } else { $step.target })
-            # A summoned creature (its name begins with s-) may be declared to die too, by a hostile alone; it never carries anybody.
-            if (-not $recovery -or -not $policy -or ($dies -cnotlike '*Mount' -and ($dies -cnotlike 's-*' -or $do -cne 'attack')) -or $fallen[$dies] -or ($do -ceq 'attack' -and [string]$step.actor -cnotlike 't-*') -or
+            # A summoned creature (its name begins with s-) may be declared to die too, by a hostile or by wounds; it never carries anybody.
+            if (-not $recovery -or -not $policy -or ($dies -cnotlike '*Mount' -and ($dies -cnotlike 's-*' -or $null -ne (Get-KmcPlanField $step 'kill'))) -or $fallen[$dies] -or ($do -ceq 'attack' -and [string]$step.actor -cnotlike 't-*') -or
                 ($do -ceq 'inject' -and $null -eq (Get-KmcPlanField $step 'damage') -and $null -eq (Get-KmcPlanField $step 'kill')) -or
                 [bool]$ridden[$dies -creplace 'Mount$', ''] -ne [bool](Get-KmcPlanField $step 'unseats')) { Fail "$where declares no death of a living companion." }
             # With Death's Door the first death is not final: that companion is up again when the fight is over.
