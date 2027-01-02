@@ -116,7 +116,9 @@ namespace KingmakerMountedCombat.Integration
                                     Latest.TryGetValue(rider, out var latest) && ReferenceEquals(latest, turn) && CavalierTacticianService.Graph != null &&
                                     place != 0 && Place(game, rider) == place &&
                                     // The game's own walk over its units passes over those who are not in the game: a companion on the bench and his animal.
-                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All, game.State.Units.All, null) && ++looks < Looks)
+                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All, game.State.Units.All,
+                                        // While the next level's window is open the new animal is still waiting to be created.
+                                        CavalierExistingPetPrerequisite.WaitingUnit(id)) && ++looks < Looks)
                                     DelayedInvoker.InvokeInFrames(look, 1);
                             }
                             catch (Exception error) { CavalierTacticianService.Report("Horse retraining check failed: " + error); }

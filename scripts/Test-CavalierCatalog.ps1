@@ -49,5 +49,7 @@ foreach ($file in $art) {
 }
 Write-Output '  The product embeds the six order pictures of the art manifest.'
 Write-Output ('  The public switch is ' + $(if ($switch[0].Groups[1].Value -ceq 'true') { 'ON: ordinary play offers the class once it validates' } else { 'OFF: ordinary play never offers the class' }))
+# A Paw rider of an earlier build, reduced from a save that one of the project's own test runs wrote.
+[CavalierChassisProbe]::OlderPaw = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'cavalier\fixtures\older-paw-1452ee68.json'))
 try { exit ([CavalierChassisProbe]::RunCatalog($kmc, $dump, $prior)) }
 catch { Write-Output $_.Exception.ToString(); exit 1 }

@@ -616,6 +616,7 @@ public static partial class CavalierChassisProbe
             Check(records == 20 * 2 * finished.Length, "C08A-1 " + records + " complete level records on the paths of " + finished.Length + " finished orders (240 with all six)");
             CatalogPreviews(n, graph);
             CatalogTabs(n, graph);
+            CatalogRetraining(n, graph);
             CatalogRemoval(n, graph);
             CatalogBars(n, graph);
             CatalogFavored();

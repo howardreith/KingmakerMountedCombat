@@ -734,13 +734,16 @@ public static partial class CavalierChassisProbe
         LevelUp plain = start(1, known2); plain.Take(ordinary, focus); plain.Take(slot, n.ShieldFocus);
         Check(freely.StartsWith("CanSelect+CanSelect") && blocked == "Forbidden+Forbidden+Forbidden" && again == freely && anew == blocked && rows(plain, ordinary) == freely,
             "C05A-2 the second list shows every weapon as blocked while none can be taken, as free again after Back on Shield Focus, and the ordinary feat's own list is never touched: " + freely + " / " + blocked);
-        two.Back(slot);
-        Check(two.Take(slot, shield) && two.Complete && two.Commit().EndsWith("ShieldFocus+MountedShieldFeature"), "C05A-2 one step Back and the slot takes Mounted Shield");
+        // The states themselves, for the record: what each row of the list shows at every step, and what the character has learned at the end.
+        Console.WriteLine("  OBSERVED KI10A2 rows of the second list (Longsword+Greataxe+Rapier): before Shield Focus " + freely + "; after it " + blocked + "; after Back on it " + again + "; taken once more " + anew + "; the ordinary feat's own list " + rows(plain, ordinary));
+        two.Back(slot); bool offered = two.Take(slot, shield) && two.Complete; string learned = two.Commit();
+        Console.WriteLine("  OBSERVED KI10A2 committed after one step Back, with Mounted Shield taken instead: " + learned);
+        Check(offered && learned.EndsWith("ShieldFocus+MountedShieldFeature"), "C05A-2 one step Back and the slot takes Mounted Shield: " + learned);
         two = start(1, known2); two.Take(slot, focus); two.Take(ordinary, n.ShieldFocus); two.Back(ordinary);
         Check(two.Second(sword) && two.Take(ordinary, n.ShieldFocus) && two.Complete && two.Commit() == two.Feats && two.Feats.EndsWith("WeaponFocus+ShieldFocus"),
-            "C05A-2 or Back on Shield Focus: the weapon is taken, then Shield Focus, replayed and committed alike");
+            "C05A-2 or Back on Shield Focus: the weapon is taken, then Shield Focus, replayed and committed alike: " + LevelUp.Known(two.Unit));
         var free = start(1, known2); free.Take(ordinary, focus); free.Take(slot, n.ShieldFocus);
-        Check(free.Controller.SelectFeature(free.Open(ordinary).Next, axe) && free.Complete, "C05A-2 the ordinary feat's own second step is never restricted by the slot");
+        Check(free.Controller.SelectFeature(free.Open(ordinary).Next, axe) && free.Complete, "C05A-2 the ordinary feat's own second step is never restricted by the slot: " + free.Commit());
 
         // Fencing Grace: a feat whose own list can be used up. No mounted feat can be taken here (no Mobility rank).
         var used = new IFeatureSelectionItem[] { finesse, rapier, rapierGrace }; var able = new IFeatureSelectionItem[] { finesse, rapier };

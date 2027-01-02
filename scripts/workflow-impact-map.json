@@ -229,7 +229,8 @@
         "scripts/cavalier/CavalierCatalogProbe.cs",
         "scripts/cavalier/CavalierCatalogCases.cs",
         "scripts/cavalier/CavalierCatalogSafety.cs",
-        "scripts/cavalier/fixtures/prior-identities-607afd67.txt"
+        "scripts/cavalier/fixtures/prior-identities-607afd67.txt",
+        "scripts/cavalier/fixtures/older-paw-1452ee68.json"
       ],
       "focusedTests": [
         "Test-CavalierCatalog.ps1",
