@@ -1,6 +1,6 @@
-Twenty-five faults built into the mod, one at a time, with the tests of commit 4622ec04d (faults 1 to 12), adf4f8cd5 (faults 13 to 16), 29b0bf21a (faults 17 to 20) and 4e639b9b3 (faults 21 to 25) (KI12B), offline on the development machine, no game started, 1 January 2027. Faults 5 to 12 are the counterexamples of the second review, faults 13 to 16 those of the third, faults 17 to 20 those of the fourth, faults 21 to 25 those of the fifth.
+Twenty-nine faults built into the mod, one at a time, with the tests of commit 4622ec04d (faults 1 to 12), adf4f8cd5 (faults 13 to 16), 29b0bf21a (faults 17 to 20), 4e639b9b3 (faults 21 and 23 to 25) and 55beef6e6 (faults 22 and 26 to 29) (KI12B), offline on the development machine, no game started, 1 January 2027. Faults 5 to 12 are the counterexamples of the second review, faults 13 to 16 those of the third, faults 17 to 20 those of the fourth, faults 21 to 25 those of the fifth, faults 26 to 29 those of the sixth.
 For each: the changed file and line, scripts/Build-Local.ps1 -Configuration Release, then the tests on that build; the source was put back each time.
-Faults 5 and 10 to 25 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. A first form of fault 14 held back the whole event of setting out, and the earlier check of the time noticed it, not the one that was corrected. The fifth review named for fault 22 an observer that stops the rider's own agent; that changes nothing, because the game rests this agent in every frame, so the fault changes its speed limit instead. The forms recorded here replace them.
+Faults 5 and 10 to 29 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. A first form of fault 14 held back the whole event of setting out, and the earlier check of the time noticed it, not the one that was corrected. The fifth review named for fault 22 an observer that stops the rider's own agent; that changes nothing, because the game rests this agent in every frame, so the fault changes its speed limit instead. The forms recorded here replace them.
 == Fault 1: The list of characters is compared by id instead of by object
 src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
 - if (!ReferenceEquals(one[index], other[index])) return false;
@@ -213,6 +213,12 @@ src/KingmakerMountedCombat/Integration/MountedWorldService.cs
 + internal void UpdatePairs() { if (Kingmaker.UI.ClickPointerManager.Instance != null) foreach (var mark in Kingmaker.UI.ClickPointerManager.Instance.UnitMarks.ToArray()) if (ForActor(mark.Key) != null && mark.Value != null && mark.Value.IsVisible && (mark.Key.Commands.Move == null || mark.Key.Commands.Move.IsFinished)) Kingmaker.UI.ClickPointerManager.Instance.UnitMarks.Remove(mark.Key);
 DLL SHA-256 4edac5ea466f26f19d56ab232fd39a33f9f1f777ec14f67c34acf66252876db0
 New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time, stopped": FAIL: Expected: Mount's marker is seen at its place exactly while its order lasts, not in frame 26: True/True at (0.0, 0.0, 0.0) with 0
+== Fault 22: The observer slows the rider's own agent when it finds a marker that nobody ordered (review 5, finding 2)
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- if (markerReported.TryGetValue(relationship, out var last) && last == key) return;
++ if (pairClass == MountedMarkerClass.InternalMoveRequestsMarker) rider.View.MovementAgent.MaxSpeedOverride = 2f; if (markerReported.TryGetValue(relationship, out var last) && last == key) return;
+DLL SHA-256 fd8285dc9cb49231177e7392c02f29c23bbdf0b5188b533b00bb2244c27e5bff
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.ObserverTells:in real time": FAIL: Expected: the observer only looks: Rider.RiderMovementAgent.<MaxSpeedOverride>k__BackingField=none -> Rider.RiderMovementAgent.<MaxSpeedOverride>k__BackingField=2 (1)
 == Fault 23: After a ride the rider does not get the game's own way of moving back (review 5, finding 3)
 src/KingmakerMountedCombat/Integration/KingmakerMountedPairRuntime.cs
 - riderStockAgent.enabled = riderStockAgentWasEnabled;
@@ -234,3 +240,30 @@ src/KingmakerMountedCombat/Integration/MountedWorldService.cs
 + catch (Exception error) { HandlePairFailure(pair, error); } } ReleaseSettledAdmissions(); if (!admittedAgain && PairCount > 0 && PairAt(0).Relationship.State == RelationshipState.Mounted) { admittedAgain = true; var second = AcquireEmptyBoundary(); second.AdmissionSession = Game.Instance.Player; second.AdmissionRider = PairAt(0).AdmissionRider; second.AdmissionMount = PairAt(0).AdmissionMount; }
 DLL SHA-256 eb2c4bb8e197f8811fddffa02b86be3e9edff946340076812523d55aee160b88
 New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIds:on foot": FAIL: Expected: one pair knows the new two
+== Fault 26: The button keeps the Mount ability after the click that chooses it (review 6, finding 3)
+src/KingmakerMountedCombat/Integration/MountedPatchController.cs
+- var delivery = __instance.Ability; __instance.Ability = __state;
++ if (Kingmaker.Game.Instance.SelectedAbilityHandler?.Ability != null) return; var delivery = __instance.Ability; __instance.Ability = __state;
+DLL SHA-256 ddc55d2e201fe010fe055f4c917e6bb13bb95ee2edb05db334f10219a4398d65
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIds:on foot": FAIL: Expected: the button is the same right after the click, and not KMC_MountCompanionAbility
+== Fault 27: The list of orders of a rider still leads to the pair after the ride (review 6, finding 4)
+src/KingmakerMountedCombat/Integration/MountedWorldService.cs
+- internal MountedPairServices ForCommands(UnitCommands commands)
++ private readonly Dictionary<UnitCommands, MountedPairServices> known = new Dictionary<UnitCommands, MountedPairServices>(); internal MountedPairServices ForCommands(UnitCommands commands)
+src/KingmakerMountedCombat/Integration/MountedWorldService.cs
+- ReferenceEquals(owner.Mount?.Commands, commands))) return pairs[index]; } return null;
++ ReferenceEquals(owner.Mount?.Commands, commands))) return known[commands] = pairs[index]; } return known.TryGetValue(commands, out var kept) ? kept : null;
+DLL SHA-256 cd1981893b2d96c39809e8e2f69219b57394fbbac682bf67927fdbeaf0430449
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIds:on foot": FAIL: Expected: nothing leads from the two to a pair
+== Fault 28: The observer changes the end of the mount's way when it tells of a marker (review 6, finding 2)
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- MarkerAnomalyReportCount++;
++ MarkerAnomalyReportCount++; var way = mount.View.AgentASP.Path; if (way != null) way.vectorPath[way.vectorPath.Count - 1] += new Vector3(0f, 0f, 0.5f);
+DLL SHA-256 d4dea9ad7039ae1e4e4bc782a8257951436c8284338312279223dec9c6bec79b
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.ObserverTells:in real time": FAIL: Expected: the observer only looks: Mount.UnitMovementAgent.m_Path=ForcedPath#391cf27 1,0,0 30,0,10 -> Mount.UnitMovementAgent.m_Path=ForcedPath#391cf27 1,0,0 30,0,10.5 (1)
+== Fault 29: When the order is over, the marker is taken apart, but its object stays (review 6, finding 1)
+src/KingmakerMountedCombat/Integration/MountedWorldService.cs
+- internal void UpdatePairs() {
++ internal void UpdatePairs() { if (Kingmaker.UI.ClickPointerManager.Instance != null) foreach (var mark in Kingmaker.UI.ClickPointerManager.Instance.UnitMarks.ToArray()) if (ForActor(mark.Key) != null && mark.Value != null && mark.Value.IsVisible && (mark.Key.Commands.Move == null || mark.Key.Commands.Move.IsFinished)) { Kingmaker.UI.ClickPointerManager.Instance.UnitMarks.Remove(mark.Key); UnityEngine.Object.DestroyImmediate(mark.Value); }
+DLL SHA-256 d16b91d81e06fd7b72a62c20c073b5a03cb2e3f4142c5448c1c529a5d912298a
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time, stopped": FAIL: Expected: Mount's marker is seen at its place exactly while its order lasts, not in frame 26: False/True at (0.0, 0.0, 0.0) with 0
