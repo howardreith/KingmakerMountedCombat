@@ -32,7 +32,8 @@ using TurnBased.Controllers;
 // Cavalier Sprint 07B on the compiled product, in the world CavalierFlameProbe.cs builds. The genuine initiative, flat-footed, skill check,
 // buff and attack events, the native Demoralize action and the product's Mounted Combat accounting run here. Stubbed besides that
 // world's own stubs: the d20, line of sight, which unit rides which and walks,
-// the speed penalties (named per case) and the units' own blueprint.
+// the speed penalties (named per case), the units' own blueprint and the setting that says turns are played, which the game reads before
+// it says whether an ability takes a full round.
 public static partial class CavalierChassisProbe
 {
     static int blazeDie = 10;
@@ -44,6 +45,11 @@ public static partial class CavalierChassisProbe
     static BlueprintAbility blazeAbility;
 
     public static bool BlazeRoll(ref int __result) { __result = blazeDie; return false; }
+    public static bool BlazeFullRound(BlueprintAbility __instance, ref bool __result)
+    {
+        var turns = __instance.ComponentsArray.OfType<Kingmaker.Blueprints.TurnBasedModifiers.AbilityIsFullRoundInTurnBased>().FirstOrDefault();
+        __result = turns != null ? turns.FullRoundIfTurnBased : __instance.IsStandardAction && (bool)Get(__instance, "m_IsFullRoundAction"); return false;
+    }
     public static bool BlazeSight(UnitEntityData __instance, ref bool __result) { __result = !blazeBlocked.Contains(__instance); return false; }
     public static bool BlazeTerrain(UnitEntityData __instance, ref float __result) { if (!blazePenalty.TryGetValue(__instance, out __result)) __result = 1f; if (__instance.Descriptor.State.HasCondition(UnitCondition.DifficultTerrain)) __result *= 0.5f; return false; }
     // RuleSkillCheck.OnTrigger draws from the engine's random source: its own arithmetic with the probe's die, for the native Demoralize.
@@ -80,6 +86,7 @@ public static partial class CavalierChassisProbe
         FlameOpen(product);
         FlameStub(typeof(UnitEntityData).GetMethod("HasLOS", new[] { typeof(UnitEntityData) }), "BlazeSight");
         FlameStub(typeof(UnitEntityData).GetMethod("CalculateSpeedModifier", F), "BlazeTerrain");
+        FlameStub(typeof(BlueprintAbility).GetProperty("IsFullRoundAction").GetGetMethod(), "BlazeFullRound");
         FlameSeam(typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize).GetMethod("RunAction"), 2);
         FlameStub(K("KingmakerMountedCombat.Integration.MountedPatchController").GetMethod("RiderOf", F), "BlazeRiddenBy");
         FlameField(K("KingmakerMountedCombat.Integration.CavalierMoverSpeed"), "Walks", new Func<UnitEntityData, bool>(unit => blazeWalking.Contains(unit)));
@@ -180,11 +187,12 @@ public static partial class CavalierChassisProbe
             BlazeDauntingCases();
             BlazeTouchCases();
             BlazeGloryCases();
+            BlazeTurnCases();
             BlazeChargeCases();
             BlazePersistenceCases();
             BlazeSubscriptionCases();
         }
-        catch (Exception) { foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault); throw; }
+        catch (Exception e) { Console.WriteLine(e); foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault); throw; }
         finally { FlameField(K("KingmakerMountedCombat.Integration.MountedCombatDefenseService"), "Current", null); FlameClose(); }
         foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault);
         Check(flameFaults.Count == 0, "no native rule, event or component faulted in the whole run");
@@ -516,6 +524,26 @@ public static partial class CavalierChassisProbe
         if (!BlazeReady(rider)) return false;
         blazeAbility.ComponentsArray.OfType<AbilityResourceLogic>().Single().Spend(FlameCast(rider, blazeAbility));
         return FlameDeliver(rider, blazeAbility, rider);
+    }
+    // The game's own charging of a used ability in turns, for a command of this one.
+    static void BlazePays(UnitEntityData rider)
+    {
+        var command = FlameBlank<UnitUseAbility>(); FlameField(command, "Executor", rider); FlameField(command, "Type", blazeAbility.ActionType); FlameField(command, "Spell", FlameCast(rider, blazeAbility));
+        rider.UpdateCooldowns(command);
+    }
+    // In turns: what the standard action leaves of his turn, and whether the rounds reach his next one. The foe's turn and six seconds lie between.
+    static void BlazeTurnCases()
+    {
+        foreach (int charisma in new[] { 6, 10, 12, 14 })
+        {
+            var rider = BlazeRider(); rider.Stats.Charisma.BaseValue = charisma; rider.Descriptor.Buffs.AddBuff(blazeCharge, rider, null); var foe = FlameUnit("foe", true, 0, 10, 10); FlameModeSwitch(true); FlameTurn(rider);
+            bool before = rider.HasStandardAction() && rider.HasFullRoundAction(), cast = BlazeCast(rider); BlazePays(rider); int now = BlazeSpeed(rider);
+            bool spent = !rider.HasStandardAction() && !rider.HasFullRoundAction() && rider.HasMoveAction();
+            FlameTurn(foe); int between = BlazeSpeed(rider); FlameClock(6); rider.CombatState.Cooldown.StandardAction = 0f; FlameTurn(rider); int then = BlazeSpeed(rider), attack = BlazeAttack(rider, foe, true, true, false, true, false); FlameModeSwitch(false);
+            bool two = charisma == 14;
+            Check(before && cast && spent && now == 40 && between == 40 && then == (two ? 40 : 30) && attack == (two ? 4 : 2) && rider.HasFullRoundAction(), "KI09C1 in turns, Charisma " + charisma + ": the cast leaves only a move in this turn, and at the start of his next one " +
+                (two ? "the second round lasts: +10 feet, +4 on a charge" : "the one round is over: no feet, the stock +2 on a charge") + " (" + now + "/" + between + "/" + then + " feet, +" + attack + ")");
+        }
     }
     static void BlazeGloryCases()
     {

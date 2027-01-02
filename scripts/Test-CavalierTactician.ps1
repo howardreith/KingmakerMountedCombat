@@ -590,6 +590,17 @@ $w.Expire($gp2); $w.Expire($gm); Check (-not $p.Has('Outflank')) 'F1 control, a 
 New-CompanionPair; $gm = $w.Apply($m, 'B', 'Outflank', 7); $gp = $w.Apply($p, 'A', 'Outflank', 3); $null = $m.ForeignAdd('Outflank', 'level-up')
 $w.Expire($gp); Check ($p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion') 'F1 control, a permanent grant adopted the master''s fact: the master is independent and the pet receives the native grant'
 $w.Expire($gm); Check ($m.Count('Outflank') -eq 1 -and $p.Count('Outflank') -eq 1) 'F1 control, adopted fact: both independent feats stay after the shares'
+# KI09C3: a feat that reaches the pet or its master late, while shares run, by the three ways it can come.
+New-CompanionPair; $gm = $w.Apply($m, 'B', 'Outflank', 7); $gp = $w.Apply($p, 'A', 'Outflank', 3); $gift = $p.ForeignAdd('Outflank', 'another mod')
+Check ($gp.Holder.Created -eq $null -and $p.Count('Outflank') -eq 1) 'KI09C3 a feat given to the pet itself during its share takes the one fact over'
+$w.Expire($gp); $w.Expire($gm); Check ($p.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($p.Facts[0], $gift) -and -not $m.Has('Outflank')) 'KI09C3 and stays when both shares end; the master keeps nothing'
+New-CompanionPair; $gp = $w.Apply($p, 'A', 'Outflank', 3); $null = $m.ForeignAdd('Outflank', 'another mod'); $w.Expire($gp)
+Check ($m.Has('Outflank') -and -not $p.Has('Outflank')) 'KI09C3 a feat given to the master without a source of the game: the pet has nothing when its share ends'
+$s.TurnOff(); $s.TurnOn(); Check ($p.Count('Outflank') -eq 1) 'KI09C3 and has it from the next time the game turns the companion''s sharing on'
+New-CompanionPair; $gp = $w.Apply($p, 'A', 'Outflank', 3); $null = $m.ForeignAdd('Outflank', 'level-up'); $w.Expire($gp)
+Check ($p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion') 'KI09C3 a feat the master learns by level-up during the pet''s share is the pet''s as soon as that share ends'
+$w = New-Object TacticianModel.World; $m = $w.Add('M'); $p = $w.Add('P'); $m.Pet = $p; $p.Master = $m; $gp = $w.Apply($p, 'A', 'Outflank', 3); $null = $m.ForeignAdd('Outflank', 'level-up'); $w.Expire($gp)
+Check ($m.Has('Outflank') -and -not $p.Has('Outflank')) 'KI09C3 a master without companion sharing passes nothing on'
 # R3.1 (Pro's third review): what the share's end grants the pet is an ordinary feature that no temporary source of the master retires,
 # so only a feat the master holds lastingly (a level-up pick or class feature) entitles it. Natively a master's temporary grant that
 # arrives while the companion source is already on gives the pet nothing (the first case), and the share must not change that.

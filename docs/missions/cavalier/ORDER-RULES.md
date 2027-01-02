@@ -1,24 +1,28 @@
 # The Cavalier's orders: what is a rule, what is a limit
 
-Record of KI09C (2026-12-31). It answers the open order notes one by one from the product's own checks. **No code changed:** every note is either the documented rule or a choice for the owner.
-The checks named here run offline on the built mod; "game" names a recorded native plan. The text of each ability says the same as this table.
+Record of KI09C (2026-12-31, corrected 2027-01-01). It answers the open order notes one by one from the product's own checks. **No rule changed:** every note is either the documented rule or a choice for the owner.
+Commit `7f7b02550` added this table and changed documents only; its correction adds offline cases, no product code. The branch also carries the product repairs of the Lion (KI09A) and of Steal Glory and the Shroud (KI09B), which have their own records.
+"Checked by" names a script that runs offline on the built mod; "game" names a recorded native plan. Which build each result belongs to is listed under [Builds](#builds).
 
 | Question | What happens | Why | Checked by |
 | --- | --- | --- | --- |
-| Blaze of Glory, Charisma modifier 0 or +1 | One round of +10 feet. In turn-based combat it is over before his next turn, so it cannot help a charge there; in real time a charge within six seconds has it | One round per point of Charisma modifier, at least one; using it costs the standard action of his turn | `Test-CavalierBlaze.ps1`: Charisma 6, 10, 12 and 18 give 1, 1, 1 and 4 rounds and nothing after them |
+| Blaze of Glory, Charisma modifier 0 or +1 | One round of +10 feet. In turns the cast leaves him only a move, and the round is over when his next turn starts, so it cannot help a charge. In real time too his standard action is back only about when the round ends: no more than the length of the cast remains | One round per point of Charisma modifier, at least one; using it costs the standard action of his turn | `Test-CavalierBlaze.ps1`: Charisma 6, 10, 12 and 18 give 1, 1, 1 and 4 rounds and nothing after them; in turns Charisma 6, 10 and 12 reach no charge, 14 reaches one. Real time is read from the game's code. Never played with a modifier below 4 |
 | Blaze of Glory, longer | A charge in a later turn has the bonus once, mounted or on foot, and never beside Cavalier's Charge a second time | The two bonuses do not add up | the same script, +4 and never +6; game: `flame-blaze` (4 rounds) |
-| Blaze and difficult terrain | Mounted: full range and pace. On foot: the game refuses to start the charge there | The refusal is the game's rule about starting, not a cost of moving | the same script, 100, 50 and 120 feet; game: `flame-blaze` |
-| Flame chain after a load | Chain and unused offer come back with the mark they belong to. Without the mark both end. No spent use comes back, and no other foe takes a bonus | The mark is saved only while its caster and its foe are both in the fight | `Test-CavalierGlorious.ps1`, C07A-4; `Test-CavalierBlaze.ps1`, "a load gives none of the three once-per-combat uses back" |
+| Blaze and difficult terrain | Mounted: full range and pace. On foot: the game refuses to start the charge there | The refusal is the game's rule about starting, not a cost of moving | Mounted: the same script, 100, 50 and 120 feet; game: `flame-blaze`. On foot: read from the game's Charge ability ([07B](SPRINT-07B-BLAZE.md)); no script and no game has tried it |
+| Flame, a running chain after a load | It comes back with its own mark and its count. Without that mark it ends: no count, no penalty, no bonus on another foe | The mark of a continuation is saved only while the cavalier and its foe both fight. A paid Challenge also survives while one of them, or neither, fights | `Test-CavalierGlorious.ps1`, C07A-4, Q11.mark and KI09C1: both fighting, the cavalier alone, the foe alone, nobody; with and without the saved fight |
+| Flame, an unused offer after a load | It comes back **without** a live mark, since the foe has fallen: same foes, same count, same end. A live mark beside it, other foes, another count or a later end discards it | The offer exists only between two marks | the same script, C07A-4 and Q11.mark |
+| Spent uses after a load | The daily Challenge stays spent once, whether the chain lives on or ends; so do the three uses of a fight | A continuation is free, and a load gives nothing back | the same script, KI09C1; `Test-CavalierBlaze.ps1`, "a load gives none of the three once-per-combat uses back" |
 | Canine Ferocity | +4 on the free trip of the dog's bite. An animal without a trip attempts none, and no other maneuver or feat replaces it | Trip is the one maneuver a ridden dog has in turns | `Test-CavalierPaw.ps1`, C06B-4, each of the eleven animals; game: `paw-l15`, `paw-base` |
 | Danger Ward | One reroll at +4 for one failed save. Never a third die, also not beside Lion's Call | "Rolled twice already" is the game's own second die | `Test-CavalierPaw.ps1`, C06B-2 and C06B-3; game: `paw-l15`, `paw-turns` |
 | A ward whose cavalier lost the ability | It answers nothing, spends nothing and lends its switch to nobody. It leaves with its own minute. A consent given to it does not pass to a new ward | Its grant is gone; a second, valid ward on the same person is untouched | the same script: lost, relearned, retrained, dismissed, and a valid ward of another cavalier beside it |
-| The switch of a ward on the action bar | It leaves the bar when the last ward ends | The game's own bar empties a slot whose ability is gone | native `UnitUISettings`, read; "after one minute the ward ends and takes its toggle with it" |
+| The switch of a ward on the action bar | The switch itself goes with the last ward. Its place on the bar is emptied when that character is next selected; until then it can stay, also in a save | The game clears a bar only when it shows it | The switch: `Test-CavalierPaw.ps1`, "after one minute the ward ends and takes its toggle with it". The place: the game's `UnitUISettings`, read. Before the mod is removed from a save, the preparation names such a place and asks to select the character once ([08C](SPRINT-08C-VERDICT.md)) |
 | Tactician: end of a share | Only this mod's share ends. A feat of the recipient's own, or from another source, stays | One holder carries the shared feat and hands it on; an independent owner is never adopted | `Test-CavalierTactician.ps1`; game: the sharing runs of [Sprint 03](SPRINT-03-REPORT.md) |
 | Tactician and Banner: dispelling | A targeted dispel takes neither: they are not from spells. A dispel cast at a point can end the Banner's area, as it ends the Aura of Courage | The game's own rules for buffs and for areas | `Test-CavalierBanner.ps1` for the targeted one. The area is read from the game's code and was never played |
-| A lasting feat given to the cavalier during a share by a cheat or another mod | His companion gets it at the next load, area change or level-up, not at once | The game hands feats to a companion only at those moments | the recorded limit of [03A](SPRINT-03A-TACTICIAN.md); not played with another mod |
+| A feat given to the companion itself during its share | It is the companion's own at once and stays when the share ends | An independent grant takes the one fact over | `Test-CavalierTactician.ps1`, KI09C3, a model that runs the product's own rules; not played with another mod |
+| A feat its master gets during the companion's share | Only a master with an ability that shares feats with the companion passes it on (in the game alone: Sacred Huntsmaster). Learned by level-up or class: the companion has it as soon as its share ends. Given by a cheat or another mod, without a source of the game: at the next load, area change or level-up. Lent for a time: never | The share's end repeats only what the game itself would have given for good | the same script, KI09C3, F1 and R3.1; the limit is recorded in [03A](SPRINT-03A-TACTICIAN.md); not played with another mod |
 | Mounted Mastery on a weakened mount | The mount's negative Strength modifier lowers the charge's damage | The feature adds the modifier as it is, read when the blow lands | `Test-CavalierSword.ps1`, C05A-2: Strength 6 gives -2 |
-| Knight's Challenge, +4 to confirm | On the confirmation roll only, beside every other bonus there | It has no type, so it adds to typed ones | the same script, C05A-3 |
-| Another mod's multiplier on the capstone's blow | The other one stands, the capstone's is left out, and the mod's log says so | Two multipliers are never combined by guess | `Test-CavalierSupreme.ps1`; the order is documented in [04B](SPRINT-04B-SUPREME.md) |
+| Knight's Challenge, +4 to confirm | On the confirmation roll only, on top of whatever is there. Its text calls it a circumstance bonus | The game keeps one plain number for this roll, without types. So a second circumstance bonus would add up too; no such case is known or tested | the same script, C05A-3; game: `sword-l20`, 4 over the same rider's own bonus on two other attacks |
+| Another effect's multiplier on the capstone's blow | It depends on when it is written. There when the damage is worked out: it stands alone, the capstone's is left out, and the mod's log says so. Written earlier and cleared by the target's immunity to critical hits: the capstone applies. Written after the damage is worked out: the damage keeps the capstone's multiplier, and the other number only stands beside it | Two multipliers are never multiplied or added to each other | `Test-CavalierSupreme.ps1`; [04B](SPRINT-04B-SUPREME.md) |
 
 ## Level 20: built, not played
 
@@ -35,5 +39,27 @@ None of these is a defect. Each would change an ability, so none was made here.
 
 ## Not shown
 
+- Blaze of Glory in a game: a Charisma modifier below 4, any charge in turns after a short one, a charge on foot started in difficult terrain.
 - A live Flame chain through a save and a fresh start in a game: the temporary foes of the test plans cannot be kept in a save. The checks above write and read it with the game's own save settings.
 - A dispel at a point on the Banner, and a feat from another mod during a share, in a game.
+- The emptying of a vanished switch's place on the bar: the mod names such a place; that the game then clears it was read, not checked by these scripts.
+
+## Builds
+
+Offline, on 1 January 2027, on the development machine, no game started: the seven scripts named above ran on this branch's build and, unchanged, on the product of released main `c24da019b`. Both results and both DLLs are in [order-checks.txt](../../evidence/known-issues-2/order-checks.txt).
+
+**No recorded game was repeated for this table.** Each belongs to an older build, which is part of this branch's history:
+
+| Recorded plan | Source | DLL SHA-256 |
+| --- | --- | --- |
+| `flame-blaze` (`cav07-plan-flame-blaze-02`) | `69670465` | `633ca4e0f51dcfdf902e7c70d8f2a1e4999906e92695a59e716baaf4b851b4c8` |
+| `paw-l15` (`cav06-plan-paw-l15-02`) | `4b9fb911` | `5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80` |
+| `paw-turns` (`cav06-plan-paw-turns-01`) | `0901af26` | the same |
+| `paw-base` (`cav06-plan-paw-base-03`) | `9b8744d7` | `bf49a094c33a0bc17138976d4df4427011335acf173600eabd348b4db94009f5` |
+| `sword-l20` (`cav05-plan-sword-l20-01`) | `e233e315` | `4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c` |
+| `supreme-l20`, `gendarme-l20` (`cav04-plan-supreme-l20-03`, `cav04-plan-gendarme-l20-02`) | `eec0e7ef` | `bdab1a58eea1fc585a35284a50aa207a58adb16e1af3ee383cc6c0d4678d5ea6` |
+| The sharing run of Sprint 03 (`tactician-share-04`) | `bb58d58e` | begins `de9f5e32`; the whole value is not in the report |
+| Tactician in combat (`tactician-combat-01`) | `afcfd8c6` | `f554fa30a0d6418edc70d45149563373feadccd03e425555c91d6c71934e31a3` |
+| Tactician's life and swift action, the Banner's aura (`tactician-life-02`, `tactician-swift-02`, `banner-aura-01`) | `39f73a46` | `59e16dd9d0a796a6e5941346ea8cf0f06c5fe324506d457333cdd1fd2116a5ac` |
+
+The sharing run passed in a form that its present reader no longer accepts ([08C ledger](SPRINT-08C-LEDGER.json)); it shows what that build did then.

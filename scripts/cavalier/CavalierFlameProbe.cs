@@ -1006,6 +1006,29 @@ public static partial class CavalierChassisProbe
             Check(gone(dressed), "Q11.mark a mark from a fight cannot be passed off as a quiet one");
             var chain = FlameChain(1); PartyFights(false); Stands(chain.Rider, false); Stands(chain.Foe, false); load(chain, false, null);
             Check(gone(chain) && FlameBuff(chain.Rider, flameSpree) == null, "Q11.mark a Flame continuation exists in a fight only");
+            // A mark that came from a continuation is written only while both of the two fight, unlike a paid one. Its chain ends with it.
+            foreach (var standing in new[] { "caster", "target" })
+                foreach (var archive in new[] { true, false })
+                {
+                    chain = FlameChain(1); PartyFights(true); Stands(chain.Rider, standing == "caster"); Stands(chain.Foe, standing == "target"); load(chain, archive, null);
+                    Check(gone(chain) && FlameBuff(chain.Rider, flameSpree) == null && FlameArmor(chain.Rider, chain.Near) == 0 && !FlameOffered(chain.Rider),
+                        "KI09C1 a continuation saved while the " + standing + " alone fights, " + (archive ? "with" : "without") + " the archive of the fight, ends with its mark: no count, no penalty, no offer");
+                }
+            // The daily use: paid once by the opener, not by the continuation, and kept as spent by every load, whether the chain lives on or ends.
+            var daily = (BlueprintAbilityResource)Get(flameGraph, "ChallengeResource"); persistLibrary[daily.AssetGuid] = daily;
+            foreach (var ends in new[] { false, true })
+            {
+                chain = FlameStart(); PartyFights(true); var challenge = (BlueprintAbility)Get(flameGraph, "ChallengeAbility");
+                FlameField(chain.Rider.Descriptor, "Blueprint", flameNatives.HorseUnit); chain.Rider.Descriptor.Resources.Add(daily, true); int full = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
+                challenge.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AbilityResourceLogic>().Single().Spend(FlameCast(chain.Rider, challenge));
+                var next = FlameUnit("continued", true, 0, 10, 5); FlameKill(chain.Rider, chain.Foe);
+                if (!FlameDeliver(chain.Rider, flameContinue, next)) throw new InvalidOperationException("the chain did not continue");
+                chain.Foe = next; int continued = chain.Rider.Descriptor.Resources.GetResourceAmount(daily); if (ends) Stands(chain.Foe, false);
+                FlameField(chain.Rider.Descriptor, "Resources", FlameRoundTrip(chain.Rider, chain.Rider.Descriptor.Resources));
+                load(chain, true, null); int kept = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
+                Check(full >= 1 && continued == full - 1 && kept == full - 1 && (FlameStrikeBonus(chain.Rider, chain.Foe) == 7) == !ends && gone(chain) == ends,
+                    "KI09C1 the daily Challenge stays spent once through a continuation and a load in which the chain " + (ends ? "ends" : "lives on") + ": " + full + ", " + continued + ", " + kept);
+            }
 
             flameDropped.Clear();
             var pair = scene("peace"); var second = FlameCavalier("second"); FlameOpener(second, pair.Foe); load(pair, false, null, second);
