@@ -117,6 +117,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 seeker.GetComponent<Pathfinding.FunnelModifier>().enabled = true;
                 var path = seeker.StartPath(from, to, ignored => { }, 1);
                 AstarPath.WaitForPath(path);
+                // Out of turn-based combat the walker leaves out every corner past which the ground lets it go straight (UnitMovementAgent.OnPathComplete).
+                if (!path.error && path.vectorPath != null) PathPostprocess.RemoveExcessPoints(path);
                 way = path.error || path.vectorPath == null ? new Vector3[0] : path.vectorPath.ToArray();
                 if (way.Length < 2 || path.CompleteState != PathCompleteState.Complete || Vector3.Distance(way[way.Length - 1], PlanOnSurface(to)) > .3f) way = null;
                 seeker.ReleaseClaimedPath();
@@ -176,14 +178,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 return BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(point, end), end) < .1f;
             }) || Refuse("the edge of the ground at the animal's goal");
             // Every place from which the animal may have a free way, and in each direction the longest that may be one. The game's own search is asked later, for those that go with a way of the two.
-            // Seven metres outlast the click: of its way the animal had used four at the most by then (run 53189049293).
+            // Its walk has to outlast the click: of its way the animal had used four metres at the most by then (run 53189049293). It sets off at once and walks faster than the two, who set off a
+            // moment later: where they need the room of a pair that is clicked back, seven metres could be too few.
+            var fars = then == null || then == "walk" ? new[] { 9f, 8f, 7f } : new[] { 9f, 8f };
             var ways = new List<Vector3[]>();
             foreach (var place in SpotsBeside(5, 30, level))
             {
                 Vector3 from, to;
                 if (!PlanGround(place, out from)) { Refuse("no ground for the animal"); continue; }
                 foreach (var angle in new[] { 180f, 135f, 225f, 90f, 270f, 45f, 315f, 0f })
-                    foreach (var far in new[] { 9f, 8f, 7f })
+                    foreach (var far in fars)
                     {
                         if (!PlanGround(from + Quaternion.Euler(0f, angle, 0f) * along * far, out to)) { Refuse("no ground ahead of the animal"); continue; }
                         if (!Free(new[] { from, to }) || !Roomy(to)) continue;
@@ -231,7 +235,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 if (!Apart(new[] { from, to }, pair) || !Clear(new[] { from, to }, way)) return false;
                 var own = Leads(other, from, to);
-                return own != null && Apart(own, pair) && Clear(own, way);
+                return own != null && Long(own) >= fars.Last() - .1f && Apart(own, pair) && Clear(own, way);
             }
             // The click stops the friend a few metres on. Where the pair then rides to the beginning of the lane and back, nobody stands on its way.
             bool Aside(Vector3[] way) => then != "walk" || Between(Cut(way, 3.5f), new[] { start, at }) >= friend.View.Corpulence + mover.View.Corpulence + .5f || Refuse("the friend on the ride back");
