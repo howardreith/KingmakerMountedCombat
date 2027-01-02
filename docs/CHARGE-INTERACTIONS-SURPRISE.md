@@ -117,9 +117,9 @@ rest shows, without a change of the mod:
 | --- | --- |
 | +2 to hit, -2 Armor Class | Rider and animal each once. The combat log's lists name the effect for both, the +2 in the roll and the -2 in Armor Class, for the animal in its maneuver defense too. The rider's sheet shows the -2, the animal's does not |
 | How long the -2 lasts | As long as the rider's effect, one round. In turns it ends when the rider's next turn begins. It ends for both at once: ridden, dismounted, or taken away early, also twice |
-| How long the +2 and Powerful Charge last | They belong to the animal's one attack of the charge, not to the effect. An attack that comes 7.2 s after the charge, when the effect and the -2 are over, still has both |
+| How long the +2 and Powerful Charge last | They belong to the animal's one attack of the charge, not to the effect, and not to its reactions. With Pounce every blow has the +2 and the first alone Powerful Charge. An attack that comes 7.2 s after the charge, when the effect and the -2 are over, still has both |
 | Mod switched off | The rider's -2 is the game's and stays to its end. The animal's ends at once |
-| What it costs | The rider the full round for the ability (in turns a Standard and a Move action, in real time the Standard recovery), nothing for the strike. The animal one Standard for its own attack, at the strike or later; nothing if no attack comes |
+| What it costs | The rider the full round for the ability (in turns a Standard and a Move action, in real time the Standard recovery), nothing for the strike. The animal one Standard for its own attack, at the strike or later (with Pounce, in turns, a full round, as the game takes for any full attack); nothing if no attack comes |
 | Animal still recovering at the rider's strike | It begins its one attack in the frame in which it is ready. If it is not ready 6.5 s after the charge is over, the attack is lost. The limit is looked at once in a frame, so an animal ready in the next frame (6.55 s here) still attacks, and one ready at 6.6 s does not |
 | Reactions meanwhile | One or two of the rider's or the animal's happen once each and cost the animal nothing |
 | Orders during the ride | The last one waits and is given once after the charge. A dead enemy's order does nothing. Stop drops the order, not the charge. In turns both have acted by then, so an attack is refused and not kept for a later turn |
@@ -129,7 +129,7 @@ rest shows, without a change of the mod:
 | Hidden or invisible rider | In turns seen from the request on. In real time a hidden one is seen when the ride begins, an invisible one only after both strikes |
 | Another unit selected | Refused in turns with the reason, allowed in real time |
 | A companion attacks first | The companion's own attack lands first, then both strikes of the charge, once each. In real time the animal then pays, because the fight is open |
-| Bull Rush of Mighty Charge | One maneuver check of the rider against the charged enemy, in the frame of the rider's hit: after the animal's attack if that fell beside it, at once if the animal still recovers or does not reach |
+| Bull Rush of Mighty Charge | One maneuver check of the rider against the charged enemy, in the frame of the rider's hit: after the animal's attack if that fell beside it (with Pounce after its last blow), at once if the animal still recovers or does not reach |
 
 **Saves.** The effect is saved with its end and with the charge it came from. The scenarios write the effect in the middle of its round with the game's own serializer, read it back in the place of the old one, and compare with the same charge that is not
 saved: for the rider it lasts to the same moment, and for an animal that is ridden too. An animal whose rider had dismounted before the save loses its -2: to keep it would need a new entry in every such save, for a few seconds. That is left as it
@@ -140,8 +140,8 @@ through a save and ran out.
 6d6+15 in the charge, and the two games of the same plan before the repair had 2d6+7 there; the rider's sword had 1d8+7 in all three ([records](evidence/known-issues-2/elk-charge-in-game.txt)). That is the game's own sum: 1d8 and two more dice are
 3d8, one size larger 6d6, and 5 for Strength counts one and a half times twice. The scenarios find the same 2d6+7 and 6d6+15 for a Large Elk with a gore of 1d8, and compare them with its own charge. In turns the repair was not seen in a game.
 
-**Not shown.** The table has no animations and no drawn path. Where the enemy goes when it is pushed is not played. That a push waits for the later blows of a Pounce was seen in an earlier game (the bull rush row of `cav08-plan-pounce-cases-03` above) and is covered by the attack-path harness, but not by these
-scenarios. A second reaction of the animal that still waits when the charge ends and costs it the attack is covered only by that harness. A companion who cancels the opener is covered only by the simulated battle start of `Test-OpeningChargeCallbacks.ps1`. None of the answers in the table above was looked for in a game for this
+**Not shown.** The table has no animations and no drawn path. Where the enemy goes when it is pushed is not played. An earlier game saw the push after five Pounce blows (the bull rush row of `cav08-plan-pounce-cases-03` above). A reaction of the animal that is still queued when the charge ends costs it the late attack; that is covered only by the
+attack-path harness, with one queued reaction. A companion who cancels the opener is covered only by the simulated battle start of `Test-OpeningChargeCallbacks.ps1`. None of the answers in the table above was looked for in a game for this
 change.
 
 ## Earlier charge changes

@@ -1,5 +1,6 @@
 The same scenarios on this branch (KI04B), offline on the development machine, no game started, 1 January 2027.
-Built from the mod's source at 242cad7c5a9ad45882563979b06407cab98e4b29, which the commit that adds this file does not change: DLL SHA-256 1f32a2d0b88dd0abe1d081b2d44bd2ea5cf0eba1131b455121aeabb40a32ad3c.
+Built from the mod's source at 242cad7c5a9ad45882563979b06407cab98e4b29, which no later commit of this branch changes: DLL SHA-256 1f32a2d0b88dd0abe1d081b2d44bd2ea5cf0eba1131b455121aeabb40a32ad3c.
+Played by tests/MountedInteractions/Charges.cs, git blob 304954df907b6bc0403cb4a71d858a3b546e8a1f.
 Under a verdict: what the scenario measured. "Told" is the game's own notice of a hostile act. Payments are read around the game's own payment. The scenarios on reach and threat have a page of their own, charge-reach-scenarios.txt.
 
 PASS Charges.HeldOrder:a walk, real time - What the player orders while the charge runs waits and happens once after it: the last order counts, a dead enemy's is dropped, Stop drops it and leaves the charge
@@ -400,30 +401,62 @@ PASS Charges.OwnPowerfulCharge:only the rider has it, turns - Powerful Charge is
     = Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Mount charges Enemy: +6 against 10, 1d8+4 ( 0, ChargeBuff 2)
-PASS Charges.Push:Bull Rush is off, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.PouncingElk:real time - An Elk that is lent Pounce strikes with all its weapons in its rider's charge and pays once, in turns a full round as for any full attack: every blow has the +2, Powerful Charge counts at the first alone
+    = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
+    = Mount charges Enemy: +6 against 10, 3d8+10 (ChargeBuff 2,  0)
+    = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
+    = Rider charges Enemy: +3 against 10, 1d3+0 ( 1, ChargeBuff 2)
+    = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = Mount charges Enemy: +6 against 10, 1d6+4 (ChargeBuff 2,  0)
+    = Mount charges Enemy: +6 against 10, 1d6+4 (ChargeBuff 2,  0)
+    = Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
+    = Mount strikes Enemy: +4 against 10, 1d6+4 ( 0)
+    = Mount strikes Enemy: +4 against 10, 1d6+4 ( 0)
+PASS Charges.PouncingElk:turns - An Elk that is lent Pounce strikes with all its weapons in its rider's charge and pays once, in turns a full round as for any full attack: every blow has the +2, Powerful Charge counts at the first alone
+    = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
+    = Mount charges Enemy: +6 against 10, 3d8+10 (ChargeBuff 2,  0)
+    = Mount pays Standard 6, Move 3 for MountedPairAttackCommand on Enemy
+    = Rider charges Enemy: +3 against 10, 1d3+0 ( 1, ChargeBuff 2)
+    = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = Mount charges Enemy: +6 against 10, 1d6+4 (ChargeBuff 2,  0)
+    = Mount charges Enemy: +6 against 10, 1d6+4 (ChargeBuff 2,  0)
+    = Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
+    = Mount strikes Enemy: +4 against 10, 1d6+4 ( 0)
+    = Mount strikes Enemy: +4 against 10, 1d6+4 ( 0)
+PASS Charges.Push:Bull Rush is off, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's at -0.05 s, the push not at all
-PASS Charges.Push:the animal does not reach, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal does not reach, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's not at all, the push at 0.00 s, after 0 blows of the animal, within the rider's blow: True
-PASS Charges.Push:the animal does not reach, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal does not reach, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's not at all, the push at 0.00 s, after 0 blows of the animal, within the rider's blow: True
-PASS Charges.Push:the animal still recovers, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal pounces, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+    = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
+    = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
+    = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = the rider's blow falls at 0 s, the animal's at -0.05 s, the push at 4.00 s, after 3 blows of the animal, within the rider's blow: False
+PASS Charges.Push:the animal pounces, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+    = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
+    = Mount pays Standard 6, Move 3 for MountedPairAttackCommand on Enemy
+    = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = the rider's blow falls at 0 s, the animal's at 0.00 s, the push at 0.00 s, after 3 blows of the animal, within the rider's blow: False
+PASS Charges.Push:the animal still recovers, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's at 3.05 s, the push at 0.00 s, after 0 blows of the animal, within the rider's blow: True
-PASS Charges.Push:the animal strikes too, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal strikes too, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's at -0.05 s, the push at 0.00 s, after 1 blows of the animal, within the rider's blow: True
-PASS Charges.Push:the animal strikes too, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal strikes too, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
@@ -510,4 +543,4 @@ PASS Charges.Term:taken away, turns - The charge's -2 lasts one round for rider 
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
 
-65 passed, 0 failed.
+69 passed, 0 failed.

@@ -1,6 +1,6 @@
 The Charges scenarios on worth, term, price, openers and orders of a Mounted Charge on released main, offline on the development machine, no game started, 1 January 2027.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
-Played by the scenarios of the commit that adds this file, which are the same as in charge-scenarios-now.txt.
+Played by the same scenarios as charge-scenarios-now.txt: tests/MountedInteractions/Charges.cs, git blob 304954df907b6bc0403cb4a71d858a3b546e8a1f.
 Under a verdict: what the scenario measured. "Told" is the game's own notice of a hostile act. Payments are read around the game's own payment. The scenarios on reach and threat have a page of their own, charge-reach-scenarios.txt.
 
 PASS Charges.HeldOrder:a walk, real time - What the player orders while the charge runs waits and happens once after it: the last order counts, a dead enemy's is dropped, Stop drops it and leaves the charge
@@ -428,30 +428,72 @@ PASS Charges.OwnPowerfulCharge:only the rider has it, turns - Powerful Charge is
     = Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Mount charges Enemy: +6 against 10, 1d8+4 ( 0, ChargeBuff 2)
-PASS Charges.Push:Bull Rush is off, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+FAIL Charges.PouncingElk:real time - An Elk that is lent Pounce strikes with all its weapons in its rider's charge and pays once, in turns a full round as for any full attack: every blow has the +2, Powerful Charge counts at the first alone
+    = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
+    STRIKE Mount charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Mount charges Enemy: +6 against 10, 1d8+4 (ChargeBuff 2,  0)
+    = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
+    STRIKE Rider charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Rider charges Enemy: +3 against 10, 1d3+0 ( 1, ChargeBuff 2)
+    = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    STRIKE Mount charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Mount charges Enemy: +6 against 10, 1d6+4 (ChargeBuff 2,  0)
+    STRIKE Mount charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Mount charges Enemy: +6 against 10, 1d6+4 (ChargeBuff 2,  0)
+    STRIKE Mount strikes Enemy by no command of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
+FAIL Expected: Powerful Charge at the first blow alone, number 1: Mount charges Enemy: +6 against 10, 1d8+4 (ChargeBuff 2,  0); ordinary: Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
+    rider (6.9, 0.6, 0.0) [], mount (7.1, 0.0, 0.0) [], used [], told []
+FAIL Charges.PouncingElk:turns - An Elk that is lent Pounce strikes with all its weapons in its rider's charge and pays once, in turns a full round as for any full attack: every blow has the +2, Powerful Charge counts at the first alone
+    = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
+    STRIKE Mount charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Mount charges Enemy: +6 against 10, 1d8+4 (ChargeBuff 2,  0)
+    = Mount pays Standard 6, Move 3 for MountedPairAttackCommand on Enemy
+    STRIKE Rider charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Rider charges Enemy: +3 against 10, 1d3+0 ( 1, ChargeBuff 2)
+    = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    STRIKE Mount charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Mount charges Enemy: +6 against 10, 1d6+4 (ChargeBuff 2,  0)
+    STRIKE Mount charges Enemy by MountedPairAttackCommand of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Mount charges Enemy: +6 against 10, 1d6+4 (ChargeBuff 2,  0)
+    STRIKE Mount strikes Enemy by no command of order none, die 19, hit; gap 0.360 of weapon 0.610 and bite 0.610; bodies 0.500/1.061/0.500; seat -0.152 ahead; rider 2.072 of 1.610, animal 1.921 of 2.170; within rider's reach True, with 5 cm True; looks past the enemy by: rider 0, animal 0 degrees; sight True/True; threatens: rider False, animal True, enemy the rider False, enemy the animal True; at 7.079,0.000
+    = Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
+FAIL Expected: Powerful Charge at the first blow alone, number 1: Mount charges Enemy: +6 against 10, 1d8+4 (ChargeBuff 2,  0); ordinary: Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
+    rider (6.9, 0.6, 0.0) [], mount (7.1, 0.0, 0.0) [], used [], told []
+PASS Charges.Push:Bull Rush is off, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's at -0.05 s, the push not at all
-PASS Charges.Push:the animal does not reach, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal does not reach, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's not at all, the push at 0.00 s, after 0 blows of the animal, within the rider's blow: True
-PASS Charges.Push:the animal does not reach, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal does not reach, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's not at all, the push at 0.00 s, after 0 blows of the animal, within the rider's blow: True
-PASS Charges.Push:the animal still recovers, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal pounces, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+    = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
+    = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
+    = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = the rider's blow falls at 0 s, the animal's at -0.05 s, the push at 4.00 s, after 3 blows of the animal, within the rider's blow: False
+PASS Charges.Push:the animal pounces, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+    = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
+    = Mount pays Standard 6, Move 3 for MountedPairAttackCommand on Enemy
+    = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
+    = the rider's blow falls at 0 s, the animal's at 0.00 s, the push at 0.00 s, after 3 blows of the animal, within the rider's blow: False
+PASS Charges.Push:the animal still recovers, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's at 3.05 s, the push at 0.00 s, after 0 blows of the animal, within the rider's blow: True
-PASS Charges.Push:the animal strikes too, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal strikes too, real time - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = the rider's blow falls at 0 s, the animal's at -0.05 s, the push at 0.00 s, after 1 blows of the animal, within the rider's blow: True
-PASS Charges.Push:the animal strikes too, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after both blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
+PASS Charges.Push:the animal strikes too, turns - Mighty Charge: Bull Rush. If the animal strikes beside its rider, the push comes after the last of their blows; if it does not strike then, nothing is waited for and the push comes within the rider's own blow. It is one maneuver check of the rider against the charged enemy; where the enemy then goes is not played here
     = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
@@ -538,4 +580,4 @@ PASS Charges.Term:taken away, turns - The charge's -2 lasts one round for rider 
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
 
-61 passed, 4 failed.
+63 passed, 6 failed.

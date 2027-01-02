@@ -120,7 +120,7 @@ Three first attempts changed nothing that anybody could see and were replaced by
         ready after 6.5 s: +2 to hit, once: Mount charges Enemy: +3 against 10, 1d6+6 ( -1)
         ready after 6.55 s: +2 to hit, once: Mount charges Enemy: +3 against 10, 1d6+6 ( -1)
 
-== After the second review, by the scenarios of the commit that adds them
+== After the second review, by the scenarios of commit bcb875a01936d82417c38ac1e60faedafd3477d0
 
 1: The charge costs its rider a Standard action only
     Charges.Numbers: 2 pass, 2 fail
@@ -179,3 +179,34 @@ Three first attempts changed nothing that anybody could see and were replaced by
         the animal still recovers, real time: the rider pushes the charged enemy once: 0
         the animal strikes too, real time: the rider pushes the charged enemy once: 0
         the animal strikes too, turns: the rider pushes the charged enemy once: 0
+
+== After the third review, by the scenarios of charge-scenarios-now.txt
+
+1: The animal's attack beside the rider pays a part of its Standard
+    Charges.Opening: 1 pass, 9 fail
+        a companion attacks first, real time: what happens, in its order: Companion strikes, before the ride|told Companion>Enemy, before the ride|Rider charges, on the way|told Rider>Enemy, on the way|Mount charges, on the way|told Mount>Enemy, 
+        a companion attacks first, turns: what happens, in its order: Companion strikes, before the ride|told Companion>Enemy, before the ride|told Rider>Enemy, before the ride|the enemy is surprised, before the ride, acting in the surprise r
+        alone, real time: what happens, in its order: Rider charges, on the way|told Rider>Enemy, on the way|Mount charges, on the way|told Mount>Enemy, on the way; expected Mount charges, on the way|told Mount>Enemy, on the w
+        alone, turns: what happens, in its order: told Rider>Enemy, before the ride|the enemy is surprised, before the ride, acting in the surprise round: Rider|Rider charges, on the way|told Rider>Enemy, on the way|Mount 
+        another selected too, real time: what happens, in its order: Rider charges, on the way|told Rider>Enemy, on the way|Mount charges, on the way|told Mount>Enemy, on the way; expected Mount charges, on the way|told Mount>Enemy, on the w
+        hidden, real time: what happens, in its order: seen, on the way|Rider charges, on the way|told Rider>Enemy, on the way|Mount charges, on the way|told Mount>Enemy, on the way; expected seen, on the way|Mount charges, on 
+        hidden, turns: what happens, in its order: told Rider>Enemy, unseen, before the ride|seen, before the ride|the enemy is surprised, before the ride, acting in the surprise round: Rider|Rider charges, on the way|told 
+        invisible, real time: what happens, in its order: Rider charges, unseen, on the way|told Rider>Enemy, unseen, on the way|Mount charges, on the way|told Mount>Enemy, on the way|seen, on the way; expected Mount charges, unse
+        invisible, turns: what happens, in its order: told Rider>Enemy, unseen, before the ride|seen, before the ride|the enemy is surprised, before the ride, acting in the surprise round: Rider|Rider charges, on the way|told 
+    Charges.PouncingElk: 1 pass, 1 fail
+        real time: the animal pays its blow once: Mount pays Standard 4.45, Move 0 for MountedPairAttackCommand on Enemy
+
+2: Powerful Charge counts at every blow of a Pounce
+    Charges.PouncingElk: 0 pass, 2 fail
+        real time: Powerful Charge at the first blow alone, number 2: Mount charges Enemy: +6 against 10, 3d6+10 (ChargeBuff 2,  0); ordinary: Mount strikes Enemy: +4 against 10, 1d6+4 ( 0)
+        turns: Powerful Charge at the first blow alone, number 2: Mount charges Enemy: +6 against 10, 3d6+10 (ChargeBuff 2,  0); ordinary: Mount strikes Enemy: +4 against 10, 1d6+4 ( 0)
+
+3: Every blow of the animal has the +2 while it has the -2, a reaction too
+    Charges.LateStrike: 11 pass, 2 fail
+        the animal reacts: a reaction of the animal meanwhile is an ordinary blow
+        the animal reacts twice: a reaction of the animal meanwhile is an ordinary blow
+
+4: The push comes after the first blow of a Pounce
+    Charges.Push: 6 pass, 2 fail
+        the animal pounces, real time: the push comes with the rider's hit and, if the animal strikes beside them, after its last blow: 1
+        the animal pounces, turns: the push comes with the rider's hit and, if the animal strikes beside them, after its last blow: 1
