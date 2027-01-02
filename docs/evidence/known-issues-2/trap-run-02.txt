@@ -26,10 +26,10 @@ Verdicts
 Restoration
   phase restored, 2027-01-01T23:42:49.3497384+00:00; restoration errors: 0
   installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
-  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  the list of all saves (kind, path, length and time of change of every entry; the contents are not read), digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
   modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
   profile (settings of the game, screen, parameters): restored and verified True
   after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
 
 Reader
-  judged nothing: the run ended in the plan's own preparation of the step 'foot', before anybody walked. No case was shown or refuted, and no trap was laid.
+  judged nothing: the run ended in the plan's own preparation of the step 'foot', before the three walks of the test began. No case was shown or refuted, and no trap was laid.
