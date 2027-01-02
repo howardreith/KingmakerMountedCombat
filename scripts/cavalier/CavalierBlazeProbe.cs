@@ -544,17 +544,18 @@ public static partial class CavalierChassisProbe
             Check(before && cast && spent && now == 40 && between == 40 && then == (two ? 40 : 30) && attack == (two ? 4 : 2) && rider.HasFullRoundAction(), "KI09C1 in turns, Charisma " + charisma + ": the cast leaves only a move in this turn, and at the start of his next one " +
                 (two ? "the second round lasts: +10 feet, +4 on a charge" : "the one round is over: no feet, the stock +2 on a charge") + " (" + now + "/" + between + "/" + then + " feet, +" + attack + ")");
         }
-        // The same two turns mounted, with the mount on difficult ground: may the charge be ordered?
+        // The same two turns mounted, with the mount, the rider or both on difficult ground: may the charge be ordered?
         const string ground = "Mounted Charge is not possible on difficult terrain.", spentAction = "Mounted Charge requires the rider's standard action.";
-        foreach (int charisma in new[] { 10, 14 })
+        foreach (int charisma in new[] { 10, 14 }) foreach (string slowed in new[] { "the mount", "the rider", "both" })
         {
             var rider = BlazeRider(); rider.Stats.Charisma.BaseValue = charisma; var foe = FlameUnit("foe", true, 0, 10, 10); UnitEntityData steed = FlameUnit("steed", false, 0, 30, 0); BlazeMount(rider, steed); FlameModeSwitch(true); FlameTurn(rider);
-            string clear = BlazeOrder(rider, steed); BlazeCondition(steed, UnitCondition.DifficultTerrain, true); string before = BlazeOrder(rider, steed);
+            Action<bool> slow = on => { if (slowed != "the rider") BlazeCondition(steed, UnitCondition.DifficultTerrain, on); if (slowed != "the mount") BlazeCondition(rider, UnitCondition.DifficultTerrain, on); };
+            string clear = BlazeOrder(rider, steed); slow(true); string before = BlazeOrder(rider, steed);
             bool cast = BlazeCast(rider); BlazePays(rider); string spent = BlazeOrder(rider, steed);
             FlameTurn(foe); FlameClock(6); rider.CombatState.Cooldown.StandardAction = 0f; FlameTurn(rider); string then = BlazeOrder(rider, steed);
-            BlazeCondition(steed, UnitCondition.DifficultTerrain, false); string after = BlazeOrder(rider, steed); FlameModeSwitch(false);
+            slow(false); string after = BlazeOrder(rider, steed); FlameModeSwitch(false);
             bool two = charisma == 14;
-            Check(clear == null && before == ground && cast && spent == spentAction && then == (two ? null : ground) && after == null, "KI09C1 mounted on difficult ground, Charisma " + charisma + ": no charge before the cast, none in the turn of the cast for want of the standard action, and in his next turn " +
+            Check(clear == null && before == ground && cast && spent == spentAction && then == (two ? null : ground) && after == null, "KI09C1 mounted, " + slowed + " on difficult ground, Charisma " + charisma + ": no charge before the cast, none in the turn of the cast for want of the standard action, and in his next turn " +
                 (two ? "the charge may be ordered" : "it is refused again") + " (" + string.Join(" | ", new[] { clear, before, spent, then, after }.Select(text => text ?? "allowed").ToArray()) + ")");
         }
     }

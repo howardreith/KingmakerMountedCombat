@@ -1968,6 +1968,8 @@ public static partial class CavalierChassisProbe
                 UnitDescriptor pet = Unit(race, false, null, 0);
                 typeof(UnitDescriptor).GetField("Buffs", F).SetValue(pet, new BuffCollection(pet));
                 Entity(pet, "tactician-ki09c3-" + granted);
+                UnitEntityData master = Entity(Unit(race, false, null, 0), "tactician-ki09c3-master-" + granted);
+                typeof(UnitDescriptor).GetField("Master", F).SetValue(pet, Ref(master, master.UniqueId));
                 GameLogicComponent share = (GameLogicComponent)NewNative(K("KingmakerMountedCombat.Integration.CavalierTacticianShare"), "probe-ki09c3-share-" + granted);
                 share.GetType().GetField("Feat", F).SetValue(share, feat);
                 FieldInfo carried = share.GetType().GetField("m_Created", F);
@@ -1976,6 +1978,7 @@ public static partial class CavalierChassisProbe
                 Fact answer = granted ? pet.Progression.Features.AddFact(feat, null) : null; bool carries = carried.GetValue(share) != null;
                 InvokeOn(share, "OnFactDeactivate");
                 Fact[] left = pet.Progression.Features.RawFacts.Where(f => ReferenceEquals(f.Blueprint, feat)).ToArray();
+                if (!pet.IsPet || ReferenceEquals(pet.Master.Value, null)) throw new InvalidOperationException("the recipient is no companion");
                 Check(granted ? ReferenceEquals(answer, lent) && !carries && left.Length == 1 && ReferenceEquals(left[0], lent) && lent.Active && lent.Rank == 1 : carries && left.Length == 0,
                     granted ? "KI09C3 production: a feat another mod gives the companion during its share is the lent fact itself, and stays as its one fact when the share ends" : "KI09C3 production control: without such a grant the share's end takes the lent fact");
             }

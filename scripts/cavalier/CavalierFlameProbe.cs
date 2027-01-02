@@ -1014,20 +1014,32 @@ public static partial class CavalierChassisProbe
                     Check(gone(chain) && FlameBuff(chain.Rider, flameSpree) == null && FlameArmor(chain.Rider, chain.Near) == 0 && !FlameOffered(chain.Rider),
                         "KI09C1 a continuation saved while the " + standing + " alone fights, " + (archive ? "with" : "without") + " the archive of the fight, ends with its mark: no count, no penalty, no offer");
                 }
-            // The daily use: paid once by the opener, not by the continuation, and kept as spent by every load, whether the chain lives on or ends.
+            // The daily use: paid once by the opener as the engine runs it (its own spend, then the product's delivery), not by the
+            // continuation, and kept as spent by every load, whether the chain lives on, ends or waits as an offer.
             var daily = (BlueprintAbilityResource)Get(flameGraph, "ChallengeResource"); persistLibrary[daily.AssetGuid] = daily;
-            foreach (var fate in new[] { "lives on", "ends", "has no archive of its fight" })
+            foreach (var fate in new[] { "lives on", "ends", "has no archive of its fight", "waits as an offer" })
             {
-                bool ends = fate != "lives on"; chain = FlameStart(); PartyFights(true); var challenge = (BlueprintAbility)Get(flameGraph, "ChallengeAbility");
+                bool ends = fate != "lives on"; var challenge = (BlueprintAbility)Get(flameGraph, "ChallengeAbility");
+                FlameReset(); chain = new FlameScene { Rider = FlameCavalier("rider"), Foe = FlameUnit("foe", true, 0, 10, 5), Near = FlameUnit("near", true, 0, 10, 10), Other = FlameUnit("other", true, 0, 10, 10) }; PartyFights(true);
                 FlameField(chain.Rider.Descriptor, "Blueprint", flameNatives.HorseUnit); chain.Rider.Descriptor.Resources.Add(daily, true); int full = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
                 challenge.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AbilityResourceLogic>().Single().Spend(FlameCast(chain.Rider, challenge));
+                bool opened = FlameStrikeBonus(chain.Rider, chain.Foe) == 0 && FlameDeliver(chain.Rider, challenge, chain.Foe) && FlameStrikeBonus(chain.Rider, chain.Foe) == 5; int paid = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
+                if (fate == "waits as an offer")
+                {
+                    FlameKill(chain.Rider, chain.Foe); FlameTime(2); int waiting = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
+                    FlameIdentities(); FlameReload(chain.Rider); int reloaded = chain.Rider.Descriptor.Resources.GetResourceAmount(daily); bool offered = FlameOffered(chain.Rider);
+                    bool taken = FlameDeliver(chain.Rider, flameContinue, chain.Near) && FlameStrikeBonus(chain.Rider, chain.Near) == 7; int spentOnce = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
+                    Check(full >= 1 && opened && paid == full - 1 && waiting == full - 1 && reloaded == full - 1 && offered && taken && spentOnce == full - 1,
+                        "KI09C1 the daily Challenge is paid once by the opener, stays spent once through the save and load of an unused offer, and taking that offer costs no second one: " + string.Join(", ", new[] { full, paid, waiting, reloaded, spentOnce }.Select(amount => amount.ToString()).ToArray()) + (offered ? "" : ", not offered") + (taken ? "" : ", not taken"));
+                    continue;
+                }
                 var next = FlameUnit("continued", true, 0, 10, 5); FlameKill(chain.Rider, chain.Foe);
                 if (!FlameDeliver(chain.Rider, flameContinue, next)) throw new InvalidOperationException("the chain did not continue");
                 chain.Foe = next; int continued = chain.Rider.Descriptor.Resources.GetResourceAmount(daily); if (fate == "ends") Stands(chain.Foe, false);
                 FlameField(chain.Rider.Descriptor, "Resources", FlameRoundTrip(chain.Rider, chain.Rider.Descriptor.Resources));
                 load(chain, fate != "has no archive of its fight", null); int kept = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
-                Check(full >= 1 && continued == full - 1 && kept == full - 1 && (FlameStrikeBonus(chain.Rider, chain.Foe) == 7) == !ends && gone(chain) == ends && (!ends || FlameBuff(chain.Rider, flameSpree) == null && FlameArmor(chain.Rider, chain.Near) == 0 && !FlameOffered(chain.Rider)),
-                    "KI09C1 the daily Challenge stays spent once through a continuation and a load in which the chain " + fate + ": " + full + ", " + continued + ", " + kept);
+                Check(full >= 1 && opened && paid == full - 1 && continued == full - 1 && kept == full - 1 && (FlameStrikeBonus(chain.Rider, chain.Foe) == 7) == !ends && gone(chain) == ends && (!ends || FlameBuff(chain.Rider, flameSpree) == null && FlameArmor(chain.Rider, chain.Near) == 0 && !FlameOffered(chain.Rider)),
+                    "KI09C1 the daily Challenge is paid once by the opener and stays spent once through a continuation and a load in which the chain " + fate + ": " + full + ", " + paid + ", " + continued + ", " + kept);
             }
 
             flameDropped.Clear();
@@ -1115,11 +1127,16 @@ public static partial class CavalierChassisProbe
         Invoke(flameService, "ResolveSavedCombat", flameGame.Player.GameTime.Ticks + savedOffset, actors);
     }
     static void MarkClosed<T>(string caster, string target, T reason) { markClosures.Add(caster); }
-    static void ColdMark(FlameScene s, Action<FlameScene> change, params UnitEntityData[] otherCasters)
+    // The world's units by identity, as a loaded reference to a unit looks them up: those of this scene, none of an earlier one.
+    static void FlameIdentities()
     {
         var pool = (Dictionary<string, UnitEntityData>)typeof(EntityPool<UnitEntityData>).GetField("m_EntitiesById", F).GetValue(flameGame.State.Units);
         pool.Clear();
         foreach (var u in flameGame.State.Units.All) { pool.Add(u.UniqueId, u); FlameField(u.Descriptor, "Blueprint", flameNatives.HorseUnit); }
+    }
+    static void ColdMark(FlameScene s, Action<FlameScene> change, params UnitEntityData[] otherCasters)
+    {
+        FlameIdentities();
         var casters = new[] { s.Rider }.Concat(otherCasters).ToArray();
         var replacements = casters.Select(SavedChallengeFeature).ToArray();
         var units = new[] { s.Foe }.Concat(casters);
