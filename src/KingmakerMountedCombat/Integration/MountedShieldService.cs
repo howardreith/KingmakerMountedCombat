@@ -328,6 +328,13 @@ namespace KingmakerMountedCombat.Integration
             return Math.Max(0, mine.Max(modifier => modifier.ModValue) - Math.Max(0, other));
         }
 
+        // A finished calculation put right by so much, and the part that the attack's Brilliant Energy is said to have taken.
+        internal static void Adjust(RuleCalculateAC evt, int armorClass, int energy)
+        {
+            if (armorClass != 0) RuleSetters.TargetAC(evt, evt.TargetAC + armorClass);
+            if (energy != 0) RuleSetters.BrilliantEnergyBonus(evt, evt.BrilliantEnergyBonus + energy);
+        }
+
         // The rule's own non-public setters, bound once on first use (no Harmony patch of the rule).
         private static class RuleSetters
         {

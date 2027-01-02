@@ -139,7 +139,19 @@ foreach ($cavalierShapeLine in $cavalierShapeLines) {
 $cavalierShapeUsers = @($productionFiles | Where-Object { $_.FullName -ne $cavalierShapeFile -and (Get-Content -Raw -LiteralPath $_.FullName) -cmatch 'CavalierProficiencyExtensions\.(?!(Admits|Describe)\b)|using static[^;]*CavalierProficiencyExtensions' } | ForEach-Object { $_.Name })
 Assert-Kmc ($cavalierShapeUsers.Count -eq 0) ('the Cavalier proficiency extension recognizer is used only through Admits and Describe: ' + ($cavalierShapeUsers -join ','))
 Assert-Kmc ((Get-Content -Raw -LiteralPath $cavalierShapeFile) -cnotmatch '(?i)Type\.GetType|Assembly\.(Load|GetType)|AppDomain|Activator|\[DllImport') 'the Cavalier proficiency extension recognizer resolves or loads no foreign type'
-$identityText = ($productionFiles | ForEach-Object { (Get-Content -LiteralPath $_.FullName | Where-Object { $_ -cne $foreignShapeLine -and $cavalierShapeLines -cnotcontains $_ }) -join "`n" }) -join "`n"
+# The Lion's two abilities read three effects of Call of the Wild (KI09A, 2026-12-31): a suppressed effect, and two that take a shield away. Each is named by
+# one constant in that file and compared with the full name of an object that the game already holds; the file loads and creates no foreign type.
+$cavalierLionFile = Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierLion.cs'
+$cavalierLionLines = @(
+    '            private const string WildSuppression = "CallOfTheWild.BuffMechanics.UnitPartBuffSuppressSaved";',
+    '        private const string WildShieldless = "CallOfTheWild.NewMechanics.RemoveShieldACBonus";',
+    '        private const string WildSkirnir = "CallOfTheWild.Archetypes.Skirnir+RemoveShieldACIfHasShield";')
+foreach ($cavalierLionLine in $cavalierLionLines) {
+    $cavalierLionHits = @($productionFiles | ForEach-Object { $file = $_.FullName; @(Get-Content -LiteralPath $file | Where-Object { $_ -ceq $cavalierLionLine }) | ForEach-Object { $file } })
+    Assert-Kmc ($cavalierLionHits.Count -eq 1 -and [string]::Equals($cavalierLionHits[0], $cavalierLionFile, [StringComparison]::OrdinalIgnoreCase)) ('a foreign effect the Lion reads is named exactly once, in its own file: ' + $cavalierLionLine.Trim())
+}
+Assert-Kmc ((Get-Content -Raw -LiteralPath $cavalierLionFile) -cnotmatch '(?i)Type\.GetType|Assembly\.(Load|GetType)|AppDomain|Activator|\[DllImport') 'the Lion resolves or loads no foreign type'
+$identityText = ($productionFiles | ForEach-Object { (Get-Content -LiteralPath $_.FullName | Where-Object { $_ -cne $foreignShapeLine -and $cavalierShapeLines -cnotcontains $_ -and $cavalierLionLines -cnotcontains $_ }) -join "`n" }) -join "`n"
 Assert-Kmc ($identityText -notmatch '(?i)KingmakerBuffPlanner|TabletopAddedRules|KingmakerGunslinger|CallOfTheWild') 'production source has independent namespace and persistence identity'
 Assert-Kmc ($productionText -notmatch '[A-Za-z]:\\') 'production source contains no absolute machine path'
 

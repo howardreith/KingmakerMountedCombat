@@ -44,10 +44,29 @@ using Kingmaker.View;
 using Newtonsoft.Json;
 using TurnBased.Controllers;
 
+// Stand-ins, for a PC without Call of the Wild, for the parts of it that the Lion looks for by name. What that mod itself does with them is judged only
+// with its real classes (CavalierLionWild.cs).
+namespace CallOfTheWild.BuffMechanics
+{
+    public class UnitPartBuffSuppressSaved : Kingmaker.UnitLogic.UnitPart
+    {
+        private List<SpellDescriptor> m_SpellDescriptors = new List<SpellDescriptor>();
+        private List<BlueprintBuff> m_Buffs = new List<BlueprintBuff>();
+        private List<SpellSchool> m_SpellSchools = new List<SpellSchool>();
+        public void Hold(SpellDescriptor[] kinds, SpellSchool[] schools, BlueprintBuff[] buffs) { m_SpellDescriptors.Clear(); m_SpellDescriptors.AddRange(kinds); m_SpellSchools.Clear(); m_SpellSchools.AddRange(schools); m_Buffs.Clear(); m_Buffs.AddRange(buffs); }
+        // As a version of that mod with other members would look.
+        public void Unreadable() { m_Buffs = null; }
+    }
+}
+namespace CallOfTheWild.NewMechanics
+{
+    public class RemoveShieldACBonus : BlueprintComponent { }
+}
+
 // Cavalier Sprint 05B, Order of the Lion, on the compiled product. The product's registered blueprints and components run on the genuine
 // native rulebook, event bus, fact and buff collections, buff clock, stats, resources and saving throw, armor class and d20 rules. Only
 // what needs a loaded world is stubbed, each stub named below. Offline evidence only.
-public static class CavalierLionProbe
+public static partial class CavalierLionProbe
 {
     const BindingFlags F = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
     static object pairs;
@@ -99,6 +118,7 @@ public static class CavalierLionProbe
     public static bool No(ref bool __result) { __result = false; return false; }
     public static bool Standard(ref StatsAdjustmentsType __result) { __result = difficulty; return false; }
     public static bool FactName(ref string __result) { __result = "fact"; return false; }
+    public static bool NameOfFact(Fact __instance, ref string __result) { if (__instance.Blueprint == null || !objectNames.TryGetValue(__instance.Blueprint, out __result)) __result = "fact"; return false; }
     // The native AddModifier overload that takes a component reads the component's name, an engine call that cannot even be compiled
     // here: in each method that calls it, that one call goes to Named, which runs the native overload that takes the name itself.
     public static ModifiableValue.Modifier Named(ModifiableValue stat, int value, GameLogicComponent source, ModifierDescriptor desc)
@@ -320,9 +340,10 @@ public static class CavalierLionProbe
                 K("Integration.CavalierLionDodge").GetMethod("OnEventAboutToTrigger", F), K("Integration.CavalierLionCourage").GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleSavingThrow) }), K("Integration.CavalierLionLiege").GetMethod("Give", F) })
                 harmony.Patch(caller, null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierLionProbe).GetMethod("NamedCalls", F)));
             if (renamed < 7) throw new InvalidOperationException("named modifier calls " + renamed);
-            stub(typeof(Fact).GetMethod("get_Name", F), "FactName");
+            stub(typeof(Fact).GetMethod("get_Name", F), "NameOfFact");
             harmony.Patch(typeof(Fact).GetConstructor(F, null, new[] { typeof(BlueprintFact), typeof(Fact) }, null), null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierLionProbe).GetMethod("CloneCall", F)));
             stub(typeof(Buff).GetMethod("Dispose", F), "Skip"); stub(typeof(Feature).GetMethod("Dispose", F), "Skip"); stub(typeof(ActivatableAbility).GetMethod("Dispose", F), "Skip"); stub(typeof(Buff).GetMethod("SpawnParticleEffect", F), "Skip"); stub(typeof(TargetWrapper).GetMethod("ToString", F), "FactName");
+            stub(typeof(Kingmaker.UI.Common.UILog).GetMethod("VMCreated", F), "Skip"); stub(typeof(Kingmaker.UI.Common.UILog).GetMethod("VMDisposed", F), "Skip"); // Engine log lines of the game's icon list.
             stub(typeof(RulebookEvent.Dice).GetMethod("D", new[] { typeof(DiceFormula) }), "Roll");
             stub(typeof(RuleCheckTargetFlatFooted).GetMethod("OnTrigger", F), "Flat");
             stub(typeof(UnitEntityData).GetMethod("IsAlly", F), "Ally"); stub(typeof(UnitEntityData).GetMethod("HasLOS", new[] { typeof(UnitEntityData) }), "Sight");
@@ -356,7 +377,7 @@ public static class CavalierLionProbe
             pairs = liege.GetField("MountOf", F).GetValue(null);
             liege.GetField("MountOf", F).SetValue(null, (Func<UnitEntityData, UnitEntityData>)(unit => { UnitEntityData mount; return riding.TryGetValue(unit, out mount) ? mount : null; }));
 
-            foreach (Action part in new Action[] { Registration, ChallengeDodge, Fright, LionsCall, ForTheKing, CombatUse, ShieldOfTheLiege, BrilliantEnergyAndLog })
+            foreach (Action part in new Action[] { Registration, ChallengeDodge, Fright, LionsCall, ForTheKing, CombatUse, ShieldOfTheLiege, BrilliantEnergyAndLog, ForeignShields, OwnShields, Real })
             {
                 try { part(); }
                 catch (Exception error) { Check(false, part.Method.Name + " stopped: " + error); }
@@ -641,6 +662,28 @@ public static class CavalierLionProbe
         ally = saved; held = own;
         Check(running && loaded && unsaved, "C05B-1 Unbreakable Heart after a save and load still runs and suppresses nothing: two dice and +4 against Frightful Moan and Eyebite, one die again under a fresh one, and one for the unloaded recipient");
 
+        // K05: Call of the Wild holds buffs down in a part of its own (Intellect Fortress; not Unbreakable Heart, CavalierLionWild.cs) and leaves the game's empty.
+        // That mod's own patch keeps such a buff from acting; here only its part exists, so what is judged is the die and the bonus the Lion gives.
+        gets = (effect, type, bonus, count) =>
+        {
+            Play(foe, ally, effect, null, 1, 1, 1, 1, 1, 1); var of = saves.All.Where(save => save.Type == type).ToArray();
+            return of.Length == 1 && of[0].StatValue == bonus && of[0].D20.RollHistory.Count == count && !of[0].IsPassed;
+        };
+        Func<SpellDescriptor[], SpellSchool[], BlueprintBuff[], Func<bool>, bool> wild = (kinds, schools, buffs, then) =>
+        {
+            ally.Descriptor.Ensure<CallOfTheWild.BuffMechanics.UnitPartBuffSuppressSaved>().Hold(kinds, schools, buffs);
+            try { return then(); } finally { ally.Descriptor.Remove<CallOfTheWild.BuffMechanics.UnitPartBuffSuppressSaved>(); }
+        };
+        var noKind = new SpellDescriptor[0];
+        bool wildHeart = wild(new[] { SpellDescriptor.Fear | SpellDescriptor.Frightened }, none, noBuff, () => gets(eyebite, fortitude, 0, 1) && gets(moan, will, 0, 1) && gets(fear, will, 4, 1) && gets(doom, will, 4, 1)) && gets(eyebite, fortitude, 4, 2);
+        Check(wildHeart, "K05 under fears held down in a part as Call of the Wild's (stand-in): one die against every fright, the bonus only with the fear descriptor, two dice once it ends");
+        bool wildSchool = wild(noKind, new[] { SpellSchool.Necromancy }, noBuff, () => gets(dread, will, 4, 1) && gets(fear, will, 4, 2)), wildBuff = wild(noKind, none, new[] { frightened }, () => gets(eyebite, fortitude, 0, 1) && gets(moan, will, 4, 2));
+        Check(wildSchool && wildBuff, "K05 the same by its school and by the buff itself, and only for those");
+        Check(wild(noKind, none, noBuff, () => gets(eyebite, fortitude, 4, 2)) && wild(new[] { SpellDescriptor.Poison }, new[] { SpellSchool.Evocation }, new[] { shaken }, () => gets(dread, will, 4, 2)), "K05 that part empty, or holding down something else, takes no die away");
+        bool unread = wild(noKind, none, noBuff, () => { ally.Descriptor.Get<CallOfTheWild.BuffMechanics.UnitPartBuffSuppressSaved>().Unreadable(); return gets(eyebite, fortitude, 0, 1) && gets(fear, will, 4, 1); });
+        Check(unread, "K05 lists that cannot be read: no second die, and the fear bonus stays");
+        gets = (effect, type, bonus, count) => played(effect, null, type, bonus, count);
+
         // Review r03: a die that replaces the save's result while the save completes is another effect's.
         var luck = new Replacement { Unit = ally }; EventBus.Subscribe(luck);
         Play(foe, ally, fear, null, 1, 20, 1, 20); bool mandatory = saves.All.Count == 1 && rolled == 3 && (int)saves.All[0].D20 == 1 && !saves.All[0].IsPassed && saves.All[0].StatValue == 4 && luck.Was == 20 && frightenedAfter;
@@ -841,9 +884,9 @@ public static class CavalierLionProbe
     // attacker's Brilliant Energy is known (as installed mods do), and the native Brilliant Energy's own place, the attacker's handler.
     public sealed class RawShieldLoss : ITargetRulebookHandler<RuleCalculateAC>
     {
-        public UnitEntityData Unit; public bool On;
+        public UnitEntityData Unit; public bool On; public Fact Source;
         public UnitEntityData GetSubscribingUnit() { return Unit; }
-        public void OnEventAboutToTrigger(RuleCalculateAC evt) { if (On && !evt.AttackType.IsTouch()) evt.AddBonus(-evt.Target.Stats.AC.Modifiers.Where(m => m.ModDescriptor == ModifierDescriptor.Shield).Sum(m => m.ModValue), null); }
+        public void OnEventAboutToTrigger(RuleCalculateAC evt) { if (On && !evt.AttackType.IsTouch()) evt.AddBonus(-evt.Target.Stats.AC.Modifiers.Where(m => m.ModDescriptor == ModifierDescriptor.Shield).Sum(m => m.ModValue), Source); }
         public void OnEventDidTrigger(RuleCalculateAC evt) { }
     }
     public sealed class Energy : IInitiatorRulebookHandler<RuleCalculateAC>
@@ -853,6 +896,63 @@ public static class CavalierLionProbe
         public void OnEventAboutToTrigger(RuleCalculateAC evt) { if (On) evt.BrilliantEnergy = Source; }
         public void OnEventDidTrigger(RuleCalculateAC evt) { }
     }
+    // An effect that takes armor class from this one attack and has nothing to do with shields.
+    public sealed class Unrelated : ITargetRulebookHandler<RuleCalculateAC>
+    {
+        public UnitEntityData Unit; public bool On; public Fact Source;
+        public UnitEntityData GetSubscribingUnit() { return Unit; }
+        public void OnEventAboutToTrigger(RuleCalculateAC evt) { if (On) evt.AddBonus(-2, Source); }
+        public void OnEventDidTrigger(RuleCalculateAC evt) { }
+    }
+    // K05: a shield another mod adds for this one attack in the target's own handler, after the Lion's.
+    public sealed class LateShield : ITargetRulebookHandler<RuleCalculateAC>
+    {
+        public UnitEntityData Unit; public int Value; public bool Stacks;
+        public UnitEntityData GetSubscribingUnit() { return Unit; }
+        public void OnEventAboutToTrigger(RuleCalculateAC evt)
+        {
+            if (Value == 0) return; var given = evt.Target.Stats.AC.AddModifier(Value, (Fact)null, "late", ModifierDescriptor.Shield); evt.AddTemporaryModifier(given);
+            if (Stacks) { given.StackMode = ModifiableValue.StackMode.ForceStack; evt.Target.Stats.AC.UpdateValue(); }
+        }
+        public void OnEventDidTrigger(RuleCalculateAC evt) { }
+    }
+    static void ForeignShields()
+    {
+        BlueprintFeature liege = Granted(15); UnitEntityData ally = Person("k05-ally", 0, 0, 9202f, false), foe = Person("k05-foe", 0, 0, 9203f, true), lion = Person("k05-lion", 15, 0, 9200f, false);
+        var dance = New<BlueprintBuff>("IrresistibleDanceBuff"); dance.ComponentsArray = new BlueprintComponent[] { New<CallOfTheWild.NewMechanics.RemoveShieldACBonus>("$strip") };
+        var dancing = Blank<Buff>(); Set(dancing, "Blueprint", dance); Set(dancing, "m_Components", new List<GameLogicComponent>());
+        var loss = new RawShieldLoss { Unit = ally, Source = dancing }; var energy = new Energy { Unit = foe, Source = dancing }; var late = new LateShield { Unit = ally };
+        foreach (object one in new object[] { late, loss, energy }) EventBus.Subscribe(one);
+        try
+        {
+            Learn(lion, liege); int cases = 0, wrong = 0, log = 0; string example = "";
+            foreach (int equipped in new[] { 0, 1, 2, 5 }) foreach (int coming in new[] { 0, 1, 2, 4 }) foreach (bool stacks in new[] { false, true }) foreach (AttackType type in new[] { AttackType.Melee, AttackType.Touch }) foreach (bool surprised in new[] { false, true }) foreach (bool lost in new[] { false, true }) foreach (bool brilliant in new[] { false, true })
+            {
+                ModifiableValue.Modifier worn = equipped == 0 ? null : ally.Stats.AC.AddModifier(equipped, (Fact)null, "worn", ModifierDescriptor.Shield);
+                energy.On = brilliant; late.Value = coming; late.Stacks = stacks; loss.On = lost; int[] seen = new int[2]; string[] sums = new string[2];
+                foreach (int near in new[] { 0, 1 })
+                {
+                    Move(lion, near == 1 ? 9200f : 9700f); flat = surprised; var attack = Rulebook.Trigger(new RuleCalculateAC(foe, ally, type)); flat = false; seen[near] = attack.TargetAC;
+                    string named; int listed = Listed(attack, out named); // A shield that lasts for the attack only is never in the game's log: the log may be off by as much as it is without him.
+                    sums[near] = "off by " + (listed - attack.TargetAC) + (attack.BonusSources.Count(b => ReferenceEquals(b.Source == null ? null : b.Source.Blueprint, liege)) <= 1 ? "" : ", twice [" + named + "]");
+                }
+                if (worn != null) worn.Remove(); cases++;
+                // What +2 adds beyond the best shield that does not stack; nothing against a touch attack or where the shield is taken away.
+                int best = Math.Max(equipped, stacks ? 0 : coming), due = type == AttackType.Touch || lost || brilliant ? 0 : Math.Max(0, 2 - best);
+                string at = "shield " + equipped + ", late " + coming + (stacks ? " stacking, " : ", ") + type + (surprised ? " flat-footed" : "") + (lost ? ", stripped" : "") + (brilliant ? ", brilliant" : "") + ": " + seen[0] + " to " + seen[1];
+                // Both losses in one attack he covers: the shield is gone once, and no more than it. A touch attack he leaves as it is.
+                int expected = lost && brilliant && type != AttackType.Touch ? 10 : seen[0] + due;
+                if (seen[1] != expected) { wrong++; example = at; } if (sums[1] != sums[0]) { log++; example = sums[1] + " / " + sums[0] + " " + at; }
+            }
+            Check(cases == 512 && wrong == 0, "K05 beside a shield, another mod's late one, Irresistible Dance and Brilliant Energy, in every combination, the Lion gives what +2 adds, costs the ally nothing, and where both take the shield it is lost once (" + cases + " cases, " + wrong + " wrong) " + example);
+            Check(log == 0, "K05 and the attack log still adds up as it does without him " + (log == 0 ? "" : example));
+            loss.On = energy.On = true; loss.Source = null; late.Value = 0; var small = ally.Stats.AC.AddModifier(1, (Fact)null, null, ModifierDescriptor.Shield); Move(lion, 9200f); int unnamed = AC(foe, ally); loss.On = false; energy.On = false; int plain = AC(foe, ally); small.Remove();
+            Check(unnamed == 8 && plain == 12, "K05 control: a shield taken away by an effect this mod does not know is not guessed at (" + unnamed + ", " + plain + ")");
+            Check(ally.Stats.AC.ModifiedValue == 10, "K05 nothing is left on the ally's armor class");
+        }
+        finally { foreach (object one in new object[] { late, loss, energy }) EventBus.Unsubscribe(one); Move(lion, 9900f); }
+    }
+
     // The rider's shield on its mount changing in the very event phase the Lions answer.
     static Action settles;
     public static bool Settle() { if (settles != null) settles(); return false; }
@@ -865,7 +965,7 @@ public static class CavalierLionProbe
         object shields = FormatterServices.GetUninitializedObject(service);
         var rider = Blank<Feature>(); var feat = New<BlueprintFeature>("MountedShield"); feat.AssetGuid = (string)K("Integration.HorseCompanionBlueprintService").GetField("MountedShieldFeatureGuid", F).GetRawConstantValue();
         Set(rider, "Blueprint", feat); Set(rider, "m_Components", new List<GameLogicComponent>());
-        int cases = 0, wrongAc = 0, wrongLoss = 0, wrongLog = 0; string example = "";
+        int cases = 0, wrongAc = 0, wrongLoss = 0, wrongLog = 0, together = 0, wrongBoth = 0; string example = "", bothExample = "";
         var settling = new HarmonyLib.Harmony("kmc.test.cavalier.lion.settle"); FieldInfo present = service.GetField("<Current>k__BackingField", F);
         foreach (bool lionsFirst in new[] { true, false })
         {
@@ -896,6 +996,18 @@ public static class CavalierLionProbe
                 if (worn != null) worn.Remove(); if (feature != null) feature.Remove();
             }
             loss.On = energy.On = false;
+            // The Mounted Shield's own settlement beside the Lions' where known effects take the shield together: 10 in every case, so nothing is given back twice.
+            var dance = New<BlueprintBuff>("IrresistibleDanceBuff"); dance.ComponentsArray = new BlueprintComponent[] { New<CallOfTheWild.NewMechanics.RemoveShieldACBonus>("$strip") }; var dancing = Blank<Buff>(); Set(dancing, "Blueprint", dance); Set(dancing, "m_Components", new List<GameLogicComponent>());
+            var coming = new LateShield { Unit = ally }; var known = new RawShieldLoss { Unit = ally, Source = dancing, On = true }; var again = new RawShieldLoss { Unit = ally, Source = dancing }; EventBus.Subscribe(coming); EventBus.Subscribe(known); EventBus.Subscribe(again); Move(lions[0], 9000f); Move(lions[1], 9500f);
+            foreach (int equipped in new[] { 0, 1, 5 }) foreach (int mounted in new[] { 0, 2, 4 }) foreach (int after in new[] { 0, 4 }) foreach (string both in new[] { "DE", "DD", "DDE" })
+            {
+                ModifiableValue.Modifier worn = equipped == 0 ? null : ally.Stats.AC.AddModifier(equipped, (Fact)null, null, ModifierDescriptor.Shield);
+                var feature = mounted == 0 ? null : (ModifiableValue.Modifier)service.GetMethod("AddMountShieldBonus", F).Invoke(null, new object[] { ally.Stats.AC, mounted, rider });
+                again.On = both.StartsWith("DD"); energy.On = both.EndsWith("E"); coming.Value = after; int found = AC(foe, ally); together++;
+                if (found != 10) { wrongBoth++; if (bothExample == "") bothExample = "shield " + equipped + ", Mounted Shield " + mounted + ", late " + after + ", " + both + ": " + found; }
+                if (worn != null) worn.Remove(); if (feature != null) feature.Remove();
+            }
+            energy.On = false; EventBus.Unsubscribe(known); EventBus.Unsubscribe(again); EventBus.Unsubscribe(coming);
             // The mount's shield appears only when the event itself settles it.
             for (int i = 0; i < 2; i++) Move(lions[i], 9000f + 4f * i);
             ModifiableValue.Modifier late = null; settles = () => { if (late == null) late = (ModifiableValue.Modifier)service.GetMethod("AddMountShieldBonus", F).Invoke(null, new object[] { ally.Stats.AC, 1, rider }); };
@@ -909,6 +1021,7 @@ public static class CavalierLionProbe
         }
         Check(cases == 864 && wrongAc == 0, "C05B-3 with 0, 1 or 2 Lions, no, a weaker or a stronger shield and Mounted Shield beside them: the best shield once (" + cases + " cases in all) " + (wrongAc == 0 ? "" : example));
         Check(wrongLoss == 0, "C05B-3 an effect that takes the raw shield modifiers away, before the attacker's side is known, and native Brilliant Energy each leave the armor class it has with no Lion near " + (wrongLoss == 0 ? "" : example));
+        Check(together == 108 && wrongBoth == 0, "KI09A2 with the Mounted Shield's own settlement listening before or after: a shield that known effects take together is gone once, armor class 10 (" + together + " cases, " + wrongBoth + " wrong) " + bothExample);
         Check(wrongLog == 0, "C05B-3 the attack log's list adds up to the armor class, the Lions' part named at most once " + (wrongLog == 0 ? "" : example));
         UnitEntityData knight = Person("log-lion", 8, 0, 9600f, false), mark = Person("log-mark", 0, 0, 9601f, true), other = Person("log-other", 0, 0, 9601f, true);
         Feature dodge = Learn(knight, Granted(1)); Mark(knight, mark);

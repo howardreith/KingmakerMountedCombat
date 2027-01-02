@@ -21,11 +21,13 @@ namespace KingmakerMountedCombat.Integration
         // Steal Glory's own answer, and the native one it stands for.
         internal const string StealGlory = "Steal Glory";
         // An attack taken on himself: the ordinary attack, the attack of opportunity, and the rend after it.
-        internal const string LiegeRedirect = "Shield of the Liege";
+        internal const string LiegeRedirect = "Redirect Attack";
 
         private static readonly List<string> Missing = new List<string>();
         private static readonly Dictionary<string, string> Groups = new Dictionary<string, string>();
         private static readonly List<KeyValuePair<string, Action>> Undo = new List<KeyValuePair<string, Action>>();
+        private static readonly List<KeyValuePair<string, Func<string>>> Gone = new List<KeyValuePair<string, Func<string>>>();
+        private static readonly HashSet<string> Told = new HashSet<string>();
         private static Action<string> report;
         private static Func<MethodBase, string> patches;
 
@@ -38,6 +40,8 @@ namespace KingmakerMountedCombat.Integration
             Missing.Clear();
             Groups.Clear();
             Undo.Clear();
+            Gone.Clear();
+            Told.Clear();
             report = write;
             patches = describePatches;
         }
@@ -52,6 +56,25 @@ namespace KingmakerMountedCombat.Integration
                 if (group != null) Undo.Add(new KeyValuePair<string, Action>(group, undo));
             }
             catch (Exception error) { Leave(method, error.Message); }
+        }
+
+        // How to see that a patch of a group is still on its method.
+        internal static void Watch(string group, string method, Func<bool> stands)
+        {
+            if (group != null) Gone.Add(new KeyValuePair<string, Func<string>>(group, () => stands() ? null : method));
+        }
+
+        // A mod can also take a finished patch off a method by name; nothing of this mod runs then that could notice (Change does not). So the feature
+        // asks here, once, when it is about to act and cost something. True while every patch of the group stands on its method; a patch that is gone is
+        // told once, and no other mod's patch is touched or replaced.
+        internal static bool Stands(string group)
+        {
+            if (Lost(group)) return false;
+            string gone = null;
+            foreach (var entry in Gone) if (entry.Key == group && (gone = entry.Value()) != null) break;
+            if (gone == null) { Told.Remove(group); return true; }
+            if (Told.Add(group)) report?.Invoke("Another mod has removed the Cavalier's patch of " + gone + "; " + group + " does nothing and costs nothing while it is missing.");
+            return false;
         }
 
         // After every registration: all of a group, or none.

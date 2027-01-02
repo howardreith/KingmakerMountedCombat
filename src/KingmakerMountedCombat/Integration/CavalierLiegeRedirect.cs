@@ -55,6 +55,8 @@ namespace KingmakerMountedCombat.Integration
                 var shield = cavalier.Descriptor.Progression.Features.SelectFactComponents<CavalierLionLiege>().FirstOrDefault();
                 if (ReferenceEquals(shield, null) || !shield.Chosen || !CavalierLionRules.Redirects(true, fighting, hostile, cavalier.IsEnemy(target),
                     CavalierLionLiege.Adjacent(cavalier, target), InReach(cavalier, attacker))) continue;
+                // A mod that takes one of the patches off by name is noticed only here, before anything is spent.
+                if (!CavalierPatchPolicy.Stands(CavalierPatchPolicy.LiegeRedirect)) return null;
                 var attack = new RuleAttackWithWeapon(attacker, cavalier, weapon, penalty);
                 var names = new object[] { cavalier.CharacterName, attacker.CharacterName, target.CharacterName };
                 taken.Add(attack, target);

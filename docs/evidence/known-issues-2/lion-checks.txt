@@ -1,0 +1,312 @@
+Order of the Lion beside Call of the Wild (KI09A, K05), offline on the development machine, 1 January 2027. No game was started.
+Test-CavalierLion.ps1 of commit b3f912fee, with the built mod of three versions, and the earlier record of a fourth. Call of the Wild 1.14.4c-2.1, SHA-256 4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915:
+its own classes RemoveShieldACBonus, RemoveShieldACIfHasShield, SuppressBuffsCorrect, UnitPartBuffSuppressSaved and its own patch of Buff.Activate were run. Unbreakable Heart and the
+order in which that mod changes it were read from its code, not run. The log lines come from the game's own StatModifiersBreakdown; "beside the stat" are the attack's own bonus sources and
+what the weapon took. The icons come from the game's own list, CharacterBuffPartVm, run on the ally before, during and after each attack.
+What stands in for the game: the units, effects, blueprints and pictures are made by the test, the effects are put on them without the engine, nothing is drawn, and the two engine log lines of
+that list are left out. The portrait row and the sheet page need the engine; that they leave out the same hidden effects and read no class features was read from their code.
+
+THIS BRANCH (b3f912fee, built mod ef487d70ba6be639fbf9a79b3cadaadf260e89a2e035f90bfe0cfd9d4db571f5)
+  PASS KI09A2 of shields that do not stack, all but the best bonus and the worst penalty never counted
+  PASS KI09A2 one loss stays: a single one as it is, of several the largest but no more than the shields had given, and none beside a weapon that passes shields
+  PASS K05 under fears held down in a part as Call of the Wild's (stand-in): one die against every fright, the bonus only with the fear descriptor, two dice once it ends
+  PASS K05 the same by its school and by the buff itself, and only for those
+  PASS K05 that part empty, or holding down something else, takes no die away
+  PASS K05 lists that cannot be read: no second die, and the fear bonus stays
+  PASS KI09A2 with the Mounted Shield's own settlement listening before or after: a shield that known effects take together is gone once, armor class 10 (108 cases, 0 wrong)
+  PASS K05 beside a shield, another mod's late one, Irresistible Dance and Brilliant Energy, in every combination, the Lion gives what +2 adds, costs the ally nothing, and where both take the shield it is lost once (512 cases, 0 wrong)
+  PASS K05 and the attack log still adds up as it does without him
+  PASS K05 control: a shield taken away by an effect this mod does not know is not guessed at (8, 12)
+  PASS K05 nothing is left on the ally's armor class
+  = icons: with no effect []; with Bless, a hidden effect, one without a picture and a class feature [Bless, Plain without a picture]; were the Lion's bonus an effect of the ally [Bless, Plain without a picture, Shield of the Liege]
+  PASS KI09A3 the game's own icon list tells a visible effect from a hidden one, from one without a picture and from a class feature, and would show an icon of the Lion's
+  PASS KI09A3 contract: the portrait's row and the sheet's page leave out what its blueprint hides, and read no class features
+  PASS KI09A2 with a stand-in for its effect: a shield taken by several effects costs what it gave, once; one effect alone is as the game has it, and without any the Lion gives what +2 adds (112 cases, 0 wrong)
+  PASS KI09A3 with a stand-in for its effect: the log names the Shield of the Liege once with what it added, and not at all where it added nothing or the shield is gone (0 wrong)
+  PASS KI09A3 with a stand-in for its effect: the ally's sheet and the icons the game shows are the same before, during and after, and none is the Lion's
+  = shield +0: armor class 12 (10 without the Lion); beside the stat: +2 Shield of the Liege; log: +2 Shield of the Liege; sheet before and after 10/10/10 [] icons [Bless, Plain without a picture]
+  PASS KI09A2 expected armor class 12 and log +2 Shield of the Liege
+  = shield +1: armor class 12 (11 without the Lion); beside the stat: +1 Shield of the Liege; log: +1 Shield of the Liege, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 expected armor class 12 and log +1 Shield of the Liege, +1 Shield
+  = shield +1, another mod's late +4: armor class 14 (14 without the Lion); beside the stat: nothing; log: +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 expected armor class 14 and log +1 Shield
+  = shield +1, another mod's late +2 that stacks: armor class 14 (13 without the Lion); beside the stat: +1 Shield of the Liege; log: +1 Shield of the Liege, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 expected armor class 14 and log +1 Shield of the Liege, +1 Shield
+  = shield +1, Irresistible Dance: armor class 10 (10 without the Lion); beside the stat: -1 Irresistible Dance; log: -1 Irresistible Dance, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 10 and log -1 Irresistible Dance, +1 Shield
+  = shield +1, Brilliant Energy: armor class 10 (10 without the Lion); beside the stat: -1 by the weapon; log: -1 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  = shield +1, Irresistible Dance, Brilliant Energy: armor class 10 (9 without the Lion); beside the stat: -1 by the weapon; log: -1 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  = shield +5, Irresistible Dance, Brilliant Energy: armor class 10 (5 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +2 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (7 without the Lion); beside the stat: -3 by the weapon; log: -3 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 10 and log -3 Brilliant Energy, +1 Shield
+  = shield +0, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 10 (6 without the Lion); beside the stat: -4 by the weapon; log: -4 Brilliant Energy; sheet before and after 10/10/10 [] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 10 and log -4 Brilliant Energy
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 10 (4 without the Lion); beside the stat: -4 by the weapon; log: -4 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 10 and log -4 Brilliant Energy, +1 Shield
+  = shield +5, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 10 (-3 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +4, Irresistible Dance: armor class 9 (9 without the Lion); beside the stat: -5 Irresistible Dance; log: -5 Irresistible Dance, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 9 and log -5 Irresistible Dance, +1 Shield
+  = shield +5, another mod's late +4, Irresistible Dance: armor class 6 (6 without the Lion); beside the stat: -9 Irresistible Dance; log: -9 Irresistible Dance, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 6 and log -9 Irresistible Dance, +5 Shield
+  = shield +1, another mod's late +4, Brilliant Energy: armor class 9 (9 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 expected armor class 9 and log -5 Brilliant Energy, +1 Shield
+  = shield +5, another mod's late +4, Brilliant Energy: armor class 6 (6 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 expected armor class 6 and log -9 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +4 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (5 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 10 and log -5 Brilliant Energy, +1 Shield
+  = shield +5, another mod's late +4 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (1 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 10 and log -9 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy, natural armor +3 and a -2 that is no shield: armor class 11 (5 without the Lion); beside the stat: -2 Cleave, -4 by the weapon; log: -4 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor; sheet before and after 14/10/14 [+1 Shield, +3 Natural armor] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 11 and log -4 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor
+  = shield +5, another mod's late +4, Irresistible Dance, Brilliant Energy, natural armor +3 and a -2 that is no shield: armor class 11 (-2 without the Lion); beside the stat: -2 Cleave, -5 by the weapon; log: -5 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor; sheet before and after 18/10/18 [+5 Shield, +3 Natural armor] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 11 and log -5 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor
+  = shield +1, another mod's late +4, Brilliant Energy, an unknown effect that takes the shield: armor class 3 (4 without the Lion); beside the stat: -6 unknown, -5 by the weapon; log: -5 Brilliant Energy, -6 Other, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 expected armor class 3 and log -5 Brilliant Energy, -6 Other, +1 Shield
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy, an unknown effect that takes the shield: armor class 4 (-1 without the Lion); beside the stat: -6 unknown, -4 by the weapon; log: -4 Brilliant Energy, -6 Other, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 expected armor class 4 and log -4 Brilliant Energy, -6 Other, +1 Shield
+  PASS KI09A1 contract of Call of the Wild 1.14.4c-2.1: Unbreakable Heart loses its suppression for one clearing of fears when it is cast, before the other suppressing effects get that mod's own component
+  = without it, no Heart, a fear that frightens (Fear): 2 dice, Charisma +4, frightened
+  = without it, no Heart, a fear that does not (Doom): 1 die, Charisma +4, not frightened
+  = without it, no Heart, a fright without the fear descriptor (Frightful Moan): 2 dice, Charisma +4, frightened
+  = without it, no Heart, unrelated (Hold Person): 1 die, Charisma +0, not frightened
+  = without it, no Heart, ambiguous (a fright under another mod's condition): 1 die, Charisma +0, frightened
+  = without it, no Heart, another effect rolls twice, a fear that frightens (Fear): 2 dice, Charisma +4, frightened
+  = without it, no Heart, another effect rolls twice, a fear that does not (Doom): 2 dice, Charisma +4, not frightened
+  = without it, no Heart, another effect rolls twice, a fright without the fear descriptor (Frightful Moan): 2 dice, Charisma +4, frightened
+  = without it, no Heart, another effect rolls twice, unrelated (Hold Person): 2 dice, Charisma +0, not frightened
+  = without it, no Heart, another effect rolls twice, ambiguous (a fright under another mod's condition): 2 dice, Charisma +0, frightened
+  = without it, Unbreakable Heart, a fear that frightens (Fear): 1 die, Charisma +4, not frightened
+  = without it, Unbreakable Heart, a fear that does not (Doom): 1 die, Charisma +4, not frightened
+  = without it, Unbreakable Heart, a fright without the fear descriptor (Frightful Moan): 1 die, Charisma +0, not frightened
+  = without it, Unbreakable Heart, unrelated (Hold Person): 1 die, Charisma +0, not frightened
+  = without it, Unbreakable Heart, ambiguous (a fright under another mod's condition): 1 die, Charisma +0, not frightened
+  = without it, Unbreakable Heart, another effect rolls twice, a fear that frightens (Fear): 2 dice, Charisma +4, not frightened
+  = without it, Unbreakable Heart, another effect rolls twice, a fear that does not (Doom): 2 dice, Charisma +4, not frightened
+  = without it, Unbreakable Heart, another effect rolls twice, a fright without the fear descriptor (Frightful Moan): 2 dice, Charisma +0, not frightened
+  = without it, Unbreakable Heart, another effect rolls twice, unrelated (Hold Person): 2 dice, Charisma +0, not frightened
+  = without it, Unbreakable Heart, another effect rolls twice, ambiguous (a fright under another mod's condition): 2 dice, Charisma +0, not frightened
+  = with Call of the Wild, no Heart, a fear that frightens (Fear): 2 dice, Charisma +4, frightened
+  = with Call of the Wild, no Heart, a fear that does not (Doom): 1 die, Charisma +4, not frightened
+  = with Call of the Wild, no Heart, a fright without the fear descriptor (Frightful Moan): 2 dice, Charisma +4, frightened
+  = with Call of the Wild, no Heart, unrelated (Hold Person): 1 die, Charisma +0, not frightened
+  = with Call of the Wild, no Heart, ambiguous (a fright under another mod's condition): 1 die, Charisma +0, frightened
+  = with Call of the Wild, no Heart, another effect rolls twice, a fear that frightens (Fear): 2 dice, Charisma +4, frightened
+  = with Call of the Wild, no Heart, another effect rolls twice, a fear that does not (Doom): 2 dice, Charisma +4, not frightened
+  = with Call of the Wild, no Heart, another effect rolls twice, a fright without the fear descriptor (Frightful Moan): 2 dice, Charisma +4, frightened
+  = with Call of the Wild, no Heart, another effect rolls twice, unrelated (Hold Person): 2 dice, Charisma +0, not frightened
+  = with Call of the Wild, no Heart, another effect rolls twice, ambiguous (a fright under another mod's condition): 2 dice, Charisma +0, frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), a fear that frightens (Fear): 2 dice, Charisma +4, frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), a fear that does not (Doom): 1 die, Charisma +4, not frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), a fright without the fear descriptor (Frightful Moan): 2 dice, Charisma +4, frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), unrelated (Hold Person): 1 die, Charisma +0, not frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), ambiguous (a fright under another mod's condition): 1 die, Charisma +0, frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), another effect rolls twice, a fear that frightens (Fear): 2 dice, Charisma +4, frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), another effect rolls twice, a fear that does not (Doom): 2 dice, Charisma +4, not frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), another effect rolls twice, a fright without the fear descriptor (Frightful Moan): 2 dice, Charisma +4, frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), another effect rolls twice, unrelated (Hold Person): 2 dice, Charisma +0, not frightened
+  = with Call of the Wild, Unbreakable Heart (Call of the Wild), another effect rolls twice, ambiguous (a fright under another mod's condition): 2 dice, Charisma +0, frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), a fear that frightens (Fear): 1 die, Charisma +4, not frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), a fear that does not (Doom): 1 die, Charisma +4, not frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), a fright without the fear descriptor (Frightful Moan): 1 die, Charisma +0, not frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), unrelated (Hold Person): 1 die, Charisma +0, not frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), ambiguous (a fright under another mod's condition): 1 die, Charisma +0, not frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), another effect rolls twice, a fear that frightens (Fear): 2 dice, Charisma +4, not frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), another effect rolls twice, a fear that does not (Doom): 2 dice, Charisma +4, not frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), another effect rolls twice, a fright without the fear descriptor (Frightful Moan): 2 dice, Charisma +0, not frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), another effect rolls twice, unrelated (Hold Person): 2 dice, Charisma +0, not frightened
+  = with Call of the Wild, Intellect Fortress (Call of the Wild), another effect rolls twice, ambiguous (a fright under another mod's condition): 2 dice, Charisma +0, not frightened
+  PASS KI09A1 three kinds of save and two of fear, with and without Call of the Wild's own classes, Unbreakable Heart and another effect's reroll: the Charisma by the fear descriptor or a fright that can happen, one die more only for a fright that can happen, never a third (50 cases, 0 wrong)
+  PASS KI09A1 contract: that build's suppression part has the name and the three lists this mod reads
+  PASS KI09A2 with Call of the Wild's own two effects: a shield taken by several effects costs what it gave, once; one effect alone is as the game has it, and without any the Lion gives what +2 adds (224 cases, 0 wrong)
+  PASS KI09A3 with Call of the Wild's own two effects: the log names the Shield of the Liege once with what it added, and not at all where it added nothing or the shield is gone (0 wrong)
+  PASS KI09A3 with Call of the Wild's own two effects: the ally's sheet and the icons the game shows are the same before, during and after, and none is the Lion's
+  = shield +0: armor class 12 (10 without the Lion); beside the stat: +2 Shield of the Liege; log: +2 Shield of the Liege; sheet before and after 10/10/10 [] icons [Bless, Plain without a picture]
+  PASS KI09A2 real classes, expected armor class 12 and log +2 Shield of the Liege
+  = shield +1: armor class 12 (11 without the Lion); beside the stat: +1 Shield of the Liege; log: +1 Shield of the Liege, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 real classes, expected armor class 12 and log +1 Shield of the Liege, +1 Shield
+  = shield +1, another mod's late +4: armor class 14 (14 without the Lion); beside the stat: nothing; log: +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 real classes, expected armor class 14 and log +1 Shield
+  = shield +1, another mod's late +2 that stacks: armor class 14 (13 without the Lion); beside the stat: +1 Shield of the Liege; log: +1 Shield of the Liege, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 real classes, expected armor class 14 and log +1 Shield of the Liege, +1 Shield
+  = shield +1, Irresistible Dance: armor class 10 (10 without the Lion); beside the stat: -1 Irresistible Dance; log: -1 Irresistible Dance, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -1 Irresistible Dance, +1 Shield
+  = shield +1, Brilliant Energy: armor class 10 (10 without the Lion); beside the stat: -1 by the weapon; log: -1 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  = shield +1, Irresistible Dance, Brilliant Energy: armor class 10 (9 without the Lion); beside the stat: -1 by the weapon; log: -1 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  = shield +5, Irresistible Dance, Brilliant Energy: armor class 10 (5 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +2 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (7 without the Lion); beside the stat: -3 by the weapon; log: -3 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -3 Brilliant Energy, +1 Shield
+  = shield +0, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 10 (6 without the Lion); beside the stat: -4 by the weapon; log: -4 Brilliant Energy; sheet before and after 10/10/10 [] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -4 Brilliant Energy
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 10 (4 without the Lion); beside the stat: -4 by the weapon; log: -4 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -4 Brilliant Energy, +1 Shield
+  = shield +5, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 10 (-3 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +4, Irresistible Dance: armor class 9 (9 without the Lion); beside the stat: -5 Irresistible Dance; log: -5 Irresistible Dance, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 9 and log -5 Irresistible Dance, +1 Shield
+  = shield +5, another mod's late +4, Irresistible Dance: armor class 6 (6 without the Lion); beside the stat: -9 Irresistible Dance; log: -9 Irresistible Dance, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 6 and log -9 Irresistible Dance, +5 Shield
+  = shield +1, another mod's late +4, Brilliant Energy: armor class 9 (9 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 real classes, expected armor class 9 and log -5 Brilliant Energy, +1 Shield
+  = shield +5, another mod's late +4, Brilliant Energy: armor class 6 (6 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 real classes, expected armor class 6 and log -9 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +4 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (5 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -5 Brilliant Energy, +1 Shield
+  = shield +5, another mod's late +4 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (1 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 10 and log -9 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy, natural armor +3 and a -2 that is no shield: armor class 11 (5 without the Lion); beside the stat: -2 Cleave, -4 by the weapon; log: -4 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor; sheet before and after 14/10/14 [+1 Shield, +3 Natural armor] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 11 and log -4 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor
+  = shield +5, another mod's late +4, Irresistible Dance, Brilliant Energy, natural armor +3 and a -2 that is no shield: armor class 11 (-2 without the Lion); beside the stat: -2 Cleave, -5 by the weapon; log: -5 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor; sheet before and after 18/10/18 [+5 Shield, +3 Natural armor] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 11 and log -5 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor
+  = shield +1, another mod's late +4, Brilliant Energy, an unknown effect that takes the shield: armor class 3 (4 without the Lion); beside the stat: -6 unknown, -5 by the weapon; log: -5 Brilliant Energy, -6 Other, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  PASS KI09A2 real classes, expected armor class 3 and log -5 Brilliant Energy, -6 Other, +1 Shield
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy, an unknown effect that takes the shield: armor class 4 (-1 without the Lion); beside the stat: -6 unknown, -4 by the weapon; log: -4 Brilliant Energy, -6 Other, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  PASS KI09A2 real classes, expected armor class 4 and log -4 Brilliant Energy, -6 Other, +1 Shield
+  Order of the Lion probe: PASS=178 FAIL=0
+  PASS the compiled product's Order of the Lion probe passed
+  PASS KI09A4 in his own turn (Preparing) he redirects once for that turn's swift action, owes nothing, and the next attack stays on the ally at no cost
+  PASS KI09A4 in his own turn (Acting) he redirects once for that turn's swift action, owes nothing, and the next attack stays on the ally at no cost
+  PASS KI09A4 in the enemy's turn after it he takes one more, and owes the swift action of his next turn
+  PASS K05 another mod takes this mod's patch off TriggerAttackRule: no kind of attack is redirected, nothing is paid or owed, the ally keeps the +2, and it is told once, as Redirect Attack (; told 1)
+  PASS K05 with the patch back both kinds are redirected again
+  PASS K05 another mod takes this mod's patch off OnAction: no kind of attack is redirected, nothing is paid or owed, the ally keeps the +2, and it is told once, as Redirect Attack (; told 1)
+  PASS K05 with the patch back both kinds are redirected again
+  PASS K05 another mod takes this mod's patch off IsRend: no kind of attack is redirected, nothing is paid or owed, the ally keeps the +2, and it is told once, as Redirect Attack (; told 1)
+  PASS K05 with the patch back both kinds are redirected again
+  Shield of the Liege redirect probe: PASS=84 FAIL=0
+  PASS the compiled product's Shield of the Liege redirect probe passed
+  Cavalier Order of the Lion: PASS=54 FAIL=0; real Call of the Wild classes: yes; offline rules, registration and component behaviour, not native gameplay
+
+THE VERSION OF REVIEW 2 (8ec4edf5d, built mod f9b1c5ebe504fa6e6773cd6af1ef77e49eaec48537daa6bb6a36cbc6e28af007) under the same checks: two shields that do not stack cost more than they gave
+(the two checks of the bare rules always use the present source)
+  FAIL KI09A2 with the Mounted Shield's own settlement listening before or after: a shield that known effects take together is gone once, armor class 10 (108 cases, 48 wrong) shield 0, Mounted Shield 2, late 4, DD: 8
+  FAIL K05 beside a shield, another mod's late one, Irresistible Dance and Brilliant Energy, in every combination, the Lion gives what +2 adds, costs the ally nothing, and where both take the shield it is lost once (512 cases, 18 wrong) shield 5, late 4, Melee flat-footed, stripped, brilliant: -3 to 6
+  FAIL KI09A2 with a stand-in for its effect: a shield taken by several effects costs what it gave, once; one effect alone is as the game has it, and without any the Lion gives what +2 adds (112 cases, 9 wrong) shield 1, late 1, DE: 7 without him, 9 with him, expected 7 and 10; log -2 Brilliant Energy, +1 Shield; beside the stat -2 by the weapon
+  = shield +1, another mod's late +4: armor class 14 (14 without the Lion); beside the stat: nothing; log: +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  = shield +0, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 10 (6 without the Lion); beside the stat: -4 by the weapon; log: -4 Brilliant Energy; sheet before and after 10/10/10 [] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 9 (4 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 expected armor class 10 and log -4 Brilliant Energy, +1 Shield
+  = shield +5, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 6 (-3 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +4, Irresistible Dance: armor class 9 (9 without the Lion); beside the stat: -5 Irresistible Dance; log: -5 Irresistible Dance, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +5, another mod's late +4, Irresistible Dance: armor class 6 (6 without the Lion); beside the stat: -9 Irresistible Dance; log: -9 Irresistible Dance, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +1, another mod's late +4, Brilliant Energy: armor class 9 (9 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  = shield +5, another mod's late +4, Brilliant Energy: armor class 6 (6 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture]
+  = shield +1, another mod's late +4 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (5 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +5, another mod's late +4 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (1 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy, natural armor +3 and a -2 that is no shield: armor class 10 (5 without the Lion); beside the stat: -2 Cleave, -5 by the weapon; log: -5 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor; sheet before and after 14/10/14 [+1 Shield, +3 Natural armor] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 expected armor class 11 and log -4 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor
+  = shield +5, another mod's late +4, Irresistible Dance, Brilliant Energy, natural armor +3 and a -2 that is no shield: armor class 7 (-2 without the Lion); beside the stat: -2 Cleave, -9 by the weapon; log: -9 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor; sheet before and after 18/10/18 [+5 Shield, +3 Natural armor] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 expected armor class 11 and log -5 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor
+  = shield +1, another mod's late +4, Brilliant Energy, an unknown effect that takes the shield: armor class 3 (4 without the Lion); beside the stat: -6 unknown, -5 by the weapon; log: -5 Brilliant Energy, -6 Other, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy, an unknown effect that takes the shield: armor class 3 (-1 without the Lion); beside the stat: -6 unknown, -5 by the weapon; log: -5 Brilliant Energy, -6 Other, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 expected armor class 4 and log -4 Brilliant Energy, -6 Other, +1 Shield
+  FAIL KI09A2 with Call of the Wild's own two effects: a shield taken by several effects costs what it gave, once; one effect alone is as the game has it, and without any the Lion gives what +2 adds (224 cases, 36 wrong) shield 1, late 1, DE: 7 without him, 9 with him, expected 7 and 10; log -2 Brilliant Energy, +1 Shield; beside the stat -2 by the weapon
+  = shield +1, another mod's late +4: armor class 14 (14 without the Lion); beside the stat: nothing; log: +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  = shield +0, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 10 (6 without the Lion); beside the stat: -4 by the weapon; log: -4 Brilliant Energy; sheet before and after 10/10/10 [] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 9 (4 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 real classes, expected armor class 10 and log -4 Brilliant Energy, +1 Shield
+  = shield +5, another mod's late +4, Irresistible Dance, Brilliant Energy: armor class 6 (-3 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 real classes, expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  = shield +1, another mod's late +4, Irresistible Dance: armor class 9 (9 without the Lion); beside the stat: -5 Irresistible Dance; log: -5 Irresistible Dance, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +5, another mod's late +4, Irresistible Dance: armor class 6 (6 without the Lion); beside the stat: -9 Irresistible Dance; log: -9 Irresistible Dance, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +1, another mod's late +4, Brilliant Energy: armor class 9 (9 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  = shield +5, another mod's late +4, Brilliant Energy: armor class 6 (6 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture]
+  = shield +1, another mod's late +4 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (5 without the Lion); beside the stat: -5 by the weapon; log: -5 Brilliant Energy, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +5, another mod's late +4 that stacks, Irresistible Dance, Brilliant Energy: armor class 10 (1 without the Lion); beside the stat: -9 by the weapon; log: -9 Brilliant Energy, +5 Shield; sheet before and after 15/10/15 [+5 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy, natural armor +3 and a -2 that is no shield: armor class 10 (5 without the Lion); beside the stat: -2 Cleave, -5 by the weapon; log: -5 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor; sheet before and after 14/10/14 [+1 Shield, +3 Natural armor] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 real classes, expected armor class 11 and log -4 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor
+  = shield +5, another mod's late +4, Irresistible Dance, Brilliant Energy, natural armor +3 and a -2 that is no shield: armor class 7 (-2 without the Lion); beside the stat: -2 Cleave, -9 by the weapon; log: -9 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor; sheet before and after 18/10/18 [+5 Shield, +3 Natural armor] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 real classes, expected armor class 11 and log -5 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor
+  = shield +1, another mod's late +4, Brilliant Energy, an unknown effect that takes the shield: armor class 3 (4 without the Lion); beside the stat: -6 unknown, -5 by the weapon; log: -5 Brilliant Energy, -6 Other, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture]
+  = shield +1, another mod's late +4, Irresistible Dance, Brilliant Energy, an unknown effect that takes the shield: armor class 3 (-1 without the Lion); beside the stat: -6 unknown, -5 by the weapon; log: -5 Brilliant Energy, -6 Other, +1 Shield; sheet before and after 11/10/11 [+1 Shield] icons [Bless, Plain without a picture, Irresistible Dance without a picture]
+  FAIL KI09A2 real classes, expected armor class 4 and log -4 Brilliant Energy, -6 Other, +1 Shield
+  Order of the Lion probe: PASS=164 FAIL=14
+  FAIL the compiled product's Order of the Lion probe passed
+  Shield of the Liege redirect probe: PASS=84 FAIL=0
+  PASS the compiled product's Shield of the Liege redirect probe passed
+  Cavalier Order of the Lion: PASS=53 FAIL=1; real Call of the Wild classes: yes; offline rules, registration and component behaviour, not native gameplay
+
+THE FIRST VERSION OF THIS PULL REQUEST (0a0fe9a41): a shield lost twice, and the Lion named where he added nothing
+(kept as it was recorded, with the checks of 8ec4edf5d)
+  FAIL K05 beside a shield, another mod's late one, Irresistible Dance and Brilliant Energy, in every combination, the Lion gives what +2 adds, costs the ally nothing, and where both take the shield it is lost once (512 cases, 60 wrong) shield 5, late 4 stacking, Melee flat-footed, stripped, brilliant: 1 to 1
+  FAIL KI09A2 with a stand-in for its effect: one shield is lost once; the attack resolves as with one of the effects alone, and without any the Lion gives what +2 adds (112 cases, 27 wrong) shield 5, late 4 stacking, DE: 1 without him, 1 with him, 10 with one loss; log -9 Brilliant Energy, -9 Irresistible Dance, +5 Shield
+  FAIL KI09A3 with a stand-in for its effect: the log names the Shield of the Liege once with what it added, and not at all where it added nothing or the shield is gone (42 wrong) shield 5, late 4 stacking, DE: 1 without him, 1 with him, 10 with one loss; log -9 Brilliant Energy, -9 Irresistible Dance, +5 Shield
+  FAIL KI09A2 expected armor class 10 and log -1 Irresistible Dance, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  FAIL KI09A2 expected armor class 10 and log -3 Brilliant Energy, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -4 Brilliant Energy
+  FAIL KI09A2 with Call of the Wild's own two effects: one shield is lost once; the attack resolves as with one of the effects alone, and without any the Lion gives what +2 adds (224 cases, 110 wrong) shield 5, late 4 stacking, DSE: -8 without him, -8 with him, 10 with one loss; log -9 Brilliant Energy, -9 Irresistible Dance, -9 Shielded Spell Combat, +5 Shield
+  FAIL KI09A3 with Call of the Wild's own two effects: the log names the Shield of the Liege once with what it added, and not at all where it added nothing or the shield is gone (98 wrong) shield 5, late 4 stacking, DSE: -8 without him, -8 with him, 10 with one loss; log -9 Brilliant Energy, -9 Irresistible Dance, -9 Shielded Spell Combat, +5 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -1 Irresistible Dance, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -3 Brilliant Energy, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -4 Brilliant Energy
+  Order of the Lion probe: PASS=134 FAIL=17
+  FAIL the compiled product's Order of the Lion probe passed
+  Shield of the Liege redirect probe: PASS=84 FAIL=0
+  Cavalier Order of the Lion: PASS=51 FAIL=1; real Call of the Wild classes: yes; offline rules, registration and component behaviour, not native gameplay
+
+RELEASED MAIN (c24da019, built mod 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16)
+  FAIL K05 under fears held down in a part as Call of the Wild's (stand-in): one die against every fright, the bonus only with the fear descriptor, two dice once it ends
+  FAIL K05 the same by its school and by the buff itself, and only for those
+  FAIL K05 lists that cannot be read: no second die, and the fear bonus stays
+  FAIL KI09A2 with the Mounted Shield's own settlement listening before or after: a shield that known effects take together is gone once, armor class 10 (108 cases, 108 wrong) shield 0, Mounted Shield 0, late 0, DE: 8
+  FAIL K05 beside a shield, another mod's late one, Irresistible Dance and Brilliant Energy, in every combination, the Lion gives what +2 adds, costs the ally nothing, and where both take the shield it is lost once (512 cases, 74 wrong) shield 5, late 4 stacking, Melee flat-footed, stripped, brilliant: 1 to 1
+  FAIL KI09A2 with a stand-in for its effect: a shield taken by several effects costs what it gave, once; one effect alone is as the game has it, and without any the Lion gives what +2 adds (112 cases, 33 wrong) shield 1, late 4 stacking, DE: 5 without him, 4 with him, expected 5 and 10; log -6 Brilliant Energy, -6 Irresistible Dance, +1 Shield of the Liege, +1 Shield; beside the stat -6 Irresistible Dance, +1 Shield of the Liege, -6 by the weapon
+  FAIL KI09A3 with a stand-in for its effect: the log names the Shield of the Liege once with what it added, and not at all where it added nothing or the shield is gone (47 wrong) shield 1, late 4 stacking, DE: 5 without him, 4 with him, expected 5 and 10; log -6 Brilliant Energy, -6 Irresistible Dance, +1 Shield of the Liege, +1 Shield; beside the stat -6 Irresistible Dance, +1 Shield of the Liege, -6 by the weapon
+  FAIL KI09A2 expected armor class 14 and log +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -1 Irresistible Dance, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  FAIL KI09A2 expected armor class 10 and log -3 Brilliant Energy, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -4 Brilliant Energy
+  FAIL KI09A2 expected armor class 10 and log -4 Brilliant Energy, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  FAIL KI09A2 expected armor class 9 and log -5 Irresistible Dance, +1 Shield
+  FAIL KI09A2 expected armor class 9 and log -5 Brilliant Energy, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -5 Brilliant Energy, +1 Shield
+  FAIL KI09A2 expected armor class 10 and log -9 Brilliant Energy, +5 Shield
+  FAIL KI09A2 expected armor class 11 and log -4 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor
+  FAIL KI09A2 expected armor class 11 and log -5 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor
+  FAIL KI09A2 expected armor class 3 and log -5 Brilliant Energy, -6 Other, +1 Shield
+  FAIL KI09A2 expected armor class 4 and log -4 Brilliant Energy, -6 Other, +1 Shield
+  FAIL KI09A1 three kinds of save and two of fear, with and without Call of the Wild's own classes, Unbreakable Heart and another effect's reroll: the Charisma by the fear descriptor or a fright that can happen, one die more only for a fright that can happen, never a third (50 cases, 3 wrong) with Call of the Wild, Intellect Fortress (Call of the Wild), another effect rolls twice, a fright without the fear descriptor (Frightful Moan): 2 dice, Charisma +4, not frightened (expected 2, +0, False)
+  FAIL KI09A2 with Call of the Wild's own two effects: a shield taken by several effects costs what it gave, once; one effect alone is as the game has it, and without any the Lion gives what +2 adds (224 cases, 117 wrong) shield 1, late 4 stacking, DSE: 0 without him, -2 with him, expected 0 and 10; log -6 Brilliant Energy, -6 Irresistible Dance, -6 Shielded Spell Combat, +1 Shield of the Liege, +1 Shield; beside the stat -6 Irresistible Dance, -6 Shielded Spell Combat, +1 Shield of the Liege, -6 by the weapon
+  FAIL KI09A3 with Call of the Wild's own two effects: the log names the Shield of the Liege once with what it added, and not at all where it added nothing or the shield is gone (103 wrong) shield 1, late 4 stacking, DSE: 0 without him, -2 with him, expected 0 and 10; log -6 Brilliant Energy, -6 Irresistible Dance, -6 Shielded Spell Combat, +1 Shield of the Liege, +1 Shield; beside the stat -6 Irresistible Dance, -6 Shielded Spell Combat, +1 Shield of the Liege, -6 by the weapon
+  FAIL KI09A2 real classes, expected armor class 14 and log +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -1 Irresistible Dance, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -1 Brilliant Energy, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -3 Brilliant Energy, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -4 Brilliant Energy
+  FAIL KI09A2 real classes, expected armor class 10 and log -4 Brilliant Energy, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -5 Brilliant Energy, +5 Shield
+  FAIL KI09A2 real classes, expected armor class 9 and log -5 Irresistible Dance, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 9 and log -5 Brilliant Energy, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -5 Brilliant Energy, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 10 and log -9 Brilliant Energy, +5 Shield
+  FAIL KI09A2 real classes, expected armor class 11 and log -4 Brilliant Energy, -2 Cleave, +1 Shield, +3 Natural armor
+  FAIL KI09A2 real classes, expected armor class 11 and log -5 Brilliant Energy, -2 Cleave, +5 Shield, +3 Natural armor
+  FAIL KI09A2 real classes, expected armor class 3 and log -5 Brilliant Energy, -6 Other, +1 Shield
+  FAIL KI09A2 real classes, expected armor class 4 and log -4 Brilliant Energy, -6 Other, +1 Shield
+  Order of the Lion probe: PASS=134 FAIL=44
+  FAIL the compiled product's Order of the Lion probe passed
+  FAIL K05 another mod takes this mod's patch off TriggerAttackRule: no kind of attack is redirected, nothing is paid or owed, the ally keeps the +2, and it is told once, as Redirect Attack (opportunity on late-lion, armor class 10, swift 6, owes 'Window'; told 0)
+  FAIL K05 another mod takes this mod's patch off OnAction: no kind of attack is redirected, nothing is paid or owed, the ally keeps the +2, and it is told once, as Redirect Attack (ordinary on late-lion, armor class 10, swift 6, owes 'Window'ordinary on late-lion, armor class 10, swift 6, owes 'Window'; told 0)
+  FAIL K05 another mod takes this mod's patch off IsRend: no kind of attack is redirected, nothing is paid or owed, the ally keeps the +2, and it is told once, as Redirect Attack (ordinary on late-lion, armor class 10, swift 6, owes 'Window'opportunity on late-lion, armor class 10, swift 6, owes 'Window'ordinary on late-lion, armor class 10, swift 6, owes 'Window'; told 0)
+  Shield of the Liege redirect probe: PASS=81 FAIL=3
+  FAIL the compiled product's Shield of the Liege redirect probe passed
+  Cavalier Order of the Lion: PASS=52 FAIL=2; real Call of the Wild classes: yes; offline rules, registration and component behaviour, not native gameplay

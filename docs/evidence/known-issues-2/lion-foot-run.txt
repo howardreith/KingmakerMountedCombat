@@ -1,0 +1,76 @@
+cav08-plan-liege-foot-02: extract made by a script from the records of the run itself. Machine: OLD LAPTOP. Hosted job 53048810647. Paths and the save of the fixture are left out.
+
+Records (SHA-256)
+  runtime-request.json: 9bd4b21a203e3d99a8e310712544fe5023cb08db51fdf6dedbe78f2b310090bf
+  runtime-game-result.json: 4128816aa2bddec839c01ae171badd592a7ac2409823b827e13ae0c9a65f8921
+  runtime-result.json: 64d71774fcc2a51661b57bea4f39963163918516456046613fb37591dd24abc4
+  orchestration.json: 797f5e6546fce925cd1d621676bc4001969bee1a2c22c5daf4407589769d09b9
+  the transaction of Mods and saves: 3e5c9709329238eccadabde4a8e3f827902b6ae33e858e70eb096b8942f189da
+  the transaction of Mods: 606d80bb14c00d56f41fceab26b007b8e6211d1afa88ee3ad7169adb9fe14d10
+  cavalier-profile-settled.json: 135c1d90eacf87d988621464ecd73d2f1be816b21174334378a5a1729a22179f
+
+Identity
+  commit: 1e7af96b38c384de2df0f3d062b3ee1bea44d363
+  built mod: c7e27bb82a0665db19584a8e1ccee05cfa925729430462f1db42550bdca6c2be, MVID cd229c32-ab88-4652-8d70-f854644ca7aa
+  game assembly: 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb
+  loader: 0.33.3.0 e0b97c482ec2bf66cb97e0a671a562bbe8501b6ed22df2aa03222137f16a35aa
+  package: 91e0d9f66883d1faa075e40712792f958e7d6c1fd167bbb8f4ce378eb84b410f
+  staging: live-clone-plus-kmc-overlay
+  plan: {"name": "liege-foot", "sha256": "20bbe129eae8c428903ab689ea3f7bb7ee150a18e6fd4114741d40498be5ec3e", "manifestSha256": "3bcae6609ef4c10f19686fd48757feb9e9f2de685f832a3dadb8e0c907322a8d"}
+
+Verdicts
+  result of the run on the laptop: pass (the game and the runner both passed)
+  launcher: PASS, stage restored; errors: []
+  game: PASS; errors: []
+
+Restoration
+  phase restored, 2026-12-31T22:50:42.4402500+00:00; restoration errors: 0
+  installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
+  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
+  profile (settings of the game, screen, parameters): restored and verified True
+  after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
+
+Reader
+  Read-CavalierPlanRun.ps1 of this branch on these records: the general checks and the four cases of KI09A4 pass, none fails. The run's page on GitHub says unknown, because the upload of the result was refused there; that verdict stays beside this one.
+
+What happened (in turns; an action shows the seconds it is still spent for, 0.0 is free, 6.0 a swift action just spent; actions: standard, move, swift)
+  strike-near (attack)
+    roll by t-one at owner: die 1, Miss against armor class 17; sources [[2, "CavalierLionLiegeFeature"]]
+    attack by t-one at owner, in the turn of t-one; the Lion: standard 4.8, move 1.8, swift 4.8
+    after: owner hit points 10, actions [0.0, 0.0, 0.0, 1]
+  strike-own (attack)
+    roll by t-one at rider: die 20, Hit against armor class 18; sources []
+    damage by t-one to rider: 8, hit points after 79
+    attack by t-one at rider, an attack of opportunity, in the turn of rider; the Lion: standard 0.0, move 0.0, swift 6.0
+    after: owner hit points 10, actions [4.8, 1.8, 4.8, 1]
+    after: rider hit points 79, actions [0.0, 0.0, 6.0, 1]
+  strike-foot (attack)
+    owed from 43220.108: rider
+    roll by t-one at rider: die 20, Hit against armor class 18; sources []
+    damage by t-one to rider: 8, hit points after 71
+    attack by t-one at rider, in the turn of t-one; the Lion: standard 4.8, move 1.8, swift 4.8
+    after: owner hit points 10, actions [3.6, 0.6, 3.6, 1]
+    after: rider hit points 71, actions [4.8, 1.8, 4.8, 1]
+  rider-two (wait)
+    the turn of riderMount begins
+    the turn of main begins
+    the turn of owner begins
+    the turn of ownerMount begins
+    no longer owed from 43224.908: rider
+    the turn of rider begins
+    after: rider hit points 71, actions [0.0, 0.0, 6.0, 1]
+  strike-broke (attack)
+    roll by t-one at owner: die 1, Miss against armor class 17; sources [[2, "CavalierLionLiegeFeature"]]
+    attack by t-one at owner, an attack of opportunity, in the turn of rider; the Lion: standard 0.0, move 0.0, swift 6.0
+    after: owner hit points 10, actions [4.8, 1.8, 4.8, 1]
+  seen-broke (observe)
+    seen: rider hit points 71, actions [0.0, 0.0, 6.0, 1]
+  rider-three (wait)
+    the turn of t-one begins
+    the turn of riderMount begins
+    the turn of main begins
+    the turn of owner begins
+    the turn of ownerMount begins
+    the turn of rider begins
+    after: rider hit points 71, actions [0.0, 0.0, 0.0, 1]

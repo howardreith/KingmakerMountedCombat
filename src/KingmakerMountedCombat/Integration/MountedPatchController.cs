@@ -768,12 +768,23 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // A patch only the Cavalier needs (CavalierPatchPolicy).
-        private void PatchCavalier(string group, Type type, string name, int expectedToken, Type[] parameters, string prefixName, string postfixName = null, string transpilerName = null) =>
+        private void PatchCavalier(string group, Type type, string name, int expectedToken, Type[] parameters, string prefixName, string postfixName = null, string transpilerName = null)
+        {
             CavalierPatchPolicy.Apply(group, type.Name + "." + name, () => PatchExact(type, name, expectedToken, parameters, prefixName, postfixName, transpilerName), () =>
             {
                 foreach (var hook in new[] { prefixName, postfixName, transpilerName }.Where(given => given != null))
                     harmony.Unpatch(FindExact(type, name, expectedToken, parameters), typeof(PatchMethods).GetMethod(hook, BindingFlags.Static | BindingFlags.NonPublic));
             });
+            CavalierPatchPolicy.Watch(group, type.Name + "." + name, () => HooksStand(FindExact(type, name, expectedToken, parameters), prefixName, postfixName, transpilerName));
+        }
+
+        // Whether Harmony still holds this mod's own hooks on the method.
+        private bool HooksStand(MethodBase original, string prefixName, string postfixName, string transpilerName)
+        {
+            var info = harmony.GetPatchInfo(original);
+            bool Holds(string hook, IEnumerable<Patch> on) => hook == null || on != null && on.Any(patch => patch.owner == harmony.Id && patch.patch?.DeclaringType == typeof(PatchMethods) && patch.patch.Name == hook);
+            return Holds(prefixName, info?.Prefixes) && Holds(postfixName, info?.Postfixes) && Holds(transpilerName, info?.Transpilers);
+        }
 
         private static MethodBase FindExact(Type type, string name, int expectedToken, Type[] parameters)
         {
