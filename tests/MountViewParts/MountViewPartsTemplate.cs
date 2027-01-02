@@ -18,6 +18,7 @@ namespace UnityEngine
     public class Component : Object
     {
         public GameObject gameObject; public Transform transform => gameObject.transform;
+        public T GetComponent<T>() where T : class => gameObject.Parts.OfType<T>().FirstOrDefault();
         public T[] GetComponentsInChildren<T>(bool inactive) where T : class => transform.Below().SelectMany(at => at.gameObject.Parts).OfType<T>().ToArray();
     }
     public class Transform : Component
@@ -29,7 +30,8 @@ namespace UnityEngine
         public IEnumerable<Transform> Below() => new[] { this }.Concat(Children.SelectMany(child => child.Below()));
     }
     public class Material : Object { public bool DissolveOn; public float Dissolve; }
-    public class Renderer : Component { public bool enabled = true; public Material[] sharedMaterials = { new Material() }; }
+    public class Renderer : Component { public bool enabled = true; private readonly Material[] own = { new Material() }; public bool Broken;
+        public Material[] sharedMaterials { get { if (Broken) throw new InvalidOperationException("broken part"); return own; } } }
     public class Collider : Component { }
 }
 namespace Kingmaker.View
@@ -129,7 +131,21 @@ namespace KingmakerMountedCombat.Integration
             now[0].View.SetVisible(true, true); now[0].Leave(now[1]);
             Check(now[1].Look.Held == 1 && MountViewParts.Strays(now[1].View) == 0 && now[0].Painted, "after the parting nothing of the rider is left with the mount");
             var other = new Unit(); var passenger = new Unit(); passenger.View.transform.SetParent(other.View.transform); other.Refresh(); Check(other.Look.Held == 2, "a view nobody rides keeps the game's own lists");
-            Console.WriteLine("MOUNT VIEW PARTS PASS=" + passed + " FAIL=" + failed); return failed == 0 && passed == 14 ? 0 : 1;
+
+            // A look of the rider saved before the pair was known to have joined: it goes at the joining, before the mount's next refresh can write it back.
+            foreach (var joined in new[] { false, true })
+            {
+                var late = new Unit(); var carrier = new Unit(); late.View.transform.SetParent(carrier.View.transform);
+                late.Look.Fade(1f); late.Look.Update(); carrier.Look.ReinitMaterials(); late.Look.Fade(null); late.Look.Update();
+                if (joined) MountViewParts.Joined(carrier.View, late.View);
+                carrier.Refresh(); Check(late.Painted == joined, joined ? "a faded look saved before the joining is dropped" : "and would otherwise come back at the mount's next refresh");
+            }
+            // A fault stays out of the game's own work and is told once.
+            var told = 0; MountViewParts.Report = text => { told++; throw new InvalidOperationException("the log is broken too"); };
+            var ill = new Unit(); var bearer = new Unit(); ill.Mount(bearer); ill.Body.Broken = true; var thrown = false;
+            try { MountViewParts.Gathered(bearer.Look); MountViewParts.Gathered(bearer.Look); MountViewParts.Joined(bearer.View, ill.View); } catch { thrown = true; }
+            Check(!thrown && told == 1, "a fault never reaches the game and is told once");
+            Console.WriteLine("MOUNT VIEW PARTS PASS=" + passed + " FAIL=" + failed); return failed == 0 && passed == 17 ? 0 : 1;
         }
     }
 }
