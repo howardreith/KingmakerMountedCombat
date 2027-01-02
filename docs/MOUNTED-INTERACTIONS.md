@@ -81,7 +81,7 @@ loot event, not a window that was seen.
 laptop on 28 December 2026 for source `e7317b8a0` (run 52363071076): the charge ended in both strikes, paid once; only then did the horse
 go back to the bag, and the rider used it once, with the enemy still there. The reader holds the payment to the time: the ability pays one
 standard action and no move action, the strike shows what is left of it, and the use begins after both strikes have ended in the trace's own
-sequence. The kept trace passes this stricter reader unchanged. Everything else in this document has been played offline only.
+sequence. The kept trace passes this stricter reader unchanged. Beside these two plans and the trap plan below, everything in this document has been played offline only.
 
 `cavalier-plan trap-use` (31 December 2026, for WORLD-02) lays an armed trap of the game's own random-encounter kind with the game's own method
 (`EntityCreationController.SpawnTrap`), the easiest one the game keeps for that, and marks it as found. The pair and a friend on foot walk away from it
@@ -103,7 +103,13 @@ the ride that was asked for. The die, the check, the act and the order's end hav
 It wants the game's own word that the mouse came onto the trap and left it, one way of the mount to the trap for each order, and one roll of the rider's Trickery with
 the only die that the game threw for it, no other check of Trickery and no other order for a thing in the whole run; the sum decides what the trap then does. A bare failure is as good as a success.
 
-**Not shown in the game in full.** The plan was first started on OLD LAPTOP on 31 December 2026: run 53058632290, `cav08-plan-trap-use-04`, commit `054f7c97`, verdict of the
+**Shown in the game on 2 January 2027, on a trap that the test lays.** Run 53252696244, `cav08-plan-trap-use-05`, commit `0ca7f8a6`, OLD LAPTOP, Mounted Combat as the only mod: `pass` by the runner, and all 16 general checks and all eight cases by the plan's own reader,
+which was not changed for it. On foot and in the four mounted stories the click stopped the mover and the friend in the same frame, and the friend's animal, which nobody had selected, went on to its own goal (within 0.04 m). Resting the mouse on the trap and the order of the friend without Trickery
+stopped nobody and rolled nothing. Each order had one way of the mount; the mover stopped 2.2 to 2.6 m from the middle of the trap, outside its ground of 1.5 m, and the rider tried it once with one die of the game's own: 20, 15, 2, 12 and 2, each with 5 for the rank against 10. So the trap was disarmed three times and
+failed twice without going off, still armed. The ride, Hold and Stop ended the waiting order at once, nothing was tried until the second click, and no other check of Trickery fell in the whole run. Installed mods, saves and settings were as before. Places, orders, times and dice: `docs/evidence/known-issues-2/trap-run-05.txt`.
+It is the fifth run. The four before it failed through the plan, not the mod, and stay recorded here with their causes.
+
+The plan was first started on OLD LAPTOP on 31 December 2026: run 53058632290, `cav08-plan-trap-use-04`, commit `054f7c97`, verdict of the
 runner `test-failed`. It ended in the plan's own preparation ("No free way beside the lane"), before a trap was laid, so nothing was clicked and nothing rolled. The runner recorded its
 restoration as verified: installed mods equal before and after (902 files), all saves equal, turn-based setting and loader settings put back. No recovery was needed and no hold is left.
 The digests and the identities are in `docs/evidence/known-issues-2/trap-run-04.txt`, made by a script from the run's own records.
@@ -131,10 +137,10 @@ the party stands when the game is loaded, and that differs from run to run: on 1
 The horse now waits aside, as far as 8 m from the lane. All distances are measured along the way that the game's own search gives, with every corner left out that a walker leaves out, and no longer along the straight line, and that way may be a fifth longer; the animal may also walk 8 m where there are not 9, and 7 m in the stories where the pair needs only 4 m from the trap; its goal needs 0.8 m of ground in each of twelve directions, to within a tenth of a metre
 and no direction between them is tried: the half metre of the game's movement and a margin; the pair has the room that the click needs within its first two metres; and where the pair rides back, the friend does not stand on its way. What the reader demands is unchanged. Every preparation now records where everybody stood, and how often each rule refused. Offline the repaired search finds
 at least twelve layouts in every story on the lanes of all four runs, also where the pair stands half a metre aside in any of eight directions, and it finds one in every story on 167 of the 168 lanes, and none on the last. Asked about the animal's five recorded ways of the third run, it accepts the two that arrived and refuses the three that did not.
-That is a calculation on the ground alone: it knows nothing of how the walkers avoid each other, or of a hub's own people who stand elsewhere. Until a run passes, this stays open.
+That is a calculation on the ground alone: it knows nothing of how the walkers avoid each other, or of a hub's own people who stand elsewhere. In the next run the game chose in all five stories exactly the layout that the offline search gives for the recorded places, with nearly all refusals equally often. That run also recorded where the one person of the hub who is in the way stands; the proof had guessed the place. Repeated with the recorded place, the proof gives the same numbers, and the fourth run's refusals come out equal but for one place, counted for another of the two names.
 
-What is missing is one run of the reviewed plan: OLD LAPTOP, Mounted Combat as the only mod, `cav08-plan-trap-use-05` (the first four names are used up; the plan's list now has two more). Until then the four conditions rest on the offline table, and
-WORLD-02 stays open. Also after a pass it is a trap that a test laid; a trap in a saved area needs a save from in front of one, and there is none.
+What the passed run does not show: a trap of a saved area, for which a save from in front of one would be needed, and there is none; the ray from a real mouse to the trap, as the plan makes the pointer's own call; turn-based combat, a second mod and another mount than the Horse. Whether a trap that a test lays
+may close WORLD-02 is the owner's decision. Until then WORLD-02 stays open.
 
 ## Review decisions that are not visible in the code
 
