@@ -328,21 +328,50 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["smiteUses"] = pet.Descriptor.Resources.GetResourceAmount(service.DivineMountSmiteResource) };
         }
     }
-    // Observes the additional damage a smite adds while the inner attack roll is being made.
-    internal sealed class Sprint8SmiteProbe : IGlobalRulebookHandler<RuleAttackRoll>, IDisposable
+    // Observes what an attack gets beside its weapon and its ability score: the damage when its weapon statistics are complete, the attack
+    // bonus when it has rolled. A smite's damage is in those statistics and nowhere else. Every attack has a reading of its own: one that
+    // is made inside another, of the same animal and even on the same target, does not overwrite it.
+    internal sealed class Sprint8SmiteProbe : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IDisposable
     {
+        internal sealed class Reading
+        {
+            internal RuleAttackWithWeapon Attack;
+            internal int? AdditionalDamage, AttackBonus;
+        }
+
         private readonly UnitEntityData attacker;
-        internal int LastAdditionalDamage = int.MinValue, LastAttackBonus = int.MinValue;
+        internal readonly List<Reading> Readings = new List<Reading>();
 
         internal Sprint8SmiteProbe(UnitEntityData attacker) { this.attacker = attacker; EventBus.Subscribe(this); }
+
+        private Reading Of(RuleAttackWithWeapon attack)
+        {
+            var reading = Readings.FirstOrDefault(one => ReferenceEquals(one.Attack, attack));
+            if (reading == null) Readings.Add(reading = new Reading { Attack = attack });
+            return reading;
+        }
+
+        // One attack outside every command, and its own reading.
+        internal Reading Strike(UnitEntityData target) =>
+            Of(Rulebook.Trigger(new RuleAttackWithWeapon(attacker, target, attacker.GetFirstWeapon(), 0)));
 
         public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
 
         public void OnEventDidTrigger(RuleAttackRoll evt)
         {
-            if (evt.Initiator != attacker) return;
-            LastAdditionalDamage = attacker.Stats.AdditionalDamage.ModifiedValue;
-            LastAttackBonus = evt.AttackBonus;
+            if (evt.Initiator != attacker || evt.RuleAttackWithWeapon == null) return;
+            Of(evt.RuleAttackWithWeapon).AttackBonus = evt.AttackBonus;
+        }
+
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { }
+
+        public void OnEventDidTrigger(RuleCalculateWeaponStats evt)
+        {
+            if (evt.Initiator != attacker || evt.AttackWithWeapon == null) return;
+            // Native adds the ability score to the same sum, by these two factors.
+            var score = evt.DamageBonusStat.HasValue ? attacker.Stats.GetStat<Kingmaker.EntitySystem.Stats.ModifiableValueAttributeStat>(evt.DamageBonusStat.Value).Bonus : 0;
+            var ability = (int)(score * (score < 0 ? 1f : evt.DamageBonusStatMultiplier + evt.AdditionalDamageBonusStatMultiplier));
+            Of(evt.AttackWithWeapon).AdditionalDamage = attacker.Stats.AdditionalDamage.ModifiedValue + evt.BonusDamage - ability;
         }
 
         public void Dispose() => EventBus.Unsubscribe(this);
@@ -803,15 +832,14 @@ namespace KingmakerMountedCombat.Diagnostics
             for (var frame = 0; frame < 60 && !(s8Owner.Commands.Empty && pet.Commands.Empty); frame++) yield return null;
             var smite = new JObject { ["usesBefore"] = pet.Descriptor.Resources.GetResourceAmount(horseService.DivineMountSmiteResource) };
             s8Facts["smite"] = smite;
-            var weapon = pet.GetFirstWeapon();
             s8Probe = new Sprint8SmiteProbe(pet);
             // Disclosed setup: a Charisma with a bonus, since a horse's has none to add.
             var charisma = pet.Stats.Charisma.BaseValue;
             pet.Stats.Charisma.BaseValue = 14;
             smite["charismaBonus"] = pet.Stats.Charisma.Bonus;
-            Rulebook.Trigger(new RuleAttackWithWeapon(pet, s8Hostile, weapon, 0));
-            smite["additionalDamageUnmarked"] = s8Probe.LastAdditionalDamage;
-            smite["attackBonusUnmarked"] = s8Probe.LastAttackBonus;
+            var unmarked = s8Probe.Strike(s8Hostile);
+            smite["additionalDamageUnmarked"] = unmarked.AdditionalDamage;
+            smite["attackBonusUnmarked"] = unmarked.AttackBonus;
             var ability = pet.Descriptor.Abilities.GetAbility(horseService.DivineMountSmiteAbility)?.Data;
             var wrapper = new Kingmaker.Utility.TargetWrapper(s8Hostile);
             smite["canTarget"] = ability?.CanTarget(wrapper);
@@ -820,9 +848,9 @@ namespace KingmakerMountedCombat.Diagnostics
             for (var frame = 0; frame < 10; frame++) yield return null;
             smite["usesAfter"] = pet.Descriptor.Resources.GetResourceAmount(horseService.DivineMountSmiteResource);
             smite["marked"] = s8Hostile.Descriptor.HasFact(horseService.DivineMountSmiteBuff);
-            Rulebook.Trigger(new RuleAttackWithWeapon(pet, s8Hostile, weapon, 0));
-            smite["additionalDamageMarked"] = s8Probe.LastAdditionalDamage;
-            smite["attackBonusMarked"] = s8Probe.LastAttackBonus;
+            var onMark = s8Probe.Strike(s8Hostile);
+            smite["additionalDamageMarked"] = onMark.AdditionalDamage;
+            smite["attackBonusMarked"] = onMark.AttackBonus;
             pet.Stats.Charisma.BaseValue = charisma;
             var mark = s8Hostile.Descriptor.Buffs.GetFact(horseService.DivineMountSmiteBuff) as Kingmaker.UnitLogic.Buffs.Buff;
             smite["markExpires"] = mark != null && !mark.IsPermanent;
@@ -1055,9 +1083,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var smite = new JObject { ["usesBefore"] = pet.Descriptor.Resources.GetResourceAmount(horseService.DivineMountSmiteResource), ["riderStandardBefore"] = s8Owner.CombatState.Cooldown.StandardAction, ["charismaBonus"] = pet.Stats.Charisma.Bonus };
             s8Facts["smite"] = smite;
             s8Probe = new Sprint8SmiteProbe(pet);
-            Rulebook.Trigger(new RuleAttackWithWeapon(pet, s8Hostile, pet.GetFirstWeapon(), 0));
-            smite["additionalDamageUnmarked"] = s8Probe.LastAdditionalDamage;
-            smite["attackBonusUnmarked"] = s8Probe.LastAttackBonus;
+            var unmarked = s8Probe.Strike(s8Hostile);
+            smite["additionalDamageUnmarked"] = unmarked.AdditionalDamage;
+            smite["attackBonusUnmarked"] = unmarked.AttackBonus;
             // Out of reach, in Preparing: the click is refused. Then a target that moves away between the click and the start.
             var farPreparing = new JObject(); s8Facts["smiteFarPreparing"] = farPreparing;
             var far = S8TbFarClick(farPreparing, pet, s8Hostile);
@@ -1160,6 +1188,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
             var attack = new JObject(); s8Facts["mountAttack"] = attack;
             var rulesBefore = s8Rules.Attacks.Count;
+            var readingsBefore = s8Probe.Readings.Count;
             SelectionManager.Instance.SelectUnit(pet.View, true, true, false);
             attack["clicked"] = new ClickUnitHandler().OnClick(s8Hostile.View.gameObject, s8Hostile.Position, 0, false, false);
             for (var frame = 0; frame < 600 && s8Rules.Attacks.Skip(rulesBefore).All(row => row.Value<string>("attacker") != pet.UniqueId); frame++)
@@ -1168,16 +1197,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return null;
             }
             attack["rules"] = s8Rules.Attacks.Skip(rulesBefore).Count(row => row.Value<string>("attacker") == pet.UniqueId);
-            attack["additionalDamage"] = s8Probe.LastAdditionalDamage;
+            attack["additionalDamage"] = s8Probe.Readings.Skip(readingsBefore).FirstOrDefault(one => one.Attack.Target == s8Hostile)?.AdditionalDamage;
             for (var frame = 0; frame < 600 && !pet.Commands.Empty; frame++)
             {
                 S8Refresh();
                 yield return null;
             }
             if (!pet.Commands.Empty) { pet.Commands.InterruptAll(); yield return null; }
-            Rulebook.Trigger(new RuleAttackWithWeapon(pet, s8Hostile, pet.GetFirstWeapon(), 0));
-            smite["additionalDamageMarked"] = s8Probe.LastAdditionalDamage;
-            smite["attackBonusMarked"] = s8Probe.LastAttackBonus;
+            var onMark = s8Probe.Strike(s8Hostile);
+            smite["additionalDamageMarked"] = onMark.AdditionalDamage;
+            smite["attackBonusMarked"] = onMark.AttackBonus;
             s8Facts["final"] = Sprint8Snapshot(unit);
             s8Probe.Dispose(); s8Probe = null;
             s8Rules.Dispose(); s8Rules = null;
@@ -1430,9 +1459,9 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             using (var probe = new Sprint8SmiteProbe(attacker))
             {
-                Rulebook.Trigger(new RuleAttackWithWeapon(attacker, victim, attacker.GetFirstWeapon(), 0));
+                var reading = probe.Strike(victim);
                 return new JObject { ["label"] = label, ["attacker"] = attacker.UniqueId, ["target"] = victim.UniqueId, ["hitDice"] = attacker.Descriptor.Progression.CharacterLevel,
-                    ["additionalDamage"] = probe.LastAdditionalDamage, ["attackBonus"] = probe.LastAttackBonus,
+                    ["additionalDamage"] = reading.AdditionalDamage, ["attackBonus"] = reading.AttackBonus,
                     ["uses"] = attacker.Descriptor.Resources.GetResourceAmount(horseService.DivineMountSmiteResource),
                     ["sources"] = new JArray(DivineMountSmiteBonus.MarkSources(victim, horseService.DivineMountSmiteBuff).Select(source => source?.UniqueId)) };
             }

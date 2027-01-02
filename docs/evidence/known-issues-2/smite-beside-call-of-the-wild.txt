@@ -1,0 +1,94 @@
+cav07-plan-smite-nested-01: extract made by a script from the records of the run itself. Machine: OLD LAPTOP. Hosted job 53306205945. Paths and the save of the fixture are left out.
+
+Records (SHA-256)
+  runtime-request.json: 1d205a7009070f6014d709cd0802b5206713f6d5597ef8e99fb7a136a6a64c7c
+  runtime-game-result.json: e870611decc8e972f3eab20e7e061109431a275d4219fa20b3262e7941d96506
+  runtime-result.json: 931b652a7df7e66d4ba53900915d3c6d26dd8869e27a456532acc6b44bb4505a
+  orchestration.json: 6cf540eb9da12d4b8018779ce062d2b6cb0a378b2b83af12154cb03505b6e467
+  the transaction of Mods and saves: 9ef04b58c63f2bea0f0e88380148bae1b523b68a9b9b52f6c7db02aa5d9884d4
+  the transaction of Mods: 3732d35e34f8d6fb718ed39ba011d9bdfc07b4266cefdf77626797f4c391a142
+  cavalier-profile-settled.json: 37b01ace0def860f44f04668773b7af7a181c18f5cc10c2123c3a7998873c88d
+
+Identity
+  commit: a809a2097d542061c63fdc4997de4bcd58fc7491
+  built mod: b2634859d2727853f7a5321bd518036fea3a2d82e2708f15777f62473e3921bf, MVID 49c6add8-fd9e-4c91-a8e2-8309223010e4
+  game assembly: 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb
+  loader: 0.33.3.0 e0b97c482ec2bf66cb97e0a671a562bbe8501b6ed22df2aa03222137f16a35aa
+  package: 1ae93cc9f7b57eafab8188019a98cec319d6e818b472e20dd2a7f6b317cb8130
+  staging: live-clone-plus-kmc-overlay
+  plan: {"name": "smite-nested", "sha256": "0445c0c254d73abf8dd569b29e7a95b6467293bf0be4ec2bc0f2b500c7a8372f", "manifestSha256": "3c8f380210bf7e5c3a16d16c9ec6b3ec1ae75f2e02eb1536fa8069dd51b33466"}
+
+Verdicts
+  result of the run on the laptop: pass (the game and the runner both passed)
+  launcher: PASS, stage restored; errors: []
+  game: PASS; errors: []
+
+Restoration
+  phase restored, 2027-01-02T14:40:17.7566349+00:00; restoration errors: 0
+  installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
+  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
+  profile (settings of the game, screen, parameters): restored and verified True
+  after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
+
+Mods in the process, from its own list (runtime-loader-inventory.json, SHA-256 40a9fb06e595f8344931c4ad1b5f05c3957abba1170b4f4b997ebd659cdb9def)
+  BagOfTricks, CallOfTheWild, CheatMenu, CraftMagicItems, KingmakerBuffPlanner, KingmakerDiceRoller, KingmakerGunslinger, KingmakerLastAzlantiPreserver, KingmakerMountedCombat, RacesUnleashed, TweakOrTreat, ZFavoredClass
+  loaded assembly CallOfTheWild: SHA-256 4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915, MVID 8caab254-aacf-4811-8093-44b9184e6e53
+
+The d20 of both attacks of each nested pair (17 declared; the second only for the attack inside the first)
+  nested-one: roll 78 by riderMount: 17, declared
+  nested-one: roll 84 by riderMount: 17, declared
+  nested-two: roll 114 by riderMount: 17, declared
+  nested-two: roll 120 by riderMount: 17, declared
+
+Every attack, numbers as the game's events carry them
+"t-a" is the Marked Foe, "t-b" and "t-d" the Other Foe, "t-c" the Later Foe (marked by the second Smite).
+The Horse: 10 Hit Dice, Charisma 14.
+Step | attack by > on | attack | inside of | roll | calculation | delivery | roll bonus | weapon statistics | dealt: weapon part; others | damage
+plain-a | riderMount > t-a | 29 | - | 30 | 31 | 32 | +12 | +6 | 1d6+6 Physical; - | 12
+plain-b | riderMount > t-b | 36 | - | 37 | 38 | 39 | +12 | +6 | 1d6+6 Physical; - | 11
+rider-plain | rider > t-a | 47 | - | 48 | 49 | 50 | +18 | +6 | 1d8+6 Physical; - | 7
+on-mark | riderMount > t-a | 56 | - | 57 | 58 | 59 | +14 | +16 | 1d6+16 Physical; - | 18
+off-mark | riderMount > t-b | 63 | - | 64 | 65 | 66 | +12 | +6 | 1d6+6 Physical; - | 8
+rider-mark | rider > t-a | 70 | - | 71 | 72 | 73 | +18 | +6 | 1d8+6 Physical; - | 9
+nested-one | riderMount > t-a | 77 | - | 78 | 79 | 80 | +14 | +16 | 1d6+16 Physical; - | 17
+nested-one | riderMount > t-b | 83 | 77 | 84 | 85 | 86 | +12 | +6 | 1d6+6 Physical; - | 7
+after-one | riderMount > t-b | 90 | - | 91 | 92 | 93 | +12 | +6 | 1d6+6 Physical; - | 7
+nested-two | riderMount > t-d | 113 | - | 114 | 115 | 116 | +12 | +6 | 1d6+6 Physical; - | 9
+nested-two | riderMount > t-c | 119 | 113 | 120 | 121 | 122 | +14 | +16 | 1d6+16 Physical; - | 22
+log-plain | Horse deals 12 damage to Marked Foe.
+log-plain | Horse deals 11 damage to Other Foe.
+log-plain | KMC Plan rider deals 7 damage to Marked Foe.
+log-marked | Horse deals 18 damage to Marked Foe.
+log-marked | Horse deals 8 damage to Other Foe.
+log-marked | KMC Plan rider deals 9 damage to Marked Foe.
+log-one | Horse deals 17 damage to Marked Foe.
+log-one | Horse deals 7 damage to Other Foe.
+log-between | Horse deals 7 damage to Other Foe.
+log-two | Horse deals 9 damage to Other Foe.
+log-two | Horse deals 22 damage to Later Foe.
+
+The reader on the complete record (Read-CavalierPlanRun.ps1)
+cav07-plan-smite-nested-01: game status PASS, commit a809a2097d542061c63fdc4997de4bcd58fc7491, DLL b2634859d2727853f7a5321bd518036fea3a2d82e2708f15777f62473e3921bf
+  PASS identity
+  PASS plan hash
+  PASS mods
+  PASS control identity
+  PASS units
+  PASS hires
+  PASS steps
+  PASS events
+  PASS dice
+  PASS mount charges
+  PASS orders
+  PASS arithmetic
+  PASS deliveries
+  PASS hostiles
+  PASS save
+  PASS restored
+  PASS native controls
+  PASS case KI02A-4 the mount adds its Hit Dice and its Charisma once to its own attacks on its own mark, and its rider and another foe get nothing of it
+  PASS case KI02A-4 an attack made inside a smiting attack on a foe it has not marked gets nothing of the Smite
+  PASS case KI02A-4 an attack on the mark made inside an ordinary attack has its own Hit Dice and Charisma, and the ordinary one has none
+  PASS case KI02A-4 the combat log shows each of these hits with the damage its own rule dealt
+  PASS case KI02A-4 each Smite costs the mount one use, and no attack spends or returns one

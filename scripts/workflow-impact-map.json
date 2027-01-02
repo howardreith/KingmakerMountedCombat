@@ -1114,6 +1114,34 @@
       "safetyChecks": [
         "a pair is registered only while the party, the rider and the mount are all out of combat; nothing is prepared, refunded or replayed there"
       ]
+    },
+    {
+      "id": "divine-mount-smite",
+      "title": "Celestial Smite: which attack gets its attack bonus and damage",
+      "paths": [
+        "src/KingmakerMountedCombat/Integration/DivineMountComponents.cs",
+        "src/KingmakerMountedCombat/Diagnostics/Sprint8PaladinScenario.cs",
+        "scripts/runtime/Sprint8PaladinEvidence.ps1",
+        "scripts/Test-Sprint8PaladinReaders.ps1",
+        "scripts/Test-DivineMountScenarios.ps1",
+        "scripts/Test-SmiteNestedReader.ps1",
+        "scripts/runtime/cavalier-plans/smite-nested.json",
+        "scripts/runtime/cavalier-plans/smite-nested.assert.ps1",
+        "tests/MountedInteractions/Smite.cs"
+      ],
+      "focusedTests": [
+        "Test-Sprint8PaladinReaders.ps1",
+        "Test-DivineMountScenarios.ps1",
+        "Test-SmiteNestedReader.ps1",
+        "Test-CavalierChallenge.ps1"
+      ],
+      "nativeRoutes": ["plan smite-nested (a mount's attacks with and without its Smite, and one attack inside another, with the combat log)"],
+      "neighbors": [
+        "the Cavalier's Challenge, which decides per attack in the same way (CavalierChallengeBlueprints.cs)"
+      ],
+      "safetyChecks": [
+        "no smite number is lent to the attacker's own statistics; the scenarios are played by Test-DivineMountScenarios.ps1"
+      ]
     }
   ]
 }

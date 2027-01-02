@@ -34,6 +34,7 @@ Check ($files.Count -gt 0 -and ($files -join ',') -ceq (@($manifest.plans | ForE
 $ids = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/CavalierBlueprintIds.cs'))
 # The mod's own companion records (the Horse and the Riding Dog), named by their GUID.
 $own = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs')), 'const string (?:Unit|Feature|Upgrade|RidingDog\w+)Guid = "([0-9a-f]{32})"') | ForEach-Object { $_.Groups[1].Value })
+$own += [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.DivineMount.cs')), 'const string DivineMountSmiteAbilityGuid = "([0-9a-f]{32})"').Groups[1].Value
 $own += [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs')), 'const string RidingDogBlueprintGuid = "([0-9a-f]{32})"').Groups[1].Value
 $native = 'C:/Dev/KingmakerBuffPlannerLab/native-blueprints-2.1.7b/extracted/Blueprints.txt'
 $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native) } else { $null }
@@ -97,7 +98,7 @@ foreach ($row in $manifest.plans) {
         { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear','horse-rear-large','horse-fades','horse-fades-tb' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
         { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','mammoth-fades','mammoth-rear-large','bearboar-bear-saveboth','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|chosen|dwarf|left|pounce|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|mount-refusals|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
+        { $_ -cmatch '^(bearboar|chosen|dwarf|left|pounce|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|mount-refusals|medium-legs|world-use|smite-nested|restart-tb)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"

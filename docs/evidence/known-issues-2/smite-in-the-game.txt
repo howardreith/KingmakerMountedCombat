@@ -1,0 +1,64 @@
+Celestial Smite in the game, attack by attack: run 53105476730, cav08-plan-smite-nested-01, 1 January 2027, 07:53 to 08:09 UTC.
+OLD LAPTOP, Kingmaker 2.1.7b, Mounted Combat as the only mod, commit 10e33226855e2b9af8ca6cca94033a8246dadc35,
+DLL SHA-256 875b3aff6925817e5bb6db782719f11a3508ec3aa03d3cb379d91a3d575d8784, MVID f01d725b-0edc-48ba-855d-82b072b287c0. Mods put back, protected saves unchanged.
+
+Verdict. The game and all general checks passed. kmtest says "test-failed": the plan's reader refused two of its five cases because it asked for the state of a foe
+at a step that does not record that foe ("Step plain-b holds no state of t-a", "Step smite-c holds no state of t-d"). The reader now asks at the steps that do record it: the
+marked foe right before the Smite, the other foe right before its own attack, after the mark was set. Nothing else in it changed, and neither did the plan or the mod. Judged
+again with scripts/runtime/Read-CavalierPlanRun.ps1, the same recorded run passes all five cases. The game was not started again for that.
+
+"t-a" is the Marked Foe, "t-b" and "t-d" the Other Foe, "t-c" the Later Foe (marked by the second Smite). "Inside of" names the attack before whose end it was made. The numbers of attack, roll, calculation and delivery are the game events' own numbers in the recorded trace.
+
+Records on this PC: runtime-game-result.json, SHA-256 28a9014f771aff44ff1e8a2bb7b29b205677daef7f5b424037afa64e243bcb30; runtime-result.json, SHA-256 dff3e3582ff1f57820aa6d2c1e1136915c9403327936d7d2a5472844466ebfa2.
+Restoration as the runner recorded it: verified; the installed mods match those before the run; turn-based setting put back.
+
+The Horse: 10 Hit Dice, Charisma 14.
+Step | attack by > on | attack | inside of | roll | calculation | delivery | roll bonus | weapon statistics | dealt: weapon part; others | damage
+plain-a | riderMount > t-a | 37 | - | 38 | 39 | 40 | +15 | +15 | 1d6+15 Physical; - | 19
+plain-b | riderMount > t-b | 44 | - | 45 | 46 | 47 | +15 | +15 | 1d6+15 Physical; - | 16
+rider-plain | rider > t-a | 55 | - | 56 | 57 | 58 | +18 | +6 | 1d8+6 Physical; - | 9
+on-mark | riderMount > t-a | 64 | - | 65 | 66 | 67 | +17 | +25 | 1d6+25 Physical; - | 30
+off-mark | riderMount > t-b | 71 | - | 72 | 73 | 74 | +15 | +15 | 1d6+15 Physical; - | 18
+rider-mark | rider > t-a | 78 | - | 79 | 80 | 81 | +18 | +6 | 1d8+6 Physical; - | 14
+nested-one | riderMount > t-a | 85 | - | 86 | 87 | 88 | +17 | +25 | 1d6+25 Physical; - | 26
+nested-one | riderMount > t-b | 93 | 85 | 94 | 95 | 96 | +15 | +15 | 1d6+15 Physical; - | 20
+after-one | riderMount > t-b | 102 | - | 103 | 104 | 105 | +15 | +15 | 1d6+15 Physical; - | 16
+nested-two | riderMount > t-d | 125 | - | 126 | 127 | 128 | +15 | +15 | 1d6+15 Physical; - | 19
+nested-two | riderMount > t-c | 133 | 125 | 134 | 135 | 136 | +17 | +25 | 1d6+25 Physical; - | 30
+log-plain | Horse deals 19 damage to Marked Foe.
+log-plain | Horse deals 16 damage to Other Foe.
+log-plain | KMC Plan rider deals 9 damage to Marked Foe.
+log-marked | Horse deals 30 damage to Marked Foe.
+log-marked | Horse deals 18 damage to Other Foe.
+log-marked | KMC Plan rider deals 14 damage to Marked Foe.
+log-one | Horse deals 26 damage to Marked Foe.
+log-one | Horse deals 20 damage to Other Foe.
+log-between | Horse deals 16 damage to Other Foe.
+log-two | Horse deals 19 damage to Other Foe.
+log-two | Horse deals 30 damage to Later Foe.
+
+The corrected reader on that record, Read-CavalierPlanRun.ps1 (after review round 2, which added the hit after the nested attack, "log-between"):
+PASS identity, plan hash, control identity, units, hires, steps, events, dice, mount charges, orders, arithmetic, deliveries, hostiles, save, restored, native controls.
+PASS the mount adds its Hit Dice and its Charisma once to its own attacks on its own mark, and its rider and another foe get nothing of it
+PASS an attack made inside a smiting attack on a foe it has not marked gets nothing of the Smite
+PASS an attack on the mark made inside an ordinary attack has its own Hit Dice and Charisma, and the ordinary one has none
+PASS the combat log shows each of these hits with the damage its own rule dealt
+PASS each Smite costs the mount one use, and no attack spends or returns one
+
+The stricter reader (2 January 2027) on the same record. The plan now declares the d20 of the attack inside the other one as well (the game itself rolled 2 and 7 in this run, and both hit), and the
+reader asks more: the delivery must name the attack's own roll, the inner attack must have no order, the log line must name the foe and the number together, no use may come back at
+"after-one", and the process's list of mods must fit the kind of run.
+On the complete record on the OLD LAPTOP, with runtime-loader-inventory.json (SHA-256 5f99981e51ac72d17ded60a1694d9f755cfbc8369a66df63e2c9233dd50c5e2a: Mounted Combat alone):
+FAIL plan hash: the request's plan is the one of 1 January (3d144e9f1a2e038b11a04cc77e06dd1e2743d24749d3b88c2e9ae2f16ed1f0d4), not today's. That is the only refusal, and it is right: this run did not play today's plan.
+PASS everything else, the five cases included.
+On the copy on this PC, which lacks that list, it refuses "mods" too, because it cannot be judged there.
+A trial, not a verdict: on a copy of this record whose plan is today's, with the 2 and the 7 entered as the declared second d20, the reader refuses nothing but the plan hash. So it accepts
+the order in which the game really reports such a pair: the outer attack's row, then the attack that its end brings about, then the act of the order.
+So the verdict above, from the reader of that day on the plan of that day, stays this run's verdict. The stricter reader's own verdict belongs to a run of today's plan.
+
+Deviations from the rules of this work.
+1. The run came before the independent review of the plan and the recorder's code. The assignment asks for the review first. No further game was started with this code.
+2. On 1 January 2027 scripts/Test-CavalierPlan.ps1 ran in its broad default for 3249 s (54 min, 6180 checks, all passed) on commit 5aac5750, more than the 30 minutes allowed for ordinary checks. It is entered in the sprint's budget.
+   The focused form, -EngineContracts, is the one to use.
+
+The same beside Call of the Wild and that machine's other mods is a run of its own, of 2027-01-02: smite-beside-call-of-the-wild.txt.

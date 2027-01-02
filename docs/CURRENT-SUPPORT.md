@@ -300,7 +300,8 @@ selection ([Sprint 7](KNOWN-ISSUES-SPRINT7-HANDOFF.md)). No screen was viewed an
 - Divine Bond at Paladin level 5 offers Weapon Bond or Divine Mount ([0.2.0](RELEASE-NOTES-0.2.0.md)). A Paladin already
   past level 5 keeps the stock bond; the native respec is the route to change.
 - A Divine Mount is an ordinary persistent companion with celestial defences, not a full celestial template. Celestial
-  Smite has one current target per mount and lasts one day.
+  Smite has one current target per mount and lasts one day. Up to 0.3.9 its damage also reached a second attack that the mount
+  makes before a smiting attack is over ([corrected on a draft branch](SPRINT8-PALADIN-MOUNT.md), not released).
 
 ## Removal and save dependencies
 

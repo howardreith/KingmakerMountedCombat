@@ -957,6 +957,42 @@ public static class CavalierPlanProbe
         Check(((JArray)Get(trace, "Events")).Count == after, "a disposed trace observes nothing");
     }
 
+    // A step's second declared roll belongs to one attack alone: the one its "inner" names, made inside the ordered swing. The rules stand on the native
+    // stack as the game nests them (Cleaving Finish); the product's patched die answers. Anything else rolls the native 2 and leaves the value unused.
+    static void InnerDice()
+    {
+        UnitEntityData horse = Unit("id-horse"), rider = Unit("id-rider"), marked = Unit("id-marked"), near = Unit("id-near"), far = Unit("id-far");
+        Type type = K("Diagnostics.CavalierPlanTrace"); MethodInfo die = typeof(CavalierPlanProbe).GetMethod("Die", F);
+        Func<UnitEntityData, string> name = unit => unit == horse ? "riderMount" : unit == rider ? "rider" : unit == marked ? "t-a" : unit == near ? "t-b" : unit == far ? "t-c" : null;
+        Func<UnitEntityData, UnitEntityData, RuleAttackWithWeapon> attack = (by, to) => { var rule = Blank<RuleAttackWithWeapon>(); Set(rule, "Initiator", by); Set(rule, "Target", to); return rule; };
+        Func<RuleAttackWithWeapon, RuleAttackRoll> rollOf = of => { var rule = Blank<RuleAttackRoll>(); Set(rule, "Initiator", of.Initiator); Set(rule, "Target", of.Target); Set(rule, "RuleAttackWithWeapon", of); return rule; };
+        foreach (string fault in new[] { "", "target", "roll-target", "actor", "reaction", "charge", "ordered", "after", "deeper", "other-rule", "no-inner", "third" })
+        {
+            var command = Blank<Kingmaker.UnitLogic.Commands.UnitAttack>(); var wrapper = Blank<Kingmaker.Utility.TargetWrapper>(); Set(wrapper, "Unit", marked); Set(command, "Executor", horse); Set(command, "Target", wrapper);
+            var outer = attack(horse, marked); var outerRoll = rollOf(outer);
+            var inner = attack(fault == "actor" ? rider : horse, fault == "target" ? far : near); var innerRoll = rollOf(inner); if (fault == "roll-target") Set(innerRoll, "Target", far);
+            if (fault == "reaction") Set(inner, "IsAttackOfOpportunity", true); if (fault == "charge") Set(inner, "IsCharge", true);
+            object trace = Activator.CreateInstance(type, F, null, new object[] { die, name, (Func<int>)(() => 1), (Func<bool>)(() => true), new[] { horse, rider, marked, near, far },
+                (Func<RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => a == outer || fault == "ordered" && a == inner ? command : null) }, null);
+            try
+            {
+                var step = new JObject { { "id", "nested" }, { "do", "attack" }, { "actor", "riderMount" }, { "target", "t-a" } }; if (fault != "no-inner") step["inner"] = "t-b";
+                type.GetMethod("BeginStep", F).Invoke(trace, new object[] { step, new JObject() });
+                type.GetMethod("ArmAttack", F).Invoke(trace, new object[] { horse, marked, (Func<Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(() => command) });
+                type.GetMethod("Declare", F).Invoke(trace, new object[] { horse, "attack", "1d20", new[] { 17, 16 } });
+                var context = Game.Instance.Rulebook.Context; var on = new Stack<RulebookEvent>();
+                Action<RulebookEvent> push = rule => { context.PushEvent(rule); on.Push(rule); }; Action pop = () => context.PopEvent(on.Pop()); Func<int> cast = () => (int)die.Invoke(null, new object[] { 1, DiceType.D20 });
+                push(outer); push(outerRoll); int first = cast(); pop(); if (fault == "after") pop();
+                if (fault == "deeper") push(attack(horse, near)); if (fault == "other-rule") push(Blank<RuleInitiativeRoll>());
+                push(inner); push(innerRoll); int second = cast(); int left = (int)Get(trace, "Unused"); int third = fault == "third" ? cast() : 0; while (on.Count > 0) pop();
+                bool right = fault == "" || fault == "third"; int errors = ((JArray)Get(trace, "Errors")).Count;
+                Check(first == 17 && second == (right ? 16 : 2) && left == (right ? 0 : 1) && (fault != "third" || third == 2) && errors == 0,
+                    "the second declared roll " + (right ? "falls in the named attack inside the ordered one, once" : "stays away: " + fault) + " (" + first + ", " + second + ", " + left + " left, " + errors + " faults)");
+            }
+            finally { ((IDisposable)trace).Dispose(); }
+        }
+    }
+
     // Identities: the runtime's own hash repeats among short-lived objects (a native run had two commands with one); the trace's numbers never do.
     static void Numbers()
     {
@@ -1009,7 +1045,7 @@ public static class CavalierPlanProbe
             stub(typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "No");
             stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits"); stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "No");
             foreach (MethodInfo log in typeof(UberDebug).GetMethods(F).Where(m => m.Name == "LogException" && m.GetParameters()[0].ParameterType == typeof(Exception) && m.GetParameters()[0].Name == "ex")) stub(log, "NativeFault");
-            Numbers(); Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Mounting(harmony, game); } catch (Exception error) { Check(false, "the mount part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Casting(); } catch (Exception error) { Check(false, "the cast part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Draining(harmony, game); } catch (Exception error) { Check(false, "the draining part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); } try { Interrupted(harmony, game); } catch (Exception error) { Check(false, "the interrupted pause part ended: " + error); }
+            Numbers(); InnerDice(); Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Mounting(harmony, game); } catch (Exception error) { Check(false, "the mount part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Casting(); } catch (Exception error) { Check(false, "the cast part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Draining(harmony, game); } catch (Exception error) { Check(false, "the draining part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); } try { Interrupted(harmony, game); } catch (Exception error) { Check(false, "the interrupted pause part ended: " + error); }
         }
         finally { harmony.UnpatchAll("kmc.test.cavalier.plan"); gameType.GetField("s_Instance", F).SetValue(null, held); }
         Console.WriteLine("  Native plan engine probe: PASS=" + passed + " FAIL=" + failed);

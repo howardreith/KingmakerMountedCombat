@@ -48,9 +48,9 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind model" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners with" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses traced fades of left refuse target seatless" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item meanwhile" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse taker unseats inner" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item meanwhile" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules log" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "shortcut", "actor" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
         };
 
@@ -108,6 +108,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     result["units"] = PlanStates(step["units"].Select(PlanUnit));
                     // Whom the actor's ability could take now, by the native question alone: nothing is ordered.
                     if (step["ability"] != null) result["targets"] = PlanTargets(PlanAbility(actor, PlanBlueprint<BlueprintAbility>(step["ability"])), step["units"].Select(PlanUnit), PlanName);
+                    if ((bool?)step["log"] == true) result["log"] = PlanLog();
                     // Bear and Boar: the seat of each named rider, measured and rendered (RuntimeAutomationHost.BarebackPlan.cs).
                     if (step["seat"] != null) return PlanSeat((string)step["seat"], step["units"].Select(PlanUnit).ToArray(), result);
                     // What the game makes of the rider's own point: how far it threatens and what it sees.
@@ -119,6 +120,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "window": return PlanWindow(game, graph, step, actor, result);
             }
             throw new InvalidOperationException("Plan vocabulary");
+        }
+
+        // What the game's own combat log took in since the last time it was read here: every line, with its tooltip.
+        private static readonly System.Reflection.FieldInfo PlanLogStore = typeof(Kingmaker.UI.Log.BattleLogView).GetField("m_LogDataList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        private int planLogRead;
+        private JArray PlanLog()
+        {
+            var lines = ((Kingmaker.UI.Log.LogDataManager)PlanLogStore.GetValue(null)).GetChannelData(0);
+            var fresh = new JArray(lines.Skip(planLogRead).Select(line => (object)new JArray(line.Msg, line.Tooltip as string)).ToArray());
+            planLogRead = lines.Count;
+            return fresh;
         }
 
         // ---- places
@@ -982,10 +994,14 @@ namespace KingmakerMountedCombat.Diagnostics
             if (kept && request.OwnSave) result["created"] = OwnState(game, new[] { target, observer }, true);
             if (spec["hp"] != null) target.Stats.HitPoints.BaseValue = (int)spec["hp"];
             foreach (var fact in spec["facts"] ?? new JArray()) target.Descriptor.AddFact(PlanBlueprint<BlueprintUnitFact>(fact));
+            if (spec["alignment"] != null) target.Descriptor.Alignment.Set((Alignment)Enum.Parse(typeof(Alignment), (string)spec["alignment"]));
+            if (spec["called"] != null) target.Descriptor.CustomName = (string)spec["called"];
             foreach (var stat in (spec["stats"] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>())
                 PlanAdd(target.Stats.GetStat((StatType)Enum.Parse(typeof(StatType), stat.Name)), (int)stat.Value);
             var fit = spec["fit"] as JObject;
             result["injected"] = new JObject { ["hp"] = spec["hp"], ["stats"] = spec["stats"], ["facts"] = spec["facts"], ["fit"] = fit };
+            if (spec["alignment"] != null) result["injected"]["alignment"] = target.Descriptor.Alignment.Value.ToString();
+            if (spec["called"] != null) result["injected"]["called"] = target.CharacterName;
             if (fit != null) PlanFit(fit["by"] == null ? observer : PlanUnit(fit["by"]), target, fit, result);
             result["target"] = new JObject { ["name"] = step["as"], ["id"] = target.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(target.Blueprint), ["group"] = service.CreatedRuntimeGroupId,
                 ["hostile"] = service.BidirectionalHostilityVerified, ["noLoot"] = service.TargetHasNoLoot, ["noXp"] = service.NoExperienceReward, ["at"] = StrikeXYZ(target.Position),

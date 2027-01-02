@@ -21,6 +21,15 @@ function New-S8MountRow(){ [pscustomobject]@{levels=@([pscustomobject]@{nextLeve
   '15'=[pscustomobject]@{after=New-S8Mount 15 3 (New-S8Pet 15 0 1 26 @('AddDamageResistancePhysical=10','AddDamageResistanceEnergy=15','AddDamageResistanceEnergy=15','AddDamageResistanceEnergy=15'))};'17'=[pscustomobject]@{after=New-S8Mount 17 4 (New-S8Pet 17 0 1 28 @('AddDamageResistancePhysical=10','AddDamageResistanceEnergy=15','AddDamageResistanceEnergy=15','AddDamageResistanceEnergy=15'))}}} }
 function Accepts([scriptblock]$Check,$Value){ try{ & $Check $Value; $true }catch{ Write-Output ('      '+$_.Exception.Message); $false } }
 function Refuses([scriptblock]$Check,$Value,[string]$Name){ try{ & $Check $Value; Check $false ('refused: '+$Name) }catch{ Check $true ('refused: '+$Name) } }
+# A number that was not measured is refused by the message that names it, never by a later sum that happens not to fit. Absent, null, an empty text and a text are tried.
+function Unmeasured([scriptblock]$Check,[scriptblock]$New,[scriptblock]$Where,[string]$Field,[string]$Name){
+ foreach($kind in 'without','null','empty text','text'){
+  $value=Copy-S8 (& $New); $record=& $Where $value; $was=$record.$Field
+  if($kind -ceq 'without'){ $record.PSObject.Properties.Remove($Field) }else{ $record.$Field=$(switch($kind){ 'null' {$null} 'empty text' {''} 'text' {[string]$was} }) }
+  $said=''; try{ & $Check $value }catch{ $said=$_.Exception.Message }
+  Check ($said -clike ('*measured no '+$Field)) ('refused by name: '+$Name+', '+$Field+' '+$kind+$(if($said -cnotlike '*measured no*'){' (said: '+$said+')'}))
+ }
+}
 $row=New-S8MountRow
 Check (Accepts ${function:Assert-KmcS8MountCase} $row) 'a complete mount progression is accepted'
 $r=Copy-S8 $row; $r.levels[0].after.weaponBond=$true; Refuses ${function:Assert-KmcS8MountCase} $r 'a hidden weapon bond on the mount path'
@@ -61,6 +70,11 @@ function New-S8Tb { [pscustomobject]@{before=$tbOwner;final=$tbOwner;removalRefe
  smiteFarWhileMoving=[pscustomobject]@{movingAtClick=$true;canTarget=$false;clicked=$false;refusals=1;feedback='Celestial Smite: move the pair into range first.';sameMoveCommand=$true;movingAfterClick=$true;travelled=4;before=[pscustomobject]@{uses=1;mountSwift=0;riderStandard=0;turnStatus='Acting'};after=[pscustomobject]@{uses=1;mountSwift=0;riderStandard=0;marked=$false}};
  smiteActing=[pscustomobject]@{turnStatus='Acting';clicked=$true;marked=$true;usesAfter=0;mountSwiftAfter=6;riderStandardAfter=0;firstTargetMarkRetired=$true;before=[pscustomobject]@{uses=1;riderStandard=0}}} }
 Check (Accepts ${function:Assert-KmcS8TurnBasedCase} (New-S8Tb)) 'the turn-based Paladin neighbor is accepted'
+foreach($name in 'additionalDamageUnmarked','additionalDamageMarked','attackBonusUnmarked','attackBonusMarked','charismaBonus','usesBefore','usesAfter','usesOnNextTurn'){ Unmeasured ${function:Assert-KmcS8TurnBasedCase} ${function:New-S8Tb} { param($v) $v.smite } $name 'the turn-based Smite' }
+foreach($name in 'rules','additionalDamage'){ Unmeasured ${function:Assert-KmcS8TurnBasedCase} ${function:New-S8Tb} { param($v) $v.mountAttack } $name 'the mount''s clicked attack' }
+Unmeasured ${function:Assert-KmcS8TurnBasedCase} ${function:New-S8Tb} { param($v) $v.final.pet } 'characterLevel' 'the mount at the end'
+$r=Copy-S8 (New-S8Tb); $r.mountAttack.additionalDamage=$null; $r.final.pet.characterLevel=$null; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a clicked attack and a last level that nobody measured, equal as two zeros'
+$r=Copy-S8 (New-S8Tb); $r.mountAttack.additionalDamage=0; $r.final.pet.characterLevel=0; $r.smite.additionalDamageMarked=0; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a mount with no Hit Dice at the end'
 $r=New-S8Tb; $r.call.usesAfter=2; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a Call that spent nothing'
 $r=New-S8Tb; $r.callWhileMounted.available=$true; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a Call offered while mounted'
 $r=New-S8Tb; $r.smite.riderStandardAfter=6; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a Smite paid from the rider''s Standard'
@@ -79,6 +93,8 @@ $r=New-S8Tb; $r.smiteFarWhileMoving.refusals=0; Refuses ${function:Assert-KmcS8T
 $rtFar=[pscustomobject]@{needsApproach=$true;canTarget=$false;clicked=$false;refusals=1;feedback='Celestial Smite: move the pair into range first.';before=[pscustomobject]@{uses=1};after=[pscustomobject]@{uses=1;marked=$false;commands=@('UnitMoveTo')}}
 Check (Accepts ${function:Assert-KmcS8RealTimeFar} $rtFar) 'the real-time far refusal is accepted beside the brain''s own move'
 $rtFar.after.commands=@('UnitUseAbility'); Refuses ${function:Assert-KmcS8RealTimeFar} $rtFar 'a far Smite command that survives in real time'
+Unmeasured ${function:Assert-KmcS8TurnBasedCase} ${function:New-S8Tb} { param($v) $v.smiteActing } 'usesAfter' 'the Smite while Acting'
+Unmeasured ${function:Assert-KmcS8TurnBasedCase} ${function:New-S8Tb} { param($v) $v.smiteActing.before } 'uses' 'before the Smite while Acting'
 $r=New-S8Tb; $r.smiteActing.marked=$false; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'no effect while Acting'
 $r=New-S8Tb; $r.unmountedFar.canTarget=$false; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'an unmounted Smite that lost its approach'
 $r=New-S8Tb; $r.smite.marked=$false; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a Smite never delivered (the a02 defect)'
@@ -98,9 +114,38 @@ function New-S8Smite(){ [pscustomobject]@{mountA='a';mountB='b';targetX='x';targ
  reads=@((New-S8Read 'a-x-unmarked' 0 1 @() 1),(New-S8Read 'a-x-own-mark' 1 1 @('a') 0),(New-S8Read 'b-x-a-mark-only' 0 12 @('a') 1),(New-S8Read 'a-x-both-marks' 1 1 @('a','b') 0),(New-S8Read 'b-x-both-marks' 12 12 @('a','b') 0),(New-S8Read 'a-x-after-rest' 1 1 @('a','b') 1),(New-S8Read 'a-x-after-changing-target' 0 1 @('b') 0),(New-S8Read 'a-y-current' 1 1 @('a') 0),(New-S8Read 'b-x-keeps-its-mark' 12 12 @('b') 0),(New-S8Read 'b-y-a-mark-only' 0 12 @('a') 0),(New-S8Read 'b-x-removed' 0 12 @() 0),(New-S8Read 'a-y-expired' 0 1 @() 0)) } }
 Check (Accepts ${function:Assert-KmcS8SmiteCase} (New-S8Smite)) 'complete smite ownership evidence is accepted'
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'b-x-a-mark-only').additionalDamage=12; Refuses ${function:Assert-KmcS8SmiteCase} $s 'B taking a bonus from A''s mark'
+foreach($label in 'a-x-unmarked','b-x-a-mark-only','a-x-own-mark'){ foreach($name in 'additionalDamage','hitDice','uses'){ Unmeasured ${function:Assert-KmcS8SmiteCase} ${function:New-S8Smite} { param($v) $v.reads|Where-Object label -ceq $label } $name $label } }
 $s=Copy-S8 (New-S8Smite); $s.bMayMarkX.canTarget=$false; Refuses ${function:Assert-KmcS8SmiteCase} $s 'A''s mark blocking B'
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'a-x-after-changing-target').sources=@('a','b'); Refuses ${function:Assert-KmcS8SmiteCase} $s 'two current targets for one mount'
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'b-x-keeps-its-mark').sources=@(); Refuses ${function:Assert-KmcS8SmiteCase} $s 'A changing target erasing B''s mark'
+foreach($name in 'a','b'){ Unmeasured ${function:Assert-KmcS8SmiteCase} ${function:New-S8Smite} { param($v) $v.usesAtEnd } $name 'the uses at the end' }
 $s=Copy-S8 (New-S8Smite); $s.usesAtEnd.b=1; Refuses ${function:Assert-KmcS8SmiteCase} $s 'a use refunded without a rest'
+# A number that nobody measured is no zero, in the real-time control and after a cold load as in the two readers above.
+function New-S8Control { [pscustomobject]@{inField=[pscustomobject]@{owner=$true;pet=$true;profile='medium-humanoid-horse-v1'};call=[pscustomobject]@{available=$true;distanceBefore=12;distanceAfter=1.6;usesBefore=2;usesAfter=1};
+ mounted=$true;mountedProfile='medium-humanoid-horse-v1';callWhileMounted=[pscustomobject]@{available=$false};movedMetres=6;riderWithMount=0.1;attack=[pscustomobject]@{clicked=$true;riderAttacks=2;mounted=$true};dismounted=$true;
+ outsideParty=[pscustomobject]@{playerFaction=$false;entry=@('WeaponBondFeature')};fallen=[pscustomobject]@{conscious=$false;callAvailable=$false;consciousAfter=$true;callAvailableAfter=$true;petBefore='p';petAfter='p'};
+ whileDisabled=[pscustomobject]@{applied=$false;entry=@()};
+ smite=[pscustomobject]@{marked=$true;canTarget=$true;usesBefore=1;usesAfter=0;markExpires=$true;charismaBonus=2;petHitDice=9;attackBonusUnmarked=8;attackBonusMarked=10;additionalDamageUnmarked=0;additionalDamageMarked=9}} }
+Check (Accepts ${function:Assert-KmcS8ControlCase} (New-S8Control)) 'the real-time control is accepted, its unmarked attack with a measured zero'
+foreach($name in 'additionalDamageUnmarked','additionalDamageMarked','attackBonusUnmarked','attackBonusMarked','charismaBonus','petHitDice','usesBefore','usesAfter'){
+ Unmeasured ${function:Assert-KmcS8ControlCase} ${function:New-S8Control} { param($v) $v.smite } $name 'the real-time control'
+}
+# An attack bonus may lawfully end at zero (-2 and a Charisma bonus of 2): only the measurement itself tells such a zero from a missing one.
+$r=Copy-S8 (New-S8Control); $r.smite.attackBonusUnmarked=-2; $r.smite.attackBonusMarked=0; Check (Accepts ${function:Assert-KmcS8ControlCase} $r) 'a real-time control from -2 to a measured 0 is accepted'
+foreach($none in $null,''){ $r.smite.attackBonusMarked=$none; Refuses ${function:Assert-KmcS8ControlCase} $r 'the same control when that 0 was never measured' }
+$r=Copy-S8 (New-S8Tb); $r.smite.attackBonusUnmarked=-2; $r.smite.attackBonusMarked=0; Check (Accepts ${function:Assert-KmcS8TurnBasedCase} $r) 'a turn-based Smite from -2 to a measured 0 is accepted'
+foreach($none in $null,''){ $r.smite.attackBonusMarked=$none; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'the same Smite when that 0 was never measured' }
+# The case that used to pass: nothing measured at all for the two damages, and a mount that adds nothing.
+$r=Copy-S8 (New-S8Control); $r.smite.additionalDamageMarked=$null; $r.smite.additionalDamageUnmarked=$null; $r.smite.petHitDice=0; Refuses ${function:Assert-KmcS8ControlCase} $r 'a real-time control in which no damage was measured'
+$r=Copy-S8 (New-S8Control); $r.smite.additionalDamageUnmarked=9; Refuses ${function:Assert-KmcS8ControlCase} $r 'a bonus on the unmarked attack as well'
+function New-S8Cold { $owner=New-S8Mount 5 0 (New-S8Pet 5); $high=New-S8Mount 15 0 (New-S8Pet 15 0 1 26 @('AddDamageResistanceEnergy=15','AddDamageResistanceEnergy=15','AddDamageResistanceEnergy=15','AddDamageResistancePhysical=10')); $high.pet|Add-Member lesserCelestial 0; $high.pet.smiteUses=0
+ $old=New-S8Weapon 1; $after=New-S8Weapon 2; $after.paladinLevel=10; $old.bondSelectionFact=$false
+ [pscustomobject]@{paladinBondCold=[pscustomobject]@{oldWeaponFound=$true;owner=$owner;ownerPetIsPairMount=$true;restoredProfile='medium-humanoid-horse-v1';resolvedProfile='medium-humanoid-horse-v1';highOwner=$high;
+  smite=[pscustomobject]@{markedUnits=@('x');sources=@('pet');additionalDamage=12;petHitDice=12};oldWeapon=$old;oldWeaponAfter=$after;oldWeaponNextLevel=[pscustomobject]@{level=10}}} }
+$cold={param($o) Assert-KmcSprint8PaladinPersistence $o $true}
+Check (Accepts $cold (New-S8Cold)) 'a cold load with its mark is accepted'
+foreach($name in 'additionalDamage','petHitDice'){ Unmeasured $cold ${function:New-S8Cold} { param($v) $v.paladinBondCold.smite } $name 'the cold load' }
+Unmeasured $cold ${function:New-S8Cold} { param($v) $v.paladinBondCold.highOwner.pet } 'smiteUses' 'the cold load'
+$r=Copy-S8 (New-S8Cold); $r.paladinBondCold.smite.additionalDamage=$null; $r.paladinBondCold.smite.petHitDice=$null; Refuses $cold $r 'a cold load in which neither was measured'
 Write-Output ('TOTAL PASS='+$script:pass+' FAIL='+$script:fail)
 if($script:fail -ne 0){ throw 'Sprint 8 reader checks failed.' }

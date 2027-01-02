@@ -202,6 +202,41 @@ Live installation at closeout: Mods tree empty, the same as each run's captured 
 10. Reach level 11 with your mount's levels not yet taken: it should show the low protections, then step up at 5 and 11 Hit Dice as you level it. Use Celestial Smite, level the mount: the use should not come back.
 11. With two mounts in the party, smite one enemy with one mount: the other should get no bonus until it uses its own smite.
 
+## Superseding note, 2026-12-31 (Remediation II, KI02A, known issue K06)
+
+Status: **corrected on a draft branch, not released; seen right in one test game with Mounted Combat alone.** The fault is in every release from 0.2.0 to 0.3.9.
+
+**What was wrong.** The Hit Dice of a smiting attack were lent to the mount itself for as long as that attack lasted. A second attack that the mount
+made before the first was over (some feats and effects grant one at the moment of a hit) got them too, on any enemy, marked or not.
+
+**Rule now.** Charisma belongs to one attack's own attack bonus and Hit Dice to one attack's own weapon statistics. Each attack asks by itself whether its
+attacker made the current mark on its target. Nothing is lent to the mount, so nothing is left to take back after a miss or a fault. The amounts are the
+same, and the Hit Dice stay in the weapon's part of the damage, which a critical hit multiplies as before.
+
+**Checks.** `tests/MountedInteractions/Smite.cs`, 20 scenarios with the game's own attack and damage rules on stand-in Unity. The animal marks an evil enemy by its own ability, ordered
+as a command, and the mark costs its one use. Every attack is measured by itself: its statistics, its roll, each part of the damage that was dealt. Before the mark, on the mark, on another
+enemy, the rider on the mark, a second smiting animal; a plain hit, a critical one, one with extra fire damage; an attack inside an attack at the roll, at the damage and at the end, on the
+mark, on another enemy, by the other animal and the other way round, with and without fire; a miss, an attack order stopped by the player on the way, and a failing reaction at each of the three
+moments, each followed by the animal's next attack and another animal's own Smite. On main `c24da019b` six fail, each an inner attack on another enemy that got 7 damage too much; the other
+fourteen pass there too ([every verdict and number there](evidence/known-issues-2/smite-scenarios.txt)). `scripts/Test-DivineMountScenarios.ps1` plays them as a selected check of a gate.
+
+**In the game.** The plan `smite-nested` (`scripts/runtime/cavalier-plans/smite-nested.json`): a Cavalier with a Horse takes eleven Paladin levels, keeps the Horse as Divine
+Mount, and the Horse gets Cleaving Finish, the game's own feat for one more attack when a foe falls, and Charisma 14 (both injected and declared). It attacks before and after its Smite, makes an attack inside a smiting
+attack on an unmarked foe, and one inside an ordinary attack on its mark. Its reader binds statistics, roll, damage and parent of each attack by identity and compares the game's own
+combat log with the damage of each rule; `scripts/Test-SmiteNestedReader.ps1` shows it refusing the released fault and 48 other defects. Its runs `cav08-...` start the game with
+Mounted Combat alone, its runs `cav07-...` with the test machine's own mods, Call of the Wild among them; the process's own list of mods and loaded assemblies must show that.
+Both attacks of a nested pair have a declared d20 of 17: the engine gives the second only to the same attacker's attack on the named foe (the step's `inner`), made directly inside the ordered
+one, neither an order nor a reaction. That touches the test's die alone, no rule of the mod; damage is rolled by the game.
+
+Run 53105476730 on the old laptop, Mounted Combat alone: with 10 Hit Dice and Charisma 14 the Horse had +2 to hit and +10 damage on its marked foe, and neither on another foe, its rider on the marked foe had nothing of it, and an attack made inside
+a smiting attack on an unmarked foe had its ordinary +15 and 1d6+15. An attack on the mark made inside an ordinary attack had its own bonus, the ordinary one none. The combat log shows the same damage for each of the eleven hits, and each Smite cost one use.
+That run was played before the second d20 was declared: the game rolled a 2 and a 7 there, and both hit.
+The first reading refused two cases because it asked for a foe at a step that does not record it; the reader was corrected and passes the same recorded run ([every number, and what was corrected](evidence/known-issues-2/smite-in-the-game.txt)).
+
+**The same beside Call of the Wild.** Run cav07-plan-smite-nested-01 (hosted job 53306205945, commit a809a2097, OLD LAPTOP with its own twelve mods, 2027-01-02) passed every general check and all five cases. The mark was hit with +16, the unmarked foes with +6, in the plain attacks and in both nested pairs, and the combat log shows the same damage. Installed mods and saves were verified as restored. Every number is in [smite-beside-call-of-the-wild.txt](evidence/known-issues-2/smite-beside-call-of-the-wild.txt).
+
+**Not shown by either run.** The released fault itself in a game: no run was made with an older version.
+
 ## Superseding note, 2026-11-19 (Known issues Sprint 7, U03)
 
 The limit "Class table" above is addressed offline for the character screen's class panel. The panel now builds its

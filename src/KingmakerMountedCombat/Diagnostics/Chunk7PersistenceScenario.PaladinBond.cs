@@ -155,8 +155,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     using (var probe = new Sprint8SmiteProbe(highPet))
                     {
-                        Kingmaker.RuleSystem.Rulebook.Trigger(new Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon(highPet, marked[0], highPet.GetFirstWeapon(), 0));
-                        smite["additionalDamage"] = probe.LastAdditionalDamage;
+                        smite["additionalDamage"] = probe.Strike(marked[0]).AdditionalDamage;
                     }
                 }
             }

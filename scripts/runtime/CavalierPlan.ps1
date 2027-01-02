@@ -12,11 +12,11 @@ $script:KmcPlanShapes = [ordered]@{
     arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen','behind','model'); rest = @('actor'),@()
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats','owners','with')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses','traced','fades','of','left','refuse','target','seatless'); dismount = @('actor'),@()
-    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats'); stop = @('actor'),@()
+    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats','inner'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse','follow','opening','during','lane','item','meanwhile'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); shortcut = @('actor'),@(); scene = @('actor'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules','log'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); shortcut = @('actor'),@(); scene = @('actor'),@()
     use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@()
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
@@ -154,7 +154,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
     }
     foreach ($name in @(Get-KmcPlanNames $Plan.targets)) {
         $target = $Plan.targets.$name
-        Names $target @('blueprint') @('hp','stats','facts','fit') "target $name"
+        Names $target @('blueprint') @('hp','stats','facts','fit','alignment','called') "target $name"
+        # A mark of Smite Evil needs an evil creature; a name of its own makes its lines in the combat log its own.
+        $alignment = Get-KmcPlanField $target 'alignment'; if ($null -ne $alignment -and $alignment -cnotin @('NeutralEvil','TrueNeutral')) { Fail "target $name alignment." }
+        $called = Get-KmcPlanField $target 'called'; if ($null -ne $called -and ($called -isnot [string] -or $called -cnotmatch '^[A-Z][a-z]+( [A-Z][a-z]+)?$')) { Fail "target $name gives no plain name." }
         $fit = Get-KmcPlanField $target 'fit'
         if ($null -ne $fit) { Names $fit @('AC') @('CMD','by') "target $name fit"; foreach ($part in @(Get-KmcPlanNames $fit)) { if ($part -ceq 'by') { if ($fit.by -cnotin @('rider','riderMount','second','secondMount')) { Fail "target $name fits no rider or mount." } } elseif (-not (Test-KmcPlanInteger $fit.$part)) { Fail "target $name fit $part." } } }
         Blueprint $target.blueprint "target $name"
@@ -177,11 +180,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if ($ranger -and $do -cin 'levelUp','retrain','equip') { Fail 'the comparison retains both builds and their original equipment.' }
         if ($kept -and $do -cin @('attack','charge') -and -not ($do -ceq 'attack' -and $Plan.name -cin $script:KmcClosingPlans)) { Fail "$where breaks the peace of $kept." }
         if ($saved -and [string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) { Fail "$where follows the save, which is a plan's last step." }
-        foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
+        foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker','inner') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use','window') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove','loses','fades') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
-        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats','traced','model','seatless') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats','traced','model','seatless','log') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
         foreach ($key in 'min','max','least','most','lane','behind','riding','set','add','damage','count','within','seconds','to','left') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -ceq 'place' -and $null -ne (Get-KmcPlanField $step 'behind')) {
@@ -288,6 +291,13 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 # Whom the one attack strikes instead of its target: a cavalier who takes it on himself.
                 $taker = Get-KmcPlanField $step 'taker'
                 if ($null -ne $taker -and ($riders -cnotcontains [string]$taker -or $taker -ceq $step.actor -or $taker -ceq $step.target -or @('full','also','hold','refuse' | Where-Object { Get-KmcPlanField $step $_ }).Count)) { Fail "$where is no one attack that a cavalier takes from another." }
+                # Whom the one attack strikes that the ordered one brings about inside its own rule: two declared rolls of the same attacker, the order's first.
+                $inner = Get-KmcPlanField $step 'inner'
+                if ($null -ne $inner) {
+                    $rolls = @(Get-KmcPlanField $step 'dice' | Where-Object { $null -ne $_ -and [string]$_.roll -cin 'attack','*' })
+                    if ($inner -ceq $step.actor -or $inner -ceq $step.target -or @('full','opportunity','also','hold','refuse','taker','unseats' | Where-Object { Get-KmcPlanField $step $_ }).Count -or
+                        $rolls.Count -ne 1 -or $rolls[0].unit -cne $step.actor -or $rolls[0].roll -cne 'attack' -or $rolls[0].die -cne '1d20' -or @($rolls[0].values).Count -ne 2) { Fail "$where is no one attack with one more inside it, each with its declared roll." }
+                }
                 if (Get-KmcPlanField $step 'hold') { if (-not $ridden[[string]$step.actor] -or $held) { Fail "$where holds no mounted pair's one order." }; $held = [string]$step.actor }
                 elseif ($held -and $held -ceq $step.actor) { Fail "$where orders the pair whose order is held." }
                 # An enemy's attack declared to throw the ridden animal down: its rider is on foot afterwards, and no order dismounted him.
@@ -358,10 +368,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                     $owned[[string]$step.actor] = $false
                 }
                 elseif ($null -ne (Get-KmcPlanField $step 'order') -or $null -ne (Get-KmcPlanField $step 'mount')) { Fail "$where chooses an order or an animal at a later level." }
-                if (-not $continues -and ($Plan.name -ceq 'bond-after' -or $null -ne $step.PSObject.Properties['class']) -and
-                    ($Plan.name -cne 'bond-after' -or $step.id -cne 'divine' -or $step.actor -cne 'rider' -or
+                if (-not $continues -and ($Plan.name -cin @('bond-after','smite-nested') -or $null -ne $step.PSObject.Properties['class']) -and
+                    ($Plan.name -cnotin @('bond-after','smite-nested') -or $step.id -cne 'divine' -or $step.actor -cne 'rider' -or
                      $null -eq $step.PSObject.Properties['class'] -or $step.class -isnot [string] -or $step.class -cne 'Paladin' -or
-                     $level.rider -ne 1 -or !(Test-KmcPlanInteger $step.to) -or $step.to -ne 8)) {
+                     $level.rider -ne 1 -or !(Test-KmcPlanInteger $step.to) -or $step.to -ne $(if ($Plan.name -ceq 'bond-after') { 8 } else { 12 }))) {
                     Fail "$where cannot take another class."
                 }
                 if ($step.to -le $level[[string]$step.actor] -or $step.to -gt 20) { Fail "$where does not raise the level." }
@@ -1101,6 +1111,21 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         $prior[$e.forced] = $index + 1
         if ($e.roll -ceq 'damage') { $index = 0 }
         $key = "$by/$index"
+        $inner = Get-KmcPlanField $Want 'inner'
+        if ($inner -and $e.roll -ceq 'attack' -and $index -eq 1) {
+            # The second declared roll belongs to the attack made directly inside the first one's, by the same attacker on the named unit, without an order. It follows
+            # the first one's damage and ends before the order has acted; the first one's own row may stand before it or after it (the game's feat answers that attack's end).
+            $r = $rules[[string]$e.rule]; $outer = $bound["$by/0"]; $a = $(if ($r) { $rules[[string]$r.attack] })
+            if (!$r -or $r.k -cne 'roll' -or $r.by -cne $by -or $r.to -cne $inner -or $r.n -le $e.n) { throw "$label is not a roll of $by against $inner." }
+            if (!$a -or $a.k -cne 'attack' -or $a.by -cne $by -or $a.to -cne $inner -or $a.roll -ne $r.id -or $r.parent -ne $a.id -or $a.n -le $r.n -or $a.charge -ne $r.charge) { throw "$label is not its originating attack." }
+            if ($by -cne $actor -or !$outer -or !(Test-KmcPlanInteger $a.parent) -or $a.parent -ne $outer.id -or !(Test-KmcPlanInteger $a.order) -or $a.order -ne 0 -or
+                $a.opportunity -isnot [bool] -or $a.opportunity -or $a.charge -isnot [bool] -or $a.charge) { throw "$label is not the attack inside the ordered one." }
+            $dealt = $rules[[string]$outer.deal]; $act = @($commands.Where({ $_.phase -ceq 'act' -and $_.command -eq $outer.order }))
+            if (!$dealt -or $dealt.k -cne 'deal' -or $dealt.attack -ne $outer.id -or $dealt.fake -or $dealt.n -ge $e.n -or $act.Count -ne 1 -or $a.n -ge $act[0].n) { throw "$label does not fall between the ordered attack's damage and the end of that attack." }
+            $weapon = @($events.Where({ $_.k -ceq 'weapon' -and $_.attack -eq $a.id -and $_.by -ceq $by }))
+            if ($weapon.Count -ne 1 -or $weapon[0].n -le $dealt.n -or $weapon[0].n -ge $e.n) { throw "$label is outside its weapon rule." }
+            $bound[$key] = $a; continue
+        }
         if ($e.roll -ceq 'attack') {
             $r = $rules[[string]$e.rule]
             if (!$r -or $r.k -cne 'roll' -or $r.by -cne $by -or $r.to -cne $struck -or $r.n -le $e.n) { throw "$label is not a roll of $by against $struck." }
@@ -1285,6 +1310,7 @@ function Get-KmcPlanAbilityBonus($State, [string]$Stat) { return [int][Math]::Fl
 function Get-KmcPlanPool($State, [string]$Resource) {
     $own = @($State.resources | Where-Object { [string]$_[0] -clike "${Resource}:*" })
     if ($own.Count -ne 1) { throw "$($State.unit) holds $($own.Count) pools $Resource." }
+    if (-not (Test-KmcPlanInteger $own[0][1])) { throw "$($State.unit) has no measured amount of $Resource." }
     return [int]$own[0][1]
 }
 # A state's buffs of one native name, by one caster if named.
@@ -1629,6 +1655,29 @@ function Assert-KmcPlanPreference($Record, [bool]$Expected) {
 }
 
 # With the whole game result its process counters are one more general check, made before the plan's own cases.
+# Whether Call of the Wild was there, as the process itself listed its mods and loaded assemblies: a run called cav07 stands for play beside it and needs it
+# enabled, active and loaded from its own folder; a run called cav08 is Mounted Combat alone. A copy of a result without that list cannot show it, and says so.
+function Assert-KmcPlanWildProfile($Inventory, $Request, $Game) {
+    $seen = $Inventory.observations
+    if ($null -eq $Game -or $seen.capturedInNativeProcess -isnot [bool] -or -not $seen.capturedInNativeProcess -or -not (Test-KmcPlanInteger $seen.processId) -or $seen.processId -le 0 -or $seen.processId -ne $Game.processId -or
+        $seen.modEntries -isnot [array] -or $seen.loadedAssemblies -isnot [array] -or $Inventory.status -cne 'PASS') { throw 'The loader inventory is not this process''s own.' }
+    $mod = @($seen.modEntries | Where-Object { $_.id -ceq 'CallOfTheWild' }); $dll = @($seen.loadedAssemblies | Where-Object { $_.name -ceq 'CallOfTheWild' })
+    if ([string]$Request.runId -clike 'cav08-*') {
+        if ($mod.Count -or $dll.Count -or $seen.modEntries.Count -ne 1 -or $seen.modEntries[0].id -cne 'KingmakerMountedCombat') { throw 'This run is not Mounted Combat alone.' }
+        return
+    }
+    if ([string]$Request.runId -cnotlike 'cav07-*') { throw "The run $($Request.runId) names no profile." }
+    if ($mod.Count -ne 1 -or $mod[0].enabled -isnot [bool] -or -not $mod[0].enabled -or $mod[0].active -isnot [bool] -or -not $mod[0].active) { throw 'Call of the Wild is not enabled and active in this run.' }
+    if ($dll.Count -ne 1 -or $dll[0].dynamic -isnot [bool] -or $dll[0].dynamic -or [string]$dll[0].location -notmatch '[\\/]Mods[\\/]CallOfTheWild[\\/]CallOfTheWild\.dll(\.\d+\.cache)?$' -or [string]$dll[0].sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'The assembly of Call of the Wild is not loaded in this run.' }
+}
+function Read-KmcPlanWildProfile($Request, $Game) {
+    $folder = [string]$Request.evidenceRoot
+    foreach ($leaf in 'runtime-artifacts.json','runtime-loader-inventory.json') { if (-not $folder -or -not (Test-Path -LiteralPath (Join-Path $folder $leaf) -PathType Leaf)) { throw "$leaf is not beside this result: whether Call of the Wild was loaded cannot be judged here." } }
+    $manifest = Read-KmcJson (Join-Path $folder 'runtime-artifacts.json')
+    if ($manifest.runId -cne $Request.runId -or $manifest.scenario -cne $Request.scenario) { throw 'The artifact manifest is another run''s.' }
+    Assert-KmcPlanWildProfile (Read-KmcChunk7ManifestArtifact $Request $manifest 'runtime-loader-inventory.json' 'runtime-loader-inventory') $Request $Game
+}
+
 function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [string]$Root = $script:KmcPlanRoot, $Game = $null) {
     $failures = New-Object 'System.Collections.Generic.List[string]'; $passed = New-Object 'System.Collections.Generic.List[string]'
     function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body; $passed.Add($Name) } catch { $failures.Add($Name + ': ' + $_.Exception.Message) } }
@@ -1665,6 +1714,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         Assert-KmcPlanEqual $p.identity.version 1 'engine version'
         Assert-KmcPlanEqual $p.identity.steps $plan.steps.Count 'planned steps'
     }
+    if ($plan.name -ceq 'smite-nested') { Step 'mods' { Read-KmcPlanWildProfile $Request $Game } }
     Step 'control identity' {
         foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) { if ($control -isnot [pscustomobject] -or $control.id -isnot [string] -or $control.hasPet -isnot [bool] -or !(Test-KmcPlanInteger $control.cavalierLevel) -or $control.id -cne $f.control -or $control.hasPet -ne $false -or $control.cavalierLevel -ne 0) { throw 'The ordinary control is incomplete.' } }
         if (-not (Test-KmcCavalierControlUnchanged $f.controlIdentityBefore $f.controlIdentityAfter)) { throw 'The ordinary control changed.' }

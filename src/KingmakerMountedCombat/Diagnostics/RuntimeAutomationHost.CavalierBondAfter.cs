@@ -19,10 +19,13 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed partial class RuntimeAutomationHost
     {
         // Only the new hire of this read-only plan. The original fixture pair stays in the party.
+        // The level at which a plan's one Paladin ends: bond-after has the mount (Paladin 5), smite-nested its Celestial Smite (Paladin 11).
+        private int PaladinCeiling => request.CavalierPlan.Name == "bond-after" ? 8 : request.CavalierPlan.Name == "smite-nested" ? 12 : 0;
+
         private UnitEntityData BondAfterHire(Game game, CavalierClassGraph graph, UnitEntityData rider, int level)
         {
-            if (request.CavalierPlan.Name != "bond-after" || !fixtureAdmission.Plan || fixtureAdmission.Checkpoint ||
-                !PlanPeace(game) || PlanName(rider) != "rider" || fixtureAdmission.TacticianCeiling(rider) != 8 ||
+            if (PaladinCeiling == 0 || !fixtureAdmission.Plan || fixtureAdmission.Checkpoint ||
+                !PlanPeace(game) || PlanName(rider) != "rider" || fixtureAdmission.TacticianCeiling(rider) != PaladinCeiling ||
                 rider.Descriptor.Progression.CharacterLevel != level || rider.Descriptor.Progression.GetClassLevel(graph.Class) != 1 ||
                 horseCompanion.PaladinClass == null || rider.Descriptor.Progression.GetClassLevel(horseCompanion.PaladinClass) != level - 1 ||
                 !rider.Descriptor.Progression.Features.HasFact(graph.BondHorse) || PlanMounted(rider))
@@ -76,19 +79,19 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator PlanPaladinLevels(Game game, CavalierClassGraph graph, JObject step, UnitEntityData rider, Sprint8Build build, JObject result)
         {
             var horse = BondAfterHire(game, graph, rider, 1);
-            if ((string)step["id"] != "divine" || (string)step["class"] != "Paladin" || (int)step["to"] != 8)
+            if ((string)step["id"] != "divine" || (string)step["class"] != "Paladin" || (int)step["to"] != PaladinCeiling)
                 throw new InvalidOperationException("Unexpected mixed-class step");
             var advancement = new JArray();
             result["advancement"] = advancement;
             result["baseline"] = BondAfterState(game, graph, rider, horse);
             // PlanHires attaches the builder's live array. Freeze the one hire level before
-            // CommitOwnLevel appends the seven Paladin rows reported by PlanLevelUp.
+            // CommitOwnLevel appends the Paladin rows reported by PlanLevelUp.
             plan["actors"]["rider"]["levels"] = build.Levels.DeepClone();
             var original = build.ClassFor;
             try
             {
                 build.ClassFor = _ => horseCompanion.PaladinClass;
-                for (var level = 2; level <= 8; level++)
+                for (var level = 2; level <= PaladinCeiling; level++)
                 {
                     BondAfterHire(game, graph, rider, level - 1);
                     PlanChoices(build, step, level);

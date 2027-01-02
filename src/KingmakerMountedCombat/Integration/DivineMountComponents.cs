@@ -219,7 +219,9 @@ namespace KingmakerMountedCombat.Integration
 
     // The celestial template's smite: Charisma to attack and Hit Dice to damage against this mount's own marked evil target.
     // A mark's source is its buff's native context; the current target travels with this fact.
-    internal sealed class DivineMountSmiteBonus : RuleInitiatorLogicComponent<RuleAttackRoll>, IInitiatorRulebookHandler<RuleAttackWithWeapon>
+    // Each number belongs to one attack's own calculation, never to the attacker for as long as that attack lasts: another attack made
+    // before the first is over (native Bashing Finish and the like) asks for itself, and nothing has to be taken back afterwards.
+    internal sealed class DivineMountSmiteBonus : RuleInitiatorLogicComponent<RuleCalculateAttackBonus>, IInitiatorRulebookHandler<RuleCalculateWeaponStats>
     {
         public BlueprintBuff Mark;
 
@@ -258,21 +260,22 @@ namespace KingmakerMountedCombat.Integration
             currentTarget = null;
         }
 
-        public override void OnEventAboutToTrigger(RuleAttackRoll evt)
+        public override void OnEventAboutToTrigger(RuleCalculateAttackBonus evt)
         {
             if (evt.Weapon == null || !Applies(evt.Target)) return;
-            evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalAttackBonus.AddModifier(Math.Max(0, Owner.Stats.Charisma.Bonus), this, ModifierDescriptor.UntypedStackable));
+            var bonus = Math.Max(0, Owner.Stats.Charisma.Bonus);
+            if (bonus > 0) evt.AddBonus(bonus, Fact);
         }
 
-        public override void OnEventDidTrigger(RuleAttackRoll evt) { }
+        public override void OnEventDidTrigger(RuleCalculateAttackBonus evt) { }
 
-        public void OnEventAboutToTrigger(RuleAttackWithWeapon evt)
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt)
         {
-            if (evt.Weapon == null || !Applies(evt.Target)) return;
-            evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalDamage.AddModifier(Owner.Progression.CharacterLevel, this, ModifierDescriptor.UntypedStackable));
+            if (evt.Weapon == null || !Applies(evt.AttackWithWeapon?.Target)) return;
+            evt.AddBonusDamage(Owner.Progression.CharacterLevel);
         }
 
-        public void OnEventDidTrigger(RuleAttackWithWeapon evt) { }
+        public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
     }
 
     internal sealed class DivineMountSmiteLogic : AbilityCustomLogic, IAbilityTargetChecker

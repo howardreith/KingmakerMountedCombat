@@ -218,7 +218,7 @@ Supporting reviews accepted the hidden 04 and 05 exits. Sprint 06 round 5 and Sp
 | K03 | known | Historical move-command pin. Test-MarkerOwnershipContracts.ps1 passed on the integrated hidden 07 source 2d8fbbb4. Retain the earlier failure as history. |
 | K04 | known | Historical Sprint 04 source pin. Test-Harness.ps1 passed in the 06 and 07 Windows Candidate checks. Require the candidate itself to pass. |
 | K05 | known | Beside Call of the Wild an ally under Unbreakable Heart can still get the second die and the Charisma bonus of Lion's Call |
-| K06 | known | A Paladin's Celestial Smite damage reaches attacks nested in the smiting attack. Older than the Cavalier, not corrected |
+| K06 | known | A Paladin's Celestial Smite damage reaches attacks nested in the smiting attack. Older than the Cavalier. Corrected on a draft branch on 31 December 2026 (KI02A, [note](../../SPRINT8-PALADIN-MOUNT.md)), not released |
 | K07 | known | A Remote Desktop connection during a lab run can stop its settlement; the lab then stays locked until a reviewed recovery |
 | K08 | closed | The plans, seven breadth scenarios and corrected OWN readers have scoped acceptance. Native coverage on a frozen build remains separate. |
 

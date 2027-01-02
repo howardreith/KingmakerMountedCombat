@@ -91,6 +91,10 @@ static class Runner
 
     public static void Trace(string line) => Console.WriteLine("    " + line);
 
+    // What a scenario measured: shown with its verdict, also when it passes.
+    public static void Measured(string line) => Console.WriteLine(MeasuredMark + line);
+    private const string MeasuredMark = "    = ";
+
     private const string Passed = "SCENARIO PASSED";
 
     private struct Result
@@ -107,7 +111,9 @@ static class Runner
         var clock = Stopwatch.StartNew();
         var results = new Result[scenarios.Length];
         var next = -1;
-        var workers = Enumerable.Range(0, Math.Max(2, Environment.ProcessorCount * 3 / 4)).Select(worker => new Thread(() =>
+        // KMC_WORKERS: fewer scenarios at a time on a computer that other work keeps busy. Each keeps its own 60 seconds.
+        var most = Math.Max(2, Environment.ProcessorCount * 3 / 4);
+        var workers = Enumerable.Range(0, int.TryParse(Environment.GetEnvironmentVariable("KMC_WORKERS"), out var asked) && asked > 0 ? Math.Min(asked, most) : most).Select(worker => new Thread(() =>
         {
             for (int index; (index = Interlocked.Increment(ref next)) < scenarios.Length;)
             {
@@ -127,6 +133,7 @@ static class Runner
             if (!passed) failed++;
             Console.WriteLine((passed ? "PASS " : "FAIL ") + scenarios[index].Name + " - " + scenarios[index].Title);
             if (!passed || exact) Console.WriteLine(exact ? results[index].Output : AfterStart(results[index].Output));
+            else foreach (var line in results[index].Output.Split('\n').Where(line => line.StartsWith(MeasuredMark))) Console.WriteLine(line.TrimEnd());
         }
         Console.WriteLine("Mounted interaction behaviour: " + (scenarios.Length - failed) + " passed, " + failed + " failed, " + clock.Elapsed.TotalSeconds.ToString("F0") + " s.");
         return failed == 0 ? 0 : 1;
