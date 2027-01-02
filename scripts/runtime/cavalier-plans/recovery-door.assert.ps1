@@ -10,6 +10,7 @@ Case "both companions die by the hostile's blows and not for good" {
 Case "both are up after the fight, at Death's Door" {
     foreach ($unit in $both) {
         $is = Get-RecoverySeen $Run 'risen' $unit; if ($is.conscious -ne $true -or $is.dead -ne $false -or $is.finallyDead -ne $false -or $is.deathDoor -ne $true) { throw "$unit after the fight is $($is.life), at Death's Door: $($is.deathDoor)." }
+        Assert-RecoveryUpAfter $Run $(if ($unit -ceq 'riderMount') { 'blow' } else { 'blow-second' }) $unit
         Assert-RecoverySameAnimal (Get-RecoverySeen $Run 'alive' $unit) $is "$unit after the fight"
     }
 }
