@@ -105,7 +105,7 @@ function Get-KmcRecoveryColdRun($Request, $Cold) {
     foreach ($name in $ids.Keys) { $units[$name] = [pscustomobject]@{ id = [string]$ids[$name]; blueprint = $(if ($name -ceq 'riderMount') { $animal } else { $null }) } }
     # What the loading run is built to do (RecoveryColdSteps), written here apart from it.
     $does = [ordered]@{ settings = 'policy'; loaded = 'observe'; still = 'observe'; away = 'travel'; camp = 'camp'; woke = 'observe'; up = 'mount'; off = 'dismount'; follow = 'walk'; dies = 'strike'; lying = 'observe'; 'camp-again' = 'camp'; 'woke-again' = 'observe'; 'up-again' = 'mount'; 'off-again' = 'dismount'; end = 'observe' }
-    $plan = @(foreach ($id in $does.Keys) { $s = [ordered]@{ id = $id; do = $does[$id] }; if ($id -ceq 'settings') { $s.death = 'permanent' }; if ($s.do -ceq 'camp') { $s.at = 'field' }; if ($id -ceq 'dies') { $s.target = 'riderMount'; $s.kills = $true }; [pscustomobject]$s })
+    $plan = @(foreach ($id in $does.Keys) { $s = [ordered]@{ id = $id; do = $does[$id] }; if ($id -ceq 'settings') { $s.death = 'permanent' }; if ($s.do -ceq 'camp') { $s.at = 'field' }; if ($s.do -ceq 'travel') { $s.to = 'field' }; if ($id -ceq 'dies') { $s.target = 'riderMount'; $s.kills = $true }; [pscustomobject]$s })
     return [pscustomobject]@{ plan = [pscustomobject]@{ steps = $plan }; steps = @($b.steps); events = @(); loading = $true; life = (Get-KmcPlanField $b 'life'); units = [pscustomobject]$units; party = @($ids.Keys)
         loadedDead = $(if ([string]$Request.runId -clike '*-deadsave-*') { @('riderMount') } else { @() }) }
 }
