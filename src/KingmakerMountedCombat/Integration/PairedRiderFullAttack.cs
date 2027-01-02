@@ -242,7 +242,7 @@ namespace KingmakerMountedCombat.Integration
                 offerStep ? "Mounted attack not started: the way to the enemy is longer than the rest of the mount's step." :
                 offerFull ? "Mounted attack not started: the way to the enemy is too long for a full attack." :
                 ReferenceEquals(offerBy, relationship.Mount) ? "Mounted attack not started: after this ride the mount would have no action left to attack." :
-                "Mounted attack not started: the way to the enemy is longer than the mount can go in this turn.";
+                "Mounted attack not started: the way to the enemy is longer than the mount can go with the current movement limit.";
         }
 
         // The longer way to this enemy, if one was found from here.

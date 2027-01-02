@@ -16,7 +16,7 @@ stays. After a dismount in the same turn the game's own limit applies, as for an
 nobody, and the rider made no attack. The way is now judged before the first tick, for everything the cursor can offer: a step, all attacks after a short ride, or one attack after a ride. Along the way the mod asks the same test that later admits
 the blow (distance and sight, from the saddle), and it must be passed within what is left of the step, within the travel after which the game still allows a full attack, or within the mount's movement in this turn. If not, the order is refused: nobody
 moves, strikes or pays, and the message says why, for example "Mounted attack not started: the way to the enemy is longer than the rest of the mount's step." The cursor is worked out again at once. After a detour it offers the ride with one attack, and a
-second click makes exactly that. Without a way it stays refused. While the mouse is on that enemy the mount's way is searched again for every new prediction, so a detour that is gone is forgotten and the step is offered again.
+second click makes exactly that if the mount gets there with the current movement limit. Without such a way it is refused again. While the mouse is on that enemy the mount's way is searched again for every new prediction, so a detour that is gone is forgotten and the step is offered again.
 A longer way changes nothing for one attack after a ride, as long as the mount gets there: it is made, and costs the movement really used, as on foot.
 
 What the mount can still do is the movement the order really gets, not the 2.286 m of the rule. A step is counted at the mount's nominal speed and walked at its mover's own. At half the speed it carries the pair 1.143 m, and the order used to spend all of it
@@ -92,6 +92,9 @@ replaced the count, so the table did not match its own log.
 An order can use only the smaller of the two remainders. Every one of these 540 orders was refused properly; none was begun and ended without a move. That is a sample, not a limit: at 1000 m and from 6000 m on the largest value is close to the 0.1 mm at
 which the refusal stops. Two neighbouring values of a position are 0.12 mm apart at 1500 m. So the old message stays possible far out, and no distance is named. The rates given here before (4 and 8 km) came from a laboratory run that was not kept, and are
 withdrawn. No rule was changed.
+
+The same rounding can cost a promised blow. If the blow lies in the last two or three millimetres that the rest of a Move brings, and the game's stop after one Move ends the ride there, the pair can stop that much short and not strike. The independent
+review worked out one such case (130 m from the middle, 7 ms a frame, 2.8 mm). It was not played. It is left as it is: the mod neither lengthens the reach nor gives time for it.
 
 ## Not covered
 

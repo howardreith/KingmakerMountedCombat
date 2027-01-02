@@ -152,9 +152,12 @@ static class FiveFoot
     private sealed class Offer
     {
         public bool Full, Step, Needed;
+        // The game's cursor stands on one attack, and its way ends in reach; and how long that way is.
+        public bool OneAttack, Arrives;
+        public float Way;
         public int Rider, Mount;
         public TurnController.MovementLimit Shown, Walker;
-        public override string ToString() => "the cursor offers " + (Full ? "a full attack" : "one attack") + (!Needed ? " from here" : Step ? " after a step" : " after a ride") + ": rider " + Rider + ", animal " + Mount + "; limit shown " + Shown + ", walker's " + Walker;
+        public override string ToString() => "the cursor offers " + (Full ? "a full attack" : "one attack") + (!Needed ? " from here" : Step ? " after a step" : " after a ride") + ": rider " + Rider + ", animal " + Mount + "; limit shown " + Shown + ", walker's " + Walker + "; the cursor's way " + Way.ToString("F3") + " m" + (Arrives ? "" : ", not into reach");
     }
     private static Offer Look(UnitEntityData by)
     {
@@ -178,6 +181,9 @@ static class FiveFoot
             Needed = Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position) > Reach + Longer(by) + 0.001f };
         offer.Rider = Table.Standard(table.Rider) > 0 ? 0 : by == table.Mount ? 0 : offer.Full ? 3 : 1;
         offer.Mount = !table.Riding || Table.Standard(table.Mount) > 0 ? 0 : by == table.Mount ? offer.Full ? 2 : 1 : !offer.Needed && !Rode || offer.Needed && offer.Step ? 2 : 1;
+        offer.OneAttack = (int)context.Get("m_CurrentSmartCursorIndex") >= 0 && Convert.ToInt32(context.Get("m_AttackMode")) == 0;
+        offer.Arrives = Kingmaker.TurnBasedMode.PathVisualizer.Instance.IsCurrentPathForPoint(context.Unit.Position, context.ActionsStates.ApproachPoint, context.ActionsStates.ApproachRadius);
+        offer.Way = (float)Kingmaker.TurnBasedMode.PathVisualizer.Instance.Get("m_TotalPathLength");
         Runner.Measured("before: " + offer + "; paid: " + Budgets);
         return offer;
     }
@@ -437,7 +443,8 @@ static class FiveFoot
         if (kind.Contains("ends with the reach") || kind.Contains("a corner")) Ground.Inset = 0.01f;
         // The sixtieth whole frame ends 12 cm before the end of the Move, on the corner; the blow is 8 cm along the new leg, and a whole frame more would pass the Move.
         if (kind.Contains("a corner")) Behind(15.12f, 15.2f, by);
-        Look(by);
+        var offer = Look(by);
+        table.Check(offer.OneAttack && offer.Arrives && offer.Way <= (walks ? 9.144f : 15.24f) == within, "the cursor's way is " + (within ? "within" : "longer than") + " one Move");
         Order();
         Runner.Measured("decision: " + Restart.LastRefusal);
         table.Check(Taken && (within ? Table.Walked(table.Walker) <= 3 : Table.Walked(table.Walker) > 3), "the one who walks comes there, and that takes " + (within ? "one Move" : "more than one Move"));
@@ -471,6 +478,8 @@ static class FiveFoot
         Meet(mounted, metres);
         Kingmaker.UI.SettingsUI.SettingsRoot.Instance.AutoStopAfterFirstMoveAction.CurrentValue = stops;
         table.Walker.View.AgentASP.MaxSpeedOverride = 5.08f;
+        // The cursor counts a Move at the speed on the sheet: 50 feet for both.
+        table.Walker.Stats.Speed.BaseValue = 50;
         var offer = Look(mounted ? OfAnimal() : table.Rider);
         var roll = new AtTheRoll { By = table.Walker }; Kingmaker.PubSubSystem.EventBus.Subscribe(roll);
         Order();
@@ -510,7 +519,7 @@ static class FiveFoot
         var roll = Walk(mounted, 15.14f, 0.033f);
         // After 90 frames both stand 6 cm before the end and have 30 ms left. The game calls its loan borrowed time and writes it to its error log.
         table.Check(Taken && Math.Abs(came - 15.15f) < 0.002f && Math.Abs(Table.Walked(table.Walker) - (mounted ? 3 : 3.003f)) < 0.0005f && struckRider == 0 && struckMount == (mounted ? 1 : 0) && (mounted ? Math.Abs(roll.Paid - 3) < 0.0005f : roll.Paid < 0) &&
-            promised.Needed && !promised.Full && !promised.Step && promised.Rider == (mounted ? 0 : 1) && promised.Mount == (mounted ? 1 : 0) && Table.Standard(table.Mount) == (mounted ? 6 : 0) && Table.Standard(table.Rider) == 0,
+            promised.Needed && !promised.Full && !promised.Step && promised.OneAttack && promised.Arrives && promised.Way > 15.1f && promised.Way <= 15.24f && promised.Rider == (mounted ? 0 : 1) && promised.Mount == (mounted ? 1 : 0) && Table.Standard(table.Mount) == (mounted ? 6 : 0) && Table.Standard(table.Rider) == 0,
             mounted ? "one attack is promised; the animal pays the whole Move and its Standard action, and strikes" : "one attack is promised; the person pays 3 ms more than one Move and does not strike");
     }
 
@@ -529,7 +538,8 @@ static class FiveFoot
         if (kind != "enough") Detour(5, 16);
         Order();
         Runner.Measured("decision: " + Restart.LastRefusal);
-        if (kind == "enough") table.Check(Taken && struckRider == 1 && came > 11.9f && Table.Walked(table.Mount) <= 3, "the ride and the blow are made within the Move");
+        if (kind == "enough") table.Check(Taken && struckRider == 1 && struckMount == 1 && Math.Abs(came - 12.192f) < 0.002f && Math.Abs(ridePaid - 2.6f) < 0.001f && Table.Walked(table.Mount) == 3 && Table.Walked(table.Rider) == 0 && Table.Standard(table.Rider) == 6 && Table.Standard(table.Mount) == 6,
+            "the ride is paid in full before the first blow, " + ridePaid.ToString("F4") + " s, both strike once, and each pays with its own Standard action");
         else table.Check(Taken && came == 0 && struckRider == 0 && struckMount == 0 && Table.Walked(table.Mount) == ridden && Table.Standard(table.Mount) == 0 && Table.Walked(table.Rider) == 0 && Table.Standard(table.Rider) == 0 &&
             table.Warnings.Last().Contains("longer than the mount can go"), "nobody moves, strikes or pays, and the player is told");
     }

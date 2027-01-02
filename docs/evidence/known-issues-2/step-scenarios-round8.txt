@@ -3,9 +3,9 @@ Only the scenarios that failed are shown. They were added for the review of that
 
 FAIL FiveFoot.StopBefore:a detour too long - The stop after one Move, and four frames of it already ridden: a promised ride that the rest of the Move brings is made; one that grows longer is refused before anybody moves or pays
     = ridden before: 0.2 s
-    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.20/0 (move/standard paid), step used 0.000 m of 2.286
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; the cursor's way 12.672 m; paid: rider 0.00/0, animal 0.20/0 (move/standard paid), step used 0.000 m of 2.286
     = the click was taken; then: came 14.224 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 3.00/0 (move/standard paid), step used 0.000 m of 2.286
     = decision: none
 FAIL Expected: nobody moves, strikes or pays, and the player is told
     rider (12.2, 1.6, 1.5) [], mount (12.4, 0.0, 1.4) [], used [], told []
-Mounted interaction behaviour: 229 passed, 1 failed, 161 s.
+Mounted interaction behaviour: 229 passed, 1 failed, 145 s.
