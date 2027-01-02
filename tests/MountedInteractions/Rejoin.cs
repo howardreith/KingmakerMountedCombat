@@ -114,9 +114,11 @@ static class Rejoin
         {
             table.Until(() => Table.Orders(table.Rider).Any(), 2, "the new order is accepted");
             table.Check(rolls.Of(table.Rider, enemy) == first, "and not carried out yet");
-            Func<string> owes = () => string.Join(" ", pair.Select(unit => unit.CombatState.Cooldown).SelectMany(cost => new[] { cost.StandardAction, cost.MoveAction, cost.SwiftAction }).Select(cost => cost.ToString("R")).ToArray());
-            var before = owes(); afterTheClick();
-            table.Check(owes() == before, "what comes late costs nobody anything: " + before + ", then " + owes());
+            // Everybody in the fight, the old target too.
+            var everybody = Fight.SortedUnits.ToArray();
+            Func<string> owes = () => string.Join(" ", everybody.Select(unit => unit.CombatState.Cooldown).SelectMany(cost => new[] { cost.StandardAction, cost.MoveAction, cost.SwiftAction }).Select(cost => cost.ToString("R")).ToArray());
+            var before = owes(); var charged = Restart.debits.Count; afterTheClick();
+            table.Check(owes() == before && Restart.debits.Count == charged, "what comes late costs nobody anything: " + before + ", then " + owes() + "; commands charged for " + (Restart.debits.Count - charged));
         }
         for (int frame = 0, idle = 0; frame < 900 && idle < 60 && ReferenceEquals(Fight.CurrentTurn, turn); frame++)
         {
@@ -199,7 +201,7 @@ static class Rejoin
             Returns(table, who);
         }
         table.Frames(2);
-        table.Check(!Restart.Tracker().Contains("Mount"), "the tracker announces no turn of the animal: " + string.Join(", ", Restart.Tracker()));
+        table.Check(Restart.Mistracked("Mount") == null, "the tracker shows everybody but the animal: " + Restart.Mistracked("Mount"));
         WholeRounds(table, enemy, rolls, kind.Contains("later") ? 3 : 1, 3);
         Chronicle.Check(table);
     }

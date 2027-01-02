@@ -144,8 +144,8 @@ the shared turn, which comes when both have recovered. If turns were switched of
   while the old one is held back the game reuses the initiative of the old fight for whoever was in it; that is unchanged.
 - **The initiative tracker** hides the animal from the start of the new fight on, as in any fight of a pair, although the two are bound only when one of them is asked. Before, it announced a turn of the animal that never came. The same holds for a pair whose
   two are together again in a fight that goes on (next section).
-- **An outdated notice** that the party fights, or no longer fights, is dropped if it arrives while notices are held back. Before, it pushed out the start that was waiting, was then dropped itself, and the game never
-  heard of the new fight. Once nothing is held back, the mod passes every notice on to the game, as before. Nothing in the game is known to send such a notice.
+- **An outdated notice** that the party fights, or no longer fights, no longer pushes out the start or end that waits for the game's turn controller. Before, it did, was then dropped itself, and the turn controller never
+  heard of the new fight. This is only about what waits there: the mod's other listeners hear such a notice as before, and once nothing is held back it reaches the turn controller too. Nothing in the game is known to send such a notice.
 - **An attack ordered before the old charge is settled** is not carried out, neither then nor later, and no message says so. The player gives it again. That is unchanged.
 
 **Checks**, in `tests/MountedInteractions/Restart.cs`:

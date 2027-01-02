@@ -71,21 +71,25 @@ PASS Restart.RealTime
 PASS Restart.RiddenCharge:both blows to come
     = the game has charged for Rider UnitUseAbility (the ability)
     = costs while held back 0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0, after it 6/3/6/6/3/6, 0.05 s later 6/3/6/6/3/6
+    = prepared 8 s after that end, owing 0/0/0/0/0/0
     = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
 PASS Restart.RiddenCharge:both blows to come, mount acts first
     = the game has charged for Rider UnitUseAbility (the ability)
     = costs while held back 0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0, after it 6/3/6/6/3/6, 0.05 s later 6/3/6/6/3/6
+    = prepared 12 s after that end, owing 0/0/0/0/0/0
     = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends
 PASS Restart.RiddenCharge:both blows to come, one update
     = the game has charged for Rider UnitUseAbility (the ability)
     = costs while held back 0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0, after it 6/3/6/6/3/6, 0.05 s later 6/3/6/6/3/6
+    = prepared 8 s after that end, owing 0/0/0/0/0/0
     = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
 PASS Restart.RiddenCharge:both blows to come, then dismounts
     = the game has charged for Rider UnitUseAbility (the ability)
     = costs while held back 0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0, after it 6/3/6/6/3/6, 0.05 s later 6/3/6/6/3/6
+    = prepared 8 s after that end, owing 0/0/0/0/0/0
     = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
     = getting off cost the rider 0/3/0, the animal 0/0/0
@@ -94,6 +98,7 @@ PASS Restart.RiddenCharge:no scene
 PASS Restart.RiddenCharge:the rider's blow to come
     = the game has charged for Rider UnitUseAbility (the ability), Mount MountedPairAttackCommand
     = costs while held back 0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0, after it 6/3/6/6/3/6, 0.05 s later 6/3/6/6/3/6
+    = prepared 8 s after that end, owing 0/0/0/0/0/0
     = paid before the scene 6/3/0 and 6/3/0, at the end of the old turn 6/3/6 and 6/3/6; blows Mount>Quarry, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
 PASS Restart.SameFight

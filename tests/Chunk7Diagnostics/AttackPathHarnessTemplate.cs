@@ -1743,6 +1743,14 @@ namespace KingmakerMountedCombat.Integration
         /* PAIR_ELIGIBLE */
         private UnitEntityData pendingSplitMount;
         private int pendingSplitRound = -1, splitReleaseRound = -1;
+        // KI01A/KI01B: the round in which one of the two was last prepared (production field, written by the ACTUAL BeginPairedPreparation). Binding a pair again
+        // in a running fight is not modelled here: production does nothing there while the pair is bound, as it always is in this harness. The Rejoin and
+        // Restart scenarios of the offline game play it.
+        private int? preparedRound;
+        private void ResumePairedEncounter(CombatController.TBUnitInfo candidate)
+        {
+            if (activation == null) throw new InvalidOperationException("A pair that is not bound reached the initiative loop of this harness, after a preparation in round " + preparedRound + ".");
+        }
         // PR #70 R11-F1 (round 15): the participation persistence binding. The ACTUAL CaptureParticipation and RestoreParticipation
         // (PairedActivationPersistence.cs) are spliced: capture of the ACTIVE activation and partner turn, and the restore that rebinds the saved
         // activation to the native current boundary, sets partnerContext from the saved partner turn and copies the restored allocation into it.
