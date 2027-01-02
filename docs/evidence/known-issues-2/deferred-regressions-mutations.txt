@@ -1,6 +1,6 @@
-Thirty-three faults built into the mod, one at a time, with the tests of commit 4622ec04d (faults 1 to 12), adf4f8cd5 (faults 13 to 16), 29b0bf21a (faults 17 to 20), 4e639b9b3 (faults 21 and 23 to 25), 55beef6e6 (faults 22 and 26 to 29) and 537deabcd (faults 30 to 33) (KI12B), offline on the development machine, no game started, 1 January 2027. Faults 5 to 12 are the counterexamples of the second review, faults 13 to 16 those of the third, faults 17 to 20 those of the fourth, faults 21 to 25 those of the fifth, faults 26 to 29 those of the sixth, faults 30 to 33 those of the seventh.
+Thirty-seven faults built into the mod, one at a time, with the tests of commit 4622ec04d (faults 1 to 12), adf4f8cd5 (faults 13 to 16), 29b0bf21a (faults 17 to 20), 4e639b9b3 (faults 21 and 23 to 25), 55beef6e6 (faults 22 and 26 to 29), 537deabcd (faults 30 to 32) and b717fcef9 (faults 33 to 37) (KI12B), offline on the development machine, no game started, 1 and 2 January 2027. Faults 5 to 12 are the counterexamples of the second review, faults 13 to 16 those of the third, faults 17 to 20 those of the fourth, faults 21 to 25 those of the fifth, faults 26 to 29 those of the sixth, faults 30 to 33 those of the seventh, faults 34 to 37 those of the eighth.
 For each: the changed file and line, scripts/Build-Local.ps1 -Configuration Release, then the tests on that build; the source was put back each time.
-Faults 5 and 10 to 33 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. A first form of fault 14 held back the whole event of setting out, and the earlier check of the time noticed it, not the one that was corrected. The fifth review named for fault 22 an observer that stops the rider's own agent; that changes nothing, because the game rests this agent in every frame, so the fault changes its speed limit instead. The forms recorded here replace them.
+Faults 5 and 10 to 37 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. A first form of fault 14 held back the whole event of setting out, and the earlier check of the time noticed it, not the one that was corrected. The fifth review named for fault 22 an observer that stops the rider's own agent; tried as a planted fault, that changed nothing that is compared, so the fault changes this agent's speed limit instead. A first form of fault 37 declared the move finished from outside, and the earlier check of what the mod knows noticed it, not the new one of the arrival. The forms recorded here replace them.
 == Fault 1: The list of characters is compared by id instead of by object
 src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
 - if (!ReferenceEquals(one[index], other[index])) return false;
@@ -285,3 +285,27 @@ src/KingmakerMountedCombat/Integration/MountedWorldService.cs
 + private static UnityEngine.GameObject hidden; internal void UpdatePairs() { if (Kingmaker.UI.ClickPointerManager.Instance != null) foreach (var mark in Kingmaker.UI.ClickPointerManager.Instance.UnitMarks) if (ForActor(mark.Key) != null && mark.Value != null && mark.Value.IsVisible) { if (hidden == null) { hidden = new UnityEngine.GameObject("hidden"); hidden.SetActive(false); } mark.Value.transform.SetParent(hidden.transform, true); }
 DLL SHA-256 12f33437656e0cce06be1b026d6cda64757cc470850995f142eee850a153453f
 New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time": FAIL: Expected: Mount's marker is seen at its place exactly while its order lasts, not in frame 16: True/True/False at (7.0, 0.0, 0.0) with 1
+== Fault 33: A second failure while a pair is taken apart, beside the one that the case plants (review 7, finding 4)
+src/KingmakerMountedCombat/Domain/MountedRelationshipCoordinator.cs
+- errors.Add("RestoreMovementAuthority: " + DescribeException(exception));
++ errors.Add("RestoreMovementAuthority: " + DescribeException(exception)); errors.Add("RestorePresentation: another failure");
+DLL SHA-256 9c23f9b6647ff682e623b6e41e86295473f753dbf3d485a76b39dc98bd3f52a2
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIdsFault:an end nobody hears of - riding": FAIL: the mod reports the one error that this fault causes, and not '' but ' | RestorePresentation: another failure' after the same 340 characters
+== Fault 34: The mod drops the chosen Mount ability in its next update (review 8, finding 1)
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.cs
+- toolbar.Housekeeping(); if (disposed || !enabled || serializationSuspended || areaSuspended)
++ toolbar.Housekeeping(); if (mountAbility != null && Game.Instance?.SelectedAbilityHandler?.Ability?.Blueprint == mountAbility) Game.Instance.SelectedAbilityHandler.DropAbility(); if (disposed || !enabled || serializationSuspended || areaSuspended)
+DLL SHA-256 9e98abbdfc198a7e39ee55d62eb2854231627a299db5c4ca6db2642de2b6ce15
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIds:on foot": FAIL: Expected: the button still waits for the animal after some frames: nothing is chosen, Unmounted
+== Fault 35: A marker has no size from the beginning (review 8, finding 2)
+src/KingmakerMountedCombat/Integration/MountedPatchController.cs
+- try { MountedDestinationMarkers.RecordPlacement(unit, UnityEngine.Time.frameCount); }
++ try { MountedDestinationMarkers.RecordPlacement(unit, UnityEngine.Time.frameCount); Kingmaker.UI.ClickPointerManager.Instance.UnitMarks[unit].transform.localScale = UnityEngine.Vector3.zero; }
+DLL SHA-256 d01b1062f1c7eb216a2e4f783368197980581e6bb812bc8103d66c9b6f6cf8fb
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time": FAIL: Expected: Friend's marker is placed in its own size: (0.0, 0.0, 0.0)
+== Fault 36: The observer moves the rider's view when it tells of a marker (review 8, finding 3)
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- MarkerAnomalyReportCount++;
++ MarkerAnomalyReportCount++; rider.View.transform.position += Vector3.up;
+DLL SHA-256 c07e2dd1cebb287b64ceaa141b446d1f91ccf6c064261e6d850028799cf074f7
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.ObserverTells:in real time": FAIL: Expected: the observer only looks: Rider.seen=1.28939736,1.59702086,0.09979229 0,0.580521047,0,0.8142452 1,1,1 on KMC_RiderPositionAnchor True -> Rider.seen=1.28939736,2.59702086,0.09979229 0,0.580521047,0,0.8142452 1,1,1 on KMC_RiderPositionAnchor True (1)
