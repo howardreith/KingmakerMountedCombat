@@ -504,7 +504,7 @@ namespace KingmakerMountedCombat.Integration
             if (chargeAdmissionFence != null && !ReferenceEquals(chargeAdmissionFence, operation))
                 throw new InvalidOperationException("Overlapping charge serialization fences.");
             chargeAdmissionFence = operation;
-            return TryDrainChargeOwnership("save-before-enumeration") && !ChargeNativeBoundaryPending;
+            return TryDrainChargeOwnership("save-before-enumeration") && !ChargeNativeBoundaryPending && TellRolledInitiative();
         }
 
         internal bool ContinueChargeSaveFence(object operation) => operation != null &&

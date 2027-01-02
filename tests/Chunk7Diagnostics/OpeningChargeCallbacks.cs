@@ -334,6 +334,8 @@ class Controller
     static bool OpeningPairReady(UnitEntityData rider, UnitEntityData mount, bool delivering) => rider.IsConscious && mount.IsConscious;
     bool EnablePairedActivation = true;
     bool DrainBoundaryOwners(string reason) => TryDrainChargeOwnership(reason);
+    // The start of a fight is never held back here, so its rolls are never owed to a save. The Restart scenarios play that.
+    bool TellRolledInitiative() => true;
     // The game has told the party of its battle: the production boundary decides what becomes of the charge.
     bool BattleBegins()
     {

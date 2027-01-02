@@ -118,8 +118,8 @@ The Candidate tier passed on `6fdfbc83f` (11 of 11, no game). Only the plan's re
 - Save, load and area change right around such a scene: the hook stands back there by its conditions; one case checks the load.
 - If unsettled work (a charge still being cleaned up) holds back the end of the fight past the start of the next one, the pair enters that
   fight unregistered if its old turn still stood, one or several updates later too. Since KI01B (draft, not released) it shares its turn from the first round all the same:
-  the mod binds the two when the game's choice of the next actor reaches one of them, before either has acted. Others may have acted by then, and the two may still have costs: these delay their shared turn. If turns were switched off and on in
-  between, the pair shares its turn from the second round on. Without an old turn, or once the end is delivered in peace, the pair shares its
+  the mod binds the two when the game's choice of the next actor reaches one of them, before either has acted. Others may have acted by then, and the two may still have costs: these delay their shared turn. If turns were switched off, the
+  fight went on in real time and they were switched on again, the pair shares its turn from the second round on. Without an old turn, or once the end is delivered in peace, the pair shares its
   turn normally. Other pairs are not affected by this one's old turn being ended, but no pair is registered while the game holds a turn. On main the rider's
   turn broke, or the fight stopped for good with an error. The game keeps running charges during a scene and the mod keeps clearing them, so this needs a scene of a few
   frames or a failed cleanup. The new warning shows the case.
@@ -136,11 +136,11 @@ first round the rider and the animal had separate turns and every attack from th
 
 **Rule now.** The late end settles the old turn once for each of the two, as before. In the new fight neither of the two has been asked for a turn, so the pair is bound when the game's choice of
 the next actor reaches one of them. An enemy may have acted before, and the costs of the old fight may still run: binding waits for nothing, prepares nobody and gives no cost back. The costs only delay
-the shared turn, which comes when both have recovered. If turns were switched off and on in between, the fight is not new, and the pair shares its turn from the second round on.
+the shared turn, which comes when both have recovered. If turns were switched off, the fight went on in real time and they were switched on again, the fight is not new, and the pair shares its turn from the second round on.
 
 - **A pair that owes nothing** has its first turn by its rider's initiative, as in any new fight. That matters for a second pair beside the one that charged: the charge of the first holds the start back for both.
 - **The order of the first round** is that of the initiative. While the start was held back the game rolled for the new fight, and its turn controller wrote the rolls down for the old one; the first round then followed
-  the game's list of units, and everybody waited for the costs of whoever stood first in it. The mod now tells the controller those same rolls after the start, before it asks anybody; if another scene runs then, when that scene is over. Nobody rolls again. In a fight that begins
+  the game's list of units, and everybody waited for the costs of whoever stood first in it. The mod now tells the controller those same rolls after the start, before it asks anybody; if another scene runs then, when that scene is over. Nobody rolls again. A save in that moment tells them first, or waits for the end of the scene. In a fight that begins
   while the old one is held back the game reuses the initiative of the old fight for whoever was in it; that is unchanged.
 - **The initiative tracker** hides the animal from the start of the new fight on, as in any fight of a pair, although the two are bound only when one of them is asked. Before, it announced a turn of the animal that never came. The same holds for a pair whose
   two are together again in a fight that goes on (next section).
@@ -156,7 +156,7 @@ the shared turn, which comes when both have recovered. If turns were switched of
   In another the animal has the highest initiative of all and its rider the lowest. That the charge takes until the next fight to settle is set by the test.
 - *HeldThenStrikes* (6): both fights without a pause (either one leaving first), one update between them, the old end reported twice, or once more after the next fight has begun, and an attack ordered too early. That order aims at
   another enemy than the later ones, so that each blow names its order. Each new fight has an identity of its own. Here the unfinished charge is made by the test and has no blow to give.
-- *BesideTheCharge* (6): two pairs, and only the first charged, or nobody; with the rider or the animal of the second acting first; and with the charge settled while another scene runs. "Animal first" means that it wins the initiative; it still has no turn of its own, and the pair acts when its rider's
+- *BesideTheCharge* (7): two pairs, and only the first charged, or nobody; with the rider or the animal of the second acting first; with the charge settled while another scene runs; and with a save right after that. "Animal first" means that it wins the initiative; it still has no turn of its own, and the pair acts when its rider's
   initiative says so, after the enemy. The unfinished charge of the first pair is made by the test here. The turn controller is told exactly the rolls of the new fight, and nobody rolls again.
 - *Held* compares the same beginnings with an ordinary end, and *HeldPairs* keeps a second pair beside it.
 

@@ -162,20 +162,24 @@ namespace KingmakerMountedCombat.Integration
         // While the start of a fight was held back the game has rolled for it, and its turn controller wrote the rolls down for the old fight. Told again
         // they give the first round its order, as in any fight; otherwise it is the order of the game's list of units. Nobody rolls again. The controller
         // listens only outside a scene, so the rolls wait for its next tick there, which comes before it asks anybody. Any newer start, end or mode cancels them.
+        // A save keeps the roster but not this debt: it tells them first, and waits for the end of a scene. True when nothing is owed any more.
         private CombatController rollsOwedTo;
-        internal void TellRolledInitiative()
+        internal bool TellRolledInitiative()
         {
-            if (!ReferenceEquals(BoundaryCoordinator, this)) { BoundaryCoordinator.TellRolledInitiative(); return; }
+            if (!ReferenceEquals(BoundaryCoordinator, this)) return BoundaryCoordinator.TellRolledInitiative();
             var controller = rollsOwedTo;
-            if (controller == null || !CombatController.IsInTurnBasedCombat()) return;
+            if (controller == null) return true;
+            var stands = ReferenceEquals(controller, Game.Instance.TurnBasedCombatController) && controller.Initialized;
+            if (stands && !CombatController.IsInTurnBasedCombat()) return false;
             rollsOwedTo = null;
-            if (!ReferenceEquals(controller, Game.Instance.TurnBasedCombatController) || !controller.Initialized) return;
+            if (!stands) return true;
             try
             {
                 foreach (var info in NativeCombatTurnPersistence.Order(controller).Where(info => info.Unit.CombatState.Prepared && !info.InitiativeProcessed).ToArray())
                     controller.HandleUnitRollsInitiative(new Kingmaker.RuleSystem.Rules.RuleInitiativeRoll(info.Unit, info.Unit.CombatState.Initiative));
             }
             catch (Exception error) { logger.Exception("The first round keeps the order of the game's list of units", error); }
+            return true;
         }
 
         internal bool AdmitChargeActorRemoval(CombatController controller, UnitEntityData unit)
