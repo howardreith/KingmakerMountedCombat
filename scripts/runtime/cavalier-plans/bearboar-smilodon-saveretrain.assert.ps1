@@ -42,10 +42,10 @@ Case 'KI10A1 the second level opens with the link to the new animal, and Cavalie
         for ($k = 0; $k -lt $count; $k++) {
             $by = $(if ($k -eq 0) { 'level' } else { 'button' }); $seen = Get-KmcPlanField $way.windows[$k] 'judged'
             if ([string](Get-KmcPlanField $way.windows[$k] 'by') -cne $by -or $null -eq $seen) { throw "$step, window $($k + 1), was opened by '$(Get-KmcPlanField $way.windows[$k] 'by')', not by the $by, or does not say where the animal stood." }
-            $waiting = Get-KmcPlanField $seen 'waiting'; $unit = Get-KmcPlanField $seen 'unit'; $found = [string](Get-KmcPlanField $seen 'found')
+            $waiting = Get-KmcPlanField $seen 'waiting'; $unit = Get-KmcPlanField $seen 'unit'; $found = Get-KmcPlanField $seen 'found'
             # A record without the answer is none: that the copy found nothing has to be written there.
             if ($null -eq $seen.PSObject.Properties['found']) { throw "$step, window $($k + 1), does not say whether the copy found the new animal." }
-            if ($waiting -ne (1 - $k) -or $unit -ne $k -or $found -cne $(if ($k -eq 0) { '' } else { $way.animal })) { throw "$step, window $($k + 1): the new animal waits $waiting time(s), is there $unit time(s) and is found as '$found'." }
+            if ($waiting -ne (1 - $k) -or $unit -ne $k -or $(if ($k -eq 0) { $null -ne $found } else { $found -isnot [string] -or $found -cne $way.animal })) { throw "$step, window $($k + 1): the new animal waits $waiting time(s), is there $unit time(s) and is found as '$found'." }
             if ((@(Get-KmcPlanField $seen 'spawned') -join '+') -cne $way.animal) { throw "$step, window $($k + 1), names the granted $(@(Get-KmcPlanField $seen 'spawned') -join '+'), not the new animal." }
         }
     }
