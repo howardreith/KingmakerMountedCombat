@@ -26,7 +26,7 @@ Verdicts
 Restoration
   phase restored, 2027-01-02T05:57:37.0958397+00:00; restoration errors: 0
   installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
-  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  the list of all saves (kind, path, length and time of change of every entry; the contents are not read), digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
   modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
   profile (settings of the game, screen, parameters): restored and verified True
   after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
@@ -35,14 +35,15 @@ Reader
   passed: all 16 general checks and all eight cases of the plan (the branch's own reader, scripts/runtime/Read-CavalierPlanRun.ps1, as it was before the run)
 
 The five stories. Places are (x, z) in metres, distances level; times are those of the game, in seconds after the first click;
-number: the number of an order in the trace. "left" is what each still had to walk when all three were on their way: the mover, the friend, the animal that nobody selected (at least 2.5 wanted).
+number: the number of an order in the trace. "left" is what each still had to walk when all three were on their way: the mover, the friend, the animal that was not selected for the click (at least 2.5 wanted).
 
 foot: on foot, the measure
   trap at (-11.19, 8.24), radius 1.5, number 10, rank in Trickery 5, armed True, found True
   from: mover (-15.07, 9.28), friend (-14.42, 11.70), animal (-23.70, 7.97); to (-22.07, 10.22), (-21.60, 11.96), (-27.20, 14.03); walks number [2, 3, 4]
   left when all were on their way: 6.95, 5.83, 3.92; the mover then 4.11 from the trap
   the mouse came onto the trap in frame 4205 and left it in frame 4207; the friend's order was refused in frame 4207, order 0; walks before and after both: the same three numbers, all moving
-  click in frame 4209 with rider and second selected, the mover 4.39 from the trap: order 5; walk 2 Interrupt and walk 3 Interrupt in frame 4209; the friend afterwards at most 0.09 from there
+  click in frame 4209 with rider and second selected, the mover 4.39 from the trap: order 5; walk 2 Interrupt and walk 3 Interrupt in frame 4209
+  moving right after that click: the mover True, the friend True, the animal True; the friend, whose order was gone, came at most 0.09 further
   the animal's walk 4: Success, +0.83 s after the click, 0.03 from its goal
   the attempt in frame 4370, +4.27 s after the first click: by rider, mounted False, the mover at (-13.33, 8.80), 2.21 from the middle of the trap, on its ground False, entries onto its ground in the whole story 0
   one check of Trickery: die 20, number 25 against 10: passed; the trap disarmed, armed afterwards False; order 5 Success
@@ -52,7 +53,8 @@ riding: mounted
   from: mover (-15.06, 9.28), friend (-14.42, 11.69), animal (-21.88, 14.73); to (-22.06, 10.22), (-21.59, 11.96), (-28.81, 10.73); walks number [9, 10, 11]
   left when all were on their way: 6.94, 5.35, 5.60; the mover then 4.19 from the trap
   the mouse came onto the trap in frame 4724 and left it in frame 4726; the friend's order was refused in frame 4726, order 0; walks before and after both: the same three numbers, all moving
-  click in frame 4728 with rider and second selected, the mover 4.47 from the trap: order 12; walk 9 Interrupt and walk 10 Interrupt in frame 4728; the friend afterwards at most 0.09 from there
+  click in frame 4728 with rider and second selected, the mover 4.47 from the trap: order 12; walk 9 Interrupt and walk 10 Interrupt in frame 4728
+  moving right after that click: the mover False, the friend True, the animal True; the friend, whose order was gone, came at most 0.09 further
   the animal's walk 11: Success, +1.16 s after the click, 0.04 from its goal
   the mount's way to the trap number 13 for order 12, one start; frames 4729 to 4759; the game's stop reached the mount 1 time
   the attempt in frame 4860, +3.84 s after the first click: by rider, mounted True, the mover at (-13.69, 8.71), 2.55 from the middle of the trap, on its ground False, entries onto its ground in the whole story 0
@@ -63,7 +65,8 @@ walked: mounted; called off by a ride to the beginning of the lane, then clicked
   from: mover (-15.01, 9.28), friend (-13.80, 12.97), animal (-21.83, 14.73); to (-22.00, 10.22), (-21.53, 11.96), (-28.76, 10.73); walks number [16, 17, 18]
   left when all were on their way: 6.63, 7.07, 5.61; the mover then 4.39 from the trap
   the mouse came onto the trap in frame 4990 and left it in frame 4992; the friend's order was refused in frame 4992, order 0; walks before and after both: the same three numbers, all moving
-  click in frame 4994 with rider and second selected, the mover 4.67 from the trap: order 19; walk 16 Interrupt and walk 17 Interrupt in frame 4994; the friend afterwards at most 0.07 from there
+  click in frame 4994 with rider and second selected, the mover 4.67 from the trap: order 19; walk 16 Interrupt and walk 17 Interrupt in frame 4994
+  moving right after that click: the mover False, the friend True, the animal True; the friend, whose order was gone, came at most 0.07 further
   the animal's walk 18: Success, +1.17 s after the click, 0.03 from its goal
   the mount's way number 20 carried order 19; called off by the rider alone in frame 5020, 1.13 nearer than at the click; way over in frame 5020, the order Interrupt in frame 5020, no attempt
   the ride: order 21 to (-21.81, 11.09), 11.00 from the trap; Success, 0.03 from its goal
@@ -77,7 +80,8 @@ held: mounted; called off by Hold, then clicked again
   from: mover (-15.04, 9.27), friend (-14.39, 11.68), animal (-21.86, 14.72); to (-22.03, 10.21), (-21.56, 11.95), (-28.79, 10.72); walks number [26, 27, 28]
   left when all were on their way: 5.50, 5.09, 3.96; the mover then 5.53 from the trap
   the mouse came onto the trap in frame 5474 and left it in frame 5476; the friend's order was refused in frame 5476, order 0; walks before and after both: the same three numbers, all moving
-  click in frame 5478 with rider and second selected, the mover 5.95 from the trap: order 29; walk 26 Interrupt and walk 27 Interrupt in frame 5478; the friend afterwards at most 0.10 from there
+  click in frame 5478 with rider and second selected, the mover 5.95 from the trap: order 29; walk 26 Interrupt and walk 27 Interrupt in frame 5478
+  moving right after that click: the mover False, the friend True, the animal True; the friend, whose order was gone, came at most 0.10 further
   the animal's walk 28: Success, +0.85 s after the click, 0.02 from its goal
   the mount's way number 30 carried order 29; called off by the rider alone in frame 5503, 1.06 nearer than at the click; way over in frame 5503, the order Interrupt in frame 5503, no attempt
   the mount stood at (-16.05, 8.78) and went at most 0.00 from there
@@ -91,7 +95,8 @@ stopped: mounted; called off by Stop, then clicked again
   from: mover (-15.02, 9.27), friend (-14.37, 11.69), animal (-21.84, 14.73); to (-22.02, 10.22), (-21.55, 11.95), (-28.77, 10.73); walks number [35, 36, 37]
   left when all were on their way: 5.43, 4.71, 3.48; the mover then 5.59 from the trap
   the mouse came onto the trap in frame 5834 and left it in frame 5836; the friend's order was refused in frame 5836, order 0; walks before and after both: the same three numbers, all moving
-  click in frame 5838 with rider and second selected, the mover 6.01 from the trap: order 38; walk 35 Interrupt and walk 36 Interrupt in frame 5838; the friend afterwards at most 0.08 from there
+  click in frame 5838 with rider and second selected, the mover 6.01 from the trap: order 38; walk 35 Interrupt and walk 36 Interrupt in frame 5838
+  moving right after that click: the mover False, the friend True, the animal True; the friend, whose order was gone, came at most 0.08 further
   the animal's walk 37: Success, +0.76 s after the click, 0.02 from its goal
   the mount's way number 39 carried order 38; called off by the rider alone in frame 5866, 1.18 nearer than at the click; way over in frame 5866, the order Interrupt in frame 5866, no attempt
   the mount stood at (-15.99, 8.79) and went at most 0.00 from there
@@ -103,7 +108,7 @@ stopped: mounted; called off by Stop, then clicked again
 What the search chose, and what its offline copy gives
 The offline copy (not in the repository, as it reads the walking ground from the installed game) was written before this run. Here it got the places the run recorded: the beginning of the lane, the pair, the others with their bodies.
 chosen in the game | offline | apart in metres, level
-  foot: straight back 0 degrees, 7 m; layouts tried in the game 1; ways of the animal possible 556 | 556; offline at least 24 layouts (counted to 24)
+  foot: straight back 0 degrees, 7 m; layouts tried in the game 1; candidate ways of the animal before the remaining checks 556 | 556; offline at least 24 layouts (counted to 24)
     rider's idle horse (-28.34, 6.11) | (-28.34, 6.11) | 0.000
     friend (-14.42, 11.70) | (-14.42, 11.70) | 0.000
     friend goal (-21.60, 11.96) | (-21.60, 11.96) | 0.000
@@ -111,28 +116,28 @@ chosen in the game | offline | apart in metres, level
     animal goal (-27.20, 14.03) | (-27.20, 14.03) | 0.000
     refused in the game: {"Xelliren": 258, "main": 140, "no ground ahead of the animal": 1864, "no ground for the animal": 260, "owner": 81, "ownerMount": 163, "riderMount": 11, "the edge of the ground at the animal's goal": 472, "the pair": 99, "the trap": 402}
     offline: the same counts but for the edge of the ground at the animal's goal 469, the pair 102
-  riding: straight back 0 degrees, 7 m; layouts tried in the game 1; ways of the animal possible 552 | 552; offline at least 24 layouts (counted to 24)
+  riding: straight back 0 degrees, 7 m; layouts tried in the game 1; candidate ways of the animal before the remaining checks 552 | 552; offline at least 24 layouts (counted to 24)
     friend (-14.42, 11.69) | (-14.42, 11.69) | 0.000
     friend goal (-21.59, 11.96) | (-21.59, 11.96) | 0.000
     animal (-21.88, 14.73) | (-21.88, 14.73) | 0.000
     animal goal (-28.81, 10.73) | (-28.81, 10.73) | 0.000
     refused in the game: {"Xelliren": 258, "main": 136, "no ground ahead of the animal": 1865, "no ground for the animal": 260, "owner": 81, "ownerMount": 162, "the edge of the ground at the animal's goal": 475, "the pair": 124, "the trap": 402}
     offline: the same counts
-  walked: straight back 0 degrees, 7 m; layouts tried in the game 1; ways of the animal possible 555 | 555; offline at least 24 layouts (counted to 24)
+  walked: straight back 0 degrees, 7 m; layouts tried in the game 1; candidate ways of the animal before the remaining checks 555 | 555; offline at least 24 layouts (counted to 24)
     friend (-13.80, 12.97) | (-13.80, 12.97) | 0.000
     friend goal (-21.53, 11.96) | (-21.53, 11.96) | 0.000
     animal (-21.83, 14.73) | (-21.83, 14.73) | 0.000
     animal goal (-28.76, 10.73) | (-28.76, 10.73) | 0.000
     refused in the game: {"Xelliren": 265, "across the pair's way": 1, "main": 137, "no ground": 20, "no ground ahead of the animal": 1872, "no ground for the animal": 260, "owner": 78, "ownerMount": 158, "the edge of the ground at the animal's goal": 476, "the friend on the ride back": 4, "the pair": 118, "the trap": 415, "too near to the goal": 16}
     offline: the same counts
-  held: straight back 0 degrees, 7 m; layouts tried in the game 1; ways of the animal possible 485 | 485; offline at least 24 layouts (counted to 24)
+  held: straight back 0 degrees, 7 m; layouts tried in the game 1; candidate ways of the animal before the remaining checks 485 | 485; offline at least 24 layouts (counted to 24)
     friend (-14.39, 11.68) | (-14.39, 11.68) | 0.000
     friend goal (-21.56, 11.95) | (-21.56, 11.95) | 0.000
     animal (-21.86, 14.72) | (-21.86, 14.72) | 0.000
     animal goal (-28.79, 10.72) | (-28.79, 10.72) | 0.000
     refused in the game: {"Xelliren": 183, "main": 89, "no ground ahead of the animal": 1274, "no ground for the animal": 262, "owner": 56, "ownerMount": 100, "the edge of the ground at the animal's goal": 325, "the pair": 82, "the trap": 270}
     offline: the same counts
-  stopped: straight back 0 degrees, 7 m; layouts tried in the game 1; ways of the animal possible 487 | 487; offline at least 24 layouts (counted to 24)
+  stopped: straight back 0 degrees, 7 m; layouts tried in the game 1; candidate ways of the animal before the remaining checks 487 | 487; offline at least 24 layouts (counted to 24)
     friend (-14.37, 11.69) | (-14.37, 11.69) | 0.000
     friend goal (-21.55, 11.95) | (-21.55, 11.95) | 0.000
     animal (-21.84, 14.73) | (-21.84, 14.73) | 0.000
