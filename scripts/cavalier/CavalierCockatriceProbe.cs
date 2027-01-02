@@ -238,6 +238,20 @@ public static partial class CavalierChassisProbe
     {
         GloryHookOff(); Invoke(K("KingmakerMountedCombat.Integration.CavalierPatchPolicy"), "Start", log, null);
         InvokeOn(cockatriceController, "PatchCavalier", "Steal Glory", typeof(UnitCombatEngagementController), "ForceAttackOfOpportunity", 0x06009354, new[] { typeof(UnitEntityData), typeof(UnitEntityData) }, "CavalierForcedOpportunityPrefix", null, null);
+        // A build without the reads in native's loop has nothing to register there, and fails by what it then gets wrong.
+        MethodInfo tick = typeof(UnitCombatEngagementController).GetMethod("Tick", F), loop = ForcedLoop; if (loop == null) return;
+        Harmony12.HarmonyInstance.Create("somebody.takes.off").Unpatch(tick, loop); InvokeOn(cockatriceController, "PatchCavalier", "Steal Glory", typeof(UnitCombatEngagementController), "Tick", 0x0600934C, Type.EmptyTypes, null, null, "ForcedOpportunityTranspiler");
+    }
+    static MethodInfo ForcedLoop { get { return K("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods").GetMethod("ForcedOpportunityTranspiler", F); } }
+    // Another mod's loop over that list, which starts at another place than native's first. The list stays whole.
+    static int loopStart;
+    public static int LoopStart() { return loopStart; }
+    static IEnumerable<Harmony12.CodeInstruction> LoopFrom(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        var code = instructions.ToList(); int call = code.FindIndex(each => each.operand is MethodInfo && ((MethodInfo)each.operand).Name == "AttackOfOpportunity");
+        // The start of a counted loop: zero, kept, and a jump to its condition.
+        int first = Enumerable.Range(0, call - 2).Last(i => code[i].opcode == System.Reflection.Emit.OpCodes.Ldc_I4_0 && code[i + 1].opcode.Name.StartsWith("stloc") && code[i + 2].opcode.Name.StartsWith("br") && !code[i + 2].opcode.Name.StartsWith("brf") && !code[i + 2].opcode.Name.StartsWith("brt"));
+        code[first].opcode = System.Reflection.Emit.OpCodes.Call; code[first].operand = typeof(CavalierChassisProbe).GetMethod("LoopStart", F); return code;
     }
     // Another mod, under its own Harmony name, takes the hook off by name; and the hook comes back without any new start of the product.
     static void GloryHookOff() { Harmony12.HarmonyInstance.Create("somebody.takes.off").Unpatch(Forced, ForcedPrefix); }
@@ -448,8 +462,7 @@ public static partial class CavalierChassisProbe
             // The one on the forced opportunity as production registers it, with the watch that asks whether it still stands.
             cockatriceController = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedPatchController")); Field(cockatriceController, "harmony", harmony); GloryHook(reported.Add);
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new Harmony12.HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new Harmony12.HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), null);
-            MethodInfo loop = patches.GetMethod("ForcedOpportunityTranspiler", F); Check(loop != null, "KI09B3 the product reads native's forced requests where native works them off");
-            if (loop != null) harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), null, null, new Harmony12.HarmonyMethod(loop));
+            Check(ForcedLoop != null, "KI09B3 the product reads native's forced requests where native works them off");
             harmony.Patch(typeof(UnitCommand).GetMethod("Start", F), new Harmony12.HarmonyMethod(patches.GetMethod("CommandStartPrefix", F)), null, null);
             harmony.Patch(typeof(UnitUseAbility).GetMethod("OnAction", F), new Harmony12.HarmonyMethod(typeof(CockatriceStubs).GetMethod("Cast", F)), new Harmony12.HarmonyMethod(patches.GetMethod("NativeAbilityActionPostfix", F)), null);
             var blade = Arm(AttackType.Melee); Field(CockatriceStubs.Hand, "m_Item", blade); Field(CockatriceStubs.Hand, "m_Active", true);
@@ -836,6 +849,14 @@ public static partial class CavalierChassisProbe
             standing.Allowed = later.Allowed = true; own = Frames(rider, 4);
             Check(intact && standing.Result == UnitCommand.ResultType.Success && (!queued || later.Result == UnitCommand.ResultType.Success) && own == 1 && left() == 2, "C05C-2 an order " + where + " is neither replaced nor erased; the response waits for it, unspent");
         }
+        // The same wait, in time: the order is done or called off just inside or just outside the three seconds.
+        foreach (string where in new[] { "queued", "unstarted" }) foreach (bool done in new[] { true, false }) foreach (double end in new[] { 2.9, 3.1 })
+        {
+            setup(); var standing = new Order(where[0] == 'q' ? UnitCommand.CommandType.Standard : UnitCommand.CommandType.Free); var later = new Order(UnitCommand.CommandType.Standard); later.IgnoreCooldown(); rider.Commands.Run(standing); if (where[0] == 'q') rider.Commands.AddToQueue(later);
+            crit(ally, foe, 20, 19); held = Frames(rider, 2); foreach (double at in new[] { 1.0, 2.0, 2.8 }) { Clock(at); held += Frames(rider, 1); } bool unpaid = held == 0 && left() == 3; Clock(end); if (end > 3) held += Frames(rider, 1);
+            if (done) standing.Allowed = later.Allowed = true; else { standing.Interrupt(); rider.Commands.Queue.Clear(); }
+            own = Frames(rider, 6); Check(unpaid && own == (end < 3 ? 1 : 0) && left() == (end < 3 ? 2 : 3), "KI09B2 an order " + where + " that is " + (done ? "done" : "called off") + " after " + end.ToString(System.Globalization.CultureInfo.InvariantCulture) + " s: the response is " + (end < 3 ? "made once" : "dropped unspent and does not come later") + " (" + own + ", " + left() + " left)");
+        }
         setup(); var alone = new Order(UnitCommand.CommandType.Standard); rider.Commands.Run(alone); crit(ally, foe, 20, 19);
         Check(Frames(rider, 2) == 1 && !alone.IsFinished && ReferenceEquals(rider.Commands.Standard, alone), "C05C-2 an unstarted standard order with nothing queued survives the response");
 
@@ -867,6 +888,16 @@ public static partial class CavalierChassisProbe
             started();
             Check(Frames(rider, 1) == 1 && left() == 2 && intact(), "C05C-2 once the charge attack has started the waiting response is delivered beside it");
         });
+
+        foreach (double end in new[] { 2.9, 3.1 })
+        {
+            setup();
+            Charging(rider, mount, next, (refuses, started, intact) =>
+            {
+                crit(ally, foe, 20, 19); held = Frames(rider, 2); foreach (double at in new[] { 1.0, 2.0, 2.8, end }) { Clock(at); held += Frames(rider, 1); } bool unpaid = held == 0 && left() == 3;
+                started(); own = Frames(rider, 6); Check(unpaid && intact() && own == (end < 3 ? 1 : 0) && left() == (end < 3 ? 2 : 3), "KI09B2 a charge whose attack starts after " + end.ToString(System.Globalization.CultureInfo.InvariantCulture) + " s: the response is " + (end < 3 ? "made once" : "dropped unspent and does not come later") + " (" + own + ", " + left() + " left)");
+            });
+        }
 
         // Native overlaps, before and after the feature in the bus order.
         Action<UnitEntityData> seize = unit => { var part = New<SiezeTheMoment>("$Seize"); Give(unit, "Seize", part, f => part.SiezeTheMomentFact = f); };
@@ -1063,6 +1094,14 @@ public static partial class CavalierChassisProbe
         // Between the critical hit and the delivery.
         fresh(); Give(rider, "Opportunist", New<Opportunist>("$Opportunist"), null); var taken = crit(ally, foe, 20, 19); GloryHookOff(); opportunist(taken); int came = Frames(rider, 5);
         Check(came == 1 && left() == 2 && named(), "KI09B2 taken off after Steal Glory had accepted the hit and before Opportunist reads its damage: native's one attack, one spent, told once (" + came + " made, " + left() + " left, told " + told.Count + ")");
+        foreach (bool stays in new[] { true, false })
+        {
+            fresh(); seize(rider); solo(); Give(rider, "Opportunist", New<Opportunist>("$Opportunist"), null); rider.CombatState.AttackOfOpportunityCount = 2; taken = crit(ally, foe, 20, 19); if (!stays) GloryHookOff(); opportunist(taken); came = Frames(rider, 6);
+            Check(came == 1 && left() == 1 && (stays ? told.Count == 0 : named()), "KI09B2 Seize the Moment asks for the hit and Opportunist for its damage" + (stays ? ", control with the hook in place" : ", and the hook is taken off between the two") + ": one attack for one opportunity of two (" + came + " made, " + left() + " left, told " + told.Count + ")");
+        }
+        // The other hook of the group, the reads in native's own loop, is missed in the same way.
+        fresh(); if (ForcedLoop != null) Harmony12.HarmonyInstance.Create("somebody.takes.off").Unpatch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), ForcedLoop); crit(ally, foe, 20, 19); came = Frames(rider, 3); crit(ally, foe, 20, 19); came += Frames(rider, 3);
+        Check(came == 0 && left() == 3 && told.Count == 1 && told[0].Contains("UnitCombatEngagementController.Tick"), "KI09B3 the reads in native's loop taken off by another mod: Steal Glory gives none, spends nothing and says so once (" + came + ", told " + told.Count + ")");
         fresh(); crit(ally, foe, 20, 19); GloryHookOff(); came = Frames(rider, 4); GloryHookBack(); int afterwards = Frames(rider, 4);
         Check(came == 0 && afterwards == 0 && left() == 3 && named(), "KI09B2 the same without a native feat: the waiting answer ends unspent and does not come later, told once");
         fresh(); rider.CombatState.AttackOfOpportunityCount = 2; crit(ally, foe, 20, 19); cockatriceGame.CombatEngagementController.Tick(); bool paid = left() == 1 && rider.Commands.Free is UnitAttackOfOpportunity; GloryHookOff(); Act();
@@ -1233,8 +1272,26 @@ public static partial class CavalierChassisProbe
         {
             forget(); alone(); late = answer(false); within(late, () => Request(ally, foe)); if (change[0] == 't') { Request(ally, foe); forcedPairs().RemoveAt(0); } else forcedPairs().Insert(0, forcedPairs()[0]);
             critical(); ours = Frames(ally, 1); came = Frames(rider, 4); string one = ours + ", " + came + ", " + cockatriceReported.Count;
-            Check(ours == 1 && came == 1 && left(rider) == 1 && cockatriceReported.Count == 1 && cockatriceReported[0].Contains(ally.UniqueId), "KI09B3 another mod " + change + ": the attack goes back to nothing, its critical hit is answered like any ally's, and the log says it once (" + one + ")");
+            int paid = 3 - left(ally);
+            Check(ours == 1 && came == 1 && left(rider) == 1 && paid == (change[0] == 't' ? 1 : 2) && cockatriceReported.Count == 1 && cockatriceReported[0].Contains(ally.UniqueId), "KI09B3 another mod " + change + ": native spends one for each it asks for and keeps it, the attack goes back to nothing, its critical hit is answered like any ally's, and the log says it once (" + one + "; " + paid + " spent)");
         }
+        // The list stays whole and another mod's loop passes over the first of two equal pairs: one call for two requests, whose is it?
+        var loops = Harmony12.HarmonyInstance.Create("somebody.loops"); MethodInfo ticks = typeof(UnitCombatEngagementController).GetMethod("Tick", F), from = typeof(CavalierChassisProbe).GetMethod("LoopFrom", F); loops.Patch(ticks, null, null, new Harmony12.HarmonyMethod(from));
+        foreach (int start in new[] { 0, 1 })
+        {
+            forget(); alone(); late = answer(false); within(late, () => Request(ally, foe)); if (start == 1) Request(ally, foe); critical(); loopStart = start; ours = Frames(ally, 1); loopStart = 0; came = Frames(rider, 4);
+            Check(ours == 1 && left(ally) == 2 && came == start && cockatriceReported.Count == start, "KI09B3 " + (start == 0 ? "control: another mod's loop that leaves none out: the origin is kept" : "another mod's loop leaves the first of two equal requests out: the one attack goes back to nothing, its critical hit is answered, told once") + " (" + ours + ", " + came + ", told " + cockatriceReported.Count + ")");
+        }
+        loops.Unpatch(ticks, from);
+        // Another Cavalier's answer waits and shows in the list; another mod takes that pair, before or after native adds one of the same two.
+        foreach (bool before in new[] { true, false })
+        {
+            forget(); fresh(true); Forget(second, foe); late = answer(false); Reaches(second, foe, true); seize(second); solo(second); Reaches(rider, foe, false); crit(ally, foe, 20, 19); Reaches(rider, foe, true); int shows = forcedPairs().Count;
+            if (before) forcedPairs().RemoveAt(0); within(hurt(rider, foe, late), () => Request(second, foe)); if (!before) forcedPairs().RemoveAt(0); critical(); ours = Frames(second, 1); came = Frames(rider, 4);
+            Check(shows == 1 && ours == 1 && (!before || came == 0) && left(second) == (before ? 1 : 2) && cockatriceReported.Count == (before ? 0 : 1), "KI09B3 another mod takes a waiting answer's pair off the list " + (before ? "before native adds its own: native's request is asked for, both are paid and the origin is kept" : "after native added its own: native is left with none, nothing is spent for it and the log says so") + " (" + ours + ", " + came + ", " + left(second) + " left, told " + cockatriceReported.Count + ")");
+        }
+        forget(); fresh(true); seize(second); solo(second); Reaches(rider, foe, false); crit(ally, foe, 20, 19); Reaches(rider, foe, true); Request(second, foe); forcedPairs().RemoveAt(0); ours = Frames(second, 4);
+        Check(ours == 1 && left(second) == 2 && cockatriceReported.Count == 1 && cockatriceReported[0].Contains("not asked for"), "KI09B3 the same when native's request follows no Cavalier's answer: one attack, one spent, told once (" + ours + ", " + left(second) + " left, told " + cockatriceReported.Count + ")");
         forget(); alone(); late = answer(false); within(late, () => Request(ally, foe)); Request(ally, foe); Request(ally, foe); critical(); Frames(ally, 1); came = Frames(rider, 4);
         Check(came == 1 && cockatriceReported.Count == 0, "KI09B3 control: more native requests for the same two are counted and not doubted");
         // The fight is left behind while a tick is cut short: nothing of it is kept.

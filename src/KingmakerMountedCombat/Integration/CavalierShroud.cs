@@ -203,7 +203,7 @@ namespace KingmakerMountedCombat.Integration
             var own = ReferenceEquals(victim, rider);
             if (!CavalierShroudRules.MayStand(true, true, evt.AttackType.IsMelee(), own, !own && rider.IsAlly(victim), own || CavalierLionLiege.Adjacent(rider, victim)) ||
                 !rider.CombatState.CanAttackOfOpportunity || !rider.CombatState.IsEngage(foe) || !rider.IsEngage(foe)) return;
-            CavalierOpportunity.Offer(this, rider, foe, evt, () => Fact != null && Fact.Active && ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), foe));
+            CavalierOpportunity.Offer(this, rider, foe, evt, beside => Fact != null && Fact.Active && ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), foe));
         }
     }
 }

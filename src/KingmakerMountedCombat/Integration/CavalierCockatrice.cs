@@ -393,9 +393,10 @@ namespace KingmakerMountedCombat.Integration
             judgement = new Judgement { Settled = !available || asked || earned, Asked = asked };
             judged.GetOrCreateValue(evt)[self] = judgement;
             // Before native is asked, the feature and the patches are looked at again: one taken off since lets a later native trigger of the same
-            // strike through. An answer that also stands for a native trigger refused here is that one's, and comes without them.
+            // strike through. An answer that also stands for a native trigger refused here is that one's and comes without them, unless native has
+            // held another request for the same two since: then native's is the one answer.
             if (judgement.Settled && available) CavalierOpportunity.Offer(earned ? this : origin as CavalierStealGlory ?? Teamwork, self, target, evt,
-                () => (judgement.Asked || Fact != null && Fact.Active && CavalierPatchPolicy.Stands(CavalierPatchPolicy.StealGlory)) && CavalierCockatrice.Threatens(self, target));
+                beside => (CavalierPatchPolicy.Stands(CavalierPatchPolicy.StealGlory) ? judgement.Asked || Fact != null && Fact.Active : judgement.Asked && !beside) && CavalierCockatrice.Threatens(self, target));
             return judgement.Settled;
         }
 

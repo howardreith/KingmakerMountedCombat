@@ -778,6 +778,13 @@ public static partial class CavalierChassisProbe
         string waiting = after(3); bool kept = rider.Commands.Queue.Single() == later && !standing.IsFinished; standing.Allowed = later.Allowed = true;
         Check(waiting == " left 3" && kept && after(4) == "+2 left 2" && later.Result == UnitCommand.ResultType.Success, "C06A-3 the cavalier's own queued order is not erased: the reaction waits for it, unspent");
 
+        foreach (bool done in new[] { true, false }) foreach (double end in new[] { 2.9, 3.1 })
+        {
+            setup(3); var blocking = new Order(UnitCommand.CommandType.Standard); var second = new Order(UnitCommand.CommandType.Standard); second.IgnoreCooldown(); rider.Commands.Run(blocking); rider.Commands.AddToQueue(second); hit(rider);
+            string idle = ""; foreach (double at in new[] { 0.0, 1.0, 2.0, 2.8, end }) { Clock(at); idle += after(1); } if (done) blocking.Allowed = second.Allowed = true; else { blocking.Interrupt(); rider.Commands.Queue.Clear(); } string made = after(6);
+            Check(idle == " left 3 left 3 left 3 left 3 left 3" && made == (end < 3 ? "+2 left 2" : " left 3"), "KI09B2 his queued order is " + (done ? "done" : "called off") + " after " + end.ToString(System.Globalization.CultureInfo.InvariantCulture) + " s: the reaction " + (end < 3 ? "comes once with its +2" : "was dropped unspent and does not come later") + " (" + made.Trim() + ")");
+        }
+
         // His own full attack: in real time native spreads its swings over six seconds, and from the first blow on the command cannot be
         // interrupted while an animation runs. Native itself queues an opportunity then and starts it at the end of the same action tick.
         foreach (bool native in new[] { true, false })
@@ -851,18 +858,20 @@ public static partial class CavalierChassisProbe
                 var d = riders[i].Descriptor; riders[i].CombatState.Prepared = true; d.Progression.Features.AddFeature(shroudDefenceFeat); var bar = new Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection(d); Put(d, bar.GetType(), bar);
                 toggles[i] = new Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility(shroudToggle, d); bar.RawFacts.Add(toggles[i]); Field(toggles[i], "m_IsOn", (i == 0) == firstOn);
             }
-            hit(ally); string[] refusals = new string[2];
+            var answered = Roll(lich, ally, AttackType.Melee, null, 19); string[] refusals = new string[2];
             for (int i = 0; i < 2; i++)
             {
-                var blow = Roll(lich, mounts[i], AttackType.Melee, null, 19); if (toggles[i].IsOn) CockatriceStubs.Dice.Enqueue(1);
+                var blow = Roll(distant, mounts[i], AttackType.Melee, null, 19); if (toggles[i].IsOn) CockatriceStubs.Dice.Enqueue(1);
                 ShroudDefend(shroudDefence, blow, riders[i], mounts[i]); refusals[i] = Get(Get(shroudDefence, "LastRecord"), "Refusal").ToString() + (blow.IsHit ? "" : " negated"); if (CockatriceStubs.Dice.Count != 0) throw new InvalidOperationException("the check of the rider was not rolled");
             }
             int on = firstOn ? 0 : 1; string[] state = riders.Select(unit => unit.CombatState.Cooldown.SwiftAction + "/" + unit.Descriptor.Buffs.RawFacts.Count).ToArray();
             Check(refusals[on] == "None" && refusals[1 - on] == "PreferenceOff" && state[on] == "6/1" && state[1 - on] == "0/0", "KI09B4 two Cavaliers, the " + (firstOn ? "first" : "second") + " with his reaction on: he alone tries to save his mount and pays his swift action, the other keeps his (" + string.Join(", ", refusals) + "; " + string.Join(", ", state) + ")");
-            cockatriceGame.CombatEngagementController.Tick(); CockatriceStubs.Struck.Clear(); Act(); int[] first = riders.Select(Opportunities).ToArray(), saved = riders.Select(unit => unit.CombatState.AttackOfOpportunityCount).ToArray();
+            cockatriceGame.CombatEngagementController.Tick();
+            bool causes = riders.All(unit => { var command = unit.Commands.Free as UnitAttackOfOpportunity; if (command == null) return ReferenceEquals(unit, rider) && allowance == 0; var told = new object[] { command, null, null }; K("KingmakerMountedCombat.Integration.CavalierOpportunity").GetMethod("Answered", F).Invoke(null, told); return ReferenceEquals(told[2], answered); });
+            CockatriceStubs.Struck.Clear(); Act(); int[] first = riders.Select(Opportunities).ToArray(), saved = riders.Select(unit => unit.CombatState.AttackOfOpportunityCount).ToArray();
             bool bonus = CockatriceStubs.Struck.All(a => a.AttackRoll.AttackBonus == 12); state = riders.Select(unit => unit.CombatState.Cooldown.SwiftAction + "/" + unit.Descriptor.Buffs.RawFacts.Count).ToArray();
-            Check(first[0] == (allowance > 0 ? 1 : 0) && first[1] == 1 && saved[0] == Math.Max(0, allowance - 1) && saved[1] == 1 && bonus && toggles[0].IsOn == firstOn && toggles[1].IsOn != firstOn && state[on] == "6/1" && state[1 - on] == "0/0",
-                "KI09B4 and in one tick each makes the attack his own allowance pays for (" + allowance + " and 2), with its +2: no preference and no swift action changes (" + string.Join(", ", first.Select(n => n.ToString()).ToArray()) + "; left " + saved[0] + ", " + saved[1] + ")");
+            Check(first[0] == (allowance > 0 ? 1 : 0) && first[1] == 1 && saved[0] == Math.Max(0, allowance - 1) && saved[1] == 1 && bonus && causes && toggles[0].IsOn == firstOn && toggles[1].IsOn != firstOn && state[on] == "6/1" && state[1 - on] == "0/0",
+                "KI09B4 and in one tick each makes the attack his own allowance pays for (" + allowance + " and 2), with its +2 and for that first hit: no preference and no swift action changes (" + string.Join(", ", first.Select(n => n.ToString()).ToArray()) + "; left " + saved[0] + ", " + saved[1] + ")");
         }
     }
 }

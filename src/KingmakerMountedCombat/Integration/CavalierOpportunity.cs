@@ -43,9 +43,9 @@ namespace KingmakerMountedCombat.Integration
             internal object Source, Session;
             internal UnitEntityData Actor, Target;
             internal RuleAttackRoll Cause;
-            internal Func<bool> Still;
+            internal Func<bool, bool> Still;
             internal TimeSpan Asked;
-            internal bool TurnBased, Aged, Prevented;
+            internal bool TurnBased, Aged, Prevented, Beside;
         }
 
         private static readonly List<Request> waiting = new List<Request>();
@@ -55,8 +55,9 @@ namespace KingmakerMountedCombat.Integration
         private static Request asking;
 
         // source: what gives the attack, returned by SourceOf. cause: the attack roll it answers. still: the source's own conditions (its
-        // live mark, its feature), read immediately before native is asked; null when it has none.
-        internal static void Offer(object source, UnitEntityData actor, UnitEntityData target, RuleAttackRoll cause, Func<bool> still) =>
+        // live mark, its feature), read immediately before native is asked; null when it has none. It is told whether native has held a request
+        // for the same two meanwhile that did not come through Listing: this mod's hook was off when it came.
+        internal static void Offer(object source, UnitEntityData actor, UnitEntityData target, RuleAttackRoll cause, Func<bool, bool> still) =>
             waiting.Add(new Request { Source = source, Session = Game.Instance.Player, Actor = actor, Target = target, Cause = cause, Still = still,
                 Asked = Game.Instance.TimeController.GameTime, TurnBased = CombatController.IsInTurnBasedCombat() });
 
@@ -86,6 +87,7 @@ namespace KingmakerMountedCombat.Integration
         internal static void Clear()
         {
             waiting.Clear();
+            admitted.Clear();
             TakeOut();
             following.Clear();
             askedActor = askedTarget = null;
@@ -111,11 +113,20 @@ namespace KingmakerMountedCombat.Integration
             if (ListOf(controller)?.FieldType != typeof(List<>).MakeGenericType(pair.DeclaringType)) throw new MissingFieldException(controller.Name, "m_ForceAttackOfOpportunity");
         }
 
-        private static readonly FieldInfo PairActor = ForcedPair?.DeclaringType.GetField("Attacker", Members), PairTarget = ForcedPair?.DeclaringType.GetField("Target", Members);
-
         private static object Pair(UnitEntityData actor, UnitEntityData target) => ForcedPair.Invoke(new object[] { actor, target });
 
         private static readonly List<KeyValuePair<IList, object>> standing = new List<KeyValuePair<IList, object>>();
+        // What native's own method has added since native last emptied that list, as the hook on that method saw it.
+        private static readonly List<object> admitted = new List<object>();
+
+        private static int Count(IEnumerable pairs, object pair) => pairs.Cast<object>().Count(pair.Equals);
+        private static int Shown(object pair) => standing.Count(own => own.Value.Equals(pair));
+
+        // Another mod may have taken out what stands there. Seen to before anything is added behind it: the next one added is not this service's.
+        private static void Reconcile(IList list, object pair)
+        {
+            for (var gone = Shown(pair) - Count(list, pair); gone > 0; gone--) standing.RemoveAt(standing.FindIndex(own => own.Value.Equals(pair)));
+        }
 
         // A forced opportunity this service settles instead of native still shows in native's list, as it would have, until the tick that
         // would work it off starts. Other mods read that list to see who already has one: a teamwork feat that passes an opportunity on to
@@ -125,6 +136,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var list = Forced;
             var pair = Pair(actor, target);
+            Reconcile(list, pair);
             if (list.Contains(pair)) return;
             list.Add(pair);
             standing.Add(new KeyValuePair<IList, object>(list, pair));
@@ -137,7 +149,13 @@ namespace KingmakerMountedCombat.Integration
             if (standing.Count == 0) return;
             var pairs = standing.ToArray();
             standing.Clear();
-            foreach (var pair in pairs) pair.Key.Remove(pair.Value);
+            foreach (var pair in pairs)
+            {
+                // Two of one value, and another mod has taken one: native is left with one less than it was asked for, whichever it was.
+                var natives = Count(admitted, pair.Value);
+                if (natives > 0 && Count(pair.Key, pair.Value) <= natives) Doubt("one that native held was not asked for. Nothing was spent for it.");
+                pair.Key.Remove(pair.Value);
+            }
         }
 
         // ---- what an attack goes back to ----
@@ -145,13 +163,14 @@ namespace KingmakerMountedCombat.Integration
         // It stays native's in every respect; only where it came from is kept, for the one question whether a critical hit of it would start
         // the same reaction again. Nth: how many native holds for the same two before it, which is also how many it will have asked for.
         // Held: how many it holds for them in all, as far as native's own method added them. Seen: how many it has asked for in this tick.
-        // Doubted: native's list held another number than that when it was worked off, so which of them is this one cannot be told.
+        // Command: what native gave for the one in that place. It gets its origin only when the tick has asked for as many as were held:
+        // otherwise another mod changed the list or the loop, and which of them is this one cannot be told.
         private sealed class Following
         {
             internal object Origin;
             internal UnitEntityData Actor, Target;
             internal int Nth, Held, Seen;
-            internal bool Doubted;
+            internal UnitAttackOfOpportunity Command;
         }
 
         private static readonly List<Following> following = new List<Following>();
@@ -208,72 +227,64 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!actor.CombatState.IsEngage(target)) return;
             var pair = Pair(actor, target);
-            var before = Forced.Cast<object>().Count(held => held.Equals(pair)) - standing.Count(own => own.Value.Equals(pair));
+            var list = Forced;
+            Reconcile(list, pair);
+            var before = Count(list, pair) - Shown(pair);
             following.Add(new Following { Origin = origin, Actor = actor, Target = target, Nth = before, Held = before });
         }
 
         // Native adds a pair now, the one just noted or another.
         internal static void Listing(UnitEntityData actor, UnitEntityData target)
         {
-            if (following.Count == 0 || !actor.CombatState.IsEngage(target)) return;
+            if (!actor.CombatState.IsEngage(target)) return;
+            var pair = Pair(actor, target);
+            Reconcile(Forced, pair);
+            admitted.Add(pair);
             foreach (var each in following)
                 if (ReferenceEquals(each.Actor, actor) && ReferenceEquals(each.Target, target)) each.Held++;
         }
 
         // ---- the native tick's one call for each pair on that list ----
         // Only this call works the list off. Native asks elsewhere in the same tick too, for the same two: for a foe that leaves reach or
-        // provokes by a ranged attack; so may another mod. The call stays native's own. Its place in native's loop says which pair it is for.
+        // provokes by a ranged attack; so may another mod. The call stays native's own, with the operands native put there.
         private static readonly MethodInfo Opportunity = typeof(UnitCombatState).GetMethod("AttackOfOpportunity", Members, null, new[] { typeof(UnitEntityData), typeof(bool) }, null);
-        private static int place;
         private static UnitEntityData askedActor, askedTarget;
         private static UnitCommand askedBefore;
 
-        // Another mod's shape of that loop is left as it is: then nothing is attributed, and the first time it would have been the log says so.
-        internal static IEnumerable<CodeInstruction> BindForcedCall(IEnumerable<CodeInstruction> instructions)
+        // Part of Steal Glory's optional registration: another mod's shape of that loop is left as it is, and then the feature is not there.
+        internal static IEnumerable<CodeInstruction> BindForcedCall(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
         {
             var code = instructions.ToList();
             var sites = Enumerable.Range(0, code.Count).Where(index => Opportunity != null && Equals(code[index].operand, Opportunity)).ToArray();
-            if (sites.Length != 1 || code[sites[0]].labels.Count != 0 || code[sites[0]].blocks.Count != 0) return code;
+            if (sites.Length != 1 || code[sites[0]].labels.Count != 0 || code[sites[0]].blocks.Count != 0)
+                throw new InvalidOperationException("Found " + sites.Length + " places for the game's call of a forced attack of opportunity; expected one.");
+            LocalBuilder state = generator.DeclareLocal(typeof(UnitCombatState)), target = generator.DeclareLocal(typeof(UnitEntityData)), simulate = generator.DeclareLocal(typeof(bool));
             CodeInstruction Call(string name) => new CodeInstruction(OpCodes.Call, typeof(CavalierOpportunity).GetMethod(name, Members | BindingFlags.Static));
+            CodeInstruction Keep(LocalBuilder value) => new CodeInstruction(OpCodes.Stloc, value);
+            CodeInstruction Put(LocalBuilder value) => new CodeInstruction(OpCodes.Ldloc, value);
             code.Insert(sites[0] + 1, Call(nameof(ForcedReturned)));
-            code.Insert(sites[0], Call(nameof(ForcedStarting)));
+            code.InsertRange(sites[0], new[] { Keep(simulate), Keep(target), Keep(state), Put(state), Put(target), Call(nameof(ForcedStarting)), Put(state), Put(target), Put(simulate) });
             return code;
         }
 
-        private static void ForcedStarting()
+        private static void ForcedStarting(UnitCombatState state, UnitEntityData target)
         {
-            var index = place++;
             askedActor = null;
-            if (following.Count == 0) return;
-            try
-            {
-                var list = Forced;
-                if (index >= list.Count) return;
-                var pair = list[index];
-                var actor = (UnitEntityData)PairActor.GetValue(pair);
-                var target = (UnitEntityData)PairTarget.GetValue(pair);
-                if (!following.Any(each => ReferenceEquals(each.Actor, actor) && ReferenceEquals(each.Target, target))) return;
-                var held = list.Cast<object>().Count(pair.Equals);
-                foreach (var each in following)
-                    if (ReferenceEquals(each.Actor, actor) && ReferenceEquals(each.Target, target)) each.Doubted = each.Held != held;
-                askedBefore = Latest(actor);
-                askedTarget = target;
-                askedActor = actor;
-            }
-            catch (Exception error) { CavalierChallengeService.Report("The origin of an attack of opportunity was not kept: " + error); }
+            var actor = state?.Unit;
+            if (actor == null || !following.Any(each => ReferenceEquals(each.Actor, actor) && ReferenceEquals(each.Target, target))) return;
+            askedBefore = Latest(actor);
+            askedTarget = target;
+            askedActor = actor;
         }
 
-        // The command of the one that follows an attack given here keeps that attack's source.
         private static bool ForcedReturned(bool given)
         {
             var actor = askedActor;
             askedActor = null;
             if (actor == null) return given;
-            Following from = null;
+            var command = given && Latest(actor) is UnitAttackOfOpportunity made && !ReferenceEquals(made, askedBefore) && ReferenceEquals(made.Target, askedTarget) ? made : null;
             foreach (var each in following)
-                if (ReferenceEquals(each.Actor, actor) && ReferenceEquals(each.Target, askedTarget) && each.Seen++ == each.Nth && !each.Doubted) from = from ?? each;
-            if (from != null && given && Latest(actor) is UnitAttackOfOpportunity command && !ReferenceEquals(command, askedBefore) && ReferenceEquals(command.Target, askedTarget) &&
-                !followed.TryGetValue(command, out _)) followed.Add(command, from.Origin);
+                if (ReferenceEquals(each.Actor, actor) && ReferenceEquals(each.Target, askedTarget) && each.Seen++ == each.Nth) each.Command = command ?? each.Command;
             return given;
         }
 
@@ -294,8 +305,12 @@ namespace KingmakerMountedCombat.Integration
         {
             TakeOut();
             foreach (var each in following) each.Seen = 0;
-            place = 0;
             if (waiting.Count == 0) return;
+            foreach (var request in waiting)
+            {
+                var pair = Pair(request.Actor, request.Target);
+                request.Beside |= Count(Forced, pair) > Count(admitted, pair);
+            }
             var now = Game.Instance.TimeController.GameTime;
             waiting.RemoveAll(request => !ReferenceEquals(request.Session, Game.Instance.Player) || now < request.Asked || (now - request.Asked).TotalSeconds > ExpirySeconds ||
                 request.TurnBased != CombatController.IsInTurnBasedCombat() || !Fighting(request.Actor) || !Fighting(request.Target));
@@ -309,9 +324,13 @@ namespace KingmakerMountedCombat.Integration
         // Its end: engagement is fresh and every native opportunity of this tick has been asked for.
         internal static void TickCompleted()
         {
-            var unsure = following.Find(each => each.Doubted || each.Seen <= each.Nth);
+            // The command of the one that follows an attack given here keeps that attack's source.
+            foreach (var each in following)
+                if (each.Seen != each.Held) Doubt("the one of " + each.Actor.UniqueId + " on " + each.Target.UniqueId + " that follows a Cavalier's answer cannot be told from that unit's others. " +
+                    "A critical hit of it is answered as that unit's own.");
+                else if (each.Command != null && !followed.TryGetValue(each.Command, out _)) followed.Add(each.Command, each.Origin);
             following.Clear();
-            if (unsure != null) Doubt(unsure);
+            if (admitted.Count != 0 && Forced.Count == 0) admitted.Clear();
             if (waiting.Count == 0) return;
             foreach (var request in waiting.ToArray())
             {
@@ -323,16 +342,15 @@ namespace KingmakerMountedCombat.Integration
 
         // Native asks for every pair its own method put on its list. Another number of them, or one that was never asked for (another mod changed the list
         // or the loop, or the native tick did not run), and which attack goes back to which can no longer be told. Nothing is guessed, paid or given
-        // back: such an attack is its unit's own. The log names the two, once a session.
+        // back: such an attack is its unit's own. The log says it once a session.
         private static WeakReference doubted;
 
-        private static void Doubt(Following unsure)
+        private static void Doubt(string what)
         {
             var session = Game.Instance.Player;
             if (ReferenceEquals(doubted?.Target, session)) return;
             doubted = new WeakReference(session);
-            CavalierChallengeService.Report("Another mod changed the game's list of attacks of opportunity: the one of " + unsure.Actor.UniqueId + " on " + unsure.Target.UniqueId +
-                " that follows a Cavalier's answer cannot be told from that unit's others. A critical hit of it is answered as that unit's own.");
+            CavalierChallengeService.Report("Another mod changed the game's list of attacks of opportunity: " + what);
         }
 
         private static bool Fighting(UnitEntityData unit) => unit.IsInState && unit.IsInGame && unit.IsInCombat && unit.Descriptor.State.IsConscious;
@@ -350,7 +368,7 @@ namespace KingmakerMountedCombat.Integration
         private static void Ask(Request request)
         {
             var actor = request.Actor;
-            if (!Threatens(actor, request.Target) || !actor.CombatState.IsEngage(request.Target) || request.Still?.Invoke() == false) return;
+            if (!Threatens(actor, request.Target) || !actor.CombatState.IsEngage(request.Target) || request.Still?.Invoke(request.Beside) == false) return;
             var before = actor.Commands.Free;
             asking = request;
             try { if (!actor.CombatState.AttackOfOpportunity(request.Target)) return; }

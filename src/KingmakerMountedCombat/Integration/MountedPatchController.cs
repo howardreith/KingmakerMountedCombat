@@ -444,8 +444,10 @@ namespace KingmakerMountedCombat.Integration
                     new[] { typeof(RuleAttackRoll) }, null, null, nameof(PatchMethods.RangedRollProvocationTranspiler));
                 PatchExact(typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes,
                     nameof(PatchMethods.EngagementTickPrefix), nameof(PatchMethods.EngagementTickPostfix), nameof(PatchMethods.ProvocationTickTranspiler));
-                // Beside them, where the tick works off its own list (CavalierOpportunity): native's call stays, between two reads.
-                PatchExact(typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes, null, null, nameof(PatchMethods.ForcedOpportunityTranspiler));
+                // Beside them, where the tick works off its own list, two reads around native's call (CavalierOpportunity). Steal Glory's alone: without
+                // a place for them that feature goes, and Mounted Combat stays.
+                PatchCavalier(CavalierPatchPolicy.StealGlory, typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes,
+                    null, null, nameof(PatchMethods.ForcedOpportunityTranspiler));
                 PatchExact(typeof(UnitCombatEngagementController), "TickUnit", MountedRangedProvocationSeam.EngagementRefreshToken,
                     new[] { typeof(UnitEntityData) }, nameof(PatchMethods.EngagementRefreshingPrefix), nameof(PatchMethods.EngagementRefreshedPostfix));
                 PatchExact(typeof(UnitCombatState), "Clear", MountedRangedProvocationSeam.EngagementClearToken, Type.EmptyTypes,
@@ -3295,7 +3297,8 @@ namespace KingmakerMountedCombat.Integration
                     typeof(PatchMethods).GetMethod(nameof(NativeProvocationCandidates), BindingFlags.Static | BindingFlags.NonPublic),
                     typeof(PatchMethods).GetMethod(nameof(NativeProvocationQueueCleared), BindingFlags.Static | BindingFlags.NonPublic));
 
-            internal static IEnumerable<CodeInstruction> ForcedOpportunityTranspiler(IEnumerable<CodeInstruction> instructions) => CavalierOpportunity.BindForcedCall(instructions);
+            internal static IEnumerable<CodeInstruction> ForcedOpportunityTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original, ILGenerator generator) =>
+                CavalierPatchPolicy.Change(instructions, original, code => CavalierOpportunity.BindForcedCall(code, generator));
 
             internal static void ProjectileHitPostfix(Kingmaker.Controllers.Projectiles.Projectile __instance)
             {

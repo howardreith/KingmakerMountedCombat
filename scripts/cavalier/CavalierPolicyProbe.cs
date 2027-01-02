@@ -52,6 +52,18 @@ public static partial class CavalierChassisProbe
             yield return instruction;
         }
     }
+    // As strict about the game's loop over its forced requests: its call must follow the last argument native loads.
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesStrictLoop(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        var code = instructions.ToList(); int at = Enumerable.Range(1, code.Count - 1).Single(i => code[i].operand is MethodInfo && ((MethodInfo)code[i].operand).Name == "AttackOfOpportunity" && code[i - 1].opcode == OpCodes.Ldc_I4_0);
+        code.Insert(at + 1, new Harmony12.CodeInstruction(OpCodes.Call, typeof(CavalierChassisProbe).GetMethod("SomebodyWatches", F))); return code;
+    }
+    // Asks for each of them in a way of its own.
+    public static bool SomebodyElsesAsks(Kingmaker.Controllers.Combat.UnitCombatState state, UnitEntityData target, bool simulate) { return state.AttackOfOpportunity(target, simulate); }
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesLoop(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var each in instructions) { if (each.operand is MethodInfo && ((MethodInfo)each.operand).Name == "AttackOfOpportunity") { each.opcode = OpCodes.Call; each.operand = typeof(CavalierChassisProbe).GetMethod("SomebodyElsesAsks", F); } yield return each; }
+    }
     static string[] hooksInRoll = new string[0];
     public static IEnumerable<Harmony12.CodeInstruction> ReadRoll(IEnumerable<Harmony12.CodeInstruction> instructions)
     {
@@ -226,7 +238,7 @@ public static partial class CavalierChassisProbe
                 Check(failure == null && alone == ours && both.StartsWith("SomebodyElses") && !both.Contains("+") && beside.SequenceEqual(whole) && lines.Count == 1 && lines[0].Contains(name) && lines[0].Contains("owners somebody.else") && problem().Contains(name),
                     "F1 " + what + " rewritten by another mod: its own call stays (" + both + "), ours (" + alone + ") is left out, every hook of the product is in place, one log line" + (failure == null ? "" : ": " + failure));
             };
-            Func<string, string[]> hooks = part => whole.Where(hook => hook.Contains(part)).ToArray();
+            Func<string, string[]> hooks = part => whole.Where(hook => hook.Contains(part)).ToArray(); string[] glory = hooks("|CavalierForcedOpportunityPrefix").Concat(hooks("|ForcedOpportunityTranspiler")).OrderBy(x => x).ToArray();
             impossible("the bonus feat's second choice", typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature).GetMethod("Check", F), hooks("|CavalierBonusFeat"));
             impossible("the bonus feat's open step", typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState).GetMethod("CanSelectAnything", F), hooks("|CavalierBonusFeat"));
             Check(hooks("|CavalierBonusFeat").Length == 2 && tactician.Length >= 8, "F1 the bonus feat's two hooks are one group, the Tactician's " + tactician.Length + " another");
@@ -243,8 +255,16 @@ public static partial class CavalierChassisProbe
             Check(hooks("|LiegeAttackTranspiler").Length == 2 && hooks("|Liege").Length == 3, "F1 Shield of the Liege's three hooks are one group");
             // Order of the Cockatrice: the record of a demoralization, and the one answer of Steal Glory.
             impossible("the demoralization record", typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize).GetMethod("RunAction", F), new[] { "Demoralize.RunAction|CavalierDemoralizePostfix" });
-            impossible("Steal Glory's one answer", typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new[] { "UnitCombatEngagementController.ForceAttackOfOpportunity|CavalierForcedOpportunityPrefix" });
+            impossible("Steal Glory's one answer", typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), glory);
             Check((bool)Invoke(policy, "Lost", "Steal Glory"), "F1 Steal Glory then knows that its patch is lost");
+            // KI09B3: its reads in the engagement tick, where Mounted Combat has hooks of its own. Another mod was there first.
+            MethodInfo engagement = typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("Tick", F);
+            foreach (string there in new[] { "SomebodyElsesStrictLoop", "SomebodyElsesLoop" })
+            {
+                stop(); theirs.Patch(engagement, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(there, F)) { prioritiy = there.Contains("Strict") ? 0 : 800 }); string[] without = start();
+                Check(failure == null && glory.Length == 2 && whole.Except(without).OrderBy(x => x).SequenceEqual(glory) && without.Except(whole).Count() == 0 && lines.Count == 1 && lines[0].Contains("UnitCombatEngagementController.Tick") && lines[0].Contains("somebody.else") && (bool)Invoke(policy, "Lost", "Steal Glory"),
+                    "KI09B3 " + (there.Contains("Strict") ? "a strict observer of" : "another mod's own way through") + " the game's loop over its forced requests was there first: Mounted Combat starts with every hook of its own, only Steal Glory's two are left out, one log line" + (failure == null ? "" : ": " + failure));
+            }
             // Order of the Paw: Danger Ward's two places in the saving throw, both or neither.
             MethodInfo saving = typeof(RuleSavingThrow).GetMethod("OnTrigger", F);
             stepsBack("the saving throw's die", saving, "SomebodyElsesSave", "Roll+Settled"); impossible("Danger Ward's patch", saving, new[] { "RuleSavingThrow.OnTrigger|CavalierSaveTranspiler" });
@@ -260,7 +280,7 @@ public static partial class CavalierChassisProbe
             foreach (Type shape in new[] { typeof(NoForcedList), typeof(OtherForcedList), typeof(NoForcedPair), typeof(OtherForcedPair) })
             {
                 stop(); policyController = shape; string[] without = start();
-                Check(failure == null && whole.Except(without).SequenceEqual(new[] { "UnitCombatEngagementController.ForceAttackOfOpportunity|CavalierForcedOpportunityPrefix" }) && without.Except(whole).Count() == 0 && lines.Count == 1 && lines[0].Contains("m_ForceAttackOfOpportunity") &&
+                Check(failure == null && whole.Except(without).OrderBy(x => x).SequenceEqual(glory) && without.Except(whole).Count() == 0 && lines.Count == 1 && lines[0].Contains("m_ForceAttackOfOpportunity") &&
                     (bool)Invoke(policy, "Lost", "Steal Glory") && Publish(service, read, write) != null, "F1 the native list of forced opportunities, " + shape.Name + ": Mounted Combat starts, Steal Glory's patch is taken back, the class is not offered" + (failure == null ? "" : ": " + failure));
             }
             stop(); policyController = typeof(WholeForcedList); string[] fits = start(); Check(failure == null && fits.SequenceEqual(whole) && problem() == null, "control: a controller with the list, the pair and its constructor fits"); policyController = null;

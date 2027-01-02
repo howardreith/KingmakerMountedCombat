@@ -35,7 +35,7 @@ $families = @((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'workflow-
 Check ($families -ccontains 'cavalier-cockatrice' -and @($families | Select-Object -Unique).Count -eq $families.Count) 'each workflow impact family is listed once'
 
 $wiring = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs'))
-Check ($wiring.Contains('PatchExact(typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes, null, null, nameof(PatchMethods.ForcedOpportunityTranspiler));')) 'KI09B3 the product registers its reads in native''s own loop over the forced requests'
+Check ($wiring.Contains('PatchCavalier(CavalierPatchPolicy.StealGlory, typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes,')) 'KI09B3 the product registers its reads in native''s own loop over the forced requests, as a part of Steal Glory'
 . (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierCockatriceProbe.cs
 Check ([CavalierChassisProbe]::RunCockatriceRegistration($kmc) -eq 0) 'the compiled product''s Order of the Cockatrice registration probe passed'
 Check ([CavalierChassisProbe]::RunCockatrice($kmc) -eq 0) 'the compiled product''s Order of the Cockatrice rule probe passed'
