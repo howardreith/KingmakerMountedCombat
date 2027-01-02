@@ -584,17 +584,18 @@ static partial class Archery
         SeenThrough(true);
     }
 
-    [Scenario("Real time: the animal is stunned or thrown down while the archer recovers, before it is sent, before it begins, while it winds up or after its first bite: the archer's order goes on, and what the animal lost is not made up for; able again, it attacks anew",
-        "before it is sent", "sent, before it begins", "sent, and thrown down before it begins", "while it winds up", "after the first bite")]
+    [Scenario("Real time: the animal is stunned while the archer recovers, before it is sent, before it begins, while it winds up or after its first bite: the archer's order goes on, and what the animal lost is not made up for; able again, it attacks anew",
+        "before it is sent", "sent, before it begins", "while it winds up", "after the first bite")]
     static void AnimalStunned(string kind)
     {
-        var before = kind.StartsWith("before"); var sent = kind.StartsWith("sent"); var down = kind.Contains("thrown down"); var bitten = kind.StartsWith("after") ? 1 : 0;
+        var before = kind.StartsWith("before"); var sent = kind.StartsWith("sent"); var bitten = kind.StartsWith("after") ? 1 : 0;
         Meet("mounted, real time", 1.4f);
         MustRecover(table.Rider, 3);
         var state = table.Mount.Descriptor.State;
         if (before) state.AddCondition(UnitCondition.Stunned);
+        UnitCommand first = null;
         // All in the one frame: the click, the animal sent, and stunned before its command begins. The game then lets that command wait.
-        Aim(() => { if (!sent) return; table.Check(Sent(table.Mount) == 1 && books[table.Mount].Begun.Count == 0, "the animal has been sent and has not begun"); if (down) Lies(table.Mount, "prone"); else state.AddCondition(UnitCondition.Stunned); });
+        Aim(() => { if (!sent) return; table.Check(Sent(table.Mount) == 1 && books[table.Mount].Begun.Count == 0, "the animal has been sent and has not begun"); first = table.Mount.Commands.Standard; state.AddCondition(UnitCondition.Stunned); });
         var order = Order;
         if (!before && !sent)
         {
@@ -609,9 +610,14 @@ static partial class Archery
         Lawful(table.Rider, 1, Shooting, "the rider");
         Lawful(table.Mount, bitten, 1, "the animal");
         if (before || sent) Untouched(table.Mount);
-        Table.Input(() => { if (down) { state.Prone.Set("Active", false); state.RemoveCondition(UnitCondition.Prone); } else state.RemoveCondition(UnitCondition.Stunned); });
+        // What was sent is gone for good, not waiting for the animal to recover.
+        if (sent) table.Check(first != null && first.IsFinished && !first.IsStarted && !table.Mount.Commands.Raw.Contains(first) && !table.Mount.Commands.Queue.Contains(first), "the attack that had not begun has been taken back");
+        table.Check(!Table.Orders(table.Mount).Any(), "the animal has nothing left to do");
+        var dispatched = Sent(table.Mount);
+        Table.Input(() => state.RemoveCondition(UnitCondition.Stunned));
         table.Until(() => By(table.Mount) == bitten + Biting, 9, "the animal attacks again");
         Lawful(table.Mount, bitten + 1, Biting, "the animal");
+        table.Check(Sent(table.Mount) == dispatched + 1 && !books[table.Mount].Begun.Contains(first), "with an attack sent anew");
         SeenThrough(true);
     }
 
@@ -711,8 +717,8 @@ static partial class Archery
         if (!recovers) table.Until(() => By(table.Rider) == Shooting && !Table.Orders(table.Rider).Any() && Table.Standard(table.Rider) > 0, 9, "the first attack is over, the next one not begun");
         else table.Frames(5);
         table.Check(Ordered && Order == order, "the order goes on");
-        var rolls = By(table.Rider); long animal = 0;
-        Table.Input(() => { animal = Sent(table.Mount); Presses(1); });
+        var rolls = By(table.Rider); long animal = 0; var begun = 0;
+        Table.Input(() => { animal = Sent(table.Mount); begun = books[table.Mount].Begun.Count; Presses(1); });
         table.Frames(2);
         table.Check(InHand == (next == "club" ? plain.name : next), "the other weapon is in hand");
         if (next == "crossbow")
@@ -725,13 +731,15 @@ static partial class Archery
             SeenThrough(false, 2);
             return;
         }
-        // What the animal has already begun it ends. Then nothing more: past the time at which both are ready again.
+        // What the animal has already begun it ends; an attack that was only sent does not begin. Then nothing more: past the time at which both are ready again.
         table.Seconds(9);
         Tell(kind);
         table.Check(By(table.Rider) == rolls && table.Came(table.Mount) < 0.1f, "no attack with the other weapon, and nobody rides after the enemy: " + table.Came(table.Mount));
         table.Check(Sent(table.Mount) == animal && animal <= (near ? 1 : 0), "the animal is not sent any more: " + animal + ", " + Sent(table.Mount));
         Lawful(table.Rider, recovers ? 0 : 1, Shooting, "the rider");
-        Lawful(table.Mount, (int)animal, Biting, "the animal");
+        Runner.Measured("the animal had been sent " + animal + " time(s) and had begun " + begun);
+        Lawful(table.Mount, begun, Biting, "the animal");
+        table.Check(books[table.Mount].Begun.Count == begun, "it begins nothing after the change");
         Over();
         if (near && next == "club") return;
         table.Moves(enemy, table.Mount.Position.x + (next == "club" ? 1.4f : 12), 0);
@@ -747,6 +755,52 @@ static partial class Archery
     }
 
     private static string Fist => "fist";
+
+    [Scenario("Real time: the other weapon in the very frame in which an attack was sent and before it begins: nobody begins it, and the order is over",
+        "bow, the animal was sent", "club, the animal was sent", "bow, the rider was sent", "club, the rider was sent")]
+    static void SwapsBeforeItBegins(string kind)
+    {
+        var first = kind.Split(',')[0]; var animal = kind.Contains("the animal");
+        Meet("mounted, real time", 1.4f, first);
+        SecondSet(first == "bow" ? "club" : "bow");
+        if (animal) MustRecover(table.Rider, 3);
+        var who = animal ? table.Mount : table.Rider;
+        UnitCommand attack = null;
+        // The game takes input first, then begins what was sent, and only then does the pair look again.
+        Aim(() => { attack = who.Commands.Standard; table.Check(Sent(who) == 1 && attack != null && !attack.IsStarted && books[who].Begun.Count == 0, "the attack has been sent and has not begun"); Presses(1); });
+        table.Frames(2);
+        Tell(kind);
+        table.Check(InHand == (first == "bow" ? plain.name : "bow"), "the other weapon is in hand");
+        table.Check(!Ordered && attack.IsFinished && !Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "the order is over with what had not begun: " + table.State());
+        // The saddle still turns with the animal for a moment.
+        table.Seconds(.5);
+        SeenThrough(false, 0);
+        table.Check(shots.All.Count == 0 && Sent(table.Rider) + Sent(table.Mount) == 1 && table.Came(table.Mount) < 0.1f, "nobody strikes, shoots or rides");
+        Untouched(table.Mount);
+        table.Check(books[table.Rider].Paid.Count == 0 && table.Warnings.Count == 0, "the rider pays nothing either, and nothing is said");
+    }
+
+    [Scenario("Real time: the animal is thrown down while the archer recovers: the pair is on foot and its order is over, whether the animal's attack was sent, had begun or had struck once",
+        "sent", "winding up", "after the first bite")]
+    static void AnimalFalls(string kind)
+    {
+        Meet("mounted, real time", 1.4f);
+        MustRecover(table.Rider, 3);
+        // What the game tells everybody once when a unit newly lies on the ground.
+        Action falls = () => { Lies(table.Mount, "prone"); EventBus.RaiseEvent<IUnitFallProneHandler>(one => one.HandleUnitFallProne(table.Mount)); };
+        var bitten = kind.StartsWith("after") ? 1 : 0;
+        Aim(() => { if (kind == "sent") { table.Check(Sent(table.Mount) == 1 && books[table.Mount].Begun.Count == 0, "sent and not begun"); falls(); } });
+        if (kind != "sent") { table.Until(() => Begun(table.Mount) && By(table.Mount) == bitten, 4, "the animal strikes"); table.Frames(3); Table.Input(falls); }
+        table.Frames(3);
+        Tell(kind);
+        table.Check(!table.Riding && !Ordered, "the rider is on foot and no order is left");
+        table.Seconds(8);
+        table.Mount.Descriptor.State.Prone.Set("Active", false); table.Mount.Descriptor.State.RemoveCondition(UnitCondition.Prone);
+        table.Seconds(4);
+        Tell("afterwards");
+        table.Check(By(table.Mount) == bitten && By(table.Rider) == 0, "nobody goes on with it: " + By(table.Mount) + ", " + By(table.Rider));
+        Lawful(table.Mount, bitten, 1, "the animal"); Lawful(table.Rider, 0, 0, "the rider");
+    }
 
     [Scenario("Real time: the other weapon while the animal's own attack is under way: the order ends at once, putting the first weapon back does not bring it back, and the animal ends by itself what it has begun",
         "bow", "club", "bow, the archer recovers", "bow, and back", "club, and back", "bow, and back, the archer recovers", "bow, before the first bite", "bow, and back, before the first bite",

@@ -1420,6 +1420,12 @@ namespace KingmakerMountedCombat.Integration
         // the game ends it there. What it has not delivered is not paid for.
         internal bool EndedOutOfReachWithoutApproach { get; private set; }
 
+        // Set by the controller for an ordinary order: retires the order, and with it this command, if the rider's weapon is no longer of the
+        // kind it was given with. Asked only until the attack itself begins; from then on it is the game's.
+        internal Func<bool> OrderWeaponChanged;
+
+        private bool EndIfOrderWeaponChanged() => !IsFinished && !NativeSequenceStarted && OrderWeaponChanged != null && OrderWeaponChanged();
+
         private bool EndIfSupersededBeforeDelivery()
         {
             if (StrikeReleased || RetainedOrderSupersededCheck == null || !RetainedOrderSupersededCheck()) return false;
@@ -1632,7 +1638,7 @@ namespace KingmakerMountedCombat.Integration
                 if (TryEndExpectedTargetInvalidation()) { return; }
                 // Review R4-F2: an unreleased automatic strike is never started, approached or adopted for a target that left
                 // the rider group's perception (in-range start included).
-                if (EndIfAutomaticOrderNotAdmitted()) { return; }
+                if (EndIfAutomaticOrderNotAdmitted() || EndIfOrderWeaponChanged()) { return; }
                 NeedLoS = true;
                 CreateAndValidateChildAttack();
                 riderPositionAtCommandStart = rider.Position;
@@ -2918,7 +2924,7 @@ namespace KingmakerMountedCombat.Integration
             if (chargeCleanupRequested) { Interrupt(false); return; }
             // Review R4-F2: the last boundary before release.
             if (EndIfAutomaticOrderNotAdmitted()) return;
-            if (EndIfSupersededBeforeDelivery()) return;
+            if (EndIfSupersededBeforeDelivery() || EndIfOrderWeaponChanged()) return;
             if (TerminateIfActionActorBlocked()) return;
             // PR #70 R1-F9: a click-admitted order strikes only with the plan its click proved, also when it reaches the strike without a
             // carrier (in range at dispatch, or the target came into range before dispatch).

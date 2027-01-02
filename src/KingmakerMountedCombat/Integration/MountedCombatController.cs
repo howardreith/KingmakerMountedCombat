@@ -864,6 +864,7 @@ namespace KingmakerMountedCombat.Integration
                     command.OwnCommandIssuing = issued => retainedOrder.RecordOwnIssued(orderGeneration, issued);
                     // PR-1 review R2-F1: supersession stops the installed wrapper before its first delivery.
                     command.RetainedOrderSupersededCheck = () => retainedOrder.Superseded(orderGeneration);
+                    command.OrderWeaponChanged = () => ReferenceEquals(stockIntentCommand, command) && RetireOrderOfChangedWeapon();
                     // Review R4-F1, PR #70 R1-F7: a turn-based rider melee order admitted by the click probe follows the proof bound to it.
                     AttachClickProof(command, action, target);
                 }
@@ -3720,6 +3721,21 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // Without turns an order outlives its attacks, and the rider may take another weapon between two of them. One accepted for a bow
+        // never becomes a ride into melee (nor one for a sword a shot): it ends as soon as that is seen, whoever is busy, and the next
+        // click says what is wanted now. An attack that has begun is left to the game; one still riding or waiting ends with the order.
+        // Asked at every update, and by the order's own command before it begins: the game begins what was sent before that update.
+        private bool RetireOrderOfChangedWeapon()
+        {
+            if (!HasStockAttackIntent || stockIntent.MountActor || IsChargeFollowThroughOrder || CombatController.IsInTurnBasedCombat() ||
+                !retainedOrder.WeaponKindChanged(stockIntent.Generation, ResolveRiderPrimaryAction() == MountedCombatActionKind.RiderRanged)) return false;
+            const string rearmed = "the rider's weapon is no longer of the order's kind";
+            var begun = stockIntentCommand;
+            ClearStockAttackIntent(rearmed, true);
+            if (begun?.NativeSequenceStarted != true) RetireOrderWrapper(begun, rearmed);
+            return true;
+        }
+
         internal long SupersededPlayerOrderCount { get; private set; }
         internal long RetiredQueueEntryRemovedCount { get; private set; }
         internal long ReleasedStrikeLeftToNativeCount { get; private set; }
@@ -3802,21 +3818,10 @@ namespace KingmakerMountedCombat.Integration
             // projectiles and native AoOs survive.
             if (RetireOrderIfTargetInvalid(targetValid)) return;
             var riderAction = ResolveRiderPrimaryAction();
-            var ranged = !stockIntent.MountActor && riderAction == MountedCombatActionKind.RiderRanged;
-            // Without turns an order outlives its attacks, and the rider may take another weapon between two of them. One accepted for a bow
-            // never becomes a ride into melee (nor one for a sword a shot): it ends here as soon as that is seen, whoever is busy, and the next
-            // click says what is wanted now. An attack that has begun is left to the game; one still riding or waiting ends with the order.
-            // The inventory changes weapons too, while nothing may be dispatched: the change is seen there as well, before that question.
             // What a charge still owes the mount does not depend on the rider's hands.
-            if (!turnBased && !stockIntent.MountActor && !IsChargeFollowThroughOrder &&
-                retainedOrder.WeaponKindChanged(stockIntent.Generation, riderAction == MountedCombatActionKind.RiderRanged))
-            {
-                const string rearmed = "the rider's weapon is no longer of the order's kind";
-                var begun = stockIntentCommand;
-                ClearStockAttackIntent(rearmed, true);
-                if (begun?.NativeSequenceStarted != true) RetireOrderWrapper(begun, rearmed);
-                return;
-            }
+            var ranged = !stockIntent.MountActor && !IsChargeFollowThroughOrder && riderAction == MountedCombatActionKind.RiderRanged;
+            // The inventory changes weapons too, while nothing may be dispatched: the change is seen there as well, before that question.
+            if (RetireOrderOfChangedWeapon()) return;
             // A paused click records intent without dispatching, spending or changing selection.
             // Admission is not a gameplay tick. Native commands accept orders in ordinary Pause;
             // only the native controller may start/tick the current actor after it can advance.
@@ -3826,7 +3831,7 @@ namespace KingmakerMountedCombat.Integration
             }
             // An animal stunned or thrown down between the order's command and its start does not start it: the game lets that command wait until
             // the animal can act again. The archer does not wait with it. Only the order's own command, not begun and not paid, is taken back.
-            if (ranged && !turnBased && !stockIntent.Automatic && !stockIntent.MountActor && !IsChargeFollowThroughOrder &&
+            if (ranged && !turnBased && !stockIntent.Automatic &&
                 stockIntentCommand != null && !stockIntentCommand.IsStarted && stockIntentCommand.Action == MountedCombatActionKind.MountPrimaryNatural &&
                 !mount.Descriptor.State.CanAct)
             {
