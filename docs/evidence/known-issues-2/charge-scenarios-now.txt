@@ -1,6 +1,6 @@
 The same scenarios on this branch (KI04B), offline on the development machine, no game started, 1 January 2027.
 Built from the mod's source at 242cad7c5a9ad45882563979b06407cab98e4b29, which no later commit of this branch changes: DLL SHA-256 1f32a2d0b88dd0abe1d081b2d44bd2ea5cf0eba1131b455121aeabb40a32ad3c.
-Played by tests/MountedInteractions/Charges.cs, git blob 1157e3982ddeb06d2dcd173bb97ead98709b471a.
+Played by tests/MountedInteractions/Charges.cs, git blob a31cc4c2e264a4c7e4cc8bd9b2dcb889accd43da.
 Under a verdict: what the scenario measured. "Told" is the game's own notice of a hostile act. Payments are read around the game's own payment. The scenarios on reach and threat have a page of their own, charge-reach-scenarios.txt.
 
 PASS Charges.HeldOrder:a walk, real time - What the player orders while the charge runs waits and happens once after it: the last order counts, a dead enemy's is dropped, Stop drops it and leaves the charge
@@ -28,12 +28,15 @@ PASS Charges.HeldOrder:one order, real time - What the player orders while the c
     = Rider strikes Second enemy
     = Mount strikes Second enemy
     = Rider strikes Second enemy
+    = the attack order: begin Second enemy
 PASS Charges.HeldOrder:one order, turns - What the player orders while the charge runs waits and happens once after it: the last order counts, a dead enemy's is dropped, Stop drops it and leaves the charge
     = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = Mount charges Enemy
     = Rider charges Enemy
+    = the attack order: begin Second enemy
+    = the attack order: terminal Second enemy: native actor resources exhausted
 PASS Charges.HeldOrder:Stop, real time - What the player orders while the charge runs waits and happens once after it: the last order counts, a dead enemy's is dropped, Stop drops it and leaves the charge
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Mount pays Standard 5, Move 0 for MountedPairAttackCommand on Enemy
@@ -58,12 +61,15 @@ PASS Charges.HeldOrder:the last of three, real time - What the player orders whi
     = Rider strikes Second enemy
     = Mount strikes Second enemy
     = Rider strikes Second enemy
+    = the attack order: begin Second enemy
 PASS Charges.HeldOrder:the last of three, turns - What the player orders while the charge runs waits and happens once after it: the last order counts, a dead enemy's is dropped, Stop drops it and leaves the charge
     = Rider pays Standard 6, Move 3 for UnitUseAbility on Enemy
     = Mount pays Standard 6, Move 0 for MountedPairAttackCommand on Enemy
     = Rider pays Standard 0, Move 0 for MountedPairAttackCommand on Enemy
     = Mount charges Enemy
     = Rider charges Enemy
+    = the attack order: begin Second enemy
+    = the attack order: terminal Second enemy: native actor resources exhausted
 PASS Charges.LateStrike:never ready, Stop - An animal that still recovers when its rider strikes: it strikes once when it is ready, if that is within 6.5 s, and pays once; later than that the attack is lost and nothing is paid. Reactions meanwhile happen too, once each, and cost it nothing
     = Rider pays Standard 5.95, Move 0 for UnitUseAbility on Enemy
     = Rider charges Enemy: +2 against 10, 1d4+0 ( 0, ChargeBuff 2)

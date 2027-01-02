@@ -246,7 +246,7 @@ static partial class Charges
             Kingmaker.RuleSystem.Rulebook.Trigger(new RuleAttackWithWeapon(table.Mount, blow.On, blow.Weapon, 0) { IsFirstAttack = blow.First });
             var plain = sums.All.Last(); bool charge = blow.Charge && !blow.Reaction, more = powerful && charge && blow.First;
             table.Check(!plain.Charge && !plain.Named.Any(one => one.StartsWith("ChargeBuff")), "an ordinary blow: " + plain);
-            table.Check(blow.Attack - blow.Flank == plain.Attack - plain.Flank + (charge ? 2 : 0) && blow.Named.Count(one => one.StartsWith("ChargeBuff")) == (charge ? 1 : 0), (charge ? "two better, by the charge's effect alone: " : "no better: ") + blow + "; ordinary: " + plain);
+            table.Check(blow.Attack - blow.Flank == plain.Attack - plain.Flank + (charge ? 2 : 0) && blow.Named.Where(one => one.StartsWith("ChargeBuff")).SequenceEqual(charge ? new[] { "ChargeBuff 2" } : new string[0]), (charge ? "two better, by the charge's effect alone: " : "no better: ") + blow + "; ordinary: " + plain);
             table.Check(blow.Dice == new DiceFormula(plain.Dice.Rolls + (more ? 2 : 0), plain.Dice.Dice) && blow.Damage == plain.Damage + (more ? 6 : 0), (more ? "worth its Powerful Charge: " : "worth the same: ") + blow + "; ordinary: " + plain);
         }
     }
@@ -307,7 +307,7 @@ static partial class Charges
         table.Check(animal.Dice == own.Dice && animal.Damage == own.Damage, "the animal's strike under a rider is worth what it is in its own charge: " + animal + "; own: " + own);
         // A Large weapon's dice are scaled by the game's table once more, after the feature: there only the comparison above holds exactly.
         table.Check(kind.Contains("Large") ? plain.Dice == new DiceFormula(2, DiceType.D6) && plain.Damage == 7 && animal.Dice == new DiceFormula(6, DiceType.D6) && animal.Damage == 15 : plain.Dice == new DiceFormula(1, DiceType.D8) && has == table.Mount ? animal.Dice == new DiceFormula(3, DiceType.D8) && animal.Damage == plain.Damage + 6 : animal.Dice == plain.Dice && animal.Damage == plain.Damage, "the feature counts for its owner only: " + animal + "; ordinary: " + plain);
-        table.Check(riderPlain.Dice == new DiceFormula(1, DiceType.D3) && (has == table.Rider ? rider.Dice == new DiceFormula(3, DiceType.D3) : rider.Dice == riderPlain.Dice), "and the rider's strike is the rider's: " + rider + "; ordinary: " + riderPlain);
+        table.Check(riderPlain.Dice == new DiceFormula(1, DiceType.D3) && (has == table.Rider ? rider.Dice == new DiceFormula(3, DiceType.D3) && rider.Damage == riderPlain.Damage + 3 : rider.Dice == riderPlain.Dice && rider.Damage == riderPlain.Damage), "and the rider's strike is the rider's: " + rider + "; ordinary: " + riderPlain);
         table.Check(animal.Attack == own.Attack, "and the bonus to hit is given once: " + animal.Attack + ", own: " + own.Attack);
     }
 
@@ -564,6 +564,10 @@ static partial class Charges
     {
         var parts = kind.Split(new[] { ", " }, StringSplitOptions.None); var turns = parts[1] == "turns";
         Begin("Horse", turns, 12);
+        // What the pair takes on as the player's attack, and how it ends, as the mod tells its observers.
+        var taken = new List<string>(); var pair = Restart.Bridge("Combat");
+        pair.GetType().GetEvent("IntentObserved", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetAddMethod(true).Invoke(pair, new object[] { new Action<string, long, UnitEntityData, UnitEntityData, string>((phase, number, actor, target, reason) =>
+            { if (phase == "begin" || phase == "terminal") taken.Add(phase + " " + (target == null ? "nobody" : target.UniqueId) + (reason == null ? "" : ": " + reason)); }) });
         // Two more enemies beside the end of the ride, within reach from there.
         var second = Beside("Second enemy", 0.6f, 2.2f); var third = Beside("Third enemy", 0.6f, -2.2f);
         table.Cast(Order, enemy);
@@ -597,6 +601,11 @@ static partial class Charges
         // In turns the charge has spent both actions: the order is given in that turn, refused there, and not kept for a later one.
         else table.Check(later.Length > 0 == (!turns && parts[0] != "Stop" && !parts[0].EndsWith("dies")), "attacks after the charge: " + later.Length);
         foreach (var one in strikes.All) Runner.Measured(one.By.UniqueId + (one.Reaction ? " reacts to " : one.Charge ? " charges " : " strikes ") + one.On.UniqueId);
+        foreach (var one in taken) Runner.Measured("the attack order: " + one);
+        var refused = new[] { "begin Second enemy", "terminal Second enemy: native actor resources exhausted" };
+        if (parts[0] == "Stop") table.Check(taken.Count == 0, "no attack is taken on: " + string.Join("|", taken.ToArray()));
+        else if (turns) table.Check(taken.SequenceEqual(refused), "the last order is taken on once and ends for want of an action: " + string.Join("|", taken.ToArray()));
+        else if (later.Length > 0) table.Check(taken.Count > 0 && taken[0] == refused[0] && !taken.Any(one => one.Contains("Third")), "the last order alone is taken on: " + string.Join("|", taken.ToArray()));
         EachPaid();
     }
     private static UnitEntityData Beside(string name, float x, float z)
