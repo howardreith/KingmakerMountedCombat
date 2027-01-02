@@ -19,6 +19,7 @@ using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
 using TurnBased.Controllers;
 using UnityEngine;
+using UnityModManagerNet;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
@@ -32,13 +33,15 @@ namespace KingmakerMountedCombat.Diagnostics
             private readonly UnitEntityData[] units;
             private readonly UnitEntityData rider, mount;
             private readonly Func<bool> riding;
-            internal PlanFrameWorld(Game game, UnitEntityData[] units, UnitEntityData rider, UnitEntityData mount, Func<bool> riding) { this.game = game; this.units = units; this.rider = rider; this.mount = mount; this.riding = riding; }
+            private readonly UnityModManager.UI loader;
+            internal PlanFrameWorld(Game game, UnitEntityData[] units, UnitEntityData rider, UnitEntityData mount, Func<bool> riding, UnityModManager.UI loader) { this.game = game; this.units = units; this.rider = rider; this.mount = mount; this.riding = riding; this.loader = loader; }
             public int Frame => Time.frameCount;
             public float Delta => Time.unscaledDeltaTime;
             public int State => (game.IsPaused ? FrameRecorder.StatePaused : 0) | (game.Player.IsInCombat ? FrameRecorder.StateCombat : 0) |
                 (Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.IsLoadingInProcess ? FrameRecorder.StateLoading : 0) | (Application.isFocused ? 0 : FrameRecorder.StateUnfocused) |
                 (CombatController.IsInTurnBasedCombat() ? FrameRecorder.StateTurns : 0) | (mount != null && riding() ? FrameRecorder.StateMounted : 0) |
-                (Mathf.Abs(Time.timeScale - 1f) > .001f ? FrameRecorder.StateScaled : 0) | (game.CurrentMode == GameModeType.Default ? 0 : FrameRecorder.StateOtherMode);
+                (Mathf.Abs(Time.timeScale - 1f) > .001f ? FrameRecorder.StateScaled : 0) | (game.CurrentMode == GameModeType.Default ? 0 : FrameRecorder.StateOtherMode) |
+                (loader.Opened ? FrameRecorder.StateModWindow : 0);
             public int Units => units.Length;
             public void Where(int unit, out float x, out float z) { var at = units[unit].Position; x = at.x; z = at.z; }
             public float Residual
@@ -73,6 +76,12 @@ namespace KingmakerMountedCombat.Diagnostics
             var shake = typeof(CameraRig).GetField("m_CameraShakeOffset", BindingFlags.Instance | BindingFlags.NonPublic);
             if (shake == null || shake.FieldType != typeof(Vector3)) throw new MissingFieldException("CameraRig.m_CameraShakeOffset");
             if (fight ? !game.Player.IsInCombat || CombatController.IsInTurnBasedCombat() : !PlanPeace(game) || !PlanIdle()) throw new InvalidOperationException("The party is not ready for the workload " + workload);
+            // The mod loader opens its window when the game starts, and a player closes it before playing: it lies over the whole picture, and other mods work differently
+            // under it. Closed for good and as the player does it; the loader writes no settings then. Every recorded frame tells whether it stayed closed.
+            var loader = UnityModManager.UI.Instance; if (loader == null) throw new InvalidOperationException("The mod loader has no window");
+            result["modWindow"] = new JObject { ["found"] = loader.Opened }; loader.ToggleWindow(false); yield return PlanFrames(5);
+            if (loader.Opened) throw new InvalidOperationException("The mod loader's window did not close");
+            result["modWindow"]["open"] = false;
             var party = fixturePair.Where(unit => unit.IsInState).ToArray();
             var rider = PlanMountedRider(); var mount = rider == null ? null : PlanMountOf(rider);
             Vector3 near = default(Vector3), far = default(Vector3);
@@ -105,7 +114,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (fight && (victim == null || !Holding())) throw new InvalidOperationException("The pair holds no order of the player's");
             int[] held = new int[10], now = new int[10];
 
-            var recorder = frameRecorder = new FrameRecorder(new PlanFrameWorld(game, party, rider, mount, rider == null ? null : (Func<bool>)Riding));
+            var recorder = frameRecorder = new FrameRecorder(new PlanFrameWorld(game, party, rider, mount, rider == null ? null : (Func<bool>)Riding, loader));
             // The warm-up begins when the hooks stand and, in a walk, the first order is given; the clock of the plan is read once in each update.
             var warm = new Stopwatch(); if (!walk) warm.Start();
             var armed = false; var closed = false; var legs = new JArray(); var reselected = 0;

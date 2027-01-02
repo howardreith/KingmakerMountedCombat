@@ -99,7 +99,7 @@ foreach ($row in $manifest.plans) {
         { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','mammoth-fades','mammoth-rear-large','bearboar-bear-saveboth','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
         { $_ -cmatch '^(bearboar|chosen|dwarf|left|pounce|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|mount-refusals|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
         'frames-idle' { '01','02','03','04' }
-        'frames-stack' { '01','02','03','04','05' }
+        'frames-stack' { '01','02','03','04','05','06' }
         { $_ -cin 'frames-foot','frames-mounted','frames-fight' } { '01','02','03','04','05','06','07','08' }
         default { '01','02' }
     }

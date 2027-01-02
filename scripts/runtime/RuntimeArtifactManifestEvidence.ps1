@@ -154,7 +154,7 @@ function Assert-KmcReadOnlyArtifactManifest {
             ($relativePath -ceq 'cavalier-frames.csv' -and $kind -ceq 'cavalier-frames') -or
             ($relativePath -ceq 'phase3d-horse-scenario-evidence.json' -and $kind -ceq 'phase3d-horse-scenario-evidence') -or
             ($relativePath -cmatch '^movement-visuals/[A-Za-z0-9._-]+\.png$' -and $kind -ceq 'screenshot')
-        if ($relativePath -ceq 'cavalier-frames.csv' -and ([string]$Request.scenario -cne 'cavalier-plan' -or [string]$Request.runId -cnotmatch '^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-5])|cav07-plan-frames-stack-0[1-5])$')) { throw 'Only a recorded frame run may hold cavalier-frames.csv.' }
+        if ($relativePath -ceq 'cavalier-frames.csv' -and ([string]$Request.scenario -cne 'cavalier-plan' -or [string]$Request.runId -cnotmatch '^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-6])|cav07-plan-frames-stack-0[1-6])$')) { throw 'Only a recorded frame run may hold cavalier-frames.csv.' }
         if (-not $allowed) { throw "Runtime artifact manifest record is outside the exact allowlist: $relativePath ($kind)" }
         if (-not (Test-KmcManifestJsonInteger $artifact.length) -or [long]$artifact.length -le 0 -or
             $artifact.sha256 -cnotmatch '^[0-9a-f]{64}$') {

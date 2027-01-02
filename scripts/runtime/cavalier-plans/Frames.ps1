@@ -4,7 +4,7 @@ if (-not ('KmcFrameFile' -as [type])) { Add-Type -TypeDefinition ([IO.File]::Rea
 $script:KmcFrameSpans = 'update','host','custody','trace','controls','shield','companions','feats','cavalier','stockCheck','stockScan','persistence','pairs','turn','observer','saddles','riderSync','riderPose','hookMove','hookAnimation','hookPointer','hookEngagement'
 $script:KmcFrameColumns = 'row,frame,start,delta_us,gc,heap,state,moving,moved_mm,residual_mm,orders,own,' + (@($script:KmcFrameSpans | ForEach-Object { $_ + '_n,' + $_ + '_in,' + $_ + '_ex' }) -join ',')
 $script:KmcFrameBound = 40000
-$script:KmcFrameState = @{ paused = 1; combat = 2; loading = 4; unfocused = 8; turns = 16; mounted = 32; scaled = 64; otherMode = 128 }
+$script:KmcFrameState = @{ paused = 1; combat = 2; loading = 4; unfocused = 8; turns = 16; mounted = 32; scaled = 64; otherMode = 128; modWindow = 256 }
 
 # The file at this path, only if it is the one of this request and of this step's result. The seconds are the plan's own.
 function Read-KmcFrames([string]$Path, $Request, $Result, [string]$Workload, [double]$Seconds) {
@@ -79,6 +79,9 @@ function Assert-KmcFrameWindow($Run, [string]$Workload, [bool]$Mounted) {
     # A blow may shake the view for a moment; a view that stays elsewhere draws another picture.
     if ($Workload -ceq 'fight' -and $r.camera.shaking -gt $file.Rows / 5) { throw "The view was away from its place in $($r.camera.shaking) frames." }
     $s = $script:KmcFrameState
+    # Under the mod loader's window the picture and other mods behave differently. A recording from before the step closed it does not tell, and is refused.
+    $over = $file.WithState($s.modWindow); $told = Get-KmcPlanField $r 'modWindow'
+    if ((Get-KmcPlanField $told 'found') -isnot [bool] -or (Get-KmcPlanField $told 'open') -isnot [bool] -or $told.open -or $over) { throw "The mod loader's window was not closed for the whole window: open in $over recorded frame(s)." }
     foreach ($name in 'paused','loading','turns','scaled','otherMode') { if ($file.WithState($s[$name])) { throw "The game was $name in $($file.WithState($s[$name])) recorded frame(s)." } }
     $off = $file.WithState($s.unfocused); if ($off -ne 0 -and $off -ne $file.Rows) { throw 'The game window won or lost the focus during the window.' }
     if ($file.WithState($s.mounted) -ne $(if ($Mounted) { $file.Rows } else { 0 })) { throw 'The recorded frames say otherwise who rides.' }

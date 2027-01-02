@@ -9,8 +9,8 @@
 # the machine's whole mod list, on the same minimal campaign, so that both sides begin from one save. It is no ordinary control, and base-game staging refuses it.
 # What the launcher leaves behind a recorded run when everything about it has passed, its own final readers included.
 $script:KmcFrameReceipt = 'cavalier-frames-finished.json'
-function Test-KmcFrameRun([string]$Id) { return $Id -cmatch '^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-5])|cav07-plan-frames-stack-0[1-5])$' }
-function Test-KmcFullStackRun([string]$Id) { return $Id -cmatch '^cav07-plan-frames-stack-0[1-5]$' }
+function Test-KmcFrameRun([string]$Id) { return $Id -cmatch '^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-6])|cav07-plan-frames-stack-0[1-6])$' }
+function Test-KmcFullStackRun([string]$Id) { return $Id -cmatch '^cav07-plan-frames-stack-0[1-6]$' }
 # Every run that loads the minimal Horse campaign without being its clean writer.
 function Test-KmcMinimalSource([string]$Id) { return (Test-KmcOrdinaryRun $Id) -or (Test-KmcFullStackRun $Id) }
 # What a loaded run has to show of the bond's copied pet benefits: what the source of its campaign had before its save, unchanged. Beside the whole mod list the minimal

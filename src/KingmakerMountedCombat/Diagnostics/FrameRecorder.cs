@@ -33,7 +33,7 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed class FrameRecorder : IDisposable
     {
         internal const int Bound = 40000, Deep = 32;
-        internal const int StatePaused = 1, StateCombat = 2, StateLoading = 4, StateUnfocused = 8, StateTurns = 16, StateMounted = 32, StateScaled = 64, StateOtherMode = 128;
+        internal const int StatePaused = 1, StateCombat = 2, StateLoading = 4, StateUnfocused = 8, StateTurns = 16, StateMounted = 32, StateScaled = 64, StateOtherMode = 128, StateModWindow = 256;
         internal const string EvidenceFileName = "cavalier-frames.csv";
         internal const string EvidenceKind = "cavalier-frames";
         private const string HarmonyId = "kmc.diagnostics.frame-recorder";
