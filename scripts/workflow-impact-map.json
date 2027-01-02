@@ -1121,7 +1121,9 @@
       "paths": [
         "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.AnimalAlly.cs",
         "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.MountedCombatFeat.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.AllyPlan.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierCombatFixtureAdmission.cs",
         "tests/MountedInteractions/AnimalAlly.cs",
         "scripts/Test-AnimalAllyRegistration.ps1",
         "scripts/Test-AllyPlan.ps1",

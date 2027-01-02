@@ -53,6 +53,8 @@ static class AnimalAlly
     // "Continue", Dog, Ekundayo's, Leopard, Wolf: the five of Call of the Wild 1.144c, in its order.
     private static BlueprintFeature[] Five() => new[] { 0, 4, 5, 7, 11 }.Select(at => lists == null ? ranger.AllFeatures[at] : lists[ranger][at]).ToArray();
 
+    private static BlueprintFeature[] CombatFeats(IEnumerable<BlueprintFeature> behind) => behind.Concat(new[] { world.Find<BlueprintFeature>("power-attack"), world.Find<BlueprintFeature>("dodge") }).ToArray();
+
     private static void ShipAlly(BlueprintFeature[] options)
     {
         ally = world.Shipped<BlueprintFeatureSelection>(AllyId, "AnimalAllyFeatureSelection", made =>
@@ -126,11 +128,8 @@ static class AnimalAlly
             Check(world.Switch(true), "the mod switches on again");
         }
         Check(Said("Animal Ally options: ") == 1 && Said(LeftAlone) == 0, "the log names what was found and what was added, once");
-        var snapshot = Animals.Call("CaptureSnapshot");
-        Check((string)snapshot.Get("AnimalAllySelectionGuid") == AllyId && (bool)snapshot.Get("AnimalAllyAppendOwned") && snapshot.Get("AnimalAllyFailure") == null &&
-            ((string[])snapshot.Get("AnimalAllyOriginalOptionGuids")).SequenceEqual(lists[ally].Select(option => option.AssetGuid)) &&
-            ((string[])snapshot.Get("AnimalAllyCurrentOptionGuids")).SequenceEqual(lists[ally].Concat(new[] { Dog, Horse }).Select(option => option.AssetGuid)) &&
-            !((string[])snapshot.Get("RidingDogSelectionGuids")).Contains(AllyId), "the snapshot tells the list before and after, and the general Dog lists do not include it");
+        Check(Said("found=" + string.Join(",", lists[ally].Select(option => option.AssetGuid)) + "; added by this mod=" + DogId + "," + HorseId + ".") == 1, "the log tells the options before and what came");
+        Check(!((string[])Animals.Call("CaptureSnapshot").Get("RidingDogSelectionGuids")).Contains(AllyId), "the general Dog lists do not include it");
     }
 
     [Scenario("Without Call of the Wild there is no feat: nothing is added for it, and nothing is missing either")]
@@ -161,25 +160,26 @@ static class AnimalAlly
 
     [Scenario("Animal Ally's list cannot be taken: nobody writes it, not even the general step for lists with the game's Dog; the log says why once, and everything else is offered",
         "no list", "an empty place", "one option twice", "two objects with one id", "another object with the Horse's id", "another object with the Riding Dog's id", "no Dog", "combat feats and no Dog", "a blank id",
-        "only in the library", "only among all blueprints", "two blueprints with the feat's id", "the library holds another list", "not a list")]
+        "only in the library", "only among all blueprints", "two blueprints with the feat's id", "the library holds another list", "the library holds a list of combat feats", "not a list")]
     private static void Refused(string fault)
     {
         BlueprintFeature[] found = null;
         BlueprintFeatureSelection second = null;
+        BlueprintFeature[] claimed = null;
         Register(() =>
         {
             var five = Five();
             found = fault == "no list" ? null : fault == "an empty place" ? five.Concat(new BlueprintFeature[] { null }).ToArray() : fault == "one option twice" ? five.Concat(new[] { five[3] }).ToArray() :
                 fault == "two objects with one id" ? five.Concat(new[] { Companion(five[3].AssetGuid, false) }).ToArray() : fault == "no Dog" ? five.Where((item, at) => at != 1).ToArray() :
                 // What the mod's own combat feats look for: a list with these two.
-                fault == "combat feats and no Dog" ? five.Where((item, at) => at != 1).Concat(new[] { world.Find<BlueprintFeature>("power-attack"), world.Find<BlueprintFeature>("dodge") }).ToArray() :
+                fault == "combat feats and no Dog" ? CombatFeats(five.Where((item, at) => at != 1)) :
                 fault == "a blank id" ? five.Concat(new[] { Companion("", false) }).ToArray() : fault.StartsWith("another object") ? five.Concat(new[] { Companion(fault.Contains("Horse") ? HorseId : DogId, false) }).ToArray() : five;
             if (fault == "not a list") { world.Shipped<BlueprintFeature>(AllyId, "AnimalAllyFeatureSelection"); return; }
             ShipAlly(found);
             if (fault == "only in the library") All.Remove(ally);
             if (fault == "only among all blueprints") ResourcesLibrary.LibraryObject.BlueprintsByAssetId.Remove(AllyId);
-            if (fault == "two blueprints with the feat's id") { var first = ally; ShipAlly(Five()); second = ally; ally = first; ResourcesLibrary.LibraryObject.BlueprintsByAssetId[AllyId] = first; }
-            if (fault == "the library holds another list") { second = ScriptableObject.CreateInstance<BlueprintFeatureSelection>(); second.AssetGuid = "a-third-id"; second.AllFeatures = Five(); All.Add(second); ResourcesLibrary.LibraryObject.BlueprintsByAssetId[AllyId] = second; }
+            if (fault == "two blueprints with the feat's id") { var first = ally; ShipAlly(Five()); second = ally; claimed = Five(); ally = first; ResourcesLibrary.LibraryObject.BlueprintsByAssetId[AllyId] = first; }
+            if (fault.StartsWith("the library holds")) { second = ScriptableObject.CreateInstance<BlueprintFeatureSelection>(); second.AssetGuid = "a-third-id"; second.AllFeatures = fault.EndsWith("feats") ? CombatFeats(Five()) : Five(); claimed = second.AllFeatures.ToArray(); All.Add(second); ResourcesLibrary.LibraryObject.BlueprintsByAssetId[AllyId] = second; }
         });
         var others = second == null ? null : second.AllFeatures;
         Check(Said(LeftAlone) == 1, "the log says once why the feat is left alone");
@@ -189,7 +189,7 @@ static class AnimalAlly
             Stock.Registered(world);
             OthersServed();
             if (ally != null) Check(ReferenceEquals(ally.AllFeatures, found) && (found == null || Same(found, lists.ContainsKey(ally) ? lists[ally] : found)), "the feat's list is the very one that was there");
-            if (second != null) Check(ReferenceEquals(second.AllFeatures, others) && Same(others, Five()), "the other claimant's list is the very one that was there");
+            if (second != null) Check(ReferenceEquals(second.AllFeatures, others) && Same(others, claimed), "the other claimant's list is the very one that was there");
             Check(world.Switch(false), "the mod switches off");
             if (ally != null) Check(ReferenceEquals(ally.AllFeatures, found), "the feat's list is still the very one that was there");
             Check(world.Switch(true), "the mod switches on again");

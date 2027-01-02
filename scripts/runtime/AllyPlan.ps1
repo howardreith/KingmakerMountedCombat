@@ -32,6 +32,8 @@ function Assert-KmcAllyPlan($Plan) {
         $where = "step $($step.id) ($($step.do))"; $actor = [string](Get-KmcPlanField $step 'actor')
         if ([string]$step.do -cnotin @('mode','arena','rest','prepare','cast','observe','wait','mount','dismount','move','levelUp','inject')) { Fail "$where has no place in an ally plan." }
         if ($step.do -cin @('arena','mount','dismount','move') -and $null -eq $has[$actor]) { Fail "$where needs the companion $actor does not have." }
+        # No dice are declared here, and no word without a value: the engine would read either in its own way.
+        foreach ($field in $step.PSObject.Properties) { if ($field.Name -ceq 'dice') { Fail "$where declares dice, which no ally plan does." }; if ($null -eq $field.Value) { Fail "$where gives $($field.Name) no value." } }
         # A companion is named only while its owner has it: not before the feat, and not after its release.
         foreach ($key in 'actor','unit','of','target','other','caster','units') { foreach ($named in @(Get-KmcPlanField $step $key)) { if ([string]$named -cmatch '^(rider|second)Mount$' -and $null -eq $has[$Matches[1]]) { Fail "$where names $named, which $($Matches[1]) does not have." } } }
         # Only the plan's own Wizards prepare, rest and cast: nobody else's spellbook is touched.

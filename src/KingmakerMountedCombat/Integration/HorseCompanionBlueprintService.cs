@@ -46,12 +46,6 @@ namespace KingmakerMountedCombat.Integration
         public string RidingDogFeatureGuid { get; set; }
         public string[] RidingDogSelectionGuids { get; set; }
         public string RidingDogFailure { get; set; }
-        // Call of the Wild's feat Animal Ally: null and empty without it.
-        public string AnimalAllySelectionGuid { get; set; }
-        public string[] AnimalAllyOriginalOptionGuids { get; set; }
-        public string[] AnimalAllyCurrentOptionGuids { get; set; }
-        public bool AnimalAllyAppendOwned { get; set; }
-        public string AnimalAllyFailure { get; set; }
         public bool RangerAppendOwned { get; set; }
         public bool RangerSelectionDesired { get; set; }
         public string NativeViewAssetId { get; set; }
@@ -510,11 +504,6 @@ namespace KingmakerMountedCombat.Integration
                 RidingDogFeatureGuid = ridingDogFeature?.AssetGuid,
                 RidingDogSelectionGuids = ridingDogSelections.Select(pair => pair.Key.AssetGuid).ToArray(),
                 RidingDogFailure = ridingDogFailure,
-                AnimalAllySelectionGuid = animalAllySelection?.AssetGuid,
-                AnimalAllyOriginalOptionGuids = (animalAllyLease?.CreateOriginalValue() ?? new BlueprintFeature[0]).Select(option => option.AssetGuid).ToArray(),
-                AnimalAllyCurrentOptionGuids = (animalAllySelection?.AllFeatures ?? new BlueprintFeature[0]).Select(option => option?.AssetGuid).ToArray(),
-                AnimalAllyAppendOwned = animalAllyLease != null && animalAllyLease.MatchesAppended(animalAllySelection?.AllFeatures),
-                AnimalAllyFailure = animalAllyFailure,
                 RangerAppendOwned = selectionLease != null &&
                     selectionLease.MatchesAppended(rangerSelection?.AllFeatures),
                 RangerSelectionDesired = selectionDesired,

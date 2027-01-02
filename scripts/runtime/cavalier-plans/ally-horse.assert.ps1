@@ -8,16 +8,16 @@ Case 'the feat asks for its level and for no companion' {
     $sixth = Get-AllyRules (Get-AllyLevel (Get-KmcPlanRow $Run 'sixth').result.levels 6) 'filled'; Assert-AllyRule $sixth 'PrerequisitePet' $false 'rider at 6'; Assert-AllyRest $sixth 'PrerequisitePet' 'rider at 6'; Assert-KmcPlanEqual $sixth.meets $false 'a second companion'
 }
 Case "both Wizards take the Horse from the feat's own list" { Assert-AllyTaken $Run 'take' 'rider' 'Horse' 'AnimalCompanionFeatureHorse'; Assert-AllyTaken $Run 'small-take' 'second' 'Horse' 'AnimalCompanionFeatureHorse' }
-Case 'the human rides at once' { Assert-AllyRide $Run 'rider' 'mount' 'ride' 'off' 5 }
-Case 'the halfling rides at once' { Assert-AllyRide $Run 'second' 'small-mount' 'small-ride' 'small-off' 5 }
+Case 'the human rides at once' { Assert-AllyRide $Run 'rider' 'mount' @('ride','back') 'off' 5 }
+Case 'the halfling rides at once' { Assert-AllyRide $Run 'second' 'small-mount' @('small-ride','small-back') 'small-off' 5 }
 Case 'the Wizard shares his own spell with the Horse alone' { Assert-AllyShared $Run 'prepare' 'share' 'rider' 'riderMount' 'main' }
 Case 'without Boon Companion the same Horse reaches ranks 3 and 4' {
-    Assert-AllyRow $Run 'sixth' 'rider' 'Horse' 6 3 3 0; Assert-AllyRow $Run 'seventh' 'rider' 'Horse' 7 4 4 1
+    Assert-AllyRow $Run 'sixth' 'rider' 'Horse' 6 3 3 0 'take'; Assert-AllyRow $Run 'seventh' 'rider' 'Horse' 7 4 4 1 'sixth'
     if (Test-AllyFeature (Get-KmcPlanRow $Run 'seventh').result.sheet $script:AllyBoon) { throw 'The rider has Boon Companion.' }
     Assert-AllyRide $Run 'rider' 'again-mount' 'again-ride' 'again-off' 5
 }
 Case 'with Boon Companion the same Horse reaches rank 7' {
-    Assert-AllyRow $Run 'small-sixth' 'second' 'Horse' 6 3 3 0; Assert-AllyRow $Run 'small-boon' 'second' 'Horse' 7 7 6 1
+    Assert-AllyRow $Run 'small-sixth' 'second' 'Horse' 6 3 3 0 'small-take'; Assert-AllyRow $Run 'small-boon' 'second' 'Horse' 7 7 6 1 'small-sixth'
     if (-not (Test-AllyFeature (Get-KmcPlanRow $Run 'small-boon').result.sheet $script:AllyBoon)) { throw 'The halfling lacks Boon Companion.' }
 }
 Case 'released' { Assert-AllyReleased $Run 'release' 'rider'; Assert-AllyReleased $Run 'small-release' 'second' }

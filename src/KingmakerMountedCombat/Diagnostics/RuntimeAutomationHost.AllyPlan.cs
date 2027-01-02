@@ -136,7 +136,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     yield return PlanWait(() => unit.Descriptor.Pet != null && unit.Descriptor.Pet.IsInState, 20, "the chosen companion");
                     fixtureAdmission.AdmitPlanAlly(unit, own, next, grants);
-                    yield return PlanAdopt(unit, into);
+                    yield return PlanAdopt(unit, into, () => fixtureAdmission.AssertPlanAlly(unit));
                 }
                 else if (!ReferenceEquals(unit.Descriptor.Pet, pet)) throw new InvalidOperationException("Level " + next + " changed the Wizard's companion");
                 // After the adoption's waits: what the plan now knows as his companion is the admitted animal.
@@ -163,7 +163,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (own != null && own.DeferredProgressionFailed) throw new InvalidOperationException("The companion's deferred experience failed");
                 if (own != null && (own.DeferredProgressionPending || !own.NativeProgressionReady)) return false;
                 var due = HorseCompanionProgressionPolicy.ExpectedCharacterLevel(owner.Descriptor.GetFact(source.LevelRank)?.GetRank() ?? 0);
-                return LevelUpController.CanLevelUp(pet.Descriptor) == (pet.Descriptor.Progression.CharacterLevel < due);
+                // All of it, not only enough for the next level.
+                return pet.Descriptor.Progression.Experience >= BlueprintRoot.Instance.Progression.XPTable.GetBonus(due) && LevelUpController.CanLevelUp(pet.Descriptor) == (pet.Descriptor.Progression.CharacterLevel < due);
             }, 30, "the experience of the companion's rank");
         }
 
@@ -177,12 +178,12 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!PlanMounted(rider) || !ReferenceEquals(pair.Rider, rider) || !ReferenceEquals(mount, rider.Descriptor.Pet)) throw new InvalidOperationException("An ally plan moves a mounted pair alone");
             Func<Vector3, Vector3, float> ground = (from, to) => new Vector2(to.x - from.x, to.z - from.z).magnitude;
             Vector3 riderFrom = rider.Position, mountFrom = mount.Position;
-            var held = true; var frames = 0; var apart = 0f;
+            var held = true; int frames = 0, last = -1; var apart = 0f;
             yield return PlanFlatten(walk, () =>
             {
                 held &= PlanMounted(rider) && ReferenceEquals(relationship.World.Registry.FindActive(rider), pair) && ReferenceEquals(PlanMountOf(rider), mount);
                 apart = Math.Max(apart, ground(rider.Position, mount.Position));
-                frames++;
+                if (Time.frameCount != last) { frames++; last = Time.frameCount; }
             });
             result["ride"] = new JObject { ["pair"] = pair.Id.ToString("D"), ["rider"] = pair.Rider.UniqueId, ["mount"] = pair.Mount.UniqueId, ["held"] = held, ["frames"] = frames, ["apart"] = Math.Round(apart, 3),
                 ["riderWay"] = Math.Round(ground(riderFrom, rider.Position), 3), ["mountWay"] = Math.Round(ground(mountFrom, mount.Position), 3) };

@@ -70,21 +70,25 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The injected fact was a companion feature: the game's own AddPet has made the pet. It joins the plan under its owner's name.
-        private IEnumerator PlanAdopt(UnitEntityData owner, JObject result)
+        private IEnumerator PlanAdopt(UnitEntityData owner, JObject result, Action admitted = null)
         {
             yield return PlanFrames(2);
+            // An ally plan asks after every wait, before anything is named or written, whether this still is the admitted animal.
+            admitted?.Invoke();
             var pet = owner.Descriptor.Pet;
             if (pet == null) yield break;
             var key = PlanName(owner);
             if (key == null || planUnits.ContainsKey(key + "Mount") || planNames.ContainsKey(pet))
                 throw new InvalidOperationException("An injected companion needs a named owner whose companion name is free");
             yield return PlanWait(() => pet.IsInState && pet.View != null && pet.View.AgentASP != null && owner.Commands.Empty, 30, "the injected companion");
+            admitted?.Invoke();
             PlanBind(key + "Mount", pet);
             planSeats.Armed = SupportedMountedProfiles.Resolve(pet)?.Bareback != null || SupportedMountedProfiles.Resolve(pet)?.ShortLegSeat != null;
             result["companion"] = new JObject { ["id"] = pet.UniqueId, ["blueprint"] = pet.Blueprint.AssetGuid, ["name"] = pet.Blueprint.name,
                 ["size"] = pet.Descriptor.State.Size.ToString(), ["originalSize"] = pet.Descriptor.OriginalSize.ToString(),
                 ["level"] = pet.Descriptor.Progression.CharacterLevel, ["master"] = pet.Descriptor.Master.Value?.UniqueId };
             yield return PlanWait(() => pet.Commands.Empty, 20, "an idle companion");
+            admitted?.Invoke();
             PlanLease(fixturePair.Concat(new[] { pet }).Distinct().ToArray());
         }
 
