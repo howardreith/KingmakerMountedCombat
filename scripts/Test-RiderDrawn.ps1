@@ -13,8 +13,8 @@ function New-Row([scriptblock]$Change = {}) {
         "parts":[{"name":"body","enabled":true,"active":true,"seen":true,"vertices":9000,"materials":[{"dissolveOn":false,"dissolve":0,"petrified":false,"alpha":1}]}],
         "rider":{"read":true,"materials":1,"ofBody":1,"savedDissolving":0,"savedDissolve":0,"dissolves":0},
         "mount":{"read":true,"materials":2,"ofBody":0,"savedDissolving":0,"savedDissolve":0,"dissolves":0}},
-      "views":[{"yaw":90,"points":2000000,"painted":60000,"outline":0,"noise":10,"blockedBy":null,"file":"movement-visuals/sprint5-drawn-a-90.png"},
-               {"yaw":270,"points":2000000,"painted":50000,"outline":0,"noise":10,"blockedBy":null,"file":"movement-visuals/sprint5-drawn-a-270.png"}]}]}}'
+      "views":[{"yaw":90,"points":2000000,"painted":60000,"outline":0,"noise":10,"blockedBy":null,"behind":0,"file":"movement-visuals/sprint5-drawn-a-90.png"},
+               {"yaw":270,"points":2000000,"painted":50000,"outline":0,"noise":10,"blockedBy":null,"behind":0,"file":"movement-visuals/sprint5-drawn-a-270.png"}]}]}}'
     & $Change $row.result.seat[0] $row | Out-Null
     return $row
 }
@@ -37,6 +37,7 @@ Check ((Painted { param($s) $s.views[0].noise = 30000 }) -clike '*itself moved*'
 Check ((Painted { param($s, $r) $r.result.seat = @() }) -clike '*no single look*') 'no look is refused'
 Check ((Painted { param($s) $s.views[1].yaw = 90 }) -clike '*its two views*') 'one side seen twice is refused'
 Check ((Painted { param($s) $s.views[1].blockedBy = 'Somebody' }) -clike '*stands before*') 'a mounted rider somebody hides is no evidence'
+Check ((Painted { param($s) $s.views[0].behind = 30000; $s.views[0].painted = 0 }) -clike '*stands before*') 'a rider behind a wall is no evidence, and no vanished rider'
 Check ((Painted { param($s) $s.mounted = $false; $s.views[1].blockedBy = 'Horse'; $s.views[1].painted = 0 }) -ceq '') 'a rider on foot needs one clear side'
 function Place([scriptblock]$Change, [bool]$Mounted = $true) { Reason { Assert-RiderPlace (Get-RiderDrawn (New-Row $Change) 'look') 'Smilodon' $Mounted 'look' } }
 Check ((Place {}) -ceq '') 'a rider on the Smilodon is accepted'
@@ -53,11 +54,14 @@ Check ((Apart { param($s) $s.facts.mountListsRider = 4 }) -clike '*4 parts*') "a
 Check ((Apart { param($s) $s.facts.mount = $null }) -clike '*not read*') 'an unread mount is refused'
 Check ((Apart { param($s) $s.facts.mount.materials = 0 }) -clike '*says nothing*') 'an empty list is no evidence'
 function Saved([scriptblock]$Change = {}, [bool]$Arrival = $false) {
-    $r = ConvertFrom-Json '{"injected":true,"arrival":false,"save":{"suspendedAt":99,"shownAt":100,"endedAt":110,"seatedAt":110,"seatedHidden":true},"changes":[{"nested":true,"visible":false,"mountVisible":false,"mountGathered":0,"riderFades":0},{"nested":true,"visible":true,"mountVisible":true,"mountGathered":1,"riderFades":1},{"nested":true,"visible":true,"mountVisible":true,"mountGathered":1,"riderFades":0}]}'
+    $r = ConvertFrom-Json '{"injected":true,"arrival":false,"save":{"suspendedAt":99,"shownAt":100,"endedAt":110,"seatedAt":110,"seatedHidden":true},"changes":[{"nested":true,"visible":false,"mountVisible":false,"mountGathered":0,"riderFades":0},{"nested":true,"visible":true,"mountVisible":true,"mountGathered":1,"dissolving":3,"riderFades":1},{"nested":true,"visible":true,"mountVisible":true,"mountGathered":1,"dissolving":0,"riderFades":0}]}'
     $r.arrival = $Arrival; & $Change $r | Out-Null; Reason { Assert-RiderAutosave $r 'save' $Arrival }
 }
 Check ((Saved {} $true) -ceq '') 'an arrival is accepted'
 Check ((Saved { param($r) $r.changes[1].mountGathered = 0 } $true) -clike '*nothing was tried*') 'an arrival without a gathering during the fade proves nothing'
+Check ((Saved { param($r) $r.changes[0].mountGathered = 1 } $true) -clike '*nothing was tried*') 'a gathering before the fade proves nothing'
+Check ((Saved { param($r) $r.changes[2].riderFades = 1 } $true) -clike '*did not end*') 'a fade that never ends is refused'
+Check ((Saved { param($r) $r | Add-Member NoteProperty error 'X: broken' } $true) -clike '*X: broken*') 'a broken record is refused'
 Check ((Saved { param($r) $r.arrival = $false } $true) -clike '*another kind*') 'a save without an arrival is no arrival'
 Check ((Saved { param($r) $r.save.seatedHidden = $false } $true) -clike '*before it was shown*') 'a pair put back too late is refused'
 Check ((Saved { param($r) $r.changes[1].nested = $false } $true) -clike '*before it was shown*') 'a pair apart during the fade is refused'

@@ -31,22 +31,25 @@ namespace KingmakerMountedCombat.Diagnostics
             var view = rider.View; var pointed = view.MouseHighlighted;
             row["hover"] = hover; row["highlightedBefore"] = view.IsHighlighted; row["companion"] = mount.Blueprint.name;
             row["buffs"] = new JArray(rider.Descriptor.Buffs.Enumerable.Select(buff => buff.Blueprint.AssetGuid).ToArray());
+            var wanted = true;
             try
             {
                 if (hover) { view.MouseHighlighted = true; yield return PlanFrames(30); }
                 planSeatCaptureActive = true;
-                runner.StartCoroutine(PlanDrawnCapture(rider, mount, name, row, () => planSeatCaptureActive = false));
+                runner.StartCoroutine(PlanDrawnCapture(rider, mount, name, row, () => wanted && PlayMayGoOn(), () => planSeatCaptureActive = false));
                 yield return PlanWait(() => !planSeatCaptureActive, 20, "the drawn rider " + name);
                 if (!ReferenceEquals(rider.View, view)) throw new InvalidOperationException("The rider got another view while it was looked at");
             }
-            finally { if (hover && view != null) view.MouseHighlighted = pointed; }
+            finally { wanted = false; if (hover && view != null) view.MouseHighlighted = pointed; }
         }
 
-        private IEnumerator PlanDrawnCapture(UnitEntityData rider, UnitEntityData mount, string name, JObject row, Action done)
+        private IEnumerator PlanDrawnCapture(UnitEntityData rider, UnitEntityData mount, string name, JObject row, Func<bool> goesOn, Action done)
         {
             yield return new WaitForEndOfFrame();
             try
             {
+                // The step that asked may be over by now: then nothing is touched.
+                if (!goesOn()) { row["error"] = "The run did not go on"; yield break; }
                 row["frame"] = Time.frameCount; row["highlighted"] = rider.View.IsHighlighted; row["facts"] = PlanDrawnFacts(rider, mount);
                 var camera = Game.GetCamera(); var transform = camera.transform;
                 var position = transform.position; var rotation = transform.rotation; var fieldOfView = camera.fieldOfView;
@@ -71,17 +74,19 @@ namespace KingmakerMountedCombat.Diagnostics
                         try { foreach (var part in body) part.enabled = false; without = PlanDrawnPicture(camera, out unused); }
                         finally { for (var i = 0; i < body.Length; i++) body[i].enabled = were[i]; }
                         again = PlanDrawnPicture(camera, out unused);
-                        int painted = 0, outline = 0, noise = 0;
+                        int painted = 0, outline = 0, behind = 0, noise = 0;
                         for (var i = 0; i < with.Length; i++)
                         {
                             if (PlanDrawnApart(with[i], again[i])) noise++;
                             if (!PlanDrawnApart(with[i], without[i])) continue;
                             // Strong green is the outline; blue is the game's silhouette of a unit behind something (Sprint5SmallScenario.SilhouetteFraction).
-                            if (with[i].g > with[i].r + 60 && with[i].g > with[i].b + 60 || with[i].b >= 90 && with[i].b > 1.2f * with[i].g && with[i].g > 1.5f * with[i].r) outline++; else painted++;
+                            if (with[i].g > with[i].r + 60 && with[i].g > with[i].b + 60) outline++;
+                            else if (with[i].b >= 90 && with[i].b > 1.2f * with[i].g && with[i].g > 1.5f * with[i].r) behind++;
+                            else painted++;
                         }
                         var shot = new JObject { ["name"] = name + "-" + (int)yaw, ["frame"] = Time.frameCount, ["clear"] = blocked == null };
                         planSeatShots.Add(Sprint5Fixture.WriteShot(request.EvidenceRoot, "drawn-" + name + "-" + (int)yaw, png, shot));
-                        views.Add(new JObject { ["yaw"] = yaw, ["points"] = with.Length, ["painted"] = painted, ["outline"] = outline, ["noise"] = noise, ["blockedBy"] = blocked, ["file"] = shot["file"] });
+                        views.Add(new JObject { ["yaw"] = yaw, ["points"] = with.Length, ["painted"] = painted, ["outline"] = outline, ["behind"] = behind, ["noise"] = noise, ["blockedBy"] = blocked, ["file"] = shot["file"] });
                     }
                 }
                 finally
@@ -91,7 +96,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
             }
             catch (Exception exception) { row["error"] = exception.GetType().Name + ": " + exception.Message; }
-            done();
+            finally { done(); }
         }
 
         // "inject" with "autosave": what the game's automatic save does to every unit's picture (SaveManager.SaveRoutine for SaveType.Auto), as a loading process of the game's own,
@@ -106,14 +111,14 @@ namespace KingmakerMountedCombat.Diagnostics
             var mount = rider.Descriptor.Pet; var loading = Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance;
             if (mount?.View == null || rider.View?.CharacterAvatar == null || loading.IsLoadingInProcess || loading.QueuedNames.Any() || NativePersistenceIsolation.HasPendingWrites) throw new InvalidOperationException("No pair to show and hide, or the game is loading");
             var hidden = new JObject(); result["save"] = hidden;
-            var pair = relationship.World.Registry.FindActive(rider); string failed = null;
+            var pair = relationship.World.Registry.FindActive(rider); string failed = null; GameMountedRelationshipService unfinished = null;
             if (arrival && (pair == null || !PlanMounted(rider))) throw new InvalidOperationException("No mounted pair arrives");
             if (arrival)
             {
                 var id = pair.Id.ToString("N"); var generation = pair.Generation; var profile = pair.Boundary.Runtime.MountProfileId;
                 if (!pair.Boundary.GuardWorldBoundary(CleanupTrigger.AreaSuspension)) throw new InvalidOperationException("The pair did not let go");
                 hidden["suspendedAt"] = Time.frameCount;
-                loading.StartLoadingProcess(PlanAutosaveUnits(mount, hidden), () =>
+                loading.StartLoadingProcess(PlanAutosaveUnits(rider, mount, hidden), () =>
                 {
                     // Inside the game's loader: a throw here would end its queue. A run that may not go on puts nobody back; the two are then an ordinary pair on foot.
                     GameMountedRelationshipService owner = null; var seated = false;
@@ -131,43 +136,78 @@ namespace KingmakerMountedCombat.Diagnostics
                     catch (Exception exception) { failed = exception.GetType().Name + ": " + exception.Message; }
                     finally
                     {
-                        // The mod's own way out of a restoration that did not come about; what is left is named, and the run fails.
-                        if (owner != null && !seated) try { owner.CancelSavedOwnershipImport(); owner.GuardWorldBoundary(CleanupTrigger.AreaSuspension); relationship.World.ReleaseSettledAdmissions(); } catch (Exception exception) { failed += "; cleanup: " + exception.Message; }
+                        if (owner != null && !seated) unfinished = owner;
                     }
                 });
             }
-            else loading.StartLoadingProcess(PlanAutosaveUnits(mount, hidden));
+            else loading.StartLoadingProcess(PlanAutosaveUnits(rider, mount, hidden));
             yield return PlanWait(() => !loading.IsLoadingInProcess, 20, "the pictures of an automatic save");
+            // The mod's own way out of a restoration that did not come about, tried until nothing of it is left; the run fails in any case.
+            if (unfinished != null)
+            {
+                unfinished.CancelSavedOwnershipImport();
+                yield return PlanWait(() => unfinished.GuardWorldBoundary(CleanupTrigger.AreaSuspension) && unfinished.Runtime.NoPreparedPairResidue && !unfinished.Runtime.HasPresentationAttachmentResidue, 20, "the end of a failed arrival (" + failed + ")");
+                relationship.World.ReleaseSettledAdmissions();
+            }
             if (hidden["error"] != null) throw new InvalidOperationException("The units were not shown and hidden: " + hidden["error"]);
             var back = relationship.World.Registry.FindActive(rider);
             if (failed != null || arrival && (!PlanMounted(rider) || back.Id != pair.Id || back.Generation != pair.Generation || !ReferenceEquals(back.Mount, mount))) throw new InvalidOperationException("The pair was not put back: " + failed);
+            var runner = UnityModManager.UI.Instance; var recording = true; var wanted = true;
+            try
+            {
+                runner.StartCoroutine(PlanDrawnChanges(rider, mount, result, () => wanted && PlayMayGoOn(), () => recording = false));
+                yield return PlanWait(() => !recording, 20, "the record of the fades");
+            }
+            finally { wanted = false; }
+        }
+
+        // Read at the end of each frame. The game begins a fade in its own tick and gathers a view's parts after it, in LateUpdate: a gathering seen at the end of a frame in which the rider
+        // fades came after that fade began.
+        private IEnumerator PlanDrawnChanges(UnitEntityData rider, UnitEntityData mount, JObject result, Func<bool> goesOn, Action done)
+        {
             var changes = new JArray(); result["changes"] = changes; string last = null; var until = Time.unscaledTime + 4f; var gathered = 0;
             while (Time.unscaledTime < until)
             {
-                // The game makes a new record of every look each time it gathers a view's materials: another record is another gathering.
-                var saved = PlanDrawnSaved(mount); if (!ReferenceEquals(saved, planDrawnSaved)) { planDrawnSaved = saved; gathered++; }
-                var facts = PlanDrawnFacts(rider, mount); var painted = facts["parts"].SelectMany(part => part["materials"]).ToArray();
-                var now = new JObject { ["visible"] = facts["viewVisible"], ["mountVisible"] = mount.View.IsVisible, ["nested"] = facts["nested"],
-                    ["dissolving"] = painted.Count(material => (bool)material["dissolveOn"]), ["dissolve"] = painted.Length == 0 ? 0 : Math.Round(painted.Max(material => (double?)material["dissolve"] ?? 0), 1),
-                    ["riderFades"] = facts["rider"]?["dissolves"], ["mountFades"] = facts["mount"]?["dissolves"], ["mountGathered"] = gathered, ["mountHolds"] = facts["mount"]?["ofBody"],
-                    ["mountSaved"] = facts["mount"]?["savedDissolving"], ["mountSavedDissolve"] = facts["mount"]?["savedDissolve"], ["mountLists"] = facts["mountListsRider"] };
-                var text = now.ToString(Newtonsoft.Json.Formatting.None);
-                if (text != last && changes.Count < 120) { last = text; now["f"] = Time.frameCount; changes.Add(now); }
-                yield return PlanFrames(1);
+                yield return new WaitForEndOfFrame();
+                if (!goesOn()) break;
+                try
+                {
+                    // The game makes a new record of every look each time it gathers a view's materials: another record of the mount's own material is another gathering.
+                    if (!ReferenceEquals(PlanDrawnSaved(mount), planDrawnSaved)) { PlanDrawnKeep(rider, mount); gathered++; }
+                    var facts = PlanDrawnFacts(rider, mount); var painted = facts["parts"].SelectMany(part => part["materials"]).ToArray();
+                    var now = new JObject { ["visible"] = facts["viewVisible"], ["mountVisible"] = mount.View.IsVisible, ["nested"] = facts["nested"],
+                        ["dissolving"] = painted.Count(material => (bool)material["dissolveOn"]), ["dissolve"] = painted.Length == 0 ? 0 : Math.Round(painted.Max(material => (double?)material["dissolve"] ?? 0), 1),
+                        ["riderFades"] = facts["rider"]?["dissolves"], ["mountFades"] = facts["mount"]?["dissolves"], ["mountGathered"] = gathered, ["mountHolds"] = facts["mount"]?["ofBody"],
+                        ["mountSaved"] = facts["mount"]?["savedDissolving"], ["mountSavedDissolve"] = facts["mount"]?["savedDissolve"], ["mountLists"] = facts["mountListsRider"] };
+                    var text = now.ToString(Newtonsoft.Json.Formatting.None);
+                    if (text != last && changes.Count < 200) { last = text; now["f"] = Time.frameCount; changes.Add(now); }
+                }
+                catch (Exception exception) { result["error"] = exception.GetType().Name + ": " + exception.Message; break; }
             }
+            done();
         }
 
         private object planDrawnSaved;
+        private Material planDrawnKey;
 
-        private static object PlanDrawnSaved(UnitEntityData unit)
+        private object PlanDrawnSaved(UnitEntityData mount)
         {
-            var settings = DrawnSettings?.GetValue(unit.View.GetComponent<StandardMaterialController>()) as IDictionary;
-            if (settings != null) foreach (DictionaryEntry entry in settings) return entry.Value;
-            return null;
+            var settings = DrawnSettings?.GetValue(mount.View.GetComponent<StandardMaterialController>()) as IDictionary;
+            return settings == null || planDrawnKey == null || !settings.Contains(planDrawnKey) ? null : settings[planDrawnKey];
+        }
+
+        // One material of the mount's own, never the rider's: its record tells one gathering from the next.
+        private void PlanDrawnKeep(UnitEntityData rider, UnitEntityData mount)
+        {
+            var theirs = new HashSet<Material>(rider.View.GetComponentsInChildren<Renderer>(true).SelectMany(part => part.sharedMaterials));
+            var settings = DrawnSettings?.GetValue(mount.View.GetComponent<StandardMaterialController>()) as IDictionary; planDrawnKey = null;
+            if (settings != null) foreach (DictionaryEntry entry in settings) if (entry.Key is Material material && !theirs.Contains(material)) { planDrawnKey = material; break; }
+            planDrawnSaved = PlanDrawnSaved(mount);
+            if (planDrawnSaved == null) throw new InvalidOperationException("The mount's view holds no material of its own");
         }
 
         // Runs in the game's loader, where a throw would end its queue: a fault is named and the step fails afterwards. The game itself shows every unit again on its next tick.
-        private IEnumerator PlanAutosaveUnits(UnitEntityData mount, JObject result)
+        private IEnumerator PlanAutosaveUnits(UnitEntityData rider, UnitEntityData mount, JObject result)
         {
             yield return null;
             try
@@ -181,7 +221,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             catch (Exception exception) { result["error"] = exception.GetType().Name + ": " + exception.Message; }
             for (var frame = 0; frame < 10; frame++) yield return null;
-            try { planDrawnSaved = PlanDrawnSaved(mount); } catch (Exception exception) { result["error"] = exception.GetType().Name + ": " + exception.Message; }
+            try { PlanDrawnKeep(rider, mount); } catch (Exception exception) { result["error"] = exception.GetType().Name + ": " + exception.Message; }
             result["endedAt"] = Time.frameCount;
         }
 

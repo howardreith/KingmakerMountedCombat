@@ -18,7 +18,7 @@ function Assert-RiderPainted($Look, $Before, [string]$Id) {
     if ($parts.Count -eq 0 -or @($parts | Where-Object { [int]$_.vertices -gt 0 }).Count -eq 0) { throw "$Id shows no body at all." }
     if ($Look.facts.viewVisible -ne $true) { throw "${Id}: the game itself hides the rider." }
     # A mounted pair stands clear from both sides; beside a rider on foot the mount may hide one.
-    $clear = @($Look.views | Where-Object { $null -eq $_.blockedBy })
+    $clear = @($Look.views | Where-Object { $null -eq $_.blockedBy -and [int]$_.behind * 4 -lt $script:RiderDrawnLeast })
     if ($clear.Count -lt $(if ($Look.mounted) { 2 } else { 1 })) { throw "${Id}: something stands before the rider, so the pictures say nothing." }
     foreach ($view in $clear) {
         $least = $script:RiderDrawnLeast
@@ -55,8 +55,12 @@ function Assert-RiderAutosave($Result, [string]$Id, [bool]$Arrival) {
     # An arrival: the pair had let go, was put back while nobody was shown, and the rider faded in on the mount.
     if ($Arrival -and ([int]$Result.save.suspendedAt -gt [int]$Result.save.shownAt -or [int]$Result.save.seatedAt -lt [int]$Result.save.endedAt -or $Result.save.seatedHidden -ne $true -or
         @($changes | Where-Object { $_.nested -ne $true }).Count -ne 0)) { throw "${Id}: the pair was not put back before it was shown." }
-    # What the test is about: the game gathered the mount's parts anew while the rider on it was still fading in. Otherwise a painted rider proves nothing.
-    if ($Arrival -and @($changes | Where-Object { [int]$_.mountGathered -gt 0 -and [int]$_.riderFades -gt 0 }).Count -eq 0) { throw "${Id}: the mount was not gathered anew during the rider's fade, so nothing was tried." }
+    if (@($Result.PSObject.Properties.Name) -ccontains 'error') { throw "${Id}: $($Result.error)" }
+    # What the test is about: the game gathered the mount's parts anew while the rider on it was still fading in, and that fade then ended. Otherwise a painted rider proves nothing.
+    $tried = $false; $before = 0
+    foreach ($change in $changes) { if ([int]$change.mountGathered -gt $before -and [int]$change.riderFades -gt 0 -and [int]$change.dissolving -gt 0) { $tried = $true }; $before = [int]$change.mountGathered }
+    if ([int]$changes[$changes.Count - 1].riderFades -ne 0) { throw "${Id}: the rider's fade did not end." }
+    if ($Arrival -and -not $tried) { throw "${Id}: the mount was not gathered anew during the rider's fade, so nothing was tried." }
     $last = $changes[$changes.Count - 1]
     if ($last.visible -ne $true -or $last.mountVisible -ne $true) { throw "${Id}: the game did not show the pair again." }
 }
