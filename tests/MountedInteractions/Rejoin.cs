@@ -129,7 +129,8 @@ static class Rejoin
             var costs = owes(); var charged = Restart.debits.Count; afterTheClick();
             table.Check(owes() == costs && Restart.debits.Count == charged, "what comes late costs nobody anything: " + costs + ", then " + owes() + "; commands charged for " + (Restart.debits.Count - charged));
         }
-        for (int frame = 0, idle = 0; frame < 900 && idle < 60 && ReferenceEquals(Fight.CurrentTurn, turn); frame++)
+        var idle = 0;
+        for (var frame = 0; frame < 900 && idle < 60 && ReferenceEquals(Fight.CurrentTurn, turn); frame++)
         {
             table.Frames(1);
             for (var index = 0; index < pair.Length; index++)
@@ -147,6 +148,7 @@ static class Rejoin
         }
         table.Watch = watch;
         table.Check(ReferenceEquals(Fight.CurrentTurn, turn), "the turn waits for its player");
+        table.Check(idle >= 60 && turn.CanEndTurnAndNoActing(), "both have carried out their orders, and the player may end the turn: " + table.State());
         // The whole price of this turn, before its end covers it: one Standard order for each blow, steps towards the enemy, and nothing else.
         var paid = Restart.debits.Skip(debits).Where(order => order.Type != Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Move).ToArray();
         var said = string.Join(", ", Restart.debits.Skip(debits).Select(order => order.Executor.UniqueId + " " + order.GetType().Name + " " + order.Type).ToArray());
