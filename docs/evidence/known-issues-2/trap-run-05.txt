@@ -43,7 +43,7 @@ foot: on foot, the measure
   left when all were on their way: 6.95, 5.83, 3.92; the mover then 4.11 from the trap
   the mouse came onto the trap in frame 4205 and left it in frame 4207; the friend's order was refused in frame 4207, order 0; walks before and after both: the same three numbers, all moving
   click in frame 4209 with rider and second selected, the mover 4.39 from the trap: order 5; walk 2 Interrupt and walk 3 Interrupt in frame 4209
-  moving right after that click: the mover True, the friend True, the animal True; the friend, whose order was gone, came at most 0.09 further
+  moving right after that click: the mover True, the friend True, the animal True; the friend, whose order was gone, came at most 0.10 further
   the animal's walk 4: Success, +0.83 s after the click, 0.03 from its goal
   the attempt in frame 4370, +4.27 s after the first click: by rider, mounted False, the mover at (-13.33, 8.80), 2.21 from the middle of the trap, on its ground False, entries onto its ground in the whole story 0
   one check of Trickery: die 20, number 25 against 10: passed; the trap disarmed, armed afterwards False; order 5 Success
@@ -54,7 +54,7 @@ riding: mounted
   left when all were on their way: 6.94, 5.35, 5.60; the mover then 4.19 from the trap
   the mouse came onto the trap in frame 4724 and left it in frame 4726; the friend's order was refused in frame 4726, order 0; walks before and after both: the same three numbers, all moving
   click in frame 4728 with rider and second selected, the mover 4.47 from the trap: order 12; walk 9 Interrupt and walk 10 Interrupt in frame 4728
-  moving right after that click: the mover False, the friend True, the animal True; the friend, whose order was gone, came at most 0.09 further
+  moving right after that click: the mover False, the friend True, the animal True; the friend, whose order was gone, came at most 0.10 further
   the animal's walk 11: Success, +1.16 s after the click, 0.04 from its goal
   the mount's way to the trap number 13 for order 12, one start; frames 4729 to 4759; the game's stop reached the mount 1 time
   the attempt in frame 4860, +3.84 s after the first click: by rider, mounted True, the mover at (-13.69, 8.71), 2.55 from the middle of the trap, on its ground False, entries onto its ground in the whole story 0
@@ -96,7 +96,7 @@ stopped: mounted; called off by Stop, then clicked again
   left when all were on their way: 5.43, 4.71, 3.48; the mover then 5.59 from the trap
   the mouse came onto the trap in frame 5834 and left it in frame 5836; the friend's order was refused in frame 5836, order 0; walks before and after both: the same three numbers, all moving
   click in frame 5838 with rider and second selected, the mover 6.01 from the trap: order 38; walk 35 Interrupt and walk 36 Interrupt in frame 5838
-  moving right after that click: the mover False, the friend True, the animal True; the friend, whose order was gone, came at most 0.08 further
+  moving right after that click: the mover False, the friend True, the animal True; the friend, whose order was gone, came at most 0.09 further
   the animal's walk 37: Success, +0.76 s after the click, 0.02 from its goal
   the mount's way number 39 carried order 38; called off by the rider alone in frame 5866, 1.18 nearer than at the click; way over in frame 5866, the order Interrupt in frame 5866, no attempt
   the mount stood at (-15.99, 8.79) and went at most 0.00 from there
