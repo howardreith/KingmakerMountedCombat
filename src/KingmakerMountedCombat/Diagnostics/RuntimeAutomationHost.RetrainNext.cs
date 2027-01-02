@@ -110,7 +110,7 @@ namespace KingmakerMountedCombat.Diagnostics
             into["judged"] = PlanNextSight(level, animal);
         }
 
-        // Where the new animal stands for the game at this moment, and what the copy in the window finds of it. The game makes no unit while the level window is open:
+        // Where the new animal stands for the game at this moment, and what the copy in the window finds of it. No unit comes among the game's units while the level window is open:
         // until it is closed the animal waits in the creation queue and no id leads to it.
         private static JObject PlanNextSight(LevelUpController level, string animal)
         {

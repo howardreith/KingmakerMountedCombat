@@ -64,10 +64,11 @@ Try-Run 'a link to the animal he gave up' 'to-smilodon opened level 2 without th
 Try-Run 'a retraining that kept the animal' 'to-smilodon brought no new animal' { (Row 'to-smilodon').mount = @('horse', 'horse') }
 Try-Run 'Cavalier barred when the level opens' 'to-smilodon bars Cavalier at level 2 (row)' { (Row 'to-smilodon').nextLevels[0].row = $false }
 Try-Run 'Cavalier barred when it is clicked' 'second-smilodon bars Cavalier at level 2 (click)' { (Row 'second-smilodon').nextLevels[0].click = $false }
-Try-Run 'a new animal that was made before the window opened' 'second-smilodon, window 1: the new animal waits 0 time(s), is there 1 time(s)' { $seen = (Row 'second-smilodon').nextLevels[0].judged; $seen.waiting = 0; $seen.unit = 1; $seen.found = 'cat-two' }
+Try-Run 'a new animal that was among the units before the window opened' 'second-smilodon, window 1: the new animal waits 0 time(s), is there 1 time(s)' { $seen = (Row 'second-smilodon').nextLevels[0].judged; $seen.waiting = 0; $seen.unit = 1; $seen.found = 'cat-two' }
 Try-Run 'a new animal that is nowhere' 'to-smilodon, window 1: the new animal waits 0 time(s), is there 0 time(s)' { (Row 'to-smilodon').nextLevels[0].judged.waiting = 0 }
-Try-Run 'a new animal still not made after the window was closed' 'to-smilodon, window 2: the new animal waits 1 time(s)' { $seen = (Row 'to-smilodon').nextLevels[1].judged; $seen.waiting = 1; $seen.unit = 0; $seen.found = $null }
+Try-Run 'a new animal still not among the units after the window was closed' 'to-smilodon, window 2: the new animal waits 1 time(s)' { $seen = (Row 'to-smilodon').nextLevels[1].judged; $seen.waiting = 1; $seen.unit = 0; $seen.found = $null }
 Try-Run 'a window that does not say where the animal stood' 'to-smilodon, window 2, was opened by' { (Row 'to-smilodon').nextLevels[1].judged = $null }
+foreach ($row in @('to-smilodon', 0), @('to-smilodon', 1), @('second-smilodon', 0)) { Try-Run "a window that does not say what the copy found, $($row[0]) $($row[1] + 1)" "$($row[0]), window $($row[1] + 1), does not say whether the copy found the new animal" { (Row $row[0]).nextLevels[$row[1]].judged.PSObject.Properties.Remove('found') } }
 Try-Run 'a window opened again by the level before' 'to-smilodon, window 2, was opened by' { (Row 'to-smilodon').nextLevels[1].by = 'level' }
 Try-Run 'a copy whose grant names the old animal' 'second-smilodon, window 1, names the granted horse' { (Row 'second-smilodon').nextLevels[0].judged.spawned = @('horse') }
 Try-Run 'a window that was never opened again' 'to-smilodon opened the next level 1 time(s), not 2' { (Row 'to-smilodon').nextLevels = @((Row 'to-smilodon').nextLevels[1]) }

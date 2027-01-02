@@ -2382,7 +2382,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;
-                    // The click is judged on the copy. It has the id of the new animal, which the game creates only when the window is closed.
+                    // The click is judged on the copy. It has the id of the new animal, which comes among the game's units only when the window is closed.
                     if (!ended && Owns())
                     {
                         if (further == null) nextLevels.Last["click"] = graph.Class.MeetsPrerequisites(own.Preview, own.State);

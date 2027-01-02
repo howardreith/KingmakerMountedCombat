@@ -482,8 +482,8 @@ namespace KingmakerMountedCombat.Integration
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
 
-        // The linked animal, also while it waits to be created. The game creates nothing while the level window is open: after a retraining the new animal
-        // stands in the game's creation queue until the window is closed, and the copy of the character that the window asks has only its id.
+        // The linked animal, also while it is made and not yet among the game's units. None comes among them while the level window is open: after a retraining
+        // the new animal stands in the game's creation queue until the window is closed, and the copy of the character that the window asks has only its id.
         private static Kingmaker.EntitySystem.Entities.UnitEntityData LinkedPet(UnitDescriptor unit)
         {
             var pet = unit.Pet;
