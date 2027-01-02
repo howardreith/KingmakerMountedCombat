@@ -51,11 +51,17 @@ namespace KingmakerMountedCombat.Diagnostics
         internal Action<LevelUpController, FeatureSelectionState, JObject> OnSelection;
         // Once every choice of a builder level is made and before it is committed (null by default): a plan takes choices back and makes them again.
         internal Action<LevelUpController, JObject> Filled;
+        // The same moment of a level outside the builder's chain (CommitOwnLevel), by itself: what a plan tries at the first level is not tried again there.
+        internal Action<LevelUpController, JObject> OwnFilled;
         // Opt-in (null by default, so the existing rows are unchanged): options the generic fallback never takes. The native level is
         // complete only when every selection with a selectable item is filled (LevelUpState.IsComplete), so nothing is skipped; the
         // Cavalier native milestone uses it to avoid another installed mod's alternate racial traits whose component faults the
         // native preview (TweakOrTreat.RemoveSelection calls UpdatePreview inside ApplyLevelup).
         internal Func<BlueprintFeature, bool> AvoidOption;
+        // Where the points of the first level go, in order, and where every later point and the free racial bonus goes: the first of them.
+        internal StatType[] StatOrder = { StatType.Strength, StatType.Charisma, StatType.Constitution, StatType.Dexterity, StatType.Wisdom, StatType.Intelligence };
+        // The spells of a level (null by default: no class built here before chose any).
+        internal Action<LevelUpController, JObject> Spells;
         private readonly IModLogger logger;
 
         // Record a pinned selection's whole offer (the native plans).
@@ -118,6 +124,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!LevelUpController.CanLevelUp(unit)) throw new InvalidOperationException("No native level is due at " + unit.Progression.CharacterLevel + ".");
                 controller = LevelUpController.StartWithoutAssigningStaticInstance(unit);
                 Fill(controller, record);
+                OwnFilled?.Invoke(controller, record);
                 if (!controller.State.IsComplete()) throw new InvalidOperationException("The native level was not complete: " + record);
                 controller.Commit();
                 committed = true;
@@ -184,10 +191,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         "; failing=" + string.Join(",", characterClass.ComponentsArray.OfType<Kingmaker.Blueprints.Classes.Prerequisites.Prerequisite>().Where(value => !value.Check(null, controller.Preview, controller.State)).Select(value => value.GetType().Name).ToArray()));
             }
             record["class"] = controller.State.SelectedClass?.name;
-            foreach (var stat in new[] { StatType.Strength, StatType.Charisma, StatType.Constitution, StatType.Dexterity, StatType.Wisdom, StatType.Intelligence })
+            foreach (var stat in StatOrder)
                 while (!controller.State.StatsDistribution.IsComplete() && controller.State.StatsDistribution.CanAdd(stat) && controller.AddStatPoint(stat)) { }
-            if (controller.State.CanSelectRaceStat) Require(controller.SelectRaceStat(StatType.Strength), "racial stat");
-            while (controller.State.AttributePoints > 0) Require(controller.SpendAttributePoint(StatType.Strength), "attribute");
+            if (controller.State.CanSelectRaceStat) Require(controller.SelectRaceStat(StatOrder[0]), "racial stat");
+            while (controller.State.AttributePoints > 0) Require(controller.SpendAttributePoint(StatOrder[0]), "attribute");
             for (var pass = 0; pass < 32; pass++)
             {
                 var pending = controller.State.Selections.FirstOrDefault(selection => !selection.Selected && selection.CanSelectAnything(controller.State, controller.Preview));
@@ -196,6 +203,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             foreach (var skill in StatTypeHelper.Skills)
                 while (controller.State.SkillPointsRemaining > 0 && controller.Preview.Stats.GetStat(skill).BaseValue < controller.State.NextLevel && controller.SpendSkillPoint(skill)) { }
+            Spells?.Invoke(controller, record);
             if (controller.State.CanSelectName) Require(controller.SelectName(Name), "name");
             if (controller.State.CanSelectAlignment)
                 Require(controller.SelectAlignment(!controller.State.IsAlignmentRestricted(Alignment.LawfulGood) ? Alignment.LawfulGood : Enum.GetValues(typeof(Alignment)).Cast<Alignment>().First(value => !controller.State.IsAlignmentRestricted(value))), "alignment");

@@ -112,7 +112,7 @@ It uses the same granting features and pet units, so an animal is the same mount
 | **Ranger** | Dog, Ekundayo's, Elk, Leopard, Monitor Lizard, Wolf: **no Smilodon, Bear, Boar or Mammoth** |
 | Hunter, Wild Child, Divine Commander, Nature mystery, Nature spirit | the same eleven (copies of the lists above) |
 | Totem-Bonded Hunter | Bear, Elk, Mammoth, Smilodon, Wolf |
-| Animal Ally (feat, from level 4, three levels behind) | Dog, Ekundayo's, Leopard, Wolf |
+| Animal Ally (feat, from level 4, three levels behind) | Dog, Ekundayo's, Leopard, Wolf; from this mod the Riding Dog and, not released yet, the Horse ([rule and checks](ANIMAL-ALLY.md)) |
 
 Eidolons, phantoms, drakes and the Undead Lord's companion are creatures of their own and no mounts, even where they borrow the body of one of
 these animals: the pet unit decides.

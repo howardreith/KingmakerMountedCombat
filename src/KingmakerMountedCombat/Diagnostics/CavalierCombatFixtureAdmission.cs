@@ -200,6 +200,34 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Plan owner admission");
             tacticianHires[unit] = ceiling;
         }
+        // The plans named ally-*: the only ones that hire a Wizard, who has no companion until a declared level takes one by Call of the Wild's feat Animal Ally.
+        internal bool AllyPlan => Plan && request.CavalierPlan?.Name != null && request.CavalierPlan.Name.StartsWith("ally-", StringComparison.Ordinal);
+        internal void AdmitPlanWizard(UnitEntityData unit, UnitEntityData[] priorParty, Kingmaker.Blueprints.Classes.BlueprintCharacterClass own, int ceiling)
+        {
+            AssertLive();
+            if (!AllyPlan || unit == null || own == null || ReferenceEquals(own, graph.Class) || ceiling < 1 || ceiling > 20 || tacticianHires.Count >= 2 || tacticianHires.ContainsKey(unit) || priorParty.Contains(unit) ||
+                unit.Descriptor.Progression.CharacterLevel != 1 || unit.Descriptor.Progression.GetClassLevel(own) != 1)
+                throw new InvalidOperationException("Plan Wizard admission");
+            tacticianHires.Add(unit, ceiling);
+            try { AssertPlanSingle(unit); }
+            catch { tacticianHires.Remove(unit); throw; }
+        }
+        // From no companion to one, at the declared level alone. The caller has just asserted the hire without one (AssertPlanSingle).
+        internal void AdmitPlanAlly(UnitEntityData unit, Kingmaker.Blueprints.Classes.BlueprintCharacterClass own, int level, string kind)
+        {
+            AssertLive();
+            var pet = unit?.Descriptor.Pet;
+            if (!AllyPlan || own == null || pet == null || !tacticianHires.ContainsKey(unit) || ReferenceEquals(unit, Rider) || !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)))
+                throw new InvalidOperationException("Plan Animal Ally admission");
+            var progression = unit.Descriptor.Progression;
+            var sources = progression.Features.Enumerable.SelectMany(fact => fact.SelectComponents<Kingmaker.UnitLogic.FactLogic.AddPet>().Select(source => new { fact, source })).ToArray();
+            var feat = Kingmaker.Blueprints.ResourcesLibrary.TryGetBlueprint<Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection>(HorseCompanionBlueprintService.AnimalAllySelectionGuid);
+            var fault = AllyAcquisition.Fault(kind, progression.CharacterLevel, progression.GetClassLevel(own), sources.Select(row => row.fact.Blueprint.AssetGuid).ToArray(),
+                feat == null ? null : progression.GetSelections(feat, level).Select(option => option.AssetGuid).ToArray(), pet.Blueprint.AssetGuid, unit.UniqueId, pet.Descriptor.Master.Value?.UniqueId, unit.Descriptor.PetUniqueId,
+                sources.Length == 1 ? CavalierExistingPetPrerequisite.SpawnedPetId(sources[0].source) : null,
+                Game.Instance.State.Units.All.Where(other => other?.Descriptor != null && !other.Destroyed && !other.ShouldBeDestroyed && other.Descriptor.Master.UniqueId == unit.UniqueId).Select(other => other.UniqueId).ToArray());
+            if (fault != null) throw new InvalidOperationException("Plan Animal Ally admission: " + fault);
+        }
         // The same hire retrained into a class without a companion: still the plan's own, in the party, and with no companion from anywhere.
         internal void AssertPlanSingle(UnitEntityData unit)
         {

@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "name": "ally-controls",
+  "purpose": "A human Wizard who never took Skill Focus in Lore (Nature) is refused Animal Ally at level 5 for that one reason, and has no companion and no Mount.",
+  "cases": [
+    "before level 5 there is no companion and no Mount",
+    "at level 5 only the missing Skill Focus refuses the feat",
+    "still no companion"
+  ],
+  "actors": {
+    "rider": {"class": "Wizard", "race": "human", "level": 4}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fifth", "do": "levelUp", "actor": "rider", "to": 5},
+    {"id": "end", "do": "observe", "units": ["rider"]}
+  ]
+}

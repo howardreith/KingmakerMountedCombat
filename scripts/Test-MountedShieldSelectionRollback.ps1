@@ -4,10 +4,10 @@ param([string]$Configuration = 'Release')
 # Runs the compiled product's own HorseCompanionBlueprintService.SetSelectionEnabled, constructed through its public
 # constructor, on genuine Kingmaker BlueprintFeatureSelection/BlueprintFeature objects created without Unity. The service
 # holds the production leases it builds at registration: the exact Ranger AllFeatures lease, the three-feat combat-feat
-# publication set and one Riding Dog selection lease. A refusal is produced the way the game produces it: another mod
+# publication set, one Riding Dog selection lease and the lease of Call of the Wild's Animal Ally list (Riding Dog and Horse). A refusal is produced the way the game produces it: another mod
 # changes the Ranger companion selection, so the Ranger lease refuses to append or restore. CompositionRoot.SetEnabled
 # keeps its services exactly as they were when SetSelectionEnabled returns false, so after every call each KMC surface
-# (Mounted Combat, Mounted Archery, Mounted Shield on every combat-feat list; the Riding Dog list) must match the root's
+# (Mounted Combat, Mounted Archery, Mounted Shield on every combat-feat list; the Riding Dog list; the Animal Ally list) must match the root's
 # retained state, and foreign entries keep their places.
 # Covers: two consecutive refused disables, two consecutive refused enables, a successful transition after each refusal
 # run, a refusal by a service that is no longer Registered, the same for a registration where Mounted Archery did not register, and the stored desired state reported by the
@@ -124,6 +124,9 @@ function New-Registered([bool]$WithArchery) {
     $fixture.dogSelection = New-Live $selectionType
     $fixture.dogOriginal = Feature-Array @($fixture.dog, $fixture.foreignB)
     $allFeatures.SetValue($fixture.dogSelection, $fixture.dogOriginal)
+    $fixture.allySelection = New-Live $selectionType
+    $fixture.allyOriginal = Feature-Array @($fixture.foreignC, $fixture.dog, $fixture.foreignA)
+    $allFeatures.SetValue($fixture.allySelection, $fixture.allyOriginal)
     $fixture.combatLists = @((New-Live $selectionType), (New-Live $selectionType), (New-Live $selectionType))
     $fixture.combatOriginal = @{}
     foreach ($list in $fixture.combatLists) {
@@ -138,6 +141,8 @@ function New-Registered([bool]$WithArchery) {
     $dogLease = $leaseType.GetConstructor([Type[]]@($featureArrayType, $featureType)).Invoke(@($fixture.dogOriginal, $fixture.ridingDog))
     $pairType = [Collections.Generic.KeyValuePair``2].MakeGenericType($selectionType, $leaseType)
     (Field 'ridingDogSelections').GetValue($service).Add($pairType.GetConstructor([Type[]]@($selectionType, $leaseType)).Invoke(@($fixture.dogSelection, $dogLease)))
+    (Field 'animalAllySelection').SetValue($service, $fixture.allySelection)
+    (Field 'animalAllyLease').SetValue($service, $leaseType.GetConstructor([Type[]]@($featureArrayType, $featureArrayType)).Invoke(@($fixture.allyOriginal, (Feature-Array @($fixture.ridingDog, $fixture.horse)))))
     $required = Selection-Array @($fixture.combatLists[0], $fixture.combatLists[1])
     (Field 'mountedCombatPublication').SetValue($service, $setCtor.Invoke(@((Selection-Array $fixture.combatLists), $required, $fixture.combat, $fixture.archery, $fixture.shield, $read, $write)))
     $fixture.service = $service
@@ -156,6 +161,8 @@ function Assert-Matches($Fixture, [bool]$Retained, [string]$Label) {
     }
     $dogExpected = if ($Retained) { @($Fixture.dogOriginal) + @($Fixture.ridingDog) } else { @($Fixture.dogOriginal) }
     if (-not (Same $allFeatures.GetValue($Fixture.dogSelection) $dogExpected)) { $ok = $false; $detail += 'Riding Dog list differs' }
+    $allyExpected = if ($Retained) { @($Fixture.allyOriginal) + @($Fixture.ridingDog, $Fixture.horse) } else { @($Fixture.allyOriginal) }
+    if (-not (Same $allFeatures.GetValue($Fixture.allySelection) $allyExpected)) { $ok = $false; $detail += 'Animal Ally list differs' }
     if ((Desired $Fixture) -ne $Retained) { $ok = $false; $detail += ('stored desired state ' + (Desired $Fixture)) }
     Check $ok ($Label + ' (root retains ' + $(if ($Retained) { 'enabled' } else { 'disabled' }) + ')' + $(if ($detail) { ': ' + ($detail -join '; ') } else { '' }))
 }
@@ -224,6 +231,22 @@ Check (-not (Desired $f)) 'the stored desired state stays disabled'
 $allFeatures.SetValue($required, $requiredOriginal); Undo-Drift $f
 Check (Set-Enabled $f $true) 'once both lists are back the enable succeeds'
 Assert-Matches $f $true 'the later successful enable publishes Mounted Combat, Mounted Archery and Mounted Shield'
+
+# Another mod changes the Animal Ally list: the switch does what was asked everywhere else, both ways, reports it each time and never writes
+# that list; once the list is back the next call treats it like the others.
+$ally = New-Registered $true
+Check (Set-Enabled $ally $true) 'Animal Ally: the first enable succeeds'
+$allyOffered = $allFeatures.GetValue($ally.allySelection)
+$allyDrift = Feature-Array (@($ally.foreignB) + @($allyOffered))
+$allFeatures.SetValue($ally.allySelection, $allyDrift)
+Check (Set-Enabled $ally $false) 'Animal Ally changed outside KMC: the disable still succeeds'
+Check ([object]::ReferenceEquals($allFeatures.GetValue($ally.allySelection), $allyDrift)) 'Animal Ally changed outside KMC: the disable does not write the list'
+Check (Set-Enabled $ally $true) 'Animal Ally changed outside KMC: the enable still succeeds'
+Check ([object]::ReferenceEquals($allFeatures.GetValue($ally.allySelection), $allyDrift)) 'Animal Ally changed outside KMC: the enable does not write the list'
+Check (@($lines | Where-Object { $_ -clike "Error: Animal Ally's list changed outside KMC*" }).Count -eq 2) 'Animal Ally changed outside KMC: each switch reports it once'
+$allFeatures.SetValue($ally.allySelection, $allyOffered)
+Check (Set-Enabled $ally $false) 'Animal Ally: the disable after the list is back succeeds'
+Assert-Matches $ally $false 'Animal Ally: every list is exactly its original again'
 
 # PN4-F3: the terminal stop's suspension, through the service's own methods. Mounted Shield leaves every list (so the native
 # CanSelect, whose first test is membership in the selection's own AllFeatures, refuses it on any list, prerequisite-ignoring

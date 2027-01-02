@@ -280,6 +280,7 @@ sealed class ErrorLog : UberLogger.ILogger
         // What the mod catches and reports goes to the mod manager's log.
         var reports = typeof(UnityModManager.ModEntry.ModLogger);
         Listen(reports.GetMethod("Log", new[] { typeof(string) }), nameof(ModLine));
+        Listen(reports.GetMethod("Warning"), nameof(ModLine));
         Listen(reports.GetMethod("Error"), nameof(ModError));
         Listen(reports.GetMethod("Critical"), nameof(ModError));
         Listen(reports.GetMethod("LogException", new[] { typeof(string), typeof(Exception) }), nameof(ModException));
@@ -615,6 +616,9 @@ sealed class GameWorld
         if (!mod.OnToggle(mod, false)) throw new InvalidOperationException("The mod did not switch off.");
         riding.Clear();
     }
+
+    // The same switch for a world without a pair, with the mod's own answer: whether it did what was asked.
+    public bool Switch(bool on) => mod.OnToggle(mod, on);
 
     // Mounting and dismounting: the mod's own, as its actions run them.
     public void Mount(UnitEntityData rider, UnitEntityData mount)

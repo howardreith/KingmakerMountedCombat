@@ -41,15 +41,18 @@ $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native)
 $offered = '^(1 Tactician\.Selection|2 Order\.Sword\.Honor(Alignment|Save)Selection|(6|12|18) Gendarme\.CombatSelection|8 Order\.BonusMountedFeatSelection|([3579]|1[13579]) 247a4068296e8be42890143f451b4b45)\z'
 # The Druid's bond at 1 and the Ranger's at 4, each with the list of companions it opens.
 $druid = '^1 (3830f3630a33eba49b60f511b4c8f2a8|571f8434d98560c43935e132df65fe76)\z'; $ranger = '^4 (b705c5184a96a84428eeb35ae2517a14|ee63330662126374e8785cc901941ac7)\z'
+# The Wizard's own feats of Call of the Wild's Animal Ally plans: Skill Focus at 3, the feat and its companion at 5, Boon Companion at 7.
+$wizard = '^(3 (247a4068296e8be42890143f451b4b45|c9629ef9eebb88b479b2fbc5e836656a)|5 (247a4068296e8be42890143f451b4b45|cdf20424f0ed4e70bc80fd35bfc8a65e)|7 247a4068296e8be42890143f451b4b45)\z'
 $paladin = '^6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a42)\z'
 function Get-StrayChoices($Plan) {
     foreach ($holder in @($Plan.actors.PSObject.Properties | ForEach-Object { $_.Value }) + @($Plan.steps)) {
         $held = $holder.PSObject.Properties['choices']; if ($null -eq $held) { continue }
         $class = $holder.PSObject.Properties['class']; $lists = switch -CaseSensitive ([string]$(if ($null -ne $class) { $class.Value } else { 'none' })) { 'Paladin' { $paladin } 'Druid' { $druid } 'Ranger' { $ranger } default { $offered } }
+        if ([string]$Plan.name -clike 'ally-*') { $lists = $wizard }
         foreach ($level in $held.Value.PSObject.Properties) { foreach ($choice in $level.Value.PSObject.Properties) { if (($level.Name + ' ' + $choice.Name) -cnotmatch $lists) { $level.Name + ' ' + $choice.Name } } }
     }
 }
-$old = '{"actors":{"second":{"choices":{"6":{"41c8486641f7d6d4283ca9dae4147a9f":"ac57069b6bf8c904086171683992a92a"},"7":{"Gendarme.CombatSelection":"x"}}}},"steps":[]}' | ConvertFrom-Json
+$old = '{"name":"old","actors":{"second":{"choices":{"6":{"41c8486641f7d6d4283ca9dae4147a9f":"ac57069b6bf8c904086171683992a92a"},"7":{"Gendarme.CombatSelection":"x"}}}},"steps":[]}' | ConvertFrom-Json
 Check ((@(Get-StrayChoices $old) -join ';') -ceq '6 41c8486641f7d6d4283ca9dae4147a9f;7 Gendarme.CombatSelection') 'a choice from a list the level does not offer is found'
 foreach ($row in $manifest.plans) {
     $run = [string]$row.runs[0]; $selection = $null
@@ -137,7 +140,7 @@ Check ($null -eq (Reason { & powershell.exe -NoProfile -ExecutionPolicy Bypass -
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 29 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 30 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 17 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and

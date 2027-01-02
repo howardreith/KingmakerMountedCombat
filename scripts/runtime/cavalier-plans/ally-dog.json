@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "name": "ally-dog",
+  "purpose": "The comparison for ally-horse: by the same feat at the same level a halfling Wizard takes this mod's Riding Dog and rides it, and a human Wizard the game's own Dog, which shows the same shared ranks and levels as the Horse of ally-horse.",
+  "cases": [
+    "before the feat there is no companion and no Mount",
+    "both Wizards take their dog from the feat's own list",
+    "the halfling rides the Riding Dog",
+    "the stock Dog has the same ranks and levels as the Horse",
+    "released"
+  ],
+  "actors": {
+    "rider": {"class": "Wizard", "race": "halfling", "level": 4, "choices": {"3": {"247a4068296e8be42890143f451b4b45": "c9629ef9eebb88b479b2fbc5e836656a", "c9629ef9eebb88b479b2fbc5e836656a": "6507d2da389ed55448e0e1e5b871c013"}}},
+    "second": {"class": "Wizard", "race": "human", "level": 4, "choices": {"3": {"247a4068296e8be42890143f451b4b45": "c9629ef9eebb88b479b2fbc5e836656a", "c9629ef9eebb88b479b2fbc5e836656a": "6507d2da389ed55448e0e1e5b871c013"}}}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "take", "do": "levelUp", "actor": "rider", "to": 5, "grants": "RidingDog", "choices": {"5": {"247a4068296e8be42890143f451b4b45": "cdf20424f0ed4e70bc80fd35bfc8a65e", "cdf20424f0ed4e70bc80fd35bfc8a65e": "5c8e2b9a417f4d63a1d07e3bf26c9184"}}},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "on", "do": "observe", "units": ["rider", "riderMount"]},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 8},
+    {"id": "back", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "stock-take", "do": "levelUp", "actor": "second", "to": 5, "grants": "Dog", "choices": {"5": {"247a4068296e8be42890143f451b4b45": "cdf20424f0ed4e70bc80fd35bfc8a65e", "cdf20424f0ed4e70bc80fd35bfc8a65e": "f894e003d31461f48a02f5caec4e3359"}}},
+    {"id": "stock-sixth", "do": "levelUp", "actor": "second", "to": 6},
+    {"id": "stock-seventh", "do": "levelUp", "actor": "second", "to": 7},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "5c8e2b9a417f4d63a1d07e3bf26c9184"},
+    {"id": "stock-release", "do": "inject", "unit": "second", "remove": "f894e003d31461f48a02f5caec4e3359"}
+  ]
+}

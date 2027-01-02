@@ -1,0 +1,79 @@
+# What the readers of the ally plans share (cavalier-plans/ally-*.assert.ps1): a Wizard takes Call of the Wild's feat Animal Ally and a companion from its own list, by
+# the native level-up alone. The shared rank is the character's level less 3,
+# or the whole level with Boon Companion (Call of the Wild's own rule, SetAnimalCompanionRankToCharacterLevel).
+# Every option of the feat in order: Call of the Wild's five, then this mod's two.
+$script:AllyOptions = '472091361cf118049a2b4339c4ea836a','f894e003d31461f48a02f5caec4e3359','e992949eba096644784592dc7f51a5c7','2ee2ba60850dd064e8b98bf5c2c946ba','67a9dc42b15d0954ca4689b13e8dedea',
+    '5c8e2b9a417f4d63a1d07e3bf26c9184','7db7c50677e39f09feef56f3831fc723'
+$script:AllySkillFocus = '6507d2da389ed55448e0e1e5b871c013'; $script:AllyBoon = '8fc01f06eab4dd946baa5bc658cac556'; $script:AllyShieldBuff = '9c0fa9b438ada3f43864be8dd8b3e741'; $script:AllyHorseGrowth = '98e651899e6278d938de77af1d69bd32'
+
+function Test-AllyFeature($Sheet, [string]$Guid) { return @($Sheet.features | Where-Object { @(([string]$_).Split(':')) -ccontains $Guid }).Count -eq 1 }
+function Get-AllyLevel($Levels, [int]$Level) { $row = @($Levels | Where-Object { $_.nextLevel -eq $Level }); if ($row.Count -ne 1) { throw "Level $Level was committed $($row.Count) times." }; return $row[0] }
+# What the feat asked at one level, just before the level was committed: each rule by its type, and the feat's whole answer.
+function Get-AllyRules($Row, [string]$When) {
+    $rules = @($Row.ally | Where-Object { $_.when -ceq $When }); if ($rules.Count -ne 1) { throw "Level $($Row.nextLevel) shows the feat's rules $($rules.Count) times ($When)." }
+    Assert-KmcPlanEqual $rules[0].level $Row.nextLevel "the character level the feat was asked at"
+    return $rules[0]
+}
+function Assert-AllyRule($Rules, [string]$Type, [bool]$Met, [string]$What) {
+    $named = @($Rules.rules | Where-Object { $_[0] -ceq $Type }); if ($named.Count -ne 1) { throw "$What shows $($named.Count) rules of the type $Type." }
+    Assert-KmcPlanEqual $named[0][1] $Met "$What $Type"
+}
+function Assert-AllyOptions($Rules, [string]$What) {
+    foreach ($key in 'options','items') { if ((@($Rules.$key) -join ',') -cne ($script:AllyOptions -join ',')) { throw "$What lists as its ${key}: $(@($Rules.$key) -join ', ')." } }
+}
+# The level predicate by itself: not at 3, although the level has a feat; at 4, although it has none.
+function Assert-AllyLevelRule($Record, [string]$Name) {
+    $third = Get-AllyRules (Get-AllyLevel $Record.levels 3) 'filled'; Assert-AllyRule $third 'PrerequisiteCharacterLevel' $false "$Name at 3"; Assert-KmcPlanEqual $third.meets $false "$Name qualifies at 3"
+    $fourth = Get-AllyRules (Get-AllyLevel $Record.levels 4) 'filled'; Assert-AllyRule $fourth 'PrerequisiteCharacterLevel' $true "$Name at 4"
+    return $fourth
+}
+# The level that takes the feat: what the player's list held, what was taken, and the one animal that came.
+function Assert-AllyTaken($Run, [string]$Step, [string]$Name, [string]$Kind, [string]$Option) {
+    $result = (Get-KmcPlanRow $Run $Step).result; $level = Get-AllyLevel $result.levels 5; $want = $script:KmcAllyKinds[$Kind]; $pet = $Run.units.($Name + 'Mount').id
+    $rules = Get-AllyRules $level 'feat'; Assert-AllyOptions $rules "$Name at 5"; Assert-KmcPlanEqual $rules.meets $true "$Name qualifies at 5"
+    foreach ($type in 'PrerequisiteCharacterLevel','PrerequisiteFeature','PrerequisitePet') { Assert-AllyRule $rules $type $true "$Name at 5" }
+    if (@($level.BasicFeatSelectionOffered) -cnotcontains 'AnimalAllyFeatureSelection') { throw "The feat list of level 5 does not offer Animal Ally to $Name." }
+    $offered = @($level.AnimalAllyFeatureSelectionOffered); foreach ($must in 'AnimalCompanionFeatureHorse','AnimalCompanionFeatureRidingDog','AnimalCompanionFeatureDog') { if (@($offered | Where-Object { $_ -ceq $must }).Count -ne 1) { throw "$Name could select: $($offered -join ', ')." } }
+    if ((@(@($level.choices) | Where-Object { $_ -clike 'BasicFeatSelection=*' -or $_ -clike 'AnimalAlly*' }) -join ';') -cne "BasicFeatSelection=AnimalAllyFeatureSelection;AnimalAllyFeatureSelection=$Option") { throw "$Name chose $(@($level.choices) -join ', ')." }
+    Assert-KmcPlanEqual $result.companion.id $pet "$Name companion"; Assert-KmcPlanEqual $result.companion.blueprint $want[1] "$Name animal"; Assert-KmcPlanEqual $result.companion.master $Run.units.$Name.id "$Name as the animal's master"
+    Assert-AllyRow $Run $Step $Name $Kind 5 2 3 0
+    "    offered to ${Name}: $($offered -join ', ')"
+}
+# One level of the owner: first what the level itself gave, then what the animal's own level-ups made of it. Always one animal, one source, one owner.
+function Assert-AllyRow($Run, [string]$Step, [string]$Name, [string]$Kind, [int]$Level, [int]$Rank, [int]$PetLevel, [int]$Upgrades) {
+    $result = (Get-KmcPlanRow $Run $Step).result; $want = $script:KmcAllyKinds[$Kind]; $owner = $Run.units.$Name.id; $pet = $Run.units.($Name + 'Mount').id
+    $rows = @($result.companionLevels | Where-Object { $_.ownerLevel -eq $Level }); if ((@($rows | ForEach-Object { $_.when }) -join ',') -cne 'granted,advanced') { throw "$Step shows the companion of $Name at level $Level as $(@($rows | ForEach-Object { $_.when }) -join ',')." }
+    foreach ($row in $rows) {
+        $what = "$Name at $Level ($($row.when))"; $tie = $row.ownership
+        Assert-KmcPlanEqual $row.feature $want[0] "$what granting feature"; Assert-KmcPlanEqual $row.blueprint $want[1] "$what animal"; Assert-KmcPlanEqual $row.id $pet "$what companion"; Assert-KmcPlanEqual $row.rank $Rank "$what shared rank"
+        foreach ($key in 'petId','spawnedId') { Assert-KmcPlanEqual $tie.$key $pet "$what $key" }; foreach ($key in 'owner','masterId','master') { Assert-KmcPlanEqual $tie.$key $owner "$what $key" }
+        Assert-KmcPlanEqual $tie.sources 1 "$what companion features"; Assert-KmcPlanEqual $tie.active $true "$what active feature"; if ((@($tie.ofOwner) -join ',') -cne $pet) { throw "$what has the animals $(@($tie.ofOwner) -join ', ')." }
+    }
+    $done = $rows[1]; $what = "$Name at $Level"
+    Assert-KmcPlanEqual $done.level $PetLevel "$what companion level"; Assert-KmcPlanEqual $done.canLevelUp $false "$what companion still due"; Assert-KmcPlanEqual $done.upgradeRank $Upgrades "$what upgrades"; Assert-KmcPlanEqual $done.upgraded ($Upgrades -gt 0) "$what grown"
+    if ($rows[0].level -gt $done.level -or -not (Test-KmcPlanInteger $done.experience)) { throw "$what shows no experience, or the animal lost a level." }
+    if ($Kind -ceq 'Horse') {
+        Assert-KmcPlanEqual $done.size 'Large' "$what size"; Assert-KmcPlanEqual $done.upgrade $script:AllyHorseGrowth "$what growth"
+        foreach ($stat in 'Strength','Constitution') { if ((@($done.$stat.upgrade) -join ',') -cne $(if ($Upgrades) { '2' } else { '' })) { throw "$what gains $stat from its growth: $(@($done.$stat.upgrade) -join ',')." } }
+    }
+    "    ${what}: rank $($done.rank), companion level $($rows[0].level) then $($done.level), growth $($done.upgradeRank)"
+}
+# Mounted, moved and on foot again, with the one animal the feat gave.
+function Assert-AllyRide($Run, [string]$Name, [string]$Mount, [string]$Move, [string]$Dismount, [double]$Way) {
+    $pair = (Get-KmcPlanRow $Run $Mount).result.pair; if ($pair.rider -cne $Run.units.$Name.id -or $pair.mount -cne $Run.units.($Name + 'Mount').id) { throw "$Mount attached another pair." }
+    $ride = Get-KmcPlanRow $Run $Move; $unit = $Name + 'Mount'
+    $from = @($ride.before | Where-Object { $_.unit -ceq $unit })[0].at; $to = @($ride.after | Where-Object { $_.unit -ceq $unit })[0].at
+    $rode = [Math]::Sqrt([Math]::Pow($to[0] - $from[0], 2) + [Math]::Pow($to[2] - $from[2], 2)); if ($rode -lt $Way) { throw "$Name rode $([Math]::Round($rode, 2)) m, not $Way." }
+    Assert-KmcPlanEqual (Get-KmcPlanRow $Run $Dismount).result.dismounted $true "$Name dismounted"
+}
+# The spell is the caster's own: it may go to himself and to his own animal, never to another ally, and its effect is on that animal alone.
+function Assert-AllyShared($Run, [string]$Prepare, [string]$Cast, [string]$Name, [string]$Other) {
+    $ready = (Get-KmcPlanRow $Run $Prepare).result; Assert-KmcPlanEqual $ready.prepared $true 'the prepared spell'; if ($ready.slots -lt 1) { throw 'No slot holds the spell.' }
+    $row = (Get-KmcPlanRow $Run $Cast).result; $pet = $Name + 'Mount'; $may = @{}; foreach ($pair in @($row.allowed)) { $may[[string]$pair[0]] = $pair[1] }
+    if ($may.Count -ne 3) { throw 'The spell was not asked of the caster, the animal and the other ally.' }
+    Assert-KmcPlanEqual $may[$Name] $true 'the spell on its caster'; Assert-KmcPlanEqual $may[$pet] $true 'the spell on his own animal'; Assert-KmcPlanEqual $may[$Other] $false 'the spell on another ally'
+    Assert-KmcPlanEqual $row.acted $true 'the cast'; if (-not (Test-AllyShield $Run $Cast $pet)) { throw 'The animal does not have the shared spell.' }
+    foreach ($none in $Name, $Other) { if (Test-AllyShield $Run $Cast $none) { throw "$none has the spell that was cast on the animal." } }
+}
+function Test-AllyShield($Run, [string]$Step, [string]$Unit) { return @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { $_.unit -ceq $Unit -and (Get-KmcPlanGuid $_.buff) -ceq $script:AllyShieldBuff }).Count -gt 0 }
+function Assert-AllyReleased($Run, [string]$Step, [string]$Name) { Assert-KmcPlanEqual (Get-KmcPlanRow $Run $Step).result.released $Run.units.($Name + 'Mount').id "$Name released companion" }

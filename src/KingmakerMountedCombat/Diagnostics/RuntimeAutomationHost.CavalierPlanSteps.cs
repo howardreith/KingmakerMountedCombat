@@ -47,9 +47,9 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind model" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners with" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
-            { "mount", "actor loses traced fades of left refuse target seatless" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "mount", "actor loses traced fades of left refuse target seatless" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse prepared other" }, { "prepare", "actor ability" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item meanwhile" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
-            { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
+            { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount grants" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "shortcut", "actor" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
         };
@@ -87,7 +87,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "mount": return (bool?)step["traced"] == true ? PlanTracedMount(actor, step, result) : refuse ? PlanRefusedMount(actor, target ?? actor.Descriptor.Pet, result) : step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
-                case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
+                case "prepare": return AllyPrepare(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), result);
+                case "cast": return (bool?)step["prepared"] == true ? AllyCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, step["other"] == null ? null : PlanUnit(step["other"]), refuse, result) :
+                    PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
                 case "attack": return PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
                 case "stop": return PlanStop(actor, result);
                 case "charge": return (string)step["during"] == "use"
@@ -1221,10 +1223,10 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private PlanStart planStart;
 
-        private IEnumerator PlanCast(UnitEntityData actor, BlueprintAbility blueprint, UnitEntityData target, bool refuse, JObject result, bool stockCharge = false, string opens = null)
+        private IEnumerator PlanCast(UnitEntityData actor, BlueprintAbility blueprint, UnitEntityData target, bool refuse, JObject result, bool stockCharge = false, string opens = null, AbilityData given = null)
         {
             result["ability"] = CavalierPlanTrace.Of(blueprint);
-            var data = PlanAbility(actor, blueprint);
+            var data = given ?? PlanAbility(actor, blueprint);
             result["held"] = data != null;
             // Why it can or cannot be used, before anything is ordered: the caster's own conditions and the ability's pool.
             var pool = blueprint.GetComponent<AbilityResourceLogic>();
@@ -2158,7 +2160,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var build = planBuilds[PlanName(actor)];
             var before = build.Levels.Count;
             var own = build.ClassFor(1);
-            if (step["class"] == null && !ReferenceEquals(own, graph.Class)) yield return PlanOwnerLevel(game, actor, own, build, step, (int)step["to"], result);
+            if (step["class"] == null && own.AssetGuid == AllyWizardGuid) yield return AllyLevels(game, actor, build, step, (int)step["to"], (string)step["grants"], result);
+            else if (step["class"] == null && !ReferenceEquals(own, graph.Class)) yield return PlanOwnerLevel(game, actor, own, build, step, (int)step["to"], result);
             else
             {
                 // Each SelectClass is a new choice. The offer used to hire this rider has

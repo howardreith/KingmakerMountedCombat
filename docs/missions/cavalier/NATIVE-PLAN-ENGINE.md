@@ -305,6 +305,21 @@ After the save, and again after the load in a new process, nobody gives an order
 | `actions-lion` | a mounted Lion of level 15 and a Paw of level 8 on foot: Challenge, For the King and Tactician from level 9 as swift actions, Lion's Call, Tactician below level 9 and Danger Ward as standard actions, and the toggles of Mighty Charge and Danger Ward Reaction as free | the ward's third kind (the same blueprint shape); what the abilities do (`lion-call`, `lion-share`, `paw-turns`); the reaction's own swift action (`paw-turns`, `paw-reaction`) |
 | `actions-flame` | a mounted Flame and a Cockatrice on foot, both of level 15, the second then retrained to the Sword: Challenge, the continuation and Knight's Challenge as swift actions, Blaze of Glory and Dazzling Display as standard actions, Moment of Triumph and the toggle of Daunting Success as free | the swift action Daunting Success takes at a critical (`flame-l15`, `flame-turns`); a mounted charge's full round (`charge-tb`, `charge-joint`); that an ability is refused while its action is spent |
 
+## Animal Ally plans
+
+The plans named `ally-*` are the only ones that hire a Wizard: `"rider": {"class": "Wizard", "race": "human", "level": 4, "choices": {...}}`. He has no order, no mount and, until a declared level, no companion. They need Call of the Wild, so they run with the machine's own mods. Code: `RuntimeAutomationHost.AllyPlan.cs`; rules and readers: `scripts/runtime/AllyPlan.ps1`, `Assert-AllyCompanion.ps1`; offline: `Test-AllyPlan.ps1`.
+
+- `levelUp` with `"grants": "Horse"` (or `RidingDog`, `Dog`) is the one level that may bring a companion. Its choices must be the ordinary feat slot, the feat Animal Ally and that animal. The engine admits the animal only if that list's own record holds the choice, one feature grants it, and owner, feature and animal name each other; it names it `<actor>Mount`. Any other level must keep what was there.
+- His levels put every point into Intelligence and learn spells through the builder's own controller, Shield first. Each level from 3 on records what the feat asked and how each rule answered (`ally`).
+- `prepare` puts one known spell into the spellbook's slots, `rest` makes it ready, and `cast` with `"prepared": true` casts it from there; `other` names an ally who is only asked whether the spell could go to him.
+- Nothing may be injected except the release of the companion at the end.
+
+| Plan | Shows | Not covered |
+| --- | --- | --- |
+| `ally-horse` | a human and a halfling Wizard take the Horse at 5 and ride at once; Shield shared with the Horse alone; ranks 2, 3, 4 and with Boon Companion 7, one growth; no second companion | retraining, a cold load, a later class with a companion, the visible menu |
+| `ally-dog` | the same feat with the Riding Dog, ridden by a halfling, and with the stock Dog as the comparison for the ranks | a human on a dog |
+| `ally-controls` | a Wizard without Skill Focus (Lore Nature) is refused the feat at 5 for that alone | the other exclusions of the feat |
+
 ## Adding a plan
 
 Write the JSON and its assertion script, run `Test-CavalierPlan.ps1 -UpdateManifest` to set the hash, add the run IDs, then have plan, manifest and assertions reviewed and packaged. Expected totals come from the trace's own dice and bonuses, never from constants that repeat the plan.
