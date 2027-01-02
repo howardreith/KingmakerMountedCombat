@@ -630,7 +630,13 @@ Check ((Get-KmcPublicPlannedScenario 'CAV08-PUBLIC-CREATE-01') -ceq '' -and (Get
 
 # ---- The private candidate, on a small repository with the same history: reviewed source, the switch commit, and main without either.
 $repo = Join-Path $lab 'repo'; $file = Join-Path $repo $KmcPublicSwitchFile; [void][IO.Directory]::CreateDirectory((Split-Path $file))
-function In-Repo { $ErrorActionPreference = 'Continue'; $out = & git.exe -C $repo -c core.autocrlf=false -c user.name=gate -c user.email=gate@invalid -c commit.gpgsign=false @args 2>$null; if ($LASTEXITCODE -ne 0) { throw ('git ' + ($args -join ' ')) }; return $out }
+# Whoever runs this may have told git by GIT_DIR, GIT_INDEX_FILE and the like to work elsewhere, or have hooks: this small repository knows nothing of them.
+function In-Repo {
+    $ErrorActionPreference = 'Continue'; $told = @(Get-ChildItem Env: | Where-Object { $_.Name -like 'GIT_*' }); foreach ($one in $told) { Remove-Item -LiteralPath ('Env:' + $one.Name) }
+    try { $out = & git.exe -C $repo -c core.autocrlf=false -c core.fsmonitor=false -c ('core.hooksPath=' + (Join-Path $repo 'no-hooks')) -c user.name=gate -c user.email=gate@invalid -c commit.gpgsign=false @args 2>$null; $code = $LASTEXITCODE }
+    finally { foreach ($one in $told) { Set-Item -LiteralPath ('Env:' + $one.Name) -Value $one.Value } }
+    if ($code -ne 0) { throw ('git ' + ($args -join ' ')) }; return $out
+}
 function Put-Switch([string]$Value, [string]$Extra = '') { [IO.File]::WriteAllText($file, "class A {`r`n" + ($KmcPublicSwitchLine -f $Value) + "`r`n}`r`n" + $Extra) }
 function Commit([string]$Message) { [void](In-Repo add -A); [void](In-Repo commit -q -m $Message); return (In-Repo rev-parse HEAD) }
 $dlls = @{}
@@ -644,7 +650,7 @@ $install = $probeLayout.kingmakerInstallDir
 Check ((Read-KmcPublicSwitch ([IO.File]::ReadAllBytes($dlls['true'])) $install) -and -not (Read-KmcPublicSwitch ([IO.File]::ReadAllBytes($dlls['false'])) $install) -and (Why { Read-KmcPublicSwitch ([IO.File]::ReadAllBytes($dlls['Other()'])) $install }) -cmatch 'unknown way') 'the switch is read from the DLL itself: on, off, and refused when it is set in any other way'
 $source = [regex]::Match([IO.File]::ReadAllText((Join-Path $repoRoot $KmcPublicSwitchFile)), '(?m)^ *internal static readonly bool OfferedInOrdinaryPlay = (true|false);\r?$')
 Check ($source.Success -and (Read-KmcPublicSwitch ([IO.File]::ReadAllBytes($dll)) $install) -eq ($source.Groups[1].Value -ceq 'true') -and $source.Value.TrimEnd("`r") -ceq ($KmcPublicSwitchLine -f $source.Groups[1].Value)) ('the built product has the switch of its source, ' + $source.Groups[1].Value + ', on the line the launcher expects')
-[void](& git.exe init -q $repo); Put-Switch 'false'; [void](Commit 'reviewed'); [void](In-Repo branch main); [void](In-Repo update-ref refs/remotes/origin/main HEAD)
+[void](In-Repo init -q -b reviewed --template= .); Put-Switch 'false'; [void](Commit 'reviewed'); [void](In-Repo branch main); [void](In-Repo update-ref refs/remotes/origin/main HEAD)
 $state = @{ dll = 'true'; commit = $null; branch = $null }
 function Candidate([scriptblock]$Change, [string]$Alias) {
     [void](In-Repo checkout -q --detach main); & $Change; $head = In-Repo rev-parse HEAD; $branch = if ($Alias) { $Alias } else { 'codex/mounted-combat-cavalier-sprint08-' + $head.Substring(0, 8) }
@@ -669,15 +675,17 @@ function Released([scriptblock]$Main, [scriptblock]$Beyond, [string]$Alias = '')
 }
 $work = { [IO.File]::WriteAllText((Join-Path $repo 'other.txt'), 'work'); [void](Commit 'work') }; $beside = Join-Path (Split-Path $file) 'B.cs'
 # Whoever runs git may have these set. They are written into this small repository's own file by its name: GIT_CONFIG would lead a plain 'git config' into somebody else's.
-$odd = Join-Path $repo '.git\config'; foreach ($set in @('grep.lineNumber','true'), @('grep.column','true'), @('color.ui','always')) { [void](In-Repo config --file $odd $set[0] $set[1]) }
+$odd = Join-Path $repo '.git\config'; foreach ($set in @('grep.lineNumber','true'), @('grep.column','true'), @('color.ui','always'), @('diff.noprefix','true')) { [void](In-Repo config --file $odd $set[0] $set[1]) }
 $why = Released $null $work; Check ($why -ceq '') ('the launcher admits a commit beyond a main that offers the class' + $(if ($why) { ': ' + $why } else { '' }))
 $why = Candidate { Put-Switch 'true'; [void](Commit 'switch') } ''; Check ($why -ceq '') ('the launcher admits the switch commit before a main without the class, whatever git is set to' + $(if ($why) { ': ' + $why } else { '' }))
-foreach ($name in 'grep.lineNumber','grep.column','color.ui') { [void](In-Repo config --file $odd --unset $name) }   # and the rest is asked as it was before
+foreach ($name in 'grep.lineNumber','grep.column','color.ui','diff.noprefix') { [void](In-Repo config --file $odd --unset $name) }   # and the rest is asked as it was before
 foreach ($case in @(
     @('the released main itself','is on main',$null,{ }), @('a build that switches the class off again','not hold the same one switch',$null,{ Put-Switch 'false'; [void](Commit 'off') }),
     @('a second file that sets the switch','not hold the same one switch',$null,{ [IO.File]::WriteAllText($beside, 'bool OfferedInOrdinaryPlay = false;'); [void](Commit 'beside') }),
     @('a switch set again on two lines','not hold the same one switch',$null,{ Put-Switch 'true' "class B { static B() {`r`n OfferedInOrdinaryPlay`r`n = false; } }`r`n"; [void](Commit 'two lines') }),
     @('a main that sets its switch again on two lines','not exactly the public switch',{ Put-Switch 'true' "class B { static B() {`r`n OfferedInOrdinaryPlay`r`n = false; } }`r`n" },$work),
+    @('a main whose static constructor takes the switch back','not exactly the public switch',{ [IO.File]::WriteAllText($file, "class CavalierClassService {`r`n" + ($KmcPublicSwitchLine -f 'true') + "`r`n static CavalierClassService() { OfferedInOrdinaryPlay &= false; }`r`n}`r`n") },$work),
+    @('a second part of the class with a static constructor','not hold the same one switch',$null,{ [IO.File]::WriteAllText($beside, 'partial class CavalierClassService { static CavalierClassService() { Other(); } }'); [void](Commit 'beside') }),
     @('a main that sets its switch again behind a comment','not exactly the public switch',{ Put-Switch 'true' "class B { static B() { OfferedInOrdinaryPlay /* off */ = false; } }`r`n" },$work),
     @('a main whose second file sets the switch','not exactly the public switch',{ [IO.File]::WriteAllText($beside, 'bool OfferedInOrdinaryPlay = true;') },$work))) {
     $why = Released $case[2] $case[3]; Check ($why -cmatch $case[1]) ('refused beyond a released main: ' + $case[0] + $(if ($why -cnotmatch $case[1]) { ' - said: ' + $why } else { '' }))
@@ -690,6 +698,10 @@ foreach ($case in @(@('in brackets','bool OfferedInOrdinaryPlay = (true);'), @('
     $why = Candidate { [IO.File]::WriteAllText($beside, $case[1]); [void](Commit 'elsewhere'); [void](In-Repo update-ref refs/remotes/origin/main HEAD); [void](In-Repo checkout -q --detach main); Put-Switch 'true'; [void](Commit 'switch') } ''; [void](In-Repo update-ref refs/remotes/origin/main main)
     Check ($why -cmatch 'on in main') ('refused: a switch commit beside a main that has it on ' + $case[0] + $(if ($why -cnotmatch 'on in main') { ' - said: ' + $why } else { '' }))
 }
+# What only reads the switch, or names it in a comment or in a text, gives it no value.
+$why = Released $null { [IO.File]::WriteAllText($beside, "class B { bool offered = A.OfferedInOrdinaryPlay /* from the field */; bool gate /* ordinary */ = true;`r`n // OfferedInOrdinaryPlay = false;`r`n string s = `"OfferedInOrdinaryPlay = false`"; bool same = A.OfferedInOrdinaryPlay == true; }"); [void](Commit 'readers') }
+Check ($why -ceq '') ('the launcher admits a build that reads the switch and speaks of it' + $(if ($why) { ': ' + $why } else { '' }))
+Check ((Candidate { Put-Switch 'false' " -- a/2;`r`n"; [void](Commit 'base'); Put-Switch 'true' " ++ b/2;`r`n"; [void](Commit 'switch') } '') -cmatch 'not exactly the public switch') 'refused: a switch commit whose second change looks like the head of a comparison'
 # The producer is asked together with the candidate, as the launcher does before its ledger: two candidates, each whole in itself, do not mix.
 $script:dry = @{}
 function Dry-Admission([string]$Commit, [string]$DllHash) {

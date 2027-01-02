@@ -131,6 +131,6 @@ The same services stay as a guard after the mod was taken out of a running game,
   saddle; the Grassland passed by once without touching anything and visited again; the former chest at the Fort, which has none; the Fort's chest opened and shut again; the Grassland emptied, thrown away as the story does it, entered
   again and found without a second suit; and at every look that no place left behind names the mod. The areas are entered by the game's own test starts, their enemies are taken out of the game and the zones of their story on the
   ground are switched off first. At the Fort, whose gate only the story opens, in the harbor, which the game joins to the town by a passage of its own, and in the Grassland, below the ledge of its entry, the walk begins at one of
-  the game's own entry points on that side, to which the test puts the party. The click on the container is handed to the game without the pointer. It proves the containers, not the way there.
+  the game's own entry points on that side, to which the test puts the member who opens the container. The click on the container is handed to the game without the pointer. It proves the containers, not the way there.
 - `scripts/Test-BardingSites.ps1`: that plan's rules and reader with made-up faults; with the game's own classes the row added once, beside other mods' rows, nothing on a list that differs, a
   place passed by, taken, made again, the former places in both orders, the mod switched off, unloaded and loaded again, and the removal check over the files of areas that were left.

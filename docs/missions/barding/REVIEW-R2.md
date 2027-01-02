@@ -178,6 +178,11 @@ Of `e27f08a9`: ready for live runs and for the draft. Two things to mend, both i
 Of `47565fc4`: ready for live runs, not for the draft. The launcher test wrote three git settings where a `GIT_CONFIG` of somebody else could have led them; it now names its own small repository's file. Main could still hold the switch in spellings the launcher did not know; it is now asked to hold the one line or nothing.
 The account of the cost game left out the wrong windows, and said too little of the game that failed before it; the walk at the Fort began at the door of the hall and not at the gate; and the Grassland is closed by the story after the battle, which is stricter than we wrote. All of it is corrected where it stands.
 
+### And its fifteenth reading
+
+Of `ad9440dc`: ready for live runs, not for the draft, for the same launcher test: a `GIT_DIR` or `GIT_INDEX_FILE` of somebody else could still lead the small repository's commits elsewhere. It now works without any of them, and without hooks. The launcher compares the files themselves instead of git's way of showing a change, passes over
+comments and texts, and knows a static constructor. Three sentences were put right.
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise
@@ -220,14 +225,14 @@ One game failed by its own plan and stays recorded as failed (laptop, run 531128
 take for this mod's list; and as nobody mounted, the trace of events was empty. All thirteen light designs were bought, worn and sold back for the written prices in it, through the game's own slot. The names are on the list now, the plans mount once, and `Test-CrowdedAttackPlans.ps1` asks every barding plan for its mod set.
 
 `barding-sites` (laptop, run 53168307963, 2d54731e) was played to its end, and its reader refused it in four checks. All four were the reader's own: it asked that every find be identified in the bags, which the game decides by a roll of a member with a rank in Knowledge (Arcana); it asked for the word Success at the end of a walk, where the
-game says Interrupt when the walk ends more than 0.3 m from its spot (here 0.53 m, beside the goods); and it did not know the ledge at the entry of the Flintrock Grassland, from which only the story takes the party down. The reader is right about these now, and asks in return that each walk begin at the one entry of its place. It accepts
+game says Interrupt when the walk ends more than 0.3 m from its spot (here 0.53 m, beside the goods); and it did not know the ledge at the entry of the Flintrock Grassland, from which only the story takes the party down. The reader is right about these now, and asks in return that the first walk at the Fort, in the harbor and in the Grassland begin at the one entry named for it. It accepts
 the same evidence, read with the list of plans of that build. The run stays recorded as failed, and a fresh one is to carry the criteria. What the ledge means for The Last Outrider is in [the places](SPRINT-05-LOOT.md) and is the owner's to decide.
 
 `barding-cost` failed twice, on the laptop (53149457892, 2d54731e) and on DATA (`cav08-plan-barding-cost-03`, 8a7dd89c): both times the plan ran out of its 480 seconds, because it counts frames and those were longer that day. On DATA the fight also missed one limit by a hair, with other work on the PC. Its six standing windows are half as long now and its limits are the same.
 So shortened it passed on DATA (`cav08-plan-barding-cost-04`, 7a5d6cd7), also by its first two rounds alone, as another session built on the PC during the third ([the cost](SPRINT-06-PLAYABLE.md)).
 
 **What "restored" means.** Mods, settings and saves are as they were after every game counted here, on both PCs. The game's own caches (its copies of the list of achievements, its logs of use) may be left rewritten, by the launcher's standing rule for them: in one of this review's first 14 games on DATA
-(`cav08-public-create-10`), and in 56 of the 100 games kept from OLD LAPTOP, those of the earlier drafts included.
+(`cav08-public-create-10`), and in 56 of the 100 games kept from OLD LAPTOP that have a record of them, those of the earlier drafts included (four older ones have none).
 
 @PLAYED@
 

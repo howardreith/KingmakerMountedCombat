@@ -92,12 +92,20 @@ function Get-KmcPublicPackageDll([string]$PackagePath, [string]$ExpectedSha256) 
     } finally { $zip.Dispose() }
 }
 
-# Every place in a commit's source that gives the switch a value, each as its whole line; with the name of its file if that is not the switch's own. Read from the files themselves,
-# so that neither a value on the next line, a comment before the equals sign, nor a setting of the one who runs git hides or changes one.
+# A source file of a commit, as git keeps it.
+function Get-KmcPublicText([string]$RepoRoot, [string]$Commit, [string]$Path) { return ((Invoke-KmcPublicGit $RepoRoot @('show','--no-color','--no-textconv',($Commit + ':' + $Path))).lines -join "`n") }
+
+# Every place in a commit's source that gives the switch a value, each as its whole line without comments; with the name of its file if that is not the switch's own. Read from the files themselves,
+# so that neither a value on the next line, a comment, nor a setting of the one who runs git hides or changes one. A field like this one gets its value where it is declared, or in the static constructor of
+# its class: any such constructor is named too, whatever it does.
 function Get-KmcPublicSwitchLines([string]$RepoRoot, [string]$Commit) {
-    $files = (Invoke-KmcPublicGit $RepoRoot @('grep','--no-color','--full-name','-l','-e','OfferedInOrdinaryPlay',$Commit,'--','src') @(0,1)).lines
-    return (@(foreach ($name in $files) { $path = $name.Substring($Commit.Length + 1); $text = (Invoke-KmcPublicGit $RepoRoot @('show','--no-color','--no-textconv',($Commit + ':' + $path))).lines -join "`n"
-        foreach ($found in [regex]::Matches($text, '(?m)^.*OfferedInOrdinaryPlay(?:\s|/\*[\s\S]*?\*/|//[^\n]*)*=(?![=>]).*$')) { $(if ($path -cne $KmcPublicSwitchFile) { $path + ': ' } else { '' }) + $found.Value.TrimEnd("`r") } }) -join '|')
+    $class = [IO.Path]::GetFileNameWithoutExtension($KmcPublicSwitchFile)
+    $files = (Invoke-KmcPublicGit $RepoRoot @('grep','--no-color','--full-name','-l','-e','OfferedInOrdinaryPlay','-e',$class,$Commit,'--','src') @(0,1)).lines
+    return (@(foreach ($name in $files) { $path = $name.Substring($Commit.Length + 1); $own = $path -ceq $KmcPublicSwitchFile
+        # Comments go, and what stands in quotation marks: neither gives a value.
+        $text = [regex]::Replace((Get-KmcPublicText $RepoRoot $Commit $path), '/\*[\s\S]*?\*/|//[^\n]*|\$?@\$?"(?:[^"]|"")*"|"(?:\\.|[^"\\\n])*"|''(?:\\.|[^''\\\n])+''', { param($m) if ($m.Value[0] -ceq [char]'/') { ' ' } else { '""' } })
+        foreach ($found in [regex]::Matches($text, '(?m)^.*OfferedInOrdinaryPlay\s*(?:[-+*/%&|^]|<<|>>)?=(?![=>]).*$')) { $(if ($own) { '' } else { $path + ': ' }) + $found.Value.TrimEnd("`r") }
+        foreach ($found in [regex]::Matches($text, '\bstatic\s+' + $(if ($own) { '\w+' } else { $class }) + '\s*\(\s*\)\s*(?:\{|=>)')) { $path + ': a static constructor' } }) -join '|')
 }
 
 function Assert-KmcPublicCandidate([string]$RepoRoot, [string]$PackagePath, $Manifest, [string]$GameRoot) {
@@ -113,13 +121,15 @@ function Assert-KmcPublicCandidate([string]$RepoRoot, [string]$PackagePath, $Man
         return
     }
     if (@((Invoke-KmcPublicGit $RepoRoot @('rev-list','--parents','-n','1','HEAD')).lines[0] -split ' ').Count -ne 2) { throw 'The switch commit has not exactly one parent.' }
-    # The commit changes the one line and nothing else.
+    # The commit changes the one line and nothing else: one file, and its text is the parent's with that line switched on.
     $changed = (Invoke-KmcPublicGit $RepoRoot @('diff','--no-color','--no-ext-diff','--no-textconv','--no-renames','--raw','HEAD~1','HEAD')).lines
-    $lines = @((Invoke-KmcPublicGit $RepoRoot @('diff','--no-color','--no-ext-diff','--no-textconv','--no-renames','-U0','HEAD~1','HEAD')).lines | Where-Object { $_ -cmatch '^[-+]' -and $_ -cnotmatch '^(--- a/|\+\+\+ b/)' } | ForEach-Object { $_.TrimEnd("`r") })
-    if ($changed.Count -ne 1 -or $changed[0] -cnotmatch ('^:100644 100644 [0-9a-f]+ [0-9a-f]+ M\t' + [regex]::Escape($KmcPublicSwitchFile) + '$') -or
-        $lines.Count -ne 2 -or $lines[0] -cne ('-' + ($KmcPublicSwitchLine -f 'false')) -or $lines[1] -cne ('+' + ($KmcPublicSwitchLine -f 'true'))) {
-        throw 'The last commit is not exactly the public switch.'
+    $one = $changed.Count -eq 1 -and $changed[0] -cmatch ('^:100644 100644 [0-9a-f]+ [0-9a-f]+ M\t' + [regex]::Escape($KmcPublicSwitchFile) + '$')
+    if ($one) {
+        $before = @((Get-KmcPublicText $RepoRoot 'HEAD~1' $KmcPublicSwitchFile) -split "`n"); $after = @((Get-KmcPublicText $RepoRoot 'HEAD' $KmcPublicSwitchFile) -split "`n")
+        $at = @(0..($before.Count - 1) | Where-Object { $_ -ge $after.Count -or $before[$_] -cne $after[$_] })
+        $one = $before.Count -eq $after.Count -and $at.Count -eq 1 -and $before[$at[0]].TrimEnd("`r") -ceq ($KmcPublicSwitchLine -f 'false') -and $after[$at[0]].TrimEnd("`r") -ceq ($KmcPublicSwitchLine -f 'true')
     }
+    if (-not $one) { throw 'The last commit is not exactly the public switch.' }
     # Main neither holds this commit nor has the switch on in any file: it holds the one line, switched off, or none, and nothing else that gives it a value.
     [void](Invoke-KmcPublicGit $RepoRoot @('rev-parse','--verify','--quiet','refs/remotes/origin/main'))
     if ((Invoke-KmcPublicGit $RepoRoot @('merge-base','--is-ancestor','HEAD','refs/remotes/origin/main') @(0,1)).code -eq 0) { throw 'The private candidate is on main.' }
