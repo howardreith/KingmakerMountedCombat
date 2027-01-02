@@ -4020,7 +4020,7 @@ public static partial class CavalierChassisProbe
                 // What the open window answers. Of a Cavalier, whose class asks no more: whether the class knows his animal. Of anybody else also whether the class can be taken, as
                 // the list asks it (of the character) and as the click does (of the copy), and whether the bond continues the animal and offers nothing else.
                 Func<bool> knows = () => Known(life.Owner, copy) && Known(life.Owner), takes = () => Admits(c, life.Owner) && Admits(c, copy), offers = () => Offered((BlueprintFeatureSelection)Get(graph, "BondSelection"), copy).SequenceEqual(new[] { (BlueprintFeature)Get(graph, "BondContinue") });
-                Func<bool> all = () => knows() && (bonds || takes() && offers()), none1 = () => !Known(life.Owner, copy) && !Known(life.Owner) && (bonds || !Admits(c, life.Owner) && !Admits(c, copy));
+                Func<bool> all = () => knows() && (bonds || takes() && offers()), none1 = () => !Known(life.Owner, copy) && !Known(life.Owner) && Admits(c, life.Owner) == bonds && Admits(c, copy) == bonds;
                 var wrapped = (Action)Invoke(type, "Wrap", life.OwnerUnit, (Action)(() => copy = Copied(a.Human, life, bonds ? c : null)));
                 life.Owner.Progression.Features.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, dog)); give(to, next); typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F).GetSetMethod(true).Invoke(next.Pet, new object[] { null }); created.Add(Queued(next.Pet));
                 life.Pet.Destroyed = true; master.SetValue(life.PetD, default(UnitReference)); link.SetValue(life.Owner, default(UnitReference));
@@ -4034,7 +4034,7 @@ public static partial class CavalierChassisProbe
                 {
                     bool first = contested ? none1() : all(), unwritten = nextFrame.Count == 1 && string.IsNullOrEmpty(life.Owner.PetUniqueId); int frames = 0, linkedOn = 0;
                     for (; frames < nextFrame.Count && frames < 2000; frames++) { if (frames == until) write.SetValue(null, new Func<bool>(() => true)); nextFrame[frames](); if (linkedOn == 0 && ReferenceEquals(life.Owner.Pet, next.Pet)) linkedOn = frames + 1; }
-                    Check(first && unwritten, title + (contested ? ": the animal is not known and no class is offered for it" : ": the class knows the animal from the first moment" + (bonds ? "" : ", can be taken and continues it") + ", and nothing is written yet"));
+                    Check(first && unwritten, title + (contested ? ": the animal is not known" + (bonds ? "; the Cavalier he is already may go on without it" : ", and he cannot become a Cavalier with it") : ": the class knows the animal from the first moment" + (bonds ? "" : ", can be taken and continues it") + ", and nothing is written yet"));
                     if (contested) { Check(linkedOn == 0 && frames == 3 && string.IsNullOrEmpty(life.Owner.PetUniqueId) && none1() && said.Count == 0, title + ": it is never linked"); continue; }
                     Check(linkedOn == until + 1 && frames == until + 1 && said.Count == 0, title + ": on the first frame after it the rider has the animal that still waits to be created (frame " + linkedOn + ", looks " + frames + ")");
                     Check(string.IsNullOrEmpty(copy.PetUniqueId) && all(), title + ": the same window, never closed, answers so still" + (bonds ? "" : ": Cavalier can be taken and the companion be continued"));

@@ -131,6 +131,7 @@ namespace KingmakerMountedCombat.Integration
                             return Current() && Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All, Everyone(game),
                                 CavalierExistingPetPrerequisite.WaitingUnit(id), write, out ready);
                         }
+                        // The answer cannot turn while that window is open: the game then runs nothing that makes a unit, gives one a master or changes the party.
                         turn.Ready = () => { try { Ask(false, out var ready); return ready; } catch (Exception) { return null; } };
                         Action look = null;
                         look = () =>

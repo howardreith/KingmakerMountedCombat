@@ -603,9 +603,9 @@ public static partial class CavalierChassisProbe
     // player takes the Cavalier there and continues the animal. Looked at, canceled, opened again and completed. late: a save is still being written at that moment, so the link waits while the
     // window is already open. The rider is in the party or waits elsewhere. What the engine makes is set by hand in the game's order: the animal in the creation queue, the copy with ids alone.
     public static string OlderPaw;
-    static void CatalogRetrained(Natives n, object graph, string who, BlueprintRace race, UnitDescriptor owner, UnitEntityData old, bool elsewhere, bool late)
+    static void CatalogRetrained(Natives n, object graph, string who, BlueprintRace race, UnitDescriptor owner, UnitEntityData old, bool elsewhere, bool late, bool hurried = false)
     {
-        who = "KI10A1 " + who + (elsewhere ? ", waiting elsewhere" : ", in the party") + (late ? ", a save is being written meanwhile" : "") + ": ";
+        who = "KI10A1 " + who + (elsewhere ? ", waiting elsewhere" : ", in the party") + (late ? ", a save is being written meanwhile" : "") + (hurried ? " and the level is completed before it ends" : "") + ": ";
         Type rule = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite"); FieldInfo builder = rule.GetField("BuilderLookup", F), write = K("KingmakerMountedCombat.Integration.CavalierPetBenefit").GetField("WriteAllowed", F), spawned = typeof(AddPet).GetField("m_SpawnedPetRef", F), link = typeof(UnitDescriptor).GetField("m_Pet", F);
         object heldBuilder = builder.GetValue(null), heldWrite = write.GetValue(null); var game = Kingmaker.Game.Instance; var c = (BlueprintCharacterClass)Get(graph, "Class"); var keep = (BlueprintFeature)Get(graph, "BondContinue");
         var donor = n.Stock["Wolf"].Donor; var animal = donor.ComponentsArray.OfType<AddPet>().Single(); UnitEntityData rider = owner.Unit; int copies = 0; nextFrame.Clear();
@@ -650,15 +650,15 @@ public static partial class CavalierChassisProbe
             if (late)
             {
                 // The list of classes is filled from these answers when the window opens, and not again.
-                bool listed = c.MeetsPrerequisites(owner, screen.State), clicked = c.MeetsPrerequisites(screen.Preview, screen.State); bool unwritten = string.IsNullOrEmpty(owner.PetUniqueId); for (int frame = 0; frame < nextFrame.Count && frame < 2000; frame++) { if (frame == 2) write.SetValue(null, new Func<bool>(() => true)); nextFrame[frame](); }
+                bool listed = c.MeetsPrerequisites(owner, screen.State), clicked = c.MeetsPrerequisites(screen.Preview, screen.State); bool unwritten = string.IsNullOrEmpty(owner.PetUniqueId); if (!hurried) for (int frame = 0; frame < nextFrame.Count && frame < 2000; frame++) { if (frame == 2) write.SetValue(null, new Func<bool>(() => true)); nextFrame[frame](); }
                 Check(listed && clicked && unwritten, who + "the window offers the class from the first moment, though the link is not written yet (" + listed + "," + clicked + "," + unwritten + ")");
             }
-            Check(ReferenceEquals(owner.Pet, pet) && (late ? nextFrame.Count == 3 && string.IsNullOrEmpty(asOpened) : nextFrame.Count == 0 && asOpened == pet.UniqueId), who + "the rider has his new animal, which still waits to be created, " + (late ? "in the first frame after the save, the window open since before" : "before the window opens"));
+            if (!hurried) Check(ReferenceEquals(owner.Pet, pet) && (late ? nextFrame.Count == 3 && string.IsNullOrEmpty(asOpened) : nextFrame.Count == 0 && asOpened == pet.UniqueId), who + "the rider has his new animal, which still waits to be created, " + (late ? "in the first frame after the save, the window open since before" : "before the window opens"));
             string before = facts(owner), seen = play(screen); UnitDescriptor shown = screen.Preview;
             Check(seen.StartsWith(names[keep] + ", 0 open, ") && seen.EndsWith(", complete") && shown.Progression.GetClassLevel(c) == 1 && shown.Progression.CharacterLevel == 2 && shown.Progression.Features.HasFact(keep) && brings(shown).Length == 1 && facts(owner) == before && animals() == pet.UniqueId,
                 who + "that window takes the Cavalier, offers Continue alone and completes the level, skill points too; the character himself and his animal are unchanged (" + seen + "; animals: " + animals() + ")");
             // Once the window that was open all along is completed as it is; otherwise it is canceled and the level opened again.
-            bool same = late && !elsewhere; LevelUpController second = screen; string again = seen;
+            bool same = late && !elsewhere || hurried; LevelUpController second = screen; string again = seen;
             if (!same)
             {
                 screen.Cancel(); Check(facts(owner) == before && ReferenceEquals(owner.Pet, pet) && ReferenceEquals(pet.Descriptor.Master.Value, rider) && animals() == pet.UniqueId && LevelUpController.CanLevelUp(owner), who + "canceled, nothing of it is left, the animal is his and the level waits");
@@ -668,7 +668,10 @@ public static partial class CavalierChassisProbe
             Check(again == seen && owner.Progression.GetClassLevel(c) == 1 && owner.Progression.GetClassLevel(keeper) == 1 && owner.Progression.Features.GetRank(n.LevelRank) == 2 && owner.Progression.Features.HasFact(keep) && owner.Progression.GetSelections((BlueprintFeatureSelection)Get(graph, "BondSelection"), 1).SequenceEqual(new[] { keep }),
                 who + (same ? "that same window completed" : "opened again and completed") + ", he is a Cavalier of level 1 who continued his animal");
             Check(brings(owner).Length == 1 && catalogPets.Count == 0 && animals() == pet.UniqueId + ", levels " + pet.UniqueId + " +1" && owner.PetUniqueId == pet.UniqueId && ReferenceEquals(owner.Pet, pet) && pet.Descriptor.Master.UniqueId == rider.UniqueId && !pet.Destroyed && old.Destroyed,
-                who + "the game's own refresh of his features ran: one source, one animal there is, the same, one level higher for his second rank, and its master is the rider (" + animals() + "; " + owner.PetUniqueId + " of " + pet.Descriptor.Master.UniqueId + ")");
+                who + (hurried ? "the game itself linked him again: " : "") + "the game's own refresh of his features ran: one source, one animal there is, the same, one level higher for his second rank, and its master is the rider (" + animals() + "; " + owner.PetUniqueId + " of " + pet.Descriptor.Master.UniqueId + ")");
+            if (!hurried) return;
+            string done = facts(owner) + animals(); int held1 = nextFrame.Count; write.SetValue(null, new Func<bool>(() => true)); for (int frame = 0; frame < nextFrame.Count && frame < 2000; frame++) nextFrame[frame]();
+            Check(held1 == 1 && nextFrame.Count == 1 && facts(owner) + animals() == done && ReferenceEquals(owner.Pet, pet), who + "when the save ends, nothing is left to do and nothing changes");
         }
         finally { catalogReapply = false; builder.SetValue(null, heldBuilder); write.SetValue(null, heldWrite); nextFrame.Clear(); Put(game.State, "Units", heldUnits); }
     }
@@ -696,12 +699,12 @@ public static partial class CavalierChassisProbe
             seam(typeof(AddClassLevels).GetMethod("LevelUp", F, null, new[] { typeof(UnitDescriptor), typeof(int), typeof(bool) }, null), "CatalogPetLevels"); seam(typeof(Kingmaker.Controllers.EntityCreationController).GetMethods(F).Single(m => m.Name == "SpawnUnit" && m.GetParameters().Length == 4), "CatalogSpawn");
             Invoke(challenge, "Start", (Action<string>)(text => reported.Add(text)), typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph }), (Func<object>)(() => session), (Func<IEnumerable<UnitEntityData>>)(() => new UnitEntityData[0]), (Action<Kingmaker.UnitLogic.Buffs.Buff>)(buff => { }));
             int riders = 0;
-            foreach (bool elsewhere in new[] { true, false }) foreach (bool late in new[] { false, true })
+            foreach (bool elsewhere in new[] { true, false }) foreach (bool late in new[] { false, true }) foreach (bool hurried in late ? new[] { false, true } : new[] { false })
             {
                 var dog = n.Stock["Dog"].Donor; var owner = CatalogUnit(n.Human, "retrained-" + ++riders); CatalogAdvance(owner, n.Fighter, null); Put(owner.Progression, "Experience", 2000); UnitEntityData old = Entity(CatalogUnit(n.Human, "old-animal"), owner.Unit.UniqueId + "-old-animal");
                 var from = dog.ComponentsArray.OfType<AddPet>().Single(); var add = (AddPet)NewNative(from.GetType(), null); add.Pet = from.Pet; add.LevelRank = from.LevelRank; Put(add, "m_SpawnedPetRef", Ref(old, old.UniqueId)); Put(Grant(owner, dog, add), "Active", true);
                 Put(old.Descriptor, "Blueprint", from.Pet); Put(old.Descriptor, "Master", Ref(owner.Unit, owner.Unit.UniqueId)); Put(owner, "m_Pet", Ref(old, old.UniqueId));
-                CatalogRetrained(n, graph, "a rider retrained from a dog to a wolf", n.Human, owner, old, elsewhere, late);
+                CatalogRetrained(n, graph, "a rider retrained from a dog to a wolf", n.Human, owner, old, elsewhere, late, hurried);
             }
             CatalogOlderPaw(n, graph, patches);
         }

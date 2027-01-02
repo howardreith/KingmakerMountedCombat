@@ -66,6 +66,15 @@ static class Selections
 
     private static string Name(BlueprintFeature feature) { return feature.name; }
 
+    // What a level asks beside its choices: the ability point of every fourth level, and the skill points. Then the game calls the level complete;
+    // of the very first one it also asks for a name, a face and so on, which this person has from elsewhere.
+    private static void Spend(Table table, LevelUpController step)
+    {
+        if (step.State.AttributePoints > 0) table.Check(!step.State.IsComplete() && step.SpendAttributePoint(StatType.Charisma), "the ability point is spent");
+        foreach (var skill in StatTypeHelper.Skills) if (!step.State.IsSkillPointsComplete()) step.SpendSkillPoint(skill);
+        table.Check(step.State.IsSkillPointsComplete() && (step.State.IsFirstLevel || step.State.IsComplete()), "the game calls the level complete");
+    }
+
     // Every way through the choices of one class level, each walked by a new character of the class through the game's controller: what each list offers, what it refuses,
     // and what the character holds when the level is done.
     private static List<string> Walk(Table table, string classId, int level, string moment, Action<UnitEntityData, LevelUpController> closer = null)
@@ -77,8 +86,8 @@ static class Selections
             for (var at = 1; at <= level; at++)
             {
                 step = LevelUpController.StartWithoutAssigningStaticInstance(unit.Descriptor, true);
-                table.Check(step.SelectClass(owner, false), owner.name + " " + at + " can be taken"); step.ApplyClassMechanics();
-                if (at < level) table.Check(step.State.Selections.Count == 0, "no choice before level " + level);
+                table.Check(step.SelectClass(owner, false), owner.name + " " + at + " can be taken"); step.ApplyClassMechanics(); step.ApplySkillPoints();
+                if (at < level) { table.Check(step.State.Selections.Count == 0, "no choice before level " + level); Spend(table, step); }
             }
             FeatureSelectionState open = null;
             foreach (var choice in path)
@@ -91,6 +100,7 @@ static class Selections
             var way = owner.name + " " + level + (path.Length == 0 ? "" : " > " + string.Join(" > ", path));
             if (open == null)
             {
+                Spend(table, step);
                 table.Check(unit.Descriptor.Progression.GetClassLevel(owner) == level && path.All(name => unit.Descriptor.Progression.Features.Enumerable.Count(fact => fact.Blueprint.name == name) == 1), way + ": the level is complete and every choice is learned once");
                 lines.Add(way + " = " + string.Join("+", unit.Descriptor.Progression.Features.Enumerable.Select(fact => fact.Blueprint.name).OrderBy(name => name, StringComparer.Ordinal).ToArray()));
                 if (closer != null) closer(unit, step);
