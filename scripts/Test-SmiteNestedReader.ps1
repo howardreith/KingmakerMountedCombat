@@ -67,6 +67,7 @@ Test-Smite 'damage dealt after the attack had ended' 'in this order' { $d = @(Ro
 Test-Smite 'a calculation after its delivery' 'in this order' { $c = @(Rows 'nested-one' 'calc')[1]; $d = @(Rows 'nested-one' 'deal')[1]; $n = $c.n; $c.n = $d.n; $d.n = $n }
 Test-Smite 'a foe whose hit points nobody read' 'no measured hp' { @(Rows 'nested-two' 'deal')[0].hp = $null }
 Test-Smite 'a roll without its bonus' 'no measured bonus' { @(Rows 'nested-one' 'roll')[1].bonus = '' }
+Test-Smite 'a roll whose flanking nobody read' 'no measured flanking' { @(Rows 'nested-one' 'roll')[1].calculation.flanking = $null }
 Test-Smite 'the rider shares it' 'The rider on the mark attack bonus' { @(Rows 'rider-mark' 'roll')[0].bonus += $charisma }
 Test-Smite 'it reaches another foe' 'On another foe weapon statistics' { @(Rows 'off-mark' 'weapon')[0].statBonus += $hitDice }
 Test-Smite 'it stays after the nested attack' 'The next attack weapon statistics' { @(Rows 'after-one' 'weapon')[0].statBonus += $hitDice }
@@ -89,6 +90,7 @@ Test-Smite 'a log with another number' 'does not show' { (Row 'log-one').result.
 # One line of the log, changed as another mod might change it.
 function Line([string]$Id, [int]$At, [scriptblock]$To) { $row = (Row $Id).result.log[$At]; $text = [string]$row[0] -creplace '<[^>]*>', ''; $null = $text -cmatch 'deals (\d+) damage to (.*)\.$'; $row[0] = & $To $Matches[1] $Matches[2] }
 Test-Smite 'a log in which another mod adds words and numbers' '' { Line 'log-one' 0 { param($n, $foe) "[12:03] riderMount deals $n (3 absorbed) damage with 1 bite to $foe (99 before reduction)." }; Line 'log-one' 1 { param($n, $foe) "riderMount deals <b>$n</b> damage to $foe, beside Marked Foe." } }
+Test-Smite 'a remark about damage between the number and the foe' '' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n (2 damage converted to fire) damage to $foe." } }
 Test-Smite 'the right number only in an added remark' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals 3 damage to $foe ($n before reduction)." } }
 Test-Smite 'the foe only in an added remark about another hit' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to a bystander (3 damage to $foe)." } }
 Test-Smite 'the right number for somebody else' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to Marked Foe, beside $foe." } }

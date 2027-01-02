@@ -94,6 +94,7 @@ $rtFar=[pscustomobject]@{needsApproach=$true;canTarget=$false;clicked=$false;ref
 Check (Accepts ${function:Assert-KmcS8RealTimeFar} $rtFar) 'the real-time far refusal is accepted beside the brain''s own move'
 $rtFar.after.commands=@('UnitUseAbility'); Refuses ${function:Assert-KmcS8RealTimeFar} $rtFar 'a far Smite command that survives in real time'
 Unmeasured ${function:Assert-KmcS8TurnBasedCase} ${function:New-S8Tb} { param($v) $v.smiteActing } 'usesAfter' 'the Smite while Acting'
+Unmeasured ${function:Assert-KmcS8TurnBasedCase} ${function:New-S8Tb} { param($v) $v.smiteActing.before } 'uses' 'before the Smite while Acting'
 $r=New-S8Tb; $r.smiteActing.marked=$false; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'no effect while Acting'
 $r=New-S8Tb; $r.unmountedFar.canTarget=$false; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'an unmounted Smite that lost its approach'
 $r=New-S8Tb; $r.smite.marked=$false; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a Smite never delivered (the a02 defect)'

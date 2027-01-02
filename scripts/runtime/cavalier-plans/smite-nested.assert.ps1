@@ -15,7 +15,7 @@ function Blow([string]$Step, [string]$By, [string]$To) {
     $own = @($calc.chunks | Where-Object { $_.weapon -eq $true }); if ($own.Count -ne 1) { throw "$Step`: the damage of $By on $To has $($own.Count) parts of its weapon." }
     # In the game's own order, and every number measured: PowerShell takes a missing one for 0.
     if (-not ($weapon.n -lt $roll.n -and $roll.n -lt $calc.n -and $calc.n -lt $deal.n -and $deal.n -lt $a.n)) { throw "$Step`: the attack of $By on $To is not roll, calculation, delivery and end in this order." }
-    foreach ($number in @(@('bonus',$roll), @('statBonus',$weapon), @('damage',$deal), @('hp',$deal)) + @($calc.chunks | ForEach-Object { , @('bonus',$_); , @('bonusTarget',$_) })) {
+    foreach ($number in @(@('bonus',$roll), @('flanking',$roll.calculation), @('statBonus',$weapon), @('damage',$deal), @('hp',$deal)) + @($calc.chunks | ForEach-Object { , @('bonus',$_); , @('bonusTarget',$_) })) {
         if (-not (Test-KmcPlanInteger (Get-KmcPlanField $number[1] $number[0]))) { throw "$Step`: the attack of $By on $To has no measured $($number[0])." }
     }
     return [pscustomobject]@{ attack = $a; roll = $roll; weapon = $weapon; deal = $deal; part = $own[0]; rest = @($calc.chunks | Where-Object { $_.weapon -ne $true } | ForEach-Object { "$($_.dice)+$($_.bonus)+$($_.bonusTarget) $($_.type)" } | Sort-Object) }
@@ -69,7 +69,7 @@ Case 'KI02A-4 an attack on the mark made inside an ordinary attack has its own H
 Case 'KI02A-4 the combat log shows each of these hits with the damage its own rule dealt' {
     $names = @{}; foreach ($spawn in @($Run.plan.steps | Where-Object { $_.do -ceq 'spawn' })) { $names[[string]$spawn.as] = [string]$Run.plan.targets.($spawn.target).called }
     # Who was struck and for how much, from one line together: the number straight after "deals", and the foe named straight after the first "to" that follows
-    # the first "damage". Another mod may add words and numbers around them, but a line that tells of two hits shows neither.
+    # the first "damage". Another mod may add words and numbers around them (remarks in brackets are left out), but a line that tells of two hits shows neither.
     $foes = (@($names.Values | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|'); $shape = "^(?!.*\bdeals\b.*\bdeals\b).*?\bdeals\s+(?<much>\d+)(?![\d.,]*\d)\b(?:(?!\bdamage\b).)*\bdamage\b(?:(?!\bto\b).)*\bto\s+(?<foe>$foes)(?!\w)"
     foreach ($part in @('log-plain','plain-a','plain-b','rider-plain'), @('log-marked','on-mark','off-mark','rider-mark'), @('log-one','nested-one'), @('log-between','after-one'), @('log-two','nested-two')) {
         # The lines in their order, without the game's own colours; a hit's line names the one struck and the damage.
@@ -78,7 +78,7 @@ Case 'KI02A-4 the combat log shows each of these hits with the damage its own ru
         if (-not $deals.Count) { throw "$($part[0]) has no hit to compare." }
         foreach ($deal in $deals) {
             $found = $false
-            while ($at -lt $lines.Count -and -not $found) { $said = [regex]::Match($lines[$at], $shape); $found = $said.Success -and $said.Groups['foe'].Value -ceq $names[[string]$deal.to] -and [int]$said.Groups['much'].Value -eq [int]$deal.damage; $at++ }
+            while ($at -lt $lines.Count -and -not $found) { $said = [regex]::Match(($lines[$at] -creplace '\([^()]*\)', ''), $shape); $found = $said.Success -and $said.Groups['foe'].Value -ceq $names[[string]$deal.to] -and [int]$said.Groups['much'].Value -eq [int]$deal.damage; $at++ }
             if (-not $found) { throw "$($part[0]): the combat log does not show $($deal.damage) damage to $($names[[string]$deal.to]) in its place: $($lines -join ' | ')" }
         }
         Assert-KmcPlanEqual @($lines | Where-Object { $line = $_; @($names.Values | Where-Object { $line.Contains($_) }).Count }).Count $deals.Count "$($part[0]) lines of damage to these foes"

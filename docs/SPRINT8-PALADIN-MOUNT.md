@@ -223,7 +223,7 @@ fourteen pass there too ([every verdict and number there](evidence/known-issues-
 **In the game.** The plan `smite-nested` (`scripts/runtime/cavalier-plans/smite-nested.json`): a Cavalier with a Horse takes eleven Paladin levels, keeps the Horse as Divine
 Mount, and the Horse gets Cleaving Finish, the game's own feat for one more attack when a foe falls, and Charisma 14 (both injected and declared). It attacks before and after its Smite, makes an attack inside a smiting
 attack on an unmarked foe, and one inside an ordinary attack on its mark. Its reader binds statistics, roll, damage and parent of each attack by identity and compares the game's own
-combat log with the damage of each rule; `scripts/Test-SmiteNestedReader.ps1` shows it refusing the released fault and 46 other defects. Its runs `cav08-...` start the game with
+combat log with the damage of each rule; `scripts/Test-SmiteNestedReader.ps1` shows it refusing the released fault and 47 other defects. Its runs `cav08-...` start the game with
 Mounted Combat alone, its runs `cav07-...` with the test machine's own mods, Call of the Wild among them; the process's own list of mods and loaded assemblies must show that.
 Both attacks of a nested pair have a declared d20 of 17: the engine gives the second only to the same attacker's attack on the named foe (the step's `inner`), made directly inside the ordered
 one, neither an order nor a reaction. That touches the test's die alone, no rule of the mod; damage is rolled by the game.
