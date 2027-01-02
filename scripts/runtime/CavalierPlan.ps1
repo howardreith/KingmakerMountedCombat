@@ -1310,6 +1310,7 @@ function Get-KmcPlanAbilityBonus($State, [string]$Stat) { return [int][Math]::Fl
 function Get-KmcPlanPool($State, [string]$Resource) {
     $own = @($State.resources | Where-Object { [string]$_[0] -clike "${Resource}:*" })
     if ($own.Count -ne 1) { throw "$($State.unit) holds $($own.Count) pools $Resource." }
+    if (-not (Test-KmcPlanInteger $own[0][1])) { throw "$($State.unit) has no measured amount of $Resource." }
     return [int]$own[0][1]
 }
 # A state's buffs of one native name, by one caster if named.

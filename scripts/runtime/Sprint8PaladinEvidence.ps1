@@ -242,6 +242,7 @@ function Assert-KmcS8SmiteCase($e){
  if([double]$e.aMarkHoursLeft -gt 24.01 -or [double]$e.aMarkHoursLeft -lt 23){ throw 'Sprint 8 smite: the mark does not last the declared day' }
  Expect 'a-y-expired' $false @() 0
  if($e.aMayMarkYAfterExpiry.canTarget -ne $true){ throw 'Sprint 8 smite: an expired mark still blocks a new one' }
+ Assert-KmcS8Measured $e.usesAtEnd @('a','b') 'Sprint 8 smite: the end'
  if([int]$e.usesAtEnd.a -ne 0 -or [int]$e.usesAtEnd.b -ne 0){ throw 'Sprint 8 smite: a use came back without a rest' }
 }
 # Sprint 9: Call, the mounted refusal, Smite, a real attack with its bonus and a charge, on one Divine Mount paladin in turn-based combat.
@@ -269,6 +270,7 @@ function Assert-KmcS8TurnBasedCase($e){
  $mv=$e.smiteFarWhileMoving
  if($null -eq $mv -or [string]$mv.before.turnStatus -cne 'Acting' -or [int]$mv.refusals -ne 1 -or [string]$mv.feedback -cnotlike 'Celestial Smite: move the pair into range*' -or [double]$mv.after.riderStandard -ne [double]$mv.before.riderStandard -or $mv.movingAtClick -ne $true -or $mv.canTarget -ne $false -or $mv.clicked -ne $false -or $mv.sameMoveCommand -ne $true -or $mv.movingAfterClick -ne $true -or [double]$mv.travelled -lt 0.5 -or $mv.after.marked -ne $false -or [int]$mv.after.uses -ne [int]$mv.before.uses -or [double]$mv.after.mountSwift -ne [double]$mv.before.mountSwift){ throw 'Sprint 9 a refused Smite disturbed the pair''s accepted move, or spent something' }
  $ac=$e.smiteActing
+ if($null -ne $ac){ Assert-KmcS8Measured $ac @('usesAfter') 'Sprint 9 the Smite while Acting' }
  if($null -eq $ac -or [string]$ac.turnStatus -cne 'Acting' -or $ac.clicked -ne $true -or $ac.marked -ne $true -or [int]$ac.usesAfter -ne ([int]$ac.before.uses-1) -or [double]$ac.mountSwiftAfter -le 0 -or [double]$ac.riderStandardAfter -ne [double]$ac.before.riderStandard -or $ac.firstTargetMarkRetired -ne $true){ throw 'Sprint 9 the in-reach Smite while Acting was not one effect on the mount''s own use and Swift' }
  if($null -eq $e.unmountedFar -or $e.unmountedFar.needsApproach -ne $false -or $e.unmountedFar.canTarget -ne $true){ throw 'Sprint 9 the unmounted Smite lost its native approach' }
  Assert-KmcS8Measured $s ($script:KmcS8SmiteNumbers+@('charismaBonus','usesBefore','usesAfter','usesOnNextTurn')) 'Sprint 9 the turn-based Smite'
@@ -344,6 +346,7 @@ function Assert-KmcSprint8PaladinPersistence($o,[bool]$Cold){
  Assert-KmcS8Tier $h.pet 'cold high owner'
  $m=$d.smite
  Assert-KmcS8Measured $m @('additionalDamage','petHitDice') 'The cold load'
+ Assert-KmcS8Measured $h.pet @('smiteUses') 'The cold load'
  if($null -eq $m -or @($m.markedUnits).Count -ne 1 -or (@($m.sources)-join',') -cne [string]$h.pet.id -or [int]$m.additionalDamage -ne [int]$m.petHitDice -or [int]$h.pet.smiteUses -ne 0){ throw 'The cold load lost the mark''s source or target, or refunded its use' }
  Assert-KmcS8Weapon $d.oldWeapon 'cold old character'
  Assert-KmcS8Weapon $d.oldWeaponAfter 'cold old character after a level'

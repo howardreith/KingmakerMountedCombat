@@ -15,7 +15,7 @@ function Add-Blow([string]$Step, [string]$By, [string]$To, [int]$Die, [string]$I
     $plus = $(if ($smites) { $hitDice } else { 0 }); $base = $(if ($By -ceq 'rider') { 3 } else { 5 }); $weapon = $(if ($By -ceq 'rider') { 'Bardiche:b' } else { 'Hoof:h' })
     Put @{ k = 'weapon'; step = $Step; id = (Next); by = $By; attack = $a; weapon = $weapon; statBonus = $base + $plus }
     Put @{ k = 'roll'; step = $Step; id = $r; by = $By; to = $To; attack = $a; hit = $true; bonus = 12 + $(if ($smites) { $charisma } else { 0 }); calculation = @{ flanking = 0 } }
-    Put @{ k = 'calc'; step = $Step; id = $c; by = $By; to = $To; deal = $d; chunks = @(@{ weapon = $true; dice = '1d6'; bonus = $base + $plus; type = 'Bludgeoning' }, @{ weapon = $false; dice = '1d6'; bonus = 0; type = 'Fire' }) }
+    Put @{ k = 'calc'; step = $Step; id = $c; by = $By; to = $To; deal = $d; chunks = @(@{ weapon = $true; dice = '1d6'; bonus = $base + $plus; bonusTarget = 0; type = 'Bludgeoning' }, @{ weapon = $false; dice = '1d6'; bonus = 0; bonusTarget = 0; type = 'Fire' }) }
     $damage = $Die + $base + $plus + 2; $script:hp[$To] -= $damage
     Put @{ k = 'deal'; step = $Step; id = $d; by = $By; to = $To; attack = $a; calc = $c; roll = $r; fake = $false; damage = $damage; hp = $script:hp[$To] }
     $script:pending += , @("<color=#1>$By</color> deals <b>$damage</b> damage to <b>$($called[$To])</b>.", 'tip')
@@ -61,6 +61,12 @@ Test-Smite 'an inner attack on the mark without its bonus' 'The attack inside it
 Test-Smite 'an outer attack on no mark that got one' 'The ordinary attack attack bonus' { @(Rows 'nested-two' 'roll')[0].bonus += $charisma }
 Test-Smite 'the bonus counted twice' 'On the mark weapon statistics' { @(Rows 'on-mark' 'weapon')[0].statBonus += $hitDice }
 Test-Smite 'the bonus in the fire, too' 'On the mark other parts' { @(Rows 'on-mark' 'calc')[0].chunks[1].bonus = $hitDice }
+Test-Smite 'a bonus against this target in the inner attack' 'The attack inside it bonus against this target' { @(Rows 'nested-one' 'calc')[1].chunks[0].bonusTarget = 10 }
+Test-Smite 'the same in its fire' 'The attack inside it other parts' { @(Rows 'nested-one' 'calc')[1].chunks[1].bonusTarget = 10 }
+Test-Smite 'damage dealt after the attack had ended' 'in this order' { $d = @(Rows 'nested-one' 'deal' | Where-Object { $_.to -ceq 't-b' })[0]; $d.n = 99999 }
+Test-Smite 'a calculation after its delivery' 'in this order' { $c = @(Rows 'nested-one' 'calc')[1]; $d = @(Rows 'nested-one' 'deal')[1]; $n = $c.n; $c.n = $d.n; $d.n = $n }
+Test-Smite 'a foe whose hit points nobody read' 'no measured hp' { @(Rows 'nested-two' 'deal')[0].hp = $null }
+Test-Smite 'a roll without its bonus' 'no measured bonus' { @(Rows 'nested-one' 'roll')[1].bonus = '' }
 Test-Smite 'the rider shares it' 'The rider on the mark attack bonus' { @(Rows 'rider-mark' 'roll')[0].bonus += $charisma }
 Test-Smite 'it reaches another foe' 'On another foe weapon statistics' { @(Rows 'off-mark' 'weapon')[0].statBonus += $hitDice }
 Test-Smite 'it stays after the nested attack' 'The next attack weapon statistics' { @(Rows 'after-one' 'weapon')[0].statBonus += $hitDice }
@@ -84,6 +90,7 @@ Test-Smite 'a log with another number' 'does not show' { (Row 'log-one').result.
 function Line([string]$Id, [int]$At, [scriptblock]$To) { $row = (Row $Id).result.log[$At]; $text = [string]$row[0] -creplace '<[^>]*>', ''; $null = $text -cmatch 'deals (\d+) damage to (.*)\.$'; $row[0] = & $To $Matches[1] $Matches[2] }
 Test-Smite 'a log in which another mod adds words and numbers' '' { Line 'log-one' 0 { param($n, $foe) "[12:03] riderMount deals $n (3 absorbed) damage with 1 bite to $foe (99 before reduction)." }; Line 'log-one' 1 { param($n, $foe) "riderMount deals <b>$n</b> damage to $foe, beside Marked Foe." } }
 Test-Smite 'the right number only in an added remark' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals 3 damage to $foe ($n before reduction)." } }
+Test-Smite 'the foe only in an added remark about another hit' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to a bystander (3 damage to $foe)." } }
 Test-Smite 'the right number for somebody else' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to Marked Foe, beside $foe." } }
 Test-Smite 'two hits in one line' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to a bystander and deals 3 damage to $foe." } }
 Test-Smite 'a bystander struck beside the foe' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to a bystander, next to $foe." } }
@@ -93,6 +100,7 @@ Test-Smite 'a log without the hit after the nested attack' 'log-between: the com
 Test-Smite 'another number for the hit after the nested attack' 'log-between: the combat log does not show' { (Row 'log-between').result.log[0][0] = (Row 'log-between').result.log[0][0] -creplace '\d+</b>', '99</b>' }
 Test-Smite 'a log with one hit too many' 'lines of damage' { (Row 'log-two').result.log = @((Row 'log-two').result.log) + , @('riderMount deals 9 damage to Later Foe.', $null) }
 Test-Smite 'a Smite that cost nothing' 'smite-a uses' { @((Row 'smite-a').after | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
+foreach ($none in $null, '') { Test-Smite "uses after the Smite that nobody read ($(if ($null -eq $none) { 'null' } else { 'an empty text' }))" 'no measured amount' { @((Row 'smite-a').after | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = $none } }
 Test-Smite 'an attack that gave a use back' 'log-one uses' { @((Row 'log-one').result.units | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
 Test-Smite 'a use that came back at the hit after the nested attack' 'after-one uses' { @((Row 'after-one').after | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
 

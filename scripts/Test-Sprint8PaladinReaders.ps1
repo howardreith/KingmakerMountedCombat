@@ -93,6 +93,7 @@ $r=New-S8Tb; $r.smiteFarWhileMoving.refusals=0; Refuses ${function:Assert-KmcS8T
 $rtFar=[pscustomobject]@{needsApproach=$true;canTarget=$false;clicked=$false;refusals=1;feedback='Celestial Smite: move the pair into range first.';before=[pscustomobject]@{uses=1};after=[pscustomobject]@{uses=1;marked=$false;commands=@('UnitMoveTo')}}
 Check (Accepts ${function:Assert-KmcS8RealTimeFar} $rtFar) 'the real-time far refusal is accepted beside the brain''s own move'
 $rtFar.after.commands=@('UnitUseAbility'); Refuses ${function:Assert-KmcS8RealTimeFar} $rtFar 'a far Smite command that survives in real time'
+Unmeasured ${function:Assert-KmcS8TurnBasedCase} ${function:New-S8Tb} { param($v) $v.smiteActing } 'usesAfter' 'the Smite while Acting'
 $r=New-S8Tb; $r.smiteActing.marked=$false; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'no effect while Acting'
 $r=New-S8Tb; $r.unmountedFar.canTarget=$false; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'an unmounted Smite that lost its approach'
 $r=New-S8Tb; $r.smite.marked=$false; Refuses ${function:Assert-KmcS8TurnBasedCase} $r 'a Smite never delivered (the a02 defect)'
@@ -116,6 +117,7 @@ foreach($label in 'a-x-unmarked','b-x-a-mark-only','a-x-own-mark'){ foreach($nam
 $s=Copy-S8 (New-S8Smite); $s.bMayMarkX.canTarget=$false; Refuses ${function:Assert-KmcS8SmiteCase} $s 'A''s mark blocking B'
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'a-x-after-changing-target').sources=@('a','b'); Refuses ${function:Assert-KmcS8SmiteCase} $s 'two current targets for one mount'
 $s=Copy-S8 (New-S8Smite); ($s.reads|Where-Object label -ceq 'b-x-keeps-its-mark').sources=@(); Refuses ${function:Assert-KmcS8SmiteCase} $s 'A changing target erasing B''s mark'
+foreach($name in 'a','b'){ Unmeasured ${function:Assert-KmcS8SmiteCase} ${function:New-S8Smite} { param($v) $v.usesAtEnd } $name 'the uses at the end' }
 $s=Copy-S8 (New-S8Smite); $s.usesAtEnd.b=1; Refuses ${function:Assert-KmcS8SmiteCase} $s 'a use refunded without a rest'
 # A number that nobody measured is no zero, in the real-time control and after a cold load as in the two readers above.
 function New-S8Control { [pscustomobject]@{inField=[pscustomobject]@{owner=$true;pet=$true;profile='medium-humanoid-horse-v1'};call=[pscustomobject]@{available=$true;distanceBefore=12;distanceAfter=1.6;usesBefore=2;usesAfter=1};
@@ -142,6 +144,7 @@ function New-S8Cold { $owner=New-S8Mount 5 0 (New-S8Pet 5); $high=New-S8Mount 15
 $cold={param($o) Assert-KmcSprint8PaladinPersistence $o $true}
 Check (Accepts $cold (New-S8Cold)) 'a cold load with its mark is accepted'
 foreach($name in 'additionalDamage','petHitDice'){ Unmeasured $cold ${function:New-S8Cold} { param($v) $v.paladinBondCold.smite } $name 'the cold load' }
+Unmeasured $cold ${function:New-S8Cold} { param($v) $v.paladinBondCold.highOwner.pet } 'smiteUses' 'the cold load'
 $r=Copy-S8 (New-S8Cold); $r.paladinBondCold.smite.additionalDamage=$null; $r.paladinBondCold.smite.petHitDice=$null; Refuses $cold $r 'a cold load in which neither was measured'
 Write-Output ('TOTAL PASS='+$script:pass+' FAIL='+$script:fail)
 if($script:fail -ne 0){ throw 'Sprint 8 reader checks failed.' }
