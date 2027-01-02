@@ -74,10 +74,15 @@ static partial class Overhead
     }
     private static bool Same(IEnumerable<object> one, IEnumerable<object> other) => one.SequenceEqual(other, new Itself());
 
-    private static IEnumerable<FieldInfo> FieldsOf(object of)
+    // Always in the same order: that in which reflection names them may change between two calls.
+    private static readonly Dictionary<Type, FieldInfo[]> fieldsOf = new Dictionary<Type, FieldInfo[]>();
+    private static FieldInfo[] FieldsOf(object of)
     {
+        if (fieldsOf.TryGetValue(of.GetType(), out var known)) return known;
+        var all = new List<FieldInfo>();
         for (var type = of.GetType(); type != null; type = type.BaseType)
-            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) yield return field;
+            all.AddRange(type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).OrderBy(field => field.MetadataToken));
+        return fieldsOf[of.GetType()] = all.ToArray();
     }
 
     // The object and what each of its fields holds at this moment. An object that stays where it is and is written to is not the same any more.
@@ -221,6 +226,8 @@ static partial class Overhead
             Button = button;
             // The game lengthens a bar to its full size when it first reads it. Here it does so now, and the length must not change any more.
             unit.UISettings.GetSlot(0, unit);
+            // And the empty places it makes are this unit's.
+            foreach (var empty in unit.UISettings.Slots.OfType<MechanicActionBarSlotEmpty>()) empty.Unit = unit;
             wanted = unit.UISettings.Slots.Select(Entry).ToArray();
             wanted[button] = Entry(null);
             abilities = Ordinaries();
