@@ -181,6 +181,20 @@ foreach ($case in @(
     $crits = @{ foes = @('t-foe') }; $said = ''; try { foreach ($b in $case[1]) { $r = Blow @b; Assert-KmcPlanDelivery $r @($r.events | Where-Object { $_.k -ceq 'deal' })[0] $crits } } catch { $said = $_.Exception.Message }
     if ($(if ($case[2]) { $said -cnotlike "*$($case[2])*" } else { $said })) { throw "FAIL $($case[0]): $said" }; Pass "enemy blows: $($case[0])"
 }
+# ---- the arrows of the crowd a measured window adds (the shared reader)
+$archer = '3d7689c4-895e-4b00-a4d3-6b22bb659817'; $second = '041f550c-d7c5-4025-aba8-5c527a1a7bb5'
+function Shots { return Copy-Deep @{ plan = @{ steps = @(@{ id = 'fight'; do = 'measure'; crowd = 1 }, @{ id = 'still'; do = 'measure' }) }; events = @(
+    @{ n = 2; k = 'roll'; id = 11; attack = 12; by = $archer; to = 'rider'; step = 'fight'; hit = $true }, @{ n = 3; k = 'attack'; id = 12; roll = 11; deal = 0; by = $archer; to = 'rider'; step = 'fight'; category = 'Longbow' },
+    @{ n = 9; k = 'deal'; id = 13; attack = 12; roll = 11; by = $archer; to = 'rider'; step = 'fight'; fake = $false }) } }
+foreach ($case in @(@('as shot', $true, { }), @('that lands after the window', $true, { $deal.step = 'still' }), @('of a miss', $false, { $roll.hit = $false }), @('on somebody else', $false, { $deal.to = 'riderMount' }), @('by somebody else of the crowd', $false, { $deal.by = $second }),
+    @('of another shot''s roll', $false, { $deal.roll = 7 }), @('of no shot', $false, { $deal.attack = 0 }), @('of a shot nobody made', $false, { $deal.attack = 99 }), @('before its shot', $false, { $deal.n = 1 }), @('whose shot names a hit', $false, { $shot.deal = 14 }), @('of a sword', $false, { $shot.category = 'Longsword' }),
+    @('that lands twice', $false, { $r.events = @($r.events) + (Copy-Deep $deal) }), @('in a window without a crowd', $false, { $shot.step = 'still' }), @('by somebody the plan knows', $false, { foreach ($e in $r.events) { $e.by = 't-foe' } }), @('that is a guess of the game', $false, { $deal.fake = $true }))) {
+    $r = Shots; $roll = $r.events[0]; $shot = $r.events[1]; $deal = $r.events[2]; & $case[2]
+    if ((Test-KmcPlanCrowdArrow $r $deal @($archer, $second)) -ne $case[1]) { throw "FAIL an arrow $($case[0])" }; Pass "an arrow of the crowd: $($case[0])"
+}
+$r = Shots; if ((@(Get-KmcPlanCrowd $r) -join ',') -cne $archer) { throw 'FAIL who is in the crowd' }; Pass 'the crowd is who shot in its window'
+$r = Shots; foreach ($e in $r.events) { $e.step = 'still' }; if (@(Get-KmcPlanCrowd $r).Count) { throw 'FAIL a crowd without its window' }; Pass 'nobody is a crowd in a window without one'
+$r = Shots; $r.events = @($r.events) + (Copy-Deep $r.events[1]); $r.events[3].by = $second; $said = ''; try { [void]@(Get-KmcPlanCrowd $r) } catch { $said = $_.Exception.Message }; if ($said -cnotlike '*2 strangers struck, and its crowd is of 1*') { throw "FAIL too many strangers: $said" }; Pass 'more strangers than the crowd has are refused'
 $felled = Copy-Deep @{ events = @(@{ n = 6; k = 'life'; step = 'end-horse'; unit = 'riderMount'; state = 'Dead' }) }; $fells = [pscustomobject]@{ id = 'end-horse'; do = 'attack'; actor = 't-foe'; target = 'riderMount'; fells = 'Dead' }; $plainly = [pscustomobject]@{ id = 'x'; do = 'attack'; actor = 't-foe'; target = 'riderMount' }; $ours = [pscustomobject]@{ id = 'y'; do = 'attack'; actor = 'rider'; target = 'riderMount'; fells = 'Dead' }
 foreach ($case in @(@('the animal at its enemy', $fells, 'riderMount', 't-foe', $true), @('the animal after it fell', $fells, 'riderMount', 't-foe', $false, 9), @('its rider', $fells, 'rider', 't-foe', $false), @('another companion', $fells, 'secondMount', 't-foe', $false), @('the animal at somebody else', $fells, 'riderMount', 't-other', $false), @('an attack that is to fell nobody', $plainly, 'riderMount', 't-foe', $false), @('an order of the party', $ours, 'riderMount', 'rider', $false))) {
     if ((Test-KmcPlanFightsBack $felled $case[1] ([pscustomobject]@{ n = $(if ($case.Count -gt 5) { $case[5] } else { 4 }); step = 'end-horse'; by = $case[2]; to = $case[3] })) -ne $case[4]) { throw "FAIL strikes back: $($case[0])" }; Pass "strikes back: $($case[0])"

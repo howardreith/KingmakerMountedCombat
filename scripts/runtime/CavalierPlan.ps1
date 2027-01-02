@@ -631,6 +631,25 @@ function Test-KmcPlanSpellHit($Run, $Deal) {
     $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to })
     return $cast.Count -eq 1 -and $used.Count -eq 1 -and $calc.Count -eq 1 -and @($calc[0].chunks | Where-Object { $_.weapon -ne $false }).Count -eq 0
 }
+# Who shot in the crowd a measured window adds (crowd): none of the plan's own people, in such a window alone. The trace knows each by the identity the game gave him.
+function Get-KmcPlanCrowd($Run) {
+    $windows = @($Run.plan.steps | Where-Object { $_.do -ceq 'measure' -and $null -ne (Get-KmcPlanField $_ 'crowd') }); if (-not $windows.Count) { return }
+    foreach ($window in $windows) {
+        $who = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $window.id -and [string]$_.by -cmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' } | ForEach-Object { [string]$_.by } | Sort-Object -Unique -CaseSensitive)
+        if ($who.Count -gt [int]$window.crowd) { throw "In $($window.id) $($who.Count) strangers struck, and its crowd is of $($window.crowd)." }
+        $who
+    }
+}
+# An arrow of that crowd: its shot is in the trace before it lands, and so cannot name its damage. The damage names the shot and its roll, which hit, in the same window, and no other damage does.
+function Test-KmcPlanCrowdArrow($Run, $Deal, [string[]]$Crowd) {
+    if ($Crowd -cnotcontains [string]$Deal.by -or $Deal.fake -ne $false -or $Deal.attack -eq 0 -or $Deal.roll -eq 0) { return $false }
+    $shot = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $Deal.attack }); $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $Deal.roll }); if ($shot.Count -ne 1 -or $roll.Count -ne 1) { return $false }
+    $shot = $shot[0]; $roll = $roll[0]
+    if ($shot.by -cne $Deal.by -or $shot.to -cne $Deal.to -or $shot.roll -ne $Deal.roll -or $roll.by -cne $Deal.by -or $roll.to -cne $Deal.to -or $roll.attack -ne $Deal.attack -or $roll.hit -ne $true) { return $false }
+    if ((Get-KmcPlanField $shot 'deal') -or [string]$shot.category -cnotin @('Longbow','Shortbow') -or -not ([int]$roll.n -lt [int]$shot.n) -or -not ([int]$shot.n -lt [int]$Deal.n)) { return $false }
+    if (@($Run.plan.steps | Where-Object { $_.id -ceq $shot.step -and $_.do -ceq 'measure' -and $null -ne (Get-KmcPlanField $_ 'crowd') }).Count -ne 1) { return $false }
+    return @($Run.events | Where-Object { $_.k -ceq 'deal' -and ($_.attack -eq $Deal.attack -or $_.roll -eq $Deal.roll) }).Count -eq 1
+}
 # Every attack roll, save and maneuver recomputed from its own die, bonus and defense.
 function Assert-KmcPlanRoll($Run, $Event) {
     $what = "$($Event.k) $($Event.n)"; $die = Get-KmcPlanDie $Event.d20
@@ -1986,16 +2005,17 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         }
     }
     Step 'arithmetic' {
-        $crits = @{ foes = @($plan.steps | Where-Object { $_.do -ceq 'spawn' } | ForEach-Object { [string]$_.as }) }
+        $crits = @{ foes = @($plan.steps | Where-Object { $_.do -ceq 'spawn' } | ForEach-Object { [string]$_.as }) + @(Get-KmcPlanCrowd $run) }
         foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) {
             Assert-KmcPlanDelivery $run $deal $crits
         }
         foreach ($e in @($run.events | Where-Object { $_.k -cin @('roll','save','maneuver') })) { Assert-KmcPlanRoll $run $e }
     }
     Step 'deliveries' {
+        $crowd = @(Get-KmcPlanCrowd $run)
         foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) {
-            # No plan orders damage without an attack: each delivery is the one of the attack that names it, a Rend, a rider's own fall, or the hit of a spell the plan has cast.
-            if ((Test-KmcPlanRend $run $deal) -or (Test-KmcPlanFall $run $deal) -or (Test-KmcPlanSpellHit $run $deal) -or @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $deal.attack -and $_.deal -eq $deal.id -and $_.by -ceq $deal.by -and $_.to -ceq $deal.to }).Count -eq 1) { continue }
+            # No plan orders damage without an attack: each delivery is the one of the attack that names it, a Rend, a rider's own fall, the hit of a spell the plan has cast, or an arrow of a window's crowd.
+            if ((Test-KmcPlanRend $run $deal) -or (Test-KmcPlanFall $run $deal) -or (Test-KmcPlanSpellHit $run $deal) -or ($crowd.Count -and (Test-KmcPlanCrowdArrow $run $deal $crowd)) -or @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $deal.attack -and $_.deal -eq $deal.id -and $_.by -ceq $deal.by -and $_.to -ceq $deal.to }).Count -eq 1) { continue }
             throw "delivery $($deal.n) of $($deal.by) belongs to no attack."
         }
     }
