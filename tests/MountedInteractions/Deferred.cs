@@ -522,24 +522,27 @@ static partial class Overhead
         var linked = Links(newRider, newPet);
         // With the units the game ended their abilities. What is left of the mod on them, the button on the bar, goes in its next update: the last that is written to them.
         var kept = old.Select(unit => Kept(unit, false)).ToArray();
+        // What a click found then is judged after what is left of the old two.
+        string unanswered = null;
         if (when.EndsWith("a load"))
         {
             controls.Call("RestorePersistentSlots", rows, true);
             // At once, and not only when the next update comes.
             bound("after the saved places are given back");
-            Asks(table, newRider, controls, "after the saved places are given back");
+            unanswered = Asks(newRider, controls, "after the saved places are given back");
             bar.Check(table, "after the saved places are given back");
         }
         Pass(world, 1);
         Runner.Trace("taken off the old two: " + string.Join(", ", written.ToArray()));
         paired();
         bound("in the next update");
-        Asks(table, newRider, controls, "in the next update");
+        unanswered = unanswered ?? Asks(newRider, controls, "in the next update");
         bar.Check(table, "in the next update");
         NobodyElse(table, newRider);
         table.Check(old.All(unit => Own(unit).Length == 0 && (unit.UISettings.Slots == null || !unit.UISettings.Slots.Any(OwnSlot))), "the old two keep nothing of the mod");
         table.Check(written.SequenceEqual(new[] { "rider slot " + Place + " emptied" }), "the button is taken off once, and nothing else is written: " + string.Join(", ", written.ToArray()));
         table.Check(old.Select(unit => Kept(unit, false)).Zip(kept, Same).All(same => same), "the old two lose nothing else");
+        table.Check(unanswered == null, unanswered);
         oldBar.Places(table, "the old rider's bar");
         table.Check(transitions.SequenceEqual(when.StartsWith("riding") ? new[] { "off" } : new string[0]), "the old rider is taken off once, if they rode: " + string.Join(", ", transitions.ToArray()));
         transitions.Clear();
@@ -712,14 +715,16 @@ static partial class Overhead
     }
 
     // The button is not only there, it does its work: a click on it asks for the animal, by the unit's own ability to mount, and the player changes their mind.
-    private static void Asks(Table table, UnitEntityData unit, object controls, string when)
+    // What is wrong with that, or nothing.
+    private static string Asks(UnitEntityData unit, object controls, string when)
     {
         var choice = Choice(unit);
-        table.Check(choice.Ability == null, when + ": nothing is chosen yet");
+        if (choice.Ability != null) return when + ": " + choice.Ability.Blueprint.name + " is chosen before the click";
         ((MechanicActionBarSlotAbility)unit.UISettings.Slots[Place]).OnClick();
         var mounts = unit.Descriptor.Abilities.GetAbility((BlueprintAbility)controls.Get("mountAbility"));
-        table.Check(mounts != null && mounts.Active && ReferenceEquals(choice.Ability, mounts.Data), when + ": a click on the button asks for the animal, and not for " + (choice.Ability?.Blueprint.name ?? "nothing"));
+        var wrong = mounts != null && mounts.Active && ReferenceEquals(choice.Ability, mounts.Data) ? null : when + ": a click on the button asks for the animal, and not for " + (choice.Ability?.Blueprint.name ?? "nothing");
         choice.DropAbility();
+        return wrong;
     }
 
     // The player presses the button on this unit's bar: the rider, who was off, is on, or the other way round, by one transition.
@@ -973,7 +978,11 @@ static partial class Overhead
             else table.Check(Buttons(rider, button).SequenceEqual(new[] { bar.Button }), "it stays where the player puts it now");
         };
         eachFrame();
-        if (keeps.Length > 0) Asks(table, rider, controls, "as soon as the link is whole");
+        if (keeps.Length > 0)
+        {
+            var wrong = Asks(rider, controls, "as soon as the link is whole");
+            table.Check(wrong == null, wrong);
+        }
         Pass(world, 5);
         table.Check(Offered(rider, controls), "the player finds the control in the list, and no other one for it: " + Listed(rider, controls));
         if (keeps.Length == 0)
@@ -1499,6 +1508,8 @@ static partial class Overhead
         var owed = Owed(root);
         var placedFor = PlacedFor(root);
         var placedAt = PlacedAt(root);
+        // Looked at in every frame, and judged after the game's own placements.
+        string misdated = null;
         var mount = table.Mount;
         var markers = new Markers(table.Rider, mount);
         spoil?.Invoke(root, mount);
@@ -1511,8 +1522,9 @@ static partial class Overhead
             onlyLooks();
             table.Check(owed(table.Rider) == null, "no marker is owed to the rider");
             if (!markers.IsOnItsWay(mount, marked)) table.Check((mount.Commands.Move == marked || owed(mount) == null) && !placedFor(mount, marked) && (mount.Commands.Move == marked || !seen.Contains(marked)), "no marker is owed while the unmarked move is under way");
-            else if (!marked.IsFinished) table.Check(owed(mount) == marked && placedAt(mount, marked) is int put && put == markers.LastFrame(mount) && !placedFor(mount, unmarked) && !seen.Contains(unmarked), "the mod knows the marker for this very move");
+            else if (!marked.IsFinished) table.Check(owed(mount) == marked && placedFor(mount, marked) && !placedFor(mount, unmarked) && !seen.Contains(unmarked), "the mod knows the marker for this very move");
             else table.Check(owed(mount) == null, "no marker is owed when the move is over");
+            if (markers.IsOnItsWay(mount, marked) && !marked.IsFinished && placedAt(mount, marked) != markers.LastFrame(mount)) misdated = misdated ?? "the mod has the marker put down in frame " + placedAt(mount, marked) + ", and not in " + markers.LastFrame(mount);
             table.Check(what != Waiting || mount.Commands.Move != marked, "the move taken back never begins");
         };
         mount.Commands.Run(unmarked);
@@ -1542,6 +1554,7 @@ static partial class Overhead
             table.Seconds(1);
             table.Check(marked.Result == (what == OnItsWay ? UnitCommand.ResultType.Interrupt : UnitCommand.ResultType.Success) && (table.DistanceTo(8, 8) < 0.6f) == (what != OnItsWay), "it ends " + (what == OnItsWay ? "on its way" : "at its destination") + ": " + marked.Result);
             markers.Belongs(table, mount, marked);
+            table.Check(misdated == null, misdated);
         }
         table.Check(seen.Count == 0 && owed(mount) == null, "and nothing of it is remembered");
         markers.Never(table, table.Rider);
