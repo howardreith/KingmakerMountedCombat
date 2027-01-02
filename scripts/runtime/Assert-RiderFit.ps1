@@ -12,24 +12,38 @@ function Get-RiderFitWatched($Run, [string]$Step) {
 function Assert-RiderFitOnSeat($Watch, [string]$Step) {
     $off = Get-KmcPlanField $Watch 'maximumHipsOffSeat'; if ($null -eq $off -or -not ([double]$off -le 0.03)) { throw "Before $Step the hips were $off m off their place on the saddle ($(Get-KmcPlanField $Watch 'worstHipsOffSeat'))." }
 }
-# Every look by itself, so that the run can be judged again: one line for each frame that was measured, each with all its columns, and no frame twice.
+# The columns of a look, in the order in which the host writes them (PlanLookFields).
+$lookColumns = @(
+    'step','frame','moving','acting','striking','hipsOffSeat','saddleSize','thigh','ruleDistance','untrusted','hips','declaredSeatTop','backUp','backForward','leftKnee','rightKnee',
+    'leftFoot','rightFoot','riderRoot','mountWorldScale','hipsAboveSurface','hipsInside','thighInside','kneeInside','shinInside','footInside','besideBack.leftKnee','besideBack.rightKnee',
+    'besideBack.leftFoot','besideBack.rightFoot','legsOnOneSide','declaredTopMinusSurface','backTiltDegrees','leftKneeBendDegrees','rightKneeBendDegrees','headToTrunk','headBoneToTrunk',
+    'headContact.gap','headContact.line','headContact.touching','headContact.headTriangles','headContact.riderTriangles','headContact.unread','headContact.part','headContact.fault',
+    'riderMesh.thigh.deepest','riderMesh.shin.deepest','riderMesh.boot.deepest','riderMesh.upper.deepest','riderMesh.carried.deepest','riderMesh.shinPoints','riderMesh.bootPoints',
+    'riderMesh.vertices','riderMesh.mountTriangles','riderMesh.skinCheck.spineBoneDepth','riderMesh.skinCheck.underBellyDepth','riderMesh.bakeCheck.nearestToHead',
+    'riderMesh.bakeCheck.nearestToKnee','riderMesh.bakeCheck.nearestToFoot','riderMesh.fault')
+$lookFrames = @{}
+# Every look by itself, so that the run can be judged again: one line for each frame that was measured, each with all its columns, of the steps the watch counts, and no frame twice in a run.
 function Assert-RiderFitLooks($Watch, [string]$Step) {
-    $looks = Get-KmcPlanField $Watch 'looks'; $fields = Get-KmcPlanField $Watch 'lookFields'
-    if ($null -eq $looks -or $null -eq $fields -or @($looks).Count -ne [int]$Watch.frames -or [int](Get-KmcPlanField $Watch 'looksLost') -ne 0) { throw "Before $Step $(if ($null -eq $looks) { 0 } else { @($looks).Count }) of $($Watch.frames) looks were kept by themselves." }
-    $fields = @($fields); $missing = @(@('step','frame','hipsOffSeat','saddleSize','thigh','hips','declaredSeatTop','backUp','backForward','leftKnee','rightKnee','leftFoot','rightFoot','kneeInside','footInside','headToTrunk','headBoneToTrunk','headContact.gap','riderMesh.shin.deepest','riderMesh.boot.deepest') | Where-Object { $fields -cnotcontains $_ })
-    if ($missing.Count -or $fields[0] -cne 'step' -or $fields[1] -cne 'frame' -or @($fields | Select-Object -Unique).Count -ne $fields.Count) { throw "Before $Step the looks do not name their columns: $($missing -join ', ')." }
-    $seen = @{}
+    $looks = Get-KmcPlanField $Watch 'looks'; $fields = @(Get-KmcPlanField $Watch 'lookFields')
+    if ($null -eq $looks -or @($looks).Count -ne [int]$Watch.frames -or [int](Get-KmcPlanField $Watch 'looksLost') -ne 0) { throw "Before $Step $(if ($null -eq $looks) { 0 } else { @($looks).Count }) of $($Watch.frames) looks were kept by themselves." }
+    if (($fields -join '|') -cne ($lookColumns -join '|')) { throw "Before $Step the looks do not name their columns: $(@($lookColumns | Where-Object { $fields -cnotcontains $_ }) -join ', ')." }
+    $steps = @{}
     foreach ($line in @($looks)) {
         $one = ConvertFrom-Json $line
-        if (@($one).Count -ne $fields.Count -or -not $one[0] -or -not (Test-KmcPlanInteger $one[1]) -or $seen.ContainsKey([string]$one[1])) { throw "Before $Step a look is not whole or was kept twice: $(([string]$line).Substring(0, [Math]::Min(60, ([string]$line).Length)))" }
-        $seen[[string]$one[1]] = $true
+        if (@($one).Count -ne $lookColumns.Count -or -not $one[0] -or -not (Test-KmcPlanInteger $one[1]) -or $lookFrames.ContainsKey([string]$one[1])) { throw "Before $Step a look is not whole or was kept twice: $(([string]$line).Substring(0, [Math]::Min(60, ([string]$line).Length)))" }
+        $lookFrames[[string]$one[1]] = $true; $steps[[string]$one[0]] = 1 + [int]$steps[[string]$one[0]]
     }
+    $counted = Get-KmcPlanField $Watch 'framesByStep'; $due = @(if ($null -ne $counted) { $counted.PSObject.Properties | Where-Object { $_.MemberType -eq 'NoteProperty' } | ForEach-Object { "$($_.Name)=$($_.Value)" } })
+    $kept = @($steps.Keys | ForEach-Object { "$_=$($steps[$_])" })
+    if ((@($due | Sort-Object) -join ', ') -cne (@($kept | Sort-Object) -join ', ')) { throw "Before $Step the looks are of the steps $($kept -join ', '), not of $($due -join ', ')." }
 }
-# The frames of the dismount itself, which the next Mount order or the release closes: the pair comes apart there, so no bound is asked, but what was due was measured.
+# The frames of the dismount itself, which the next Mount order or the release closes: the pair comes apart there, so no bound is asked, contact included, but what was due was measured.
 function Assert-RiderFitApart($Watch, [string]$Step) {
     if ($null -eq $Watch) { return }
     foreach ($name in 'fault','meshFault') { $said = Get-KmcPlanField $Watch $name; if ($null -ne $said) { throw "The dismount before $Step could not be measured: $said" } }
-    if ([int]$Watch.frames -gt 0) { Assert-RiderFitLooks $Watch $Step }
+    if ([int]$Watch.frames -eq 0) { return }
+    Assert-RiderFitLooks $Watch $Step; $fault = [Array]::IndexOf($lookColumns, 'headContact.fault'); $unread = [Array]::IndexOf($lookColumns, 'headContact.unread')
+    foreach ($line in @($Watch.looks)) { $one = ConvertFrom-Json $line; if ($one[$fault] -or [int]$one[$unread] -ne 0) { throw "The dismount before $Step could not be measured: the animal's head at $($one[0])@$($one[1]): $($one[$fault]), $($one[$unread]) unread." } }
 }
 # What was seen of a settled rider beside the watches of the plan's own reader: the pictures of the first look at a tall one, and whatever came between the last look and the dismount.
 function Assert-RiderFitLeft($Watch, [string]$Step, [bool]$Antlers) {
