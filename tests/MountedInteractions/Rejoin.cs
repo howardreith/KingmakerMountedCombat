@@ -152,6 +152,9 @@ static class Rejoin
                 move[index] + "/" + swift[index] + ", then " + cost.MoveAction + "/" + cost.SwiftAction);
         }
         table.Check(paid.Length == struck.Sum() - before.Sum(), "and nobody is charged for anything else: " + said);
+        // And nothing of it is given back while the turn still waits for its player.
+        for (var index = 0; index < pair.Length; index++)
+            table.Check(struck[index] == before[index] || Math.Abs(Table.Standard(pair[index]) - 6) < 0.01f, pair[index].UniqueId + " still owes for the blow when the turn is ended: " + Table.Standard(pair[index]));
         table.Check(struck[0] == first + 1, "round " + Fight.RoundNumber + ": the rider's own blow falls once: " + (struck[0] - first));
         table.Check(Math.Abs(Table.Standard(table.Rider) - 6) < 0.01f, "and costs one standard action: " + Table.Standard(table.Rider));
     }

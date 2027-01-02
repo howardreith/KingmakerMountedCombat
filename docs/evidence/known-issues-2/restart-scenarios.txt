@@ -247,9 +247,9 @@ FAIL Restart.HeldAnd:log fails
 PASS Restart.HeldAnd:log fails in peace
 PASS Restart.HeldAnd:rider stays out
 FAIL Restart.HeldAnd:turns switched off
-    because one full turn each in round 2: Enemy, Mount, Rider
+    because the tracker shows the animal's own turn in the first round and hides it from the second on: 2:Rider shown Rider, Mount, Enemy of Rider, Mount, Enemy; 2:Mount shown Rider, Mount, Enemy of Rider, Mount, Enemy; 2:Enemy shown Rider, Mount, Enemy of Rider, Mount, Enemy; looked at 1:Enemy, 1:Rider, 1:Moun
 FAIL Restart.HeldAnd:turns switched off in peace
-    because one full turn each in round 2: Enemy, Mount, Rider
+    because the tracker shows the animal's own turn in the first round and hides it from the second on: 2:Rider shown Rider, Mount, Enemy of Rider, Mount, Enemy; 2:Mount shown Rider, Mount, Enemy of Rider, Mount, Enemy; 2:Enemy shown Rider, Mount, Enemy of Rider, Mount, Enemy; looked at 1:Enemy, 1:Rider, 1:Moun
 FAIL Restart.HeldPairs
     because one full turn each in round 1: Enemy, Mount, Second, SecondMount
 FAIL Restart.HeldThenStrikes:at once

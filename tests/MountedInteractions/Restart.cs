@@ -821,7 +821,18 @@ static class Restart
         }
         if (kind == "log fails in peace") { table.Check(!Game.Instance.Player.IsInCombat, "peace"); enemy.Descriptor.State.IsIgnoredByCombat.Release(); table.Frames(2); }
         table.Check(Fight.Initialized, "a fight in turns");
-        var turns = Rounds(table, 2);
+        // Turns switched on again: in that round the animal has a turn of its own and the tracker shows it; in the next one it shares its rider's.
+        var begins = Fight.RoundNumber; var looked = new HashSet<string>(); var wrong = new HashSet<string>();
+        if (kind.StartsWith("turns switched off")) table.Watch = () =>
+        {
+            if (Fight.CurrentTurn == null || Fight.RoundNumber > begins + 1) return;
+            var at = (Fight.RoundNumber - begins + 1) + ":" + Fight.CurrentTurn.Unit.UniqueId; looked.Add(at);
+            var fault = Fight.RoundNumber == begins ? Mistracked() : Mistracked("Mount");
+            if (fault != null) wrong.Add(at + " " + fault);
+        };
+        var turns = Rounds(table, 2); table.Watch = null;
+        if (kind.StartsWith("turns switched off"))
+            table.Check(wrong.Count == 0 && looked.Contains("1:Enemy") && looked.Contains("2:Enemy"), "the tracker shows the animal's own turn in the first round and hides it from the second on: " + string.Join("; ", wrong.ToArray()) + "; looked at " + string.Join(", ", looked.ToArray()));
         Everybody(table, turns, kind == "rider stays out" ? new[] { "Enemy", "Mount" } : kind.StartsWith("log fails") ? new[] { "Enemy", "Rider" } : new[] { "Enemy", "Mount", "Rider" },
             kind.StartsWith("log fails") ? new[] { "Mount" } : new string[0], kind.StartsWith("turns switched off") ? new[] { "Mount" } : new string[0]);
     }
@@ -893,7 +904,8 @@ static class Restart
         {
             for (var frame = 0; frame < 3 && !Drained; frame++) table.Frames(1);
             table.Check(Drained && told.Count == 0 && Fight.CurrentTurn == null, "the start is told, the rolls are not yet: " + Queue() + " " + string.Join(", ", told.ToArray()));
-            table.Check(saves() && told.Count == order.Length, "a save is admitted with the rolls told, not without them: " + string.Join(", ", told.ToArray()));
+            var asked = false; Waiting(table, order, "the telling of the rolls", () => asked = saves());
+            table.Check(asked && told.Count == order.Length, "a save is admitted with the rolls told, not without them: " + string.Join(", ", told.ToArray()));
         }
         table.Frames(2);
         if (kind.Contains("another scene"))
@@ -976,13 +988,20 @@ static class Restart
     });
     static void Untouched(Table table, object owner, string what, Action happens)
     {
-        var target = (UnitEntityData)Read(owner, "Target"); var waits = new Kingmaker.UnitLogic.Commands.UnitMoveTo(target.Position, 0.3f); waits.Init(target);
-        target.Commands.Queue.AddLast(waits);
         var others = new[] { table.Rider, table.Mount }.SelectMany(Table.Orders).Where(order => !ReferenceEquals(order, Read(owner, "Command"))).ToArray();
-        happens();
-        table.Check(target.Commands.Queue.Count == 1 && ReferenceEquals(target.Commands.Queue.First.Value, waits) && !waits.IsFinished && !waits.IsStarted, what + " leaves the waiting order of the old target alone");
+        Waiting(table, new[] { (UnitEntityData)Read(owner, "Target") }, what, happens);
         table.Check(others.All(order => !order.IsFinished && new[] { table.Rider, table.Mount }.SelectMany(Table.Orders).Contains(order)), what + " leaves the orders of the pair alone: " + string.Join(", ", others.Select(order => order.GetType().Name).ToArray()));
-        target.Commands.Queue.Remove(waits);
+    }
+    // Each of these has an order waiting, and still has that very one afterwards.
+    static void Waiting(Table table, UnitEntityData[] units, string what, Action happens)
+    {
+        var waits = units.Select(unit => { var order = new Kingmaker.UnitLogic.Commands.UnitMoveTo(unit.Position, 0.3f); order.Init(unit); unit.Commands.Queue.AddLast(order); return order; }).ToArray();
+        happens();
+        for (var index = 0; index < units.Length; index++)
+        {
+            table.Check(units[index].Commands.Queue.Count == 1 && ReferenceEquals(units[index].Commands.Queue.First.Value, waits[index]) && !waits[index].IsFinished && !waits[index].IsStarted, what + " leaves the waiting order of " + units[index].UniqueId + " alone");
+            units[index].Commands.Queue.Remove(waits[index]);
+        }
     }
 
     // The charge is ordered with the game's own click, admitted, paid and ridden; what it still owes are its blows at Quarry. Everything new is ordered against Enemy,
