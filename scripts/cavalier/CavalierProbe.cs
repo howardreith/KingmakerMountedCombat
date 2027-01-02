@@ -1750,6 +1750,7 @@ public static partial class CavalierChassisProbe
         Check(Kinds(service, master, outflank) == "", "R3 a unit that is no pet has no companion source");
         ReconcileChecks(service, race);
         LiveShareChecks(service, race, outflank, precise);
+        LateGrantChecks(service, race);
     }
 
     // R3.1 through the production reconciliation: the pet's share has just ended while the native companion source is on. The master's
@@ -1932,6 +1933,54 @@ public static partial class CavalierChassisProbe
         var inactive = (IList)Invoke(service, "AllSharesFrom", caster, units);
         Check(mine.Count == 1 && ReferenceEquals(mine[0], grant) && theirs.Count == 0 && inactive.Count == 1,
             "R3 AllSharesFrom: the prior set holds exactly this caster's shares, in any state, never another caster's");
+    }
+
+    // KI09C3: another mod gives a unit, by the native call, the feat a live share already lent it. The native collection answers with the
+    // lent fact; the production postfix on that call tells the share, whose own end then leaves the fact. Without such a grant it takes it.
+    // Left out of that postfix: its second call, the automation host's recorder, which reads the engine's frame counter.
+    static int grantRecorders;
+    public static void NoGrantRecorder(FeatureCollection collection, Fact fact) { }
+    static IEnumerable<Harmony12.CodeInstruction> WithoutGrantRecorder(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (Harmony12.CodeInstruction instruction in instructions)
+        {
+            var called = instruction.operand as MethodInfo;
+            if (called != null && called.Name == "ObserveOwnGrant") { instruction.operand = typeof(CavalierChassisProbe).GetMethod("NoGrantRecorder", F); grantRecorders++; }
+            yield return instruction;
+        }
+    }
+    static void LateGrantChecks(Type service, BlueprintRace race)
+    {
+        BlueprintFeature feat = ((Array)Get(service.GetProperty("Graph", F).GetValue(null, null), "TeamworkFeats")).Cast<BlueprintFeature>().First();
+        Type patches = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedTypes(F).First(t => t.GetMethod("TacticianAddFactPostfix", F) != null);
+        MethodInfo add = typeof(FeatureCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) });
+        Check(add.DeclaringType == typeof(FeatureCollection) && add.MetadataToken == 0x06001E3B, "KI09C3 wiring: the patched native method is FeatureCollection.AddFact (0x06001E3B)");
+        FieldInfo presence = service.GetField("StatePresence", F); var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.ki09c3"); standInFeat = feat;
+        try
+        {
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => false));
+            harmony.Patch(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("RemoveFactStandIn", F)), null, null);
+            harmony.Patch(patches.GetMethod("TacticianAddFactPostfix", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("WithoutGrantRecorder", F)));
+            if (grantRecorders != 1) throw new InvalidOperationException("the production postfix differs: " + grantRecorders);
+            harmony.Patch(add, null, new Harmony12.HarmonyMethod(patches.GetMethod("TacticianAddFactPostfix", F)), null);
+            foreach (bool granted in new[] { false, true })
+            {
+                UnitDescriptor pet = Unit(race, false, null, 0);
+                typeof(UnitDescriptor).GetField("Buffs", F).SetValue(pet, new BuffCollection(pet));
+                Entity(pet, "tactician-ki09c3-" + granted);
+                GameLogicComponent share = (GameLogicComponent)NewNative(K("KingmakerMountedCombat.Integration.CavalierTacticianShare"), "probe-ki09c3-share-" + granted);
+                share.GetType().GetField("Feat", F).SetValue(share, feat);
+                FieldInfo carried = share.GetType().GetField("m_Created", F);
+                pet.Buffs.RawFacts.Add(SourceFact<Buff>(New<BlueprintBuff>("probe-ki09c3-buff-" + granted), pet, share));
+                Feature lent = Ranked(SourceFact<Feature>(feat, pet)); pet.Progression.Features.RawFacts.Add(lent); carried.SetValue(share, lent);
+                Fact answer = granted ? pet.Progression.Features.AddFact(feat, null) : null; bool carries = carried.GetValue(share) != null;
+                InvokeOn(share, "OnFactDeactivate");
+                Fact[] left = pet.Progression.Features.RawFacts.Where(f => ReferenceEquals(f.Blueprint, feat)).ToArray();
+                Check(granted ? ReferenceEquals(answer, lent) && !carries && left.Length == 1 && ReferenceEquals(left[0], lent) && lent.Active && lent.Rank == 1 : carries && left.Length == 0,
+                    granted ? "KI09C3 production: a feat another mod gives the companion during its share is the lent fact itself, and stays as its one fact when the share ends" : "KI09C3 production control: without such a grant the share's end takes the lent fact");
+            }
+        }
+        finally { harmony.UnpatchAll("probe.cavalier.ki09c3"); standInFeat = null; presence.SetValue(null, null); }
     }
 
     // Persistence of a Tactician share (C03A-3): the production share component's saved state (m_Created, m_Suspended) through the

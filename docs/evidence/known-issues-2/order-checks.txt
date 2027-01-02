@@ -1,7 +1,8 @@
-The order notes of the Cavalier (KI09C): the seven scripts named in ORDER-RULES.md on two builds, offline on the development machine, no game started, 1 January 2027.
+The order notes of the Cavalier (KI09C): the seven scripts named in ORDER-RULES.md on two builds, offline on the development machine, no game started, 1 and 2 January 2027.
 
-Branch: product source of 94b6ab8eb02b090a86bc3dcc00c06aad03a3b5ee (the commit that adds this file changes scripts and documents only), DLL SHA-256 a6808a03bbccf2eb58fa27b323df4b75d1994bd0d9f993adb075512dc1db2186.
-Control, released main c24da019bf86d30ce720c542eb220b54a1e83ce2: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16, with the scripts of the commit that adds this file.
+Branch: product source of 94b6ab8eb02b090a86bc3dcc00c06aad03a3b5ee (the order commits after it change scripts and documents only), DLL SHA-256 a6808a03bbccf2eb58fa27b323df4b75d1994bd0d9f993adb075512dc1db2186.
+Control, released main c24da019bf86d30ce720c542eb220b54a1e83ce2: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16, with the same scripts.
+Scripts on both: Git tree 02ac6a7c8e000905fb725ec348031e36b8114a2c (git rev-parse <commit>:scripts).
 Equal results are the expected ones: no rule of these orders changed on this branch.
 
 Script                         branch               main
@@ -25,11 +26,14 @@ Test-CavalierGlorious.ps1
   PASS KI09C1 a continuation saved while the target alone fights, without the archive of the fight, ends with its mark: no count, no penalty, no offer
   PASS KI09C1 the daily Challenge stays spent once through a continuation and a load in which the chain lives on: 2, 1, 1
   PASS KI09C1 the daily Challenge stays spent once through a continuation and a load in which the chain ends: 2, 1, 1
+  PASS KI09C1 the daily Challenge stays spent once through a continuation and a load in which the chain has no archive of its fight: 2, 1, 1
 Test-CavalierBlaze.ps1
   PASS KI09C1 in turns, Charisma 6: the cast leaves only a move in this turn, and at the start of his next one the one round is over: no feet, the stock +2 on a charge (40/40/30 feet, +2)
   PASS KI09C1 in turns, Charisma 10: the cast leaves only a move in this turn, and at the start of his next one the one round is over: no feet, the stock +2 on a charge (40/40/30 feet, +2)
   PASS KI09C1 in turns, Charisma 12: the cast leaves only a move in this turn, and at the start of his next one the one round is over: no feet, the stock +2 on a charge (40/40/30 feet, +2)
   PASS KI09C1 in turns, Charisma 14: the cast leaves only a move in this turn, and at the start of his next one the second round lasts: +10 feet, +4 on a charge (40/40/40 feet, +4)
+  PASS KI09C1 mounted on difficult ground, Charisma 10: no charge before the cast, none in the turn of the cast for want of the standard action, and in his next turn it is refused again (allowed | Mounted Charge is not possible on difficult terrain. | Mounted Charge requires the rider's standard action. | Mounted Charge is not possible on difficult terrain. | allowed)
+  PASS KI09C1 mounted on difficult ground, Charisma 14: no charge before the cast, none in the turn of the cast for want of the standard action, and in his next turn the charge may be ordered (allowed | Mounted Charge is not possible on difficult terrain. | Mounted Charge requires the rider's standard action. | allowed | allowed)
 Test-CavalierTactician.ps1
   PASS KI09C3 a feat given to the pet itself during its share takes the one fact over
   PASS KI09C3 and stays when both shares end; the master keeps nothing
@@ -37,8 +41,14 @@ Test-CavalierTactician.ps1
   PASS KI09C3 and has it from the next time the game turns the companion's sharing on
   PASS KI09C3 a feat the master learns by level-up during the pet's share is the pet's as soon as that share ends
   PASS KI09C3 a master without companion sharing passes nothing on
+  PASS KI09C3 wiring: the patched native method is FeatureCollection.AddFact (0x06001E3B)
+  PASS KI09C3 production control: without such a grant the share's end takes the lent fact
+  PASS KI09C3 production: a feat another mod gives the companion during its share is the lent fact itself, and stays as its one fact when the share ends
+Test-CavalierSword.ps1
+  PASS KI09C4 L20 SupremeCharge on one charge: a weakened mount (-2), a critical that only the Knight's +4 confirms, and (8 + 20 + 3 - 2) x 3 = 87; with another effect's x7 that one stands alone and is reported: 203
+  PASS KI09C4 L20 TransfixingCharge on one charge: a weakened mount (-2), a critical that only the Knight's +4 confirms, and (8 + 20 + 3 - 2) x 4 = 116+8; with another effect's x7 that one stands alone and is reported: 203+8
 
-The same cases on five deliberately wrong products, each built in a throwaway copy and discarded. Only the new cases that failed are listed; older checks failed too except where noted.
+The same cases on nine deliberately wrong products, each built in a throwaway copy and discarded. Only the new cases that failed are listed; older checks failed too except where noted. The first five ran with the scripts of 7203f131e, the other four with the tree named above.
 A continuation keeps its receipt while either one fights (no older check failed): Test-CavalierGlorious.ps1
   FAIL KI09C1 a continuation saved while the caster alone fights, with the archive of the fight, ends with its mark: no count, no penalty, no offer
   FAIL KI09C1 a continuation saved while the target alone fights, with the archive of the fight, ends with its mark: no count, no penalty, no offer
@@ -54,5 +64,15 @@ A load gives one daily Challenge back (no older check failed): Test-CavalierGlor
   FAIL KI09C1 the daily Challenge stays spent once through a continuation and a load in which the chain lives on: 2, 1, 2
 Every feat of the master counts as lasting: Test-CavalierTactician.ps1
   FAIL KI09C3 a feat given to the master without a source of the game: the pet has nothing when its share ends
+A mark refused after a load gives one daily Challenge back (no older check failed): Test-CavalierGlorious.ps1
+  FAIL KI09C1 the daily Challenge stays spent once through a continuation and a load in which the chain has no archive of its fight: 2, 1, 2
+The hook on the game's call no longer tells the share of another grant (no older check failed): Test-CavalierTactician.ps1
+  FAIL KI09C3 production: a feat another mod gives the companion during its share is the lent fact itself, and stays as its one fact when the share ends
+Another effect's multiplier no longer stands alone on a critical (no older check failed): Test-CavalierSword.ps1
+  FAIL KI09C4 L20 SupremeCharge on one charge: a weakened mount (-2), a critical that only the Knight's +4 confirms, and (8 + 20 + 3 - 2) x 3 = 87; with another effect's x7 that one stands alone and is reported: 87
+  FAIL KI09C4 L20 TransfixingCharge on one charge: a weakened mount (-2), a critical that only the Knight's +4 confirms, and (8 + 20 + 3 - 2) x 4 = 116+8; with another effect's x7 that one stands alone and is reported: 116+8
+Blaze no longer lifts the refusal of a mounted charge on difficult ground (no older check failed): Test-CavalierBlaze.ps1
+  FAIL KI09C1 mounted on difficult ground, Charisma 10: no charge before the cast, none in the turn of the cast for want of the standard action, and in his next turn it is refused again (allowed | Mounted Charge is not possible on difficult terrain. | Mounted Charge is not possible on difficult terrain. | Mounted Charge is not possible on difficult terrain. | allowed)
+  FAIL KI09C1 mounted on difficult ground, Charisma 14: no charge before the cast, none in the turn of the cast for want of the standard action, and in his next turn the charge may be ordered (allowed | Mounted Charge is not possible on difficult terrain. | Mounted Charge is not possible on difficult terrain. | Mounted Charge is not possible on difficult terrain. | allowed)
 
 Not repeated here: every recorded game that ORDER-RULES.md names. Their builds are listed there.

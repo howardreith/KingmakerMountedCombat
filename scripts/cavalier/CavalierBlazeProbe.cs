@@ -33,7 +33,7 @@ using TurnBased.Controllers;
 // buff and attack events, the native Demoralize action and the product's Mounted Combat accounting run here. Stubbed besides that
 // world's own stubs: the d20, line of sight, which unit rides which and walks,
 // the speed penalties (named per case), the units' own blueprint and the setting that says turns are played, which the game reads before
-// it says whether an ability takes a full round.
+// it says whether an ability takes a full round. BlazeOrderCalls names what the product's charge decision is told instead of asking the engine.
 public static partial class CavalierChassisProbe
 {
     static int blazeDie = 10;
@@ -83,7 +83,7 @@ public static partial class CavalierChassisProbe
 
     static void BlazeOpen(Assembly product)
     {
-        FlameOpen(product);
+        FlameOpen(product); blazeOrderSeams.Clear();
         FlameStub(typeof(UnitEntityData).GetMethod("HasLOS", new[] { typeof(UnitEntityData) }), "BlazeSight");
         FlameStub(typeof(UnitEntityData).GetMethod("CalculateSpeedModifier", F), "BlazeTerrain");
         FlameStub(typeof(BlueprintAbility).GetProperty("IsFullRoundAction").GetGetMethod(), "BlazeFullRound");
@@ -544,6 +544,60 @@ public static partial class CavalierChassisProbe
             Check(before && cast && spent && now == 40 && between == 40 && then == (two ? 40 : 30) && attack == (two ? 4 : 2) && rider.HasFullRoundAction(), "KI09C1 in turns, Charisma " + charisma + ": the cast leaves only a move in this turn, and at the start of his next one " +
                 (two ? "the second round lasts: +10 feet, +4 on a charge" : "the one round is over: no feet, the stock +2 on a charge") + " (" + now + "/" + between + "/" + then + " feet, +" + attack + ")");
         }
+        // The same two turns mounted, with the mount on difficult ground: may the charge be ordered?
+        const string ground = "Mounted Charge is not possible on difficult terrain.", spentAction = "Mounted Charge requires the rider's standard action.";
+        foreach (int charisma in new[] { 10, 14 })
+        {
+            var rider = BlazeRider(); rider.Stats.Charisma.BaseValue = charisma; var foe = FlameUnit("foe", true, 0, 10, 10); UnitEntityData steed = FlameUnit("steed", false, 0, 30, 0); BlazeMount(rider, steed); FlameModeSwitch(true); FlameTurn(rider);
+            string clear = BlazeOrder(rider, steed); BlazeCondition(steed, UnitCondition.DifficultTerrain, true); string before = BlazeOrder(rider, steed);
+            bool cast = BlazeCast(rider); BlazePays(rider); string spent = BlazeOrder(rider, steed);
+            FlameTurn(foe); FlameClock(6); rider.CombatState.Cooldown.StandardAction = 0f; FlameTurn(rider); string then = BlazeOrder(rider, steed);
+            BlazeCondition(steed, UnitCondition.DifficultTerrain, false); string after = BlazeOrder(rider, steed); FlameModeSwitch(false);
+            bool two = charisma == 14;
+            Check(clear == null && before == ground && cast && spent == spentAction && then == (two ? null : ground) && after == null, "KI09C1 mounted on difficult ground, Charisma " + charisma + ": no charge before the cast, none in the turn of the cast for want of the standard action, and in his next turn " +
+                (two ? "the charge may be ordered" : "it is refused again") + " (" + string.Join(" | ", new[] { clear, before, spent, then, after }.Select(text => text ?? "allowed").ToArray()) + ")");
+        }
+    }
+    // The product's own charge decision for the rider's button: its request and its rules, without the distance, which needs the scene. These
+    // calls of it cannot run here and are answered as for an armed, free pair in its own turn; conditions, buffs, cooldowns and turn are read.
+    static readonly Dictionary<string, string> BlazeOrderCalls = new Dictionary<string, string> { { "get_ChargeNativeWorldLoading", "BlazeNotLoading" }, { "get_Instance", "BlazeNoSelection" },
+        { "GetFirstWeapon", "BlazeArmed" }, { "get_IsRanged", "BlazeMeleeWeapon" }, { "get_SettlementMove", "BlazeNoMove" }, { "get_PartnerContext", "BlazeNoPartner" }, { "CanAddressActor", "BlazeAddressed" }, { "get_IsDirectlyControllable", "BlazeAble" }, { "IsAbleToAct", "BlazeAble" } };
+    static readonly HashSet<string> blazeOrderSeams = new HashSet<string>();
+    public static bool BlazeNotLoading() { return false; }
+    public static Kingmaker.UI.Selection.SelectionManager BlazeNoSelection() { return null; }
+    public static ItemEntityWeapon BlazeArmed(UnitEntityData unit) { return FlameWeapon(true); }
+    public static bool BlazeMeleeWeapon(Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon weapon) { return false; }
+    public static UnitMoveTo BlazeNoMove(object director) { return null; }
+    public static TurnController BlazeNoPartner(object participant) { return null; }
+    public static bool BlazeAddressed(object participant, UnitEntityData actor, TurnController turn) { return true; }
+    public static bool BlazeAble(UnitEntityData unit) { return true; }
+    static IEnumerable<Harmony12.CodeInstruction> BlazeOrderSeams(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (Harmony12.CodeInstruction instruction in instructions)
+        {
+            var called = instruction.operand as MethodInfo; string stand;
+            if (called != null && BlazeOrderCalls.TryGetValue(called.Name, out stand) && (called.Name != "get_Instance" || called.ReturnType.Name == "SelectionManager"))
+            { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierChassisProbe).GetMethod(stand, F); blazeOrderSeams.Add(called.Name); }
+            yield return instruction;
+        }
+    }
+    // Null when the charge may be ordered, otherwise the product's reason.
+    static string BlazeOrder(UnitEntityData rider, UnitEntityData mount)
+    {
+        Type controllerType = K("KingmakerMountedCombat.Integration.MountedCombatController"), serviceType = K("KingmakerMountedCombat.Integration.GameMountedRelationshipService");
+        if (blazeOrderSeams.Count == 0)
+        {
+            flamePatches.Patch(controllerType.GetMethod("CaptureMountedChargeRequest", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("BlazeOrderSeams", F)));
+            if (blazeOrderSeams.Count != BlazeOrderCalls.Count) throw new InvalidOperationException("the charge request differs: " + string.Join(",", BlazeOrderCalls.Keys.Except(blazeOrderSeams)));
+            FlameStub(K("KingmakerMountedCombat.Integration.MountedChargeLease").GetMethod("BuffAvailabilityReason", F), "FlameSkip");
+        }
+        object controller = FormatterServicesBlank(controllerType), service = FormatterServicesBlank(serviceType);
+        object runtime = FormatterServicesBlank(serviceType.GetField("runtime", F).FieldType), coordinator = FormatterServicesBlank(serviceType.GetField("coordinator", F).FieldType);
+        FlameField(runtime, "rider", rider); FlameField(runtime, "mount", mount); FlameField(coordinator, "State", Enum.Parse(coordinator.GetType().GetProperty("State", F).PropertyType, "Mounted"));
+        FlameField(service, "runtime", runtime); FlameField(service, "coordinator", coordinator);
+        FlameField(controller, "relationship", service); FlameField(controller, "settings", Activator.CreateInstance(controllerType.GetField("settings", F).FieldType)); FlameField(controller, "logger", Recorder());
+        object answer = InvokeOn(controller, "EvaluateMountedCharge", rider);
+        return (bool)Get(answer, "IsEnabled") ? null : (string)Get(answer, "Reason");
     }
     static void BlazeGloryCases()
     {

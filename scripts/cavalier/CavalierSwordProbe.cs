@@ -214,6 +214,13 @@ public static partial class CavalierChassisProbe
     }
 
     sealed class Blow { public int Attack, Confirm, Bonus, Damage; public bool Hit, Critical; public string Dice; public RuleAttackWithWeapon Rule; }
+    // Another mod's own multiplier on the weapon damage, written before it is worked out, and the one report the product makes of it.
+    static string swordForeseen;
+    public sealed class SwordForeign : IGlobalRulebookHandler<RuleCalculateDamage>
+    {
+        public void OnEventAboutToTrigger(RuleCalculateDamage evt) { evt.DamageBundle.WeaponDamage.CriticalModifier = 7; }
+        public void OnEventDidTrigger(RuleCalculateDamage evt) { }
+    }
     static int Final(RuleDealDamage deal) { return deal.Calculate.CalculatedDamage.Sum(d => d.FinalValue); }
     // One genuine RuleAttackWithWeapon, delivered by the given charge command or on its own.
     static Blow Swing(UnitEntityData attacker, UnitEntityData target, ItemEntityWeapon weapon, ChargeCommand charge, int armor, params int[] rolls)
@@ -225,6 +232,7 @@ public static partial class CavalierChassisProbe
         if (charge != null) { rule.IsCharge = true; Put(charge.Command, "LastAttackRule", rule); delivering.SetValue(null, charge.Scope); }
         try { Rulebook.Trigger(rule); }
         finally { delivering.SetValue(null, null); }
+        if (swordForeseen != null && reported.Count == 1 && reported[0].StartsWith(swordForeseen, StringComparison.Ordinal)) { reported.Clear(); swordForeseen = null; }
         if (reported.Count > 0) throw new InvalidOperationException(reported[0]);
         if (charge != null && Qualifies(rule, attacker) != (charge.Swings++ == 0)) throw new InvalidOperationException("only the first strike of the charge qualifies");
         var deal = rule.MeleeDamage; bool dealt = deal != null && deal.Calculate != null;
@@ -505,6 +513,15 @@ public static partial class CavalierChassisProbe
             Blow all = Charge(lancer, target, blade, horse, 15, 15), best = Charge(lancer, target, blade, horse, 15, 20, 10);
             Check(all.Attack == 11 && all.Dice == "" + 35 * m && best.Critical && best.Dice == 35 * (m + 1) + (transfixing ? "+8" : "") && Clean(lancer), "C05A L20 " + capstone + " all together: attack +2 charge +6 morale +3 Charisma = " + all.Attack +
                 "; damage (8 + 20 Challenge + 3 Charisma + 4 mount) x " + m + " = " + all.Dice + ", on a critical " + best.Dice);
+            // One strike with all three: a weakened mount, a confirmation that needs the Knight's +4, and another effect's own multiplier.
+            horse.Stats.Strength.BaseValue = 6;
+            Blow weak = Charge(lancer, target, blade, horse, 24, 20, 10), unconfirmed = Charge(lancer, target, blade, horse, 26, 20, 10);
+            var other = new SwordForeign(); swordForeseen = "The charge multiplier was not applied: another effect set this strike's weapon damage to x7 (native x2)."; RulebookEventBus.GlobalRulebookSubscribers.Subscribe(other);
+            Blow rivalled; try { rivalled = Charge(lancer, target, blade, horse, 24, 20, 10); } finally { RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(other); }
+            string die = transfixing ? "+8" : "";
+            Check(weak.Critical && weak.Attack == 11 && weak.Confirm == 4 && !unconfirmed.Critical && weak.Dice == 29 * (m + 1) + die && rivalled.Critical && rivalled.Dice == 29 * 7 + die && swordForeseen == null && Clean(lancer),
+                "KI09C4 L20 " + capstone + " on one charge: a weakened mount (-2), a critical that only the Knight's +4 confirms, and (8 + 20 + 3 - 2) x " + (m + 1) + " = " + weak.Dice + "; with another effect's x7 that one stands alone and is reported: " + rivalled.Dice);
+            swordForeseen = null; horse.Stats.Strength.BaseValue = 18;
             Unmark(last);
         }
         Ride(null, null, null);

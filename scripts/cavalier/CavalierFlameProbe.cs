@@ -1016,18 +1016,18 @@ public static partial class CavalierChassisProbe
                 }
             // The daily use: paid once by the opener, not by the continuation, and kept as spent by every load, whether the chain lives on or ends.
             var daily = (BlueprintAbilityResource)Get(flameGraph, "ChallengeResource"); persistLibrary[daily.AssetGuid] = daily;
-            foreach (var ends in new[] { false, true })
+            foreach (var fate in new[] { "lives on", "ends", "has no archive of its fight" })
             {
-                chain = FlameStart(); PartyFights(true); var challenge = (BlueprintAbility)Get(flameGraph, "ChallengeAbility");
+                bool ends = fate != "lives on"; chain = FlameStart(); PartyFights(true); var challenge = (BlueprintAbility)Get(flameGraph, "ChallengeAbility");
                 FlameField(chain.Rider.Descriptor, "Blueprint", flameNatives.HorseUnit); chain.Rider.Descriptor.Resources.Add(daily, true); int full = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
                 challenge.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AbilityResourceLogic>().Single().Spend(FlameCast(chain.Rider, challenge));
                 var next = FlameUnit("continued", true, 0, 10, 5); FlameKill(chain.Rider, chain.Foe);
                 if (!FlameDeliver(chain.Rider, flameContinue, next)) throw new InvalidOperationException("the chain did not continue");
-                chain.Foe = next; int continued = chain.Rider.Descriptor.Resources.GetResourceAmount(daily); if (ends) Stands(chain.Foe, false);
+                chain.Foe = next; int continued = chain.Rider.Descriptor.Resources.GetResourceAmount(daily); if (fate == "ends") Stands(chain.Foe, false);
                 FlameField(chain.Rider.Descriptor, "Resources", FlameRoundTrip(chain.Rider, chain.Rider.Descriptor.Resources));
-                load(chain, true, null); int kept = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
-                Check(full >= 1 && continued == full - 1 && kept == full - 1 && (FlameStrikeBonus(chain.Rider, chain.Foe) == 7) == !ends && gone(chain) == ends,
-                    "KI09C1 the daily Challenge stays spent once through a continuation and a load in which the chain " + (ends ? "ends" : "lives on") + ": " + full + ", " + continued + ", " + kept);
+                load(chain, fate != "has no archive of its fight", null); int kept = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
+                Check(full >= 1 && continued == full - 1 && kept == full - 1 && (FlameStrikeBonus(chain.Rider, chain.Foe) == 7) == !ends && gone(chain) == ends && (!ends || FlameBuff(chain.Rider, flameSpree) == null && FlameArmor(chain.Rider, chain.Near) == 0 && !FlameOffered(chain.Rider)),
+                    "KI09C1 the daily Challenge stays spent once through a continuation and a load in which the chain " + fate + ": " + full + ", " + continued + ", " + kept);
             }
 
             flameDropped.Clear();
