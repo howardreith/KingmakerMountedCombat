@@ -110,14 +110,14 @@ Remediation II, KI04B, 31 December 2026 and 1 January 2027, unreleased. **One re
 effect on the striker, and in a Mounted Charge only the rider holds it, so a ridden Elk got nothing. Two recorded games show its gore in the charge with the ordinary 2d6. The mount's part in a charge now counts the
 feature for the mount that has it (`MountedChargeMountService`), under the game's own conditions. Nothing is put on the mount. A rider's feature does not help the mount, nor the mount's the rider.
 
-The scenarios run whole charges in the game's own rules, [on this build](evidence/known-issues-2/charge-scenarios-now.txt) and, unchanged, [on released main](evidence/known-issues-2/charge-scenarios.txt). On main only the Elk's fail. [Faults planted in a copy](evidence/known-issues-2/charge-planted-faults.txt) show what the scenarios notice. The
+The scenarios run whole charges in the game's own rules, [on this build](evidence/known-issues-2/charge-scenarios-now.txt) and, unchanged, [on main at `c24da019b`](evidence/known-issues-2/charge-scenarios.txt), which 0.3.10 releases with no other change of the mod's source than its version number. There only the Elk's fail. [Faults planted in a copy](evidence/known-issues-2/charge-planted-faults.txt) show what the scenarios notice. The
 rest shows, without a change of the mod:
 
 | Question | Answer |
 | --- | --- |
 | +2 to hit, -2 Armor Class | Rider and animal each once. The combat log's lists name the effect for both, the +2 in the roll and the -2 in Armor Class, for the animal in its maneuver defense too. The rider's sheet shows the -2, the animal's does not |
 | How long the -2 lasts | As long as the rider's effect, one round. In turns it ends when the rider's next turn begins. It ends for both at once: ridden, dismounted, or taken away early, also twice |
-| How long the +2 and Powerful Charge last | They belong to the animal's one attack of the charge, not to the effect, and not to its reactions. With Pounce every blow has the +2 and the first alone Powerful Charge. An attack that comes 7.2 s after the charge, when the effect and the -2 are over, still has both |
+| How long the +2 and Powerful Charge last | They belong to the animal's one attack of the charge, not to the effect, and not to its reactions. With Pounce every blow has the +2 and the first alone Powerful Charge. An animal that holds a charge's effect of its own gets each of them once. An attack that comes 7.2 s after the charge, when the effect and the -2 are over, still has both |
 | Mod switched off | The rider's -2 is the game's and stays to its end. The animal's ends at once |
 | What it costs | The rider the full round for the ability (in turns a Standard and a Move action, in real time the Standard recovery), nothing for the strike. The animal one Standard for its own attack, at the strike or later (with Pounce, in turns, a full round, as the game takes for any full attack); nothing if no attack comes |
 | Animal still recovering at the rider's strike | It begins its one attack in the frame in which it is ready. If it is not ready 6.5 s after the charge is over, the attack is lost. The limit is looked at once in a frame, so an animal ready in the next frame (6.55 s here) still attacks, and one ready at 6.6 s does not |
@@ -129,7 +129,7 @@ rest shows, without a change of the mod:
 | Hidden or invisible rider | In turns seen from the request on. In real time a hidden one is seen when the ride begins, an invisible one only after both strikes |
 | Another unit selected | Refused in turns with the reason, allowed in real time |
 | A companion attacks first | The companion's own attack lands first, then both strikes of the charge, once each. In real time the animal then pays, because the fight is open |
-| Bull Rush of Mighty Charge | One maneuver check of the rider against the charged enemy, in the frame of the rider's hit: after the animal's attack if that fell beside it (with Pounce after its last blow), at once if the animal still recovers or does not reach |
+| Bull Rush of Mighty Charge | One maneuver check of the rider against the charged enemy, in the frame of the rider's hit: after the animal's one blow if that fell beside it, at once if the animal still recovers or does not reach. Beside a Pounce it waits for the last blow (4 s after the hit in real time here) |
 
 **Saves.** The effect is saved with its end and with the charge it came from. The scenarios write the effect in the middle of its round with the game's own serializer, read it back in the place of the old one, and compare with the same charge that is not
 saved: for the rider it lasts to the same moment, and for an animal that is ridden too. An animal whose rider had dismounted before the save loses its -2: to keep it would need a new entry in every such save, for a few seconds. That is left as it
@@ -200,7 +200,7 @@ pair order. If there is none it is skipped, the order ends and the log gives the
 - The rider keeps the Cavalier's Charge, Mighty Charge, Supreme Charge, lance damage and the rider's own Pounce.
 - Nothing is put on the mount or saved with it (`Integration/MountedChargeMountService.cs`). After loading a save made in that
   round the mounted pair is recognized again and the mount keeps the -2; if the pair had dismounted before the save, it does not.
-- The game's Powerful Charge reads the Charge effect on the attacker itself, so up to 0.3.9 it did nothing for a mount. Now the mount's own counts ([below](#a-charge-from-its-order-to-its-end)).
+- The game's Powerful Charge reads the Charge effect on the attacker itself, so up to 0.3.10 it did nothing for a mount. Now the mount's own counts ([below](#a-charge-from-its-order-to-its-end)).
 
 ## 2. Some interactions were never carried
 

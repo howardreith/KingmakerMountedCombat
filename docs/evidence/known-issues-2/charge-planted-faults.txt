@@ -180,7 +180,7 @@ Three first attempts changed nothing that anybody could see and were replaced by
         the animal strikes too, real time: the rider pushes the charged enemy once: 0
         the animal strikes too, turns: the rider pushes the charged enemy once: 0
 
-== After the third review, by the scenarios of charge-scenarios-now.txt
+== After the third review, by the scenarios of commit 72341c4f82f50d3e114788f615e2bf9aac00f6b5
 
 1: The animal's attack beside the rider pays a part of its Standard
     Charges.Opening: 1 pass, 9 fail
@@ -210,3 +210,18 @@ Three first attempts changed nothing that anybody could see and were replaced by
     Charges.Push: 6 pass, 2 fail
         the animal pounces, real time: the push comes with the rider's hit and, if the animal strikes beside them, after its last blow: 1
         the animal pounces, turns: the push comes with the rider's hit and, if the animal strikes beside them, after its last blow: 1
+
+== After the fourth review, by the scenarios of charge-scenarios-now.txt
+
+1: Later blows of a Pounce have another +2 without a name
+    Charges.PouncingElk: 0 pass, 2 fail
+        real time: two better, by the charge's effect alone: Mount charges Enemy: +8 against 10, 1d6+4 ( 2, ChargeBuff 2,  0); ordinary: Mount strikes Enemy: +4 against 10, 1d6+4 ( 0)
+        turns: two better, by the charge's effect alone: Mount charges Enemy: +8 against 10, 1d6+4 ( 2, ChargeBuff 2,  0); ordinary: Mount strikes Enemy: +4 against 10, 1d6+4 ( 0)
+
+2: A reaction of the Elk has its Powerful Charge
+    Charges.LateStrike: 13 pass, 1 fail
+        the animal, an Elk, reacts twice: a reaction of the animal meanwhile is an ordinary blow
+
+3: The Elk's Powerful Charge counts although an effect of its own gives it already
+    Charges.OwnPowerfulChargeCharge: 6 pass, 1 fail
+        Elk, with a charge's effect of its own, real time: worth its Powerful Charge: Mount charges Enemy: +6 against 10, 5d8+16 ( 0, ChargeBuff 2); ordinary: Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
