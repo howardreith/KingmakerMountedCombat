@@ -1,6 +1,6 @@
-Forty-seven faults built into the mod, one at a time, with the tests of commit 4622ec04d (faults 1 to 12), adf4f8cd5 (faults 13 to 16), 29b0bf21a (faults 17 to 20), 4e639b9b3 (faults 21 and 23 to 25), 55beef6e6 (faults 22 and 26 to 29), 537deabcd (faults 30 to 32), b717fcef9 (faults 33 to 36), 0892c35cb (faults 37 to 41) and 4b3114b11 (faults 42 to 47) (KI12B), offline on the development machine, no game started, 1 and 2 January 2027. Faults 5 to 12 are the counterexamples of the second review, faults 13 to 16 those of the third, faults 17 to 20 those of the fourth, faults 21 to 25 those of the fifth, faults 26 to 29 those of the sixth, faults 30 to 33 those of the seventh, faults 34 to 37 those of the eighth, faults 38 to 41 those of the ninth; faults 43 to 47 those of the tenth; fault 42 shows that the comparison of everything in reach sees what the one field by field does not.
+Fifty-two faults built into the mod, one at a time, with the tests of commit 4622ec04d (faults 1 to 12), adf4f8cd5 (faults 13 to 16), 29b0bf21a (faults 17 to 20), 4e639b9b3 (faults 21 and 23 to 25), 55beef6e6 (faults 22 and 26 to 29), 537deabcd (faults 30 to 32), b717fcef9 (faults 33 to 36), 0892c35cb (faults 37 to 41), 4b3114b11 (faults 42 to 47) and f311d13d0 (faults 48 to 52) (KI12B), offline on the development machine, no game started, 1 and 2 January 2027. Faults 5 to 12 are the counterexamples of the second review, faults 13 to 16 those of the third, faults 17 to 20 those of the fourth, faults 21 to 25 those of the fifth, faults 26 to 29 those of the sixth, faults 30 to 33 those of the seventh, faults 34 to 37 those of the eighth, faults 38 to 41 those of the ninth; faults 43 to 47 those of the tenth, faults 48 to 52 those of the eleventh; fault 42 shows that the comparison of everything in reach sees what the one field by field does not.
 For each: the changed file and line, scripts/Build-Local.ps1 -Configuration Release, then the tests on that build; the source was put back each time.
-Faults 5 and 10 to 47 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. A first form of fault 14 held back the whole event of setting out, and the earlier check of the time noticed it, not the one that was corrected. The fifth review named for fault 22 an observer that stops the rider's own agent; tried as a planted fault, that changed nothing that is compared, so the fault changes this agent's speed limit instead. A first form of fault 37 declared the move finished from outside, and the earlier check of what the mod knows noticed it, not the new one of the arrival; a second form only gave the move a larger radius of arrival, and nothing failed, because a move does not end before the unit stands still. A first form of fault 42 gave the rider strength, and the older comparison of the values noticed it. The forms recorded here replace them.
+Faults 5 and 10 to 52 were played with the one case that matters, and not with the earlier tests, because the computer was shared. A first form of fault 5 changed a path that this click does not take, and nothing failed; a first form of fault 12 placed the late marker from inside the observer, and the check of the observer noticed it before the check of the time did. A first form of fault 14 held back the whole event of setting out, and the earlier check of the time noticed it, not the one that was corrected. The fifth review named for fault 22 an observer that stops the rider's own agent; tried as a planted fault, that changed nothing that is compared, so the fault changes this agent's speed limit instead. A first form of fault 37 declared the move finished from outside, and the earlier check of what the mod knows noticed it, not the new one of the arrival; a second form only gave the move a larger radius of arrival, and nothing failed, because a move does not end before the unit stands still. A first form of fault 42 gave the rider strength, and the older comparison of the values noticed it. The forms recorded here replace them.
 == Fault 1: The list of characters is compared by id instead of by object
 src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
 - if (!ReferenceEquals(one[index], other[index])) return false;
@@ -375,3 +375,36 @@ src/KingmakerMountedCombat/Integration/MountedWorldService.cs
 + internal void UpdatePairs() { if (Kingmaker.UI.ClickPointerManager.Instance?.PointerPrefab != null) Kingmaker.UI.ClickPointerManager.Instance.PointerPrefab.enabled = false;
 DLL SHA-256 727ec67f609d4a95eafc56cd4e1c55caa614ccf37d73868792598a016376f68b
 New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.MarkersInAFight:in real time": FAIL: Expected: Friend's marker is seen at its place exactly while its order lasts, not in frame 5: True/True/False at (0.0, 0.0, 40.0) with 1
+== Fault 48: The mod takes the master from a pet that is not its rider's (review 11, finding 1)
+src/KingmakerMountedCombat/Integration/MountedWorldService.cs
+- internal void UpdatePairs() {
++ internal void UpdatePairs() { foreach (var unit in Kingmaker.Game.Instance.State.Units) { var pet = unit.Descriptor.Pet; if (pet != null && pet.Descriptor.IsPet && pet.Descriptor.Master.UniqueId != unit.UniqueId) pet.Descriptor.Master = null; }
+DLL SHA-256 7e41286bc2a3e4bcad956cfe49de75d26fd6f11aa39993a982f0ed8967c0859b
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.BrokenLink:the pet has another master": FAIL: Expected: in every frame: nobody gets another pet or master than they had
+== Fault 49: The saved places are given back without the update that binds the button (review 11, finding 2)
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
+- restoringSlots = true; try { Update();
++ restoringSlots = true; try {
+DLL SHA-256 bc068cc26c819278d9176d4e6528580044d4a1177470d1a2d0e04f1a04ade672
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.SameIds:on foot, a load": FAIL: Expected: after the saved places are given back: the new rider has the button once, in its place, and the pet none: 0 in
+== Fault 50: The observer writes the marker down for the order it finds going there (review 11, finding 3)
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- var placed = MountedDestinationMarkers.PlacedFor(unit, command, out var frame);
++ var placed = MountedDestinationMarkers.PlacedFor(unit, command, out var frame); if (!placed && moving && alive && command is UnitMoveTo going && (pointer.transform.position - going.Target).magnitude < 0.1f) MountedDestinationMarkers.RecordPlacement(unit, Time.frameCount);
+DLL SHA-256 b7735d45b618ed3ba77258d6cc23dd561f41f8b5fbadb22de8ed38f6c53fb26e
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.ObserverTells:in real time": FAIL: Expected: when it is told the marker stands for the order it was put down for, in frame 25: , 77
+== Fault 51: The line of the observer names no generation of the pair (review 11, finding 4)
+src/KingmakerMountedCombat/Integration/MountedExplorationObserver.cs
+- "; generation=" + relationship.MountedPairGeneration +
++ "" +
+DLL SHA-256 90614e85abd4c044281bd8483248823b3ff94ff52d185af9a17e4f3e3d01e355
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.ObserverTells:in real time": FAIL: Expected: of this very order, with all that belongs to it: Mounted marker observation: InternalMoveRequestsMarker; disposition=unresolved: a move no player ordered asks for a marker; riderId=Rider; mountId=Mount; rider={entry=False;destroyed=False;visible=False;at=none;command=none;placedForCommand=False;placementFrame=-1;seenSe
+== Fault 52: Another hidden control is given back first (review 11, finding 5)
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.cs
+- if (mountAbility != null) { yield return mountAbility; } if (dismountAbility != null) { yield return dismountAbility; }
++ if (dismountAbility != null) { yield return dismountAbility; } if (mountAbility != null) { yield return mountAbility; }
+src/KingmakerMountedCombat/Integration/NativeMountedControlService.Toolbar.cs
+- var desired = ShouldLease(unit, kind);
++ var desired = ShouldLease(unit, kind) || kind == NativeMountedControlKind.Dismount && ShouldLease(unit, NativeMountedControlKind.MountCompanion);
+DLL SHA-256 0e0169f08dfa68bd25d8edc08e2e5e2c86bbda4f570bd6baa9711907ffa38b6c
+New, this case alone: scripts/Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.BrokenLink:no pet": FAIL: Expected: right after the repair: only the ability given back before the link broke is there: KMC_DismountAbility
