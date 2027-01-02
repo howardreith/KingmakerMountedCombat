@@ -25,6 +25,7 @@ function Assert-KmcAllyPlan($Plan) {
         $actor = $Plan.actors.$name; $keys = @(Get-KmcPlanNames $actor)
         if ((@($keys | Where-Object { $_ -cne 'choices' }) -join ',') -cne 'class,race,level' -or $actor.class -isnot [string] -or $actor.class -cne 'Wizard') { Fail "actor $name is no Wizard without a companion." }
         if ($actor.race -isnot [string] -or $actor.race -cnotin @('human','halfling') -or -not (Test-KmcPlanInteger $actor.level) -or $actor.level -lt 1 -or $actor.level -gt 19) { Fail "actor $name race or level." }
+        if ($keys -ccontains 'choices' -and $actor.choices -isnot [pscustomobject]) { Fail "actor $name choices are no list of levels." }
         if ((ConvertTo-Json (Get-KmcPlanField $actor 'choices') -Depth 5) -clike "*$script:KmcAllyFeat*") { Fail "actor $name has Animal Ally before any step declares it." }
         $level[$name] = [int]$actor.level; $has[$name] = $null
     }
@@ -35,7 +36,7 @@ function Assert-KmcAllyPlan($Plan) {
         # No dice are declared here, and no word without a value: the engine would read either in its own way.
         foreach ($field in $step.PSObject.Properties) { if ($field.Name -ceq 'dice') { Fail "$where declares dice, which no ally plan does." }; if ($null -eq $field.Value) { Fail "$where gives $($field.Name) no value." } }
         # A companion is named only while its owner has it: not before the feat, and not after its release.
-        foreach ($key in 'actor','unit','of','target','other','caster','units') { foreach ($named in @(Get-KmcPlanField $step $key)) { if ([string]$named -cmatch '^(rider|second)Mount$' -and $null -eq $has[$Matches[1]]) { Fail "$where names $named, which $($Matches[1]) does not have." } } }
+        foreach ($key in 'actor','unit','of','target','other','caster','also','beside','seen','taker','rules','units') { foreach ($named in @(Get-KmcPlanField $step $key)) { if ([string]$named -cmatch '^(rider|second)Mount$' -and $null -eq $has[$Matches[1]]) { Fail "$where names $named, which $($Matches[1]) does not have." } } }
         # Only the plan's own Wizards prepare, rest and cast: nobody else's spellbook is touched.
         if ($step.do -cin @('prepare','rest','cast') -and @($has.Keys) -cnotcontains $actor) { Fail "$where is not for one of the plan's own Wizards." }
         switch -CaseSensitive ([string]$step.do) {

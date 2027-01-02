@@ -62,6 +62,12 @@ function Assert-AllyRow($Run, [string]$Step, [string]$Name, [string]$Kind, [int]
         Assert-KmcPlanEqual $rows[0].id $left[0].id "$what companion since $After"; Assert-KmcPlanEqual $rows[0].level $left[0].level "$what companion level since $After"; if ($rows[0].experience -lt $left[0].experience) { throw "$what lost experience since $After." }
     }
     elseif ($Level -ne 5) { throw "$what is not compared with the level before." }
+    else {
+        # The first time: from the level it had when it came, which its rank makes it leave by level-ups on record.
+        Assert-KmcPlanEqual $result.companion.id $pet "$what companion that came"; Assert-KmcPlanEqual $rows[0].level $result.companion.level "$what companion level since it came"
+        if ($result.companion.level -lt 1 -or $result.companion.level -ge $done.level) { throw "$what came at companion level $($result.companion.level), so no first level-up shows." }
+    }
+    Assert-KmcPlanEqual $rows[0].experience $done.experience "$what experience of its rank"; Assert-KmcPlanEqual $rows[0].canLevelUp ($rows[0].level -lt $done.level) "$what companion due for a level"
     # The animal's levels are the native level-ups on record, one by one, and its experience is that of its level.
     $ups = @($result.petLevels); $from = $rows[0].level; if ($ups.Count -ne $done.level - $from) { throw "$what went from companion level $from to $($done.level) by $($ups.Count) recorded level-ups." }
     foreach ($up in $ups) {
@@ -90,6 +96,8 @@ function Assert-AllyCarried($Run, [string]$Name, $Pair, [string]$Move, [double]$
     foreach ($when in 'before','after') { foreach ($unit in $Name, ($Name + 'Mount')) { $state = @($row.$when | Where-Object { $_.unit -ceq $unit }); if ($state.Count -ne 1) { throw "$Move shows $unit $($state.Count) times $when the ride." }; $at["$when $unit"] = $state[0].at } }
     foreach ($unit in $Name, ($Name + 'Mount')) { $rode = Get-AllyGap $at["before $unit"] $at["after $unit"]; if ($rode -lt $Way) { throw "$unit was carried $([Math]::Round($rode, 2)) m, not $Way." } }
     foreach ($when in 'before','after') { $gap = Get-AllyGap $at["$when $Name"] $at["$when ${Name}Mount"]; if ($gap -gt 1) { throw "$Name is $([Math]::Round($gap, 2)) m from the mount $when the ride." } }
+    $far = 0.0; $moved = 0; $onPath = 0; $took = 0.0; foreach ($order in @($row.result.walks)) { foreach ($part in @($order)) { $far += $part[0]; $took += $part[1]; $moved += $part[3]; $onPath += $part[4] } }
+    if ($far -lt $Way -or $moved -lt 10 -or $onPath -lt 9 -or $took -le 0 -or $far / $took -gt 15) { throw "$Name rode $([Math]::Round($far, 2)) m in $moved moving frames ($onPath on the path) and $([Math]::Round($took, 2)) s, which is no ordinary ride." }
     $ride = $row.result.ride; Assert-KmcPlanEqual $ride.pair $pair.id "$Move pair"; Assert-KmcPlanEqual $ride.rider $pair.rider "$Move rider"; Assert-KmcPlanEqual $ride.mount $pair.mount "$Move mount"; Assert-KmcPlanEqual $ride.held $true "$Name mounted in every frame of the ride"
     if ($ride.frames -lt 10 -or $ride.apart -gt 1 -or $ride.riderWay -lt $Way -or $ride.mountWay -lt $Way) { throw "$Name was watched $($ride.frames) frames, up to $($ride.apart) m from the mount, $($ride.riderWay) m carried and $($ride.mountWay) m walked." }
 }
@@ -102,6 +110,7 @@ function Assert-AllyShared($Run, [string]$Prepare, [string]$Cast, [string]$Name,
     Assert-KmcPlanEqual $row.acted $true 'the cast'
     $came = @(Get-KmcPlanEvents $Run $Cast 'buff+' | Where-Object { (Get-KmcPlanGuid $_.buff) -ceq $script:AllyShieldBuff })
     if ($came.Count -ne 1) { throw "The spell's effect came $($came.Count) times: $(@($came | ForEach-Object { $_.unit }) -join ', ')." }
+    if (-not (Test-KmcPlanInteger $came[0].instance) -or $came[0].instance -le 0) { throw 'The effect has no identity.' }
     Assert-KmcPlanEqual $came[0].unit $On 'who has the effect'; Assert-KmcPlanEqual $came[0].caster $Name 'whose effect it is'; Assert-KmcPlanEqual (Get-KmcPlanGuid $came[0].source) $script:AllyShield 'the spell it came from'
     # It stayed: nothing took it away within the step, and the same effect is on him at its end.
     $gone = @(Get-KmcPlanEvents $Run $Cast 'buff-' | Where-Object { (Get-KmcPlanGuid $_.buff) -ceq $script:AllyShieldBuff }); if ($gone.Count) { throw 'The effect was taken away at once.' }
