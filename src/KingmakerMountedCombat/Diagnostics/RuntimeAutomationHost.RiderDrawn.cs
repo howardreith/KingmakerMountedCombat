@@ -111,6 +111,21 @@ namespace KingmakerMountedCombat.Diagnostics
             var mount = rider.Descriptor.Pet; var loading = Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance;
             if (mount?.View == null || rider.View?.CharacterAvatar == null || loading.IsLoadingInProcess || loading.QueuedNames.Any() || NativePersistenceIsolation.HasPendingWrites) throw new InvalidOperationException("No pair to show and hide, or the game is loading");
             var hidden = new JObject(); result["save"] = hidden;
+            // Recording begins with the very frame in which the loader ends, so that no gathering goes unseen.
+            var recording = true; var wanted = true;
+            UnityModManager.UI.Instance.StartCoroutine(PlanDrawnChanges(rider, mount, hidden, result, () => wanted && PlayMayGoOn(), () => recording = false));
+            try
+            {
+                yield return PlanAutosaveSteps(rider, mount, arrival, hidden);
+                yield return PlanWait(() => !recording, 20, "the record of the fades");
+                if (result["error"] != null) throw new InvalidOperationException("The fades were not recorded to their end: " + result["error"]);
+            }
+            finally { wanted = false; }
+        }
+
+        private IEnumerator PlanAutosaveSteps(UnitEntityData rider, UnitEntityData mount, bool arrival, JObject hidden)
+        {
+            var loading = Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance;
             var pair = relationship.World.Registry.FindActive(rider); string failed = null; GameMountedRelationshipService unfinished = null;
             if (arrival && (pair == null || !PlanMounted(rider))) throw new InvalidOperationException("No mounted pair arrives");
             if (arrival)
@@ -152,26 +167,22 @@ namespace KingmakerMountedCombat.Diagnostics
             if (hidden["error"] != null) throw new InvalidOperationException("The units were not shown and hidden: " + hidden["error"]);
             var back = relationship.World.Registry.FindActive(rider);
             if (failed != null || arrival && (!PlanMounted(rider) || back.Id != pair.Id || back.Generation != pair.Generation || !ReferenceEquals(back.Mount, mount))) throw new InvalidOperationException("The pair was not put back: " + failed);
-            var runner = UnityModManager.UI.Instance; var recording = true; var wanted = true;
-            try
-            {
-                runner.StartCoroutine(PlanDrawnChanges(rider, mount, result, () => wanted && PlayMayGoOn(), () => recording = false));
-                yield return PlanWait(() => !recording, 20, "the record of the fades");
-            }
-            finally { wanted = false; }
         }
 
         // Read at the end of each frame. The game begins a fade in its own tick and gathers a view's parts after it, in LateUpdate: a gathering seen at the end of a frame in which the rider
         // fades came after that fade began.
-        private IEnumerator PlanDrawnChanges(UnitEntityData rider, UnitEntityData mount, JObject result, Func<bool> goesOn, Action done)
+        private IEnumerator PlanDrawnChanges(UnitEntityData rider, UnitEntityData mount, JObject hidden, JObject result, Func<bool> goesOn, Action done)
         {
-            var changes = new JArray(); result["changes"] = changes; string last = null; var until = Time.unscaledTime + 4f; var gathered = 0;
+            var changes = new JArray(); result["changes"] = changes; string last = null; var until = float.MaxValue; var gathered = 0;
             while (Time.unscaledTime < until)
             {
                 yield return new WaitForEndOfFrame();
-                if (!goesOn()) break;
                 try
                 {
+                    // A record that was broken off says so, also when the run may go on again later.
+                    if (!goesOn()) { result["error"] = "The run did not go on"; break; }
+                    if (hidden["endedAt"] == null) continue;
+                    if (until == float.MaxValue) until = Time.unscaledTime + 4f;
                     // The game makes a new record of every look each time it gathers a view's materials: another record of the mount's own material is another gathering.
                     if (!ReferenceEquals(PlanDrawnSaved(mount), planDrawnSaved)) { PlanDrawnKeep(rider, mount); gathered++; }
                     var facts = PlanDrawnFacts(rider, mount); var painted = facts["parts"].SelectMany(part => part["materials"]).ToArray();

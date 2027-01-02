@@ -56,6 +56,7 @@ function Assert-RiderAutosave($Result, [string]$Id, [bool]$Arrival) {
     if ($Arrival -and ([int]$Result.save.suspendedAt -gt [int]$Result.save.shownAt -or [int]$Result.save.seatedAt -lt [int]$Result.save.endedAt -or $Result.save.seatedHidden -ne $true -or
         @($changes | Where-Object { $_.nested -ne $true }).Count -ne 0)) { throw "${Id}: the pair was not put back before it was shown." }
     if (@($Result.PSObject.Properties.Name) -ccontains 'error') { throw "${Id}: $($Result.error)" }
+    if ([int]$changes[0].f -ne [int]$Result.save.endedAt) { throw "${Id}: the record does not begin with the frame in which the loader ended." }
     # What the test is about: the game gathered the mount's parts anew while the rider on it was still fading in, and that fade then ended. Otherwise a painted rider proves nothing.
     $tried = $false; $before = 0
     foreach ($change in $changes) { if ([int]$change.mountGathered -gt $before -and [int]$change.riderFades -gt 0 -and [int]$change.dissolving -gt 0) { $tried = $true }; $before = [int]$change.mountGathered }
