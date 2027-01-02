@@ -93,6 +93,65 @@ static partial class Overhead
         if (of is MechanicActionBarSlotAbility held && held.Ability != null) foreach (var part in Inside(held.Ability)) yield return part;
     }
 
+    // Everything of the game that can be reached from some objects, field by field and entry by entry, to ask later whether it is still the same. Alone means a
+    // unit that is over, without the world around it. Blueprints, what is Unity's own, the log and the observer's own notes are no part of it.
+    private sealed class Reach
+    {
+        private sealed class ByItself : IEqualityComparer<object>
+        {
+            bool IEqualityComparer<object>.Equals(object one, object other) => ReferenceEquals(one, other);
+            int IEqualityComparer<object>.GetHashCode(object of) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(of);
+        }
+        private static readonly IEqualityComparer<object> same = new Itself();
+        private readonly List<KeyValuePair<object, object[]>> all = new List<KeyValuePair<object, object[]>>();
+        private readonly bool alone;
+        public int Count => all.Count;
+
+        public Reach(bool alone, params object[] from)
+        {
+            this.alone = alone;
+            var known = new HashSet<object>(new ByItself());
+            var open = new Stack<object>(from);
+            while (open.Count > 0)
+            {
+                var of = open.Pop();
+                if (!(of is ValueType) && !known.Add(of)) continue;
+                var inside = Read(of);
+                // A value is compared where it is held.
+                if (!(of is ValueType)) all.Add(new KeyValuePair<object, object[]>(of, inside));
+                foreach (var value in inside) if (Leads(value)) open.Push(value);
+            }
+        }
+
+        private static bool Many(object of) => of is Array || of is System.Collections.IEnumerable && (of.GetType().Namespace ?? "").StartsWith("System.Collections");
+        private static object[] Read(object of) => Many(of) ? ((System.Collections.IEnumerable)of).Cast<object>().ToArray() : FieldsOf(of).Select(field => field.GetValue(of)).ToArray();
+
+        private bool Leads(object value)
+        {
+            if (value == null || value is string || value is Delegate || value is MemberInfo || value is ScriptableObject) return false;
+            var type = value.GetType();
+            if (type.IsPrimitive || type.IsEnum || value is UnityEngine.Object && (alone || !(value is MonoBehaviour))) return false;
+            if (type.IsArray) return true;
+            var space = type.Namespace ?? "";
+            if (type.FullName.Contains("MountedExplorationObserver") || type.Name.Contains("Logger")) return false;
+            if (alone && (value is UnitEntityData || value is Game || value is Player || type.Name == "SceneEntitiesState" || type.Name == "UnitGroup" || space.StartsWith("KingmakerMountedCombat"))) return false;
+            return space == "" || new[] { "Kingmaker", "TurnBased", "Pathfinding", "System.Collections" }.Any(space.StartsWith);
+        }
+
+        // The first thing that is not the same any more, or nothing.
+        public string Changed()
+        {
+            foreach (var one in all)
+            {
+                object[] was = one.Value, now = Read(one.Key);
+                if (was.Length != now.Length) return one.Key.GetType().Name + " has " + now.Length + " entries, not " + was.Length;
+                for (var at = 0; at < was.Length; at++)
+                    if (!same.Equals(was[at], now[at])) return one.Key.GetType().Name + "." + (Many(one.Key) ? at.ToString() : FieldsOf(one.Key)[at].Name) + "=" + Which(was[at]) + " -> " + Which(now[at]);
+            }
+            return null;
+        }
+    }
+
     // Every field of the object that says something by itself, with its name; but not what is Unity's own. If asked, also which object every other field
     // holds, and which ones a list holds: that says something in this process only.
     private static IEnumerable<string> Simple(string whose, object of, bool itself = false)
@@ -171,6 +230,7 @@ static partial class Overhead
             if (itself) all.AddRange(Simple(id + ".descriptor", unit.Descriptor, true));
             if (itself) all.AddRange(Simple(id + ".settings", unit.UISettings, true));
             all.AddRange(Simple(id + ".combat", unit.CombatState, itself));
+            all.AddRange(Simple(id + ".prone", unit.Descriptor.State.Prone, itself).Concat(Simple(id + ".ai", unit.CombatState.AIData, itself)));
             if (unit.View != null)
             {
                 var seen = unit.View.transform;
@@ -182,7 +242,7 @@ static partial class Overhead
                 foreach (var agent in new[] { unit.View.AgentASP, unit.View.MovementAgent }.Where(agent => agent != null).Distinct())
                     all.AddRange(Simple(id + "." + agent.GetType().Name, agent, itself).Concat(new[] { id + "." + agent.GetType().Name + ".enabled=" + agent.enabled }));
             all.AddRange(Simple(id + ".paid", unit.CombatState.Cooldown));
-            foreach (var order in Table.Orders(unit)) all.AddRange(new[] { id + ".order=" + named(order) + " " + (order.TargetUnit?.UniqueId ?? (order.Target == null ? "nowhere" : Exact(order.Target.Point))) }.Concat(Simple(id + "." + named(order), order, itself)));
+            foreach (var order in Table.Orders(unit)) all.AddRange(new[] { id + ".order=" + (unit.Commands.Queue.Contains(order) ? "waits " : "in " + Array.IndexOf(unit.Commands.Raw, order) + " ") + named(order) + " " + (order.TargetUnit?.UniqueId ?? (order.Target == null ? "nowhere" : Exact(order.Target.Point))) }.Concat(Simple(id + "." + named(order), order, itself)));
             ClickPointerManager.Instance.UnitMarks.TryGetValue(unit, out var marker);
             all.Add(id + ".marker=" + (marker == null ? "none" : marker.IsVisible + "/" + marker.gameObject.activeSelf + "/" + marker.gameObject.activeInHierarchy + "/" + marker.enabled + " " + Exact(marker.transform.lossyScale) + " " + ((float)marker.Get("m_CurrentTransparency")).ToString("R") + " " + Exact(marker.transform.position)));
         }
@@ -200,9 +260,22 @@ static partial class Overhead
     // The observer's look itself, and not only the frame it is in: whatever there is just before it is there just after it.
     private static string[] beforeTheLook;
     private static string changedByLooking;
-    private static int looks;
-    private static void BeforeTheLook() => beforeTheLook = Everything(null, true);
-    private static void AfterTheLook() { looks++; changedByLooking = changedByLooking ?? Difference(beforeTheLook, Everything(null, true)); }
+    private static int looks, samples;
+    // Where it takes a sample, also whatever can be reached from the game and the mod's pairs.
+    private static Reach reach;
+    private static void BeforeTheLook(object __instance)
+    {
+        beforeTheLook = Everything(null, true);
+        reach = Time.unscaledTime < (float)__instance.Get("nextSample") ? null : new Reach(false, Game.Instance, ClickPointerManager.Instance, lookedAt);
+    }
+    private static void AfterTheLook()
+    {
+        looks++;
+        samples += reach == null ? 0 : 1;
+        if (samples == 1 && reach != null) Runner.Trace("around a sample " + reach.Count + " objects are compared");
+        changedByLooking = changedByLooking ?? Difference(beforeTheLook, Everything(null, true)) ?? reach?.Changed();
+        reach = null;
+    }
     private static object lookedAt;
     private static Action OnlyLooks(Table table, object root)
     {
@@ -225,7 +298,12 @@ static partial class Overhead
             this.unit = unit;
             Button = button;
             // The game lengthens a bar to its full size when it first reads it. Here it does so now, and the length must not change any more.
+            var filled = unit.UISettings.Slots.ToArray();
+            var inside = filled.Where(slot => !Nothing(slot)).SelectMany(Inside).ToArray();
             unit.UISettings.GetSlot(0, unit);
+            // The mod is asked at this reading, too, and must leave the bar as the player filled it.
+            if (!filled.Select((slot, at) => ReferenceEquals(slot, unit.UISettings.Slots[at]) || at == 0 && Nothing(slot) && Nothing(unit.UISettings.Slots[at])).All(kept => kept) || !Same(inside, filled.Where(slot => !Nothing(slot)).SelectMany(Inside)))
+                throw new CheckFailed("the first reading leaves the player's own arrangement as it is");
             // And the empty places it makes are this unit's.
             foreach (var empty in unit.UISettings.Slots.OfType<MechanicActionBarSlotEmpty>()) empty.Unit = unit;
             wanted = unit.UISettings.Slots.Select(Entry).ToArray();
@@ -422,6 +500,7 @@ static partial class Overhead
         transitions.Clear();
         var last = written.Count;
         kept = old.Select(unit => Kept(unit, true)).ToArray();
+        var whole = old.Select(unit => new Reach(true, unit)).ToArray();
         eachFrame = () =>
         {
             bound("in every frame");
@@ -429,6 +508,8 @@ static partial class Overhead
             NobodyElse(table, newRider);
             table.Check(written.Count == last, "nothing more is written to the old two: " + string.Join(", ", written.Skip(last).ToArray()));
             table.Check(old.Select(unit => Kept(unit, true)).Zip(kept, Same).All(same => same), "the old two stay as they are");
+            var other = whole.Select(one => one.Changed()).FirstOrDefault(change => change != null);
+            table.Check(other == null, "nothing that belongs to the old two changes: " + other);
             paired();
         };
         Pass(world, 5);
@@ -549,6 +630,9 @@ static partial class Overhead
         all.AddRange(Inside(unit.Descriptor));
         all.AddRange(Inside(unit.UISettings));
         all.AddRange(Inside(unit.CombatState));
+        all.AddRange(Inside(unit.CombatState.AIData));
+        all.AddRange(Inside(unit.Descriptor.State));
+        all.AddRange(Inside(unit.Descriptor.State.Prone));
         all.AddRange(Inside(unit.CombatState.Cooldown));
         all.Add(unit.Damage);
         all.Add(unit.Orientation);
@@ -604,7 +688,11 @@ static partial class Overhead
             table.Check(choice.Ability != null && choice.Ability.Blueprint.name == "KMC_MountCompanionAbility" && state() == from && transitions.Count == 0, "the button asks for the animal, and waits for it: " + (choice.Ability?.Blueprint.name ?? "nothing is chosen") + ", " + state());
             // The player's next click comes later than that.
             var asks = choice.Ability;
-            Pass(table.World, 3);
+            for (var frame = 0; frame < 3; frame++)
+            {
+                Pass(table.World, 1);
+                table.Check(ReferenceEquals(unit.UISettings.Slots[place], pressed) && Same(inside, Inside(pressed)), "the button that waits is the one that was pressed");
+            }
             table.Check(ReferenceEquals(choice.Ability, asks) && state() == from && transitions.Count == 0 && !Table.Orders(unit).Any() && !Table.Orders(on).Any(), "the button still waits for the animal after some frames: " + (choice.Ability?.Blueprint.name ?? "nothing is chosen") + ", " + state());
             table.Check(choice.OnClick(on.View.gameObject, on.Position, 0), "the animal is accepted");
         }
@@ -1145,7 +1233,8 @@ static partial class Overhead
         Func<string[]> told = () => ErrorLog.Lines.Where(line => line.Contains(Told)).ToArray();
         table.Seconds(1);
         table.Check(told().Length == 0, "there is nothing to tell yet");
-        for (var time = 1; time <= 2; time++)
+        // The second order takes the place of the first at once, without a look at which there was nothing to tell; the third comes after one.
+        for (var time = 1; time <= 3; time++)
         {
             // A move that no player ordered and that asks for a marker all the same: what the mod itself never gives its mount.
             table.Send(table.Mount, 30, time * 10);
@@ -1171,6 +1260,8 @@ static partial class Overhead
             table.Check((float)observer.Get("nextSample") > looked + 1 && !order.IsFinished && seen.Contains(order) && seen.Count == 1, "it still looks, and the order still lasts");
             table.Check(told().Length == time, "and does not repeat it: " + told().Length + " lines");
             table.Check(reported.Count == 1, "because it remembers the line");
+            table.Check(time != 2 || orders[orders.Count - 2].IsFinished, "the second order has taken the place of the first");
+            if (time == 1) continue;
             table.Mount.Commands.InterruptAll(command => command == order);
             table.Seconds(0.5);
             table.Check(seen.Count == 0 && reported.Count == 0 && told().Length == time, "when the order is over nothing of it is kept, and nothing is told");

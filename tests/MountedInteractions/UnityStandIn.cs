@@ -191,6 +191,7 @@ public static class UnityStandIn
         var copy = twin(source);
         Of(copy).Name = GetName(source);
         // A prefab's own scripts come along; its children would have to be added here.
+        if (source is GameObject model) Of(TransformOf((GameObject)copy)).Scale = Of(TransformOf(model)).Scale;
         if (source is GameObject prefab)
             foreach (var script in ComponentsOf(prefab).Skip(1))
             {
