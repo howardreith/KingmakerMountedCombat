@@ -10,7 +10,7 @@ $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.
 $script:KmcPlanShapes = [ordered]@{
     arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen','behind','model'); rest = @('actor'),@()
-    inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats','owners','with')
+    inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats','owners','with','autosave')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses','traced','fades','of','left','refuse','target','seatless'); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse','follow','opening','during','lane','item','meanwhile'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
@@ -311,8 +311,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 elseif ($turns -ne $false -or $held -or @($Plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count -or $known -cnotcontains 'riderMount') { Fail "$where needs real time, no held order, no hostile in the whole plan and the rider's companion." }
             }
             'inject' {
-                $kinds = @('stat','fact','remove','condition','damage','kill','body','owners' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
+                $kinds = @('stat','fact','remove','condition','damage','kill','body','owners','autosave' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
                 if ($kinds.Count -ne 1) { Fail "$where injects exactly one thing." }
+                # What an automatic save does to every unit's picture, without a save: the pair stays as it is, or a mounted pair lets go and is put back as on an arrival.
+                if ($kinds[0] -ceq 'autosave' -and ([string]$step.autosave -cnotin 'stay','arrival' -or $riders -cnotcontains [string]$step.unit -or $known -cnotcontains ([string]$step.unit + 'Mount') -or $held -or $turns -or $live.Count -or
+                    @(Get-KmcPlanNames $step).Count -ne 4 -or ([string]$step.autosave -ceq 'arrival' -and -not $ridden[[string]$step.unit]))) { Fail "$where shows no automatic save to a rider." }
                 # A second size effect in the same frame, on the other of one ridden pair: each a fact given or taken, nothing else said.
                 $with = Get-KmcPlanField $step 'with'
                 if ($null -ne $with) {

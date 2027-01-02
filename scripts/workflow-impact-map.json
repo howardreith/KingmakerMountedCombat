@@ -833,10 +833,15 @@
         "src/KingmakerMountedCombat/Integration/NativeMountedControlService.MountApproach.cs",
         "scripts/runtime/MountApproachChecks.ps1",
         "src/KingmakerMountedCombat/Diagnostics/MountApproachTrace.cs",
-        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.MountApproach.cs"
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.MountApproach.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.RiderDrawn.cs",
+        "scripts/runtime/RiderDrawnChecks.ps1",
+        "scripts/runtime/Assert-RiderDrawn.ps1",
+        "scripts/Test-RiderDrawn.ps1"
       ],
       "focusedTests": [
         "Test-CavalierPlan.ps1",
+        "Test-RiderDrawn.ps1",
         "Test-RoofDismountReader.ps1",
         "Test-DwarfHorseReload.ps1",
         "Test-CompanionAttackReader.ps1",

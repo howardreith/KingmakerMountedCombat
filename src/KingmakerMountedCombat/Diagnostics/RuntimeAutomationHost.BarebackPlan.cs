@@ -820,6 +820,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 var fresh = due?.View == null ? null : MountSaddleService.On(due.View);
                 var freshFrame = fresh != null && due.View.Renderers?.Contains(fresh.Renderer) != true;
                 if (freshFrame) yield return null;
+                // "-drawn", "-hover-drawn": whether the rider's body is painted at all (RuntimeAutomationHost.RiderDrawn.cs). No other measure or render.
+                if (label.EndsWith("-drawn", StringComparison.Ordinal))
+                {
+                    var drawn = new JObject { ["rider"] = PlanName(rider), ["mounted"] = PlanMounted(rider) }; rows.Add(drawn);
+                    yield return PlanRiderDrawn(rider, rider.Descriptor.Pet, label, label.EndsWith("-hover-drawn", StringComparison.Ordinal), drawn);
+                    continue;
+                }
                 // A forced case for the checks: "-aside-left" or "-aside-right" measures the rider moved 8 cm to that side of the animal, for the time of the measure.
                 // Nothing is rendered: by the end of the frame the seat has put the rider back.
                 var side = label.EndsWith("-aside-left", StringComparison.Ordinal) ? -1f : label.EndsWith("-aside-right", StringComparison.Ordinal) ? 1f : 0f;

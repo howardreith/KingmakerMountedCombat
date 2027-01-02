@@ -1,0 +1,57 @@
+[CmdletBinding()]
+param()
+# The reader of a painted rider (scripts/runtime/RiderDrawnChecks.ps1), tried without the game on a sound look and on looks that must be refused. Nothing here is native evidence.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/RiderDrawnChecks.ps1')
+$script:pass = 0; $script:fail = 0
+function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
+function Reason([scriptblock]$Body) { try { $null = & $Body; return '' } catch { return $_.Exception.Message } }
+function New-Row([scriptblock]$Change = {}) {
+    $row = ConvertFrom-Json '{"result":{"seat":[{"rider":"rider","mounted":true,"hover":false,"highlightedBefore":false,"highlighted":false,
+      "facts":{"viewVisible":true,"nested":true,"mountListsRider":0,
+        "parts":[{"name":"body","enabled":true,"active":true,"seen":true,"vertices":9000,"materials":[{"dissolveOn":false,"dissolve":0,"petrified":false,"alpha":1}]}],
+        "rider":{"read":true,"materials":1,"ofBody":1,"savedDissolving":0,"savedDissolve":0,"dissolves":0},
+        "mount":{"read":true,"materials":2,"ofBody":0,"savedDissolving":0,"savedDissolve":0,"dissolves":0}},
+      "views":[{"yaw":90,"points":2000000,"painted":60000,"outline":0,"noise":10,"file":"movement-visuals/sprint5-drawn-a-90.png"},
+               {"yaw":270,"points":2000000,"painted":50000,"outline":0,"noise":10,"file":"movement-visuals/sprint5-drawn-a-270.png"}]}]}}'
+    & $Change $row.result.seat[0] $row | Out-Null
+    return $row
+}
+$before = Get-RiderDrawn (New-Row) 'before'
+function Painted([scriptblock]$Change) { Reason { Assert-RiderPainted (Get-RiderDrawn (New-Row $Change) 'look') $before 'look' } }
+Check ((Painted {}) -ceq '') 'a sound rider is painted'
+Check ((Painted { param($s) foreach ($v in $s.views) { $v.painted = 40000; $v.outline = 9000 } }) -ceq '') 'a painted rider with an outline is painted'
+Check ((Painted { param($s) foreach ($v in $s.views) { $v.painted = 300; $v.outline = 9000 } }) -clike '*not painted*') 'an outline over an empty saddle is refused'
+Check ((Painted { param($s) foreach ($v in $s.views) { $v.painted = 0 } }) -clike '*not painted*') 'gear alone is refused (the body changes no point)'
+Check ((Painted { param($s) $s.views[1].painted = 20000 }) -clike '*not painted*270*') 'a rider lost from one side is refused'
+Check ((Painted { param($s) $s.views[0].painted = 30000 }) -clike '*not painted*90*') 'a displaced or half-drawn body is refused against its own healthy look'
+Check ((Painted { param($s) $s.facts.parts[0].materials[0].dissolveOn = $true; $s.facts.parts[0].materials[0].dissolve = 1 }) -clike '*still dissolved*') 'a body left dissolved is refused'
+Check ((Painted { param($s) $s.facts.parts[0].enabled = $false }) -clike '*switched off*') 'a body switched off is refused'
+Check ((Painted { param($s) $s.facts.parts = @() }) -clike '*no body at all*') 'no body is refused'
+Check ((Painted { param($s) $s.facts.viewVisible = $false }) -clike '*hides the rider*') 'a rider the game hides is refused'
+Check ((Painted { param($s) $s.views = @($s.views[0]) }) -clike '*of two views*') 'a missing view is refused'
+Check ((Painted { param($s) $s.PSObject.Properties.Remove('views') }) -clike '*no samples*') 'a look without samples is refused'
+Check ((Painted { param($s) $s | Add-Member NoteProperty error 'X: broken' }) -clike '*X: broken*') 'a failed look is refused'
+Check ((Painted { param($s) $s.views[0].noise = 30000 }) -clike '*itself moved*') 'a moving picture is refused'
+Check ((Painted { param($s, $r) $r.result.seat = @() }) -clike '*no single look*') 'no look is refused'
+function Apart([scriptblock]$Change) { Reason { Assert-RiderApart (Get-RiderDrawn (New-Row $Change) 'look') 'look' } }
+Check ((Apart {}) -ceq '') 'a mount that holds none of the rider is accepted'
+Check ((Apart { param($s) $s.facts.mount.ofBody = 1 }) -clike '*holds 1 materials*') "a mount that holds the rider's material is refused"
+Check ((Apart { param($s) $s.facts.mountListsRider = 4 }) -clike '*4 parts*') "a mount that lists the rider's parts is refused"
+Check ((Apart { param($s) $s.facts.mount = $null }) -clike '*not read*') 'an unread mount is refused'
+Check ((Apart { param($s) $s.facts.mount.materials = 0 }) -clike '*says nothing*') 'an empty list is no evidence'
+function Saved([scriptblock]$Change = {}, [bool]$Arrival = $false) {
+    $r = ConvertFrom-Json '{"injected":true,"arrival":false,"save":{"suspendedAt":99,"shownAt":100,"endedAt":110,"seatedAt":110,"seatedHidden":true},"changes":[{"nested":true,"visible":false,"mountVisible":false,"riderFades":0},{"nested":true,"visible":true,"mountVisible":true,"riderFades":1},{"nested":true,"visible":true,"mountVisible":true,"riderFades":0}]}'
+    $r.arrival = $Arrival; & $Change $r | Out-Null; Reason { Assert-RiderAutosave $r 'save' $Arrival }
+}
+Check ((Saved {} $true) -ceq '') 'an arrival is accepted'
+Check ((Saved { param($r) $r.arrival = $false } $true) -clike '*another kind*') 'a save without an arrival is no arrival'
+Check ((Saved { param($r) $r.save.seatedHidden = $false } $true) -clike '*before it was shown*') 'a pair put back too late is refused'
+Check ((Saved { param($r) $r.changes[1].nested = $false } $true) -clike '*before it was shown*') 'a pair apart during the fade is refused'
+Check ((Saved) -ceq '') 'an automatic save with its fade is accepted'
+Check ((Saved { param($r) $r.save.endedAt = 101 }) -clike '*no automatic save*') 'a save that hid nobody for long enough is refused'
+Check ((Saved { param($r) $r.changes[1].riderFades = 0 }) -clike '*never faded in*') 'a save without a fade is refused'
+Check ((Saved { param($r) $r.changes[2].visible = $false }) -clike '*did not show*') 'a pair left hidden is refused'
+Write-Output ('RIDER DRAWN PASS=' + $script:pass + ' FAIL=' + $script:fail)
+if ($script:fail -ne 0) { exit 1 }
