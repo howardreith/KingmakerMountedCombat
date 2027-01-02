@@ -1,53 +1,106 @@
-KI07B, tests/MountedInteractions/Endings.cs on released main, offline on the development machine, no game started, 31 December 2026; played again with the cases of a thing taken away on 2 January 2027.
+KI07B, tests/MountedInteractions/Endings.cs on released main, offline on the development machine, no game started, 2 January 2027.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
 Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
-Under a verdict: what the scenario measured.
+Under a verdict: what the scenario measured. orders: every native order of the rider by its number and how it ended; ways: for which of them the mount went, how that way ended and why, in the words of the mod.
 
+PASS Endings.AbilityOnALongWalk:in reach
+    = used: walker (5.2, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (5.0, 1.6, 0.4) [], mount (5.2, 0.0, 0.4) [UnitMoveTo], used [], told []
+    = in reach: walker (40.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (39.8, 1.6, 0.0) [], mount (40.0, 0.0, 0.0) [], used [], told []
+    = orders: ; ways:
+PASS Endings.AbilityOnALongWalk:in reach on foot
+    = used: walker (2.5, 0.0, 0.2), rider paid 0/0, mount 0/0, blows , rider (2.5, 0.0, 0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = in reach: walker (2.5, 0.0, 0.2), rider paid 0/0, mount 0/0, blows , rider (2.5, 0.0, 0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitMoveTo Interrupt; ways:
+PASS Endings.AbilityOnALongWalk:out of reach
+    = used: walker (20.3, 0.0, 22.6), rider paid 0/0, mount 0/0, blows , rider (20.5, 1.6, 22.4) [], mount (20.3, 0.0, 22.6) [], used [], told []
+    = out of reach: walker (20.3, 0.0, 22.6), rider paid 0/0, mount 0/0, blows , rider (20.5, 1.6, 22.4) [], mount (20.3, 0.0, 22.6) [], used [], told []
+    = orders: 1 UnitUseAbility Success; ways: for 1 Success (<none>)
+PASS Endings.AbilityOnALongWalk:out of reach on foot
+    = used: walker (6.6, 0.0, 18.4), rider paid 0/0, mount 0/0, blows , rider (6.6, 0.0, 18.4) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = out of reach: walker (6.6, 0.0, 18.4), rider paid 0/0, mount 0/0, blows , rider (6.6, 0.0, 18.4) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitMoveTo Interrupt, 2 UnitUseAbility Success; ways:
 PASS Endings.ChargeInstead:Chest, real time
+    = struck: walker (13.7, 0.0, 0.1), rider paid 3.649993/0, mount 4.95/0, blows Mount>Enemy Rider>Enemy, rider (14.1, 1.4, 0.1) [], mount (13.7, 0.0, 0.1) [], used [], told []
     = charged: walker (13.7, 0.0, 0.1), rider paid 0/0, mount 0/0, blows Mount>Enemy Rider>Enemy, rider (14.1, 1.4, 0.1) [], mount (13.7, 0.0, 0.1) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 MountedPairAttackCommand Success; ways: for 1 released:mounted charge admitted (<none>)
 PASS Endings.ChargeInstead:Chest, turns
+    = used: walker (1.7, 0.0, 4.0), rider paid 6/0, mount 0/0.8000001, blows , rider (1.7, 1.4, 4.5) [], mount (1.7, 0.0, 4.0) [], used [Rider:Chest], told []
+    = orders: 1 UnitInteractWithObject Success; ways: for 1 Success (<none>)
 PASS Endings.ChargeInstead:Door, real time
+    = struck: walker (13.7, 0.0, 0.1), rider paid 3.649993/0, mount 4.95/0, blows Mount>Enemy Rider>Enemy, rider (14.1, 1.4, 0.1) [], mount (13.7, 0.0, 0.1) [], used [], told []
     = charged: walker (13.7, 0.0, 0.1), rider paid 0/0, mount 0/0, blows Mount>Enemy Rider>Enemy, rider (14.1, 1.4, 0.1) [], mount (13.7, 0.0, 0.1) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 MountedPairAttackCommand Success; ways: for 1 released:mounted charge admitted (<none>)
 PASS Endings.ChargeInstead:Door, turns
+    = used: walker (1.7, 0.0, 4.0), rider paid 6/0, mount 0/0.8000001, blows , rider (1.7, 1.4, 4.5) [], mount (1.7, 0.0, 4.0) [], used [Rider:Door], told []
+    = orders: 1 UnitInteractWithObject Success; ways: for 1 Success (<none>)
+PASS Endings.ComesApart:Chest, at the use, gets off
+    = a second later: walker (12.5, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (12.5, 0.0, 1.5) [], mount (12.5, 0.0, 0.0) [], used [Rider:Chest], told []
+    = Chest, at the use, gets off: walker (12.5, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (12.5, 0.0, 1.5) [], mount (12.5, 0.0, 0.0) [], used [Rider:Chest, Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Success; ways: for 1 Success (<none>)
+PASS Endings.ComesApart:Chest, at the use, is knocked out
+    = a second later: walker (12.5, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (12.5, 0.0, 1.5) [], mount (12.5, 0.0, 0.0) [], used [Rider:Chest], told []
+    = Chest, at the use, is knocked out: walker (12.5, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (12.5, 0.0, 1.5) [], mount (12.5, 0.0, 0.0) [], used [Rider:Chest, Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Success; ways: for 1 Success (<none>)
+PASS Endings.ComesApart:Chest, before the start, gets off
+    = a second later: walker (1.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (1.0, 0.0, 3.1) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = Chest, before the start, gets off: walker (1.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (1.0, 0.0, 3.1) [], mount (1.0, 0.0, 0.0) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
+PASS Endings.ComesApart:Chest, before the start, is knocked out
+    = a second later: walker (1.0, 0.0, 0.1), rider paid 0/0, mount 0/0, blows , rider (0.2, 0.0, 1.4) [], mount (1.0, 0.0, 0.1) [], used [], told []
+    = Chest, before the start, is knocked out: walker (1.0, 0.0, 0.1), rider paid 0/0, mount 0/0, blows , rider (0.2, 0.0, 1.4) [], mount (1.0, 0.0, 0.1) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Chest, gets off
     = a second later: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [], told []
     = Chest, gets off: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Chest, is dead for good
     = a second later: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [], told []
     = Chest, is dead for good: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:relationship cleanup Death (<none>)
 PASS Endings.ComesApart:Chest, is knocked out
-    = a second later: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [], told []
-    = Chest, is knocked out: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = a second later: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 1.9) [], mount (2.9, 0.0, 0.4) [], used [], told []
+    = Chest, is knocked out: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 1.9) [], mount (2.9, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Chest, turns, gets off
     = a second later: walker (2.5, 0.0, 0.0), rider paid 0/3, mount 0/0.3, blows , rider (2.5, 0.0, 1.5) [], mount (2.5, 0.0, 0.0) [], used [], told []
     = Chest, turns, gets off: walker (2.5, 0.0, 0.0), rider paid 0/3, mount 0/0.3, blows , rider (2.5, 0.0, 1.5) [], mount (2.5, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Chest, turns, is dead for good
     = a second later: walker (2.8, 0.0, 0.0), rider paid 6/3, mount 5.049996/2.050001, blows , rider (2.8, 0.0, 1.7) [], mount (2.8, 0.0, 0.0) [], used [], told []
     = Chest, turns, is dead for good: walker (2.8, 0.0, 0.0), rider paid 6/3, mount 0/0, blows , rider (2.8, 0.0, 1.7) [], mount (2.8, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:unit left combat (<none>)
 PASS Endings.ComesApart:Chest, turns, is knocked out
-    = a second later: walker (2.8, 0.0, 0.0), rider paid 6/3, mount 5.049996/2.050001, blows , rider (2.8, 0.0, 1.7) [], mount (2.8, 0.0, 0.0) [], used [], told []
-    = Chest, turns, is knocked out: walker (2.8, 0.0, 0.0), rider paid 6/3, mount 0/0, blows , rider (2.8, 0.0, 1.7) [], mount (2.8, 0.0, 0.0) [], used [], told []
+    = a second later: walker (2.8, 0.0, 0.0), rider paid 5.149997/0, mount 5.149997/0, blows , rider (2.8, 0.0, 1.5) [], mount (2.8, 0.0, 0.0) [], used [], told []
+    = Chest, turns, is knocked out: walker (2.8, 0.0, 0.0), rider paid 6/0, mount 0/0, blows , rider (2.8, 0.0, 1.5) [], mount (2.8, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Door, gets off
     = a second later: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [], told []
     = Door, gets off: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Door, is knocked out
-    = a second later: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [], told []
-    = Door, is knocked out: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = a second later: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 1.9) [], mount (2.9, 0.0, 0.4) [], used [], told []
+    = Door, is knocked out: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 1.9) [], mount (2.9, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Person, gets off
     = a second later: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [], told []
     = Person, gets off: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithUnit Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Person, is knocked out
-    = a second later: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [], told []
-    = Person, is knocked out: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = a second later: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 1.9) [], mount (2.9, 0.0, 0.4) [], used [], told []
+    = Person, is knocked out: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 1.9) [], mount (2.9, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithUnit Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:SkillCheck, gets off
     = a second later: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [], told []
     = SkillCheck, gets off: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Trap, gets off
     = a second later: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [], told []
     = Trap, gets off: walker (2.6, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 0.0, 1.9) [], mount (2.6, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.ComesApart:Trap, is knocked out
-    = a second later: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [], told []
-    = Trap, is knocked out: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 2.0) [], mount (2.9, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = a second later: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 1.9) [], mount (2.9, 0.0, 0.4) [], used [], told []
+    = Trap, is knocked out: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.9, 0.0, 1.9) [], mount (2.9, 0.0, 0.4) [], used [Friend:Theirs], told []
+    = orders: 1 UnitInteractWithObject Interrupt; ways: for 1 released:carried command interrupted (<none>)
 PASS Endings.Delay:a fault
     = used: walker (1.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (1.0, 1.6, -0.2) [UnitInteractWithObject*], mount (1.0, 0.0, 0.0) [], used [], told []
     = struck after 1.3 s: walker (1.3, 0.0, 0.6), rider paid 5/0, mount 0/0, blows Rider>Enemy, rider (1.4, 1.6, 0.4) [], mount (1.3, 0.0, 0.6) [], used [], told [The Mammoth primary natural attack could not be identified exactly.]
@@ -57,77 +110,126 @@ PASS Endings.Delay:a fault on foot
 PASS Endings.Delay:a fault, by itself
     = used: walker (1.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (1.0, 1.6, -0.2) [UnitInteractWithObject*], mount (1.0, 0.0, 0.0) [], used [], told []
     = struck after 10.2 s: walker (1.3, 0.0, 0.6), rider paid 5/0, mount 0/0, blows Rider>Enemy, rider (1.4, 1.6, 0.4) [], mount (1.3, 0.0, 0.6) [], used [], told []
+PASS Endings.Delay:a fault, by itself on foot
+    = used: walker (0.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (0.0, 0.0, 0.0) [UnitInteractWithObject*], mount (1.0, 0.0, 0.0) [], used [], told []
+    = struck after 9.3 s: walker (0.0, 0.0, 0.6), rider paid 5.95/0, mount 0/0, blows Rider>Enemy, rider (0.0, 0.0, 0.6) [UnitAttack], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Endings.Delay:no fault
     = used: walker (1.0, 0.0, 0.0), rider paid 5.95/0, mount 0/0, blows , rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [Rider:Chest], told []
     = struck after 6.95 s: walker (1.3, 0.0, 0.6), rider paid 5/0, mount 0/0, blows Rider>Enemy, rider (1.4, 1.6, 0.4) [], mount (1.3, 0.0, 0.6) [], used [Rider:Chest], told [The Mammoth primary natural attack could not be identified exactly.]
+PASS Endings.Delay:no fault on foot
+    = used: walker (0.0, 0.0, 0.0), rider paid 5.95/0, mount 0/0, blows , rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [Rider:Chest], told []
+    = struck after 6 s: walker (0.0, 0.0, 0.6), rider paid 5.95/0, mount 0/0, blows Rider>Enemy, rider (0.0, 0.0, 0.6) [], mount (1.0, 0.0, 0.0) [], used [Rider:Chest], told []
 PASS Endings.Delay:no fault, by itself
     = used: walker (1.0, 0.0, 0.0), rider paid 5.95/0, mount 0/0, blows , rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [Rider:Chest], told []
     = struck after 6.95 s: walker (1.3, 0.0, 0.6), rider paid 5/0, mount 0/0, blows Rider>Enemy, rider (1.4, 1.6, 0.4) [], mount (1.3, 0.0, 0.6) [], used [Rider:Chest], told []
+PASS Endings.Delay:no fault, by itself on foot
+    = used: walker (0.0, 0.0, 0.0), rider paid 5.95/0, mount 0/0, blows , rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [Rider:Chest], told []
+    = struck after 6 s: walker (0.0, 0.0, 0.6), rider paid 5.95/0, mount 0/0, blows Rider>Enemy, rider (0.0, 0.0, 0.6) [UnitAttack], mount (1.0, 0.0, 0.0) [], used [Rider:Chest], told []
 PASS Endings.OthersAfterAFault:Corpse
 PASS Endings.OthersAfterAFault:Corpse on foot
 PASS Endings.OthersAfterAFault:Person
 PASS Endings.OwnCheck:both selected
     = checked: walker (4.6, 0.0, 0.0), rider paid 6/0, mount 0/0.7000001, blows , rider (4.3, 1.6, 0.0) [], mount (4.6, 0.0, 0.0) [], used [Rider:SkillCheck], told []
+    = orders: 1 UnitInteractWithObject Success; ways: for 1 Success (<none>)
 PASS Endings.OwnCheck:selected alone
     = checked: walker (4.6, 0.0, 0.0), rider paid 6/0, mount 0/0.7000001, blows , rider (4.3, 1.6, 0.0) [], mount (4.6, 0.0, 0.0) [], used [Rider:SkillCheck], told []
+    = orders: 1 UnitInteractWithObject Success; ways: for 1 Success (<none>)
 PASS Endings.OwnCheck:selected alone on foot
     = checked: walker (4.1, 0.0, 0.0), rider paid 6/3, mount 0/0, blows , rider (4.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [Rider:SkillCheck], told []
+    = orders: 1 UnitInteractWithObject Success; ways:
 PASS Endings.TakenAway:Chest
     = Chest: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 1.6, 0.4) [], mount (2.9, 0.0, 0.4) [], used [], told [Mammoth cannot carry the rider to this. Dismount or move closer to use it.]
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways: for 1 released:command no longer carried (<none>), for 2 Success (<none>)
 PASS Endings.TakenAway:Chest on foot
     = Chest: walker (14.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (14.0, 0.0, 0.0) [UnitInteractWithObject], mount (1.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways:
+PASS Endings.TakenAway:Chest, replaced
+    = Chest, replaced: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 1.6, 0.4) [], mount (2.9, 0.0, 0.4) [], used [], told [Mammoth cannot carry the rider to this. Dismount or move closer to use it.]
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways: for 1 released:command no longer carried (<none>), for 2 Success (<none>)
 PASS Endings.TakenAway:Chest, turns
     = Chest, turns: walker (7.0, 0.0, 0.0), rider paid 0/0, mount 0/1.2, blows , rider (6.8, 1.6, 0.0) [UnitInteractWithObject], mount (7.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways: for 1 released:stop or hold (<none>), for 2 Success (<none>)
 PASS Endings.TakenAway:Chest, turns on foot
     = Chest, turns: walker (5.1, 0.0, 0.0), rider paid 0/1.649999, mount 0/0, blows , rider (5.1, 0.0, 0.0) [UnitInteractWithObject], mount (1.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways:
+PASS Endings.TakenAway:Chest, turns, replaced
+    = Chest, turns, replaced: walker (7.0, 0.0, 0.0), rider paid 0/0, mount 0/1.2, blows , rider (6.8, 1.6, 0.0) [UnitInteractWithObject], mount (7.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways: for 1 released:carried command interrupted (<none>), for 2 Success (<none>)
+PASS Endings.TakenAway:Chest, turns, replaced on foot
+    = Chest, turns, replaced: walker (5.1, 0.0, 0.0), rider paid 0/1.649999, mount 0/0, blows , rider (5.1, 0.0, 0.0) [UnitInteractWithObject], mount (1.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways:
 PASS Endings.TakenAway:Door
     = Door: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 1.6, 0.4) [], mount (2.9, 0.0, 0.4) [], used [], told [Mammoth cannot carry the rider to this. Dismount or move closer to use it.]
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways: for 1 released:command no longer carried (<none>), for 2 Success (<none>)
 PASS Endings.TakenAway:Door, turns
     = Door, turns: walker (7.0, 0.0, 0.0), rider paid 0/0, mount 0/1.2, blows , rider (6.8, 1.6, 0.0) [UnitInteractWithObject], mount (7.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways: for 1 released:stop or hold (<none>), for 2 Success (<none>)
 PASS Endings.TakenAway:SkillCheck
     = SkillCheck: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 1.6, 0.4) [], mount (2.9, 0.0, 0.4) [], used [], told [Mammoth cannot carry the rider to this. Dismount or move closer to use it.]
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways: for 1 released:command no longer carried (<none>), for 2 Success (<none>)
 PASS Endings.TakenAway:Trap
     = Trap: walker (14.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (13.8, 1.6, 0.0) [UnitInteractWithObject], mount (14.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways: for 1 released:stop or hold (<none>), for 2 Success (<none>)
 PASS Endings.TakenAway:Trap on foot
     = Trap: walker (14.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (14.0, 0.0, 0.0) [UnitInteractWithObject], mount (1.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways:
+PASS Endings.TakenAway:Trap, replaced
+    = Trap, replaced: walker (14.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (13.8, 1.6, 0.0) [UnitInteractWithObject], mount (14.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways: for 1 released:carried command interrupted (<none>), for 2 Success (<none>)
+PASS Endings.TakenAway:Trap, replaced on foot
+    = Trap, replaced: walker (14.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (14.0, 0.0, 0.0) [UnitInteractWithObject], mount (1.0, 0.0, 0.0) [], used [], told []
+    = orders: 1 UnitInteractWithObject Interrupt, 2 UnitInteractWithObject Success; ways:
 PASS Endings.UseDuringACharge:a walk, real time
     = struck: walker (11.6, 0.0, 0.0), rider paid 3.849993/0, mount 4.95/0, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [UnitMoveTo], used [], told []
     = a walk, real time: walker (1.0, 0.0, -6.0), rider paid 0/0, mount 0/0, blows Mount>Enemy Rider>Enemy, rider (0.8, 1.4, -6.4) [], mount (1.0, 0.0, -6.0) [], used [], told []
+    = orders: 1 MountedPairAttackCommand Success; ways:
 PASS Endings.UseDuringACharge:Hold, real time
     = struck: walker (11.6, 0.0, 0.0), rider paid 3.849993/0, mount 4.95/0, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [], used [], told []
     = Hold, real time: walker (11.6, 0.0, 0.0), rider paid 0/0, mount 0/0, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [], used [], told []
+    = orders: 1 MountedPairAttackCommand Success; ways:
 PASS Endings.UseDuringACharge:Hold, turns
     = struck: walker (11.6, 0.0, 0.0), rider paid 6/3, mount 6/3, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [], used [], told []
     = Hold, turns: walker (11.6, 0.0, 0.0), rider paid 6/3, mount 6/3, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [], used [], told []
+    = orders: 1 MountedPairAttackCommand Success; ways:
 PASS Endings.UseDuringACharge:nothing more, real time
     = struck: walker (11.6, 0.0, 0.0), rider paid 3.849993/0, mount 4.95/0, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [UnitInteractWithObject], mount (11.6, 0.0, 0.0) [], used [], told []
     = nothing more, real time: walker (7.7, 0.0, 2.4), rider paid 1.799995/0, mount 0/0, blows Mount>Enemy Rider>Enemy, rider (7.3, 1.4, 2.7) [], mount (7.7, 0.0, 2.4) [], used [Rider:Chest], told []
+    = orders: 1 MountedPairAttackCommand Success, 2 UnitInteractWithObject Success; ways: for 2 Success (<none>)
 PASS Endings.UseDuringACharge:nothing more, turns
     = struck: walker (11.6, 0.0, 0.0), rider paid 6/3, mount 6/3, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [UnitInteractWithObject], mount (11.6, 0.0, 0.0) [], used [], told []
     = nothing more, turns: walker (11.6, 0.0, 0.0), rider paid 6/3, mount 6/3, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [], used [], told [Horse could not bring the rider within reach this turn.]
+    = orders: 1 MountedPairAttackCommand Success, 2 UnitInteractWithObject Success; ways: for 2 Success (<none>)
 PASS Endings.UseDuringACharge:Stop, real time
     = struck: walker (11.6, 0.0, 0.0), rider paid 3.849993/0, mount 4.95/0, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [], used [], told []
     = Stop, real time: walker (11.6, 0.0, 0.0), rider paid 0/0, mount 0/0, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [], used [], told []
+    = orders: 1 MountedPairAttackCommand Success; ways:
 PASS Endings.UseDuringACharge:Stop, turns
     = struck: walker (11.6, 0.0, 0.0), rider paid 6/3, mount 6/3, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [], used [], told []
     = Stop, turns: walker (11.6, 0.0, 0.0), rider paid 6/3, mount 6/3, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [], used [], told []
+    = orders: 1 MountedPairAttackCommand Success; ways:
 PASS Endings.WayOpensInTheTurn:Chest
     = no way: walker (1.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = after it: walker (5.6, 0.0, 0.0), rider paid 6/0, mount 0/0.9000002, blows , rider (5.3, 1.6, 0.0) [], mount (5.6, 0.0, 0.0) [], used [Rider:Chest], told []
+    = orders: 1 UnitInteractWithObject Success; ways: for 1 Success (<none>)
 PASS Endings.WayOpensInTheTurn:Chest, found shut
     = no way: walker (3.2, 0.0, 0.0), rider paid 0/0, mount 0/0.45, blows , rider (3.0, 1.6, 0.0) [], mount (3.2, 0.0, 0.0) [], used [], told [Mammoth could not bring the rider within reach this turn.]
     = after it: walker (5.5, 0.0, 0.0), rider paid 6/0, mount 0/0.9000002, blows , rider (5.3, 1.6, 0.0) [], mount (5.5, 0.0, 0.0) [], used [Rider:Chest], told [Mammoth could not bring the rider within reach this turn.]
+    = orders: 1 UnitInteractWithObject Success, 2 UnitInteractWithObject Success; ways: for 1 Success (<none>), for 2 Success (<none>)
 PASS Endings.WayOpensInTheTurn:Door
     = no way: walker (1.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = after it: walker (5.6, 0.0, 0.0), rider paid 6/0, mount 0/0.9000002, blows , rider (5.3, 1.6, 0.0) [], mount (5.6, 0.0, 0.0) [], used [Rider:Door], told []
+    = orders: 1 UnitInteractWithObject Success; ways: for 1 Success (<none>)
 PASS Endings.WayOpensInTheTurn:Door on foot
     = no way: walker (0.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (0.0, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = after it: walker (5.1, 0.0, 0.0), rider paid 6/3, mount 0/0, blows , rider (5.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [Rider:Door], told []
+    = orders: 1 UnitInteractWithObject Success, 2 UnitMoveTo Interrupt; ways:
 PASS Endings.WayOpensInTheTurn:Door, found shut
     = no way: walker (3.2, 0.0, 0.0), rider paid 0/0, mount 0/0.45, blows , rider (3.0, 1.6, 0.0) [], mount (3.2, 0.0, 0.0) [], used [], told [Mammoth could not bring the rider within reach this turn.]
     = after it: walker (5.5, 0.0, 0.0), rider paid 6/0, mount 0/0.9000002, blows , rider (5.3, 1.6, 0.0) [], mount (5.5, 0.0, 0.0) [], used [Rider:Door], told [Mammoth could not bring the rider within reach this turn.]
+    = orders: 1 UnitInteractWithObject Success, 2 UnitInteractWithObject Success; ways: for 1 Success (<none>), for 2 Success (<none>)
 PASS Endings.WayOpensInTheTurn:SkillCheck
     = no way: walker (1.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = after it: walker (5.6, 0.0, 0.0), rider paid 6/0, mount 0/0.9000002, blows , rider (5.3, 1.6, 0.0) [], mount (5.6, 0.0, 0.0) [], used [Rider:SkillCheck], told []
+    = orders: 1 UnitInteractWithObject Success; ways: for 1 Success (<none>)
 
-50 passed, 0 failed.
+66 passed, 0 failed.

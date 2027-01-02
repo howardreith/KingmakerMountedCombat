@@ -151,19 +151,21 @@ may close WORLD-02 is the owner's decision. Until then WORLD-02 stays open.
   but the pair's automatic attacks wait for the rider's order. Measured on the test table, without turns: the rider's own next blow
   comes after 10.2 s mounted and 9.3 s on foot; after a use without a fault 7.0 s and 6.0 s. An attack the player orders comes at once.
 - Left alone: a thing that is destroyed while the rider is on the way. The game's own action tick then reports an error and keeps the order until
-  Stop or the next order, on foot as well. Mounted, outside turns, a chest, a door or a skill check is instead refused with a message. Nothing is
-  used, no action is paid, the mount is free and the next order works (`Endings.TakenAway`, offline).
+  Stop or the next order, either of which ends it, on foot as well. Mounted, outside turns, a chest, a door or a skill check is instead refused
+  with a message. Nothing is used, no action is paid, the mount is free and the next order works (`Endings.TakenAway`, offline).
 
 ## Known limits
 
 - A scene that moves only the rider, outside a cutscene, does not part the pair: the rider is put back on the mount. As in 0.3.x.
-- An ability ordered during a walk waits until the walk is over, as before; an ability in reach is used while riding.
+- An ability out of reach that is ordered during a walk waits until the walk is over, as before; on foot it takes the walk's place. An ability
+  in reach is used while riding. Each is used once (`Endings.AbilityOnALongWalk`, offline).
 - Stop given to the mount in the rider's turn leaves a scene's or the party AI's order to the rider alone. Outside turns the game
   passes the Stop to the rider itself, and it ends everything, as on foot.
-- An object clicked during a mounted charge waits, like a walk, until the charge and the mount's strike are over; then the mount goes
-  back and the rider uses it once. The plan `charge-use` plays this in the game. The charge itself does not run offline.
+- An object clicked during a mounted charge waits, like a walk, until the charge and the mount's strike are over. Without turns the mount then
+  goes back and the rider uses it once; the plan `charge-use` plays this in the game. In a turn the game takes no click while the pair charges;
+  an order that reaches the rider all the same is refused after the charge, which has spent the mount's movement, and does not come back.
 - In a turn a charge is refused once the mount has walked towards a thing, and the use goes on. Without turns the charge takes the place
-  of the use. A thing clicked during a paid charge waits for its end; a Stop, Hold or walk forgets the thing and leaves the charge alone.
+  of the use. A Stop, Hold or walk during the charge forgets the thing that waits and leaves the charge alone.
 - Not played: a navmesh cut that settles late. A way that is shut and opens again inside a turn, the check of a skill with a better friend
   beside the rider, a charge around a use, the native dismount ability and death by the life controller are played on the offline test
   table (`tests/MountedInteractions/Endings.cs`), not in a game.

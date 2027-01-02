@@ -21,11 +21,14 @@ static class Restart
     internal sealed class Rolls : IGlobalSubscriber, IGlobalRulebookHandler<RuleAttackWithWeapon>
     {
         public readonly List<string> All = new List<string>();
+        // Who struck with the blow of a charge, by the game's own mark on it.
+        public readonly List<string> Charged = new List<string>();
         public void OnEventAboutToTrigger(RuleAttackWithWeapon rule) { }
         // Only a blow for which the game threw its die.
         public void OnEventDidTrigger(RuleAttackWithWeapon rule)
         {
             if (rule.AttackRoll == null || (int)rule.AttackRoll.Roll < 1) return;
+            if (rule.IsCharge) Charged.Add(rule.Initiator.UniqueId);
             // A rider's own blow counts only in that rider's own turn.
             var astray = !rule.IsAttackOfOpportunity && Fight.Initialized && (rule.Initiator.UniqueId == "Rider" || rule.Initiator.UniqueId == "Second") && Fight.CurrentTurn?.Unit != rule.Initiator;
             All.Add(rule.Initiator.UniqueId + ">" + rule.Target.UniqueId + (rule.IsAttackOfOpportunity ? " aoo" : astray ? " astray" : ""));

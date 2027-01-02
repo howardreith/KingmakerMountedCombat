@@ -14,7 +14,7 @@ static class Turns
         return table;
     }
 
-    static void Paid(Table table)
+    internal static void Paid(Table table)
     {
         table.Check(Table.Standard(table.Rider) == 6, "the rider paid a standard action");
         // On foot the use ends the move action the walk began; the mount pays for what it walked.
