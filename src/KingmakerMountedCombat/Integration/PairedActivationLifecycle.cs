@@ -771,12 +771,10 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // They came together in the middle of this round: neither has been prepared in it, and native still has to ask for both.
-        private bool BothTurnsStillAhead(CombatController.TBUnitInfo candidate)
+        private bool BothTurnsStillAhead(CombatController controller, int now)
         {
-            var controller = Game.Instance.TurnBasedCombatController;
             if (preparedRound == null || preparedRound >= controller.RoundNumber || !relationship.Rider.IsInCombat || !relationship.Mount.IsInCombat) return false;
             var order = NativeCombatTurnPersistence.Order(controller);
-            var now = order.IndexOf(candidate);
             return now >= 0 && new[] { relationship.Rider, relationship.Mount }.All(unit =>
             {
                 var place = order.FindIndex(info => info.Unit == unit);
@@ -790,7 +788,8 @@ namespace KingmakerMountedCombat.Integration
         private void ResumePairedEncounter(CombatController.TBUnitInfo candidate)
         {
             var together = TogetherSinceLastRound();
-            if (together == null || together == false && !BothTurnsStillAhead(candidate)) return;
+            var controller = Game.Instance.TurnBasedCombatController;
+            if (together == null || together == false && !BothTurnsStillAhead(controller, NativeCombatTurnPersistence.Order(controller).IndexOf(candidate))) return;
             if (pendingSplitMount != null || combat.HasActiveCommand || combat.HasChargeOwnership || combat.HasActiveGroundMovement)
             {
                 // This candidate may now act alone, so the whole round is lost for sharing.
@@ -808,6 +807,19 @@ namespace KingmakerMountedCombat.Integration
             TryObserve(logger.Info, () => "Paired turns resumed in a running fight: rider=" + armedRider.UniqueId + ";mount=" + armedMount.UniqueId +
                 ";round=" + Game.Instance.TurnBasedCombatController.RoundNumber + ";riderReadyIn=" + armedRider.GetTimeToNextTurn() +
                 ";mountReadyIn=" + armedMount.GetTimeToNextTurn());
+        }
+
+        // The same question for the tracker, asked ahead and without deciding anything: would native's next question to one of the two bind them?
+        private bool WillResumePairedEncounter(UnitEntityData unit)
+        {
+            var controller = Game.Instance?.TurnBasedCombatController;
+            var rider = relationship.Rider; var mount = relationship.Mount;
+            if (activation != null || partnerContext != null || pendingSplitMount != null || controller?.Initialized != true || relationship.State != RelationshipState.Mounted ||
+                rider == null || mount == null || unit != mount || !rider.IsInCombat || !mount.IsInCombat ||
+                combat.HasActiveCommand || combat.HasChargeOwnership || combat.HasActiveGroundMovement) return false;
+            if (controller.RoundNumber > apartRound) return true;
+            var asked = controller.CurrentTurn?.Unit ?? NativeNextCandidate(controller);
+            return BothTurnsStillAhead(controller, NativeCombatTurnPersistence.Order(controller).FindIndex(info => info.Unit == asked) + 1);
         }
 
         private static bool Owes(UnitEntityData unit) => unit.CombatState.Cooldown.StandardAction > 0f || unit.CombatState.Cooldown.MoveAction > 0f;
@@ -836,13 +848,15 @@ namespace KingmakerMountedCombat.Integration
 
         // Presentation mirror of SuppressPairedCandidate without its bookkeeping: the
         // tracker omits exactly the actor the native candidate loop will not schedule,
+        // also while a pair waits to be bound by that loop (ResumePairedEncounter),
         // and shows it again from the round in which native scheduling releases it.
         internal bool HidesPairedTrackerEntry(UnitEntityData unit)
         {
             if (!PairedLifecycleEnabled || unit == null) return false;
             var round = Game.Instance.TurnBasedCombatController.RoundNumber;
             if (unit == pendingSplitMount) return round <= pendingSplitRound && pendingSplitMount.IsInCombat;
-            if (activation == null || unit != activation.Partner) return false;
+            if (activation == null) return WillResumePairedEncounter(unit);
+            if (unit != activation.Partner) return false;
             return !activation.Split || round <= splitReleaseRound;
         }
 

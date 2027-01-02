@@ -198,6 +198,8 @@ static class Rejoin
             if (kind.Contains("later")) { Rounds(table, 3); table.TurnOf(enemy); }
             Returns(table, who);
         }
+        table.Frames(2);
+        table.Check(!Restart.Tracker().Contains("Mount"), "the tracker announces no turn of the animal: " + string.Join(", ", Restart.Tracker()));
         WholeRounds(table, enemy, rolls, kind.Contains("later") ? 3 : 1, 3);
         Chronicle.Check(table);
     }

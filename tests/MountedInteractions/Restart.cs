@@ -57,6 +57,27 @@ static class Restart
         var owed = __instance.Unit.CombatState.Cooldown;
         if (Math.Max(owed.StandardAction, Math.Max(owed.MoveAction, owed.SwiftAction)) > 0.01f) early.Add(prepares.Last() + " owes " + owed.StandardAction + "/" + owed.MoveAction + "/" + owed.SwiftAction);
     }
+    // The costs of these units when a turn of theirs is first forced to its end, and after the last end; null while nobody asks.
+    private static UnitEntityData[] purse; private static float[] atTheEnd, afterTheEnd;
+    private static float[] Purse() => purse.Select(unit => unit.CombatState.Cooldown).SelectMany(cost => new[] { cost.StandardAction, cost.MoveAction, cost.SwiftAction }).ToArray();
+    private static void Forcing() { if (purse != null && atTheEnd == null) atTheEnd = Purse(); }
+    private static void HasEnded() { if (purse != null) afterTheEnd = Purse(); }
+    private static string Say(float[] costs) => costs == null ? "nothing" : string.Join("/", costs.Select(cost => cost.ToString("0.###")).ToArray());
+    // Costs only run out with the game's time: none has grown, and none has shrunk by more than the time that passed.
+    private static bool OnlyRanOut(float[] then, float[] now, double passed) => then != null && now != null && then.Zip(now, (was, left) => left <= was + 0.001f && left >= Math.Max(0, was - passed) - 0.001f).All(right => right);
+    // Every roll the turn controller is told, every die the game throws for one, and every command the game charges for.
+    private static readonly List<string> told = new List<string>(); private static int thrown;
+    private static readonly List<Kingmaker.UnitLogic.Commands.Base.UnitCommand> debits = new List<Kingmaker.UnitLogic.Commands.Base.UnitCommand>();
+    private static void Telling(Kingmaker.RuleSystem.Rules.RuleInitiativeRoll rule) => told.Add(((Kingmaker.RuleSystem.RulebookEvent)rule).Initiator.UniqueId + " " + rule.Result);
+    private static void Rolling() => thrown++;
+    private static void Debiting(Kingmaker.UnitLogic.Commands.Base.UnitCommand command) => debits.Add(command);
+    // What the game's initiative tracker is given to show.
+    internal static string[] Tracker()
+    {
+        var turns = Bridge("UnifiedTurn"); var entered = turns.GetType().GetMethod("BeginTrackerProjection", All).Invoke(turns, null);
+        try { return Fight.SortedUnits.Select(unit => unit.UniqueId).ToArray(); }
+        finally { turns.GetType().GetMethod("EndTrackerProjection", All).Invoke(turns, new[] { entered }); }
+    }
     private static void Starting() { prepares.Clear(); Chronicle.Record.Clear(); }
 
     internal static void Install()
@@ -68,6 +89,11 @@ static class Restart
         see(typeof(TurnController), "Prepare", nameof(Preparing));
         see(typeof(CombatController), "StartTurn", nameof(Beginning));
         see(typeof(CombatController), "HandleCombatStart", nameof(Starting));
+        see(typeof(TurnController), "ForceToEnd", nameof(Forcing));
+        see(typeof(CombatController), "HandleUnitRollsInitiative", nameof(Telling));
+        see(typeof(Kingmaker.RuleSystem.Rules.RuleInitiativeRoll), "OnTrigger", nameof(Rolling));
+        see(typeof(UnitEntityData), "UpdateCooldowns", nameof(Debiting));
+        watch.Patch(typeof(TurnController).GetMethod("End", own), null, new HarmonyMethod(typeof(Restart).GetMethod(nameof(HasEnded), BindingFlags.Static | BindingFlags.NonPublic)));
         var harmony = HarmonyInstance.Create("kmc.tests.scene");
         const BindingFlags any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         Action<MethodBase, string> replace = (native, stand) => harmony.Patch(native, new HarmonyMethod(typeof(Restart).GetMethod(stand, BindingFlags.Static | BindingFlags.NonPublic)));
@@ -835,9 +861,10 @@ static class Restart
         Rolls rolls; Meet(table, enemy, out rolls, second, horse);
         table.Fight(table.Rider, table.Mount, second, horse, enemy);
         var release = kind.StartsWith("the first") ? UnfinishedCharge(table, enemy) : () => { };
-        // The next fight's initiative: the game's own rolls, far enough apart. An end that is held back keeps the numbers of the first fight, and the game uses them again.
+        // The next fight's initiative: the game's own rolls, far enough apart. An end that is held back keeps the numbers of the first fight, and the game uses them again:
+        // there the bonuses alone would give the opposite order.
         var order = kind.EndsWith("mount acts first") ? new[] { horse, enemy, second, table.Rider, table.Mount } : new[] { second, enemy, table.Rider, table.Mount, horse };
-        for (var place = 0; place < order.Length; place++) order[place].Stats.Initiative.BaseValue = 500 - 100 * place;
+        for (var place = 0; place < order.Length; place++) order[place].Stats.Initiative.BaseValue = kind.StartsWith("the first") ? 100 * place : 500 - 100 * place;
         if (kind.StartsWith("the first")) { var known = (Dictionary<string, int>)Fight.Get("m_KnownInitiative"); for (var place = 0; place < order.Length; place++) known[order[place].UniqueId] = 500 - 100 * place; }
         SceneStarts(table);
         foreach (var unit in new[] { table.Rider, table.Mount, second, horse, enemy }) unit.LeaveCombat();
@@ -847,6 +874,9 @@ static class Restart
         table.Check(Game.Instance.Player.IsInCombat, "the next fight has begun");
         // The old charge is settled while another scene runs, and this fight goes on after it.
         if (kind.Contains("another scene")) SceneStarts(table);
+        var totals = order.Select(unit => unit.UniqueId + " " + unit.CombatState.Initiative).ToArray();
+        if (kind.StartsWith("the first")) table.Check(totals.SequenceEqual(order.Select((unit, place) => unit.UniqueId + " " + (500 - 100 * place))), "the game has used the old numbers: " + string.Join(", ", totals));
+        told.Clear(); thrown = 0;
         release(); table.Frames(2);
         if (kind.Contains("another scene"))
         {
@@ -856,12 +886,20 @@ static class Restart
         ErrorLog.Errors.RemoveAll(line => Expected.Any(line.Contains));
         table.Check(Drained && Fight.Initialized, "nothing is held back any more: " + Queue());
         Runner.Trace("ORDER " + string.Join(", ", Fight.SortedUnits.Select(unit => unit.UniqueId + " in " + unit.GetTimeToNextTurn().ToString("0.##") + " s").ToArray()));
+        table.Check(thrown == 0 && told.OrderBy(one => one).SequenceEqual(kind.StartsWith("the first") ? totals.OrderBy(one => one) : Enumerable.Empty<string>()), "the turn controller is told exactly the rolls of this fight, once each, and nobody rolls again: " + string.Join(", ", told.ToArray()) + "; dice " + thrown);
         double at = -1, from = Game.Instance.TimeController.GameTime.TotalSeconds; float first = second.GetTimeToNextTurn(), its = horse.GetTimeToNextTurn();
-        table.Watch = () => { if (at < 0 && Fight.CurrentTurn?.Unit == second) at = Game.Instance.TimeController.GameTime.TotalSeconds - from; };
+        table.Check(Math.Abs(first - (kind.EndsWith("mount acts first") ? 3 : 0)) < 0.2, "the second rider is ready when the rolls say so: " + first);
+        var shown = new HashSet<string>();
+        table.Watch = () =>
+        {
+            if (at < 0 && Fight.CurrentTurn?.Unit == second) at = Game.Instance.TimeController.GameTime.TotalSeconds - from;
+            if (Fight.CurrentTurn != null) foreach (var unit in Tracker()) if (unit.EndsWith("Mount")) shown.Add(unit + " in the turn of " + Fight.CurrentTurn.Unit.UniqueId);
+        };
         var turns = Rounds(table, 2);
         Runner.Show(Chronicle.Tell(Chronicle.Record) + "; the second rider was ready after " + first.ToString("0.##") + " s, their animal after " + its.ToString("0.##") + " s, their shared turn came after " + at.ToString("0.##") + " s");
         table.Check(Math.Abs(at - first) < 0.1, "the second pair's turn comes with its rider's initiative: " + at + " for " + first + ", the animal's " + its);
         table.Check(turns.First(turn => turn.EndsWith(":Second") || turn.EndsWith(":Enemy")) == (kind.EndsWith("mount acts first") ? "1:Enemy" : "1:Second"), "and in its place: " + string.Join(", ", turns.ToArray()));
+        table.Check(shown.Count == 0, "the tracker never announces a turn of an animal that shares its rider's: " + string.Join(", ", shown.ToArray()));
         Everybody(table, turns, new[] { "Enemy", "Rider", "Second" }, new[] { "Mount", "SecondMount" });
         Chronicle.Check(table);
     }
@@ -921,13 +959,16 @@ static class Restart
     // so each blow names its order. That the charge is not settled at once is the test's: it says that the charge's native action still runs.
     // "then dismounts": after the three rounds the rider gets off with the Dismount ability, in their own turn.
     [Scenario("A Mounted Charge that is paid and could still strike when the scene comes, and is settled only in the next fight: it strikes nobody any more, is paid once, and nothing of it touches the new orders",
-        "no scene", "both blows to come", "both blows to come, one update", "both blows to come, then dismounts", "the rider's blow to come")]
+        "no scene", "both blows to come", "both blows to come, one update", "both blows to come, then dismounts", "both blows to come, mount acts first", "the rider's blow to come")]
     static void RiddenCharge(string kind)
     {
         UnitEntityData quarry, enemy; Rolls rolls;
         var table = ForCharge(14, out quarry, out enemy, out rolls);
         table.Fight(table.Rider, table.Mount, quarry, enemy);
+        // The next fight uses the numbers of this one again: the animal is the first of all to be asked, two enemies stand between it and its rider.
+        if (kind.EndsWith("mount acts first")) { var known = (Dictionary<string, int>)Fight.Get("m_KnownInitiative"); known["Mount"] = 400; known["Quarry"] = 300; known["Enemy"] = 200; known["Rider"] = 100; }
         var old = Fight.CurrentTurn; var partner = Partner; var fight = Encounter; var from = table.Mount.Position;
+        purse = new[] { table.Rider, table.Mount }; debits.Clear();
         table.Cast(ChargeOrder(table), quarry);
         if (kind == "no scene")
         {
@@ -945,6 +986,9 @@ static class Restart
         table.Check(rolls.Of(table.Rider, quarry) == 0 && rolls.Of(table.Mount, quarry) == (kind.StartsWith("both") ? 0 : 1), "blows are still to come: " + string.Join(", ", rolls.All.ToArray()));
         var paid = Paid(table.Rider) + " and " + Paid(table.Mount); var struck = rolls.All.Count;
         table.Check(paid == (kind.StartsWith("both") ? "6/3/0 and 0/0/0" : "6/3/0 and 6/3/0"), "the rider has paid a full round, the animal its part only with its blow: " + paid);
+        var charged = debits.ToArray();
+        Runner.Show("the game has charged for " + string.Join(", ", charged.Select(one => one.Executor.UniqueId + " " + one.GetType().Name + (ReferenceEquals(one, attack) ? " (the attack)" : ReferenceEquals(one, Read(owner, "Shell")) ? " (the ability)" : "")).ToArray()));
+        table.Check(charged.Count(one => one.Executor == table.Rider) == 1, "the rider's charge is charged for once");
         Write(owner, "NativeActionInProgress", true);
         string ended = null;
         table.Watch = () => { if (ended == null && old.Status == TurnController.TurnStatus.Ended) ended = Paid(table.Rider) + " and " + Paid(table.Mount); };
@@ -957,13 +1001,19 @@ static class Restart
         table.Frames(20);
         table.Check(Game.Instance.Player.IsInCombat && Queue().Contains("\"pending\": true"), "the next fight has begun and the old one is still held back: " + Queue());
         table.Check(rolls.All.Count == struck && attack.IsFinished, "the old charge has been broken off and strikes nobody meanwhile");
+        var waiting = Purse(); var then = Game.Instance.TimeController.GameTime.TotalSeconds; atTheEnd = afterTheEnd = null;
         Write(owner, "NativeActionInProgress", false); table.Frames(2);
+        var passed = Game.Instance.TimeController.GameTime.TotalSeconds - then; var left = Purse();
+        Runner.Show("costs while held back " + Say(waiting) + ", when the old turn is ended " + Say(atTheEnd) + ", after it " + Say(afterTheEnd) + ", " + passed.ToString("0.###") + " s later " + Say(left));
+        table.Check(debits.SequenceEqual(charged), "the game has charged for nothing since the scene began: " + string.Join(", ", debits.Skip(charged.Length).Select(one => one.Executor.UniqueId + " " + one.GetType().Name).ToArray()));
+        table.Check(OnlyRanOut(waiting, atTheEnd, passed), "cleaning up the old charge costs and gives back nothing: " + Say(waiting) + ", then " + Say(atTheEnd));
+        table.Check(Say(afterTheEnd) == "6/3/6/6/3/6" && OnlyRanOut(afterTheEnd, left, passed), "the end of the old turn sets its price, and the start of the new fight only lets it run out: " + Say(afterTheEnd) + ", then " + Say(left));
         ErrorLog.Errors.RemoveAll(line => Expected.Any(line.Contains));
         table.Check(Drained && Read(Bridge("Combat"), "chargeOwner") == null, "nothing is held back any more: " + Queue());
         table.Check(ends.Count(one => ReferenceEquals(one, old)) == 1 && ends.Count(one => ReferenceEquals(one, partner)) == 1 && ended == "6/3/6 and 6/3/6", "the old turn ended once for each of the two, at the price of an ended turn: " + ended);
         table.Check(!Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "no order of the old fight is left");
-        table.Check(Table.Standard(table.Rider) <= 6 && Table.Standard(table.Mount) <= 6 && Table.Standard(table.Rider) > 5 && Table.Standard(table.Mount) > 5, "and nobody has paid again or got anything back: " + Paid(table.Rider) + " and " + Paid(table.Mount));
         table.Watch = () => { };
+        if (kind.EndsWith("mount acts first")) table.Check(Fight.SortedUnits.Select(unit => unit.UniqueId).SequenceEqual(new[] { "Mount", "Quarry", "Enemy", "Rider" }), "the animal stands first, its rider last: " + string.Join(", ", Fight.SortedUnits.Select(unit => unit.UniqueId).ToArray()));
         Rejoin.WholeRounds(table, enemy, rolls, 1, 3, new[] { "Quarry" }, LateNotices(owner));
         Runner.Show("paid before the scene " + paid + ", at the end of the old turn " + ended + "; blows " + string.Join(", ", rolls.All.ToArray()));
         table.Check(Encounter != null && Encounter != fight, "the new fight has an identity of its own: " + fight + ", " + Encounter);

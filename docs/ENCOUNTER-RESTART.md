@@ -142,19 +142,22 @@ the shared turn, which comes when both have recovered. If turns were switched of
 - **The order of the first round** is that of the initiative. While the start was held back the game rolled for the new fight, and its turn controller wrote the rolls down for the old one; the first round then followed
   the game's list of units, and everybody waited for the costs of whoever stood first in it. The mod now tells the controller those same rolls after the start, before it asks anybody; if another scene runs then, when that scene is over. Nobody rolls again. In a fight that begins
   while the old one is held back the game reuses the initiative of the old fight for whoever was in it; that is unchanged.
+- **The initiative tracker** hides the animal from the start of the new fight on, as in any fight of a pair, although the two are bound only when one of them is asked. Before, it announced a turn of the animal that never came. The same holds for a pair whose
+  two are together again in a fight that goes on (next section).
 - **An outdated notice** that the party fights, or no longer fights, is dropped if it arrives while notices are held back. Before, it pushed out the start that was waiting, was then dropped itself, and the game never
   heard of the new fight. Once nothing is held back, the mod passes every notice on to the game, as before. Nothing in the game is known to send such a notice.
 - **An attack ordered before the old charge is settled** is not carried out, neither then nor later, and no message says so. The player gives it again. That is unchanged.
 
 **Checks**, in `tests/MountedInteractions/Restart.cs`:
 
-- *RiddenCharge* (5): a Mounted Charge ordered with the ability, paid (a full round of the rider; the animal pays with its blow) and ridden, whose blows are still to come when the scene starts: both, or the rider's alone after the animal's. Left alone, it gives each of the two one blow.
+- *RiddenCharge* (6): a Mounted Charge ordered with the ability, paid (a full round of the rider; the animal pays with its blow) and ridden, whose blows are still to come when the scene starts: both, or the rider's alone after the animal's. Left alone, it gives each of the two one blow.
   With the scene it strikes nobody any more; the old turn ends once for each, at the price of an ended turn. Then rider and animal strike a **different** enemy once in each of three rounds, each for one payment, although
   the old charge's late notices arrive right after the first new order. In one scenario the rider then gets off with the Dismount ability, in their own turn, for one Move.
-  That the charge takes until the next fight to settle is set by the test.
+  In another the animal has the highest initiative of all and its rider the lowest. That the charge takes until the next fight to settle is set by the test.
 - *HeldThenStrikes* (6): both fights without a pause (either one leaving first), one update between them, the old end reported twice, or once more after the next fight has begun, and an attack ordered too early. That order aims at
   another enemy than the later ones, so that each blow names its order. Each new fight has an identity of its own. Here the unfinished charge is made by the test and has no blow to give.
-- *BesideTheCharge* (6): two pairs, and only the first charged, or nobody; with the rider or the animal of the second acting first; and with the charge settled while another scene runs.
+- *BesideTheCharge* (6): two pairs, and only the first charged, or nobody; with the rider or the animal of the second acting first; and with the charge settled while another scene runs. "Animal first" means that it wins the initiative; it still has no turn of its own, and the pair acts when its rider's
+  initiative says so, after the enemy. The unfinished charge of the first pair is made by the test here. The turn controller is told exactly the rolls of the new fight, and nobody rolls again.
 - *Held* compares the same beginnings with an ordinary end, and *HeldPairs* keeps a second pair beside it.
 
 [Every verdict on this branch, on the one before it and on main](evidence/known-issues-2/restart-scenarios.txt), each with the DLL that was judged.
