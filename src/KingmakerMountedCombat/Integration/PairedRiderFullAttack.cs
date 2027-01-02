@@ -198,35 +198,21 @@ namespace KingmakerMountedCombat.Integration
             float travelled, lastTick;
             var speed = movementState.MoverSpeed(relationship.Mount);
             if (!(speed > 0f) || !TryReadMountTravel(out travelled, out lastTick)) return tick;
-            // Less than a centimetre before the limit nothing is cut: the tolerance of the arrival is there for that, and no tick becomes nothing.
             var left = TurnController.MetersOfFiveFootStep - travelled;
-            if (left < 0.01f || tick * speed <= left) return tick;
+            if (tick * speed <= left) return tick;
+            // The place was measured before the first tick to lie within the step; the ticks since then may have added up to a few millimetres more.
+            // The two centimetres are far less than what the arrival may take beyond the step.
             var needed = MetresLeftToStrike(offerBy, offerTarget);
-            return needed > left ? tick : Math.Min(left, needed + 0.02f) / speed;
+            return needed > left + 0.005f ? tick : Math.Min(tick, (needed + 0.02f) / speed);
         }
 
         // An attack of the mount itself: it strikes with its Standard action, so the blow has to be reached within the first Move. Asked where native would lend the
         // last frame. What the cursor promised was measured before the first tick; the ticks since then may have added up to a few millimetres less.
         private bool PaidRideBringsTheBlow(UnitEntityData attacker)
         {
-            if (attacker == null || !ReferenceEquals(attacker, relationship.Mount) || relationship.Mount.View?.AgentASP == null || !relationship.Mount.View.AgentASP.NearTheEnd) return false;
+            if (attacker == null || !ReferenceEquals(attacker, relationship.Mount)) return false;
             var promised = !offerStep && offerWay != null && ReferenceEquals(offerBy, attacker) && combat.RunsAttackOn(offerBy, offerTarget);
             return MetresLeftToStrike(attacker, combat.OrderedEnemy) <= movementState.MetresKeepingStandard(relationship.Mount, false) + (promised ? 0.005f : 0f);
-        }
-
-        // Native sets a walker who comes within five centimetres of the end of its way on that end, for nothing. That gift may not bring the mount to a blow
-        // which the rest of its first Move does not reach: such a frame ends just before, and the next one is paid, beyond that Move.
-        private float TickOfUnpaidRide(UnitEntityData attacker, float tick)
-        {
-            const float Given = 0.051f;
-            var agent = relationship.Mount.View?.AgentASP;
-            var speed = movementState.MoverSpeed(relationship.Mount);
-            var left = movementState.MetresKeepingStandard(relationship.Mount, false);
-            System.Collections.Generic.List<UnityEngine.Vector3> path; int next; UnityEngine.Vector2 waypoint;
-            if (agent == null || agent.NearTheEnd || !(speed > 0f) || !(left > 0f) || !MountedAgentSteering.TryRead(agent, out path, out next, out waypoint) || next != path.Count - 1) return tick;
-            var end = GeometryUtils.MechanicsDistance(relationship.Mount.Position, path[next]);
-            if (end <= Given || end - Math.Min(tick * speed, left) >= Given) return tick;
-            return MetresLeftToStrike(attacker, combat.OrderedEnemy) <= left + 0.005f ? tick : (end - Given) / speed;
         }
 
         // Along what is left of the way the mount walks.

@@ -639,9 +639,9 @@ namespace KingmakerMountedCombat.Integration
             if (PairedLifecycleEnabled && !CanAddressActor(relationship.Mount, turn)) { deltaTime = 0f; return; }
             if (PairedLifecycleEnabled && HoldsUnkeptOffer(turn, deltaTime)) { deltaTime = 0f; return; }
             var attacker = PairedLifecycleEnabled ? combat?.OrderedAttacker : null;
-            if (attacker != null) deltaTime = ReferenceEquals(attacker, relationship.Mount) ? TickOfUnpaidRide(attacker, deltaTime) : TickOfPromisedRide(turn, deltaTime);
+            if (attacker != null) deltaTime = TickOfPromisedRide(turn, deltaTime);
             LastMovementObservation = movementState.TickDelegated(PairedLifecycleEnabled ? MovementInputContext(turn) : turn,
-                relationship.Mount, ref deltaTime, attacker, PaidRideBringsTheBlow(attacker));
+                relationship.Mount, ref deltaTime, attacker, PaidRideBringsTheBlow);
             if (PairedLifecycleEnabled)
             {
                 movementState.CopyGrantedMovementToContext(partnerContext);

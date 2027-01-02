@@ -207,12 +207,12 @@ static class FiveFoot
 
     [Scenario("What is offered to the one who is ordered is what both make, whoever of the two is selected and whoever of them rolled the higher initiative",
         "rider: in reach", "rider: a step away", "rider: at the edge of a step", "rider: just beyond the shown step", "rider: just beyond the shown step, the way's start twice", "rider: a ride away", "rider: after a step", "rider: after a ride",
-        "animal: in reach", "animal: a step away", "animal: at the edge of a step", "animal: a ride away", "animal: after a step", "animal: after a ride", "animal: a step around a corner", "animal: a step around a corner, a long frame", "animal: a step around a corner at the end of a frame", "animal: a step around a corner at the end of a frame, the way's start twice", "rider: a step around a corner", "animal: a ride around a corner", "rider: a corner just beyond the shown step", "rider: a corner just beyond the shown step, a long frame", "animal: a tenth of a step left, 10 cm to go", "animal: a tenth of a step left, 10 cm to go, the way's start twice",
+        "animal: in reach", "animal: a step away", "animal: at the edge of a step", "animal: a ride away", "animal: after a step", "animal: after a ride", "animal: a step around a corner", "animal: a step around a corner, a long frame", "animal: a step around a corner at the end of a frame", "animal: a step around a corner at the end of a frame, the way's start twice", "rider: a step around a corner", "animal: a ride around a corner", "rider: a corner just beyond the shown step", "rider: a corner just beyond the shown step, a long frame", "rider: a detour of 2 mm less than a step, a long frame", "animal: a tenth of a step left, 10 cm to go", "animal: a tenth of a step left, 10 cm to go, the way's start twice",
         "rider: in reach, animal first", "rider: a step away, animal first", "rider: at the edge of a step, animal first", "rider: a ride away, animal first", "rider: after a step, animal first", "rider: after a ride, animal first",
         "animal: in reach, animal first", "animal: a step away, animal first", "animal: at the edge of a step, animal first", "animal: a ride away, animal first", "animal: after a step, animal first", "animal: after a ride, animal first")]
     static void Offered(string kind)
     {
-        Meet(true, kind.Contains("a step away") ? 1 : kind.Contains("the edge") ? 1.6f : kind.Contains("just beyond") ? 2.1f : kind.Contains("ride away") ? 5 : kind.Contains("10 cm") ? 0.1f : -0.3f, kind.EndsWith("animal first"));
+        Meet(true, kind.Contains("a step away") ? 1 : kind.Contains("the edge") ? 1.6f : kind.Contains("just beyond") || kind.Contains("a detour") ? 2.1f : kind.Contains("ride away") ? 5 : kind.Contains("10 cm") ? 0.1f : -0.3f, kind.EndsWith("animal first"));
         var by = kind.StartsWith("rider") ? table.Rider : table.Mount; var x = table.Walker.Position.x; var tenth = kind.Contains("a tenth");
         if (tenth) { Key(table, true); StepTo(table, x, 2.032f); Key(table, false); table.Moves(enemy, enemy.Position.x + Longer(by), table.Walker.Position.z); table.Frames(2); Runner.Measured("of the step " + (Step - Restart.Partner.MetersMovedByFiveFootStep).ToString("F3") + " m are left"); }
         Ground.StartTwice = kind.Contains("start twice");
@@ -225,12 +225,20 @@ static class FiveFoot
         if (by == table.Mount && !kind.Contains("after") && !tenth && !bends) { table.Moves(enemy, enemy.Position.x + Longer(by), 0); table.Frames(2); }
         if (kind.Contains("after a step")) { Key(table, true); StepTo(table, x, 2.2f); Key(table, false); table.Moves(enemy, enemy.Position.x, 2.2f); table.Frames(2); }
         else if (kind.Contains("after a ride")) { table.WalkByMap(x, 4); table.Seconds(2); table.WalkByMap(x, 0); table.Seconds(2); }
+        var detour = kind.Contains("a detour");
+        if (detour) { GameWorld.FrameSeconds = 0.08f; table.Mount.View.AgentASP.MaxSpeedOverride = 8.128f; }
         var offer = Look(by); var step = Restart.Partner.MetersMovedByFiveFootStep;
+        // After the hover something stands on the way. A corner after 0.33 m, and the place for the blow after 2.284 m: one of the long frames ends 3 mm before it.
+        if (detour) Detour(0.33f, 2.284f);
         Order();
         table.Check(Taken && struckRider == offer.Rider && struckMount == offer.Mount, "offered " + offer.Rider + " and " + offer.Mount + ", made " + struckRider + " and " + struckMount);
         var stepped = Restart.Partner.MetersMovedByFiveFootStep - step;
         table.Check(offer.Needed == came > 0.01f && (offer.Needed && offer.Step) == (stepped > 0.01f), "it stands, steps or rides as offered: " + came + " m, of its step " + stepped + " m");
         table.Check(!offer.Needed || offer.Step || Table.Walked(table.Mount) > 0, "a ride is paid");
+        // A promised full attack after a ride: the ride ends at the first place for the blow or at most 2 cm behind it if the frame is a long one, and each of its metres is paid.
+        if (beyond || detour) table.Check(Math.Abs(ridePaid - came / table.Mount.View.AgentASP.MaxSpeed) < 0.002f && (!kind.Contains("long frame") || came >= (detour ? 2.2839f : 2.1499f) && came <= (detour ? 2.3045f : 2.1705f)),
+            "came " + came.ToString("F4") + " m for " + ridePaid.ToString("F4") + " s");
+        if (detour) table.Check(offer.Needed && offer.Full && !offer.Step && offer.Rider == 3 && offer.Mount == 1, "all the rider's attacks after a ride are offered: " + offer);
         if (!bends) return;
         // What has to be offered here is said without asking the cursor, and the way is the one around the corner: to it, no metre past it, and then to the side.
         var rides = kind.Contains("a ride");
@@ -248,13 +256,29 @@ static class FiveFoot
         Ground.Around = corner;
     }
 
+    // The way to the enemy leads by a corner, so far from here, and is so long in all until the rider's blow.
+    private static void Detour(float first, float metres)
+    {
+        var from = table.Walker.Position; from.y = 0; var straight = enemy.Position.x - from.x; var then = metres - first + Reach + 0.05f;
+        var along = (straight * straight + first * first - then * then) / (2 * straight); var corner = new Vector3(from.x + along, 0, from.z + (float)Math.Sqrt(first * first - along * along));
+        Ground.Barrier = (start, end) => (start - from).magnitude < 0.01f && (end - corner).magnitude > 0.01f ? 0.05f : (float?)null;
+        Ground.Around = corner;
+    }
+
     private static void PassesTheCorner()
     {
         var corner = Ground.Around.Value; var first = stood[0]; var last = stood.Last();
         Func<Vector3, float> off = at => new Vector2(at.x - corner.x, at.z - corner.z).magnitude;
         var nearest = stood.Min(off); var aside = stood.Max(at => Math.Min(Math.Abs(at.z - first.z), Math.Abs(at.x - corner.x)));
         Runner.Measured("the corner lies " + (corner.x - first.x).ToString("F3") + " m ahead; the animal came within " + (nearest * 1000).ToString("F2") + " mm of it, was never farther than " + (aside * 1000).ToString("F2") + " mm off both legs, and went on " + off(last).ToString("F3") + " m");
-        table.Check(nearest < 0.001f && aside < 0.001f && last.z - corner.z > 0.1f, "the animal goes to the corner, turns there and goes on along the second leg");
+        var turned = false; var ordered = true;
+        for (var n = 1; n < stood.Count; n++)
+        {
+            var at = stood[n]; var from = stood[n - 1];
+            ordered &= turned ? Math.Abs(at.x - corner.x) < 0.001f && at.z >= from.z - 0.0001f : at.x >= from.x - 0.0001f && at.x <= corner.x + 0.001f && Math.Abs(at.z - first.z) < 0.001f;
+            turned |= off(at) < 0.001f;
+        }
+        table.Check(turned && ordered && last.z - corner.z > 0.1f, "the animal goes to the corner, turns there and goes on along the second leg, in this order");
     }
 
     // What a ride from rest costs until the blow at its end: each leg but the last its metres at the mover's speed, the last whole frames,
@@ -400,26 +424,48 @@ static class FiveFoot
     }
 
     [Scenario("An enemy farther off than one Move: who rides or walks there has paid with the Standard action and does not strike, mounted as on foot; the rider, who paid nothing, strikes",
-        "on foot: one and a third Moves", "animal: just within one Move", "animal: just within one Move, 60 frames a second", "animal: just within one Move, 33 ms a frame", "animal: just within one Move, 15 frames a second", "animal: just within one Move, the way's start twice", "animal: just within one Move, the way's start twice, 33 ms a frame", "animal: just beyond one Move", "animal: one frame beyond one Move, the way ends with the reach", "on foot: one frame beyond one Move, the way ends with the reach", "animal: one frame beyond one Move, the way ends with the reach, 46 ms a frame", "animal: just within one Move, the way ends with the reach", "animal: one and a third Moves", "animal: one and a third Moves, animal first", "rider: one and a third Moves", "rider: one and a third Moves, animal first")]
+        "on foot: one and a third Moves", "animal: just within one Move", "animal: just within one Move, 60 frames a second", "animal: just within one Move, 33 ms a frame", "animal: just within one Move, 15 frames a second", "animal: just within one Move, the way's start twice", "animal: just within one Move, the way's start twice, 33 ms a frame", "animal: just beyond one Move", "animal: just within one Move, the way ends with the reach", "animal: just within one Move, a corner 8 cm before the blow", "animal: one and a third Moves", "animal: one and a third Moves, animal first", "rider: one and a third Moves", "rider: one and a third Moves, animal first")]
     static void Farther(string kind)
     {
         var walks = kind.StartsWith("on foot"); var within = kind.Contains("within");
-        GameWorld.FrameSeconds = kind.Contains("33 ms") ? 0.033f : kind.Contains("46 ms") ? 0.046f : kind.Contains("60 frames") ? 1 / 60f : kind.Contains("15 frames") ? 1 / 15f : 0.05f;
-        Meet(!walks, walks && !kind.Contains("one frame") ? 12 : within ? 15.1f : kind.Contains("one frame") ? 15.26f : kind.Contains("beyond") ? 15.4f : 20, kind.EndsWith("animal first"));
+        GameWorld.FrameSeconds = kind.Contains("33 ms") ? 0.033f : kind.Contains("60 frames") ? 1 / 60f : kind.Contains("15 frames") ? 1 / 15f : 0.05f;
+        Meet(!walks, walks ? 12 : within ? 15.1f : kind.Contains("beyond") ? 15.4f : 20, kind.EndsWith("animal first"));
         var by = kind.StartsWith("animal") ? OfAnimal() : table.Rider;
         Ground.StartTwice = kind.Contains("start twice");
-        // A way that ends one centimetre after the first place for the blow: that is within the 5 cm in which the game sets a walker on the end of its way.
-        if (kind.Contains("ends with the reach")) Ground.Inset = 0.01f;
+        if (kind.Contains("ends with the reach") || kind.Contains("a corner")) Ground.Inset = 0.01f;
+        // The last whole frame ends 12 cm before the end of the Move, on the corner; the blow is 8 cm along the new leg.
+        if (kind.Contains("a corner")) Behind(15.12f, 15.2f, by);
         Look(by);
         Order();
         Runner.Measured("decision: " + Restart.LastRefusal);
         table.Check(Taken && (within ? Table.Walked(table.Walker) <= 3 : Table.Walked(table.Walker) > 3), "the one who walks comes there, and that takes " + (within ? "one Move" : "more than one Move"));
         table.Check(struckRider == (kind.StartsWith("rider") ? 1 : 0) && struckMount == (within ? 1 : 0), "blows: rider " + struckRider + ", animal " + struckMount);
         table.Check(Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position) <= Reach + Longer(by) + 0.005f, "the one who is ordered stands in reach: " + Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position).ToString("F3") + " m of " + (Reach + Longer(by)).ToString("F3"));
-        if (within) Exact(came);
+        if (within && !kind.Contains("a corner")) Exact(came);
         // By the game's own question: who rode or walked too far has no Standard action; the rider, who sat, keeps it for whatever comes next, unless the rider struck.
         table.Check(table.Mount.HasStandardAction() == (walks || kind.StartsWith("rider") && Table.Walked(table.Mount) <= 3) && table.Rider.HasStandardAction() == (!walks && !kind.StartsWith("rider")), "who has a Standard action left: animal " + table.Mount.HasStandardAction() + ", rider " + table.Rider.HasStandardAction());
         table.Check(Table.Standard(table.Mount) == (within ? 6 : 0) && Table.Standard(table.Rider) == (kind.StartsWith("rider") ? 6 : 0), "who strikes pays with the Standard action, nobody else");
+    }
+
+    [Scenario("The blow lies a few millimetres or centimetres behind the end of one Move: the animal comes, pays and strikes as somebody who walks there at the same speed",
+        "on foot: 20 mm, 50 ms a frame", "on foot: 20 mm, 46 ms a frame", "on foot: 20 mm, 33 ms a frame", "on foot: 20 mm, 10 ms a frame", "on foot: 3 mm, 33 ms a frame", "on foot: 3 mm, 50 ms a frame", "on foot: 60 mm, 50 ms a frame", "on foot: 60 mm, 33 ms a frame",
+        "animal: 20 mm, 50 ms a frame", "animal: 20 mm, 46 ms a frame", "animal: 20 mm, 33 ms a frame", "animal: 20 mm, 10 ms a frame", "animal: 3 mm, 33 ms a frame", "animal: 3 mm, 50 ms a frame", "animal: 60 mm, 50 ms a frame", "animal: 60 mm, 33 ms a frame")]
+    static void MoveEnd(string kind)
+    {
+        var mounted = kind.StartsWith("animal"); kind = kind.Substring(kind.IndexOf(": ") + 2);
+        var behind = int.Parse(kind.Substring(0, kind.IndexOf(' '))) / 1000f;
+        GameWorld.FrameSeconds = int.Parse(kind.Substring(kind.IndexOf(',') + 2, 2)) / 1000f; Ground.Inset = 0.01f;
+        Meet(mounted, 15.24f + behind);
+        table.Walker.View.AgentASP.MaxSpeedOverride = 5.08f;
+        Look(mounted ? OfAnimal() : table.Rider);
+        Order();
+        // What the game gives somebody on foot, and the same for the animal. Whoever is within 10 cm of the end when a frame would pass the Move is lent that frame, and it
+        // is paid: no blow. Whoever comes within 5 cm of it with a frame inside the Move is set on the end for nothing, and strikes.
+        var paid = kind == "20 mm, 46 ms a frame" ? 3.036f : kind == "60 mm, 50 ms a frame" ? 3.05f : kind == "60 mm, 33 ms a frame" ? 3.033f : 3;
+        var blows = mounted ? struckMount : struckRider;
+        Runner.Measured("walker paid " + Table.Walked(table.Walker).ToString("F4") + "/" + Table.Standard(table.Walker));
+        table.Check(Taken && Math.Abs(came - 15.25f - behind) < 0.002f && Math.Abs(Table.Walked(table.Walker) - paid) < 0.001f && blows == (paid > 3 ? 0 : 1) && struckRider + struckMount == blows &&
+            Table.Standard(table.Walker) == 6 * blows, "it comes to the end of the way, pays " + paid + " s and makes " + (paid > 3 ? "no" : "one") + " blow");
     }
 
     // How fast the animal's mover goes, as a share of the speed the game counts its step by. A step then carries the animal that share of its length.

@@ -263,9 +263,9 @@ namespace KingmakerMountedCombat.Integration
         // The mount's move is the carrier of a provisional request whose first tick is still to be decided.
         internal bool DecidesFirstTick(UnitEntityData mount) => FirstTickGate?.Carrier != null && ReferenceEquals(mount.Commands?.GetCommand(UnitCommand.CommandType.Move), FirstTickGate.Carrier);
 
-        // attacker: whose ordered attack the mount is carried to, its rider's or its own; null for any other movement. blowPaid: the mount's own, and what
-        // is left of the first Move brings it there.
-        internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime, UnitEntityData attacker = null, bool blowPaid = false)
+        // attacker: whose ordered attack the mount is carried to, its rider's or its own; null for any other movement. paidBlow: whether what is left
+        // of the mount's first Move brings it to its own blow; asked where native would lend a frame.
+        internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime, UnitEntityData attacker = null, Func<UnitEntityData, bool> paidBlow = null)
         {
             var allocation = Get(mount);
             // PR #70 R1-F6 (round 6): the carrier of a provisional replacement request reaches its first tick here, with this frame's actual
@@ -397,9 +397,9 @@ namespace KingmakerMountedCombat.Integration
             var forced = (bool)ForceModeField.GetValue(agent);
             var nearEnd = agent.NearTheEnd && !gatedTick;
             // Native lends the last few centimetres of a way the whole frame. At the end of the first Move that loan would take the Standard action
-            // that the mount's own attack needs on arrival, although the rest of the Move brings it there. The tick ends with the Move instead. Where the
-            // Move does not bring it there the loan stands, and is paid: native then sets the mount on the end of its way for nothing.
-            if (blowPaid && ReferenceEquals(attacker, mount) && MountedMovementState.SecondsKeepingStandard(used, standardUsed, mount.IsMoveActionRestricted()) > 0f) nearEnd = false;
+            // that the mount's own attack needs on arrival, although the rest of the Move brings it there. The tick ends with the Move instead. Elsewhere
+            // the end of the way is native's, as for one who walks by itself.
+            if (nearEnd && paidBlow != null && ReferenceEquals(attacker, mount) && MountedMovementState.SecondsKeepingStandard(used, standardUsed, mount.IsMoveActionRestricted()) > 0f && paidBlow(attacker)) nearEnd = false;
             var heldTerminal = MountedCarrierApproachLedger.ConstraintOfDelivery(agent, agent.Path);
             if (!gatedTick && !forced && !allocation.Movement.AutoStopPending && deltaTime > 0f &&
                 heldTerminal is PairedAttackClickProbe.QualifiedTerminal terminal)

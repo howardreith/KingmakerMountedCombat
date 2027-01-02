@@ -19778,7 +19778,8 @@ namespace Harness
                     var refusedReference = sourceCompletes ? referenceFinished && sourceCursor == 4 && sourceSettled.Equals(e) &&
                         sourceCompletionGap < 0.05f && deliveredCompletionGap > 0.05f :
                         kept && !duringPrefix ? sourceCursor == 3 : sourceCursor == 2 && !sourceSettled.Equals(e);
-                    Check(kept && (onItsWay || sourceCompletes) ? click.Admitted && cursor == 2 && sourceCursors.Contains(3) && (onItsWay
+                    bool Granted(int count) => actualWindows.Count >= count && actualWindows.Take(count).Zip(windows, (one, other) => Math.Abs(one - other)).Max() < 1e-6f;
+                    Check(kept && (onItsWay || sourceCompletes) ? click.Admitted && Granted(4) && Math.Abs(priorSpent - windows.Take(4).Sum()) < 1e-6f && cursor == 2 && sourceCursors.Contains(3) && (onItsWay
                         ? actualWindows.Count > 4 && Kingmaker.Utility.GeometryUtils.MechanicsDistance(w.Horse.Position, e) < 0.001f && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1
                         : referenceFinished && actualWindows.Count == 4 && decision.Contains("manufactured-terminal-refused") && UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0) :
                         common && (shouldRefuse
