@@ -19,6 +19,7 @@ namespace UnityEngine
     {
         public GameObject gameObject; public Transform transform => gameObject.transform;
         public T GetComponent<T>() where T : class => gameObject.Parts.OfType<T>().FirstOrDefault();
+        public Component[] GetComponentsInChildren(Type type, bool inactive) => transform.Below().SelectMany(at => at.gameObject.Parts).Where(type.IsInstanceOfType).ToArray();
         public T[] GetComponentsInChildren<T>(bool inactive) where T : class => transform.Below().SelectMany(at => at.gameObject.Parts).OfType<T>().ToArray();
     }
     public class Transform : Component
@@ -32,7 +33,7 @@ namespace UnityEngine
     public class Material : Object { public bool DissolveOn; public float Dissolve; }
     public class Renderer : Component { public bool enabled = true; private readonly Material[] own = { new Material() }; public bool Broken;
         public Material[] sharedMaterials { get { if (Broken) throw new InvalidOperationException("broken part"); return own; } } }
-    public class Collider : Component { public bool enabled = true; }
+    public class Collider : Component { public bool enabled { get; set; } = true; }
 }
 namespace Kingmaker.View
 {

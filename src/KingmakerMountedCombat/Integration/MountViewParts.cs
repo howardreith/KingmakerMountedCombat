@@ -21,6 +21,8 @@ namespace KingmakerMountedCombat.Integration
         private const BindingFlags Own = BindingFlags.Instance | BindingFlags.NonPublic;
         // By name and as plain lists: the mod does not refer to the engine's part for bodies.
         private static readonly FieldInfo Clicks = typeof(EntityViewBase).GetField("m_Colliders", Own);
+        private static readonly Type Body = Clicks != null && Clicks.FieldType.IsGenericType ? Clicks.FieldType.GetGenericArguments()[0] : null;
+        private static readonly PropertyInfo BodyOn = Body?.GetProperty("enabled");
         private static readonly FieldInfo Materials = typeof(StandardMaterialController).GetField("m_Materials", Own);
         private static readonly FieldInfo Settings = typeof(StandardMaterialController).GetField("m_MaterialSettings", Own);
 
@@ -68,7 +70,7 @@ namespace KingmakerMountedCombat.Integration
             ride.Were = null; if (!updateVisibility || view.IsVisible) return;
             var were = new Dictionary<Component, bool>();
             foreach (var part in ride.Rider.GetComponentsInChildren<Renderer>(true)) if (part != null) were[part] = part.enabled;
-            foreach (var part in ride.Rider.GetComponentsInChildren<Collider>(true)) if (part != null) were[part] = part.enabled;
+            if (BodyOn != null) foreach (var part in ride.Rider.GetComponentsInChildren(Body, true)) if (part != null) were[part] = (bool)BodyOn.GetValue(part, null);
             ride.Were = were;
         }
 
@@ -86,7 +88,7 @@ namespace KingmakerMountedCombat.Integration
             if (Clicks?.GetValue(view) is IList clicks) for (var i = clicks.Count - 1; i >= 0; i--) if (clicks[i] is Component part && part != null && part.transform.IsChildOf(theirs)) clicks.RemoveAt(i);
             // Each part of the rider is again what it was, and nothing is shown that was not.
             var were = ride.Were; ride.Were = null;
-            if (were != null) foreach (var was in were) { if (was.Key is Renderer drawn && drawn != null) drawn.enabled = was.Value; else if (was.Key is Collider clicked && clicked != null) clicked.enabled = was.Value; }
+            if (were != null) foreach (var was in were) { if (was.Key == null) continue; if (was.Key is Renderer drawn) drawn.enabled = was.Value; else BodyOn.SetValue(was.Key, was.Value, null); }
         }
 
         // The game has gathered the materials that fade, glow and turn to stone with a view (StandardMaterialController.ReinitMaterials).

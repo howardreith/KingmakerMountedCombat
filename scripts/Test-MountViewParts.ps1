@@ -22,6 +22,8 @@ $game = [Reflection.Assembly]::ReflectionOnlyLoadFrom((Join-Path $Managed 'Assem
 foreach ($field in @('Kingmaker.View.EntityViewBase','m_Colliders','List`1'), @('Kingmaker.Visual.MaterialEffects.StandardMaterialController','m_Materials','List`1'), @('Kingmaker.Visual.MaterialEffects.StandardMaterialController','m_MaterialSettings','Dictionary`2')) {
     $found = $game.GetType($field[0], $true).GetField($field[1], $own); Check ($null -ne $found -and -not $found.IsPublic -and $found.FieldType.Name -ceq $field[2]) "the game keeps $($field[0].Split('.')[-1]).$($field[1])"
 }
+$body = $game.GetType('Kingmaker.View.EntityViewBase', $true).GetField('m_Colliders', $own).FieldType.GetGenericArguments()[0]
+Check ($body.FullName -ceq 'UnityEngine.Collider' -and $body.GetProperty('enabled').CanWrite -and $body.GetProperty('enabled').PropertyType.Name -ceq 'Boolean') 'what a view lists for clicks can be switched on and off'
 $hooks = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/MountedPatchController.cs'))
 foreach ($hook in @('Kingmaker.Visual.BloodyFaceController','UpdateRenderers',0x06000E6B,'ViewBleedsPostfix','Bleeds'), @('Kingmaker.View.EntityViewBase','UpdateCachedRenderersAndColliders',0x06001768,'ViewListedPostfix','Listed'), @('Kingmaker.Visual.MaterialEffects.StandardMaterialController','ReinitMaterials',0x06001180,'ViewGatheredPostfix','Gathered')) {
     $method = $game.ManifestModule.ResolveMethod($hook[2]); $token = '0x{0:X8}' -f $hook[2]
