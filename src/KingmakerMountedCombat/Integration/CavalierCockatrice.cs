@@ -356,8 +356,9 @@ namespace KingmakerMountedCombat.Integration
     {
         // The source of an opportunity that a teamwork feat alone earned. CavalierOpportunity delivers it, but it does not go back to Steal Glory.
         private static readonly object Teamwork = new object();
-        // Weak, unsaved: for whom a strike was judged, and whether it is settled for him.
-        private static readonly ConditionalWeakTable<RuleAttackRoll, Dictionary<UnitEntityData, bool>> judged = new ConditionalWeakTable<RuleAttackRoll, Dictionary<UnitEntityData, bool>>();
+        // Weak, unsaved: for whom a strike was judged, whether it is settled for him, and whether a native trigger has asked for it too.
+        private sealed class Judgement { internal bool Settled, Asked; }
+        private static readonly ConditionalWeakTable<RuleAttackRoll, Dictionary<UnitEntityData, Judgement>> judged = new ConditionalWeakTable<RuleAttackRoll, Dictionary<UnitEntityData, Judgement>>();
 
         public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
 
@@ -377,17 +378,25 @@ namespace KingmakerMountedCombat.Integration
             var self = Owner.Unit;
             var target = evt.Target;
             var origin = CavalierOpportunity.OriginOf(evt);
-            bool settled = false, known = judged.TryGetValue(evt, out var units) && units.TryGetValue(self, out settled);
-            if (settled) return true;
+            Judgement judgement = null;
+            var known = judged.TryGetValue(evt, out var units) && units.TryGetValue(self, out judgement);
+            if (known && judgement.Settled)
+            {
+                judgement.Asked |= asked;
+                return true;
+            }
             if (!evt.IsCriticalConfirmed || !evt.IsHit || ReferenceEquals(evt.Initiator, self) || ReferenceEquals(target?.View, null)) return false;
             // The same when a mod has taken one of the group's patches off by name since. Asked here, for a confirmed critical hit only.
             if (!CavalierPatchPolicy.Stands(CavalierPatchPolicy.StealGlory)) return false;
             var available = self.CombatState.CanAttackOfOpportunity;
             var earned = !known && !evt.IsTriggererd && CavalierCockatriceRules.StealsGlory(true, true, false, origin is CavalierStealGlory, !target.Descriptor.State.IsDead && self.IsEnemy(target), available, CavalierCockatrice.Threatens(self, target));
-            settled = !available || asked || earned;
-            judged.GetOrCreateValue(evt)[self] = settled;
-            if (settled && available) CavalierOpportunity.Offer(earned ? this : origin as CavalierStealGlory ?? Teamwork, self, target, evt, () => (asked || Fact != null && Fact.Active) && CavalierCockatrice.Threatens(self, target));
-            return settled;
+            judgement = new Judgement { Settled = !available || asked || earned, Asked = asked };
+            judged.GetOrCreateValue(evt)[self] = judgement;
+            // Before native is asked, the feature and the patches are looked at again: one taken off since lets a later native trigger of the same
+            // strike through. An answer that also stands for a native trigger refused here is that one's, and comes without them.
+            if (judgement.Settled && available) CavalierOpportunity.Offer(earned ? this : origin as CavalierStealGlory ?? Teamwork, self, target, evt,
+                () => (judgement.Asked || Fact != null && Fact.Active && CavalierPatchPolicy.Stands(CavalierPatchPolicy.StealGlory)) && CavalierCockatrice.Threatens(self, target));
+            return judgement.Settled;
         }
 
         // Harmony prefix of the native ForceAttackOfOpportunity: native triggers for the same strike (Outflank, Seize the Moment,
@@ -397,6 +406,13 @@ namespace KingmakerMountedCombat.Integration
         // one. Everything else stays native: any other strike, another target, a combat maneuver, no strike at all, every other unit.
         // What native then gives because of an attack that goes back to Steal Glory is only noted (CavalierOpportunity.Follow).
         internal static bool Admits(UnitEntityData attacker, UnitEntityData target)
+        {
+            if (!Passes(attacker, target)) return false;
+            CavalierOpportunity.Listing(attacker, target);
+            return true;
+        }
+
+        private static bool Passes(UnitEntityData attacker, UnitEntityData target)
         {
             var strike = Strike(Rulebook.CurrentContext);
             if (strike == null || !ReferenceEquals(strike.Target, target)) return true;

@@ -78,6 +78,8 @@ $tick = $kmc.GetType('KingmakerMountedCombat.Integration.MountedPatchController+
 $why = Over @(, @('Tick', $tick)); Check ($why -ceq '') "the trace binds over the product's own engagement tick$(if ($why) { ": $why" })"
 $status = [string]$kmc.GetType('KingmakerMountedCombat.Integration.MountedRangedProvocationSeam', $true).GetProperty('TickSitesStatus', $any).GetValue($null, $null)
 Check ($status -ceq 'bound') "that rewrite really took its two sites ($status)"
+$reads = $tick.DeclaringType.GetMethod('ForcedOpportunityTranspiler', $any)
+$why = Over @(@('Tick', $tick), @('Tick', $reads)); Check ($why -ceq '') "the trace binds over the product's reads in native's own loop$(if ($why) { ": $why" })"
 $pf2Dll = Join-Path $mods 'ProperFlanking2\ProperFlanking20.dll'; $cotwDll = Join-Path $mods 'CallOfTheWild\CallOfTheWild.dll'
 if ((Test-Path -LiteralPath $pf2Dll) -and (Test-Path -LiteralPath $cotwDll)) {
     $cotw = [Reflection.Assembly]::LoadFrom($cotwDll); $pf2 = [Reflection.Assembly]::LoadFrom($pf2Dll)
@@ -85,7 +87,7 @@ if ((Test-Path -LiteralPath $pf2Dll) -and (Test-Path -LiteralPath $cotwDll)) {
     $maneuver = @($pf2.GetTypes() | Where-Object { $_.Name -ceq 'UnitAttackOfOpportunity__OnAction__Patch' })[0].GetMethod('Transpiler', $any)
     $why = Over @(, @('Reaction', $maneuver)); Check ($why -ceq '') "the trace binds over the installed Proper Flanking 2$(if ($why) { ": $why" })"
     $why = Over @(@('Opportunity', $threat), @('Reaction', $maneuver)); Check ($why -ceq '') "the trace binds over the installed Call of the Wild and Proper Flanking 2 together$(if ($why) { ": $why" })"
-    $why = Over @(@('Tick', $tick), @('Opportunity', $threat), @('Reaction', $maneuver)); Check ($why -ceq '') "and over all three rewrites, as in the game$(if ($why) { ": $why" })"
+    $why = Over @(@('Tick', $tick), @('Tick', $reads), @('Opportunity', $threat), @('Reaction', $maneuver)); Check ($why -ceq '') "and over all of them, as in the game$(if ($why) { ": $why" })"
     Check ((Over @(@('Reaction', $maneuver), @('Reaction', $own.GetMethod('Twice')))) -ceq ($changed -f 2)) 'a second trigger beside Proper Flanking 2 is still refused'
 } else { Write-Output 'SKIP the installed rewrites: Call of the Wild or Proper Flanking 2 is not installed here' }
 Write-Output "Cavalier plan trace binding PASS=$($script:pass) FAIL=$($script:fail), offline"

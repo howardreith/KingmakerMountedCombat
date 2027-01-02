@@ -513,13 +513,11 @@ public static partial class CavalierChassisProbe
         ShroudSet(unit.D, typeof(UnitAlignment), alignment);
     }
 
-    // As native IgnoreTargetDR does it for a target.
-    sealed class StockBypass : Kingmaker.PubSubSystem.ITargetRulebookHandler<RuleCalculateDamage>
+    // The stock game's own component of a buff that lets its caster's attacks ignore the bearer's reduction, on a native buff from that caster.
+    static GameLogicComponent ShroudStock(ShroudActor caster, ShroudActor target)
     {
-        public UnitEntityData Target;
-        public UnitEntityData GetSubscribingUnit() { return Target; }
-        public void OnEventAboutToTrigger(RuleCalculateDamage evt) { foreach (var item in evt.DamageBundle) if (item is PhysicalDamage) item.IgnoreReduction = true; }
-        public void OnEventDidTrigger(RuleCalculateDamage evt) { }
+        var blueprint = New<BlueprintBuff>("StockIgnoreReduction"); blueprint.ComponentsArray = new BlueprintComponent[] { New<Kingmaker.Designers.Mechanics.Buffs.IgnoreTargetDR>("stock") };
+        var part = ChallengeMarkInstance(blueprint, caster.Unit, target.Unit); ((Kingmaker.Designers.Mechanics.Buffs.IgnoreTargetDR)part).CheckCaster = true; part.StartListenEvents(); shroudListeners.Add(part); return part;
     }
     static void ShroudReductions()
     {
@@ -539,21 +537,22 @@ public static partial class CavalierChassisProbe
         ShroudAlign(paragon, Alignment.LawfulNeutral); string lawful = ShroudDamage(paragon, lawless, 0, true); ShroudAlign(paragon, Alignment.TrueNeutral);
         Check(lawful == "10/10/10" && ShroudDamage(paragon, lawless, 0, true) == "5/10/10", "C06A-2 a lawful neutral rider overcomes 5/lawful; a true neutral one does not");
 
-        // KI09B4: a reduction with a pool. The mark's bypass and the stock game's own (IgnoreTargetDR: the packet ignores reduction) spend it alike, a packet
-        // that meets the reduction's exception does not, and the hit that empties it still arrives in full.
-        ShroudAlign(paragon, Alignment.LawfulGood); var helper = ShroudUnit("helper", 0, false, 10);
-        string[] seen = new string[4]; int[] pools = new int[4];
-        for (int way = 0; way < 4; way++)
+        // KI09B4: a reduction with a pool, three hits in a row. Ignored by the mark and ignored by the stock game's own IgnoreTargetDR it is spent alike,
+        // and as much as by hits it reduces; a hit that meets the reduction's exception spends none of it.
+        ShroudAlign(paragon, Alignment.LawfulGood); var helper = ShroudUnit("helper", 0, false, 10); var passer = ShroudUnit("passer", 0, false, 10);
+        string[] ways = { "reduced", "marked", "stock", "stock, another attacker", "exception" }, course = new string[5];
+        for (int way = 0; way < 5; way++)
         {
-            var target = ShroudUnit("pool-" + way, 0, true, 10); var dr = ShroudReduction(5); dr.UsePool = true; dr.Pool = 12; if (way == 3) { dr.BypassedByAlignment = true; dr.Alignment = DamageAlignment.Good; }
+            var target = ShroudUnit("pool-" + way, 0, true, 10); var dr = ShroudReduction(5); dr.UsePool = true; dr.Pool = 12; if (way == 4) { dr.BypassedByAlignment = true; dr.Alignment = DamageAlignment.Good; }
             typeof(AddDamageResistanceBase).GetField("m_RemainPool", F).SetValue(dr, 12); ShroudResist(target, dr);
-            GameLogicComponent mine = way == 1 ? ShroudMark(paragon, target) : null; var stock = new StockBypass { Target = target.Unit }; if (way == 2) Kingmaker.PubSubSystem.EventBus.Subscribe(stock);
-            try { seen[way] = ShroudDamage(way == 2 ? helper : paragon, target, 0, true); } finally { if (way == 2) Kingmaker.PubSubSystem.EventBus.Unsubscribe(stock); }
-            pools[way] = dr.GetRemainingPool(); if (mine != null) ShroudEnd(mine);
+            GameLogicComponent ours = way == 1 ? ShroudMark(paragon, target) : null, stock = way == 2 || way == 3 ? ShroudStock(helper, target) : null;
+            var hits = new List<string>(); for (int hit = 0; hit < 3; hit++) hits.Add(ShroudDamage(way == 2 ? helper : way == 3 ? passer : paragon, target, 0, true) + " left " + dr.GetRemainingPool());
+            course[way] = string.Join(", ", hits.ToArray()); if (ours != null) ShroudEnd(ours); if (stock != null) { stock.StopListenEvents(); shroudListeners.Remove(stock); }
         }
         ShroudAlign(paragon, Alignment.TrueNeutral);   // as he was: what follows reads a rider without an alignment that overcomes
-        Check(seen[0] == "5/10/10" && pools[0] == 7 && seen[1] == "10/10/10" && seen[2] == "10/10/10" && pools[1] == 7 && pools[2] == 7 && seen[3] == "10/10/10" && pools[3] == 12,
-            "KI09B4 a pool of 12 behind 5/-: reduced hits spend it (" + pools[0] + " left), damage that ignores it spends the same for the Shroud (" + pools[1] + ") as for the stock effect (" + pools[2] + "), damage its exception lets through spends none (" + pools[3] + ")");
+        Check(course[0] == "5/10/10 left 7, 5/10/10 left 2, 8/10/10 left 0" && course[3] == course[0], "KI09B4 a pool of 12 behind 5/-, three hits it reduces, also those of an attacker whom the stock effect on the target is not for: " + course[0] + "; " + course[3]);
+        Check(course[1] == "10/10/10 left 7, 10/10/10 left 2, 10/10/10 left 0" && course[2] == course[1], "KI09B4 three hits of the marked undead's Cavalier and three under the game's own IgnoreTargetDR component: the same damage and the same points left (" + course[1] + "; " + course[2] + ")");
+        Check(course[4] == "10/10/10 left 12, 10/10/10 left 12, 10/10/10 left 12", "KI09B4 three hits that the reduction's own exception lets through spend none of it (" + course[4] + ")");
 
         // Against the marked undead: every kind of physical reduction, for this rider only.
         var dread = ShroudUnit("dread", 0, true, 10); ShroudResist(dread, ShroudReduction(5)); var silver = ShroudReduction(8); silver.BypassedByMaterial = true; silver.Material = PhysicalDamageMaterial.Silver; ShroudResist(dread, silver);
@@ -702,6 +701,42 @@ public static partial class CavalierChassisProbe
         protected override void TriggerAnimation() { }
     }
 
+    // ---- the riders' own Mounted Combat reaction beside it (KI09B4): the product's service, with what the engine or the bar answers replaced ----
+    static object shroudDefence;
+    public static bool ShroudDefenceBuff(object service, UnitEntityData rider, BlueprintBuff blueprint, bool present, bool wanted, TimeSpan? duration)
+    {
+        if (present != wanted) { if (wanted) rider.Descriptor.Buffs.AddBuff(blueprint, rider, duration); else rider.Descriptor.Buffs.RemoveFact(blueprint); } return true;
+    }
+    public static int ShroudDefenceShield(object service, RuleSkillCheck check, UnitEntityData rider, UnitEntityData mount) { return 0; }
+    public static void ShroudDefenceLog(object service, UnitEntityData rider, object record) { }
+    public static int ShroudDefenceFrame() { return 0; }
+    public static string ShroudDefenceName(UnityEngine.Object asset) { return "asset"; }
+    static MethodInfo ShroudDefenceCall(MethodBase called)
+    {
+        string name = called == null ? null : called is ConstructorInfo ? (called.DeclaringType == typeof(RuleSkillCheck) ? "Scripted" : null) : called.Name == "SetBuff" ? "ShroudDefenceBuff" : called.Name == "ContributeToCheck" ? "ShroudDefenceShield" :
+            called.Name == "ReportToLog" ? "ShroudDefenceLog" : called.Name == "get_frameCount" ? "ShroudDefenceFrame" : called.Name == "get_name" ? "ShroudDefenceName" : null;
+        return name == null ? null : typeof(CavalierChassisProbe).GetMethod(name, F);
+    }
+    static IEnumerable<Harmony12.CodeInstruction> ShroudDefenceCalls(IEnumerable<Harmony12.CodeInstruction> code)
+    { foreach (var each in code) { var to = ShroudDefenceCall(each.operand as MethodBase); if (to != null) { each.opcode = System.Reflection.Emit.OpCodes.Call; each.operand = to; } yield return each; } }
+    static IEnumerable<HarmonyLib.CodeInstruction> ShroudDefenceReads(IEnumerable<HarmonyLib.CodeInstruction> code)
+    { foreach (var each in code) { var to = ShroudDefenceCall(each.operand as MethodBase); if (to != null) { each.opcode = System.Reflection.Emit.OpCodes.Call; each.operand = to; } yield return each; } }
+    // The service's own decision, spending and check for one hit on a mount: its body reads the engine's frame clock, so it runs as a copy with that read and the weapon's asset name replaced.
+    static void ShroudDefend(object service, RuleAttackRoll rule, UnitEntityData rider, UnitEntityData mount) { throw new InvalidOperationException("the copy is missing"); }
+    static Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility shroudToggle; static BlueprintFeature shroudDefenceFeat;
+    static void ShroudDefenceStart(Harmony12.HarmonyInstance harmony)
+    {
+        Type service = K("KingmakerMountedCombat.Integration.MountedCombatDefenseService"); var calls = new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ShroudDefenceCalls", F));
+        foreach (string caller in new[] { "Apply", "RollCheck" }) harmony.Patch(service.GetMethod(caller, F), null, null, calls);
+        HarmonyLib.Harmony.ReversePatch(service.GetMethod("Resolve", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ShroudDefend", F)), typeof(CavalierChassisProbe).GetMethod("ShroudDefenceReads", F));
+        Field(cockatriceGame, "m_GameModes", Activator.CreateInstance(typeof(Game).GetField("m_GameModes", F).FieldType));
+        object library = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService"));
+        foreach (string state in new[] { "Spent", "Owed", "Window" }) { var buff = New<BlueprintBuff>("MountedCombat" + state); buff.Stacking = StackingType.Replace; buff.ComponentsArray = new BlueprintComponent[0]; Field(library, "mountedCombat" + state + "Buff", buff); }
+        shroudToggle = New<Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility>("MountedCombatToggle"); shroudToggle.ComponentsArray = new BlueprintComponent[0]; Field(library, "mountedCombatToggle", shroudToggle);
+        shroudDefenceFeat = New<BlueprintFeature>("MountedCombat"); shroudDefenceFeat.Ranks = 1; shroudDefenceFeat.ComponentsArray = new BlueprintComponent[0]; Field(library, "mountedCombatFeature", shroudDefenceFeat);
+        shroudDefence = FormatterServices.GetUninitializedObject(service); Field(shroudDefence, "blueprints", library); Field(shroudDefence, "restorationPending", (Func<bool>)(() => false)); SetMember(shroudDefence, "Enabled", true);
+    }
+
     static void ShroudDelivery(BlueprintBuff mark, Action<MethodBase, string, string> reroute)
     {
         Type stand = K("KingmakerMountedCombat.Integration.CavalierShroudStand");
@@ -795,5 +830,39 @@ public static partial class CavalierChassisProbe
             expect(starting + after(2), " left 3 left 3 left 3", "a reaction the charge holds back for more than three seconds is dropped unspent");
             rider.CombatState.AttackOfOpportunity(lich); expect(after(2), "+0 left 2", "and leaves no bonus for a later ordinary opportunity");
         });
+
+        // KI09B4: a change of weapon that native has scheduled, which ends just inside or just outside the three seconds.
+        foreach (double end in new[] { 2.9, 3.1 })
+        {
+            setup(3); Rearm(rider); hit(rider); string arming = after(2); Clock(2.8); arming += after(1); bool armed = cockatriceGame.HandsEquipmentController.IsUpdateScheduledFor(rider); Clock(end); Rearmed(); string done = after(3);
+            Check(armed && arming == " left 3 left 3" && done == (end < 3 ? "+2 left 2" : " left 3"), "KI09B4 a change of weapon that ends after " + end.ToString(System.Globalization.CultureInfo.InvariantCulture) + " s holds the reaction back unspent; then it is " + (end < 3 ? "delivered with its +2" : "dropped") + " (" + done.Trim() + ")");
+        }
+
+        // KI09B4: two Cavaliers of the order answer the same hit in the same tick. One has his Mounted Combat reaction switched on, the other off, and the
+        // mount of each is hit while both answers wait. What one is allowed, prefers and pays is not the other's.
+        ShroudDefenceStart(harmony);
+        foreach (bool firstOn in new[] { true, false }) foreach (int allowance in new[] { 3, 0 })
+        {
+            setup(allowance); var second = Actor("second sentinel", true, 15, 10); var pony = Actor("second horse", true, 0, 10); foreach (var unit in new[] { second, pony }) { ShroudStubs.Place[unit] = 0f; ShroudStubs.Body[unit] = 0.5f; }
+            second.Descriptor.Progression.Features.AddFeature(feature); Reaches(second, lich, true); second.CombatState.AttackOfOpportunityCount = 2; lich.Descriptor.AddBuff(mark, new MechanicsContext(second, second.Descriptor, mark), null);
+            var riders = new[] { rider, second }; var mounts = new[] { mount, pony }; var toggles = new Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility[2];
+            for (int i = 0; i < 2; i++)
+            {
+                var d = riders[i].Descriptor; riders[i].CombatState.Prepared = true; d.Progression.Features.AddFeature(shroudDefenceFeat); var bar = new Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection(d); Put(d, bar.GetType(), bar);
+                toggles[i] = new Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility(shroudToggle, d); bar.RawFacts.Add(toggles[i]); Field(toggles[i], "m_IsOn", (i == 0) == firstOn);
+            }
+            hit(ally); string[] refusals = new string[2];
+            for (int i = 0; i < 2; i++)
+            {
+                var blow = Roll(lich, mounts[i], AttackType.Melee, null, 19); if (toggles[i].IsOn) CockatriceStubs.Dice.Enqueue(1);
+                ShroudDefend(shroudDefence, blow, riders[i], mounts[i]); refusals[i] = Get(Get(shroudDefence, "LastRecord"), "Refusal").ToString() + (blow.IsHit ? "" : " negated"); if (CockatriceStubs.Dice.Count != 0) throw new InvalidOperationException("the check of the rider was not rolled");
+            }
+            int on = firstOn ? 0 : 1; string[] state = riders.Select(unit => unit.CombatState.Cooldown.SwiftAction + "/" + unit.Descriptor.Buffs.RawFacts.Count).ToArray();
+            Check(refusals[on] == "None" && refusals[1 - on] == "PreferenceOff" && state[on] == "6/1" && state[1 - on] == "0/0", "KI09B4 two Cavaliers, the " + (firstOn ? "first" : "second") + " with his reaction on: he alone tries to save his mount and pays his swift action, the other keeps his (" + string.Join(", ", refusals) + "; " + string.Join(", ", state) + ")");
+            cockatriceGame.CombatEngagementController.Tick(); CockatriceStubs.Struck.Clear(); Act(); int[] first = riders.Select(Opportunities).ToArray(), saved = riders.Select(unit => unit.CombatState.AttackOfOpportunityCount).ToArray();
+            bool bonus = CockatriceStubs.Struck.All(a => a.AttackRoll.AttackBonus == 12); state = riders.Select(unit => unit.CombatState.Cooldown.SwiftAction + "/" + unit.Descriptor.Buffs.RawFacts.Count).ToArray();
+            Check(first[0] == (allowance > 0 ? 1 : 0) && first[1] == 1 && saved[0] == Math.Max(0, allowance - 1) && saved[1] == 1 && bonus && toggles[0].IsOn == firstOn && toggles[1].IsOn != firstOn && state[on] == "6/1" && state[1 - on] == "0/0",
+                "KI09B4 and in one tick each makes the attack his own allowance pays for (" + allowance + " and 2), with its +2: no preference and no swift action changes (" + string.Join(", ", first.Select(n => n.ToString()).ToArray()) + "; left " + saved[0] + ", " + saved[1] + ")");
+        }
     }
 }

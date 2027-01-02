@@ -444,6 +444,8 @@ namespace KingmakerMountedCombat.Integration
                     new[] { typeof(RuleAttackRoll) }, null, null, nameof(PatchMethods.RangedRollProvocationTranspiler));
                 PatchExact(typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes,
                     nameof(PatchMethods.EngagementTickPrefix), nameof(PatchMethods.EngagementTickPostfix), nameof(PatchMethods.ProvocationTickTranspiler));
+                // Beside them, where the tick works off its own list (CavalierOpportunity): native's call stays, between two reads.
+                PatchExact(typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes, null, null, nameof(PatchMethods.ForcedOpportunityTranspiler));
                 PatchExact(typeof(UnitCombatEngagementController), "TickUnit", MountedRangedProvocationSeam.EngagementRefreshToken,
                     new[] { typeof(UnitEntityData) }, nameof(PatchMethods.EngagementRefreshingPrefix), nameof(PatchMethods.EngagementRefreshedPostfix));
                 PatchExact(typeof(UnitCombatState), "Clear", MountedRangedProvocationSeam.EngagementClearToken, Type.EmptyTypes,
@@ -3232,8 +3234,6 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (simulate) return;
                 PatchBridge.RangedProvocation?.ObserveNativeRequest(__instance?.Unit, target, __result);
-                try { CavalierOpportunity.Requested(__instance?.Unit, target, __result); }
-                catch (Exception error) { CavalierChallengeService.Report("The origin of an attack of opportunity was not kept: " + error); }
             }
 
             // Observation only, on native's own methods: the tick starts and returns, native refreshed one unit's engagement
@@ -3272,13 +3272,11 @@ namespace KingmakerMountedCombat.Integration
 
             internal static void EngagementRefreshingPrefix(UnitCombatEngagementController __instance, UnitEntityData unit)
             {
-                CavalierOpportunity.Refreshing(true);
                 PatchBridge.RangedProvocation?.NativeEngagementRefreshing(__instance, unit);
             }
 
             internal static void EngagementRefreshedPostfix(UnitCombatEngagementController __instance, UnitEntityData unit)
             {
-                CavalierOpportunity.Refreshing(false);
                 PatchBridge.RangedProvocation?.NativeEngagementRefreshed(__instance, unit);
             }
 
@@ -3296,6 +3294,8 @@ namespace KingmakerMountedCombat.Integration
                 MountedRangedProvocationSeam.BindTickSites(instructions,
                     typeof(PatchMethods).GetMethod(nameof(NativeProvocationCandidates), BindingFlags.Static | BindingFlags.NonPublic),
                     typeof(PatchMethods).GetMethod(nameof(NativeProvocationQueueCleared), BindingFlags.Static | BindingFlags.NonPublic));
+
+            internal static IEnumerable<CodeInstruction> ForcedOpportunityTranspiler(IEnumerable<CodeInstruction> instructions) => CavalierOpportunity.BindForcedCall(instructions);
 
             internal static void ProjectileHitPostfix(Kingmaker.Controllers.Projectiles.Projectile __instance)
             {

@@ -1,16 +1,42 @@
-Steal Glory and the Shroud (KI09B) on released main, offline on the development machine, no game started, 31 December 2026.
-Main c24da019bf86d30ce720c542eb220b54a1e83ce2: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
-The scripts of the commit that adds this file, run in a copy with the source and the build of main. On main the checks for a removed patch and for a request taken off the game's list cannot start, since main has nothing that notices either; the Shroud's pool of damage reduction was already right and is a guard. On this branch all pass.
+Steal Glory and the Shroud beside other mods (KI09B), offline on the development machine, no game started, 1 January 2027.
+The scripts of the commit that adds this file, run against three builds, each with its own source. Only the source and its build differ.
 
-Test-CavalierCockatrice.ps1
-  FAIL C05C the rule probe stopped: System.InvalidOperationException: Sequence contains no matching element
-  FAIL the compiled product's Order of the Cockatrice rule probe passed
-  CAVALIER COCKATRICE REGISTRATION PASS=10 FAIL=0
-  CAVALIER COCKATRICE RULES PASS=76 FAIL=1
-  Cavalier Order of the Cockatrice: PASS=36 FAIL=1; offline rules, registration and native rule behaviour, not native gameplay
+                main                                      the branch this one starts from           this branch
+  Commit        c24da019bf86d30ce720c542eb220b54a1e83ce2  10e534dcf97f (codex/kmc-ki2-09-lion)      this commit's source
+  DLL SHA-256   30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16
+                ef487d70ba6be639fbf9a79b3cadaadf260e89a2e035f90bfe0cfd9d4db571f5
+                25f1fecd1176c5b2facafa844239ba5dfe5150bb8147bd005745546e500f37bf
+                (in the order of the columns)
 
+Test-CavalierCockatrice.ps1          main   base   branch
+  script's own checks                36/2   36/2   38/0     passed/failed
+  registration                       10/0   10/0   10/0
+  rules                              287/10 287/10 297/0
 Test-CavalierShroud.ps1
-  CAVALIER SHROUD REGISTRATION PASS=6 FAIL=0
-  CAVALIER SHROUD RULES PASS=80 FAIL=0
-  CAVALIER SHROUD DELIVERY PASS=30 FAIL=0
-  Cavalier Order of the Shroud: PASS=35 FAIL=0; offline rules, registration and native rule behaviour, not native gameplay
+  script's own checks                34/1   34/1   35/0
+  registration                       6/0    6/0    6/0
+  rules                              82/0   82/0   82/0
+  delivery                           40/1   40/1   41/0
+
+What fails on main and on the base, the same checks with the same numbers. Nothing stops early there.
+  - The product does not read the game's forced requests where the game works them off (one check in each script, one for the registration).
+  - Another mod takes an ally's request off the game's list: nobody is told (twice).
+  - It takes that request off and the foe provokes the same ally by a ranged attack: the ally's own critical hit is not answered.
+  - It takes the first of two equal requests off, or puts one more in front: the origin lands on the wrong attack, or nobody is told.
+  - It takes the product's hook off Steal Glory by name beside Seize the Moment: two attacks for one critical hit. Without the feat: nobody is told.
+  - It does so between the critical hit and the delivery: two attacks where Opportunist answers the damage, and one that should not come where no feat does.
+  The remaining failure of each script is the line that sums its probe up.
+This branch before the last two repairs (e74ca0557, DLL c87f7ff71ac848f3149c5f337c5d25b3cd73bc87fee00a9327bdb37c1118ee86): rules 291/6 in the same script. What is left
+there is the provoked attack, the two lists of another length, the two cases between the critical hit and the delivery, and the missing read.
+The Shroud's rule was right before: reduction pool, waits behind a charge, an order and a change of weapon, two Cavaliers with opposite reaction settings. Those
+checks pass on all three builds and are guards.
+
+Wrong behaviours put into a throwaway copy of this branch, one at a time; each fails at least one check of the named script.
+  Cockatrice: no watch on the registered hook; no second look before the delivery; a native feat's refused request lost with Steal Glory's; a list of another
+  length not doubted; native's later requests not counted; every opportunity of the two counted as one from the list; any Shaken counted as a demoralization.
+  Both scripts: a change of weapon that does not hold an answer back; an answer that waits 1 s; an answer that waits 3.5 s.
+  Shroud: one rider's reaction setting used for all; one rider's reaction spending the swift action of all who wait; the order's reaction spending it; damage that
+  gets past the reduction by its exception and so leaves the pool whole.
+
+Limits. The game's own IgnoreTargetDR component is run, on a native buff from its caster, but no effect of the game that carries it. The other mod is a second Harmony
+owner in the probe, not an installed mod. The engagement refresh, reach, dice and animation are replaced by name. None of this was seen in a game.

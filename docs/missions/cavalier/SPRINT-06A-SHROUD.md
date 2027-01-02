@@ -113,8 +113,9 @@ The native plan `shroud-l15` (NATIVE-PLAN-ENGINE.md) covers, in real time and on
 
 ## Known native effects
 
-- A damage reduction pool is still spent by a packet that ignores it, exactly as with native `IgnoreTargetDR` (KI09B4: the same pool behind 5/-, hit by the
-  Shroud, by a target under the stock rule and without either, has the same points left; a packet the reduction's own exception lets through spends none).
+- A damage reduction pool is still spent by a packet that ignores it, exactly as with native `IgnoreTargetDR` (KI09B4, 1 January 2027: the same pool behind 5/- is hit three times under
+  the Shroud's mark, under the game's own `IgnoreTargetDR` component on a native buff, and under neither. It has the same points left each time; hits that the
+  reduction's own exception lets through spend none). The component itself is run there, offline; the game's effects that carry it were not.
 - The damage alignment is a native packet property. Native regeneration also reads it. No native unit
   blueprint that lists the good or chaotic regeneration buff also lists the undead class or type (blueprint dump).
 
