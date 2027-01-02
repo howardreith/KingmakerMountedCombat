@@ -183,6 +183,7 @@ function Assert-KmcFrameLoaded($Request, $Conditions) {
     foreach ($entry in $entries) { $field = @{}; foreach ($name in 'id','enabled','active') { $told = $(if ($null -ne $entry) { $entry.PSObject.Properties[$name] }); $field[$name] = $(if ($null -ne $told) { ,$told.Value }) }
         if ($field.id -isnot [string] -or [string]::IsNullOrWhiteSpace($field.id) -or $field.enabled -isnot [bool] -or $field.active -isnot [bool]) { throw "The loader's list of $id holds a malformed mod." } }
     $off = @($entries | Where-Object { $_.enabled -and -not $_.active }); if ($off.Count) { throw "$id ran without $(@($off | ForEach-Object { $_.id }) -join ', '), which was switched on." }
+    $odd = @($entries | Where-Object { $_.active -and -not $_.enabled }); if ($odd.Count) { throw "$id ran with $(@($odd | ForEach-Object { $_.id }) -join ', '), which was switched off." }
     if (-not (Test-KmcFrameNames @($mods | ForEach-Object { $_.id }) @($entries | Where-Object { $_.active } | ForEach-Object { $_.id }))) { throw "$id tells of other mods than the loader's list." }
 }
 
