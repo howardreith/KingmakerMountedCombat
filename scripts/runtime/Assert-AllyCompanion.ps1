@@ -96,8 +96,12 @@ function Assert-AllyCarried($Run, [string]$Name, $Pair, [string]$Move, [double]$
     foreach ($when in 'before','after') { foreach ($unit in $Name, ($Name + 'Mount')) { $state = @($row.$when | Where-Object { $_.unit -ceq $unit }); if ($state.Count -ne 1) { throw "$Move shows $unit $($state.Count) times $when the ride." }; $at["$when $unit"] = $state[0].at } }
     foreach ($unit in $Name, ($Name + 'Mount')) { $rode = Get-AllyGap $at["before $unit"] $at["after $unit"]; if ($rode -lt $Way) { throw "$unit was carried $([Math]::Round($rode, 2)) m, not $Way." } }
     foreach ($when in 'before','after') { $gap = Get-AllyGap $at["$when $Name"] $at["$when ${Name}Mount"]; if ($gap -gt 1) { throw "$Name is $([Math]::Round($gap, 2)) m from the mount $when the ride." } }
-    $far = 0.0; $moved = 0; $onPath = 0; $took = 0.0; foreach ($order in @($row.result.walks)) { foreach ($part in @($order)) { $far += $part[0]; $took += $part[1]; $moved += $part[3]; $onPath += $part[4] } }
-    if ($far -lt $Way -or $moved -lt 10 -or $onPath -lt 9 -or $took -le 0 -or $far / $took -gt 15) { throw "$Name rode $([Math]::Round($far, 2)) m in $moved moving frames ($onPath on the path) and $([Math]::Round($took, 2)) s, which is no ordinary ride." }
+    $far = 0.0; $moved = 0; $onPath = 0; $took = 0.0; foreach ($order in @($row.result.walks)) { foreach ($part in @($order)) {
+        # Each part for itself, so that a jump borrows nothing from a walk before or after it: only ground covered on the path counts, at no more
+        # than four times the listed speed in feet a round (223 rides of earlier runs stayed under 2.5 times, five more under 3.4).
+        if ($part[3] -lt 5 -or $part[4] -lt $part[3] - 2 -or $part[1] -le 0 -or $part[0] / $part[1] -gt 4 * $part[2] * 0.3048 / 6) { continue }
+        $far += $part[0]; $took += $part[1]; $moved += $part[3]; $onPath += $part[4] } }
+    if ($far -lt $Way -or $moved -lt 10 -or $onPath -lt 9) { throw "$Name rode $([Math]::Round($far, 2)) m in $moved moving frames ($onPath on the path) and $([Math]::Round($took, 2)) s, which is no ordinary ride." }
     $ride = $row.result.ride; Assert-KmcPlanEqual $ride.pair $pair.id "$Move pair"; Assert-KmcPlanEqual $ride.rider $pair.rider "$Move rider"; Assert-KmcPlanEqual $ride.mount $pair.mount "$Move mount"; Assert-KmcPlanEqual $ride.held $true "$Name mounted in every frame of the ride"
     if ($ride.frames -lt 10 -or $ride.apart -gt 1 -or $ride.riderWay -lt $Way -or $ride.mountWay -lt $Way) { throw "$Name was watched $($ride.frames) frames, up to $($ride.apart) m from the mount, $($ride.riderWay) m carried and $($ride.mountWay) m walked." }
 }
@@ -114,6 +118,6 @@ function Assert-AllyShared($Run, [string]$Prepare, [string]$Cast, [string]$Name,
     Assert-KmcPlanEqual $came[0].unit $On 'who has the effect'; Assert-KmcPlanEqual $came[0].caster $Name 'whose effect it is'; Assert-KmcPlanEqual (Get-KmcPlanGuid $came[0].source) $script:AllyShield 'the spell it came from'
     # It stayed: nothing took it away within the step, and the same effect is on him at its end.
     $gone = @(Get-KmcPlanEvents $Run $Cast 'buff-' | Where-Object { (Get-KmcPlanGuid $_.buff) -ceq $script:AllyShieldBuff }); if ($gone.Count) { throw 'The effect was taken away at once.' }
-    $end = @((Get-KmcPlanRow $Run $Cast).after | Where-Object { $_.unit -ceq $On }); $stays = @(if ($end.Count -eq 1) { $end[0].buffs | Where-Object { (Get-KmcPlanGuid $_.buff) -ceq $script:AllyShieldBuff -and $_.instance -eq $came[0].instance } }); if ($stays.Count -ne 1) { throw "$On does not have the effect at the end of the cast." }
+    $end = @((Get-KmcPlanRow $Run $Cast).after | Where-Object { $_.unit -ceq $On }); $stays = @(if ($end.Count -eq 1) { $end[0].buffs | Where-Object { (Get-KmcPlanGuid $_.buff) -ceq $script:AllyShieldBuff -and (Test-KmcPlanInteger $_.instance) -and $_.instance -eq $came[0].instance } }); if ($stays.Count -ne 1) { throw "$On does not have the effect at the end of the cast." }
 }
 function Assert-AllyReleased($Run, [string]$Step, [string]$Name) { Assert-KmcPlanEqual (Get-KmcPlanRow $Run $Step).result.released $Run.units.($Name + 'Mount').id "$Name released companion" }
