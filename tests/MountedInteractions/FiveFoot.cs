@@ -191,14 +191,16 @@ static class FiveFoot
     private static float ridePaid;
     // Where the animal stood after each frame of the order.
     private static readonly System.Collections.Generic.List<Vector3> stood = new System.Collections.Generic.List<Vector3>();
+    // What the one who walked had paid for movement after each frame, until somebody paid for a blow.
+    private static readonly System.Collections.Generic.List<float> due = new System.Collections.Generic.List<float>();
     // With the animal selected the game's way for the cursor is the animal's own, and the order walks it as it was shown. When the mouse leaves for
     // a window right after the click that way is gone, and the animal's is searched anew, as the pair's always is for the rider.
     private static void Order(bool mouseLeaves = false, double seconds = 6)
     {
         int rider = Struck(table.Rider), mount = Struck(table.Mount); var metres = table.Came(table.Walker); Taken = false; var told = table.Warnings.Count;
         Table.Input(() => { if (table.Turn.IgnoreClick()) return; Taken = true; new Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler().OnClick(enemy.View.gameObject, enemy.Position, 0); if (mouseLeaves) Ground.MouseToWindow(); });
-        ridePaid = Table.Walked(table.Mount); stood.Clear(); stood.Add(table.Walker.Position);
-        for (var frames = (int)Math.Ceiling(seconds / GameWorld.FrameSeconds); frames > 0; frames--) { table.Frames(1); stood.Add(table.Walker.Position); if (Table.Standard(table.Mount) == 0 && Table.Standard(table.Rider) == 0) ridePaid = Table.Walked(table.Mount); }
+        ridePaid = Table.Walked(table.Mount); stood.Clear(); stood.Add(table.Walker.Position); due.Clear(); due.Add(Table.Walked(table.Walker));
+        for (var frames = (int)Math.Ceiling(seconds / GameWorld.FrameSeconds); frames > 0; frames--) { table.Frames(1); stood.Add(table.Walker.Position); if (Table.Standard(table.Mount) == 0 && Table.Standard(table.Rider) == 0) { ridePaid = Table.Walked(table.Mount); due.Add(Table.Walked(table.Walker)); } }
         struckRider = Struck(table.Rider) - rider; struckMount = Struck(table.Mount) - mount; came = table.Came(table.Walker) - metres;
         Runner.Measured("the click was " + (Taken ? "taken" : "dropped") + "; then: came " + came.ToString("F3") + " m, rider " + struckRider + " blows, animal " + struckMount + "; paid: " + Budgets +
             (table.Warnings.Count > told ? "; told: " + string.Join(" | ", table.Warnings.Skip(told).ToArray()) : ""));
@@ -428,12 +430,12 @@ static class FiveFoot
     static void Farther(string kind)
     {
         var walks = kind.StartsWith("on foot"); var within = kind.Contains("within");
-        GameWorld.FrameSeconds = kind.Contains("33 ms") ? 0.033f : kind.Contains("60 frames") ? 1 / 60f : kind.Contains("15 frames") ? 1 / 15f : 0.05f;
+        GameWorld.FrameSeconds = kind.Contains("33 ms") ? 0.033f : kind.Contains("a corner") ? 15.12f / 5.08f / 60 : kind.Contains("60 frames") ? 1 / 60f : kind.Contains("15 frames") ? 1 / 15f : 0.05f;
         Meet(!walks, walks ? 12 : within ? 15.1f : kind.Contains("beyond") ? 15.4f : 20, kind.EndsWith("animal first"));
         var by = kind.StartsWith("animal") ? OfAnimal() : table.Rider;
         Ground.StartTwice = kind.Contains("start twice");
         if (kind.Contains("ends with the reach") || kind.Contains("a corner")) Ground.Inset = 0.01f;
-        // The last whole frame ends 12 cm before the end of the Move, on the corner; the blow is 8 cm along the new leg.
+        // The sixtieth whole frame ends 12 cm before the end of the Move, on the corner; the blow is 8 cm along the new leg, and a whole frame more would pass the Move.
         if (kind.Contains("a corner")) Behind(15.12f, 15.2f, by);
         Look(by);
         Order();
@@ -442,30 +444,65 @@ static class FiveFoot
         table.Check(struckRider == (kind.StartsWith("rider") ? 1 : 0) && struckMount == (within ? 1 : 0), "blows: rider " + struckRider + ", animal " + struckMount);
         table.Check(Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position) <= Reach + Longer(by) + 0.005f, "the one who is ordered stands in reach: " + Kingmaker.Utility.GeometryUtils.MechanicsDistance(table.Walker.Position, enemy.Position).ToString("F3") + " m of " + (Reach + Longer(by)).ToString("F3"));
         if (within && !kind.Contains("a corner")) Exact(came);
+        if (kind.Contains("a corner"))
+        {
+            var moved = Enumerable.Range(1, due.Count - 1).Where(n => (stood[n] - stood[n - 1]).magnitude > 0).ToArray(); var at = moved[59];
+            Runner.Measured("the sixtieth frame ends " + (new Vector2(stood[at].x - Ground.Around.Value.x, stood[at].z - Ground.Around.Value.z).magnitude * 1000).ToString("F2") + " mm from the corner, for " + due[at].ToString("F4") + " s; before the blow " + ridePaid.ToString("F4") + " s");
+            table.Check(new Vector2(stood[at].x - Ground.Around.Value.x, stood[at].z - Ground.Around.Value.z).magnitude < 0.001f && moved.Take(60).All(n => Math.Abs(due[n] - due[n - 1] - GameWorld.FrameSeconds) < 0.00002f) && Math.Abs(ridePaid - 3) < 0.001f, "sixty whole frames end on the corner, each is paid, and the rest of the Move brings the blow");
+        }
         // By the game's own question: who rode or walked too far has no Standard action; the rider, who sat, keeps it for whatever comes next, unless the rider struck.
         table.Check(table.Mount.HasStandardAction() == (walks || kind.StartsWith("rider") && Table.Walked(table.Mount) <= 3) && table.Rider.HasStandardAction() == (!walks && !kind.StartsWith("rider")), "who has a Standard action left: animal " + table.Mount.HasStandardAction() + ", rider " + table.Rider.HasStandardAction());
         table.Check(Table.Standard(table.Mount) == (within ? 6 : 0) && Table.Standard(table.Rider) == (kind.StartsWith("rider") ? 6 : 0), "who strikes pays with the Standard action, nobody else");
     }
 
+    // What somebody has paid for movement at the moment of the first roll. The game rounds a begun Move up when the attack is over, not before.
+    private sealed class AtTheRoll : Kingmaker.PubSubSystem.IGlobalSubscriber, Kingmaker.PubSubSystem.IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon>
+    {
+        internal float Paid = -1; internal UnitEntityData By;
+        public void OnEventAboutToTrigger(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon rule) { if (Paid < 0 && rule.Initiator == By) Paid = Table.Walked(By); }
+        public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon rule) { }
+    }
+
+    private static AtTheRoll Walk(bool mounted, float metres, float frame, bool stops = false)
+    {
+        GameWorld.FrameSeconds = frame; Ground.Inset = 0.01f;
+        Meet(mounted, metres);
+        Kingmaker.UI.SettingsUI.SettingsRoot.Instance.AutoStopAfterFirstMoveAction.CurrentValue = stops;
+        table.Walker.View.AgentASP.MaxSpeedOverride = 5.08f;
+        var offer = Look(mounted ? OfAnimal() : table.Rider);
+        var roll = new AtTheRoll { By = table.Walker }; Kingmaker.PubSubSystem.EventBus.Subscribe(roll);
+        Order();
+        Runner.Measured("offered " + offer + "; the walker paid " + Table.Walked(table.Walker).ToString("F4") + "/" + Table.Standard(table.Walker) + ", at the roll " + roll.Paid.ToString("F4") + "; the last frames: " + string.Join(", ", Enumerable.Range(1, due.Count - 1)
+            .Where(n => (stood[n] - stood[n - 1]).magnitude > 0).Reverse().Take(3).Reverse().Select(n => due[n].ToString("F3") + " s at " + (stood[n] - stood[0]).magnitude.ToString("F3") + " m").ToArray()));
+        table.Check(Enumerable.Range(1, due.Count - 1).All(n => (stood[n] - stood[n - 1]).magnitude < 0.0001f || due[n] > due[n - 1]), "every frame that moves somebody is paid");
+        return roll;
+    }
+
     [Scenario("The blow lies a few millimetres or centimetres behind the end of one Move: the animal comes, pays and strikes as somebody who walks there at the same speed",
-        "on foot: 20 mm, 50 ms a frame", "on foot: 20 mm, 46 ms a frame", "on foot: 20 mm, 33 ms a frame", "on foot: 20 mm, 10 ms a frame", "on foot: 3 mm, 33 ms a frame", "on foot: 3 mm, 50 ms a frame", "on foot: 60 mm, 50 ms a frame", "on foot: 60 mm, 33 ms a frame",
-        "animal: 20 mm, 50 ms a frame", "animal: 20 mm, 46 ms a frame", "animal: 20 mm, 33 ms a frame", "animal: 20 mm, 10 ms a frame", "animal: 3 mm, 33 ms a frame", "animal: 3 mm, 50 ms a frame", "animal: 60 mm, 50 ms a frame", "animal: 60 mm, 33 ms a frame")]
+        "on foot: 20 mm, 50 ms a frame", "on foot: 20 mm, 46 ms a frame", "on foot: 20 mm, 33 ms a frame", "on foot: 20 mm, 10 ms a frame", "on foot: 3 mm, 33 ms a frame", "on foot: 3 mm, 50 ms a frame", "on foot: 60 mm, 50 ms a frame", "on foot: 60 mm, 33 ms a frame", "on foot: 60 mm, 7 ms a frame", "on foot: 60 mm, 7 ms a frame, stop after one Move", "on foot: 300 mm, 50 ms a frame, stop after one Move",
+        "animal: 20 mm, 50 ms a frame", "animal: 20 mm, 46 ms a frame", "animal: 20 mm, 33 ms a frame", "animal: 20 mm, 10 ms a frame", "animal: 3 mm, 33 ms a frame", "animal: 3 mm, 50 ms a frame", "animal: 60 mm, 50 ms a frame", "animal: 60 mm, 33 ms a frame", "animal: 60 mm, 7 ms a frame", "animal: 60 mm, 7 ms a frame, stop after one Move", "animal: 300 mm, 50 ms a frame, stop after one Move")]
     static void MoveEnd(string kind)
     {
         var mounted = kind.StartsWith("animal"); kind = kind.Substring(kind.IndexOf(": ") + 2);
-        var behind = int.Parse(kind.Substring(0, kind.IndexOf(' '))) / 1000f;
-        GameWorld.FrameSeconds = int.Parse(kind.Substring(kind.IndexOf(',') + 2, 2)) / 1000f; Ground.Inset = 0.01f;
-        Meet(mounted, 15.24f + behind);
-        table.Walker.View.AgentASP.MaxSpeedOverride = 5.08f;
-        Look(mounted ? OfAnimal() : table.Rider);
-        Order();
+        var behind = int.Parse(kind.Substring(0, kind.IndexOf(' '))) / 1000f; var stops = kind.Contains("stop"); var far = behind > 0.1f;
+        var roll = Walk(mounted, 15.24f + behind, int.Parse(kind.Substring(kind.IndexOf(',') + 2, 2)) / 1000f, stops);
         // What the game gives somebody on foot, and the same for the animal. Whoever is within 10 cm of the end when a frame would pass the Move is lent that frame, and it
-        // is paid: no blow. Whoever comes within 5 cm of it with a frame inside the Move is set on the end for nothing, and strikes.
-        var paid = kind == "20 mm, 46 ms a frame" ? 3.036f : kind == "60 mm, 50 ms a frame" ? 3.05f : kind == "60 mm, 33 ms a frame" ? 3.033f : 3;
-        var blows = mounted ? struckMount : struckRider;
-        Runner.Measured("walker paid " + Table.Walked(table.Walker).ToString("F4") + "/" + Table.Standard(table.Walker));
-        table.Check(Taken && Math.Abs(came - 15.25f - behind) < 0.002f && Math.Abs(Table.Walked(table.Walker) - paid) < 0.001f && blows == (paid > 3 ? 0 : 1) && struckRider + struckMount == blows &&
-            Table.Standard(table.Walker) == 6 * blows, "it comes to the end of the way, pays " + paid + " s and makes " + (paid > 3 ? "no" : "one") + " blow");
+        // is paid: no blow, and the game's own stop after one Move does not come either. Whoever comes within 5 cm of it with a frame inside the Move is set on the end for
+        // nothing, and strikes. Farther off that stop ends the walk with the Move.
+        var paid = kind.StartsWith("20 mm, 46") ? 3.036f : kind.StartsWith("60 mm, 50") ? 3.05f : kind.StartsWith("60 mm, 33") ? 3.033f : kind.StartsWith("60 mm, 7") ? 3.01f : 3;
+        var blows = mounted ? struckMount : struckRider; var strikes = paid == 3 && !far;
+        table.Check(Taken && Math.Abs(came - (far ? 15.24f : 15.25f + behind)) < 0.002f && Math.Abs(Table.Walked(table.Walker) - paid) < 0.001f && blows == (strikes ? 1 : 0) && struckRider + struckMount == blows &&
+            Table.Standard(table.Walker) == 6 * blows && (strikes ? Math.Abs(roll.Paid - 3) < 0.001f : roll.Paid < 0), "it comes " + (far ? "one Move" : "to the end of the way") + ", pays " + paid + " s before any blow and makes " + (strikes ? "one" : "no") + " blow");
+    }
+
+    [Scenario("A blow that the cursor promises and one Move reaches, where the game lends the last frame: on foot that frame takes the action for the blow; the animal strikes as promised, and pays no metre less than it goes", "on foot", "animal")]
+    static void Lent(string kind)
+    {
+        var mounted = kind == "animal";
+        var roll = Walk(mounted, 15.14f, 0.033f);
+        // After 90 frames both stand 6 cm before the end and have 30 ms left. The game calls its loan borrowed time and writes it to its error log.
+        table.Check(Taken && Math.Abs(came - 15.15f) < 0.002f && Math.Abs(Table.Walked(table.Walker) - (mounted ? 3 : 3.003f)) < 0.0005f && struckRider == 0 && struckMount == (mounted ? 1 : 0) && (mounted ? Math.Abs(roll.Paid - 3) < 0.0005f : roll.Paid < 0),
+            mounted ? "the animal pays the whole Move and strikes" : "the person pays 3 ms more than one Move and does not strike");
     }
 
     // How fast the animal's mover goes, as a share of the speed the game counts its step by. A step then carries the animal that share of its length.

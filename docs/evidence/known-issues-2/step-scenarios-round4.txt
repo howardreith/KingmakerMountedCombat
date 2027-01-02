@@ -1,4 +1,4 @@
-The same scenarios on the build that review round 4 judged (commit f8d1d753531280091086adda894129777f00dc86 of this branch, rebuilt), offline, no game was started.
+The 220 scenarios of commit 1cdab5566 on the build that review round 4 judged (commit f8d1d753531280091086adda894129777f00dc86 of this branch, rebuilt), offline, no game was started.
 DLL SHA-256 10158feabe0ea31b283f60e30dbcf75bd5706ddaaff0b0e3d5734888873e1fe0, the one of that round's gate. Only the scenarios that failed are shown. Five of them stood there when round 4 was answered; the others were added or ask more since (repeated starts, corners, other frame rates, a slower mount). All are repaired; see step-scenarios-now.txt.
 
 FAIL FiveFoot.Farther:animal: just beyond one Move - An enemy farther off than one Move: who rides or walks there has paid with the Standard action and does not strike, mounted as on foot; the rider, who paid nothing, strikes

@@ -65,7 +65,10 @@ namespace KingmakerMountedCombat.Domain
             else
             {
                 moveDebit = allowed;
-                if (autoStop && !singleMove && moveUsed < 3f && moveUsed + allowed >= 3f)
+                // Installed TurnController.TickMovement after its debit: UsedOneMoveAction, at least three seconds, and not yet UsedTwoMoveAction. A frame that
+                // native lends at the end of a way passes the first Move: then nothing is stopped, and the way is finished.
+                var total = moveUsed + allowed;
+                if (autoStop && !singleMove && total >= 3f && !(total > (moveRestricted ? 0f : 3f)))
                     AutoStopPending = true;
             }
             return allowed;

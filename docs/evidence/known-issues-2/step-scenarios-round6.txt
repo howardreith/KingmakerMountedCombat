@@ -1,4 +1,4 @@
-The same scenarios on commit da2f0eec0a196743f41dd55e72d767c30fd1b14a of this branch, rebuilt, offline; no game was started. DLL SHA-256 30c160972de4da0f589db60020596afa2e6bd4bbe31e15d26640e59af69bc567.
+The 220 scenarios of commit 1cdab5566 on commit da2f0eec0a196743f41dd55e72d767c30fd1b14a of this branch, rebuilt, offline; no game was started. DLL SHA-256 30c160972de4da0f589db60020596afa2e6bd4bbe31e15d26640e59af69bc567.
 Only the scenarios that failed are shown. They were added or ask more since that commit was reviewed. All are repaired; see step-scenarios-now.txt.
 
 FAIL FiveFoot.Farther:animal: just within one Move, a corner 8 cm before the blow - An enemy farther off than one Move: who rides or walks there has paid with the Standard action and does not strike, mounted as on foot; the rider, who paid nothing, strikes

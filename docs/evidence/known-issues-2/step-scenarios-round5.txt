@@ -1,4 +1,4 @@
-The same scenarios on commit 20795a318a52772ce5198c4214eec9d8f6a34695 of this branch, rebuilt, offline; no game was started. DLL SHA-256 e36e0e4e1636d60f92374f78e20b96c078a0cdfc7ba6a6dba2a5bc0fd484db82.
+The 220 scenarios of commit 1cdab5566 on commit 20795a318a52772ce5198c4214eec9d8f6a34695 of this branch, rebuilt, offline; no game was started. DLL SHA-256 e36e0e4e1636d60f92374f78e20b96c078a0cdfc7ba6a6dba2a5bc0fd484db82.
 Only the scenarios that failed are shown. They were added or ask more since that commit was reviewed. All are repaired; see step-scenarios-now.txt.
 
 FAIL FiveFoot.MoveEnd:animal: 20 mm, 46 ms a frame - The blow lies a few millimetres or centimetres behind the end of one Move: the animal comes, pays and strikes as somebody who walks there at the same speed
