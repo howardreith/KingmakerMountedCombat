@@ -66,7 +66,7 @@ What happened (places of an action bar are counted from 0; names of characters a
     bar of second: 0 Mount (own, live)
   other-dog (retrain)
     level 1 taken: CavalierClass; BasicFeatSelection=TowerShieldProficiency, CavalierOrderSelection=CavalierOrderPawProgression, CavalierTacticianSelection=CoordinatedDefense, CavalierPawMountSelection=CavalierMountRidingDog
-    level 2 taken: CavalierClass; 
+    level 2 taken: CavalierClass
     level 2 opened by the level: Cavalier listed True, shown None, can be clicked True
     bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
     bar of owner: 0 Mount (own, live)
