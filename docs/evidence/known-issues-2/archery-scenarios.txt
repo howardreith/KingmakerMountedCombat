@@ -1,14 +1,27 @@
-The Archery scenarios: ordinary attacks of a mounted archer, on main c24da019b (after release 0.3.9), offline on the development machine, no game started, 1 January 2027.
+The Archery scenarios: ordinary attacks of a mounted archer, on main c24da019b (after release 0.3.9), offline on the development machine, no game started, 2 January 2027.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
-45 fail, for three faults: the rest of an attack on an enemy just knocked out (Falls, FallsBeside, FallsThenDies: 6), the order lost with the animal's strike (LosesTheBite, AnimalStunned: 15), the other weapon (SwapsBetween, SwapsWhileItBites,
-SwapsOnTheWay, SwapsAndClicks, Disarmed: 24). All pass now: archery-scenarios-now.txt. Under a verdict: what the scenario measured.
+46 fail, for three faults: the rest of an attack on an enemy just knocked out (Falls, FallsBeside, FallsThenDies: 6), the order lost with the animal's strike (LosesTheBite, AnimalStunned: 14), the other weapon (SwapsBetween, SwapsBeforeItBegins, SwapsWhileItBites,
+SwapsOnTheWay, SwapsAndClicks, Disarmed: 26). All pass now: archery-scenarios-now.txt. Under a verdict: what the scenario measured.
 
-Scenarios of revision af5d6b611cc05943ff9253f54dc61e0a15f1a0f8, 0 file(s) changed since
+Scenarios of revision 9067fe4228a2d09ee7898f485fd211421a32e767, 0 file(s) changed since
+PASS Archery.AnimalFalls:after the first bite
+    = after the first bite: taken True, rider's rolls 0, arrows 0, bites and kicks 1, walked 0, rider paid 0/1.700001, mount paid 0/4.699999 rider (1.0, 0.0, 1.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = afterwards: taken True, rider's rolls 0, arrows 0, bites and kicks 1, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 0.0, 1.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal: Mount began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 1
+    = the rider: Rider began 0, waited , paid , rolls by command
+PASS Archery.AnimalFalls:sent
+    = sent: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/2.8, mount paid 0/0 rider (1.0, 0.0, 2.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = afterwards: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 0.0, 2.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal: Mount began 0, waited , paid , rolls by command
+    = the rider: Rider began 0, waited , paid , rolls by command
+PASS Archery.AnimalFalls:winding up
+    = winding up: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/2.65, mount paid 0/0 rider (1.0, 0.0, 1.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = afterwards: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 0.0, 1.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the animal: Mount began 1, waited 0, paid , rolls by command 0
+    = the rider: Rider began 0, waited , paid , rolls by command
 FAIL Archery.AnimalStunned:after the first bite
     because: expected not within 12 s: the archer's own attack
 FAIL Archery.AnimalStunned:before it is sent
-    because: expected not within 12 s: the archer's own attack
-FAIL Archery.AnimalStunned:sent, and thrown down before it begins
     because: expected not within 12 s: the archer's own attack
 FAIL Archery.AnimalStunned:sent, before it begins
     because: expected not within 12 s: the archer's own attack
@@ -982,6 +995,20 @@ PASS Archery.SwapsAndClicks:the club
     = the animal, seen through: Mount began 1, waited 0, paid , rolls by command 0
 FAIL Archery.SwapsAndClicks:the club, and back before it begins
     because: expected the order ends with the weapon it was given for: rider (1.5, 1.4, 0.0) [MountedPairAttackCommand], mount (1.0, 0.0, 0.0) [], used [], told []
+FAIL Archery.SwapsBeforeItBegins:bow, the animal was sent
+    = bow, the animal was sent: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/2.85, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
+    because: expected the order is over with what had not begun: rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
+PASS Archery.SwapsBeforeItBegins:bow, the rider was sent
+    = bow, the rider was sent: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider, seen through: Rider began 0, waited , paid , rolls by command
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
+FAIL Archery.SwapsBeforeItBegins:club, the animal was sent
+    = club, the animal was sent: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/2.85, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
+    because: expected the order is over with what had not begun: rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [MountedPairAttackCommand*], used [], told []
+PASS Archery.SwapsBeforeItBegins:club, the rider was sent
+    = club, the rider was sent: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.0, 1.4, 0.5) [], mount (1.0, 0.0, 0.0) [], used [], told []
+    = the rider, seen through: Rider began 0, waited , paid , rolls by command
+    = the animal, seen through: Mount began 0, waited , paid , rolls by command
 FAIL Archery.SwapsBetween:bow for the club
     = bow for the club: taken True, rider's rolls 5, arrows 2, bites and kicks 3, walked 0, rider paid 0/1.949998, mount paid 0/0 rider (1.5, 1.4, 0.0) [MountedPairAttackCommand*], mount (1.0, 0.0, 0.0) [], used [], told []
     because: expected no attack with the other weapon, and nobody rides after the enemy: 0
@@ -994,6 +1021,7 @@ FAIL Archery.SwapsBetween:club for the bow, enemy near
 PASS Archery.SwapsBetween:club for the bow, the archer recovers
     = club for the bow, the archer recovers: taken True, rider's rolls 0, arrows 0, bites and kicks 0, walked 0, rider paid 0/0, mount paid 0/0 rider (1.5, 1.4, 0.0) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = the rider: Rider began 0, waited , paid , rolls by command
+    = the animal had been sent 0 time(s) and had begun 0
     = the animal: Mount began 0, waited , paid , rolls by command
     = the rider: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
     = the rider, seen through: Rider began 1, waited 0, paid 0.00/0.00/0.00 to 5.00/0.00/0.00, rolls by command 3
@@ -1047,4 +1075,4 @@ FAIL Archery.SwapsWhileItBites:club, and back
     because: expected the order is over at once
 FAIL Archery.SwapsWhileItBites:club, and back, in the inventory
     because: expected the order is over at once
-Mounted interaction behaviour: 149 passed, 45 failed, 94 s.
+Mounted interaction behaviour: 154 passed, 46 failed, 176 s.
