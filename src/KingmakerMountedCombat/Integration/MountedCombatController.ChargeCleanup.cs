@@ -518,6 +518,7 @@ namespace KingmakerMountedCombat.Integration
         internal void UpdateChargeCleanup()
         {
             if (ChargeSerializationBusy) return;
+            ObserveHeldStart();
             ForgetOpeningTurn();
             var owner = chargeOwner;
             if (owner == null) { ResumeChargeNativeBoundaries(); return; }

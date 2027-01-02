@@ -130,10 +130,16 @@ namespace KingmakerMountedCombat.Integration
             if (!ChargeSerializationBusy && !ChargeNativeBoundaryPending &&
                 (kind == MountedChargeBoundaryKind.PartyCombat && value
                     ? SettleCombatStart(controller, "native-" + kind)
-                    : DrainBoundaryOwners("native-" + kind))) { rollsOwedTo = null; return true; }
+                    : DrainBoundaryOwners("native-" + kind)))
+            {
+                rollsOwedTo = null;
+                if (kind == MountedChargeBoundaryKind.PartyCombat) heldStartRanInRealTime = false;
+                return true;
+            }
             var world = Game.Instance.Player;
             // A notice that contradicts the party is out of date already. It would be dropped in the end, but must not push out the one that waits.
             if (kind == MountedChargeBoundaryKind.PartyCombat && world.IsInCombat != value) return false;
+            if (kind == MountedChargeBoundaryKind.PartyCombat && (!value || !ChargeBoundaries.Contains(kind, controller))) heldStartRanInRealTime = false;
             ChargeBoundaries.Enqueue(kind, controller, () => ReferenceEquals(world, Game.Instance?.Player) &&
                 ReferenceEquals(controller, Game.Instance.TurnBasedCombatController) &&
                 (kind == MountedChargeBoundaryKind.Mode ? SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue == value :
@@ -154,9 +160,24 @@ namespace KingmakerMountedCombat.Integration
                         if (value) rollsOwedTo = controller;
                     }
                 }
-                finally { replayingChargeBoundary = false; chargeBoundaryPermit = false; chargeBoundaryPermitController = null; }
+                finally
+                {
+                    replayingChargeBoundary = false; chargeBoundaryPermit = false; chargeBoundaryPermitController = null;
+                    if (kind == MountedChargeBoundaryKind.PartyCombat) heldStartRanInRealTime = false;
+                }
             });
             return false;
+        }
+
+        // Turns switched off and on again while the start of a fight waits: the turn controller never learns of it and takes the start, told late, for
+        // that of a new fight. If the game's time went on meanwhile, the fight has already run in real time and must not count as new for the pair.
+        private bool heldStartRanInRealTime;
+        internal bool HeldStartRanInRealTime => ReferenceEquals(BoundaryCoordinator, this) ? heldStartRanInRealTime : BoundaryCoordinator.HeldStartRanInRealTime;
+        private void ObserveHeldStart()
+        {
+            if (!ReferenceEquals(BoundaryCoordinator, this) || chargeBoundaries?.Pending != true || SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue) return;
+            if (Game.Instance.Player.IsInCombat && Game.Instance.TimeController.GameDeltaTime > 0f &&
+                chargeBoundaries.Contains(MountedChargeBoundaryKind.PartyCombat, Game.Instance.TurnBasedCombatController)) heldStartRanInRealTime = true;
         }
 
         // While the start of a fight was held back the game has rolled for it, and its turn controller wrote the rolls down for the old fight. Told again

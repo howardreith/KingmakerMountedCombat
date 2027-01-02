@@ -336,6 +336,7 @@ class Controller
     bool DrainBoundaryOwners(string reason) => TryDrainChargeOwnership(reason);
     // The start of a fight is never held back here, so its rolls are never owed to a save. The Restart scenarios play that.
     bool TellRolledInitiative() => true;
+    void ObserveHeldStart() { }
     // The game has told the party of its battle: the production boundary decides what becomes of the charge.
     bool BattleBegins()
     {

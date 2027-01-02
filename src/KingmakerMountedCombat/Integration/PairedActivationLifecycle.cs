@@ -728,7 +728,8 @@ namespace KingmakerMountedCombat.Integration
                     // The held-back end of the last fight kept the pair from being registered in time. In a fight that only begins now nobody
                     // has been asked for a turn, so the pair may share its first one (ResumePairedEncounter), once the old costs have run out.
                     // Native still holds the ended turn of the old fight here and lets go of it before it asks anybody.
-                    if (isPartyCombatStateChanged) apartRound = preparedRound = -1;
+                    // A fight that has already run in real time has no such round: the pair shares from the next one on.
+                    apartRound = preparedRound = isPartyCombatStateChanged ? -1 : (int?)null;
                     TryObserve(logger.Warning, () => "Mounted pair enters a native encounter without paired turns: rider=" + relationship.Rider?.UniqueId +
                         ";mount=" + relationship.Mount?.UniqueId + ";armedRider=" + (armedRider?.UniqueId ?? "none") + ";armedMount=" + (armedMount?.UniqueId ?? "none") +
                         ";sameSession=" + (activationSession == Game.Instance?.Player) + ";nativeCombatStart=" + isPartyCombatStateChanged +

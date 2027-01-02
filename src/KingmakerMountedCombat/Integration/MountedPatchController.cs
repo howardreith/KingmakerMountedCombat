@@ -2165,7 +2165,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (PatchBridge.Persistence?.BeforeCombatStart() == false) return false;
                 if (PatchBridge.Persistence?.CombatRestorationPending != true)
-                    PatchBridge.UnifiedTurn?.BeginNativeEncounter(__instance, isPartyCombatStateChanged);
+                    PatchBridge.UnifiedTurn?.BeginNativeEncounter(__instance, isPartyCombatStateChanged && PatchBridge.Combat?.HeldStartRanInRealTime != true);
                 return true;
             }
             internal static void PairedEncounterPostfix() => PatchBridge.Persistence?.TryRestoreCombat();
