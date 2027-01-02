@@ -2,7 +2,7 @@
 
 Remediation II, KI06B, 1 January 2027. Unreleased. **Checked offline in the game's own rules only; no game was started.** An arrow's flight is stood in for: it lands at once.
 The animal is the mod's own Horse with its bite and two hooves. Scenarios: `tests/MountedInteractions/Archery.cs` and `ArcheryCover.cs`, run by `scripts/Test-ArcheryScenarios.ps1`.
-[On main c24da019b](evidence/known-issues-2/archery-scenarios.txt), which is newer than release 0.3.9, 37 of 186 fail, all for the three faults below. [On this branch](evidence/known-issues-2/archery-scenarios-now.txt) all 186 pass.
+[On main c24da019b](evidence/known-issues-2/archery-scenarios.txt), which is newer than release 0.3.9, 45 of 194 fail, all for the three faults below. [On this branch](evidence/known-issues-2/archery-scenarios-now.txt) all 194 pass.
 
 ## Repaired: the rest of an attack on an enemy that has just been knocked out
 
@@ -16,20 +16,21 @@ The scenarios put the enemy into each state directly after a strike; the damage 
 
 The archer still recovers, the animal is sent to bite an enemy beside it, and the enemy steps away: before the bite begins, while the animal winds up, or between two of its blows. The animal may not ride after it for a bow order, so its
 attack ended, and the player's whole order ended with it. Now the archer's order stands and the archer shoots when ready. The same holds when a wall comes between, and when the animal is stunned. An animal that cannot act is not sent at all,
-where before the archer waited for it. The animal is sent again only to a strike it can make, so it is not sent over and over at the edge of its reach. An attack without a blow costs neither a standard nor a move action; one that has begun
+where before the archer waited for it. If it is stunned or thrown down after it was sent and before it begins, the game lets its attack wait until it can act again; the pair now takes that attack back, unpaid, and the archer does not wait. A rider with a melee weapon still does; that is unchanged. The animal is sent again only to a strike it can make, so it is not sent over and over at the edge of its reach. An attack without a blow costs neither a standard nor a move action; one that has begun
 to strike was paid for and is not made up for. Stop ends the order as before. Turns, orders to strike in melee, the animal's own orders and automatic attacks are unchanged: an automatic attack is still sent by the quick look at the distance.
 
 ## Repaired: another weapon between two attacks of one order (real time)
 
 An order to shoot goes on until the player ends it. When the rider took a melee weapon between two of its attacks, the pair rode off to the enemy and struck, which nobody had ordered. The other way round, an order to strike became shots.
-Now the order ends as soon as the weapon in hand is of the other kind, also while the animal attacks or the pair still rides, and the next click says what is wanted. Taking the first weapon back does not bring the order back.
+Now the order ends as soon as the weapon in hand is of the other kind, also while the animal attacks, the pair still rides or the inventory is open, and the next click says what is wanted. Taking the first weapon back does not bring the order back.
 
 - An attack the animal has begun it ends by itself. A ride for that order, or an attack that has not begun, ends with the order.
 - A click while the hands still change the weapon is an order for the new weapon. It begins when the hands are done. If the player changes back before that, it ends.
 - A bow that is put away or struck from the hand ends the order to shoot. An order to strike with the weapon gone ends when the next attack is due: the pair has no attack with the bare fist and says so.
 - Another weapon of the same kind carries on: a crossbow for a bow, a second weapon in the other hand. The first weapon the game finds decides, by the game's own mark for weapons that shoot; thrown weapons carry that mark and were not played.
   This game has no ammunition.
-- What the animal is still owed after a charge does not depend on the rider's weapon and is kept (checked on the charge's own code, not in this table).
+- What the animal is still owed after a charge does not depend on the rider's weapon and is kept, also when the charged enemy has fallen and another one stands within the
+  animal's reach (checked on the charge's own code, not in this table).
 - An automatic attack is not touched: the game renews it by itself.
 
 ## X04: a mounted archer and a prone enemy
@@ -75,7 +76,7 @@ Read from every attack roll, not from the log, for a rider with base attack 11 a
 
 A crossbow has the same -4, a club none. In real time the same limit holds, and the ride counts for six seconds, so later shots of the same attack can be free of it. With the difficulty option that lets fallen companions rise after combat,
 the game raises a total that is more than 2 below base attack and the shot's own penalty: -4 then costs only 2, and -2 costs 2. Here the pair's first real-time strike
-came 0.95 s later than on foot, on main as on this branch: 1.20 s after the start against 0.25 s. This table has no animations. The pair's command says that it has one to wait for, and the game then waits one second in its place; on foot
+came 0.95 s later than on foot, on main as on this branch: 1.05 s after the start against 0.10 s. This table has no animations. The pair's command says that it has one to wait for, and the game then waits one second in its place; on foot
 the game's own command strikes at once. The time between strikes is approximately equal: 2.10 and 1.95 s mounted, 2.00 and 2.00 s on foot. With real animations both wait for the blow in the animation; that was not measured.
 
 ## Proper Flanking 2
