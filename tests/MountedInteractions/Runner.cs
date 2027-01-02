@@ -111,7 +111,9 @@ static class Runner
         var clock = Stopwatch.StartNew();
         var results = new Result[scenarios.Length];
         var next = -1;
-        var workers = Enumerable.Range(0, Math.Max(2, Environment.ProcessorCount * 3 / 4)).Select(worker => new Thread(() =>
+        // KMC_WORKERS: fewer scenarios at a time on a computer that other work keeps busy. Each keeps its own 60 seconds.
+        var most = Math.Max(2, Environment.ProcessorCount * 3 / 4);
+        var workers = Enumerable.Range(0, int.TryParse(Environment.GetEnvironmentVariable("KMC_WORKERS"), out var asked) && asked > 0 ? Math.Min(asked, most) : most).Select(worker => new Thread(() =>
         {
             for (int index; (index = Interlocked.Increment(ref next)) < scenarios.Length;)
             {
