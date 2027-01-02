@@ -1024,7 +1024,8 @@ static partial class Overhead
             // Whoever walks has set out, whatever the game said about it: each step with its own order under way, as it was in that frame.
             var steps = Enumerable.Range(1, all.Length - 1).Where(at => (all[at].Where - all[at - 1].Where).magnitude > 0.001f && all[at].Move != null && all[at].Move == all[at - 1].Move && orders.Contains(all[at].Move)).Select(at => all[at]).ToArray();
             table.Check(steps.Length > 5, whose + "unit walks: " + steps.Length + " steps");
-            foreach (var step in steps) table.Check(due.Any(start => start.Order == step.Move && start.Frame <= step.Frame), whose + "is due before its order's first step, in frame " + step.Frame);
+            // An order to the point that the unit is on its way to already goes on with that way.
+            foreach (var step in steps) table.Check(due.Any(start => start.Order == step.Move && start.Frame <= step.Frame) || due.LastOrDefault(start => start.Frame <= step.Frame)?.Goal == (Vector3?)step.Move.Target, whose + "is due before its order's first step, in frame " + step.Frame);
             foreach (var sight in all)
             {
                 var last = due.LastOrDefault(start => start.Frame <= sight.Frame);
@@ -1258,15 +1259,17 @@ static partial class Overhead
             table.Check(!order.IsFinished && Table.Orders(table.Mount).Contains(order), "the mount has the order");
             table.Check(told().Length >= time, "the observer tells of it: " + (told().Length - time + 1) + " new line(s)");
             var line = told()[time - 1];
-            // In turns the order only waits, and its marker is the one the pair's walk left.
+            // In turns the order only waits, and its marker is the one the pair's walk left. And who is on the way to that very point already goes on with the
+            // marker they have: the game looks for no new way.
+            var own = how == RealTime && time != 2;
             var place = markers.LastPlace(table.Mount, out var put);
-            table.Check(place == (how == RealTime ? order.Target : orders[0].Target) && markers.IsOnItsWay(table.Mount, order) == (how == RealTime), "the order " + (how == RealTime ? "has its own marker" : "waits with the marker of the walk before it") + ": " + place);
+            table.Check(place == (how == RealTime ? order.Target : orders[0].Target) && markers.IsOnItsWay(table.Mount, order) == own, "the order " + (own ? "has its own marker" : how == RealTime ? "goes on with the marker of the one before it" : "waits with the marker of the walk before it") + ": " + place);
             Func<Vector3, string> written = at => "(" + string.Join(",", new[] { at.x, at.y, at.z }.Select(number => number.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)).ToArray()) + ")";
             Func<string, string> part = whose => line.Substring(line.IndexOf("; " + whose + "={") + whose.Length + 4).Split('}')[0];
             table.Check(part("mount").Contains(";at=" + written(place) + ";") && part("mount").Contains(";placementFrame=" + put + ";"), "the marker is where it was put last, and not: " + line);
             table.Check(part("rider") == "entry=False;destroyed=False;visible=False;at=none;command=none;placedForCommand=False;placementFrame=-1;seenSeconds=0.00;class=NoPointer" &&
                 part("mount") == "entry=True;destroyed=False;visible=True;at=" + written(place) + ";command=UnitMoveTo#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(order).ToString("x") + ";executor=Mount;target=" + written(order.Target) +
-                ";finished=False;createdByPlayer=False;marker=True;queued=False;cutscene=False;ai=False;placedForCommand=" + (how == RealTime) + ";placementFrame=" + put + ";seenSeconds=0.00;class=InternalMoveRequestsMarker" &&
+                ";finished=False;createdByPlayer=False;marker=True;queued=False;cutscene=False;ai=False;placedForCommand=" + own + ";placementFrame=" + put + ";seenSeconds=0.00;class=InternalMoveRequestsMarker" &&
                 line.Contains(Told + ": InternalMoveRequestsMarker; ") && line.Contains("; riderId=Rider; mountId=Mount; ") && line.EndsWith("; mode=Default; combat=True; selected=rider/1; mountMoving=" + (how == RealTime) + "."), "of this very order: " + line);
             var looked = (float)observer.Get("nextSample");
             table.Seconds(2);
