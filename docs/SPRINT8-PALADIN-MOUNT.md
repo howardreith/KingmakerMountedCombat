@@ -245,8 +245,8 @@ that the game restores there (other uses, spells) is the game's own rule for eve
 **Class table.** The character screen of the controller interface and the tooltip of one class level now leave out the six weapon-bond upgrades too, by the same rule as the class panel: a
 Divine Mount character and one without a bond yet are promised none; a Weapon Bond character, a stock character, a character outside the party and a class shown without a character
 keep the game's own rows. Not on the character's own path, and therefore unchanged: the encyclopedia and the class overview before the first level. If the game or another mod changes
-the place where such a screen reads the rows, that screen stays as the game or the other mod draws it, the other mod keeps its patch, and the log says so once per screen. This mod's change is made last, so the
-order in which the two are loaded does not matter; only a mod that asks to be last as well, and is loaded later, would still find the place already changed. For the class panel this is new too: up to 0.3.9 a mod that had changed the same place first kept Mounted Combat from starting, and one that came later lost its own patch.
+the place where such a screen reads the rows, that screen stays as the game or the other mod draws it, the other mod keeps its patch, and the log says so once per screen. This mod's change has Harmony's
+last named priority, so for a mod in the ordinary place or ahead of it the order of loading does not matter (played with priorities 400 and 800). A mod whose change is made after this one all the same would still find the place already changed. For the class panel this is new too: up to 0.3.9 a mod that had changed the same place first kept Mounted Combat from starting, and one that came later lost its own patch.
 
 **Read and found right.** The texts of Divine Bond, Divine Mount, the call, the celestial tiers, spell resistance and Celestial Smite agree with what is granted (levels, numbers, uses).
 
