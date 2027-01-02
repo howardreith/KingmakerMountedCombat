@@ -1,0 +1,27 @@
+The 220 scenarios of commit 1cdab5566 on commit da2f0eec0a196743f41dd55e72d767c30fd1b14a of this branch, rebuilt, offline; no game was started. DLL SHA-256 30c160972de4da0f589db60020596afa2e6bd4bbe31e15d26640e59af69bc567.
+Only the scenarios that failed are shown. They were added or ask more since that commit was reviewed. All are repaired; see step-scenarios-now.txt.
+
+FAIL FiveFoot.Farther:animal: just within one Move, a corner 8 cm before the blow - An enemy farther off than one Move: who rides or walks there has paid with the Standard action and does not strike, mounted as on foot; the rider, who paid nothing, strikes
+    = before: the cursor offers one attack after a ride: rider 0, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 15.210 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 3.03/0 (move/standard paid), step used 0.000 m of 2.286
+    = decision: none
+FAIL Expected: the one who walks comes there, and that takes one Move
+    rider (16.1, 1.6, -0.1) [], mount (16.1, 0.0, 0.1) [], used [], told []
+FAIL FiveFoot.MoveEnd:animal: 20 mm, 33 ms a frame - The blow lies a few millimetres or centimetres behind the end of one Move: the animal comes, pays and strikes as somebody who walks there at the same speed
+    = before: the cursor offers one attack after a ride: rider 0, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 15.270 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 3.03/0 (move/standard paid), step used 0.000 m of 2.286
+    = walker paid 3.0289/0
+FAIL Expected: it comes to the end of the way, pays 3 s and makes one blow
+    rider (16.0, 1.6, 0.0) [], mount (16.3, 0.0, 0.0) [], used [], told []
+FAIL FiveFoot.MoveEnd:animal: 20 mm, 50 ms a frame - The blow lies a few millimetres or centimetres behind the end of one Move: the animal comes, pays and strikes as somebody who walks there at the same speed
+    = before: the cursor offers one attack after a ride: rider 0, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 15.270 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 3.05/0 (move/standard paid), step used 0.000 m of 2.286
+    = walker paid 3.0459/0
+FAIL Expected: it comes to the end of the way, pays 3 s and makes one blow
+    rider (16.0, 1.6, 0.0) [], mount (16.3, 0.0, 0.0) [], used [], told []
+FAIL FiveFoot.Offered:rider: a detour of 2 mm less than a step, a long frame - What is offered to the one who is ordered is what both make, whoever of the two is selected and whoever of them rolled the higher initiative
+    = before: the cursor offers a full attack after a ride: rider 3, animal 1; limit shown FiveFootStep, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 2.931 m, rider 1 blows, animal 1; paid: rider 0.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+FAIL Expected: offered 3 and 1, made 1 and 1
+    rider (3.5, 1.6, 0.1) [], mount (3.7, 0.0, 0.1) [], used [], told []
+Mounted interaction behaviour: 216 passed, 4 failed, 195 s.

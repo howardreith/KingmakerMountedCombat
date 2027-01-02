@@ -519,6 +519,8 @@ namespace KingmakerMountedCombat.Integration
                     Type.EmptyTypes, null, nameof(PatchMethods.RiderFullAttackRestrictionPostfix), nameof(PatchMethods.PairedFullAttackInputTranspiler));
                 PatchExact(typeof(TurnController), "UpdateSmartCursorVariants", 0x06000C2E, new[] { typeof(float?), typeof(bool) },
                     nameof(PatchMethods.RiderCursorPathPrefix), nameof(PatchMethods.RiderCursorPathPostfix));
+                PatchExact(typeof(TurnController), "SetHighlighted", 0x06000C6B, new[] { typeof(UnitEntityData), typeof(Kingmaker.EntitySystem.Entities.MapObjectEntityData) },
+                    nameof(PatchMethods.GroundLimitPrefix), nameof(PatchMethods.GroundLimitPostfix));
                 PatchExact(typeof(CombatController), "ModifyMovementLimitOn", 0x06000BDF, Type.EmptyTypes, null, null, nameof(PatchMethods.PairedControllerInputTranspiler));
                 PatchExact(typeof(CombatController), "ModifyMovementLimitOff", 0x06000BE0, Type.EmptyTypes, null, null, nameof(PatchMethods.PairedControllerInputTranspiler));
                 PatchExact(typeof(CombatController), "ChangeCursorAction", 0x06000BE1, Type.EmptyTypes, null, null, nameof(PatchMethods.PairedControllerInputTranspiler));
@@ -2550,6 +2552,18 @@ namespace KingmakerMountedCombat.Integration
                 try { PatchBridge.UnifiedTurn?.ResolveRiderStep(__instance); }
                 catch (Exception exception) { ReportPresentationFault("mount attack step", exception); }
             }
+            // The limit to put back, or -1 (MountedPairTurnParticipant.KeepsGroundLimit).
+            internal static void GroundLimitPrefix(TurnController __instance, ref int __state)
+            {
+                __state = -1;
+                try { if (PatchBridge.UnifiedTurn?.KeepsGroundLimit(__instance) == true) __state = (int)NativeGroundLimit.GetValue(__instance); }
+                catch (Exception exception) { ReportPresentationFault("mount ground limit", exception); }
+            }
+            internal static void GroundLimitPostfix(TurnController __instance, int __state)
+            {
+                if (__state >= 0) NativeGroundLimit.SetValue(__instance, (TurnController.MovementLimit)__state);
+            }
+            private static readonly FieldInfo NativeGroundLimit = typeof(TurnController).GetField("m_GroundMovementLimit", BindingFlags.Instance | BindingFlags.NonPublic);
             internal static void PairedPathStatesPostfix(Kingmaker.TurnBasedMode.PathVisualizer __instance, Kingmaker.TurnBasedMode.ActionsState actionsState) =>
                 PatchBridge.UnifiedTurn?.FillPairedMountStates(__instance, actionsState);
             internal static void PairedSlotActionPostfix(ref Kingmaker.TurnBasedMode.Controllers.CombatAction __result)

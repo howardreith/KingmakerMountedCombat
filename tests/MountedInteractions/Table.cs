@@ -113,6 +113,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         World.Join(Mount);
         if (mounted) GetOn();
         EventBus.Subscribe(this);
+        Ground.IsRiddenBy = (rider, mount) => rider == Rider && mount == Mount && Riding;
         Select(Rider);
         Frames(2);
     }
@@ -384,7 +385,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // ---- What the player does ----
     // It reaches the game in the next frame, in the order given, where the game reads the mouse.
 
-    private static void Input(Action act) => Ground.Input.Enqueue(act);
+    internal static void Input(Action act) => Ground.Input.Enqueue(act);
 
     // A click on one portrait, or a frame drawn around several.
     public void Select(params UnitEntityData[] units) => Input(() =>
@@ -802,7 +803,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public bool Idle => !Orders(Rider).Any() && !Orders(Mount).Any() && Ground.Answers.Count == 0 && still;
     private bool still = true;
     public static IEnumerable<UnitCommand> Orders(UnitEntityData unit) => unit.Commands.Raw.Where(command => command != null && !command.IsFinished).Concat(unit.Commands.Queue);
-    private static Vector3 Level(Vector3 v) => new Vector3(v.x, 0, v.z);
+    internal static Vector3 Level(Vector3 v) => new Vector3(v.x, 0, v.z);
     private static string Names(UnitEntityData unit) => string.Join(", ", Orders(unit).Select(order => order.GetType().Name + (order.IsStarted ? "*" : "")).ToArray());
 
     public string State() => "rider " + Rider.Position + " [" + Names(Rider) + "], mount " + Mount.Position + " [" + Names(Mount) +

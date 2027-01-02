@@ -91,6 +91,8 @@ static class Ground
     public static Func<Vector3, Vector3, float?> Barrier = (from, to) => null;
     // A place the way may lead by when the straight one is not free.
     public static Vector3? Around;
+    // How far inside the reach the cursor's way ends. The table's own choice: the game ends it where it crosses the reach, or at a place the way names.
+    public static float Inset = 0.05f;
     // How often a way was searched and there was none.
     public static int Blocked;
     // Where one can stand, and what one can see past.
@@ -101,6 +103,16 @@ static class Ground
 
     // From one point to another, first and last point included. A way that ends short is a blocked one.
     private static List<Vector3> Way(Vector3 from, Vector3 to)
+    {
+        var way = Straight(from, to);
+        // The game's search may name the place it starts from twice.
+        if (StartTwice) way.Insert(1, way[0]);
+        return way;
+    }
+
+    public static bool StartTwice;
+
+    private static List<Vector3> Straight(Vector3 from, Vector3 to)
     {
         var stop = Barrier(from, to);
         if (stop == null) return new List<Vector3> { from, to };
@@ -125,6 +137,8 @@ static class Ground
         foreach (var showing in new[] { "HandleAttackCommandRun", "HandleAttackCommandEnd", "HandleEquipmentSlotUpdated" }) Replace(harmony, typeof(UnitEntityView).GetMethod(showing), nameof(Nothing));
         foreach (var drawing in new[] { "UpdateVisualPath", "UpdateActionStatesFromPath", "ClearPath", "CommitRealPath" }) Replace(harmony, typeof(PathVisualizer).GetMethod(drawing), nameof(Nothing));
         Replace(harmony, typeof(TurnBased.Controllers.CombatController).GetMethod("UpdateNavigationGridTags", BindingFlags.Instance | BindingFlags.NonPublic), nameof(Nothing));
+        // Who asks for a way and waits for it has it at once: only telling the one who asked takes a frame here.
+        Replace(harmony, typeof(AstarPath).GetMethod("WaitForPath", new[] { typeof(Path) }), nameof(Nothing));
         Replace(harmony, typeof(AstarPath).GetMethod("UpdateGraphs", new[] { typeof(GraphUpdateObject) }), nameof(Nothing));
         Replace(harmony, typeof(FreePlaceSelector).GetMethod("UpdateNavmeshArea", BindingFlags.Static | BindingFlags.NonPublic), nameof(Nothing));
         Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmesh"), nameof(ToTheBarrier));
@@ -191,21 +205,26 @@ static class Ground
     private static bool MeasureWay(PathVisualizer __instance, ActionsState actionsState)
     {
         // A way runs on the ground, wherever the walker sits.
-        var from = Game.Instance.TurnBasedCombatController.CurrentTurn.Unit.Position;
+        // It begins at the one whose turn the game reads for the cursor: the animal, when the animal of a pair is selected.
+        var turn = Game.Instance.TurnBasedCombatController.CurrentTurn.Unit; var selected = Game.Instance.UI.SelectionManager.SelectedUnits;
+        var from = (selected.Count == 1 && selected[0] != turn && IsRiddenBy(turn, selected[0]) ? selected[0] : turn).Position;
         var way = Way(new Vector3(from.x, 0, from.z), new Vector3(actionsState.ApproachPoint.x, 0, actionsState.ApproachPoint.z));
         var length = 0f;
         for (var next = 1; next < way.Count; next++)
         {
             var step = (way[next] - way[next - 1]).magnitude;
-            var left = Kingmaker.Utility.GeometryUtils.MechanicsDistance(way[next - 1], actionsState.ApproachPoint) - Mathf.Max(0, actionsState.ApproachRadius - 0.05f);
+            var left = Kingmaker.Utility.GeometryUtils.MechanicsDistance(way[next - 1], actionsState.ApproachPoint) - Mathf.Max(0, actionsState.ApproachRadius - Inset);
             if (next == way.Count - 1 && step > Mathf.Max(0, left)) way[next] = Vector3.MoveTowards(way[next - 1], way[next], step = Mathf.Max(0, left));
             length += step;
         }
-        var path = (Path)FormatterServices.GetUninitializedObject(typeof(ABPath));
-        path.vectorPath = way;
+        // Of the game's own kind, which it asks for the point meant when a path ends too far from what is to be reached.
+        var path = (XPath)FormatterServices.GetUninitializedObject(typeof(XPath));
+        path.vectorPath = way; path.originalEndPoint = actionsState.ApproachPoint;
         __instance.Set("m_CurrentPath", path).Set("m_TotalPathLength", length);
         return false;
     }
+
+    public static Func<UnitEntityData, UnitEntityData, bool> IsRiddenBy = (rider, mount) => false;
 
     private static bool ToTheBarrier(Vector3 start, Vector3 end, ref Vector3 __result)
     {
@@ -317,7 +336,8 @@ sealed class ErrorLog : UberLogger.ILogger
 // controllers are the game's and tick in the game's order.
 sealed class GameWorld
 {
-    public const float FrameSeconds = 0.05f;
+    // A scenario may set the length of its frames before it begins.
+    public static float FrameSeconds = 0.05f;
 
     private readonly Dictionary<string, BlueprintScriptableObject> library = new Dictionary<string, BlueprintScriptableObject>();
     private readonly BlueprintRoot root;
@@ -704,6 +724,7 @@ sealed class GameWorld
         else Game.DefaultPointerController.Tick();
         if (Ground.InputFailure != null) throw Ground.InputFailure is CheckFailed ? Ground.InputFailure : new InvalidOperationException("The input failed.", Ground.InputFailure);
         mod.OnUpdate(mod, FrameSeconds);
+        UnityStandIn.Message(markers, "Update");
         // The rider hangs below the mount, so what is found below each of them is found twice.
         foreach (var message in new[] { "Update", "LateUpdate" })
             foreach (var behaviour in Game.State.Units.ToArray().SelectMany(unit => UnityStandIn.EnabledBehaviours(unit.View.gameObject)).Distinct().ToArray())

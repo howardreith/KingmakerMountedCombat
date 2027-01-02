@@ -27,6 +27,8 @@ namespace KingmakerMountedCombat.Integration
             internal float MoveUsed;
             internal bool StandardUsed;
             internal MountedMovementState Movement = new MountedMovementState();
+            // The turn that was last shown this step as used up although a rounding remnant is left. What it holds then is no count.
+            internal TurnController StepShownSpentIn;
             // PR #70 R9-F3 (round 11): the last step tick's start position and its reserved physical bound, replaced by the steered displacement
             // the installed mover actually executed once it is observed (the next tick or allowance read).
             internal bool StepTickPending;
@@ -214,7 +216,8 @@ namespace KingmakerMountedCombat.Integration
             state.TimeMoved = turn.TimeMoved;
             state.TimeForced = turn.TimeMovedInForceMode;
             state.TimeStepped = turn.TimeMovedByFiveFootStep;
-            state.MetresStepped = turn.MetersMovedByFiveFootStep;
+            // A step shown as used up is not read back: the count stays what was charged.
+            if (!ShowsSpentStep(allocation, turn)) state.MetresStepped = turn.MetersMovedByFiveFootStep;
             state.StepImmune = turn.ImmuneAttackOfOpportunityOnDisengage;
             state.AiStep = (bool)AiStepField.GetValue(turn);
             state.AutoStopPending = (bool)AutoStopField.GetValue(turn);
@@ -257,7 +260,12 @@ namespace KingmakerMountedCombat.Integration
             AutoStopField.SetValue(turn, state.AutoStopPending);
         }
 
-        internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime)
+        // The mount's move is the carrier of a provisional request whose first tick is still to be decided.
+        internal bool DecidesFirstTick(UnitEntityData mount) => FirstTickGate?.Carrier != null && ReferenceEquals(mount.Commands?.GetCommand(UnitCommand.CommandType.Move), FirstTickGate.Carrier);
+
+        // attacker: whose ordered attack the mount is carried to, its rider's or its own; null for any other movement. paidBlow: whether what is left
+        // of the mount's first Move brings it to its own blow; asked where native would lend a frame.
+        internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime, UnitEntityData attacker = null, Func<UnitEntityData, bool> paidBlow = null)
         {
             var allocation = Get(mount);
             // PR #70 R1-F6 (round 6): the carrier of a provisional replacement request reaches its first tick here, with this frame's actual
@@ -283,6 +291,9 @@ namespace KingmakerMountedCombat.Integration
             var gatedTick = false;
             var approvedTick = float.NaN;
             var frameDelta = deltaTime;
+            var gate = FirstTickGate;
+            var decides = DecidesFirstTick(mount);
+            if (attacker != null) deltaTime = MountedAgentSteering.KeepToWay(mount.View?.AgentASP, mount.Position, decides, physicalSpeed, deltaTime);
             // PR #70 round 16 (R13-F5, R15-F1, R15-F2): the executable current tick is resolved BEFORE any decision or debit. A step tick's
             // permitted duration (the frame's delta within the allocation's Remaining, the limit Advance applies) is shortened to the longest
             // duration whose installed tick (the waypoint native selects at that duration, skipping included; its steering; endpoint completion
@@ -336,8 +347,7 @@ namespace KingmakerMountedCombat.Integration
                 }
                 // A forced line (a charge's) is not an applicable delegated step: NoBoundApplies, its own semantics unchanged.
             }
-            var gate = FirstTickGate;
-            if (gate != null && gate.Carrier != null && ReferenceEquals(mount.Commands?.GetCommand(UnitCommand.CommandType.Move), gate.Carrier))
+            if (decides)
             {
                 var gateRemaining = allocation.Movement.Remaining(physicalSpeed > 0f ? physicalSpeed : 0f, nominalUsed, TurnController.MetersOfFiveFootStep,
                     Math.Max(mount.CombatState.Cooldown.MoveAction, allocation.MoveUsed), allocation.StandardUsed || mount.UsedStandardAction(),
@@ -386,6 +396,10 @@ namespace KingmakerMountedCombat.Integration
             var agent = mount.View.AgentASP;
             var forced = (bool)ForceModeField.GetValue(agent);
             var nearEnd = agent.NearTheEnd && !gatedTick;
+            // Native lends the last few centimetres of a way the whole frame. At the end of the first Move that loan would take the Standard action
+            // that the mount's own attack needs on arrival, although the rest of the Move brings it there. The tick ends with the Move instead. Elsewhere
+            // the end of the way is native's, as for one who walks by itself.
+            if (nearEnd && paidBlow != null && ReferenceEquals(attacker, mount) && MountedMovementState.SecondsKeepingStandard(used, standardUsed, mount.IsMoveActionRestricted()) > 0f && paidBlow(attacker)) nearEnd = false;
             var heldTerminal = MountedCarrierApproachLedger.ConstraintOfDelivery(agent, agent.Path);
             if (!gatedTick && !forced && !allocation.Movement.AutoStopPending && deltaTime > 0f &&
                 heldTerminal is PairedAttackClickProbe.QualifiedTerminal terminal)
@@ -504,6 +518,16 @@ namespace KingmakerMountedCombat.Integration
             PairedAttackClickProbe.NativeTick selected;
             int evaluated;
             var heading = new Vector2(steering.HeadingX, steering.HeadingZ);
+            // The path's next point is exactly where the mount stands (a search may name its start twice). The game's first tick then moves
+            // nobody and goes on to the next point, however short it is. The search below would find no movement and end the step here
+            // (docs/STEP-PREVIEW-AND-EXECUTION.md). The shortest tick is granted, so that standing still costs nothing worth naming.
+            var passing = Math.Min(permitted, PairedAttackClickProbe.StepMarginMetres / speed);
+            if (PairedAttackClickProbe.OnlyPassesItsPoint(PairedAttackClickProbe.SimulateTick(path, cursor, position, heading, speed, steering.AgentSpeed, angular, passing, rule, waypoint), position))
+            {
+                executable = passing;
+                detail = ";stepExecutable(toEnd=" + toEnd.ToString("R") + ";cursor=" + cursor + ";tick=" + executable.ToString("R") + ";the next point is where the mount stands;result=Bounded)";
+                return StepBound.Bounded;
+            }
             var found = PairedAttackClickProbe.StepExecutableDuration(path, cursor, position, heading, speed, steering.AgentSpeed,
                 angular, rule, physicalLeft, permitted, out selected, out evaluated, waypoint);
             var zeroTurn = !rule.DirectDirection && !(angular > 0f);
@@ -556,10 +580,24 @@ namespace KingmakerMountedCombat.Integration
             TurnMovementProperties[0].SetValue(turn, state.TimeMoved, null);
             TurnMovementProperties[1].SetValue(turn, state.TimeForced, null);
             TurnMovementProperties[2].SetValue(turn, state.TimeStepped, null);
-            TurnMovementProperties[3].SetValue(turn, state.MetresStepped, null);
+            // With the mount selected the game asks this turn whether a step is left. A rounding remnant, which no order may use, is none; the
+            // allocation itself stays exact.
+            var spent = StepIsSpent(turn.Unit) && state.MetresStepped < TurnController.MetersOfFiveFootStep;
+            allocations[turn.Unit].StepShownSpentIn = spent ? turn : null;
+            TurnMovementProperties[3].SetValue(turn, spent ? TurnController.MetersOfFiveFootStep : state.MetresStepped, null);
             TurnMovementProperties[4].SetValue(turn, state.StepImmune, null);
             AiStepField.SetValue(turn, state.AiStep);
             AutoStopField.SetValue(turn, state.AutoStopPending);
+        }
+
+        private static bool ShowsSpentStep(Allocation allocation, TurnController turn) =>
+            ReferenceEquals(allocation.StepShownSpentIn, turn) && turn.MetersMovedByFiveFootStep == TurnController.MetersOfFiveFootStep;
+
+        // The metres of the step that were charged, also where this turn was shown a used-up one. For a save.
+        internal float ChargedStepMetres(TurnController turn)
+        {
+            Allocation allocation;
+            return turn.Unit != null && allocations.TryGetValue(turn.Unit, out allocation) && ShowsSpentStep(allocation, turn) ? allocation.Movement.MetresStepped : turn.MetersMovedByFiveFootStep;
         }
 
         // The same allocation's remaining granted movement as distance (Remaining is time; native distance = time x speed).
@@ -601,6 +639,17 @@ namespace KingmakerMountedCombat.Integration
                 SettingsRoot.Instance.AutoStopAfterFirstMoveAction.CurrentValue) * speed;
         }
 
+        // How far the actor may still walk, a step apart, and then attack by itself: at the speed of its mover, or at the one the game counts by.
+        internal float MetresKeepingStandard(UnitEntityData actor, bool counted)
+        {
+            Allocation allocation;
+            if (actor == null || !allocations.TryGetValue(actor, out allocation) || !allocation.Prepared) return 0f;
+            float speed, nominal;
+            ReadSpeeds(actor, out speed, out nominal);
+            return MountedMovementState.SecondsKeepingStandard(Math.Max(allocation.MoveUsed, actor.CombatState.Cooldown.MoveAction),
+                allocation.StandardUsed || actor.UsedStandardAction(), actor.IsMoveActionRestricted()) * (counted ? nominal : speed);
+        }
+
         // PR #70 R1-F6: the allocation is in the state where native grants exactly one frame's tick (MountedMovementState.FirstTickOnly).
         internal bool FirstTickOnly(UnitEntityData actor, bool step, bool singleMove)
         {
@@ -638,6 +687,18 @@ namespace KingmakerMountedCombat.Integration
                 allocation.StandardUsed || actor.UsedStandardAction(), actor.IsMoveActionRestricted(), step, singleMove) > 0f;
         }
 
+        // How far the actor's step can still carry it at its mover's own speed (MountedMovementState.StepMetresLeft). Without a prepared allocation or
+        // readable speeds no number. The cursor asks this: it reads and never settles a step tick.
+        internal float StepMetresLeft(UnitEntityData actor)
+        {
+            Allocation allocation;
+            if (actor == null || !allocations.TryGetValue(actor, out allocation) || !allocation.Prepared) return float.NaN;
+            float speed, nominal;
+            ReadSpeeds(actor, out speed, out nominal);
+            return !SpeedsReadable(speed, nominal, true) ? float.NaN : MountedMovementState.StepMetresLeft(allocation.Movement.MetresStepped, allocation.StepTravelAt(actor.Position),
+                speed, nominal, TurnController.MetersOfFiveFootStep);
+        }
+
         // The actor's step has nothing left but a rounding remnant (MountedMovementState.StepIsSpent). Without a prepared allocation or readable
         // speeds nothing is said. The preview asks this while the pointer moves: it reads and never settles a step tick.
         internal bool StepIsSpent(UnitEntityData actor)
@@ -649,6 +710,8 @@ namespace KingmakerMountedCombat.Integration
             return SpeedsReadable(speed, nominal, true) && MountedMovementState.StepIsSpent(allocation.Movement.MetresStepped, allocation.StepTravelAt(actor.Position),
                 speed, nominal, TurnController.MetersOfFiveFootStep);
         }
+
+        internal float MoverSpeed(UnitEntityData actor) => PhysicalSpeedOf(actor);
 
         private static PropertyInfo Property(string name) => typeof(TurnController).GetProperty(name, Flags) ??
             throw new MissingMemberException(typeof(TurnController).FullName, name);

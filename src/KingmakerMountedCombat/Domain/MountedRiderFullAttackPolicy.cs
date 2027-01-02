@@ -56,6 +56,22 @@ namespace KingmakerMountedCombat.Domain
         internal static bool StepsUpToAttack(bool cursorOffersStep, bool mountHasStep, bool pathReachesEnemy, float nativePathMetres, float remainingStepMetres) =>
             cursorOffersStep && mountHasStep && pathReachesEnemy && nativePathMetres < remainingStepMetres - 0.01f;
 
+        // The way the mount was given needs more than it may walk. Nothing is added: whoever stops a millimetre short does not strike, and the
+        // reach already has its own tolerance.
+        internal static bool WayOutrunsStep(float metresToReach, float remainingStepMetres) => metresToReach > remainingStepMetres;
+
+        // How far a straight leg (x, z) of this length is walked until a point (cx, cz), both seen from its start, is within the radius.
+        internal static float MetresToDisc(float x, float z, float cx, float cz, float radius, float length, out bool arrives)
+        {
+            arrives = cx * cx + cz * cz <= radius * radius;
+            if (arrives || !(length > 0f)) return 0f;
+            var along = (cx * x + cz * z) / length;
+            var aside = cx * cx + cz * cz - along * along;
+            var enters = along - (float)Math.Sqrt(Math.Max(0f, radius * radius - aside));
+            arrives = aside <= radius * radius && enters >= 0f && enters <= length;
+            return arrives ? enters : length;
+        }
+
         // Native's default attack for a hovered enemy (its first allowed variant), for a click whose hover ended before native chose one.
         internal static bool DefaultIsFull(bool changedManually, bool variantChosen, bool fullRoundOrSpellCombat, int estimatedAttacks,
             float cursorPathMetres, float stepMetres) =>

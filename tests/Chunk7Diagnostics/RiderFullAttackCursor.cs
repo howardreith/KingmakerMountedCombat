@@ -12,7 +12,8 @@ using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using TurnBased.Controllers;
 
-namespace UnityEngine { public struct Vector3 { public float x, y, z; public Vector3(float x) { this.x = x; y = z = 0; } } }
+namespace UnityEngine { public struct Vector2 { } public struct Vector3 { public float x, y, z; public Vector3(float x) { this.x = x; y = z = 0; }
+    public static Vector3 operator -(Vector3 a, Vector3 b) => new Vector3(a.x - b.x); public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => new Vector3(a.x + (b.x - a.x) * t); } }
 namespace Kingmaker.Utility { using UnityEngine; public static class GeometryUtils { public static float MechanicsDistance(Vector3 a, Vector3 b) => Math.Abs(a.x - b.x); } }
 namespace Kingmaker.UnitLogic.Commands.Base { public class UnitCommand { public enum CommandType { Standard, Move } public UnitEntityData Executor, TargetUnit; public UnityEngine.Vector3 ApproachPoint; public float ApproachRadius; } }
 namespace Kingmaker.UnitLogic.Commands { public class UnitAttack : UnitCommand { public bool IsFullAttack; public static int EstimateFullAttacks(UnitEntityData unit) => unit.Estimate; } }
@@ -21,7 +22,9 @@ namespace Kingmaker.EntitySystem.Entities
     using UnityEngine;
     public class WeaponBlueprint { public bool IsRanged; }
     public class Weapon { public WeaponBlueprint Blueprint = new WeaponBlueprint(); }
-    public class View { public float Corpulence; }
+    // The way the horse was given is played on the offline table (tests/MountedInteractions/FiveFoot.cs); here it has none.
+    public class Way { public List<Vector3> vectorPath; } public class Agent { public Way Path; public bool NearTheEnd => throw new NotSupportedException("no way is walked here"); }
+    public class View { public float Corpulence; public Agent AgentASP = new Agent(); }
     public class Cooldowns { public float StandardAction, MoveAction; }
     public class CombatState { public Cooldowns Cooldown = new Cooldowns(); }
     public class Commands { public UnitCommand Standard; public UnitCommand GetCommand(UnitCommand.CommandType type) => type == UnitCommand.CommandType.Standard ? Standard : null; }
@@ -55,12 +58,14 @@ namespace TurnBased.Controllers
         public UnitEntityData Unit; public ActionsState ActionsStates = new ActionsState();
         public AttackMode m_AttackMode; public bool m_SmartCursorChangedManually; public int m_CurrentSmartCursorIndex = -1;
         public enum MovementLimit { TwoActions, FiveFootStep, OneAction }
-        public UnitEntityData m_HighlightedUnit; public MovementLimit m_MovementLimit; public bool m_NeedNewPredictions;
+        public UnitEntityData m_HighlightedUnit; public MovementLimit m_MovementLimit; public bool m_NeedNewPredictions, m_ModifyMovementCurrentValue;
         public bool StepLimit { get { return m_MovementLimit == MovementLimit.FiveFootStep; } set { m_MovementLimit = value ? MovementLimit.FiveFootStep : MovementLimit.TwoActions; } }
         // Native's rules over the fields KMC copies from the mount's allocation (CopyGrantedMovementToContext).
         public float TimeMoved, TimeMovedByFiveFootStep, MetersMovedByFiveFootStep; public bool Slow;
         public bool ImmuneAttackOfOpportunityOnDisengage;
         public bool HasFiveFootStep() => !(TimeMoved > 0f && TimeMovedByFiveFootStep == 0f || Slow) && MetersMovedByFiveFootStep < MetersOfFiveFootStep;
+        // An ordinary ride here always has room: how far it may go is not this model's question.
+        public float GetRemainingMovementRange(bool total, bool single) => 30f;
         public float GetRemainingFiveFootStepRange() => MetersOfFiveFootStep - MetersMovedByFiveFootStep;
         public bool EnabledFullAttack => m_AttackMode == AttackMode.FullAttack;
         public class SmartCursorVariant { public bool Enabled; public bool Step; public AttackMode Attack; }
@@ -81,8 +86,29 @@ namespace KingmakerMountedCombat.Integration
     using UnityEngine;
     using KingmakerMountedCombat.Domain;
     internal sealed class Logger { public List<string> Lines = new List<string>(); public void Info(string line) => Lines.Add(line); }
-    internal sealed class Activation { public UnitEntityData Principal, Partner; public TurnController Boundary; }
-    internal sealed class Relationship { public UnitEntityData Rider, Mount; }
+    internal sealed class Activation { public UnitEntityData Principal, Partner; public TurnController Boundary; public bool Split; }
+    internal enum RelationshipState { Mounted, Dismounted }
+    internal sealed class Relationship { public UnitEntityData Rider, Mount; public RelationshipState State; }
+    // The rider's own running order on that enemy, as the production controller answers it.
+    internal sealed class Combat { public UnitEntityData Target; public UnitEntityData OrderedEnemy => throw new NotSupportedException("no way is judged here"); public bool RunsAttackOn(UnitEntityData actor, UnitEntityData target) => target != null && ReferenceEquals(target, Target); }
+    // The test that admits a blow, and a way asked of the horse's mover: here no way is ever judged, because the horse has none (above).
+    internal enum MountedPairNativeAdmissionState { Unavailable, Admitted }
+    internal sealed class MountedPairSingleAttack
+    {
+        internal MountedPairSingleAttack(UnitEntityData target, UnitEntityData rider, UnitEntityData mount, bool riderReach, bool single) { }
+        internal void Init(UnitEntityData unit) { } internal float PairApproachRadius => 0f; internal float DelegatedMoveApproachRadius => 0f;
+        internal MountedPairNativeAdmissionState EvaluateNativeAdmissionAtMountPosition(Vector3 place, Vector3 travel) => throw new NotSupportedException("no way is judged here");
+    }
+    internal static class MountedAgentSteering
+    {
+        internal static float MetresOfTick(Agent agent, Vector3 at, float speed, float tick) => throw new NotSupportedException("no way is judged here");
+        internal static bool TryRead(Agent agent, out List<Vector3> path, out int next, out Vector2 waypoint) => throw new NotSupportedException("no way is judged here");
+    }
+    internal static class PairedAttackClickProbe
+    {
+        internal enum PathOutcome { None, Complete, Partial, Error }
+        internal static PathOutcome Query(Agent agent, Vector3 to, float radius, bool sight, int id, out List<Vector3> points) => throw new NotSupportedException("no way is asked for here");
+    }
     // The production reader over the production movement state; the allocation lookup and the tick are stand-ins (TickDelegated calls Settle,
     // Advance and Begin in this order, checked by scripts/Test-MountedRiderFullAttack.ps1).
     internal sealed partial class MountedMovementStateAdapter
@@ -92,6 +118,12 @@ namespace KingmakerMountedCombat.Integration
         internal bool Current = true; internal float Speed = 8f;
         internal static void MarkStepImmune(TurnController context) { context.ImmuneAttackOfOpportunityOnDisengage = true; }
         private float PhysicalSpeedOf(UnitEntityData mount) => Speed;
+        internal float MoverSpeed(UnitEntityData mount) => Speed;
+        internal bool DecidesFirstTick(UnitEntityData mount) => false;
+        // The speed the step is counted at; the horse's own is the same unless a case says otherwise.
+        internal float Counted = 8f;
+        internal float StepMetresLeft(UnitEntityData mount) { var m = allocations[mount].Movement; return MountedMovementState.StepMetresLeft(m.MetresStepped, m.MetresStepTravelled, Speed, Counted, TurnController.MetersOfFiveFootStep); }
+        internal float MetresKeepingStandard(UnitEntityData mount, bool counted) => MountedMovementState.SecondsKeepingStandard(allocations[mount].Movement.TimeMoved - allocations[mount].Movement.TimeStepped, false, false) * (counted ? Counted : Speed);
         internal bool TryReadCurrentMountTravel(UnitEntityData mount, string grant, bool paired, out float seconds, out string identity)
         {
             Allocation allocation; seconds = 0f; identity = grant;
@@ -116,16 +148,22 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo NativeAttackMode = ResolveField(typeof(TurnController), "m_AttackMode", 0);
         private static readonly FieldInfo NativeMovementLimit = ResolveField(typeof(TurnController), "m_MovementLimit", 0);
         private static readonly FieldInfo NativeNeedNewPredictions = ResolveField(typeof(TurnController), "m_NeedNewPredictions", 0);
+        private static readonly FieldInfo NativeModifyCurrent = ResolveField(typeof(TurnController), "m_ModifyMovementCurrentValue", 0);
+        private TurnController.MovementLimit mirroredGroundLimit = TurnController.MovementLimit.TwoActions; private bool hasMirroredGroundLimit = false;
         private static readonly MethodInfo NativeSetAttackMode = typeof(TurnController).GetMethod("SetAttackMode");
         private static FieldInfo ResolveField(Type type, string name, int token) => type.GetField(name);
         private static MethodInfo ResolveMethod(Type type, string name, int token, Type[] parameters) => type.GetMethod(name, parameters);
         private bool PairedLifecycleEnabled = true;
         private Activation activation; private Relationship relationship; private TurnController partnerContext;
+        private readonly Combat combat = new Combat();
         private MountedMovementStateAdapter movementState = new MountedMovementStateAdapter(); private Logger logger = new Logger();
         private bool horseSelected, hooks = true, mounted = true, strike;
         // The rider sits nearer the enemy than the horse's own position: native asks "must it approach?" from the rider, and measures the path from the horse.
         private float saddle;
         private TurnController SelectedNativeInputContext(TurnController turn) => horseSelected ? partnerContext : turn;
+        // Asked only with a way to judge, which the horse has none of here.
+        private TurnController MovementInputContext(TurnController turn) => partnerContext;
+        private float PairedMountGrantedMetres(TurnController turn, out bool step, out bool single, out string reason, TurnController input) => throw new NotSupportedException("no way is judged here");
         private string CurrentPairedGrant(UnitEntityData rider, UnitEntityData mount) => mounted ? "pair:1" : null;
 
         private const float RiderRadius = 2.5096f, PairRadius = 2.9096f, Step = TurnController.MetersOfFiveFootStep;
@@ -346,6 +384,8 @@ namespace KingmakerMountedCombat.Integration
             Pair(p => p.Move(0.5f, step: true)).Steps(PairRadius + 1f, true, "after half a metre of the step");
             Pair(p => p.Move(1.5f, step: true)).Steps(RiderRadius + 0.6f, true, "with a little of the step left");
             Pair(p => p.partnerContext.Slow = true).Steps(PairRadius + 1f, false, "a horse too slow for a step");
+            var halved = Pair(p => p.movementState.Speed = 4f); halved.Hover(PairRadius + 1f); Check(halved.settled && !halved.HorseSteps, "a horse that moves at half the speed its step is counted at is not sent 1.4 m by a step");
+            halved.movementState.Speed = 8f; halved.Hover(PairRadius + 1f); Check(halved.settled && halved.HorseSteps, "and is, once it is as fast as counted");
             Pair(p => p.rider.Weapon.Blueprint.IsRanged = true).Steps(PairRadius + 1f, false, "an archer");
             // The way to the enemy is blocked: native keeps an older, short path. The horse needs its whole movement to find a way round.
             foreach (var distance in new[] { PairRadius + 0.4f, PairRadius + 1f, PairRadius + 2f })
@@ -458,7 +498,13 @@ namespace KingmakerMountedCombat.Integration
             float? path = 5f; others = Pair(p => p.horseSelected = true); others.turn.m_HighlightedUnit = others.enemy; others.rider.Commands.Standard = new UnitAttack();
             others.AdjustRiderCursorPath(others.turn, ref path);
             Check(path == 5f && others.RiderPathUse(others.turn.ActionsStates, 5f) == 5f, "with the horse selected native reads its own path");
-            others = Pair(); others.turn.m_HighlightedUnit = others.enemy; others.rider.Commands.Standard = new UnitCommand();
+            // The horse's own cursor: its way as native measured it, unless its step cannot carry it that far; then it is a ride.
+            others = Pair(p => p.horseSelected = true); others.partnerContext.m_HighlightedUnit = others.enemy; others.horse.Commands.Standard = new UnitAttack();
+            path = 1.5f; others.AdjustRiderCursorPath(others.partnerContext, ref path); Check(path == 1.5f, "a way within the horse's step stays what it is: " + path);
+            others.movementState.Speed = 4f; others.AdjustRiderCursorPath(others.partnerContext, ref path); Check(path > Step, "at half the counted speed the step carries 1.143 m, and a way of 1.5 m is a ride: " + path);
+            path = 0f; others.movementState.Speed = float.NaN; others.AdjustRiderCursorPath(others.partnerContext, ref path); Check(path == 0f, "in reach nobody moves, whatever is known of the speed: " + path);
+            path = 1.5f; others.AdjustRiderCursorPath(others.partnerContext, ref path); Check(path == 1.5f, "and nothing is changed by a speed that cannot be read: " + path);
+            path = 5f; others = Pair(); others.turn.m_HighlightedUnit = others.enemy; others.rider.Commands.Standard = new UnitCommand();
             others.AdjustRiderCursorPath(others.turn, ref path);
             Check(path == 5f && others.RiderPathUse(others.turn.ActionsStates, 5f) == 5f, "an ability preview is untouched");
             others.rider.Commands.Standard = new UnitAttack(); others.turn.m_HighlightedUnit = null;

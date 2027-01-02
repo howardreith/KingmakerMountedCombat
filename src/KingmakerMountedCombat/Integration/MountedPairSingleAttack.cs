@@ -259,22 +259,23 @@ namespace KingmakerMountedCombat.Integration
         {
             UnitEntityData target = Target;
             var planned = AllAttacks.Count == 0 ? null : PlannedAttack;
-            if (!usesMountedRiderReach || Executor != rider || rider == null || mount?.View == null || target?.View == null || planned == null)
+            // The mount's own attack is asked from where the mount would stand, with its own reach.
+            if (rider == null || mount?.View == null || target?.View == null || planned == null || Executor != (usesMountedRiderReach ? rider : mount))
                 return MountedPairNativeAdmissionState.Unavailable;
             var radius = mount.View.Corpulence + target.View.Corpulence + planned.WeaponRange;
             var turn = MountedHeading.TurnDegrees(mount.Orientation, travel.x, travel.z);
-            var executorPosition = mountPosition + RotateAboutVertical(rider.Position - mount.Position, turn);
-            var eye = mountPosition + RotateAboutVertical(rider.EyePosition - mount.Position, turn);
+            var executorPosition = mountPosition + RotateAboutVertical(Executor.Position - mount.Position, turn);
+            var eye = mountPosition + RotateAboutVertical(Executor.EyePosition - mount.Position, turn);
             var pairDistance = GeometryUtils.MechanicsDistance(mountPosition, target.Position);
             if (pairDistance > radius + MountedCombatSpatialPolicy.RangeTolerance) return MountedPairNativeAdmissionState.OutsidePairRange;
             var executorDistance = GeometryUtils.MechanicsDistance(executorPosition, target.Position);
-            float nativeRadius;
-            if (!MountedCombatSpatialPolicy.TryCalculateNativeExecutorAdmissionRadius(radius, pairDistance, executorDistance, out nativeRadius))
+            var nativeRadius = radius;
+            if (usesMountedRiderReach && !MountedCombatSpatialPolicy.TryCalculateNativeExecutorAdmissionRadius(radius, pairDistance, executorDistance, out nativeRadius))
                 return MountedPairNativeAdmissionState.UnsupportedExecutorOffset;
             if (!projectionMinimum.HasValue) projectionMinimum = ProperFlankingReach.MinimumDistance(this, target);
             var point = ApproachPoint;
             if (projectionMinimum.Value > 0f && (point.Equals(target.Position) ||
-                point.Equals(ReachPointAt(rider.Position, target.Position, ApproachRadius, projectionMinimum.Value))))
+                point.Equals(ReachPointAt(Executor.Position, target.Position, ApproachRadius, projectionMinimum.Value))))
             {
                 point = ReachPointAt(executorPosition, target.Position, nativeRadius, projectionMinimum.Value);
             }

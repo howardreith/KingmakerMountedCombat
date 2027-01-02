@@ -89,7 +89,8 @@ The game still plans every attack and pays every cost. No cooldown, attack list 
 - When the game offers the attack with a five-foot step, its path ends in the rider's reach of that enemy (the game's own question before
   it accepts a click) and fits in what is left of the horse's step, the horse takes the step limit until the order ends. The game's own
   step rules then apply to the horse. The path on the ground is drawn again to match. When the way is blocked the game keeps an older
-  path, which leads elsewhere: then the horse has its whole movement to find a way round, as before.
+  path, which leads elsewhere: then the cursor offers no step. If the way the horse is really given needs more than the step that was offered,
+  the order is refused before anybody moves or pays, and the cursor offers the ride ([details](STEP-PREVIEW-AND-EXECUTION.md)).
 - During any five-foot step of the horse, ordered in whichever way, the rider's turn carries the game's own mark that a step does not
   provoke for leaving reach, and for one tick more, because the seat follows the horse a tick later. Before, only the horse was covered:
   an enemy that lost reach of the rider could attack the rider.
@@ -126,7 +127,7 @@ itself is not installed on this computer, so it was not read again.
   step and the horse rides. The rider's attack is still full.
 - **A detour.** If the approach has to go around something the preview did not show and rides more than a step, the cursor can show
   Full and the rider makes one attack. The log line names the reason.
-- **A step may stay on the ground cursor after a single attack.** Found by reading, not confirmed: if the pointer crosses another unit during
+- **A step may stay on the ground cursor after a single attack.** *Reproduced and repaired after 0.3.9 ([details](STEP-PREVIEW-AND-EXECUTION.md)).* Found by reading: if the pointer crosses another unit during
   the attack and then returns to the ground, the horse's preview may offer only a step. Right-click changes it.
 - **Reach weapons and Lunge** use the same distances as before.
 

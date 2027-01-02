@@ -263,9 +263,11 @@ public static class MountedPresentationProbe {
   Check(Write(mountMove,34f)==34f,"U01: paired activation disabled projects nothing");
   Set(a.Participant,"settings",Settings());
   // Five-foot: the fill offers native's step only through the same closure.
-  var fill=a.Participant.GetType().GetMethod("FillPairedMountStates",F);var fillCalls=Calls(fill);
+  // Since the step work (KI06A) the fill hands the states to RebaseActions, which every other reader of the mount's actions uses too.
+  var fills=Calls(a.Participant.GetType().GetMethod("FillPairedMountStates",F)).Any(c=>c.EndsWith(".RebaseActions",StringComparison.Ordinal));
+  var fillCalls=Calls(a.Participant.GetType().GetMethod("RebaseActions",F));
   var promise=fillCalls.IndexOf("MountedMovementDisplayPolicy.PromisesFiveFootStep");var step=fillCalls.IndexOf("TurnController.HasFiveFootStep");
-  Check(promise>=0&&step>=0&&step<promise,"U01: the rider-selected fill promises a five-foot step only through PromisesFiveFootStep over native HasFiveFootStep");
+  Check(fills&&fillCalls.Count(c=>c=="TurnController.HasFiveFootStep")==1&&promise>=0&&step>=0&&step<promise,"U01: the rider-selected fill promises a five-foot step only through PromisesFiveFootStep over native HasFiveFootStep");
   Check(!Calls(a.Participant.GetType().GetMethod("ProjectUsableMoveDistance",F)).Any(c=>c.Contains("set_")||c.Contains("Advance")||c.Contains("Cooldown")),
    "U01: the projection calls no setter, Advance or cooldown member");
  }

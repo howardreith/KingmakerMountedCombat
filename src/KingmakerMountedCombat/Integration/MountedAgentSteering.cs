@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Reflection;
+using Kingmaker.Utility;
 using Kingmaker.View;
 using UnityEngine;
 
@@ -28,8 +29,62 @@ namespace KingmakerMountedCombat.Integration
         // PR-2 round 24 (R22-F2, R23-F1): the installed direction-rule facts (TickMovement IL_00bd-00e1 and IL_0280-02a9).
         private static readonly FieldInfo FirstTickField = Field(typeof(UnitMovementAgent), "m_FirstTick", 0x040011AD, typeof(bool));
         private static readonly FieldInfo Velocity = Field(typeof(UnitMovementAgent).BaseType, "m_Velocity", 0x040011D1, typeof(Vector3));
+        private static readonly MethodInfo SetWaypoint = Method("SetWaypoint", 0x060018BA);
+        private static readonly MethodInfo SetMoveDirection = typeof(UnitMovementAgent).BaseType?.GetProperty("MoveDirection", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)?.GetSetMethod(true);
         private static readonly PropertyInfo MaxSpeed = typeof(UnitMovementAgent).GetProperty("MaxSpeed",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        private static void PassTo(UnitMovementAgent agent, int next) => SetWaypoint.Invoke(agent, new object[] { next });
+        private static void TurnTo(UnitMovementAgent agent, Vector2 direction) => SetMoveDirection.Invoke(agent, new object[] { direction });
+
+        private static MethodInfo Method(string name, int token)
+        {
+            var method = typeof(UnitMovementAgent).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly, null, new[] { typeof(int) }, null);
+            return method != null && method.MetadataToken == token && method.ReturnType == typeof(void) ? method : null;
+        }
+
+        // What a place may be off and still be the same one: native itself passes a point nearer than this.
+        private const float SamePlaceMetres = 0.0001f;
+        // A turn by less than a degree costs nothing worth a frame.
+        private const float StraightOnCosine = 0.99985f;
+
+        // The offer for an attack counts the metres of the way. The installed mover does not walk exactly these: it stands a whole frame on a point
+        // named twice, runs past a corner to the end of its frame, and comes round by halves, each time as much as it goes in a frame. So the mount that
+        // is carried to an ordered attack is kept to its way: points where it stands are passed at once (as TickMovement does in force mode), at a
+        // point it turns to the next one (as TickMovement does at the start of a way in combat), and the tick before a corner ends there. Speed and
+        // charge stay native's own, a metre for a metre. firstTick: the tick that a provisional request decides on. It stays native's, but for the
+        // start of the way named again. Without the exact members, and for a forced line, nothing is touched.
+        internal static float KeepToWay(UnitMovementAgent agent, Vector3 at, bool firstTick, float speed, float tick)
+        {
+            List<Vector3> path; int next; Vector2 waypoint;
+            if (agent == null || SetWaypoint == null || SetMoveDirection == null || ForceMode == null || (bool)ForceMode.GetValue(agent) ||
+                !TryRead(agent, out path, out next, out waypoint) || next < 1 || next >= path.Count) return tick;
+            var here = at.To2D();
+            while (next < path.Count - 1 && Vector2.Distance(path[next].To2D(), here) <= (firstTick ? 0f : SamePlaceMetres)) PassTo(agent, ++next);
+            if (firstTick) return tick;
+            var ahead = path[next].To2D() - here; var metres = ahead.magnitude;
+            if (metres > SamePlaceMetres && Vector2.Distance(path[next - 1].To2D(), here) <= 2f * SamePlaceMetres) TurnTo(agent, ahead / metres);
+            return EndAtCorner(path, next, here, speed, tick);
+        }
+
+        // The same tick asked for beforehand, in metres: how far it brings a mount that is kept to its way.
+        internal static float MetresOfTick(UnitMovementAgent agent, Vector3 at, float speed, float tick)
+        {
+            List<Vector3> path; int next; Vector2 waypoint;
+            if (agent == null || SetWaypoint == null || SetMoveDirection == null || ForceMode == null || (bool)ForceMode.GetValue(agent) ||
+                !TryRead(agent, out path, out next, out waypoint) || next < 1 || next >= path.Count) return speed * tick;
+            var here = at.To2D();
+            while (next < path.Count - 1 && Vector2.Distance(path[next].To2D(), here) <= SamePlaceMetres) next++;
+            return speed * EndAtCorner(path, next, here, speed, tick);
+        }
+
+        private static float EndAtCorner(List<Vector3> path, int next, Vector2 here, float speed, float tick)
+        {
+            var ahead = path[next].To2D() - here; var metres = ahead.magnitude;
+            if (next == path.Count - 1 || !(speed > 0f) || !(speed * tick > metres)) return tick;
+            var after = path[next + 1].To2D() - path[next].To2D();
+            return metres > 0f && after.magnitude > 0f && Vector2.Dot(ahead / metres, after / after.magnitude) >= StraightOnCosine ? tick : metres / speed;
+        }
 
         private static FieldInfo Field(System.Type owner, string name, int token, System.Type type)
         {

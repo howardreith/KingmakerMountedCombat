@@ -20,19 +20,22 @@ with 12,000 walks.
 
 ## Rule
 
-`MountedMovementState.StepIsSpent`: when the mount can travel 0.1 mm or less, its step is used up. That is a choice, not a limit of the engine: the measured remnants reach four times the floor of 0.01 mm. Two places ask it:
+`MountedMovementState.StepIsSpent`: when the mount can travel 0.1 mm or less, its step is used up. That is a choice, not a limit of the engine: the measured remnants reach four times the floor of 0.01 mm. Three places ask it:
 
 - a new order to ride (`CanMovePairedMount`), which is then refused in its own words;
-- the preview of that order while the rider is selected, which no longer shows the step as available. The question only reads; it settles no movement. With the mount selected the game draws its own preview, which may still show the step.
+- the preview of that order while the rider is selected, which no longer shows the step as available. The question only reads; it settles no movement;
+- the mount's own turn, which the game reads while the mount is selected (`CopyGrantedMovementToContext`, Remediation II). It is told that the step is used up. Before, a remnant of 0.0000002 m was enough for the game to keep the step cursor
+  and show a step that no order could make. The mod's own count stays exact: the value shown is not read back when the order ends, and a save holds what was charged (`FiveFoot.Remnant`).
 
 Nothing else has the tolerance. An order under way, the click on an enemy and its approach, costs, saves and ordinary moves are as before. An ordinary move needs none: it has no such floor and uses up its own remnant.
 
-Farther than 1000 m from the origin the positions are coarser than 0.1 mm and the old message could still come. Whether an area of the game reaches that far was not checked.
+Farther out the positions are coarser: two neighbouring values are 0.12 mm apart at 1500 m and 0.49 mm at 8000 m, more than the 0.1 mm of this rule. No distance is claimed at which the old message becomes impossible or possible. What was
+sampled, and how to repeat it, is in [the step's preview](STEP-PREVIEW-AND-EXECUTION.md#rounding-far-from-the-middle-of-a-map). Whether an area of the game reaches that far was not checked.
 
 ## Check
 
 `tests/Finalize3MovementEconomyTests.cs` holds the numbers of that game, both sides of the limit for each counter, and 12,000 walks on float positions. The attack path harness runs the mod's own
-admission with a used mount and a fresh rider, and asks during an unsettled step. The lifecycle contract test reads the built DLL: in the four classes that hold orders and movement, only the two places above ask.
+admission with a used mount and a fresh rider, and asks during an unsettled step. The lifecycle contract test reads the built DLL: in the four classes that hold orders and movement, only the three places above ask.
 
 The remnant depends on the lengths of the frames, so a game cannot be made to show it on demand. `turnwalk-controls` passed on `de3df031` (run 52434195428, OLD LAPTOP): the order after the step was refused in its own words with nobody moved,
 and the pair rode 3.69 m in its next turn. That step ended at its limit without a remnant, so the run shows that the refusal and the movement are intact, not the corrected case itself.

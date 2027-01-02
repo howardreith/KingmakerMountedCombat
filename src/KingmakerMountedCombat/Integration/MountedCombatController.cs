@@ -888,6 +888,8 @@ namespace KingmakerMountedCombat.Integration
                     command.ProvisionalApproachEnded = why => RefuseEndedProvisionalApproach(command, why);
                     if (provisional.TargetUnconsciousAtClick) command.AdmitTargetUnconsciousWhenOrdered();
                 }
+                command.Ended = unifiedTurn.ReofferUnpaidAttack;
+                if (action == MountedCombatActionKind.RiderMelee || action == MountedCombatActionKind.MountPrimaryNatural) command.StepRefused = EndsUnkeptStep;
                 if (automaticOrigin)
                 {
                     // Review R4-F2, PR-1 round 11: the automatic order's one current admission decision, asked by its own command at every
@@ -4104,6 +4106,21 @@ namespace KingmakerMountedCombat.Integration
         {
             observedStockRequest.Clear();
             groundOrderClickApproach = null;
+        }
+
+        // The pair's turn holds the mount before its first step tick when that step cannot keep the cursor's promise.
+        internal bool RunsAttackOn(UnitEntityData actor, UnitEntityData target) => actor != null && target != null && HasActiveCommand && activeCommand.ActionActor == actor &&
+            activeCommand.TargetUnit == target;
+        // Whose ordered attack is under way, the rider's or the mount's own. A charge is none: it pays for its travel in its own way.
+        internal UnitEntityData OrderedAttacker => HasActiveCommand && !activeCommand.ChargeMode ? activeCommand.ActionActor : null;
+        internal UnitEntityData OrderedEnemy => OrderedAttacker == null ? null : activeCommand.TargetUnit;
+        private bool EndsUnkeptStep()
+        {
+            var why = unifiedTurn.TakeStepRefusal();
+            if (why == null) return false;
+            LastFeedback = why;
+            ShowStockFeedback();
+            return true;
         }
 
         private void ShowStockFeedback()

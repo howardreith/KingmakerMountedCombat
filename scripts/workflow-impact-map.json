@@ -1064,9 +1064,12 @@
         "src/KingmakerMountedCombat/Integration/MountedMovementStateAdapter.MountMetres.cs",
         "tests/MountedRiderFullAttackPolicyTests.cs",
         "tests/Chunk7Diagnostics/RiderFullAttackCursor.cs",
-        "scripts/Test-MountedRiderFullAttack.ps1"
+        "scripts/Test-MountedRiderFullAttack.ps1",
+        "tests/MountedInteractions/FiveFoot.cs",
+        "scripts/Test-FiveFootScenarios.ps1"
       ],
       "focusedTests": [
+        "Test-FiveFootScenarios.ps1",
         "Test-MountedRiderFullAttack.ps1",
         "Test-MmrAttackOrdersNativeContract.ps1",
         "Test-PairedActivationContracts.ps1",
@@ -1081,7 +1084,9 @@
         "the mount's own attack-mode default (PairedMovementInputPolicy.cs)"
       ],
       "safetyChecks": [
-        "the game plans every attack and pays every cost: these rules only answer its movement question and correct the path its cursor reads"
+        "the game plans every attack and pays every cost: these rules only answer its movement question and correct the path its cursor reads",
+        "a step never walks more than the game's 2.286 m",
+        "no action is paid for a refused or dropped click"
       ]
     },
     {

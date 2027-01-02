@@ -50,7 +50,15 @@ namespace UnityEngine
         public static Vector3 operator *(Quaternion q, Vector3 v) { var r = q.yaw * Math.PI / 180.0; return new Vector3((float)(v.x * Math.Cos(r) + v.z * Math.Sin(r)), v.y, (float)(-v.x * Math.Sin(r) + v.z * Math.Cos(r))); }
     }
     public class Object { public static int DestroyCount; public static void Destroy(object target) { DestroyCount++; } }
-    public struct Vector2 { public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; } }
+    public struct Vector2
+    {
+        public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; }
+        public float magnitude => (float)Math.Sqrt(x * x + y * y);
+        public static Vector2 operator -(Vector2 a, Vector2 b) => new Vector2(a.x - b.x, a.y - b.y);
+        public static Vector2 operator /(Vector2 a, float by) => new Vector2(a.x / by, a.y / by);
+        public static float Distance(Vector2 a, Vector2 b) => (a - b).magnitude;
+        public static float Dot(Vector2 a, Vector2 b) => a.x * b.x + a.y * b.y;
+    }
 
     // PR #70 R5-F2 (round 6): a unit view's GameObject, the identity native ClickUnitHandler.OnClick receives (engine boundary).
     public sealed class GameObject
@@ -122,6 +130,7 @@ namespace Kingmaker.Utility
     {
         public static float SqrMechanicsDistance(Vector3 a, Vector3 b) { var dx = a.x - b.x; var dz = a.z - b.z; return dx * dx + dz * dz; }
         public static float MechanicsDistance(Vector3 a, Vector3 b) => (float)Math.Sqrt(SqrMechanicsDistance(a, b));
+        public static UnityEngine.Vector2 To2D(this Vector3 v) => new UnityEngine.Vector2(v.x, v.z);
     }
 }
 
@@ -474,6 +483,7 @@ namespace Kingmaker.EntitySystem.Entities
         public bool IsSurprising() => Surprising;
         public bool IsActingSurpriseCommands() => false;
         public bool UsedStandardAction() => !HasStandard || CombatState.Cooldown.StandardAction > 0f;
+        public bool UsedTwoMoveAction() => CombatState.Cooldown.MoveAction > (IsMoveActionRestricted() ? 0f : 3f);
         public bool IsAbleToAct() => Descriptor.State.CanAct;
         public bool HasMoveAction() { throw new NotSupportedException("Standing up is not modelled."); }
         // PR #70 R1-F9: an ordinary (full) plan whose first attack uses another weapon than a single attack would.
@@ -1595,6 +1605,8 @@ namespace KingmakerMountedCombat.Integration
     using TurnBased.Controllers;
     using Kingmaker;
     using Harness;
+    using Kingmaker.View;
+    using Vector2 = UnityEngine.Vector2;
 
     /* PROBE_CLASS */
 
@@ -1610,6 +1622,17 @@ namespace KingmakerMountedCombat.Integration
             return path != null;
         }
         internal static float PhysicalSpeed(Kingmaker.View.UnitMovementAgent agent) => agent == null ? float.NaN : agent.MaxSpeed;
+        // The ACTUAL KeepToWay over the facade agent: the exact members it asks for, and the two native effects it uses (SetWaypoint's cursor and
+        // cached waypoint, the heading). The game's own mover plays it in tests/MountedInteractions/FiveFoot.cs.
+        private static readonly object Member = new object(), SetMoveDirection = Member;
+        // The exact member is not there: KeepToWay touches nothing, and the tick goes as the native mover steers it alone.
+        internal static bool WayMemberMissing;
+        private static object SetWaypoint => WayMemberMissing ? null : Member;
+        private sealed class ForceModeFact { public object GetValue(Kingmaker.View.UnitMovementAgent agent) => agent.ForceModeForHarness; }
+        private static readonly ForceModeFact ForceMode = new ForceModeFact();
+        private static void PassTo(Kingmaker.View.UnitMovementAgent agent, int next) { agent.NextPointIndex = next; agent.NextWaypoint = agent.Path.vectorPath[next].To2D(); }
+        private static void TurnTo(Kingmaker.View.UnitMovementAgent agent, UnityEngine.Vector2 direction) { agent.MoveDirection = direction; }
+        /* STEERING_KEEP_TO_WAY */
         // Round 22 (R20-F1): makes the steering read fail (as a contained failed read of the installed fields does).
         internal static bool SteeringUnreadable;
         // Round 24: the direction-rule facts (the production reader: MountedAgentSteering.TryReadDirectionFacts); DirectionFactsUnreadable fails it.
@@ -1700,6 +1723,7 @@ namespace KingmakerMountedCombat.Integration
             relationship.Rider = rider; relationship.Mount = mount; relationship.CombatOwner = combat;
         }
         internal PairedActivation<UnitEntityData, TurnController> Activation => activation;
+        internal UnitEntityData OrderedAttackerForHarness => (relationship.CombatOwner as MountedCombatController)?.OrderedAttacker;
         internal TurnController PartnerContextForHarness => partnerContext;
         // Engine boundary: native Prepare of this context; its prefix is the ACTUAL BeginPairedPreparation.
         internal bool NativePrepare(TurnController turn) => BeginPairedPreparation(turn);
@@ -1840,6 +1864,8 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_TURN_PROPERTY */
         /* ADAPTER_TURN_FIELD */
         /* ADAPTER_COPY_TO_CONTEXT */
+        /* ADAPTER_SHOWS_SPENT */
+        /* ADAPTER_CHARGED_STEP */
         private TurnController preparingTurn;
         internal string AllocationGrantIdentity(UnitEntityData mount) => Get(mount).GrantIdentity;
         /* ADAPTER_BEGIN_GRANTED */
@@ -2336,6 +2362,12 @@ namespace Harness
             public UnitEntityData Unaddressable;
             // Production: PairedRiderFullAttack.cs, tested in RiderFullAttackCursor.cs.
             public string DescribeRiderAttackPlan(UnitAttack attack) => "horseTravel=0.00";
+            // Production: PairedActivationControls.cs, tested in the offline table (FiveFoot.OfferedAgain).
+            public void ReofferUnpaidAttack(UnitEntityData actor) { Reoffered.Add(actor); }
+            public readonly List<UnitEntityData> Reoffered = new List<UnitEntityData>();
+            // Production: PairedRiderFullAttack.cs, tested there too (FiveFoot.Stale). No step is promised here.
+            public string StepRefusal;
+            public string TakeStepRefusal() { var why = StepRefusal; StepRefusal = null; return why; }
             public bool CanAddressActor(UnitEntityData actor, TurnBased.Controllers.TurnController turn) =>
                 Participant != null ? Participant.CanAddressActor(actor, turn) : actor != Unaddressable && (turn == null || turn.Unit == null || true);
 
@@ -2359,7 +2391,7 @@ namespace Harness
             {
                 var mount = Participant?.Activation.Partner;
                 if (Participant == null || !Participant.CanAddressActor(mount, turn)) { deltaTime = 0f; LastMovementObservation = "mount-not-addressable"; return; }
-                LastMovementObservation = Participant.movementState.TickDelegated(Participant.MovementInputContextForHarness(turn), mount, ref deltaTime);
+                LastMovementObservation = Participant.movementState.TickDelegated(Participant.MovementInputContextForHarness(turn), mount, ref deltaTime, Participant.OrderedAttackerForHarness);
             }
         }
         internal sealed class HarnessAvailability { public bool IsAllowed; public string Feedback; }
@@ -2424,6 +2456,7 @@ namespace Harness
         internal MountedCombatActionKind ArmedAction { get; private set; }
         internal MountedCombatActionKind RiderPrimaryAction = MountedCombatActionKind.RiderMelee;
         public bool HasActiveCommand => activeCommand != null && !activeCommand.IsFinished;
+        /* CONTROLLER_ORDERED_ATTACKER */
         private MountedCombatActionKind ResolveRiderPrimaryAction() => RiderPrimaryAction;
         // PR #70 R6-F7 (round 9): a failure injected inside the commit's transfer (after the previous order's state was retired, before the new
         // order owns its command and carrier).
@@ -2553,6 +2586,7 @@ namespace Harness
         private readonly MountedAutomaticAttackGate automaticGate = new MountedAutomaticAttackGate();
         // The player-facing warning (production: EventBus IWarningNotificationUIHandler.HandleWarning(LastFeedback)), captured here.
         private void ShowStockFeedback() => Warnings.Add(LastFeedback);
+        /* ENDS_UNKEPT_STEP */
         // MountedInteractionJournal.cs, whose own harness compiles the production body.
         private void WarnPlayer(string message, MountedCombatRejectionCode code) { LastFeedback = message; LastRejectionCodes = new[] { code }; ShowStockFeedback(); }
         private void TryLog(Func<string> line) { try { var text = line(); if (text.StartsWith("Mounted charge ", StringComparison.Ordinal)) Log.Add(text); } catch (Exception) { } }
@@ -14290,6 +14324,7 @@ namespace Harness
             foreach (var kase in new[] { "multi-skip, 0.245 m of physical step travel left", "interior corner, 0.10 m left" })
             {
                 var corner = kase.StartsWith("interior");
+                MountedAgentSteering.WayMemberMissing = !corner;   // skipping points is native's alone
                 var c = FirstTickPair(0.095f, 1f / 60f, false, false, true);
                 var w = c.World;
                 w.NativeDenialCompletesMovement = true;
@@ -14352,6 +14387,7 @@ namespace Harness
                         (order.StruckTargets.Count > 0 ? "strike" : order.IsFinished ? "ended " + order.EndCause + " (native force-finish " + order.NativeApproachEndedCount + "), no strike" : "live") +
                         " [" + tickLine.Substring(Math.Max(0, tickLine.IndexOf("stepExecutable(", StringComparison.Ordinal))) + "]";
                 }
+                MountedAgentSteering.WayMemberMissing = false;
                 Check(ok, "R13-F5/R15-F2 (round 16) later delegated step tick, " + kase + ": " + detail);
             }
 
@@ -14793,8 +14829,12 @@ namespace Harness
             foreach (var kase in new[] { "A interior waypoint, affordable end", "B native counter nearly exhausted", "C affordable completion (control)",
                 "A2 interior waypoint, affordable end, steering unreadable", "B2 native counter nearly exhausted, steering unreadable",
                 "A3 interior waypoint, affordable end, zero combat angular speed, aligned", "A4 interior waypoint, affordable end, zero combat angular speed, not aligned",
-                "A5 successive planar waypoints (0.045, 0), (0.095, 0.015), (0.097, 0.015), zero combat angular speed, +X heading" })
+                "A5 successive planar waypoints (0.045, 0), (0.095, 0.015), (0.097, 0.015), zero combat angular speed, +X heading",
+                "A5 the same points, kept to its way" })
             {
+                var kept = kase.EndsWith("kept to its way");
+                // A4 and A5 are about a heading and a corner that native's steering alone meets; kept to its way the mount never comes to them so.
+                MountedAgentSteering.WayMemberMissing = !kept && (kase.StartsWith("A4") || kase.StartsWith("A5"));
                 var unreadable = kase.Contains("steering unreadable");
                 var zeroAngular = kase.Contains("zero combat angular");
                 var notAligned = kase.Contains("not aligned");
@@ -14859,7 +14899,7 @@ namespace Harness
                     var selectedAt = stepPart.IndexOf(";selected=", StringComparison.Ordinal);
                     var selectedWaypoint = selectedAt < 0 ? "-" : stepPart.Substring(selectedAt + 10, Math.Min(20, stepPart.Length - selectedAt - 10)).Split(',')[0];
                     var later = new List<string>();
-                    for (var i = 0; i < 6 && !order.IsFinished && order.StruckTargets.Count == 0; i++)
+                    for (var i = 0; i < (kept ? 60 : 6) && !order.IsFinished && order.StruckTargets.Count == 0; i++)
                     {
                         var beforeLater = w.Horse.Position;
                         Frame(c);
@@ -14875,6 +14915,7 @@ namespace Harness
                     // (A) ends within the moving frame through the product's target-drift repath (the fixture's 256 m translation of the target exceeds
                     // TargetRepathDistance): BeginDelegatedMove finds no legal route within the remaining movement: Cancelled, "validated approach expired",
                     // movement used spent, no strike, the rider's Standard unspent (owner amendment 1), no native force-finish.
+                    else if (kept) ok &= selectedWaypoint == "waypoint#1(interior)" && Math.Abs(travel - 0.045f) < 2e-5f && after.z == pose.z && order.IsFinished;
                     else if (kase.StartsWith("A")) ok &= returned > 0f && selectedWaypoint == "waypoint#1(interior)" && travel >= PairedAttackClickProbe.StepMinimumDisplacementMetres && travel <= physicalLeft && after.x > pose.x &&
                         order.IsFinished && order.StruckTargets.Count == 0 && order.EndCause == MountedAttackEndCause.Cancelled && order.EndCauseDetail == "validated approach expired" &&
                         order.NativeApproachEndedCount == 0 && order.RouteArrivalContradictionCount == 0 && w.Rider.CombatState.Cooldown.StandardAction == 0f &&
@@ -14888,7 +14929,7 @@ namespace Harness
                         " mm, " + (toEndAfter * 1000f).ToString("0.######") + " mm from the end); physical step travel " + physicalBefore.ToString("R") + " -> " + physicalAfter.ToString("R") + " m, native counter " + nativeBefore.ToString("R") +
                         " -> " + nativeAfter.ToString("R") + " m; later frames [" + string.Join("; ", later.ToArray()) + "]; disposition " + disposition + " [" + stepPart + "]";
                 }
-                MountedAgentSteering.SteeringUnreadable = false;
+                MountedAgentSteering.SteeringUnreadable = false; MountedAgentSteering.WayMemberMissing = false;
                 Check(ok, "R20-F1 (rounds 21-22) later delegated step tick at X = 256 m with the end within the physical remainder, " + kase + ": " + detail);
             }
 
@@ -14902,8 +14943,12 @@ namespace Harness
             // #1 stays selected and the off-axis steering tick at angular speed 0 is refused (zero, no debit); d2 follow true: installed skipping and
             // the direct direction: waypoint #3 is selected at 0.010 s and the mount moves straight toward it, no turn.
             foreach (var kase in new[] { "a diagonal, steering tick, forward-collinear", "b off-axis waypoint, steering tick (a genuine turn)", "c first tick of a new path at rest, off-axis waypoint (first-tick snap)",
-                "d1 R22-F2 route, follow false (no skipping)", "d2 R22-F2 route, follow true (skipping, direct direction)" })
+                "d1 R22-F2 route, follow false (no skipping)", "d2 R22-F2 route, follow true (skipping, direct direction)",
+                "b off-axis waypoint, kept to its way", "d1 R22-F2 route, follow false, kept to its way", "d2 R22-F2 route, follow true, kept to its way" })
             {
+                // Kept to its way the mount faces the next point before it goes, and ends a tick at the corner: no turn is left, nothing is skipped.
+                var kept = kase.EndsWith("kept to its way");
+                MountedAgentSteering.WayMemberMissing = !kept && (kase.StartsWith("b") || kase.StartsWith("d"));
                 var c = FirstTickPair(0.095f, 0.010f, false, false, true);
                 var w = c.World;
                 w.NativeDenialCompletesMovement = true;
@@ -14969,15 +15014,16 @@ namespace Harness
                     }
                     var disposition = order.StruckTargets.Count > 0 ? "strike" : !order.IsFinished ? "live" : "ended (" + order.EndCause + "(" + order.EndCauseDetail + "); native force-finish disposition " + order.NativeApproachEndedCount + ")";
                     // the shift's direction against the selected waypoint's offset (sine of the angle between them)
-                    var selectedPoint = kase.StartsWith("d2") ? points[3] : points[1];
+                    var selectedPoint = kase.StartsWith("d2") && !kept ? points[3] : points[1];
                     var ox = selectedPoint.x - pose.x; var oz = selectedPoint.z - pose.z; var sx = after.x - pose.x; var sz = after.z - pose.z;
                     var sine = travel > 0f ? Math.Abs(sx * oz - sz * ox) / (travel * (float)Math.Sqrt(ox * ox + oz * oz)) : 1f;
-                    var refused = kase.StartsWith("b") || kase.StartsWith("d1");
+                    var refused = !kept && (kase.StartsWith("b") || kase.StartsWith("d1"));
                     ok = firstDebit.StartsWith("committed:order:") && tickLine.Contains("stepExecutable(") && physicalAfter <= 1.524f && nativeAfter <= 1.524f &&
                         Math.Abs((physicalAfter - physicalBefore) - travel) < 1e-6f && Math.Abs((nativeAfter - nativeBefore) - returned * 9f) < 1e-6f && order.StruckTargets.Count == 0 &&
                         tickLine.Contains(refused ? ";result=Unestablished)" : ";result=Bounded)");
                     if (refused) ok &= returned == 0f && travel == 0f && physicalAfter == physicalBefore && nativeAfter == nativeBefore && order.IsFinished && order.NativeApproachEndedCount == 1 &&
                         selectedWaypoint == "waypoint#1(interior)" && tickLine.Contains(";rule=steering;");
+                    else if (kept) ok &= selectedWaypoint == "waypoint#1(interior)" && sine < 1e-5f && sx > 0f && Math.Abs(travel - (kase.StartsWith("b") ? 0.09f : (float)Math.Sqrt(0.004f))) < 1e-5f;
                     else if (kase.StartsWith("a")) ok &= returned > 0f && selectedWaypoint == "waypoint#1(interior)" && tickLine.Contains(";rule=steering;") && tickLine.Contains("forwardCollinear=True") &&
                         sx == sz && sx > 0f && travel > 0.085f && travel <= physicalLeft;
                     else if (kase.StartsWith("c")) ok &= returned > 0f && selectedWaypoint == "waypoint#1(interior)" && tickLine.Contains(";rule=direct;") && sine < 1e-5f && sx > 0f && travel > 0.085f && travel <= physicalLeft;
@@ -14989,6 +15035,7 @@ namespace Harness
                         sine.ToString("0.########") + "); physical step travel " + physicalBefore.ToString("R") + " -> " + physicalAfter.ToString("R") + " m, native counter " + nativeBefore.ToString("R") + " -> " +
                         nativeAfter.ToString("R") + " m; later frames [" + string.Join("; ", later.ToArray()) + "]; disposition " + disposition + " [" + stepPart + "]";
                 }
+                MountedAgentSteering.WayMemberMissing = false;
                 Check(ok, "R22-F2/R23-F1 (round 24) later delegated step tick under the installed direction rule, " + kase + ": " + detail);
             }
 
@@ -19550,15 +19597,25 @@ namespace Harness
 
         private static void R39PassedDuplicate()
         {
-            foreach (var mode in new[] { "source still interior", "both passed prefix duplicate", "both passed predecessor duplicate",
-                "predecessor duplicate displaced before passage", "predecessor duplicate absolute placement", "prefix duplicate source completed" })
+            const string Kept = ", kept to its way";
+            foreach (var kase in new[] { "source still interior", "both passed prefix duplicate", "both passed predecessor duplicate",
+                "predecessor duplicate displaced before passage", "predecessor duplicate absolute placement", "prefix duplicate source completed",
+                "source still interior" + Kept, "both passed prefix duplicate" + Kept, "prefix duplicate source completed" + Kept,
+                "both passed prefix duplicate and nobody displaced" + Kept })
             {
+                var kept = kase.EndsWith(Kept); var mode = kept ? kase.Substring(0, kase.Length - Kept.Length) : kase;
                 var duringPrefix = mode == "source still interior";
                 var absolute = mode == "predecessor duplicate absolute placement";
                 var displaced = mode == "predecessor duplicate displaced before passage" || absolute;
                 var duplicateAtA = mode == "both passed predecessor duplicate" || displaced;
+                // Native's steering alone goes over a start named again; the same with the mount kept to its way, whose tick before A ends there.
+                MountedAgentSteering.WayMemberMissing = !duplicateAtA && !kept;
                 var sourceCompletes = mode == "prefix duplicate source completed";
-                var shouldRefuse = duringPrefix || displaced || sourceCompletes;
+                // A mount that is kept to its way passes A by itself, so the record of the original way ends there and gives no terminal plane any
+                // more: a mount that something then put elsewhere is refused. On its own way it heads straight for the end and needs no such plane.
+                // It is never behind the original way, which stands a tick on the start named twice; what completes that one is past the end for it.
+                var onItsWay = mode.EndsWith("nobody displaced");
+                var shouldRefuse = duringPrefix || displaced || sourceCompletes || kept && !onItsWay;
                 var completionMove = new Vector3(0.0237036f, 0f, 0.4101265f);
                 var perturb = new Vector3(0.0004f, 0f, 0f);
                 var a = new Vector3(0.149999f, 0f, -0.40f);
@@ -19569,7 +19626,12 @@ namespace Harness
                 var along = new Vector2(0.3511211f, -0.9363294f);
                 var windows = duplicateAtA
                     ? new[] { Kingmaker.Utility.GeometryUtils.MechanicsDistance(Vector3.zero, a) / 9f + 0.000002f, 0.00001f }
-                    : Enumerable.Repeat(1f / 60f, duringPrefix ? 3 : 4).ToArray();
+                    : Enumerable.Repeat(1f / 60f, duringPrefix && !kept ? 3 : 4).ToArray();
+                // So short a fourth tick takes the mount past A, and the original way is still before it.
+                if (duringPrefix && kept) windows[3] = 0.0005f;
+                var frames = windows.ToArray();
+                // What is granted of the third frame: the rest of the first leg. Native alone is played with the same durations.
+                if (kept) windows[2] = (Kingmaker.Utility.GeometryUtils.MechanicsDistance(Vector3.zero, a) - 2 * 9f / 60f) / 9f;
                 if (absolute) windows = windows.Concat(new[] { 0.00001f }).ToArray();
                 if (sourceCompletes) windows = windows.Concat(new[] { 0.0001f }).ToArray();
 
@@ -19670,8 +19732,8 @@ namespace Harness
                             w.Rider.Position += completionMove;
                             deliveredCompletionGap = Kingmaker.Utility.GeometryUtils.MechanicsDistance(w.Horse.Position, e);
                         }
-                        w.TickSeconds = windows[i];
-                        Kingmaker.Game.Instance.TimeController.DeltaTime = windows[i];
+                        w.TickSeconds = i < frames.Length ? frames[i] : windows[i];
+                        Kingmaker.Game.Instance.TimeController.DeltaTime = w.TickSeconds;
                         Frame(c);
                         if (agent.Path != null)
                         {
@@ -19687,7 +19749,7 @@ namespace Harness
                     var actualRaw = Vector3.zero;
                     var proposedRaw = Vector3.zero;
                     var returned = 0f;
-                    if (agent.Path != null && cursor == 2 && agent.Path.vectorPath.Count == 3)
+                    if (!onItsWay && !(kept && sourceCompletes) && agent.Path != null && cursor == 2 && agent.Path.vectorPath.Count == 3)
                     {
                         lastPredecessor = agent.Path.vectorPath[cursor - 1];
                         w.Horse.Position = w.Rider.Position = Vector3.zero;
@@ -19710,13 +19772,17 @@ namespace Harness
                         (end.x - from.x) * (end.x - raw.x) + (end.z - from.z) * (end.z - raw.z);
                     var radius = Kingmaker.Utility.GeometryUtils.MechanicsDistance(e, proposedRaw);
                     var executed = after.MountMove - before.MountMove - priorSpent;
-                    var common = click.Admitted && actualWindows.SequenceEqual(windows) && cursor == 2 && cursors.Contains(1) &&
+                    var common = click.Admitted && (kept ? actualWindows.Count == windows.Length && actualWindows.Zip(windows, (one, other) => Math.Abs(one - other)).Max() < 1e-6f : actualWindows.SequenceEqual(windows)) && cursor == 2 && cursors.Contains(1) &&
                         priorSpent > 0f && sourceCursors.Contains(2) && lastPredecessor.Equals(a) && cache.x == e.x && cache.y == e.z &&
                         Dot(a, e, proposedRaw) < 0f && Dot(Vector3.zero, e, proposedRaw) > 0f && radius > 0.14f;
                     var refusedReference = sourceCompletes ? referenceFinished && sourceCursor == 4 && sourceSettled.Equals(e) &&
                         sourceCompletionGap < 0.05f && deliveredCompletionGap > 0.05f :
-                        sourceCursor == 2 && !sourceSettled.Equals(e);
-                    Check(common && (shouldRefuse
+                        kept && !duringPrefix ? sourceCursor == 3 : sourceCursor == 2 && !sourceSettled.Equals(e);
+                    bool Granted(int count) => actualWindows.Count >= count && actualWindows.Take(count).Zip(windows, (one, other) => Math.Abs(one - other)).Max() < 1e-6f;
+                    Check(kept && (onItsWay || sourceCompletes) ? click.Admitted && Granted(4) && Math.Abs(priorSpent - windows.Take(4).Sum()) < 1e-6f && cursor == 2 && sourceCursors.Contains(3) && (onItsWay
+                        ? actualWindows.Count > 4 && Kingmaker.Utility.GeometryUtils.MechanicsDistance(w.Horse.Position, e) < 0.001f && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1
+                        : referenceFinished && actualWindows.Count == 4 && decision.Contains("manufactured-terminal-refused") && UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0) :
+                        common && (shouldRefuse
                         ? refusedReference && returned == 0f && executed == 0f &&
                             (!displaced || sourceBeforeDuplicate > 0.0001f && sourceCache.x == a.x && sourceCache.y == a.z) &&
                             decision.Contains("manufactured-terminal-refused") && UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0
@@ -19724,7 +19790,7 @@ namespace Harness
                             Math.Abs(returned - 0.001f) < 1e-7f && Math.Abs(executed - returned) < 1e-6f &&
                             w.Horse.Position.Equals(e) && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1 &&
                             click.Order.StruckTargets.Count == 1 && ReferenceEquals(click.Order.StruckTargets[0], w.Target)),
-                        (sourceCompletes ? "R42-F1 expired native source " : "R39 passed duplicate ") + mode + ", source " + string.Join("/", sourceCursors) + " delivered " + string.Join("/", cursors) +
+                        (sourceCompletes ? "R42-F1 expired native source " : "R39 passed duplicate ") + kase + ", source " + string.Join("/", sourceCursors) + " delivered " + string.Join("/", cursors) +
                         ", source windows " + string.Join("/", windows.Select(d => d.ToString("R"))) + " actual windows " +
                         string.Join("/", actualWindows.Select(d => d.ToString("R"))) +
                         ", positions after windows " + V(sourceAfterWindows) + " and " + V(deliveredAfterWindows) + ", held " + delivered +
@@ -19743,7 +19809,7 @@ namespace Harness
                         ", target rules " + UnitAttack.NativeAttackRules + ", Standard " + UnitAttack.StandardSpends +
                         "; " + c.Combat.LastFirstTickDecision + "; " + decision);
                 }
-                finally { CompletionBodyHook = null; }
+                finally { CompletionBodyHook = null; MountedAgentSteering.WayMemberMissing = false; }
             }
 
             string V(Vector3 p) => p.x.ToString("R") + "/" + p.y.ToString("R") + "/" + p.z.ToString("R");
