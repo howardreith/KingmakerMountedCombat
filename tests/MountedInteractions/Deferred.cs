@@ -66,10 +66,18 @@ static partial class Overhead
 
     // ---- What must not change ----------------------------------------------------------------------------------------------
 
-    // The same object, or the same value; two objects that only say they are equal are two.
+    // The same object, or the same value; two objects that only say they are equal are two. A value is the same if each of its fields is: the game's own
+    // reference to a unit calls itself equal to one of the same id that leads to another unit.
     private sealed class Itself : IEqualityComparer<object>
     {
-        bool IEqualityComparer<object>.Equals(object one, object other) => ReferenceEquals(one, other) || (one is ValueType || one is string) && one.Equals(other);
+        bool IEqualityComparer<object>.Equals(object one, object other) => One(one, other);
+        private static bool One(object one, object other)
+        {
+            if (ReferenceEquals(one, other)) return true;
+            if (one == null || other == null || one.GetType() != other.GetType()) return false;
+            if (one is string || one.GetType().IsPrimitive || one.GetType().IsEnum) return one.Equals(other);
+            return one is ValueType && FieldsOf(one).All(field => One(field.GetValue(one), field.GetValue(other)));
+        }
         int IEqualityComparer<object>.GetHashCode(object of) => 0;
     }
     private static bool Same(IEnumerable<object> one, IEnumerable<object> other) => one.SequenceEqual(other, new Itself());
@@ -146,7 +154,7 @@ static partial class Overhead
                 object[] was = one.Value, now = Read(one.Key);
                 if (was.Length != now.Length) return one.Key.GetType().Name + " has " + now.Length + " entries, not " + was.Length;
                 for (var at = 0; at < was.Length; at++)
-                    if (!same.Equals(was[at], now[at])) return one.Key.GetType().Name + "." + (Many(one.Key) ? at.ToString() : FieldsOf(one.Key)[at].Name) + "=" + Which(was[at]) + " -> " + Which(now[at]);
+                    if (!same.Equals(was[at], now[at])) return one.Key.GetType().Name + "." + (Many(one.Key) ? at.ToString() : FieldsOf(one.Key)[at].Name) + "=" + Which(was[at]) + " -> " + Which(now[at]) + (was[at] is ValueType ? " inside" : "");
             }
             return null;
         }
@@ -299,13 +307,16 @@ static partial class Overhead
             Button = button;
             // The game lengthens a bar to its full size when it first reads it. Here it does so now, and the length must not change any more.
             var filled = unit.UISettings.Slots.ToArray();
-            var inside = filled.Where(slot => !Nothing(slot)).SelectMany(Inside).ToArray();
+            // The empty places that the player left are this unit's.
+            foreach (var empty in filled.OfType<MechanicActionBarSlotEmpty>()) empty.Unit = unit;
+            var inside = filled.SelectMany(slot => slot == null ? new object[] { null } : Inside(slot)).ToArray();
             unit.UISettings.GetSlot(0, unit);
-            // The mod is asked at this reading, too, and must leave the bar as the player filled it.
-            if (!filled.Select((slot, at) => ReferenceEquals(slot, unit.UISettings.Slots[at]) || at == 0 && Nothing(slot) && Nothing(unit.UISettings.Slots[at])).All(kept => kept) || !Same(inside, filled.Where(slot => !Nothing(slot)).SelectMany(Inside)))
+            // The mod is asked at this reading, too, and must leave the bar as the player filled it; what is added to it holds nothing, and is nobody else's.
+            var read = unit.UISettings.Slots;
+            Func<MechanicActionBarSlot, bool> free = slot => slot == null || slot is MechanicActionBarSlotEmpty && slot.Unit == unit;
+            if (read.Length != 140 || !read.Select((slot, at) => at < filled.Length && ReferenceEquals(slot, filled[at]) || (at == 0 && Nothing(filled[at]) || at >= filled.Length) && free(slot)).All(kept => kept) ||
+                !Same(inside, filled.SelectMany(slot => slot == null ? new object[] { null } : Inside(slot))))
                 throw new CheckFailed("the first reading leaves the player's own arrangement as it is");
-            // And the empty places it makes are this unit's.
-            foreach (var empty in unit.UISettings.Slots.OfType<MechanicActionBarSlotEmpty>()) empty.Unit = unit;
             wanted = unit.UISettings.Slots.Select(Entry).ToArray();
             wanted[button] = Entry(null);
             abilities = Ordinaries();
@@ -692,8 +703,8 @@ static partial class Overhead
             {
                 Pass(table.World, 1);
                 table.Check(ReferenceEquals(unit.UISettings.Slots[place], pressed) && Same(inside, Inside(pressed)), "the button that waits is the one that was pressed");
+                table.Check(ReferenceEquals(Game.Instance.SelectedAbilityHandler, choice) && ReferenceEquals(choice.Ability, asks) && state() == from && transitions.Count == 0 && !Table.Orders(unit).Any() && !Table.Orders(on).Any(), "the button still waits for the animal in every frame: " + (choice.Ability?.Blueprint.name ?? "nothing is chosen") + ", " + state());
             }
-            table.Check(ReferenceEquals(choice.Ability, asks) && state() == from && transitions.Count == 0 && !Table.Orders(unit).Any() && !Table.Orders(on).Any(), "the button still waits for the animal after some frames: " + (choice.Ability?.Blueprint.name ?? "nothing is chosen") + ", " + state());
             table.Check(choice.OnClick(on.View.gameObject, on.Position, 0), "the animal is accepted");
         }
         else table.Check(choice.Ability == null, "to get off asks for no target: " + choice.Ability?.Blueprint.name);
@@ -1233,14 +1244,16 @@ static partial class Overhead
         Func<string[]> told = () => ErrorLog.Lines.Where(line => line.Contains(Told)).ToArray();
         table.Seconds(1);
         table.Check(told().Length == 0, "there is nothing to tell yet");
-        // The second order takes the place of the first at once, without a look at which there was nothing to tell; the third comes after one.
+        // The second order takes the place of the first at once, without a look at which there was nothing to tell, and leads to the same point: it is another one
+        // all the same. The third comes after such a look.
         for (var time = 1; time <= 3; time++)
         {
             // A move that no player ordered and that asks for a marker all the same: what the mod itself never gives its mount.
-            table.Send(table.Mount, 30, time * 10);
+            var goal = new Vector3(30, 0, time < 3 ? 10 : 20);
+            table.Send(table.Mount, goal.x, goal.z);
             var order = table.Mount.Commands.Move;
             orders.Add(order);
-            table.Check(order != null && order.Target == new Vector3(30, 0, time * 10), "the mount is told to go there");
+            table.Check(order != null && order.Target == goal && orders.IndexOf(order) == orders.Count - 1, "the mount is told to go there, by an order of its own");
             table.Seconds(0.5);
             table.Check(!order.IsFinished && Table.Orders(table.Mount).Contains(order), "the mount has the order");
             table.Check(told().Length >= time, "the observer tells of it: " + (told().Length - time + 1) + " new line(s)");
