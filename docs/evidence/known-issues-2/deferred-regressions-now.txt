@@ -1,6 +1,6 @@
 The cases that #172 left without a test (KI12B), offline on the development machine, no game started, 2 January 2027: scripts/Test-DeferredRegressions.ps1, on this branch.
 The same cases on main c24da019b are in deferred-regressions-main.txt.
-Scenarios of revision f311d13d0404239db5c4dfd9149b4e27dda02b2d, 0 file(s) changed since
+Scenarios of revision 9a5aedffbbfae4c5c7467ff8c8f2fe6196fc9485, 0 file(s) changed since
 Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78)
 PASS Overhead.SameIds:on foot - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
 PASS Overhead.SameIds:on foot, a load - Rider and pet are replaced together under the same ids: pair, action bar and button follow the new ones
@@ -16,7 +16,7 @@ PASS Overhead.SameIdsFault:an end nobody hears of - riding, a load - A fault in 
 PASS Overhead.SameIdsFault:the saved places are lost - on foot, a load - A fault in following replaced units is noticed
 PASS Overhead.SameIdsFault:the saved places are lost - riding, a load - A fault in following replaced units is noticed
 PASS Overhead.SameIdsFault:the two are admitted to a second pair - on foot - A fault in following replaced units is noticed
-Mounted interaction behaviour: 14 passed, 0 failed, 19 s.
+Mounted interaction behaviour: 14 passed, 0 failed, 9 s.
 Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78)
 PASS Overhead.BrokenLink:no pet - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
 PASS Overhead.BrokenLink:no pet, its place is taken - The link to the pet breaks while the mod puts its button back: no button for another animal, and the player's bar stays as it is
@@ -38,7 +38,7 @@ PASS Overhead.BrokenLinkFault:the repair goes on with the old link - the link na
 PASS Overhead.BrokenLinkFault:the repair goes on with the old link - the pet has another master - A fault in repairing the bar is noticed
 PASS Overhead.BrokenLinkFault:the wrong place is cleared - no pet - A fault in repairing the bar is noticed
 PASS Overhead.BrokenLinkFault:the wrong place is cleared - the link names a stray - A fault in repairing the bar is noticed
-Mounted interaction behaviour: 20 passed, 0 failed, 20 s.
+Mounted interaction behaviour: 20 passed, 0 failed, 9 s.
 Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78)
 PASS Overhead.MarkersInAFight:in real time - In a fight the pair has one marker, for its own order and as long as that lasts; the others keep theirs
 PASS Overhead.MarkersInAFight:in real time, stopped - In a fight the pair has one marker, for its own order and as long as that lasts; the others keep theirs
@@ -65,7 +65,7 @@ PASS Overhead.MarkerWaitsFault:the waiting move gets its marker at once - it get
 PASS Overhead.MarkerWaitsFault:the waiting move gets its marker at once - it is taken back on its way - A fault in the marker of a waiting move is noticed
 PASS Overhead.MarkerWaitsFault:the waiting move gets its marker at once - it is taken back while it waits - A fault in the marker of a waiting move is noticed
 PASS Overhead.MarkerWaitsFault:the waiting move is taken for the one under way - it gets its turn - A fault in the marker of a waiting move is noticed
-Mounted interaction behaviour: 25 passed, 0 failed, 25 s.
+Mounted interaction behaviour: 25 passed, 0 failed, 12 s.
 Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78)
 PASS Overhead.ObserverChangesNothing:as it is - The observer changes neither the order of a fight nor what it costs
 PASS Overhead.ObserverChangesNothing:with an observer that makes the mount pay - The observer changes neither the order of a fight nor what it costs
@@ -83,7 +83,7 @@ PASS Overhead.ObserverTellsFault:to tell it changes the mount's speed limit - in
 PASS Overhead.ObserverTellsFault:to tell it changes the speed limit of the rider's own agent - in real time - A fault in the observer of a fight is noticed
 PASS Overhead.ObserverTellsFault:to tell it costs the rider an action - in real time - A fault in the observer of a fight is noticed
 PASS Overhead.ObserverTellsFault:to tell it costs the rider an action - in turns - A fault in the observer of a fight is noticed
-Mounted interaction behaviour: 16 passed, 0 failed, 25 s.
+Mounted interaction behaviour: 16 passed, 0 failed, 11 s.
 Judged DLL: bin\Release\KingmakerMountedCombat.dll (SHA-256 1c9b8997436aec4f01ff4d2e43d98e2d5a17c9c878929a77c783a6fd59a66b78)
 PASS Overhead.Written:with an observer that makes the mount pay - One written fight
 PASS Overhead.Written:with an observer that strikes - One written fight
@@ -93,5 +93,5 @@ PASS Overhead.Written:without the observer - One written fight
 PASS Overhead.WrittenFault:with an observer that makes the mount pay - A wrong payment or blow is noticed in one fight alone, without another to compare it with
 PASS Overhead.WrittenFault:with an observer that strikes - A wrong payment or blow is noticed in one fight alone, without another to compare it with
 PASS Overhead.WrittenFault:with an observer that tires the rider for a reaction - A wrong payment or blow is noticed in one fight alone, without another to compare it with
-Mounted interaction behaviour: 8 passed, 0 failed, 10 s.
+Mounted interaction behaviour: 8 passed, 0 failed, 5 s.
 PASS=83 FAIL=0
