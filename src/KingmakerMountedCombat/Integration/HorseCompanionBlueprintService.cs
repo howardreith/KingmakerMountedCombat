@@ -474,6 +474,7 @@ namespace KingmakerMountedCombat.Integration
                 // however many refused calls follow one another.
                 selectionDesired = previousSelectionDesired;
                 ApplyRidingDogSelectionsReported(selectionDesired);
+                ApplyAnimalAllySelectionReported(selectionDesired);
                 ApplyMountedCombatSelectionsReported(selectionDesired);
                 ApplyDivineBondReported(selectionDesired);
                 ApplyCavalierEmptyLease(selectionDesired);
@@ -726,9 +727,10 @@ namespace KingmakerMountedCombat.Integration
             LeaseRangerSelection(library);
             logger.Info("Ranger companion options: base=" + rangerBaseOptionCount + "; from other mods=" + string.Join(",", RangerAddedOptions().Select(feature => RangerCompanionOptions.Shown(feature.name) + "/" + RangerCompanionOptions.Shown(feature.AssetGuid))) + ".");
             // Every other native selection that offers the stock Dog offers the Riding Dog too, with its own
-            // class's rank progression. The Ranger's own lease above carries both of its additions.
+            // class's rank progression. The Ranger's own lease above carries both of its additions, and so does Animal Ally's.
+            LeaseAnimalAllySelection(library, dogFeature);
             foreach (var selection in blueprintList.OfType<BlueprintFeatureSelection>().Where(value =>
-                ridingDogFeature != null && !ReferenceEquals(value, rangerSelection) && value.AllFeatures != null && value.AllFeatures.Contains(dogFeature) &&
+                ridingDogFeature != null && !ReferenceEquals(value, rangerSelection) && !ClaimsAnimalAlly(library, value) && value.AllFeatures != null && value.AllFeatures.Contains(dogFeature) &&
                 !value.AllFeatures.Contains(null)))
             {
                 ridingDogSelections.Add(new KeyValuePair<BlueprintFeatureSelection, ExactAppendOnlyArrayLease<BlueprintFeature>>(
@@ -867,6 +869,7 @@ namespace KingmakerMountedCombat.Integration
         private bool ApplySelectionDesired(out string error)
         {
             ApplyRidingDogSelectionsReported(selectionDesired);
+            ApplyAnimalAllySelectionReported(selectionDesired);
             ApplyMountedCombatSelectionsReported(selectionDesired);
             ApplyDivineBondReported(selectionDesired);
             ApplyCavalierEmptyLease(selectionDesired);
@@ -954,6 +957,7 @@ namespace KingmakerMountedCombat.Integration
         private bool TryRestoreSelection(out string error)
         {
             ApplyRidingDogSelectionsReported(false);
+            ApplyAnimalAllySelectionReported(false);
             ApplyMountedCombatSelectionsReported(false);
             ApplyDivineBondReported(false);
             ApplyCavalierEmptyLease(false);
@@ -1393,6 +1397,7 @@ namespace KingmakerMountedCombat.Integration
             rangerSelection = null;
             selectionLease = null;
             rangerBaseOptionCount = 0;
+            ForgetAnimalAllySelection();
             blueprintList = null;
         }
 

@@ -241,6 +241,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var spec = (JObject)actor.Value;
                 var record = new JObject();
                 into[actor.Name] = record;
+                if (spec["class"] != null) { yield return AllyHire(game, graph, actor.Name, spec, record); continue; }
                 var build = PlanBuild(graph, spec, "KMC Plan " + actor.Name);
                 record["levels"] = build.Levels;
                 var prior = game.Player.PartyCharacters.Select(u => u.Value).ToArray();

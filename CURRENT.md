@@ -1,3 +1,7 @@
+# Animal Ally offers the Horse · draft, not released · 1 January 2027
+
+Call of the Wild's feat Animal Ally now offers this mod's Horse beside the Riding Dog ([who can take it, rule and checks](docs/ANIMAL-ALLY.md)). Branch `codex/animal-ally-horse` on main `14d10728`. Checked offline; not played.
+
 # Release 0.3.10 · December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.10.md): [mounted Pounce](docs/CHARGE-INTERACTIONS-SURPRISE.md#mounted-pounce) (#179) on top of 0.3.9, nothing else. Published on 31 December 2026: tag `v0.3.10`, [checks and package identity](docs/evidence/release-0.3.10/INDEX.md). Not installed for the owner. Not included: companion recovery (#174), barding (#176, #177, #181 to #191).

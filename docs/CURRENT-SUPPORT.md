@@ -148,6 +148,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - **Medium riders on the Mammoth** sit at one declared place since [0.3.3](RELEASE-NOTES-0.3.3.md), whatever the animal's back does while they mount. The game measures their line of sight, and which enemies they threaten, from there; an ordered melee attack is measured from the mount.
 - **Companions that other mods add to the Ranger's list are kept since [0.3.2](RELEASE-NOTES-0.3.2.md).** Before, one such addition (Sir Maximus of Evocation Plus) removed the Horse, the Riding Dog
   and the Cavalier. The added companion is not a mount. Checked offline, not in the game with Evocation Plus ([rule and limits](RANGER-LIST-OTHER-MODS.md)).
+- **Call of the Wild's feat Animal Ally offers the Horse as well (not released yet).** Up to 0.3.10 only the Riding Dog was added to its list. The feat's own rules are unchanged, and its description still names only leopard, dog
+  and wolf. Checked offline, not in the game ([who can take it, rule and checks](ANIMAL-ALLY.md)).
 - **Riding in turns works again since [0.3.1](RELEASE-NOTES-0.3.1.md).** 0.3.0, 0.2.30 and probably earlier versions could refuse it: "The mount has no movement
   available in this paired activation." Seen with Mounted Combat alone and with Tabletop Expansion, not with Bag of Tricks installed.
 - **Mounted Charge:** always available while the mod is enabled (no switch since [0.2.2](RELEASE-NOTES-0.2.2.md)). The

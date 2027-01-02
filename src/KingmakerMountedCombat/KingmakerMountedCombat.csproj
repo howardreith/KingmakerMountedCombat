@@ -340,6 +340,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierBondAfter.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.Cotw.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanMounts.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.AllyPlan.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanUse.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanWindow.cs" />
@@ -807,6 +808,7 @@
     <Compile Include="Integration\CavalierBondBlueprints.cs" />
     <Compile Include="Integration\CavalierStockCompanions.cs" />
     <Compile Include="Integration\CavalierHorseRetraining.cs" />
+    <Compile Include="Integration\HorseCompanionBlueprintService.AnimalAlly.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.CavalierBond.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedCombatFeat.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedArcheryFeat.cs" />

@@ -228,6 +228,9 @@
     { "name": "horse-rear-large", "sha256": "fe5036fea95cdf03c661b9c5ccf941447888931252c5ae6ed8f09dc14e3c323e", "runs": ["cav08-plan-horse-rear-large-01", "cav08-plan-horse-rear-large-02", "cav08-plan-horse-rear-large-03", "cav08-plan-horse-rear-large-04"] },
     { "name": "mammoth-rear-large", "sha256": "7cf51054e62aac8143729e2940254f92fc9831ac4135b65569404e01dda0ff58", "runs": ["cav07-plan-mammoth-rear-large-01", "cav07-plan-mammoth-rear-large-02", "cav07-plan-mammoth-rear-large-03", "cav07-plan-mammoth-rear-large-04"] },
     { "name": "pounce-late", "sha256": "b0e2e01fe1153c97c577c258bc18bda875c0124875a4d2ba3a56d3a3b7911aef", "runs": ["cav08-plan-pounce-late-01", "cav08-plan-pounce-late-02", "cav08-plan-pounce-late-03", "cav08-plan-pounce-late-04"] },
-    { "name": "pounce-cases", "sha256": "9a6d06036e7d26a8387a3885ab338ad7e669c40c93ea94c01977f6fb2546e4fd", "runs": ["cav08-plan-pounce-cases-01", "cav08-plan-pounce-cases-02", "cav08-plan-pounce-cases-03", "cav08-plan-pounce-cases-04"] }
+    { "name": "pounce-cases", "sha256": "9a6d06036e7d26a8387a3885ab338ad7e669c40c93ea94c01977f6fb2546e4fd", "runs": ["cav08-plan-pounce-cases-01", "cav08-plan-pounce-cases-02", "cav08-plan-pounce-cases-03", "cav08-plan-pounce-cases-04"] },
+    { "name": "ally-horse", "sha256": "a42d272e2fabd902cd015773647c3d8b135e515363c6dc0d3efd3264fdb589b8", "runs": ["cav08-plan-ally-horse-01", "cav08-plan-ally-horse-02"] },
+    { "name": "ally-dog", "sha256": "d34ab11a08dec03fac207269647b393cd1131b614b585d571e3bb049977ee95f", "runs": ["cav08-plan-ally-dog-01", "cav08-plan-ally-dog-02"] },
+    { "name": "ally-controls", "sha256": "f7691cf18c624929c34cb43997ecfba5acf0257fa7d4d44351dada985bfc2488", "runs": ["cav08-plan-ally-controls-01", "cav08-plan-ally-controls-02"] }
   ]
 }

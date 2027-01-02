@@ -1114,6 +1114,33 @@
       "safetyChecks": [
         "a pair is registered only while the party, the rider and the mount are all out of combat; nothing is prepared, refunded or replayed there"
       ]
+    },
+    {
+      "id": "animal-ally",
+      "title": "Call of the Wild's feat Animal Ally and this mod's two companions",
+      "paths": [
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.AnimalAlly.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.MountedCombatFeat.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.AllyPlan.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierCombatFixtureAdmission.cs",
+        "tests/MountedInteractions/AnimalAlly.cs",
+        "scripts/Test-AnimalAllyRegistration.ps1",
+        "scripts/Test-AllyPlan.ps1",
+        "scripts/runtime/AllyPlan.ps1",
+        "scripts/runtime/Assert-AllyCompanion.ps1",
+        "scripts/runtime/cavalier-plans/ally-*.json",
+        "scripts/runtime/cavalier-plans/ally-*.assert.ps1"
+      ],
+      "focusedTests": [
+        "Test-AnimalAllyRegistration.ps1",
+        "Test-AllyPlan.ps1",
+        "Test-RangerCompanionAdmission.ps1",
+        "Test-MountedShieldSelectionRollback.ps1"
+      ],
+      "nativeRoutes": ["cavalier-plan ally-horse, ally-dog, ally-controls: Wizards level natively to 5; two plans take the feat, ally-controls shows it refused; all need Call of the Wild"],
+      "neighbors": ["the other lists that offer the Riding Dog (HorseCompanionBlueprintService.cs)", "the native plan engine (RuntimeAutomationHost.CavalierPlan*.cs)"],
+      "safetyChecks": ["a list that another mod changed is never overwritten; what was found is what a disable or a rollback leaves", "only a declared level of an ally plan may bring a companion"]
     }
   ]
 }

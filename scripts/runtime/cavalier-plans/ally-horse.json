@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "name": "ally-horse",
+  "purpose": "A human and a halfling Wizard of level 4 without any companion take Call of the Wild's feat Animal Ally at Wizard 5 and the Horse from its own list, through the game's own level-up. Each mounts, rides and dismounts at once; the Wizard's own prepared Shield goes to the Horse and to no other ally; the same Horse grows with levels 6 and 7, once without and once with Boon Companion. The plan gives neither the companion nor its growth.",
+  "cases": [
+    "before the feat there is no companion and no Mount",
+    "the feat asks for its level and for no companion",
+    "both Wizards take the Horse from the feat's own list",
+    "the human rides at once",
+    "the halfling rides at once",
+    "the Wizard shares his own spell with the Horse alone",
+    "without Boon Companion the same Horse reaches ranks 3 and 4",
+    "with Boon Companion the same Horse reaches rank 7",
+    "released"
+  ],
+  "actors": {
+    "rider": {"class": "Wizard", "race": "human", "level": 4, "choices": {"3": {"247a4068296e8be42890143f451b4b45": "c9629ef9eebb88b479b2fbc5e836656a", "c9629ef9eebb88b479b2fbc5e836656a": "6507d2da389ed55448e0e1e5b871c013"}}},
+    "second": {"class": "Wizard", "race": "halfling", "level": 4, "choices": {"3": {"247a4068296e8be42890143f451b4b45": "c9629ef9eebb88b479b2fbc5e836656a", "c9629ef9eebb88b479b2fbc5e836656a": "6507d2da389ed55448e0e1e5b871c013"}}}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "take", "do": "levelUp", "actor": "rider", "to": 5, "grants": "Horse", "choices": {"5": {"247a4068296e8be42890143f451b4b45": "cdf20424f0ed4e70bc80fd35bfc8a65e", "cdf20424f0ed4e70bc80fd35bfc8a65e": "7db7c50677e39f09feef56f3831fc723"}}},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "on", "do": "observe", "units": ["rider", "riderMount"]},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 8},
+    {"id": "back", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "small-take", "do": "levelUp", "actor": "second", "to": 5, "grants": "Horse", "choices": {"5": {"247a4068296e8be42890143f451b4b45": "cdf20424f0ed4e70bc80fd35bfc8a65e", "cdf20424f0ed4e70bc80fd35bfc8a65e": "7db7c50677e39f09feef56f3831fc723"}}},
+    {"id": "small-lane", "do": "arena", "actor": "second"},
+    {"id": "small-mount", "do": "mount", "actor": "second"},
+    {"id": "small-settle", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "small-on", "do": "observe", "units": ["second", "secondMount"]},
+    {"id": "small-ride", "do": "move", "actor": "second", "lane": 8},
+    {"id": "small-back", "do": "move", "actor": "second", "lane": 1},
+    {"id": "small-off", "do": "dismount", "actor": "second"},
+    {"id": "prepare", "do": "prepare", "actor": "rider", "ability": "ef768022b0785eb43a18969903c537c4"},
+    {"id": "night", "do": "rest", "actor": "rider"},
+    {"id": "share", "do": "cast", "actor": "rider", "ability": "ef768022b0785eb43a18969903c537c4", "target": "riderMount", "other": "main", "prepared": true},
+    {"id": "sixth", "do": "levelUp", "actor": "rider", "to": 6},
+    {"id": "seventh", "do": "levelUp", "actor": "rider", "to": 7},
+    {"id": "small-sixth", "do": "levelUp", "actor": "second", "to": 6},
+    {"id": "small-boon", "do": "levelUp", "actor": "second", "to": 7, "choices": {"7": {"247a4068296e8be42890143f451b4b45": "8fc01f06eab4dd946baa5bc658cac556"}}},
+    {"id": "again-lane", "do": "arena", "actor": "rider"},
+    {"id": "again-mount", "do": "mount", "actor": "rider"},
+    {"id": "again-ride", "do": "move", "actor": "rider", "lane": 8},
+    {"id": "again-off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "7db7c50677e39f09feef56f3831fc723"},
+    {"id": "small-release", "do": "inject", "unit": "second", "remove": "7db7c50677e39f09feef56f3831fc723"}
+  ]
+}
