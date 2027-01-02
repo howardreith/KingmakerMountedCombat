@@ -106,7 +106,7 @@ While a mount that is charging still waits for its initiative, the game plays it
 
 Remediation II, KI04B, 31 December 2026 and 1 January 2027, unreleased. **One repair, checked offline and in one game.** Everything else here is offline only.
 
-**Repaired: the Elk's Powerful Charge.** In the whole game only the grown Elk companion has this feature: two more dice and one and a half times its Strength more, at the first blow of its charge. The game looks for the Charge
+**Repaired: the Elk's Powerful Charge.** The grown Elk companion has this feature: two more dice and one and a half times its Strength more, at the first blow of its charge. The game looks for the Charge
 effect on the striker, and in a Mounted Charge only the rider holds it, so a ridden Elk got nothing. Two recorded games show its gore in the charge with the ordinary 2d6. The mount's part in a charge now counts the
 feature for the mount that has it (`MountedChargeMountService`), under the game's own conditions. Nothing is put on the mount. A rider's feature does not help the mount, nor the mount's the rider.
 
@@ -122,7 +122,7 @@ rest shows, without a change of the mod:
 | What it costs | The rider the full round for the ability (in turns a Standard and a Move action, in real time the Standard recovery), nothing for the strike. The animal one Standard for its own attack, at the strike or later (with Pounce, in turns, a full round, as the game takes for any full attack); nothing if no attack comes |
 | Animal still recovering at the rider's strike | It begins its one attack in the frame in which it is ready or the next one. If it is not ready 6.5 s after the charge is over, the attack is lost. The limit is looked at once in a frame, so an animal ready in the next frame (6.55 s here) still attacks, and one ready at 6.6 s does not |
 | Reactions meanwhile | One or two of the rider's or the animal's happen once each and cost the animal nothing |
-| Orders during the ride | The last one waits and is given once after the charge. A dead enemy's order does nothing. Stop drops the order, not the charge. In turns both have acted by then, so an attack is refused and not kept for a later turn |
+| Orders during the ride | The last one waits and is given once after the charge. An order against an enemy that is dead by then makes no attack, but like any waiting order it still takes the place of the animal's late attack (read in the code, not played). Stop drops the order, not the charge. In turns both have acted by then, so an attack is refused and not kept for a later turn |
 | An order while the animal still recovers | It takes the place of the animal's late attack, whether it was given during the ride or after the rider's strike: another enemy, the same enemy again, or a walk. The attacks it asks for are ordinary ones, each paid. A reaction of the rider that waits replaces nothing |
 | Opening a fight in turns | The enemy is told three times: of the request, before anything moves, then of each strike. It is surprised, and the rider alone acts in that round. Both strike once and pay as always |
 | Opening a fight in real time | The enemy is told twice, of each strike. Nobody pays: the game takes nothing for what opens a fight, from a companion's own attack neither |

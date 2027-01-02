@@ -154,7 +154,7 @@ Three first attempts changed nothing that anybody could see and were replaced by
         Smilodon, turns: the -2 stands once in the log's own list, with the name of the effect:  -2,  0,  0
 
 3: The Elk's extra Strength is rounded down by itself
-    Charges.OwnPowerfulChargeCharge: 5 pass, 1 fail
+    Charges.OwnPowerfulCharge: 5 pass, 1 fail
         Elk, grown to Large, turns: the animal's strike under a rider is worth what it is in its own charge: Mount charges Enemy: +6 against 10, 6d6+14 (ChargeBuff 2,  -1); own: Mount charges Enemy: +6 against 10, 6d6+15 ( -1, ChargeBuf
 
 4: The animal of a loaded, dismounted pair never loses the -2 (planted in the test)
@@ -223,7 +223,7 @@ Three first attempts changed nothing that anybody could see and were replaced by
         the animal, an Elk, reacts twice: a reaction of the animal meanwhile is an ordinary blow
 
 3: The Elk's Powerful Charge counts although an effect of its own gives it already
-    Charges.OwnPowerfulChargeCharge: 6 pass, 1 fail
+    Charges.OwnPowerfulCharge: 6 pass, 1 fail
         Elk, with a charge's effect of its own, real time: worth its Powerful Charge: Mount charges Enemy: +6 against 10, 5d8+16 ( 0, ChargeBuff 2); ordinary: Mount strikes Enemy: +4 against 10, 1d8+4 ( 0)
 
 == After the fifth review, by the scenarios of charge-scenarios-now.txt
@@ -234,7 +234,7 @@ Three first attempts changed nothing that anybody could see and were replaced by
         turns: two better, by the charge's effect alone: Mount charges Enemy: +6 against 10, 1d6+4 ( 1, ChargeBuff 1,  0); ordinary: Mount strikes Enemy: +4 against 10, 1d6+4 ( 0)
 
 2: The rider has the Strength of the Elk's Powerful Charge
-    Charges.OwnPowerfulChargeCharge: 3 pass, 4 fail
+    Charges.OwnPowerfulCharge: 3 pass, 4 fail
         Elk, grown to Large, turns: and the rider's strike is the rider's: Rider charges Enemy: +5 against 10, 1d3+6 ( 1, ChargeBuff 2); ordinary: Rider strikes Enemy: +3 against 10, 1d3+3 ( 1)
         Elk, real time: and the rider's strike is the rider's: Rider charges Enemy: +5 against 10, 1d3+6 ( 1, ChargeBuff 2); ordinary: Rider strikes Enemy: +3 against 10, 1d3+3 ( 1)
         Elk, turns: and the rider's strike is the rider's: Rider charges Enemy: +5 against 10, 1d3+6 ( 1, ChargeBuff 2); ordinary: Rider strikes Enemy: +3 against 10, 1d3+3 ( 1)
