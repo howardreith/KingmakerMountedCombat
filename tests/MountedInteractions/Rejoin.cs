@@ -109,7 +109,7 @@ static class Rejoin
         table.Check(!Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "no order is there that nobody gave in this turn: " + table.State());
         var pair = new[] { table.Rider, table.Mount };
         var struck = pair.Select(unit => rolls.Of(unit, enemy)).ToArray(); var owed = pair.Select(Table.Standard).ToArray(); var first = struck[0];
-        var before = struck.ToArray(); var debits = Restart.debits.Count;
+        var before = struck.ToArray(); var debits = Restart.debits.Count; Restart.misbilled.Clear();
         var swift = pair.Select(unit => unit.CombatState.Cooldown.SwiftAction).ToArray(); var move = pair.Select(unit => unit.CombatState.Cooldown.MoveAction).ToArray();
         // The fight's clock stands still in a player's turn, and the game charges a walk by the length of its steps.
         var walked = pair.Select(unit => 0.0).ToArray(); var stood = pair.Select(unit => unit.Position).ToArray(); var watch = table.Watch;
@@ -152,6 +152,7 @@ static class Rejoin
         // The whole price of this turn, before its end covers it: one Standard order for each blow, steps towards the enemy, and nothing else.
         var paid = Restart.debits.Skip(debits).Where(order => order.Type != Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Move).ToArray();
         var said = string.Join(", ", Restart.debits.Skip(debits).Select(order => order.Executor.UniqueId + " " + order.GetType().Name + " " + order.Type).ToArray());
+        table.Check(Restart.misbilled.Count == 0, "nobody pays for the order of another: " + string.Join(", ", Restart.misbilled.ToArray()));
         for (var index = 0; index < pair.Length; index++)
         {
             var cost = pair[index].CombatState.Cooldown;

@@ -181,7 +181,8 @@ namespace KingmakerMountedCombat.Integration
         internal void ObserveHeldStart()
         {
             if (!ReferenceEquals(BoundaryCoordinator, this)) { BoundaryCoordinator.ObserveHeldStart(); return; }
-            var waits = chargeBoundaries?.Contains(MountedChargeBoundaryKind.PartyCombat, Game.Instance.TurnBasedCombatController) == true && Game.Instance.Player.IsInCombat;
+            if (chargeBoundaries?.Pending != true) return;
+            var waits = chargeBoundaries.Contains(MountedChargeBoundaryKind.PartyCombat, Game.Instance.TurnBasedCombatController) && Game.Instance.Player.IsInCombat;
             var now = Game.Instance.TimeController.GameTime;
             if (waits && heldStartRealTimeFrom != null && now > heldStartRealTimeFrom) heldStartRanInRealTime = true;
             heldStartRealTimeFrom = waits && !SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue ? heldStartRealTimeFrom ?? now : (TimeSpan?)null;

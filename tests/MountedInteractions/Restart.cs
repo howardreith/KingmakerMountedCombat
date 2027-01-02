@@ -74,7 +74,13 @@ static class Restart
     private static void Rolling() => thrown++;
     // Those of them that cost a full round when they were charged for.
     internal static readonly HashSet<Kingmaker.UnitLogic.Commands.Base.UnitCommand> whole = new HashSet<Kingmaker.UnitLogic.Commands.Base.UnitCommand>();
-    private static void Debiting(Kingmaker.UnitLogic.Commands.Base.UnitCommand command) { debits.Add(command); if (TurnBased.Utility.UnitCommandExtensions.IsFullRoundAction(command)) whole.Add(command); }
+    // And whoever paid for the command of another.
+    internal static readonly List<string> misbilled = new List<string>();
+    private static void Debiting(UnitEntityData __instance, Kingmaker.UnitLogic.Commands.Base.UnitCommand command)
+    {
+        debits.Add(command); if (command.Executor != __instance) misbilled.Add(__instance.UniqueId + " for " + command.Executor?.UniqueId + " " + command.GetType().Name);
+        if (TurnBased.Utility.UnitCommandExtensions.IsFullRoundAction(command)) whole.Add(command);
+    }
     // What the game's initiative tracker is given to show.
     internal static string[] Tracker()
     {
@@ -789,7 +795,7 @@ static class Restart
 
     // Between the scene and the end of the charge: the player switches turns off and later on again, after the charge has ended or before it, with or without time passing; the rider does not come back into the fight;
     // every line about an ended turn fails to be written.
-    [Scenario("Something else happens while the end of the fight is held back: nothing of the old fight reaches the next", "turns switched off", "turns switched off in peace", "turns off and on again", "turns off and on within a frame", "turns off and on at once", "rider stays out", "log fails", "log fails in peace")]
+    [Scenario("Something else happens while the end of the fight is held back: nothing of the old fight reaches the next", "turns switched off", "turns switched off in peace", "turns off and on again", "turns off in peace and on again", "turns off and on within a frame", "turns off and on at once", "rider stays out", "log fails", "log fails in peace")]
     static void HeldAnd(string kind)
     {
         var table = Prepare();
@@ -803,32 +809,33 @@ static class Restart
         foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
         table.Frames(3);
         if (kind == "rider stays out") table.Rider.Descriptor.State.IsIgnoredByCombat.Retain();
-        if (kind.EndsWith("in peace")) enemy.Descriptor.State.IsIgnoredByCombat.Retain();
+        if (kind.Contains("in peace")) enemy.Descriptor.State.IsIgnoredByCombat.Retain();
         SceneEnds(table); table.Frames(2);
         var setting = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode;
         var camera = Game.Instance.CameraController;
         Action<bool> turnBased = on => { setting.CurrentValue = on; EventBus.RaiseEvent<Kingmaker.PubSubSystem.ITurnBasedModeEnabledHandler>(handler => handler.HandleTurnBasedModeStateChanged(on)); Game.Instance.IsPaused = false; Game.Instance.Set("CameraController", camera); };
-        if (kind.StartsWith("turns switched off")) turnBased(false);
+        if (kind.StartsWith("turns switched off") || kind == "turns off in peace and on again") turnBased(false);
         // The next fight begins behind the switch in the queue: the ended turn's pair has nobody left to remove it.
-        if (kind == "turns switched off in peace") { enemy.Descriptor.State.IsIgnoredByCombat.Release(); table.Frames(2); }
+        if (kind.StartsWith("turns") && kind.Contains("in peace")) { enemy.Descriptor.State.IsIgnoredByCombat.Release(); table.Frames(2); }
         if (kind.StartsWith("log fails"))
         {
             HarmonyInstance.Create("kmc.tests.brokenlog").Patch(typeof(UnityModManagerNet.UnityModManager.ModEntry.ModLogger).GetMethod("Log", new[] { typeof(string) }),
                 new HarmonyMethod(typeof(Restart).GetMethod(nameof(Breaks), BindingFlags.Static | BindingFlags.NonPublic)));
             broken = kind == "log fails" ? "Paired activation ended" : "ended";
         }
-        // Before the old charge ends: a second of real time in between, one frame whose input switches them on again before the mod's update, or none at all.
-        if (kind.StartsWith("turns off and on"))
+        // Before the old charge ends, switched off in peace or when the fight has begun: a second of real time in between, one frame whose input switches them on again before the mod's update, or none at all.
+        var traced = kind.StartsWith("turns off");
+        if (traced)
         {
-            turnBased(false); var clock = Clock;
+            if (!kind.Contains("in peace")) turnBased(false); var clock = Clock;
             if (kind.EndsWith("frame")) { var on = false; table.Later(0, () => { turnBased(true); on = true; }); table.Frames(1); table.Check(on, "the input has been taken"); }
             else { if (kind.EndsWith("again")) table.Seconds(1); turnBased(true); }
             var ran = Clock - clock; table.Check(kind.EndsWith("again") ? ran > 0.9 : kind.EndsWith("frame") ? ran > 0.04 && ran < 0.06 : ran == 0, "the fight has run in real time, or not at all: " + ran + " s");
             table.Check(Queue().Contains("\"pending\": true") && Game.Instance.Player.IsInCombat, "and its start still waits: " + Queue());
         }
-        var apart = kind.StartsWith("turns switched off") || kind.StartsWith("turns off and on") && !kind.EndsWith("at once");
+        var apart = kind.StartsWith("turns switched off") || traced && !kind.EndsWith("at once");
         State(table, "before the charge settles; held " + HeldBack());
-        var waiting = "RiderRemoval,MountRemoval," + (kind == "turns switched off" || kind.StartsWith("turns off and on") ? "PartyCombat,Mode" : kind == "turns switched off in peace" ? "Mode,PartyCombat" : "PartyCombat");
+        var waiting = "RiderRemoval,MountRemoval," + (kind == "turns switched off" || kind.StartsWith("turns off and on") ? "PartyCombat,Mode" : kind.StartsWith("turns") ? "Mode,PartyCombat" : "PartyCombat");
         table.Check(HeldBack() == waiting, "exactly these are held back, in this order: " + HeldBack());
         purse = new[] { table.Rider, table.Mount }; atTheEnd = afterTheEnd = atThePreparation = null;
         release(); table.Frames(3);
@@ -849,7 +856,7 @@ static class Restart
         // Turns switched on again after real time: in that round the animal has a turn of its own and the tracker shows it; in the next one it shares its rider's.
         var begins = Fight.RoundNumber; var looked = new HashSet<string>(); var wrong = new HashSet<string>();
         // Until each of the two is prepared its initiative and then its costs only run out, from the price of the old turn on.
-        var traced = kind.StartsWith("turns off and on"); string leap = null;
+        string leap = null;
         Func<UnitEntityData, float[]> waits = unit => { var cost = unit.CombatState.Cooldown; return new[] { cost.Initiative, cost.Initiative + cost.StandardAction, cost.Initiative + cost.MoveAction, cost.Initiative + cost.SwiftAction }; };
         if (traced) table.Check(Say(price) == "6/3/6/6/3/6" && OnlyRanOut(price, Purse(), Clock - pricedAt + 0.06), "the end of the old turn sets its price, and nothing of it is given back: " + Say(price) + ", then " + Say(Purse()));
         var last = purse.Select(waits).ToArray(); var lastAt = Clock;
@@ -874,6 +881,7 @@ static class Restart
         };
         var turns = Rounds(table, 2); table.Watch = () => { };
         if (traced) table.Check(leap == null && prepares.Contains("1:Rider") && prepares.Contains("1:Mount"), "neither the initiative nor a cost of the two leaps on the way to their turn: " + leap);
+        if (traced) table.Check(early.Count == 0, "and nobody is prepared before their costs have run out, in the first round either: " + string.Join(", ", early.ToArray()));
         if (apart)
             table.Check(wrong.Count == 0 && looked.Contains("1:Enemy") && looked.Contains("2:Enemy"), "the tracker shows the animal's own turn in the first round and hides it from the second on: " + string.Join("; ", wrong.ToArray()) + "; looked at " + string.Join(", ", looked.ToArray()));
         Everybody(table, turns, kind == "rider stays out" ? new[] { "Enemy", "Mount" } : !apart ? new[] { "Enemy", "Rider" } : new[] { "Enemy", "Mount", "Rider" },
@@ -1077,7 +1085,7 @@ static class Restart
         // The next fight uses the numbers of this one again: the animal is the first of all to be asked, two enemies stand between it and its rider.
         if (kind.EndsWith("mount acts first")) { var known = (Dictionary<string, int>)Fight.Get("m_KnownInitiative"); known["Mount"] = 400; known["Quarry"] = 300; known["Enemy"] = 200; known["Rider"] = 100; }
         var old = Fight.CurrentTurn; var partner = Partner; var fight = Encounter; var from = table.Mount.Position;
-        purse = new[] { table.Rider, table.Mount, quarry, enemy }; debits.Clear();
+        purse = new[] { table.Rider, table.Mount, quarry, enemy }; debits.Clear(); misbilled.Clear();
         var ridden = 0.0; var stood = table.Mount.Position;
         table.Watch = () => { if ((table.Mount.Position - stood).magnitude > 0.001f) ridden += GameWorld.FrameSeconds; stood = table.Mount.Position; };
         table.Cast(ChargeOrder(table), quarry);
@@ -1101,7 +1109,8 @@ static class Restart
             "the rider has paid a full round, the animal its steps and the rest only with its blow: " + paid + " after " + ridden + " s of riding");
         var charged = debits.ToArray();
         Runner.Show("the game has charged for " + string.Join(", ", charged.Select(one => one.Executor.UniqueId + " " + one.GetType().Name + (ReferenceEquals(one, attack) ? " (the attack)" : ReferenceEquals(one, Read(owner, "Shell")) ? " (the ability)" : "")).ToArray()));
-        table.Check(charged.Count(one => one.Executor == table.Rider) == 1, "the rider's charge is charged for once");
+        table.Check(misbilled.Count == 0 && charged.Length == (kind.StartsWith("both") ? 1 : 2) && ReferenceEquals(charged[0], Read(owner, "Shell")) && charged[0].Executor == table.Rider &&
+            charged.Skip(1).All(one => one.Executor == table.Mount && one is Kingmaker.UnitLogic.Commands.UnitAttack), "the rider pays once for the charge, the animal once for a blow that has landed, and nobody else anything: " + string.Join(", ", misbilled.ToArray()));
         Write(owner, "NativeActionInProgress", true);
         string ended = null;
         table.Watch = () => { if (ended == null && old.Status == TurnController.TurnStatus.Ended) ended = Paid(table.Rider) + " and " + Paid(table.Mount); };
@@ -1128,7 +1137,7 @@ static class Restart
         table.Frames(2);
         var passed = Game.Instance.TimeController.GameTime.TotalSeconds - then; var left = Purse();
         Runner.Show("costs while held back " + Say(waiting) + ", when the old turn is ended " + Say(atTheEnd) + ", after it " + Say(afterTheEnd) + ", " + passed.ToString("0.###") + " s later " + Say(left));
-        table.Check(debits.SequenceEqual(charged), "the game has charged for nothing since the scene began: " + string.Join(", ", debits.Skip(charged.Length).Select(one => one.Executor.UniqueId + " " + one.GetType().Name).ToArray()));
+        table.Check(debits.SequenceEqual(charged) && misbilled.Count == 0, "the game has charged for nothing since the scene began: " + string.Join(", ", debits.Skip(charged.Length).Select(one => one.Executor.UniqueId + " " + one.GetType().Name).ToArray()));
         table.Check(OnlyRanOut(waiting, atTheEnd, passed), "cleaning up the old charge costs and gives back nothing, to the old target either: " + Say(waiting) + ", then " + Say(atTheEnd));
         table.Check(Say(afterTheEnd) == "6/3/6/6/3/6/0/0/0/0/0/0" && OnlyRanOut(afterTheEnd, left, passed), "the end of the old turn sets its price, and the start of the new fight only lets it run out: " + Say(afterTheEnd) + ", then " + Say(left));
         var price = afterTheEnd; var pricedAt = endedAt;
