@@ -54,7 +54,8 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         private static JObject PlanGranted(UnitEntityData owner) => owner?.Descriptor.Pet == null ||
-            owner.Descriptor.Progression.Features.Enumerable.Count(value => value.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null) != 1 ? null : PlanCompanionRow(owner);
+            owner.Descriptor.Progression.Features.Enumerable.Count(value => value.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null) != 1 ||
+            owner.Descriptor.Progression.Features.Enumerable.Sum(value => value.SelectComponents<Kingmaker.UnitLogic.FactLogic.AddPet>().Count()) != 1 ? null : PlanCompanionRow(owner);
 
         // An ordinary click of Mount on a companion too small to carry its owner. The game must refuse it at the click: no order, nothing spent, nobody mounted.
         private IEnumerator PlanRefusedMount(UnitEntityData rider, UnitEntityData mount, JObject result)

@@ -109,12 +109,34 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // Set only by the lab's own runs, around a withdrawal under a window that is not theirs: its rows stay, and are owed.
+        internal static bool RowsHeld;
+        private static readonly List<CharacterBuildController> rowsOwed = new List<CharacterBuildController>();
+
+        // The windows that are owed new rows get them, and so does the present one. False, and nothing is done, while one of them is open; one that no longer exists needs none.
+        internal static bool RenewOwedRows()
+        {
+            if (rowsOwed.Count == 0) return true;
+            rowsOwed.RemoveAll(window => window == null);
+            if (rowsOwed.Any(window => window.LevelUpController != null || window.IsShow)) return false;
+            foreach (var window in rowsOwed) EmptyRows(window);
+            rowsOwed.Clear();
+            RefreshRows();
+            return true;
+        }
+
         // The mouse window builds its class rows once and keeps them for the whole game. Emptied and marked as new, the native selector builds
         // them again from the class list when it is next filled. The gamepad's are built for each session.
         internal static void RefreshRows()
         {
             var window = Game.Instance?.UI?.CharacterBuildController;
             if (window == null) return;
+            if (RowsHeld) { if (!rowsOwed.Contains(window)) rowsOwed.Add(window); return; }
+            EmptyRows(window);
+        }
+
+        private static void EmptyRows(CharacterBuildController window)
+        {
             foreach (var phase in new CharBPhase[] { window.Class, window.ClassInChargen })
             {
                 if (phase != null) phase.IsDirty = true;

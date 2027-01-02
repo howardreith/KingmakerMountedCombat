@@ -49,7 +49,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The native builder a hire or a plan's retraining has open, until its own commit closed it. Cancelling a level stops its preview
         // only; the window that owns it clears it in OnHide. So an early end cancels the level once, closes the window, and keeps its claim
-        // until both are gone. A builder that replaced it is never cancelled or closed, and nothing is settled while one is open.
+        // until both are gone. A builder that replaced it is never cancelled or closed, and nothing is settled while one is open. A window held
+        // without a level is one that the run is about to open, or that its last commit closed.
         private Kingmaker.UI.LevelUp.CharacterBuildController heldUi;
         private Kingmaker.UnitLogic.Class.LevelUp.LevelUpController heldLevel;
         private UnitDescriptor heldUnit;
@@ -68,7 +69,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool ReleaseBuilder()
         {
-            if (heldLevel == null) return true;
+            if (heldLevel == null && (object)heldUi == null) return true;
             if (!PlayMayGoOn() || BuilderBusy()) return false;
             if (HoldsBuilder())
             {
@@ -81,8 +82,19 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             var ui = Game.Instance.UI.CharacterBuildController;
             if (ui.LevelUpController != null || ui.IsShow) return false;
+            // Another window in its place says nothing of the one that is held. One that went with its screen is not open, whatever its fields still say.
+            if (heldUi != null && (heldUi.LevelUpController != null || heldUi.IsShow)) return false;
+            // Nor of the one under which the class was withdrawn.
+            if (!CavalierLevelSessions.RenewOwedRows()) return false;
             HoldBuilder(null, null, null);
             return true;
+        }
+
+        // A level window is open that is not the one the run holds: whoever opened it keeps it as it is, its list of classes too.
+        private bool ForeignBuilder()
+        {
+            var ui = Game.Instance?.UI?.CharacterBuildController;
+            return (object)heldUi != null && (object)ui != null && (ui.LevelUpController != null || ui.IsShow) && !HoldsBuilder();
         }
 
         // Both kinds of companion use the same native one-level hire. Commit can

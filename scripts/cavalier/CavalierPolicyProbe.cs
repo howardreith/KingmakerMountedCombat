@@ -229,7 +229,9 @@ public static partial class CavalierChassisProbe
             Func<string, string[]> hooks = part => whole.Where(hook => hook.Contains(part)).ToArray();
             impossible("the bonus feat's second choice", typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature).GetMethod("Check", F), hooks("|CavalierBonusFeat"));
             impossible("the bonus feat's open step", typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState).GetMethod("CanSelectAnything", F), hooks("|CavalierBonusFeat"));
-            Check(hooks("|CavalierBonusFeat").Length == 2 && tactician.Length >= 8, "F1 the bonus feat's two hooks are one group, the Tactician's " + tactician.Length + " another");
+            impossible("the bonus feat's rows", typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionViewState).GetMethod("RefreshCanSelectState", F), hooks("|CavalierBonusFeat"));
+            impossible("the class tabs", typeof(Kingmaker.UI.Common.UIUtilityUnit).GetMethod("TryGetSelected", F), new[] { "UIUtilityUnit.TryGetSelected|CavalierTabFeat" });
+            Check(hooks("|CavalierBonusFeat").Length == 3 && tactician.Length >= 8, "F1 the bonus feat's three hooks are one group, the Tactician's " + tactician.Length + " another");
             // Order of the Lion: two places that make a save for a list of actions, each on its own.
             MethodInfo action = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow).GetMethod("RunAction", F), effect = typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction).GetMethod("Apply", F);
             stepsBack("the save an action makes", action, "SomebodyElsesSaves", "From"); stepsBack("the save an ability makes", effect, "SomebodyElsesSaves", "From");

@@ -1,0 +1,42 @@
+cav08-plan-bearboar-smilodon-saveretrain-01: extract made by a script from the records of the run itself. Machine: OLD LAPTOP. Hosted job 53180427334. Paths and the save of the fixture are left out.
+
+Records (SHA-256)
+  runtime-request.json: 61282f7a660d9b6bd63d5e8f2bc96326b31c9a25c6fbeb764c295f16996eb690
+  runtime-game-result.json: 874d4c941ab28255b19aeeebce6777f057d4cc3132e98cde2d1192d3755d0e19
+  runtime-result.json: b01fc3caca027201f879c84050bb7abe924872e774496dad1d38afca91e43c49
+  orchestration.json: 8fc8e8c64b2397d9505a0f2054ce139c25a3bc4214a25701daa102002e857985
+  the transaction of Mods and saves: f841ca703345c7df3d5d2857685e542546824e6934ddb3008e1905b256040c3c
+  the transaction of Mods: dc20072ffb14411ac3844a260a54fad410153c22c0a95140d5ca05103e1493d5
+  cavalier-profile-settled.json: af5ea0aa7136e079d74091d71afb52053273a379e976f6715978e4fa9492f746
+
+Identity
+  commit: 4eb258c60cd12694dbffa93e62e465cfa604c838
+  built mod: 5564620fd72d21f8b15185d63bc189b05f77220ef0cbaab6c22bfc6c0a8ebc61, MVID 0c232968-2527-4129-b442-cd665e7876c7
+  game assembly: 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb
+  loader: 0.33.3.0 e0b97c482ec2bf66cb97e0a671a562bbe8501b6ed22df2aa03222137f16a35aa
+  package: e48431a98fa50d4f0aa2b99ec2808ea4f1f83acbe6ced647970953322daf427b
+  staging: base-game-only-kmc
+  plan: {"name": "bearboar-smilodon-saveretrain", "sha256": "69964fb2bfffdfa4c92c383b840ac3aff7be749fbdf251751c0c87cdbdef9493", "manifestSha256": "6635c0d3a573ba4226d860639ab6a165bf93c8361707363c9aa85d48bb415f5c"}
+
+Verdicts
+  result of the run on the laptop: test-failed (the game reported FAIL and recorded no assertions: Cavalier isolated cold fault at stage 4: InvalidOperationException: The native builder refused the class CavalierClass at 2; alignment=TrueNeutral; failing=CavalierExistingPetPrerequisite)
+  launcher: FAIL, stage restored; errors: ["Game reported FAIL: Cavalier isolated cold fault at stage 4: InvalidOperationException: The native builder refused the class CavalierClass at 2; alignment=TrueNeutral; failing=CavalierExistingPetPrerequisite", "Bear and Boar Manual receipt unavailable: The property 'checkpoint' cannot be found on this object. Verify that the property exists.", "Missing native Bear and Boar Manual digest.", "The isolated cold root no longer holds exactly its unchanged copied Manual: "]
+  game: FAIL; errors: ["Cavalier isolated cold fault at stage 4: InvalidOperationException: The native builder refused the class CavalierClass at 2; alignment=TrueNeutral; failing=CavalierExistingPetPrerequisite"]
+
+Restoration
+  phase restored, 2027-01-01T19:12:38.0917302+00:00; restoration errors: 0
+  installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
+  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
+  profile (settings of the game, screen, parameters): restored and verified True
+  after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
+
+What happened (places of an action bar are counted from 0; names of characters are the plan's)
+  drag (shortcut)
+    bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
+    bar of owner: 0 Mount (own, live)
+    bar of rider: 12 Mount (own, live)
+    bar of second: 0 Mount (own, live)
+  to-smilodon (retrain)
+    level 1 taken: DruidClass; BasicFeatSelection=HeavyArmorProficiency, BasicFeatSelection=MartialWeaponProficiency, DruidBondSelection=AnimalCompanionSelectionDruid, AnimalCompanionSelectionDruid=AnimalCompanionFeatureSmilodon
+    level 2 opened (the run did not write down by what, nor where the new animal stood): Cavalier listed True, shown True, can be clicked False

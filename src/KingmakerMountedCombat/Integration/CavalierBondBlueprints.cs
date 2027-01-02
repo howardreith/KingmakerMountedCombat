@@ -444,12 +444,13 @@ namespace KingmakerMountedCombat.Integration
         internal static AddPet CurrentSource(UnitDescriptor unit, FeatureSelectionState selectionState, out bool ambiguous, BlueprintFeature[] ignored = null)
         {
             var selected = selectionState?.SelectedItem?.Feature;
-            var sources = unit.Progression.Features.Enumerable.Where(fact => fact.Get<AddPet>() != null && !ReferenceEquals(fact.Blueprint, selected) &&
+            var sources = unit.Progression.Features.Enumerable.Where(fact => !ReferenceEquals(fact.Blueprint, selected) &&
                     (ignored == null || Array.IndexOf(ignored, fact.Blueprint) < 0))
-                .Select(fact => fact.Get<AddPet>()).ToArray();
+                .SelectMany(fact => fact.SelectComponents<AddPet>()).ToArray();   // one feature may grant two
             // More than one companion source is not an ordinary state (a second class takes the empty companion): ambiguous.
             ambiguous = sources.Length > 1;
-            var linked = unit.Pet?.Blueprint;
+            var pet = LinkedPet(unit);
+            var linked = pet?.Blueprint;
             // A linked pet with no companion source the bond can read (another provider's link, even one not resolved right now),
             // or one that differs from the source, is a companion the bond cannot classify: it admits nothing.
             if (!ambiguous && sources.Length == 0 && (!ReferenceEquals(linked, null) || !string.IsNullOrEmpty(unit.PetUniqueId))) ambiguous = true;
@@ -472,13 +473,33 @@ namespace KingmakerMountedCombat.Integration
             // known by its own unit id or, during a level-up preview, by the native builder's leveling unit.
             // A resolved linked animal with no saved master at all cannot be shown to be this owner's either (advancement and the
             // pet benefits both need the animal to point back to its owner): refused until the ownership is established.
-            if (!ambiguous && sources.Length > 0 && unit.Pet != null)
+            if (!ambiguous && sources.Length > 0 && pet != null)
             {
-                var masterId = unit.Pet.Descriptor?.Master.UniqueId;
+                var masterId = pet.Descriptor?.Master.UniqueId;
                 if (string.IsNullOrEmpty(masterId) || !string.Equals(masterId, unit.Unit?.UniqueId, StringComparison.Ordinal) &&
                     !string.Equals(masterId, SafeLevelingUnitId(unit), StringComparison.Ordinal)) ambiguous = true;
             }
             return ambiguous || sources.Length == 0 ? null : sources[0];
+        }
+
+        // The linked animal, also while it is made and not yet among the game's units. None comes among them while the level window is open: after a retraining
+        // the new animal stands in the game's creation queue until the window is closed, and the copy of the character that the window asks has only its id.
+        private static Kingmaker.EntitySystem.Entities.UnitEntityData LinkedPet(UnitDescriptor unit)
+        {
+            var pet = unit.Pet;
+            var id = unit.PetUniqueId;
+            if (pet != null || string.IsNullOrEmpty(id)) return pet;
+            var queue = Kingmaker.Game.Instance?.EntityCreator?.CreationQueue;
+            if (queue == null) return null;
+            foreach (var entry in queue)
+            {
+                if (entry.Entity?.UniqueId != id) continue;
+                var waiting = entry.Entity as Kingmaker.EntitySystem.Entities.UnitEntityData;
+                // Two under one id, something that is no unit, and one that is given up again are no animal to go by.
+                if (waiting == null || waiting.Destroyed || waiting.ShouldBeDestroyed || pet != null) return null;
+                pet = waiting;
+            }
+            return pet;
         }
 
         // The native builder's leveling unit, its preview and the leveling unit's id (null when no builder is open); only this

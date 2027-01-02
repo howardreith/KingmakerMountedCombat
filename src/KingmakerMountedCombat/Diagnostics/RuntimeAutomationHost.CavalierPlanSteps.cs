@@ -50,8 +50,8 @@ namespace KingmakerMountedCombat.Diagnostics
             { "mount", "actor loses traced fades of left refuse target seatless" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item meanwhile" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
-            { "textures", "limit" }, { "rename", "unit name" }, { "shortcut", "actor" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
+            { "retrain", "actor class archetype order mount race choices next" }, { "observe", "units actor ability seat rules" }, { "save", "" },
+            { "textures", "limit" }, { "rename", "unit name" }, { "shortcut", "actor to off" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -99,7 +99,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "end": return PlanEndTurn(game, actor);
                 case "textures": return PlanTextures((int)step["limit"], result);
                 case "rename": return PlanRename(PlanUnit(step["unit"]), (string)step["name"], result);
-                case "shortcut": return PlanShortcut(actor, result);
+                case "shortcut": return step["to"] != null || step["off"] != null ? PlanMoveShortcut(actor, (int?)step["to"], result) : PlanShortcut(actor, result);
                 case "wait": return PlanAwait(game, step, unit, result);
                 case "levelUp": return PlanLevelUp(game, graph, step, actor, result);
                 case "bench": return PlanBench(game, graph, step, actor, result);
@@ -2174,6 +2174,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["levels"] = new JArray(build.Levels.Skip(before));
             result["sheet"] = PlanSheet(actor, graph);
             result["granted"] = PlanGranted(actor);
+            if (RetrainNextSave(request.RunId)) { yield return PlanFrames(30); result["bars"] = PlanBars(); }
         }
 
         // The game's own classes that take a stock animal companion by an ordinary choice of a level.
@@ -2188,13 +2189,13 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var pet = actor.Descriptor.Pet;
                 fixtureAdmission.AssertTacticianHire(actor, pet);
-                var next = progression.CharacterLevel + 1; var due = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
+                var next = progression.CharacterLevel + 1; var classes = progression.GetClassLevel(own); var due = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
                 if (next > fixtureAdmission.TacticianCeiling(actor) || game.Player.ExperienceRatePercent != 100 || progression.Experience > due) throw new InvalidOperationException("The owner is not due for level " + next);
                 if (due > progression.Experience) progression.GainExperience(due - progression.Experience, false);
                 PlanChoices(build, step, next);
                 build.CommitOwnLevel(actor.Descriptor);
                 yield return PlanFrames(4);
-                if (progression.CharacterLevel != next || progression.GetClassLevel(own) != next || !ReferenceEquals(actor.Descriptor.Pet, pet)) throw new InvalidOperationException("The owner's level or companion changed otherwise");
+                if (progression.CharacterLevel != next || progression.GetClassLevel(own) != classes + 1 || !ReferenceEquals(actor.Descriptor.Pet, pet)) throw new InvalidOperationException("The owner's level or companion changed otherwise");
                 rows.Add(PlanCompanionRow(actor));
             }
         }
@@ -2251,8 +2252,14 @@ namespace KingmakerMountedCombat.Diagnostics
             result["before"] = PlanSheet(actor, graph);
             var publication = new JObject();
             result["publication"] = publication;
-            yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level));
+            var button = new JArray(PlanButton(actor));
+            result["button"] = button;   // the place of the Mount button on his bar before and after, -1 for none
+            var next = new JArray();
+            result["nextLevels"] = next;
+            var placements = nativeControls?.InitialPlacements.Count ?? 0;
+            yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level, graph, next, (int)button[0]));
             RequireRestoredPublication(publication);
+            if (step["next"] != null) { build.ClassFor = _ => own; build.Filled = null; build.Choices.Clear(); }
             var observe = HorseCompanionAddPet.RespecObservation;
             observe?.Invoke("withdrawn", null, null);
             planUnits.Remove(key + "Mount");
@@ -2273,6 +2280,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 return ready;
             }, 20, "the companion after retraining");
             var pet = actor.Descriptor.Pet;
+            // Read, not demanded: the plan's own reader decides what the button should have done.
+            if (RetrainNextSave(request.RunId) && (int)button[0] >= 0) { var until = Time.frameCount + 120; yield return PlanWait(() => PlanButton(actor) != -1 || Time.frameCount >= until, 30, "a new Mount button"); }
+            button.Add(PlanButton(actor));
             if (cavalier)
             {
                 fixtureAdmission.AdmitPlanHire(actor, new UnitEntityData[0], Math.Max(level, PlanCeiling(key)), (string)step["mount"]);
@@ -2282,24 +2292,37 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             else if (own != null)
             {
-                fixtureAdmission.AdmitPlanOwner(actor, own, Math.Max(level, PlanCeiling(key)));
+                fixtureAdmission.AdmitPlanOwner(actor, own, Math.Max(level, PlanCeiling(key)), step["next"] == null ? 0 : 1);
                 yield return PlanAdopt(actor, result);
                 result["companionLevels"] = new JArray(PlanCompanionRow(actor));
             }
             result["levels"] = new JArray(build.Levels);   // from here a copy: a later level of this hire is not this step's
             result["sheet"] = PlanSheet(actor, graph);
             result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
+            if (step["next"] != null) { result["after"] = PlanNextOwner(actor.Descriptor, graph); result["animals"] = PlanNextAnimals(actor); }
+            if (RetrainNextSave(request.RunId)) { yield return PlanFrames(30); result["bars"] = PlanBars(); result["placements"] = PlanPlacements(actor, placements); result["owned"] = PlanGranted(actor); }
             yield return PlanWait(PlanIdle, 20, "an idle party");
             PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }
 
-        private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level)
+        private static int PlanButton(UnitEntityData unit) => PlanOnlyPlace((unit.UISettings?.Slots ?? new Kingmaker.UI.UnitSettings.MechanicActionBarSlot[0]).Select(
+            slot => (slot as Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility)?.Ability?.Blueprint?.AssetGuid == NativeMountedControlService.MountStateAbilityGuid).ToArray());
+
+        // Where the one button stands: -1 for none, and -2 for more than one, which no reader accepts.
+        private static int PlanOnlyPlace(bool[] places)
+        {
+            var first = Array.IndexOf(places, true);
+            return first == Array.LastIndexOf(places, true) ? first : -2;
+        }
+
+        private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level, CavalierClassGraph graph, JArray nextLevels, int place)
         {
             // The native chain opens a new builder for every level: only the one this retraining is filling is committed or cancelled.
             var ui = game.UI.CharacterBuildController;
             LevelUpController own = null;
             UnitDescriptor subject = null;
             bool opening = true;
+            RetrainOpenings openings = null;
             bool Owns() => own != null && ReferenceEquals(ui, game.UI.CharacterBuildController) && ReferenceEquals(own, ui.LevelUpController) && ReferenceEquals(subject, ui.Unit);
             void Require()
             {
@@ -2310,36 +2333,68 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             // Taken in the same call that opened it, before anything else can run: after a wait only this controller is still the retraining's.
             // The first level fills a native copy under the same identity; its commit turns the actor itself into that copy.
+            // It has to be the only one the window opened since the last: a listener may have replaced the game's own within that very call.
             void Take()
             {
                 var next = ui.LevelUpController;
                 var unit = ui.Unit;
-                if (next == null || ReferenceEquals(next, own) || !ReferenceEquals(ui, game.UI.CharacterBuildController) || !ReferenceEquals(next.Unit, unit) ||
+                if (next == null || !ReferenceEquals(openings.Taken(), next) || ReferenceEquals(next, own) || !ReferenceEquals(ui, game.UI.CharacterBuildController) || !ReferenceEquals(next.Unit, unit) ||
                     (build.Levels.Count == 0 ? unit?.Unit?.UniqueId != actor.UniqueId : !ReferenceEquals(unit, actor.Descriptor)) || next.State.NextLevel != build.Levels.Count + 1) throw new InvalidOperationException("The retraining's native builder has a wrong successor");
                 own = next;
                 subject = unit;
                 HoldBuilder(ui, own, subject);
+                // What the game's own window has to go on in the frame it opens the next level: the character, and the copy it makes of him.
+                // It was opened by the level before, or, where this level was opened already, by the event of the level-up button.
+                if (build.Levels.Count > 0) nextLevels.Add(new JObject { ["level"] = next.State.NextLevel, ["by"] = nextLevels.Count != 0 && (int)nextLevels.Last["level"] == next.State.NextLevel ? "button" : "level", ["linked"] = next.Unit.PetUniqueId, ["copy"] = next.Preview.PetUniqueId,
+                    ["row"] = graph.Class.MeetsPrerequisites(next.Unit, next.State) });
             }
             var ended = false;
+            var further = step["next"] as JObject;
+            var previews = new List<JObject>();
             try
             {
+                // Held from before its first level until it is closed behind the last one: a level that somebody else opens in it is never the run's, and nothing is settled under it.
+                HoldBuilder(ui, null, null);
+                openings = new RetrainOpenings(ui);
                 build.StartRespec(actor.Descriptor);
                 Take();
                 while (!ended)
                 {
-                    PlanChoices(build, step, build.Levels.Count + 1);
+                    if (further == null || build.Levels.Count == 0) PlanChoices(build, step, build.Levels.Count + 1);
+                    else
+                    {
+                        PlanNextChoices(build, graph, further, previews);
+                        if ((bool?)further["close"] == true)
+                        {
+                            opening = true;
+                            var closing = PlanCloseAndReopen(ui, openings, build, actor, graph, further, place, (JObject)nextLevels.Last, Require, Take);
+                            while (closing.MoveNext()) { fixtureStepStarted = elapsedSeconds; yield return null; }
+                            var reopened = PlanNextWindow(ui, Owns, own, graph, (JObject)nextLevels.Last);
+                            while (reopened.MoveNext()) yield return null;
+                        }
+                    }
                     opening = true;
                     ended = !build.CommitBuilderLevel(Require);
+                    if (ended) HoldBuilder(ui, null, null);
                     HorseCompanionAddPet.RespecObservation?.Invoke("committed", null, null);
+                    if (further != null && previews.Count != 0) nextLevels.Last["previews"] = new JArray(previews.ToArray());
                     if (!ended) Take();
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;
+                    // The click is judged on the copy. It has the id of the new animal, which comes among the game's units only when the window is closed.
+                    if (!ended && Owns())
+                    {
+                        if (further == null) nextLevels.Last["click"] = graph.Class.MeetsPrerequisites(own.Preview, own.State);
+                        else { var opened = PlanNextWindow(ui, Owns, own, graph, (JObject)nextLevels.Last); while (opened.MoveNext()) yield return null; }
+                    }
                     HorseCompanionAddPet.RespecObservation?.Invoke("next-frame", null, null);
                 }
+                var closed = PlanWait(ReleaseBuilder, 20, "the closed level window after the retraining");
+                while (closed.MoveNext()) yield return null;
             }
             // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).
-            finally { if (ended) HoldBuilder(null, null, null); else ReleaseBuilder(); }
+            finally { openings?.Dispose(); ReleaseBuilder(); }
         }
     }
 }

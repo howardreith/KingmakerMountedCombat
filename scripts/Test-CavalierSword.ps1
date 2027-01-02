@@ -27,7 +27,8 @@ Check ($R::KnightsBonus(4) -eq 4 -and $R::KnightsBonus(-2) -eq 0 -and $R::Knight
 
 . (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs
 $patches = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs'))
-foreach ($native in @([Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature].GetMethod('Check'), [Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState].GetMethod('CanSelectAnything'))) {
+foreach ($native in @([Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature].GetMethod('Check'), [Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState].GetMethod('CanSelectAnything'),
+    [Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionViewState].GetMethod('RefreshCanSelectState'))) {
     Check ($patches.Contains(('"{0}", 0x{1:X8},' -f $native.Name, $native.MetadataToken))) "C05A-2 the patch of $($native.DeclaringType.Name).$($native.Name) names the installed method"
 }
 Check ([CavalierChassisProbe]::RunSword($kmc) -eq 0) 'the compiled product''s Order of the Sword probe passed'

@@ -804,6 +804,9 @@
         "scripts/cavalier/Test-BreadthPlans.ps1",
         "scripts/cavalier/Test-ActionPlans.ps1",
         "scripts/cavalier/Test-RetrainPlan.ps1",
+        "scripts/Test-SaveRetrainReader.ps1",
+        "scripts/runtime/cavalier-plans/bearboar-smilodon-saveretrain.json",
+        "scripts/runtime/cavalier-plans/bearboar-smilodon-saveretrain.assert.ps1",
         "scripts/cavalier/Test-ChargeHoldPlan.ps1",
         "scripts/cavalier/Test-MountChargePlan.ps1",
         "scripts/cavalier/Test-LiegePlan.ps1",
@@ -837,6 +840,7 @@
       ],
       "focusedTests": [
         "Test-CavalierPlan.ps1",
+        "Test-RetrainNextReader.ps1",
         "Test-RoofDismountReader.ps1",
         "Test-DwarfHorseReload.ps1",
         "Test-CompanionAttackReader.ps1",

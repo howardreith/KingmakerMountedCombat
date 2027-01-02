@@ -1,0 +1,94 @@
+cav08-plan-bearboar-smilodon-saveretrain-02: extract made by a script from the records of the run itself. Machine: OLD LAPTOP. Hosted job 53263551277. Paths and the save of the fixture are left out.
+
+Records (SHA-256)
+  runtime-request.json: ed42b77a4d2aed5f6a57e5cd25ffc817a1966313a13ff4d3ce3814a4569f3943
+  runtime-game-result.json: 4fb285e2a52fba75806391b999cf5dadce5c1260bcc56999a4eb5ba7b9512dda
+  runtime-result.json: 68b5051fa42ce67decd8a1067ef5519b14fc7fc3d9ee776a026759ddd7b6cd6c
+  orchestration.json: 9a247d706d861b86b9aa32029cc8ae955132d35878e25ea2bbf05e5a616676dd
+  the transaction of Mods and saves: 0178330ccba10d0ad7d7190ae7e39f0c028af1f9e11377744b2d900c77b348d9
+  the transaction of Mods: db36a9d5d0c4fc7c3ea00443b345d0acc7b16e682b49c302b13ed69839432d5a
+  cavalier-profile-settled.json: b769c43f78b1b41b94da33d9a43363c1c77922f2e8787b2c1ca7e1e3d9f15788
+
+Identity
+  commit: b373fcd8478c04b171895b590363db0225be4d89
+  built mod: 22a3cba8782223194fdc920e092e98bb1d8dca8ddbeab2233b529e2263c75ca1, MVID bacd7c9b-3fef-473f-80a3-c696494f1e0e
+  game assembly: 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb
+  loader: 0.33.3.0 e0b97c482ec2bf66cb97e0a671a562bbe8501b6ed22df2aa03222137f16a35aa
+  package: c860d66147ca6e1ccfe47fa8266f2a8fd2ab53e40429c464a89c8e6320d2ed41
+  staging: base-game-only-kmc
+  plan: {"name": "bearboar-smilodon-saveretrain", "sha256": "69964fb2bfffdfa4c92c383b840ac3aff7be749fbdf251751c0c87cdbdef9493", "manifestSha256": "6635c0d3a573ba4226d860639ab6a165bf93c8361707363c9aa85d48bb415f5c"}
+
+Verdicts
+  result of the run on the laptop: pass (the game and the runner both passed)
+  launcher: PASS, stage restored; errors: []
+  game: PASS; errors: []
+
+Restoration
+  phase restored, 2027-01-02T07:36:59.5961904+00:00; restoration errors: 0
+  installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
+  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
+  profile (settings of the game, screen, parameters): restored and verified True
+  after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
+
+Reader
+  scripts/runtime/Read-CavalierPlanRun.ps1 of the stricter version after the run: 16 general checks and 8 cases PASS, as with the version that was played
+
+What happened (places of an action bar are counted from 0; names of characters are the plan's)
+  drag (shortcut)
+    bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
+    bar of owner: 0 Mount (own, live)
+    bar of rider: 12 Mount (own, live)
+    bar of second: 0 Mount (own, live)
+  to-smilodon (retrain)
+    level 1 taken: DruidClass; BasicFeatSelection=HeavyArmorProficiency, BasicFeatSelection=MartialWeaponProficiency, DruidBondSelection=AnimalCompanionSelectionDruid, AnimalCompanionSelectionDruid=AnimalCompanionFeatureSmilodon
+    level 2 taken: CavalierClass; CavalierOrderSelection=CavalierOrderLionProgression, CavalierTacticianSelection=CoordinatedDefense, CavalierMountSelection=CavalierMountContinue
+    level 2 opened by the level: Cavalier listed True, shown True, can be clicked True; the new animal waits to be created 1, among the units 0, found by the window's copy: no
+      closed unfinished: level 1, Cavalier 0, animals 1, level still due True
+    level 2 opened by the button: Cavalier listed True, shown True, can be clicked True; the new animal waits to be created 0, among the units 1, found by the window's copy: yes
+      the filled window: CavalierClass, orders ['Lion'], continued companions 1, sources of a companion 1
+      the filled window: CavalierClass, orders ['Lion'], continued companions 1, sources of a companion 1
+    afterwards: level 2, Cavalier 1, animals 1
+    bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
+    bar of owner: 0 Mount (own, live)
+    bar of rider: 0 Mount (own, live); 12 c78506dd0e14f7c45a599990e4e65038 (own, live)
+    bar of second: 0 Mount (own, live)
+  drag-again (shortcut)
+    bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
+    bar of owner: 0 Mount (own, live)
+    bar of rider: 12 c78506dd0e14f7c45a599990e4e65038 (own, live); 13 Mount (own, live)
+    bar of second: 0 Mount (own, live)
+  level (levelUp)
+    level 3 taken: DruidClass; BasicFeatSelection=TowerShieldProficiency
+    bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
+    bar of owner: 0 Mount (own, live)
+    bar of rider: 12 c78506dd0e14f7c45a599990e4e65038 (own, live); 13 Mount (own, live)
+    bar of second: 0 Mount (own, live)
+  other-dog (retrain)
+    level 1 taken: CavalierClass; BasicFeatSelection=TowerShieldProficiency, CavalierOrderSelection=CavalierOrderPawProgression, CavalierTacticianSelection=CoordinatedDefense, CavalierPawMountSelection=CavalierMountRidingDog
+    level 2 taken: CavalierClass
+    level 2 opened by the level: Cavalier listed True, shown None, can be clicked True
+    bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
+    bar of owner: 0 Mount (own, live)
+    bar of rider: 12 c78506dd0e14f7c45a599990e4e65038 (own, live); 13 Mount (own, live)
+    bar of second: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 baafaf605cf7ae6d09d4f054690406c5 (own, live); 2 f7b00160924a01a3b4abe63e91a3b2d4 (own, live); 3 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 4 Mount (own, live)
+  off (shortcut)
+    bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
+    bar of owner: 0 Mount (own, live)
+    bar of rider: 12 c78506dd0e14f7c45a599990e4e65038 (own, live); 13 Mount (own, live)
+    bar of second: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 baafaf605cf7ae6d09d4f054690406c5 (own, live); 2 f7b00160924a01a3b4abe63e91a3b2d4 (own, live); 3 09d742e8b50b0214fb71acfc99cc00b3 (own, live)
+  second-smilodon (retrain)
+    level 1 taken: DruidClass; BasicFeatSelection=HeavyArmorProficiency, DruidBondSelection=AnimalCompanionSelectionDruid, AnimalCompanionSelectionDruid=AnimalCompanionFeatureSmilodon
+    level 2 taken: CavalierClass; CavalierOrderSelection=CavalierOrderPawProgression, CavalierTacticianSelection=CoordinatedDefense, CavalierPawMountSelection=CavalierMountContinue
+    level 2 opened by the level: Cavalier listed True, shown True, can be clicked True; the new animal waits to be created 1, among the units 0, found by the window's copy: no
+      the filled window: CavalierClass, orders ['Paw'], continued companions 1, sources of a companion 1
+    afterwards: level 2, Cavalier 1, animals 1
+    bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
+    bar of owner: 0 Mount (own, live)
+    bar of rider: 12 c78506dd0e14f7c45a599990e4e65038 (own, live); 13 Mount (own, live)
+    bar of second: empty
+  save (save)
+    bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live)
+    bar of owner: 0 Mount (own, live)
+    bar of rider: 0 baafaf605cf7ae6d09d4f054690406c5 (own, live); 1 f7b00160924a01a3b4abe63e91a3b2d4 (own, live); 12 c78506dd0e14f7c45a599990e4e65038 (own, live); 13 Mount (own, live)
+    bar of second: empty

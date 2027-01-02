@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Classes.Selection;
@@ -16,7 +17,7 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.BonusMountedFeat.Name", "Bonus Mounted Feat" },
-            { "KMC.Cavalier.BonusMountedFeat.Description", "At 8th level, the cavalier gains Mounted Combat, Mounted Archery or Mounted Shield as a bonus feat. He must meet its prerequisites. If he can take none of these feats, he selects any combat feat whose prerequisites he meets." },
+            { "KMC.Cavalier.BonusMountedFeat.Description", "At 8th level, the cavalier gains Mounted Combat, Mounted Archery or Mounted Shield as a bonus feat. He must meet its prerequisites. If he can take none of these feats, he selects any combat feat whose prerequisites he meets. If another choice of this level makes one of the three available before the second step of a combat feat is made (the weapon of Weapon Focus, for example), that second step is blocked: change one of the two choices." },
         };
 
         // The bond inputs carry the companion service's own feat objects: another mod's feature under the same identity is never one of them.
@@ -61,13 +62,22 @@ namespace KingmakerMountedCombat.Integration
         // A refused second choice stays open, so the level-up cannot end without a feat: the player changes the first choice or the other feat.
         internal static bool Permits(SelectFeature choice, LevelUpState state, UnitDescriptor unit)
         {
-            var slot = state.Selections.FirstOrDefault(value => ReferenceEquals(value.Selection, choice.Selection) && value.Index == choice.SelectionIndex);
-            while (slot != null)
-            {
-                slot = slot.Parent;
-                if (slot?.Selection is CavalierMountedFeatSelection own && own.CanTakeMounted(unit, state, slot)) return false;
-            }
-            return true;
+            return !Blocked(state.Selections.FirstOrDefault(value => ReferenceEquals(value.Selection, choice.Selection) && value.Index == choice.SelectionIndex), state, unit);
+        }
+
+        // The same answer for the level-up window, which asks the second list alone and would show its entries as free. Postfix of the native
+        // FeatureSelectionViewState.RefreshCanSelectState: a blocked entry is forbidden there like any other that cannot be taken.
+        internal static void Show(FeatureSelectionViewState row, FeatureSelectionState step, LevelUpController controller)
+        {
+            if (row.CanSelect && step?.Parent != null && controller?.Preview != null && Blocked(step, controller.State, controller.Preview)) SetSelectState.Invoke(row, new object[] { FeatureSelectionViewState.SelectState.Forbidden });
+        }
+        private static readonly MethodInfo SetSelectState = typeof(FeatureSelectionViewState).GetProperty("CanSelectState").GetSetMethod(true);
+
+        private static bool Blocked(FeatureSelectionState slot, LevelUpState state, UnitDescriptor unit)
+        {
+            for (slot = slot?.Parent; slot != null; slot = slot.Parent)
+                if (slot.Selection is CavalierMountedFeatSelection own && own.CanTakeMounted(unit, state, slot)) return true;
+            return false;
         }
     }
 }
