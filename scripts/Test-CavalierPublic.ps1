@@ -668,20 +668,28 @@ function Released([scriptblock]$Main, [scriptblock]$Beyond, [string]$Alias = '')
     try { return (Candidate { Put-Switch 'true'; if ($Main) { & $Main }; [void](Commit 'released'); [void](In-Repo update-ref refs/remotes/origin/main HEAD); & $Beyond } $Alias) } finally { [void](In-Repo update-ref refs/remotes/origin/main main) }
 }
 $work = { [IO.File]::WriteAllText((Join-Path $repo 'other.txt'), 'work'); [void](Commit 'work') }; $beside = Join-Path (Split-Path $file) 'B.cs'
-[void](In-Repo config grep.lineNumber true); [void](In-Repo config grep.column true); [void](In-Repo config color.ui always)   # whoever runs git may have these set
+# Whoever runs git may have these set. They are written into this small repository's own file by its name: GIT_CONFIG would lead a plain 'git config' into somebody else's.
+$odd = Join-Path $repo '.git\config'; foreach ($set in @('grep.lineNumber','true'), @('grep.column','true'), @('color.ui','always')) { [void](In-Repo config --file $odd $set[0] $set[1]) }
 $why = Released $null $work; Check ($why -ceq '') ('the launcher admits a commit beyond a main that offers the class' + $(if ($why) { ': ' + $why } else { '' }))
-foreach ($name in 'grep.lineNumber','grep.column','color.ui') { [void](In-Repo config --unset $name) }   # and the rest is asked as it was before
+$why = Candidate { Put-Switch 'true'; [void](Commit 'switch') } ''; Check ($why -ceq '') ('the launcher admits the switch commit before a main without the class, whatever git is set to' + $(if ($why) { ': ' + $why } else { '' }))
+foreach ($name in 'grep.lineNumber','grep.column','color.ui') { [void](In-Repo config --file $odd --unset $name) }   # and the rest is asked as it was before
 foreach ($case in @(
     @('the released main itself','is on main',$null,{ }), @('a build that switches the class off again','not hold the same one switch',$null,{ Put-Switch 'false'; [void](Commit 'off') }),
     @('a second file that sets the switch','not hold the same one switch',$null,{ [IO.File]::WriteAllText($beside, 'bool OfferedInOrdinaryPlay = false;'); [void](Commit 'beside') }),
     @('a switch set again on two lines','not hold the same one switch',$null,{ Put-Switch 'true' "class B { static B() {`r`n OfferedInOrdinaryPlay`r`n = false; } }`r`n"; [void](Commit 'two lines') }),
     @('a main that sets its switch again on two lines','not exactly the public switch',{ Put-Switch 'true' "class B { static B() {`r`n OfferedInOrdinaryPlay`r`n = false; } }`r`n" },$work),
+    @('a main that sets its switch again behind a comment','not exactly the public switch',{ Put-Switch 'true' "class B { static B() { OfferedInOrdinaryPlay /* off */ = false; } }`r`n" },$work),
     @('a main whose second file sets the switch','not exactly the public switch',{ [IO.File]::WriteAllText($beside, 'bool OfferedInOrdinaryPlay = true;') },$work))) {
     $why = Released $case[2] $case[3]; Check ($why -cmatch $case[1]) ('refused beyond a released main: ' + $case[0] + $(if ($why -cnotmatch $case[1]) { ' - said: ' + $why } else { '' }))
 }
 Check ((Released $null $work 'codex/kmc-cav-08-scenarios') -cmatch 'run alias') 'refused beyond a released main: a development branch'
 $state.dll = 'false'; Check ((Released $null $work) -cmatch 'switch off') 'refused beyond a released main: a package with the switch off'; $state.dll = 'true'
 $state.commit = 'e' * 40; Check ((Released $null $work) -cmatch 'not built from this commit') 'refused beyond a released main: a package of another commit'; $state.commit = $null
+# A switch commit that is whole in itself, beside a main that has the switch on in another spelling: the last question, about main, refuses it.
+foreach ($case in @(@('in brackets','bool OfferedInOrdinaryPlay = (true);'), @('on the next line',"bool OfferedInOrdinaryPlay`r`n = true;"), @('behind a comment','bool OfferedInOrdinaryPlay /* now */ = true;'))) {
+    $why = Candidate { [IO.File]::WriteAllText($beside, $case[1]); [void](Commit 'elsewhere'); [void](In-Repo update-ref refs/remotes/origin/main HEAD); [void](In-Repo checkout -q --detach main); Put-Switch 'true'; [void](Commit 'switch') } ''; [void](In-Repo update-ref refs/remotes/origin/main main)
+    Check ($why -cmatch 'on in main') ('refused: a switch commit beside a main that has it on ' + $case[0] + $(if ($why -cnotmatch 'on in main') { ' - said: ' + $why } else { '' }))
+}
 # The producer is asked together with the candidate, as the launcher does before its ledger: two candidates, each whole in itself, do not mix.
 $script:dry = @{}
 function Dry-Admission([string]$Commit, [string]$DllHash) {

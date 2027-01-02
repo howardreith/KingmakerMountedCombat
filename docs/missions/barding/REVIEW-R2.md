@@ -173,6 +173,11 @@ Codex read `547e70e1`: ready for guarded games; both findings of the eleventh re
 
 Of `e27f08a9`: ready for live runs and for the draft. Two things to mend, both in the launcher's reading of the Cavalier's switch: an assignment split over two lines passed unseen, and a git set to print line numbers was read wrongly. `8a7dd89c` reads whole files instead; cases for both are in `Test-CavalierPublic.ps1`.
 
+### And its fourteenth reading
+
+Of `47565fc4`: ready for live runs, not for the draft. The launcher test wrote three git settings where a `GIT_CONFIG` of somebody else could have led them; it now names its own small repository's file. Main could still hold the switch in spellings the launcher did not know; it is now asked to hold the one line or nothing.
+The account of the cost game left out the wrong windows, and said too little of the game that failed before it; the walk at the Fort began at the door of the hall and not at the gate; and the Grassland is closed by the story after the battle, which is stricter than we wrote. All of it is corrected where it stands.
+
 ### Blood on a saddle
 
 On main, a pad made for a Riding Dog that is wounded at that moment takes the blood along: `RidingDogTackService.TackMaterial` copies the surface of the living dog. It is seen only where the Horse's saddle cannot be read, since otherwise
@@ -216,10 +221,13 @@ take for this mod's list; and as nobody mounted, the trace of events was empty. 
 
 `barding-sites` (laptop, run 53168307963, 2d54731e) was played to its end, and its reader refused it in four checks. All four were the reader's own: it asked that every find be identified in the bags, which the game decides by a roll of a member with a rank in Knowledge (Arcana); it asked for the word Success at the end of a walk, where the
 game says Interrupt when the walk ends more than 0.3 m from its spot (here 0.53 m, beside the goods); and it did not know the ledge at the entry of the Flintrock Grassland, from which only the story takes the party down. The reader is right about these now, and asks in return that each walk begin at the one entry of its place. It accepts
-the same evidence. The run stays recorded as failed, and a fresh one is to carry the criteria. What the ledge means for The Last Outrider is in [the places](SPRINT-05-LOOT.md) and is the owner's to decide.
+the same evidence, read with the list of plans of that build. The run stays recorded as failed, and a fresh one is to carry the criteria. What the ledge means for The Last Outrider is in [the places](SPRINT-05-LOOT.md) and is the owner's to decide.
 
-`barding-cost` failed twice, on the laptop (53149457892, 2d54731e) and on DATA (`cav08-plan-barding-cost-03`, 8a7dd89c): both times the plan ran out of its 480 seconds, because it counts frames and those were longer that day, with and without the suits alike. Its six standing windows are half as long now and its limits are the same.
-So shortened it passed on DATA (`cav08-plan-barding-cost-04`, 7a5d6cd7), also without the windows another session disturbed ([the cost](SPRINT-06-PLAYABLE.md)).
+`barding-cost` failed twice, on the laptop (53149457892, 2d54731e) and on DATA (`cav08-plan-barding-cost-03`, 8a7dd89c): both times the plan ran out of its 480 seconds, because it counts frames and those were longer that day. On DATA the fight also missed one limit by a hair, with other work on the PC. Its six standing windows are half as long now and its limits are the same.
+So shortened it passed on DATA (`cav08-plan-barding-cost-04`, 7a5d6cd7), also by its first two rounds alone, as another session built on the PC during the third ([the cost](SPRINT-06-PLAYABLE.md)).
+
+**What "restored" means.** Mods, settings and saves are as they were after every game counted here, on both PCs. The game's own caches (its copies of the list of achievements, its logs of use) may be left rewritten, by the launcher's standing rule for them: in one of this review's first 14 games on DATA
+(`cav08-public-create-10`), and in 56 of the 100 games kept from OLD LAPTOP, those of the earlier drafts included.
 
 @PLAYED@
 

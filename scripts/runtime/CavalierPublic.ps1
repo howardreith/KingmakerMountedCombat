@@ -93,11 +93,11 @@ function Get-KmcPublicPackageDll([string]$PackagePath, [string]$ExpectedSha256) 
 }
 
 # Every place in a commit's source that gives the switch a value, each as its whole line; with the name of its file if that is not the switch's own. Read from the files themselves,
-# so that neither a value on the next line nor a setting of the one who runs git hides or changes one.
+# so that neither a value on the next line, a comment before the equals sign, nor a setting of the one who runs git hides or changes one.
 function Get-KmcPublicSwitchLines([string]$RepoRoot, [string]$Commit) {
     $files = (Invoke-KmcPublicGit $RepoRoot @('grep','--no-color','--full-name','-l','-e','OfferedInOrdinaryPlay',$Commit,'--','src') @(0,1)).lines
     return (@(foreach ($name in $files) { $path = $name.Substring($Commit.Length + 1); $text = (Invoke-KmcPublicGit $RepoRoot @('show','--no-color','--no-textconv',($Commit + ':' + $path))).lines -join "`n"
-        foreach ($found in [regex]::Matches($text, '(?m)^.*OfferedInOrdinaryPlay\s*=(?![=>]).*$')) { $(if ($path -cne $KmcPublicSwitchFile) { $path + ': ' } else { '' }) + $found.Value.TrimEnd("`r") } }) -join '|')
+        foreach ($found in [regex]::Matches($text, '(?m)^.*OfferedInOrdinaryPlay(?:\s|/\*[\s\S]*?\*/|//[^\n]*)*=(?![=>]).*$')) { $(if ($path -cne $KmcPublicSwitchFile) { $path + ': ' } else { '' }) + $found.Value.TrimEnd("`r") } }) -join '|')
 }
 
 function Assert-KmcPublicCandidate([string]$RepoRoot, [string]$PackagePath, $Manifest, [string]$GameRoot) {
@@ -114,16 +114,16 @@ function Assert-KmcPublicCandidate([string]$RepoRoot, [string]$PackagePath, $Man
     }
     if (@((Invoke-KmcPublicGit $RepoRoot @('rev-list','--parents','-n','1','HEAD')).lines[0] -split ' ').Count -ne 2) { throw 'The switch commit has not exactly one parent.' }
     # The commit changes the one line and nothing else.
-    $changed = (Invoke-KmcPublicGit $RepoRoot @('diff','--no-ext-diff','--no-textconv','--no-renames','--raw','HEAD~1','HEAD')).lines
-    $lines = @((Invoke-KmcPublicGit $RepoRoot @('diff','--no-ext-diff','--no-textconv','--no-renames','-U0','HEAD~1','HEAD')).lines | Where-Object { $_ -cmatch '^[-+]' -and $_ -cnotmatch '^(--- a/|\+\+\+ b/)' } | ForEach-Object { $_.TrimEnd("`r") })
+    $changed = (Invoke-KmcPublicGit $RepoRoot @('diff','--no-color','--no-ext-diff','--no-textconv','--no-renames','--raw','HEAD~1','HEAD')).lines
+    $lines = @((Invoke-KmcPublicGit $RepoRoot @('diff','--no-color','--no-ext-diff','--no-textconv','--no-renames','-U0','HEAD~1','HEAD')).lines | Where-Object { $_ -cmatch '^[-+]' -and $_ -cnotmatch '^(--- a/|\+\+\+ b/)' } | ForEach-Object { $_.TrimEnd("`r") })
     if ($changed.Count -ne 1 -or $changed[0] -cnotmatch ('^:100644 100644 [0-9a-f]+ [0-9a-f]+ M\t' + [regex]::Escape($KmcPublicSwitchFile) + '$') -or
         $lines.Count -ne 2 -or $lines[0] -cne ('-' + ($KmcPublicSwitchLine -f 'false')) -or $lines[1] -cne ('+' + ($KmcPublicSwitchLine -f 'true'))) {
         throw 'The last commit is not exactly the public switch.'
     }
-    # Main neither holds this commit nor has the switch on in any file.
+    # Main neither holds this commit nor has the switch on in any file: it holds the one line, switched off, or none, and nothing else that gives it a value.
     [void](Invoke-KmcPublicGit $RepoRoot @('rev-parse','--verify','--quiet','refs/remotes/origin/main'))
     if ((Invoke-KmcPublicGit $RepoRoot @('merge-base','--is-ancestor','HEAD','refs/remotes/origin/main') @(0,1)).code -eq 0) { throw 'The private candidate is on main.' }
-    if ((Invoke-KmcPublicGit $RepoRoot @('grep','-E','-q','OfferedInOrdinaryPlay[[:space:]]*=[[:space:]]*true','refs/remotes/origin/main','--','src') @(0,1)).code -eq 0) { throw 'The public switch is on in main.' }
+    if ((Get-KmcPublicSwitchLines $RepoRoot 'refs/remotes/origin/main') -cnotin @('', ($KmcPublicSwitchLine -f 'false'))) { throw 'The public switch is on in main, or main sets it in a way this launcher does not know.' }
     if (-not (Read-KmcPublicSwitch (Get-KmcPublicPackageDll $PackagePath ([string]$Manifest.dllSha256)) $GameRoot)) { throw 'The packaged DLL has its public switch off.' }
 }
 

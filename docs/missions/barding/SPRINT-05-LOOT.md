@@ -60,7 +60,7 @@ Every one lies with something of horses, wagons and roads, in an open container 
 | In it already | 19 gold, a turquoise, a Potion of Shield of Faith, two daggers | four Cure Light Wounds, a Heroism | an Elven Curve Blade +2 (frost), 17 rations | two heavy shields, two scrolls of Resist Sonic, a map, a green quartz, 344 gold |
 | Lock | none | none | none | none |
 | The way there | through the Fort's gate, as the story opens it | on foot from the entry | only with the story, which takes the party from the ledge at the entry down to the battlefield, whichever plan it chose; see below | on foot from the harbor's entry, `PitaxTownPort_Enter`, which the town's own list of ways offers as "Port" |
-| On foot, as played | 11 s from the gate (`StagLordFort_StagFortOut`) | 7 s from the entry; also opened from the saddle | 66 s from the edge of the battlefield | 7 s from the harbor's entry |
+| On foot, as played, with enemies and story out of the way | 11 s from the door of the hall (`StagLordFort_StagFortOut`); the Fort's gate is nearer, 14 m away, and was not walked from | 7 s from the entry; also opened from the saddle | 66 s from the edge of the battlefield | 7 s from the harbor's entry |
 | How long one can go there | until the party has returned to Jamandi, at the end of the first chapter: then the capital is built on the spot (`Location_Capital`) | at any time, once the lair is found (`Location_HodagsDen`, Perception 40) | on the one visit of the story, see below | at any time, once the city is open (`Location_Pitax_Entrances`) |
 | Its scene | always there | always there | the base scene, the same before and after the battle | the mechanics of the harbor, the same in war and in peace |
 
@@ -68,9 +68,9 @@ These are from the game's own scenes. Whether the walk, the window and the sight
 
 **The Last Outrider has one visit.** The entry of the Flintrock Grassland is a ledge of 568 m² that no path joins to the plain of 14,280 m² below (the scene's own walking map, `BrevoyBorderlandsOutdoor_GraphCache`, and
 `barding-sites` on OLD LAPTOP, 53168307963). From there the game's own dialogue takes the party down, to the edge of the battlefield (`BrevoyBorderlandsOutdoor_BattleStart`) or first into the camp; from the battlefield the
-way to the wagon is open, 66 seconds on foot, during the battle and after it. Who leaves the Grassland and comes back stands on the ledge again and cannot go down, as the game is made; the sword and the rations in the same
-chest are lost to them in the same way, as everything left in the Fort is when the capital is built there. So a campaign that is past the battle cannot get this suit, and the rule "there again at the next visit" helps nobody here. Whether that is right for a find, or whether it should lie in
-a place one can return to, is the owner's to decide.
+way to the wagon is open: 66 seconds on foot over ground that the test had cleared of its enemies and of the zones of the story. How it goes in the middle of the battle was not played. Once the battle is decided (`BattleResolved`), the game closes the Grassland on the map as soon as
+the party leaves it (`MarkLocationClosed` in the area's own blueprint), and nobody can come back at all; who leaves before that stands on the ledge at the next visit, until the story takes the party down. The sword and the rations in the same chest are lost in the same way, as everything left in the Fort is when the
+capital is built there. So a campaign that is past the battle cannot get this suit, and the rule "there again at the next visit" helps nobody here. Whether that is right for a find, or whether it should lie in a place one can return to, is the owner's to decide.
 
 **A find is not always known at once.** The game identifies a suit for a member with a rank in Knowledge (Arcana) who makes the roll, as with every magic item. Its name and text are shown either way.
 
@@ -110,7 +110,7 @@ note counts and the suit is gone. Giving it out again could make a second one, a
 The small window in which the game opens these containers has no side for the bags. The window at the edge of an area, which gathers what was left behind, does have one, and by the game's code puts
 a thing from the bags into a container (read, not played).
 
-The Fort, the lair, the Grassland and Pitax can be visited as long as the game's own map shows them. A campaign that can no longer get there has no other way to these suits.
+The Fort, the lair and Pitax can be visited as long as the game's own map shows them, the Grassland only until the party leaves it after the battle. A campaign that can no longer get there has no other way to these suits.
 
 ### While the mod is switched off
 
@@ -130,7 +130,7 @@ The same services stay as a guard after the mod was taken out of a running game,
 - `barding-sites` (native plan): the Fort and the lair seen before the offer and the cart emptied before it; then the offer; then each suit taken out of the game's own loot window after a walk, the one in the cart from the
   saddle; the Grassland passed by once without touching anything and visited again; the former chest at the Fort, which has none; the Fort's chest opened and shut again; the Grassland emptied, thrown away as the story does it, entered
   again and found without a second suit; and at every look that no place left behind names the mod. The areas are entered by the game's own test starts, their enemies are taken out of the game and the zones of their story on the
-  ground are switched off first. At the Fort, whose gate only the story opens, and in the harbor, which the game joins to the town by a passage of its own, the walk begins at one of the game's own entry points
-  on that side. The click on the container is handed to the game without the pointer. It proves the containers, not the way there.
+  ground are switched off first. At the Fort, whose gate only the story opens, in the harbor, which the game joins to the town by a passage of its own, and in the Grassland, below the ledge of its entry, the walk begins at one of
+  the game's own entry points on that side, to which the test puts the party. The click on the container is handed to the game without the pointer. It proves the containers, not the way there.
 - `scripts/Test-BardingSites.ps1`: that plan's rules and reader with made-up faults; with the game's own classes the row added once, beside other mods' rows, nothing on a list that differs, a
   place passed by, taken, made again, the former places in both orders, the mod switched off, unloaded and loaded again, and the removal check over the files of areas that were left.

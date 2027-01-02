@@ -116,6 +116,7 @@ Try-It 'a member put at another entry of the grassland' 'did not begin at an ent
 Try-It 'a member who came down from the ledge of the grassland on foot' 'nobody came walking' { $x = (Row 'take-outrider').walk; $x.PSObject.Properties.Remove('entry') }
 Try-It 'a member put somewhere at the cart' 'did not begin at an entry' { $x = (Row 'empty').walk; $x | Add-Member entry ([pscustomobject]@{ name = 'CartEntry' }); $x | Add-Member entries (Copy-Deep @(, @{ name = 'CartEntry'; at = @(9, 0, 9); joined = $true })) }
 Try-It 'a walk broken off on the way' 'nobody walked there' { $x = (Row 'take-courier').walk; $x.result = 'Interrupt'; $x.left = 1.2 }
+Try-It 'a walk that does not say how far it was from its end' 'nobody walked there' { $x = (Row 'take-courier').walk; $x.result = 'Interrupt'; $x.left = $null }
 Try-It 'a walk the game gave up' 'nobody walked there' { (Row 'take-courier').walk.result = 'Fail' }
 Try-It 'a lock where none is known' 'its locks' { foreach ($look in 'before','after') { (Row 'take-stag').$look.locks = Copy-Deep @(, @{ kind = 'DisableDeviceRestriction'; dc = 22 }) } }
 Try-It 'other daggers after a look into the chest' 'every piece in it' { $x = @((Row 'shut-again').after.items | Where-Object { $_.item -ceq $dagger })[0]; $x.id = 995 }
