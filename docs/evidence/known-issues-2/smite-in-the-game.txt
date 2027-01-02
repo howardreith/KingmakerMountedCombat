@@ -61,4 +61,4 @@ Deviations from the rules of this work.
 2. On 1 January 2027 scripts/Test-CavalierPlan.ps1 ran in its broad default for 3249 s (54 min, 6180 checks, all passed) on commit 5aac5750, more than the 30 minutes allowed for ordinary checks. It is entered in the sprint's budget.
    The focused form, -EngineContracts, is the one to use.
 
-Not shown: the same beside Call of the Wild and that machine's other mods. The plan supports it (cav07-plan-smite-nested). It waits for the review of this code, and is then one run.
+The same beside Call of the Wild and that machine's other mods is a run of its own, of 2027-01-02: smite-beside-call-of-the-wild.txt.

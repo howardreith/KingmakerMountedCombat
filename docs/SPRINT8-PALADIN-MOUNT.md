@@ -233,7 +233,9 @@ a smiting attack on an unmarked foe had its ordinary +15 and 1d6+15. An attack o
 That run was played before the second d20 was declared: the game rolled a 2 and a 7 there, and both hit.
 The first reading refused two cases because it asked for a foe at a step that does not record it; the reader was corrected and passes the same recorded run ([every number, and what was corrected](evidence/known-issues-2/smite-in-the-game.txt)).
 
-**Not shown by that run.** The same beside Call of the Wild: the run is prepared and waits for the review of the plan's code. And the released fault itself in a game: no run was made with an older version.
+**The same beside Call of the Wild.** Run cav07-plan-smite-nested-01 (hosted job 53306205945, commit a809a2097, OLD LAPTOP with its own twelve mods, 2027-01-02) passed every general check and all five cases. The mark was hit with +16, the unmarked foes with +6, in the plain attacks and in both nested pairs, and the combat log shows the same damage. Installed mods and saves were verified as restored. Every number is in [smite-beside-call-of-the-wild.txt](evidence/known-issues-2/smite-beside-call-of-the-wild.txt).
+
+**Not shown by either run.** The released fault itself in a game: no run was made with an older version.
 
 ## Superseding note, 2026-11-19 (Known issues Sprint 7, U03)
 
