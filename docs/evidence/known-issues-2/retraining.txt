@@ -15,7 +15,7 @@ In a game, once, and it failed:
   This has not run in a game.
 
 On this branch:
-  Test-CavalierBond.ps1              636 checks of the bond pass: the window's copy of a retrained character, with ids alone, knows the animal that still waits in the creation queue, takes Cavalier and continues
+  Test-CavalierBond.ps1              636 checks of the bond pass: the window's copy of a retrained character, with ids alone, knows the animal that still waits in the creation queue, may take Cavalier and is offered only to continue
                                      the animal (46 of these checks fail on the build that was played); it admits nothing if the animal is not in the queue, is there twice, is destroyed,
                                      is of another kind, has another master or none, or is not the one its source brought; the link that is right before the game opens the next level, for any companion that can go on growing, one that
                                      cannot be ridden among them; no link for another rank, a companion that cannot grow, one of somebody else, or while a save is written;
