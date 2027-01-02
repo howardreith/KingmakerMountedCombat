@@ -567,7 +567,10 @@ function Assert-RecoveryClosedCamp($Run, [string]$Camp, [string[]]$Dead) {
 # A fight in turns with one pair in it, from its hostile's appearance ($From) to its removal ($To). Each of the two rolled initiative once. The turns of every
 # round come in the order of those rolls. The pair has one turn a round, at its rider's roll: the animal's begins in the same frame, and it has no other.
 function Assert-RecoveryTurnOrder($Run, [string]$From, [string]$To, [string]$Rider, [int]$Turns) {
-    $first = (Get-KmcPlanRow $Run $From).f; $last = (Get-KmcPlanRow $Run $To).f; $mount = $Rider + 'Mount'
+    # $To is the wait for peace after the hostile was taken away: what the game still does while that lasts belongs to the fight.
+    $wait = @($Run.plan.steps | Where-Object { [string]$_.id -ceq $To }); if ($wait.Count -ne 1 -or [string]$wait[0].do -cne 'wait' -or [string](Get-KmcPlanField $wait[0] 'for') -cne 'combat') { throw "$To is not the peace after the fight of $From." }
+    $first = (Get-KmcPlanRow $Run $From).f; $last = Get-KmcPlanField (Get-KmcPlanField (Get-KmcPlanRow $Run $To) 'done') 'f'; $mount = $Rider + 'Mount'; if (-not (Test-KmcPlanInteger $last) -or $last -lt $first) { throw "$To does not say when it was peace." }
+    $clear = @($Run.steps | Where-Object { [string]$_.do -ceq 'remove' -and $_.f -ge $first -and $_.f -le $last }); if ($clear.Count -ne 1) { throw "The fight of $From ends with $($clear.Count) withdrawals." }
     $mine = @($Run.events | Where-Object { $_.f -ge $first -and $_.f -le $last }); $rolls = @{}
     foreach ($one in @($mine | Where-Object { [string]$_.k -ceq 'init' })) { if ($rolls.ContainsKey([string]$one.by)) { throw "$($one.by) rolled initiative twice in the fight of $From." }
         # A result nobody wrote down is no roll of zero. The game's sum is the die and the modifier, unless it says that it set the result itself.
@@ -585,6 +588,8 @@ function Assert-RecoveryTurnOrder($Run, [string]$From, [string]$To, [string]$Rid
     $due = @(@($seen[-1].result.life.PSObject.Properties | Where-Object { (Get-KmcPlanField $_.Value 'conscious') -eq $true } | ForEach-Object { $_.Name }) + [string]$foe[0].as | Sort-Object) -join ','; $did = @($rolls.Keys | ForEach-Object { [string]$_ } | Sort-Object) -join ','
     if ($due -cne $did) { throw "In the fight of $From initiative was rolled by $did, and $due were there to fight." }
     $begins = @($mine | Where-Object { [string]$_.k -ceq 'turn' -and [string](Get-KmcPlanField $_ 'phase') -ceq 'start' } | Sort-Object n); $had = @($begins | Where-Object { [string]$_.unit -ceq $Rider })
+    # Once the hostile is being taken away nobody begins another turn.
+    $late = @($begins | Where-Object { $_.f -gt $clear[0].f }); if ($late.Count) { throw "$($late[0].unit) began a turn while the hostile of $From was already being taken away (row $($late[0].n))." }
     if ($had.Count -lt $Turns) { throw "$Rider had $($had.Count) turns in the fight of $From." }
     # A beginning names whose turn it is: the unit's own, and for a ridden animal its rider's.
     foreach ($one in $begins) { $whose = $(if ([string]$one.unit -ceq $mount) { $Rider } else { [string]$one.unit }); if (@($one.turn).Count -ne 3 -or -not (Test-KmcPlanInteger @($one.turn)[0]) -or [string]@($one.turn)[1] -cne $whose) { throw "$($one.unit) began a turn that was not the one of ${whose}: $(@($one.turn) -join '/')." } }
@@ -615,9 +620,10 @@ function Assert-RecoveryTurnOrder($Run, [string]$From, [string]$To, [string]$Rid
         } }
     if ($rolls.Count -lt 4) { throw "Only $($rolls.Count) rolled initiative in the fight of $From." }
     $rounds = @($had | ForEach-Object { [int]@($_.turn)[0] }); for ($i = 1; $i -lt $rounds.Count; $i++) { if ($rounds[$i] -ne $rounds[$i - 1] + 1) { throw "$Rider had turns in the rounds $($rounds -join ', ')." } }
-    # And each turn is over before the next one begins; the last one of the record may be open. A ridden animal's is over with its rider's, without a word.
+    # And each turn is over before the next one begins, and with the peace all are. A ridden animal's is over with its rider's, without a word.
     $open = ''; foreach ($one in @($mine | Where-Object { [string]$_.k -ceq 'turn' -and [string]$_.unit -cne $mount } | Sort-Object n)) { $unit = [string]$one.unit
         if ([string]$one.phase -ceq 'start') { if ($open) { throw "$unit began a turn in the fight of $From before the one of $open was over (row $($one.n))." }; $open = $unit } else { if ($open -cne $unit) { throw "The turn of $unit ended in the fight of $From, and it was the one of '$open' (row $($one.n))." }; $open = '' } }
+    if ($open) { throw "The turn of $open was never over in the fight of $From." }
 }
 # One order of the pair inside a fight in turns: every command, attack and roll of the two in this step belongs to one turn, and that turn is the one the
 # pair's rider began last and had not ended. Returns that turn's own beginning, so that two orders can be told to lie in two turns.
@@ -1030,6 +1036,148 @@ function Get-RecoveryPeople($Run, [int]$In, $Want, [string]$Field) {
         return @(if ($dead -clike '*Mount' -and $lost -cnotcontains $dead) { $dead -creplace 'Mount$', '' }) + $dead }
     return @($Run.units.PSObject.Properties | ForEach-Object { $_.Name } | Where-Object { $late -cnotcontains $_ -and $lost -cnotcontains $_ })
 }
+# What the driver writes for every step, look, log row and event, measured over all recorded games that were played to their end: each of these fields is there,
+# and has a value of its kind. A part that is missing, empty of its value or of another kind is no observation, and a check must not pass for want of one.
+# s text, e text that may be empty, i whole number, n number, b yes or no, o anything with fields, l a list, m one for each name, @ a form of this table, ? may
+# have no value, / either. A form that begins with + has the fields of that one too. did.* are the results by what the plan asked of the step.
+$script:RecoveryFormText = @'
+state: unit=s f=i combat=b life=s hp=i conditions=l:s buffs=l:@buff
+buff: buff=s instance=i
+short: id=s blueprint=s area=s life=s conscious=b dead=b finallyDead=b deathDoor=b forceKill=b hp=i damage=i nonLethal=i maxHp=i constitution=i negativeLevels=i resurrectOnRest=i conditions=l:s isPet=b master=s? pet=s? generation=i? party=b listed=b inGame=b inState=b awake=b hidden=b view=b controllable=b
+look: +short n=i frame=i seconds=n name=s customName=e portrait=s at=l:n level=i experience=i attributeDamage=i attributeDrain=i petsOfMaster=l?:s features=l:s buffs=l:s equipment=l:s
+stranger: +short leaving=b level=i
+gone: missing=b id=s n=i frame=i last=@short
+listed: unit=s id=s finallyDead=b resurrectOnRest=i is=@short other=@short?
+step: +loaded before=l:@state after=l:@state
+loaded: id=s do=s f=i done=@done result=o
+done: f=i
+event: n=i f=i k=s step=s
+row: n=i f=i s=n k=s step=s
+row.life: +row unit=s id=s is=@short other=@short? state=s was=s
+row.finally: +row unit=s id=s is=@short other=@short?
+row.try: +row unit=s id=s is=@short other=@short
+row.resurrected: +row unit=s id=s is=@short other=@short
+row.night: +row unit=s id=s interval=i is=@short other=@short?
+row.rest: +row unit=s id=s is=@short other=@short?
+row.recover: +row phase=s scripted=b done=i others=i roster=l:@listed ended=l:@listed
+row.interval: +row phase=s scripted=b done=i
+row.scene: +row phase=s scripted=b immediate=b done=i
+row.finished: +row result=s succeeded=b applied=b skipped=b nightEncounter=b huntingEncounter=b
+event.life: +event unit=s state=s hp=i
+event.command: +event unit=s command=i type=s action=s free=b phase=s
+event.roll: +event by=s to=s id=i attack=i hit=b calculation=@rolled
+rolled: trueDeath=b
+event.attack: +event by=s to=s id=i order=i number=i full=b charge=b opportunity=b
+event.deal: +event by=s to=s id=i roll=i damage=i hp=i fake=b
+event.init: +event by=s id=i d20=i modifier=i result=i
+event.turn: +event unit=s phase=s turn=l:n/s?
+event.die: +event by=s roll=s rule=i die=i rolls=i value=i
+event.skill: +event by=s stat=s dc=i passed=b
+event.maneuver: +event by=s to=s id=i parent=i type=s source=s d20=i cmb=i cmd=i success=b autoFail=b sources=l turn=l:n/s before=m:l:n standing=m:l:n
+event.speed: +event unit=s v=i
+event.buff+: +event unit=s buff=s
+event.buff-: +event unit=s buff=s
+did.observe: units=l:@state
+did.observe.life: life=m:@look
+did.observe.others: others=l:@stranger
+did.attack:
+did.attack.kills: killed=@look hurt=m:@look left=m:@look
+did.inject: injected=b
+did.inject.kills: after=i killed=@look hurt=m:@look left=m:@look
+did.inject.damage: after=i
+did.inject.set: after=i
+did.inject.condition: after=b
+did.inject.remove: released=s
+did.unseats: unseated=b
+did.mount: pair=@pair
+pair: id=s generation=i rider=s mount=s
+did.mount.refuse: ordered=b clicked=b mounted=b reason=s had=@room has=@room counted=@counted target=@target
+room: rider=l:n mount=l:n
+counted: requests=i accepted=i refused=i rejected=i bindings=i shells=i
+target: id=s name=s blueprint=s master=s ownPet=s ownReady=b offered=b polymorphed=b riderOriginalSize=s supported=s
+did.dismount: dismounted=b
+did.move: goal=l:n gap=n
+did.cast: ability=s command=i acted=b result=s summoner=s summoned=@look
+did.levelUp: granted=@grant
+grant: feature=s id=s blueprint=s rank=i level=i ownerLevel=i size=s upgradeAt=i upgraded=b ownership=@owned
+owned: active=b owner=s master=s masterId=s petId=s spawnedId=s sources=i ofKind=l:s ofOwner=l:s
+did.retrain: mount=l:s? before=@sheet sheet=@sheet publication=@published
+sheet: archetypes=l
+published: withdrawnExact=b autoLevelRestored=b
+did.travel: from=s to=s area=s entry=s before=m:@look/@gone after=m:@look/@gone
+did.policy: policy=@policy
+policy: effective=@effective
+effective: trueDeath=b deathDoorCondition=b
+did.camp: at=s area=s from=i to=i gameHoursBefore=n gameHoursAfter=n phases=l:l:i/s difficulty=@hard autosave=@autosave before=m:@look/@gone after=m:@look/@gone later=m:@look/@gone
+hard: trueDeath=b deathDoor=b removeNegativeEffectsOnRest=b
+autosave: before=b during=b restored=b
+did.camp.field: window=@window rations=@rations
+window: startsRest=b
+rations: needed=i had=i before=i after=i
+did.camp.night: evening=m:@look/@gone healedByParty=l:s
+did.camp.olegs: scene=b
+did.camp.cancel: closed=i cancelled=b
+did.camp.others: others=@strangers
+strangers: before=l:@stranger evening=l:@stranger after=l:@stranger later=l:@stranger
+did.strike: foe=@foe fight=l:b ready=m:@look deal=@dealt hurt=m:@look killed=@look left=m:@look removed=b peace=i mindsReturned=b
+foe: id=s blueprint=s hostile=b
+dealt: by=s to=s asked=i damage=i from=i left=i
+did.walk: ai=b selected=l:s reselected=b goal=l:n
+did.save: lives=m:@look/@gone atSave=@saving committed=@saving saved=@saved
+saving: frame=i gameSeconds=n activePair=b mounted=b paused=b inCombat=b mode=s profile=s masterOfMount=s petOfRider=s granted=@grant mount=@body rider=@body residue=@residue
+body: id=s name=s blueprint=s level=i size=s originalSize=s
+residue: carried=b owned=i points=i poses=i views=b
+saved: profile=s gameSeconds=n mounted=b riderId=s riderSize=s mountId=s mountSize=s manual=@file
+file: internalName=s fileName=s gameId=s gameName=s area=s length=i sha256=s
+'@
+$script:RecoveryForms = $null
+function Get-RecoveryForms {
+    if ($null -ne $script:RecoveryForms) { return $script:RecoveryForms }
+    $text = @{}; $all = @{}; foreach ($line in $script:RecoveryFormText -split '\r?\n') { if ($line) { $cut = $line.IndexOf(':'); $text[$line.Substring(0, $cut)] = @($line.Substring($cut + 1).Trim() -split ' ' | Where-Object { $_ }) } }
+    $kinds = @{ s = @('String'); e = @('String'); i = @('Int32','Int64'); n = @('Int32','Int64','Double','Decimal','Single'); b = @('Boolean'); o = @('PSCustomObject') }
+    foreach ($name in $text.Keys) { $fields = New-Object 'System.Collections.Generic.List[object]'; $todo = New-Object 'System.Collections.Generic.Queue[string]'; $todo.Enqueue($name)
+        while ($todo.Count) { foreach ($one in $text[$todo.Dequeue()]) { if ($one[0] -ceq [char]'+') { $todo.Enqueue($one.Substring(1)); continue }; $field, $code = $one -split '=', 2
+            $null_ = $code.EndsWith('?') -and $code -cnotlike '[lm]*'; if ($code -clike '[lm][?]*') { $null_ = $true; $code = $code[0] + $code.Substring(2) }; $plain = $code.TrimEnd('?')
+            $fields.Add([pscustomobject]@{ name = $field; code = $(if ($null_) { $plain } else { $code }); none = $null_; types = $(if ($kinds.ContainsKey($plain)) { $kinds[$plain] }); full = $plain -ceq 's' }) } }
+        $all[$name] = $fields.ToArray() }
+    $script:RecoveryForms = $all; return $all
+}
+# One value against one code; the word for what is wrong, or nothing.
+function Get-RecoveryMisfit($Value, [string]$Code, [string]$Where) {
+    if ($Code -clike 'l*' -and $Code -cnotlike '*/@*') { if ($Value -isnot [array]) { return "$Where is no list" }; if ($Code.Length -lt 2) { return }; $item = $Code.Substring(2); $i = 0; foreach ($one in $Value) { $bad = Get-RecoveryMisfit $one $item "$Where[$i]"; if ($bad) { return $bad }; $i++ }; return }
+    if ($Code -clike 'm:*') { if ($Value -isnot [pscustomobject] -or -not @($Value.PSObject.Properties).Count) { return "$Where is of nobody" }; $item = $Code.Substring(2); foreach ($one in $Value.PSObject.Properties) { $bad = Get-RecoveryMisfit $one.Value $item "$Where.$($one.Name)"; if ($bad) { return $bad } }; return }
+    if ($null -eq $Value) { if ($Code.EndsWith('?')) { return }; return "$Where has no value" }
+    $Code = $Code.TrimEnd('?')
+    if ($Code -ceq '@look/@gone') { $Code = $(if ($Value -is [pscustomobject] -and $Value.PSObject.Properties['missing']) { '@gone' } else { '@look' }) }
+    if ($Code[0] -ceq [char]'@') { return (Get-RecoveryMisform $Value $Code.Substring(1) $Where) }
+    $type = $Value.GetType().Name; foreach ($one in $Code -split '/') { switch -CaseSensitive ($one) { 's' { if ($type -ceq 'String' -and $Value) { return } } 'e' { if ($type -ceq 'String') { return } } 'i' { if ($type -cin 'Int32','Int64') { return } } 'n' { if ($type -cin 'Int32','Int64','Double','Decimal','Single') { return } } 'b' { if ($type -ceq 'Boolean') { return } } 'o' { if ($Value -is [pscustomobject]) { return } } } }
+    return "$Where is '$Value' ($type)"
+}
+function Get-RecoveryMisform($Value, [string]$Form, [string]$Where) {
+    if ($Value -isnot [pscustomobject]) { return "$Where is not there" }
+    $has = $Value.PSObject.Properties; foreach ($field in (Get-RecoveryForms)[$Form]) { $its = $has[$field.name]; if ($null -eq $its) { return "$Where has no $($field.name)" }; $v = $its.Value
+        if ($null -eq $v) { if ($field.none) { continue }; return "$Where has no value for $($field.name)" }
+        if ($null -ne $field.types) { if ($field.types -cnotcontains $v.GetType().Name -or ($field.full -and $v -ceq '')) { return "$Where has '$v' ($($v.GetType().Name)) for $($field.name)" }; continue }
+        $bad = Get-RecoveryMisfit $v $field.code "$Where.$($field.name)"; if ($bad) { return $bad } }
+}
+function Assert-RecoveryForm($Run) {
+    # A loading run has steps without the states before and after them, and every look of it is at the whole party.
+    $loading = (Get-KmcPlanField $Run 'loading') -eq $true; $forms = Get-RecoveryForms; $lost = @(); $people = @($Run.party | Where-Object { [string]$_ -cne 'main' }) + 'main'
+    foreach ($row in $Run.steps) { $id = [string]$row.id; $bad = Get-RecoveryMisform $row $(if ($loading) { 'loaded' } else { 'step' }) $id; if ($bad) { throw "The record is not whole: $bad." }
+        $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq $id })[0]; $do = [string]$row.do; if ($do -cne [string]$want.do) { throw "The record is not whole: $id is a $do, and the plan's is a $($want.do)." }
+        $asks = { param($Field) $null -ne (Get-KmcPlanField $want $Field) }; $mine = @("did.$do") + @(foreach ($field in 'life','others','kills','damage','set','condition','remove','refuse','cancel') { if (& $asks $field) { "did.$do.$field" } })
+        if ($loading -and $do -ceq 'observe') { $mine = @('did.observe.life') }
+        if ($mine -ccontains 'did.mount.refuse') { $mine = @('did.mount.refuse') }; if (& $asks 'unseats') { $mine += 'did.unseats' }
+        if ($do -ceq 'camp') { if ([string]$want.at -ceq 'olegs') { $mine += 'did.camp.olegs' } else { $mine += 'did.camp.field'; if (-not (& $asks 'cancel')) { $mine += 'did.camp.night'; if ($lost.Count) { $mine += 'did.camp.others' } } } }
+        foreach ($form in $mine) { if (-not $forms.ContainsKey($form)) { continue }; $bad = Get-RecoveryMisform $row.result $form "$id.result"; if ($bad) { throw "The record is not whole: $bad." } }
+        # Looks at several are at everybody: in an observation at whom the plan names, around a journey, a camp and a save at the whole party and its companions.
+        $whole = @($people | Where-Object { $lost -cnotcontains $_ } | Sort-Object) -join ', '
+        foreach ($map in $(switch ($do) { 'observe' { if ($loading -or (& $asks 'life')) { 'life' } } 'strike' { 'ready','hurt','left' } 'travel' { 'before','after' } 'camp' { 'before','evening','after','later' } 'save' { 'lives' } })) { $of = Get-KmcPlanField $row.result $map; if ($null -eq $of) { continue }; $names = @($of.PSObject.Properties | ForEach-Object { $_.Name })
+            if ($do -ceq 'strike') { $due = 'rider, riderMount'; $had = @($names | Sort-Object) -join ', ' } elseif ($do -ceq 'observe' -and -not $loading) { $due = @($want.units | ForEach-Object { [string]$_ } | Sort-Object) -join ', '; $had = @($names | Sort-Object) -join ', ' } else { $due = $whole; $had = @($names | Where-Object { $_ -cnotlike '[ts]-*' } | Sort-Object) -join ', ' }; if ($had -cne $due) { throw "The record is not whole: $id looks at $had ($map), and not at $due." } }
+        if ((& $asks 'remove') -and (Get-KmcPlanField $row.result 'stays') -eq $true) { $lost += [string]$want.unit + 'Mount' } }
+    foreach ($one in $Run.events) { $form = "event.$(Get-KmcPlanField $one 'k')"; if (-not $forms.ContainsKey($form)) { $form = 'event' }; $bad = Get-RecoveryMisform $one $form "event $(Get-KmcPlanField $one 'n') ($(Get-KmcPlanField $one 'k'))"; if ($bad) { throw "The record is not whole: $bad." } }
+    foreach ($one in $Run.life.rows) { $form = "row.$(Get-KmcPlanField $one 'k')"; if (-not $forms.ContainsKey($form)) { throw "The record is not whole: nobody knows the log row $(Get-KmcPlanField $one 'n') ($(Get-KmcPlanField $one 'k'))." }; $bad = Get-RecoveryMisform $one $form "log row $(Get-KmcPlanField $one 'n') ($(Get-KmcPlanField $one 'k'))"; if ($bad) { throw "The record is not whole: $bad." } }
+}
 # The looks at several that each kind of step takes.
 $script:RecoveryMaps = @{ observe = @('life'); travel = 'before','after'; camp = 'before','after','later' }
 function Assert-RecoveryWhole($Run) {
@@ -1155,7 +1303,7 @@ function Assert-RecoveryWhole($Run) {
                 $gave = @(for ($k = $grade.step + 1; $k -le $one.step; $k++) { $s = $Run.steps[$k - 1]; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0]; if ([string]$s.do -ceq 'levelUp' -and [string]$want.actor -ceq ($one.name -creplace 'Mount$', '')) { $s.id } })
                 if (-not $gave.Count -and $grade.level -ne 0) { throw "$($one.name) has $($grade.now) in $($grade.where) and $now in $($one.where), and no step gave it a level." } }
             $grade = [pscustomobject]@{ now = $now; where = $one.where; step = $one.step; level = $l.level } } }
-    Assert-RecoveryEvents $Run; Assert-RecoveryKept $Run $all; Assert-RecoveryRaised $Run; Assert-RecoveryRested $Run; Assert-RecoveryRoster $Run
+    Assert-RecoveryEvents $Run; Assert-RecoveryKept $Run $all; Assert-RecoveryRaised $Run; Assert-RecoveryRested $Run; Assert-RecoveryRoster $Run; Assert-RecoveryForm $Run
 }
 # Where the party is at every moment: at home until a journey of the plan takes it elsewhere, and then there until the next one. Each journey is the declared one,
 # from where the party was to where it should go; each camp, each save and every look lies in the place of its moment.
@@ -1189,18 +1337,30 @@ function Assert-RecoveryOwners($Run, $All) {
 # who was refused gave none.
 $script:RecoveryOrders = @{ mount = 'f053faad986631688defa003cd7bda0e'; dismount = '3af2b81f4d72bbb30501fa730fcdf36e' }
 function Assert-RecoveryOrders($Run) {
+    foreach ($one in $Run.events) { if ([string]$one.k -ceq 'command' -and (-not (Test-KmcPlanInteger (Get-KmcPlanField $one 'command')) -or $one.command -lt 1)) { throw "An order of $($one.unit) in $($one.step) has no number of its own ('$(Get-KmcPlanField $one 'command')', row $($one.n))." } }
+    # Nothing acts that did not begin: every act has one beginning of the same order, by the same one, before it. And a hostile's order is over in the step that gave it.
+    $all = @($Run.events | Where-Object { [string]$_.k -ceq 'command' }); foreach ($one in $all) { if ([string]$one.phase -cne 'act') { continue }
+        if (@($all | Where-Object { $_.command -eq $one.command -and [string]$_.phase -ceq 'start' -and [string]$_.unit -ceq [string]$one.unit -and $_.n -lt $one.n }).Count -ne 1) { throw "The order $($one.command) of $($one.unit) acted in $($one.step) and never began (row $($one.n))." }
+        if ([string]$one.unit -clike 't-*' -and @($all | Where-Object { $_.command -eq $one.command -and [string]$_.phase -ceq 'end' -and [string]$_.step -ceq [string]$one.step -and $_.n -gt $one.n }).Count -ne 1) { throw "The order $($one.command) of $($one.unit) acted in $($one.step) and was never over (row $($one.n))." } }
     foreach ($row in $Run.steps) { $spell = $script:RecoveryOrders[[string]$row.do]; if (-not $spell) { continue }; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$row.id })[0]
         $told = @($Run.events | Where-Object { [string]$_.step -ceq [string]$row.id -and [string]$_.k -ceq 'command' -and [string]$_.unit -ceq [string]$want.actor } | Sort-Object n); $said = @($told | ForEach-Object { "$($_.phase) $($_.result) of $(([string](Get-KmcPlanField $_ 'ability')).Split(':')[-1]) in $($_.command)" }) -join ', '
         $due = $(if (Get-KmcPlanField $want 'refuse') { '' } else { @('start None','act Success','end Success' | ForEach-Object { "$_ of $spell in $(if ($told.Count) { $told[0].command })" }) -join ', ' }); if ($said -cne $due) { throw "The game's own record of $($row.id) is '$said', not '$due'." } }
 }
 # Outside an encounter nobody is in combat: before the first hostile appears, and from the peace that the plan waits for until the next one.
 function Assert-RecoveryPeace($Run) {
-    $fight = $false; foreach ($row in $Run.steps) { $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$row.id })[0]; $was = $fight; if ([string]$row.do -ceq 'spawn') { $fight = $true } elseif ([string]$row.do -ceq 'wait' -and [string](Get-KmcPlanField $want 'for') -ceq 'combat') { $fight = $false }
+    $calm = @{}; $fight = $false; foreach ($row in $Run.steps) { $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$row.id })[0]; $was = $fight; if ([string]$row.do -ceq 'spawn') { $fight = $true } elseif ([string]$row.do -ceq 'wait' -and [string](Get-KmcPlanField $want 'for') -ceq 'combat') { $fight = $false }
+        # Every step tells the state of whom it is about before and after it, an observation of whom it asks for, each once; a list that is not there is no peace.
+        $about = @(foreach ($field in 'actor','target','unit') { $who = [string](Get-KmcPlanField $want $field); if ($who -and $Run.units.PSObject.Properties[$who]) { $who } }); $asks = $(if ([string]$row.do -ceq 'observe') { @($want.units | ForEach-Object { [string]$_ }) })
+        foreach ($list in @('before', $row, $about, $false), @('after', $row, $(if ([string]$row.do -ceq 'remove') { @() } else { $about }), $false), @('units', $row.result, $asks, $true)) { if ($null -eq $list[2]) { continue }; $its = $(if ($null -ne $list[1]) { $list[1].PSObject.Properties[$list[0]] }); if ($null -eq $its -or $its.Value -isnot [array]) { throw "$($row.id) has no list of states ($($list[0]))." }
+            $had = @($its.Value | ForEach-Object { [string](Get-KmcPlanField $_ 'unit') }); $lack = @($list[2] | Where-Object { $had -cnotcontains $_ }); if ($lack.Count -or @($had | Select-Object -Unique).Count -ne $had.Count -or ($list[3] -and $had.Count -ne @($list[2]).Count)) { throw "$($row.id) tells the states of '$($had -join ', ')' ($($list[0])), and they should be those of $(@($list[2]) -join ', ')." } }
         foreach ($part in @('before', $was, (Get-KmcPlanField $row 'before')), @('in', $fight, (Get-KmcPlanField $row.result 'units')), @('after', $fight, (Get-KmcPlanField $row 'after'))) { foreach ($state in @($part[2])) { if ($state -isnot [pscustomobject] -or -not $state.PSObject.Properties['hp'] -or -not $state.PSObject.Properties['unit']) { continue }
             $is = Get-KmcPlanField $state 'combat'; if ($is -isnot [bool]) { throw "The state of $($state.unit) $($part[0]) $($row.id) does not say whether it is in combat." }
             if ($is -and -not $part[1]) { throw "The state of $($state.unit) $($part[0]) $($row.id) has it in combat, and there is no fight at that moment." }
             # And whoever is up there stands freely: of conditions the plans give nobody more than fatigue and Death's Door.
-            $more = @($state.conditions | Where-Object { [string]$_ -cnotin 'Fatigued','DeathDoor' }); if (-not $part[1] -and [string]$state.life -ceq 'Conscious' -and [string]$state.unit -cnotmatch '^[st]-' -and $more.Count) { throw "The state of $($state.unit) $($part[0]) $($row.id) is up with $($more -join ', '), which nothing gave." } } } }
+            $more = @($state.conditions | Where-Object { [string]$_ -cnotin 'Fatigued','DeathDoor' }); if (-not $part[1] -and [string]$state.life -ceq 'Conscious' -and [string]$state.unit -cnotmatch '^[st]-' -and $more.Count) { throw "The state of $($state.unit) $($part[0]) $($row.id) is up with $($more -join ', '), which nothing gave." } } }
+        if (-not $fight -and -not $was) { $calm[[string]$row.id] = $true } }
+    # Nor does anybody have a turn, roll initiative or attack there.
+    foreach ($one in $Run.events) { if ([string]$one.k -cin 'turn','init','attack','roll','deal' -and $calm[[string]$one.step]) { throw "The game has a '$($one.k)' in $($one.step) (row $($one.n)), and there is no fight at that moment." } }
 }
 # At Death's Door is who fell under the setting for it since the last rest, and whom the plan itself puts there, until the rest or the plan takes it away: what the
 # record should say of each person before step 1 and after each step.
@@ -1359,6 +1519,7 @@ function Assert-RecoverySummoned($Run, [string]$Cast, [string]$Death, [string]$C
     if ($null -eq $born -or [string]$born.id -cne $id -or [string]$call.summoner -cne [string]$Run.units.$Caster.id -or $born.conscious -ne $true -or $born.isPet -ne $false -or $born.resurrectOnRest -ne 0) { throw "$Cast called up no creature of $Caster that a rest passes over." }
     $spell = [string]@($Run.plan.steps | Where-Object { [string]$_.id -ceq $Cast })[0].ability; if (-not $spell -or ([string](Get-KmcPlanField $call 'ability')).Split(':')[-1] -cne $spell -or (Get-KmcPlanField $call 'acted') -ne $true -or [string](Get-KmcPlanField $call 'result') -cne 'Success') { throw "$Cast is not the declared spell, carried out: '$(Get-KmcPlanField $call 'ability')', '$(Get-KmcPlanField $call 'result')'." }
     # And the game's own word of it: one order of the caster, that spell from its beginning over its act to its end, with success.
+    if (-not (Test-KmcPlanInteger (Get-KmcPlanField $call 'command')) -or $call.command -lt 1) { throw "$Cast does not say which order it was ('$(Get-KmcPlanField $call 'command')')." }
     $told = @($Run.events | Where-Object { [string]$_.step -ceq $Cast -and [string]$_.k -ceq 'command' -and [string]$_.unit -ceq $Caster } | Sort-Object n); $said = @($told | ForEach-Object { "$($_.phase) $($_.result) of $(([string](Get-KmcPlanField $_ 'ability')).Split(':')[-1]) in $($_.command)" }) -join ', '
     $due = @('start None','act Success','end Success' | ForEach-Object { "$_ of $spell in $(Get-KmcPlanField $call 'command')" }) -join ', '; if ($said -cne $due) { throw "The game's own record of $Cast is '$said', not '$due'." }
     if ((Get-KmcPlanField $born 'frame') -lt $told[1].f) { throw "$Unit was there before the spell of $Cast took effect." }
