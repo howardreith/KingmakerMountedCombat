@@ -1179,23 +1179,24 @@ function Assert-RecoveryAilments($Run, $All) {
 # level, a retraining or a feature that the plan takes away; the area only on a journey; the own mind only for the write of a save. Everybody is in the world and in
 # the party, and whoever is up is awake and free of conditions, except Death's Door, a companion just brought back, which lies helpless until the night, and the
 # fatigue that the plan gave to this one: the game's condition is there exactly as long as the buff that carries it. Other buffs are not held to this: a rest gives
-# and ends some of its own.
+# and ends some of its own. In the wound, the death and the end of a blow all of this holds as well, except the conditions of a fight and the own mind, which a loading
+# run takes from the two for its second fight; the mind is compared from one calm look to the next.
 function Assert-RecoveryKept($Run, $All) {
     Assert-RecoveryAilments $Run $All
-    foreach ($its in @($All | Where-Object { $_.step -and $_.field -cin 'life','before','evening','after','later' -and $_.name -cnotmatch '^[st]-' -and ($_.name -cnotlike '*Mount' -or $null -ne $_.look.master) } | Group-Object id)) { $was = $null
+    foreach ($its in @($All | Where-Object { $_.step -and $_.field -cin 'life','before','evening','after','later','hurt','killed','left' -and $_.name -cnotmatch '^[st]-' -and ($_.name -cnotlike '*Mount' -or $null -ne $_.look.master) } | Group-Object id)) { $was = $null; $calm = $null
         foreach ($one in @($its.Group | Sort-Object at, order)) { $l = $one.look; $has = $l.PSObject.Properties; $who = "$($one.where)"; $pet = $one.name -clike '*Mount'; $do = [string]$Run.steps[$one.step - 1].do
             foreach ($field in @(@('isPet',$pet),@('party',$true),@('listed',$true),@('inState',$true),@('view',$true))) { if (-not $has[$field[0]] -or $l.($field[0]) -ne $field[1]) { throw "$who has $($field[0]) $(Get-KmcPlanField $l $field[0]), not $($field[1])." } }
             $woken = $one.field -ceq 'evening' -and $pet
             if ($l.conscious -eq $true) {
                 if ($l.hidden -ne $false -or ($l.awake -ne $true -and -not $woken -and -not ($null -eq $was -and $pet -and @($Run.plan.steps | Where-Object { [string]$_.do -ceq 'retrain' }).Count))) { throw "$who is up and hidden $($l.hidden), awake $($l.awake)." }
-                $more = @($l.conditions | Where-Object { [string]$_ -cne 'DeathDoor' -and -not ($has['buffs'] -and [string]$_ -ceq 'Fatigued') -and -not ($woken -and $l.hp -le 1 -and [string]$_ -cin 'Helpless','Unconscious') }); if ($more.Count) { throw "$who is up with $($more -join ', '), which nothing gave." } }
+                $more = @($(if ($one.field -cnotin 'hurt','killed','left') { $l.conditions }) | Where-Object { [string]$_ -cne 'DeathDoor' -and -not ($has['buffs'] -and [string]$_ -ceq 'Fatigued') -and -not ($woken -and $l.hp -le 1 -and [string]$_ -cin 'Helpless','Unconscious') }); if ($more.Count) { throw "$who is up with $($more -join ', '), which nothing gave." } }
             if ($null -ne $was) { $w = $was.look; $between = @(for ($k = $was.step + 1; $k -le $one.step; $k++) { $id = [string]$Run.steps[$k - 1].id; @($Run.plan.steps | Where-Object { [string]$_.id -ceq $id })[0] })
                 $made = @($between | Where-Object { ([string]$_.do -ceq 'retrain' -and [string]$_.actor -ceq $one.name) }).Count; $lost = @($between | Where-Object { [string]$_.do -ceq 'inject' -and (Get-KmcPlanField $_ 'remove') -and [string]$_.unit -ceq $one.name }).Count
-                foreach ($field in 'portrait','petsOfMaster','features','equipment','area','ai') { if (-not $has[$field] -or -not $w.PSObject.Properties[$field]) { if ([bool]$has[$field] -ne [bool]$w.PSObject.Properties[$field]) { throw "$who says nothing of $field, or the look before it does not." }; continue }
+                foreach ($field in 'portrait','petsOfMaster','features','equipment','area','ai') { $w = $was.look; if ($field -ceq 'ai') { if ($one.field -cin 'hurt','killed','left' -or $null -eq $calm) { continue }; $w = $calm.look }; if (-not $has[$field] -or -not $w.PSObject.Properties[$field]) { if ([bool]$has[$field] -ne [bool]$w.PSObject.Properties[$field]) { throw "$who says nothing of $field, or the look before it does not." }; continue }
                     if ((@($w.$field | Sort-Object) -join ' ') -ceq (@($l.$field | Sort-Object) -join ' ')) { continue }
                     if (($field -cin 'features','equipment' -and $made) -or ($field -ceq 'features' -and ($lost -or $l.level -ne $w.level)) -or ($field -ceq 'area' -and $do -ceq 'travel' -and $one.field -ceq 'after')) { continue }
                     throw "$($one.name) has another $field in $who than in $($was.where), and nothing between them changes it." } }
-            $was = $one } }
+            $was = $one; if ($one.field -cnotin 'hurt','killed','left') { $calm = $one } } }
 }
 # Who was called back to life, over the whole run: in a camp, inside one of the game's own recoveries of the dead (whom is said by Assert-RecoveryOnlyDead); and the
 # one who is retrained, alive, once, by the game's own retraining. Nothing else in any recorded run does it, a companion that gets up after a fight included.
