@@ -195,8 +195,8 @@ try {
     Check ((Names (Join-Path $lab 'runtime-evidence\run-02') $saves 'run-02') -ceq $first.Replace('run-01', 'run-02') -and (Reason { Names (Join-Path $lab 'other\run-02') $saves 'run-02' }) -like '*Missing transaction lock*') 'and another run at its own place has its own files'
     # Who gets the quiet way: the admission itself decides, before its first check, and only for a run that records frames.
     $admission = $kmc.GetType('KingmakerMountedCombat.Diagnostics.CavalierCombatFixtureAdmission', $true).GetMethod('Recorded', $any); $odd = @()
-    foreach ($run in 'cav08-plan-world-use-01','cav08-plan-frames-stack-05','cav01-own-01','') { if ($null -ne $admission.Invoke($null, @($run)) -or $null -ne $switch.GetValue($null)) { $odd += "'$run'" } }
-    foreach ($run in 'cav08-plan-frames-idle-01','cav08-plan-frames-stack-01','cav07-plan-frames-stack-04') { try { if ($null -eq $admission.Invoke($null, @($run)) -or $null -eq $switch.GetValue($null)) { $odd += $run } } finally { $switch.SetValue($null, $null) } }
+    foreach ($run in 'cav08-plan-world-use-01','cav08-plan-frames-stack-06','cav01-own-01','') { if ($null -ne $admission.Invoke($null, @($run)) -or $null -ne $switch.GetValue($null)) { $odd += "'$run'" } }
+    foreach ($run in 'cav08-plan-frames-idle-01','cav08-plan-frames-stack-01','cav07-plan-frames-stack-05') { try { if ($null -eq $admission.Invoke($null, @($run)) -or $null -eq $switch.GetValue($null)) { $odd += $run } } finally { $switch.SetValue($null, $null) } }
     # The compiled constructor, with requests that hold nothing but their run and so fail their first live check: by then the choice has been made.
     $asks = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeRequest', $true); $made = $kmc.GetType('KingmakerMountedCombat.Diagnostics.CavalierCombatFixtureAdmission', $true).GetConstructors($any)[0]
     foreach ($case in @('cav08-plan-frames-stack-01', $true), @('cav08-plan-world-use-01', $false)) {
@@ -486,7 +486,7 @@ try {
     Check ($lastReader -gt 0 -and $writes -gt $lastReader -and $launcher.IndexOf('$script:KmcFrameReceipt', $writes + 1) -lt 0) 'the launcher writes the receipt once, after its last reader and when its entry is completed'
 
     # ---- names, artifacts and the plan's own rules
-    foreach ($id in 'cav08-plan-frames-idle-05','cav08-plan-frames-foot-09','cav08-plan-frames-swim-01','cav07-plan-frames-foot-01','cav08-plan-frames-foot-05b','cav07-plan-frames-stack-05','cav08-plan-frames-stack-05') { Check (-not (Test-KmcFrameRun $id) -and $null -ne (Reason { Get-KmcCavalierPlanSelection $id })) "$id is no recorded run" }
+    foreach ($id in 'cav08-plan-frames-idle-05','cav08-plan-frames-foot-09','cav08-plan-frames-swim-01','cav07-plan-frames-foot-01','cav08-plan-frames-foot-05b','cav07-plan-frames-stack-06','cav08-plan-frames-stack-06') { Check (-not (Test-KmcFrameRun $id) -and $null -ne (Reason { Get-KmcCavalierPlanSelection $id })) "$id is no recorded run" }
     $protocol = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeRequest', $true); $bad = @()
     foreach ($id in @(foreach ($w in 'idle','foot','mounted','fight','stack','swim') { foreach ($k in 0..9) { "cav08-plan-frames-$w-0$k"; "cav07-plan-frames-$w-0$k" } }) + 'cav07-plan-frames-foot-01','cav08-plan-frames-foot-11','cav08-plan-world-use-01') {
         if ([bool]$protocol.GetMethod('FrameRun', $any).Invoke($null, @($id)) -ne [bool](Test-KmcFrameRun $id)) { $bad += $id }
@@ -502,6 +502,19 @@ try {
             if ($good) { if ((Test-KmcOrdinaryProfile $id 'cavalier-plan' $base $more) -ne (-not $full)) { $wrong += "$id $base $more answer" } } elseif ($null -eq (Reason { Test-KmcOrdinaryProfile $id 'cavalier-plan' $base $more })) { $wrong += "$id $base $more" } } }
         if ($null -eq (Reason { Test-KmcOrdinaryProfile $id 'cavalier-isolated-cold' (-not $full) $false })) { $wrong += "$id scenario" } }
     Check ($wrong.Count -eq 0) ('the two sides share one save and each takes its own profile only' + $(if ($wrong.Count) { ': not ' + ($wrong -join ', ') }))
+    # The bond's copied pet benefits after the load: unchanged for every run, and the one known row for the side beside the whole mod list, which begins with none.
+    function Rows([string]$Json) { return [pscustomobject]@{ Value = @(ConvertFrom-Json -InputObject $Json | ForEach-Object { $_ }) } }
+    $none = '[]'; $row = $script:KmcFullStackBenefits; $full = 'cav07-plan-frames-stack-05'; $alone = 'cav08-plan-frames-stack-05'; $odd = @()
+    foreach ($case in @($full, $none, $row), @($alone, $none, $none), @('cav07-plan-chosen-dogs-01', $row, $row), @('cav08-plan-world-use-01', $none, $none)) { $said = Reason { Assert-KmcReloadedBenefits $case[0] (Rows $case[1]) (Rows $case[2]) }; if ($null -ne $said) { $odd += "$($case[0]): $said" } }
+    Check ($odd.Count -eq 0) ('the pet benefits after the load are right for each kind of run' + $(if ($odd.Count) { ': not ' + ($odd -join ', ') }))
+    $odd = @(); $changed = @($row.Replace('"petRank":1', '"petRank":2'), $row.Replace('"claimsPet":true', '"claimsPet":false'), $row.Replace('"claimCount":1', '"claimCount":2'), $row.Replace('"nativeGrants":false', '"nativeGrants":true'), $row.Replace('"petEarns":false', '"petEarns":true'), $row.Replace('"petSource":null', '"petSource":"x"'),
+        $row.Replace('cd7b831693c0f3947b019321c0510915', ('a' * 32)), $row.Replace('ShareFavoredEnemyPet', 'Other'), $row.Replace('CavalierMountSelection', 'Other'), ($row.TrimEnd(']') + ',' + $row.TrimStart('[')))
+    foreach ($is in @($none) + $changed) { if ([string](Reason { Assert-KmcReloadedBenefits $full (Rows $none) (Rows $is) }) -cnotlike '*exactly the one shared pet benefit*') { $odd += "full $is" } }
+    if ([string](Reason { Assert-KmcReloadedBenefits $full (Rows $row) (Rows $row) }) -cnotlike '*exactly the one shared pet benefit*') { $odd += 'another campaign' }
+    foreach ($id in $alone, 'cav08-plan-frames-mounted-01', 'cav07-plan-chosen-dogs-01', 'cav07-plan-frames-stack-06') { foreach ($pair in @($none, $row), @($row, $none), @($row, $changed[0])) { if ([string](Reason { Assert-KmcReloadedBenefits $id (Rows $pair[0]) (Rows $pair[1]) }) -cnotlike '*does not reload the bond pet benefits*') { $odd += "$id $($pair[1])" } } }
+    foreach ($id in $full, $alone) { if ($null -eq (Reason { Assert-KmcReloadedBenefits $id $null (Rows $row) }) -or $null -eq (Reason { Assert-KmcReloadedBenefits $id (Rows $none) $null })) { $odd += "$id missing" } }
+    Check ($odd.Count -eq 0) ('any other benefit is refused, and no other run may gain or lose one' + $(if ($odd.Count) { ': not ' + ($odd -join ', ') }))
+    $reader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Test-RuntimeResult.ps1')); Check ([regex]::Matches($reader, 'Assert-KmcReloadedBenefits \(\[string\]\$request\.runId\) \$before \$after').Count -eq 1) 'the final reader asks for the benefits once'
     $one = Get-KmcCavalierPlanSelection 'cav08-plan-frames-stack-01'; $two = Get-KmcCavalierPlanSelection 'cav07-plan-frames-stack-01'; $walk = ConvertFrom-Json (Get-KmcCavalierPlanSelection 'cav08-plan-frames-mounted-01').text; $stack = ConvertFrom-Json $one.text
     Check ($one.text -ceq $two.text -and (ConvertTo-Json $stack.steps -Depth 9) -ceq (ConvertTo-Json $walk.steps -Depth 9) -and (ConvertTo-Json $stack.actors -Depth 9) -ceq (ConvertTo-Json $walk.actors -Depth 9)) 'both sides run one plan, and its walk is the one of frames-mounted'
     function Refused([string]$Name, [string]$What, [string]$Text, [scriptblock]$Change) { $p = ConvertFrom-Json -InputObject (Get-KmcCavalierPlanSelection "cav08-plan-$Name-01").text; & $Change $p @($p.steps | Where-Object { $_.do -ceq 'record' })[0]; $said = Reason { Assert-KmcCavalierPlanDocument $p }; Check ([string]$said -clike "*$Text*") "$What is refused$(if ([string]$said -cnotlike "*$Text*") { " (said: $said)" })" }

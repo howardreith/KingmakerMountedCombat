@@ -9,10 +9,21 @@
 # the machine's whole mod list, on the same minimal campaign, so that both sides begin from one save. It is no ordinary control, and base-game staging refuses it.
 # What the launcher leaves behind a recorded run when everything about it has passed, its own final readers included.
 $script:KmcFrameReceipt = 'cavalier-frames-finished.json'
-function Test-KmcFrameRun([string]$Id) { return $Id -cmatch '^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-4])|cav07-plan-frames-stack-0[1-4])$' }
-function Test-KmcFullStackRun([string]$Id) { return $Id -cmatch '^cav07-plan-frames-stack-0[1-4]$' }
+function Test-KmcFrameRun([string]$Id) { return $Id -cmatch '^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-5])|cav07-plan-frames-stack-0[1-5])$' }
+function Test-KmcFullStackRun([string]$Id) { return $Id -cmatch '^cav07-plan-frames-stack-0[1-5]$' }
 # Every run that loads the minimal Horse campaign without being its clean writer.
 function Test-KmcMinimalSource([string]$Id) { return (Test-KmcOrdinaryRun $Id) -or (Test-KmcFullStackRun $Id) }
+# What a loaded run has to show of the bond's copied pet benefits: what the source of its campaign had before its save, unchanged. Beside the whole mod list the minimal
+# campaign cannot do that. It was made without other mods and has none; with them the mount's selection shares one feature with the pet, as it did in the campaign
+# that was made beside them. So that side has to begin with none and show exactly the one row that this campaign's source recorded (cav02-foundation-horse-01).
+$script:KmcFullStackBenefits = '[{"fact":"CavalierMountSelection","feature":"ShareFavoredEnemyPet","featureGuid":"cd7b831693c0f3947b019321c0510915","claimsPet":true,"claimCount":1,"petHolds":true,"petRank":1,"petSource":null,"petEarns":false,"nativeGrants":false}]'
+function Assert-KmcReloadedBenefits([string]$Id, $Before, $After) {
+    $said = 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'
+    if ($null -eq $Before -or $null -eq $After) { throw $said }
+    $had = ConvertTo-Json -InputObject @($Before.Value) -Depth 6 -Compress; $has = ConvertTo-Json -InputObject @($After.Value) -Depth 6 -Compress
+    if (Test-KmcFullStackRun $Id) { if ($had -cne '[]' -or $has -cne $script:KmcFullStackBenefits) { throw 'The minimal campaign beside the whole mod list does not show exactly the one shared pet benefit.' } }
+    elseif ($had -cne $has) { throw $said }
+}
 function Test-KmcOrdinaryRun([string]$Id) {
     return ((Test-KmcFrameRun $Id) -and -not (Test-KmcFullStackRun $Id)) -or $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
         $Id -cmatch '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|restart-tb)-0[1-4]$'

@@ -204,7 +204,7 @@ namespace KingmakerMountedCombat.Diagnostics
             run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02";
         // The recorded windows of the performance comparison: Mounted Combat alone, on the same minimal profile. Numbers beyond 04 exist for the three compared workloads only.
         // frames-stack alone has cav07 attempts too: the machine's whole mod list on the very same campaign, so that both sides of that comparison begin from one save.
-        internal static bool FrameRun(string run) => run != null && Regex.IsMatch(run, "^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-4])|cav07-plan-frames-stack-0[1-4])\\z", RegexOptions.CultureInvariant);
+        internal static bool FrameRun(string run) => run != null && Regex.IsMatch(run, "^(cav08-plan-frames-(idle-0[1-4]|(foot|mounted|fight)-0[1-8]|stack-0[1-5])|cav07-plan-frames-stack-0[1-5])\\z", RegexOptions.CultureInvariant);
         internal static bool AttackFoundation(string run, CavalierColdSource source)
         {
             // The Bear and Boar plans' and the dwarf seat plans' base-game attempts share the minimal profile (scripts/runtime/OrdinaryAttackFoundation.ps1).
