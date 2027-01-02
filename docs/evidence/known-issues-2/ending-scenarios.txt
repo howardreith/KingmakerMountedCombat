@@ -1,4 +1,4 @@
-KI07B, tests/MountedInteractions/Endings.cs on released main, offline on the development machine, no game started, 31 December 2026.
+KI07B, tests/MountedInteractions/Endings.cs on released main, offline on the development machine, no game started, 31 December 2026; played again with the cases of a thing taken away on 2 January 2027.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
 Played by the scripts and scenarios of the commit that adds this file. On this branch all of them pass; those verdicts and the DLL are in the log of the gate.
 Under a verdict: what the scenario measured.
@@ -72,6 +72,24 @@ PASS Endings.OwnCheck:selected alone
     = checked: walker (4.6, 0.0, 0.0), rider paid 6/0, mount 0/0.7000001, blows , rider (4.3, 1.6, 0.0) [], mount (4.6, 0.0, 0.0) [], used [Rider:SkillCheck], told []
 PASS Endings.OwnCheck:selected alone on foot
     = checked: walker (4.1, 0.0, 0.0), rider paid 6/3, mount 0/0, blows , rider (4.1, 0.0, 0.0) [], mount (1.0, 0.0, 0.0) [], used [Rider:SkillCheck], told []
+PASS Endings.TakenAway:Chest
+    = Chest: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 1.6, 0.4) [], mount (2.9, 0.0, 0.4) [], used [], told [Mammoth cannot carry the rider to this. Dismount or move closer to use it.]
+PASS Endings.TakenAway:Chest on foot
+    = Chest: walker (14.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (14.0, 0.0, 0.0) [UnitInteractWithObject], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS Endings.TakenAway:Chest, turns
+    = Chest, turns: walker (7.0, 0.0, 0.0), rider paid 0/0, mount 0/1.2, blows , rider (6.8, 1.6, 0.0) [UnitInteractWithObject], mount (7.0, 0.0, 0.0) [], used [], told []
+PASS Endings.TakenAway:Chest, turns on foot
+    = Chest, turns: walker (5.1, 0.0, 0.0), rider paid 0/1.649999, mount 0/0, blows , rider (5.1, 0.0, 0.0) [UnitInteractWithObject], mount (1.0, 0.0, 0.0) [], used [], told []
+PASS Endings.TakenAway:Door
+    = Door: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 1.6, 0.4) [], mount (2.9, 0.0, 0.4) [], used [], told [Mammoth cannot carry the rider to this. Dismount or move closer to use it.]
+PASS Endings.TakenAway:Door, turns
+    = Door, turns: walker (7.0, 0.0, 0.0), rider paid 0/0, mount 0/1.2, blows , rider (6.8, 1.6, 0.0) [UnitInteractWithObject], mount (7.0, 0.0, 0.0) [], used [], told []
+PASS Endings.TakenAway:SkillCheck
+    = SkillCheck: walker (2.9, 0.0, 0.4), rider paid 0/0, mount 0/0, blows , rider (2.6, 1.6, 0.4) [], mount (2.9, 0.0, 0.4) [], used [], told [Mammoth cannot carry the rider to this. Dismount or move closer to use it.]
+PASS Endings.TakenAway:Trap
+    = Trap: walker (14.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (13.8, 1.6, 0.0) [UnitInteractWithObject], mount (14.0, 0.0, 0.0) [], used [], told []
+PASS Endings.TakenAway:Trap on foot
+    = Trap: walker (14.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (14.0, 0.0, 0.0) [UnitInteractWithObject], mount (1.0, 0.0, 0.0) [], used [], told []
 PASS Endings.UseDuringACharge:a walk, real time
     = struck: walker (11.6, 0.0, 0.0), rider paid 3.849993/0, mount 4.95/0, blows Mount>Enemy Rider>Enemy, rider (12.0, 1.4, 0.0) [], mount (11.6, 0.0, 0.0) [UnitMoveTo], used [], told []
     = a walk, real time: walker (1.0, 0.0, -6.0), rider paid 0/0, mount 0/0, blows Mount>Enemy Rider>Enemy, rider (0.8, 1.4, -6.4) [], mount (1.0, 0.0, -6.0) [], used [], told []
@@ -112,4 +130,4 @@ PASS Endings.WayOpensInTheTurn:SkillCheck
     = no way: walker (1.0, 0.0, 0.0), rider paid 0/0, mount 0/0, blows , rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
     = after it: walker (5.6, 0.0, 0.0), rider paid 6/0, mount 0/0.9000002, blows , rider (5.3, 1.6, 0.0) [], mount (5.6, 0.0, 0.0) [], used [Rider:SkillCheck], told []
 
-41 passed, 0 failed.
+50 passed, 0 failed.

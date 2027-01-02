@@ -229,6 +229,37 @@ static class Endings
         table.Until(() => table.Uses(next) == 1, 6, "the next order is carried out");
     }
 
+    // The game's own tick throws for a thing that is no longer there and keeps the order, on foot as well. Until Stop or the next order, that is all that may be left.
+    [Scenario("The thing is taken away while the rider is on the way to it: nothing is used, no action is paid, the mount is free, Stop ends what the game keeps, and the next order works",
+        "Chest", "Door", "SkillCheck", "Trap", "Chest, turns", "Door, turns", "Chest on foot", "Trap on foot", "Chest, turns on foot")]
+    static void TakenAway(string kind)
+    {
+        table = Table.For(ref kind);
+        var turns = kind.EndsWith("turns");
+        if (turns) { enemy = table.World.Enemy("Enemy", 80, 0); table.Fight(table.Rider, table.Mount, enemy); }
+        var target = table.Place(kind.Split(',')[0], turns ? 7 : 14, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        UnityEngine.Object.DestroyImmediate(target.Body);
+        table.Seconds(turns ? 4 : 7);
+        Tell(kind);
+        table.NotUsed(target);
+        table.Check(Table.Standard(table.Rider) == 0 && !Table.Orders(table.Mount).Any(), "no action is spent and the mount has nothing to do");
+        table.Check(Table.Orders(table.Rider).All(order => order is UnitInteractWithObject) && Table.Orders(table.Rider).Count() <= 1, "at most the order itself is left");
+        table.Select(table.Rider);
+        table.Stop();
+        table.Seconds(1);
+        table.Check(table.Idle, "after Stop nobody waits for anything");
+        table.Check(ErrorLog.Errors.All(line => !line.StartsWith("the mod: ") && line.Contains("Object reference not set")), "only the game has missed the thing, and nothing else went wrong");
+        ErrorLog.Errors.Clear();
+        if (!turns) { table.NextOrderWorks(); return; }
+        var next = table.Place(Table.Chest, table.Walker.Position.x + 3, 0, "Next");
+        table.Click(next);
+        table.UntilUsed(next);
+        table.UsedOnce(next);
+        table.Check(Table.Standard(table.Rider) == 6, "the same turn's next order is paid once");
+    }
+
     // ---- KI07B4: a use that throws ----
 
     [Scenario("A use in a fight without turns, with and without a fault: an ordered attack comes in the normal time; the party's own comes when the game lets go of the order", "a fault", "no fault", "a fault, by itself", "no fault, by itself", AlsoOnFoot = true)]
