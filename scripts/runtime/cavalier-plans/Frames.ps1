@@ -174,11 +174,16 @@ function Assert-KmcFrameStack([string]$Id, $Conditions) {
     "    $(@($mods | ForEach-Object { $_.id + ' ' + $_.version }) -join ', ')"
 }
 # The mods of a run are all that were switched on: the loader's own list tells of a mod that did not start, which the list of the running ones leaves out.
-function Assert-KmcFrameLoaded([string]$Id, $Conditions, [string]$Evidence) {
-    $mods = @($Conditions.mods)
-    $inventory = Read-KmcJson (Join-Path $Evidence 'runtime-loader-inventory.json'); if ([string]$inventory.runId -cne $Id) { throw "The loader's list belongs to $($inventory.runId), not to $Id." }
-    $on = @(@($inventory.observations.modEntries) | Where-Object { $_.enabled -ne $false }); $off = @($on | Where-Object { $_.active -ne $true }); if ($off.Count) { throw "$Id ran without $(@($off | ForEach-Object { $_.id }) -join ', '), which was switched on." }
-    if (-not (Test-KmcFrameNames @($mods | ForEach-Object { $_.id }) @($on | ForEach-Object { $_.id }))) { throw "$Id tells of other mods than the loader's list." }
+function Assert-KmcFrameLoaded($Request, $Conditions) {
+    $id = [string]$Request.runId; $mods = @($Conditions.mods)
+    # Read as the game listed it among its artifacts, with its bytes and its run, and complete: one that met an error may leave mods out.
+    $inventory = Read-KmcChunk7ManifestArtifact $Request (Read-KmcJson (Join-Path $Request.evidenceRoot 'runtime-artifacts.json')) 'runtime-loader-inventory.json' 'runtime-loader-inventory'
+    if ($inventory.status -isnot [string] -or $inventory.status -cne 'PASS' -or @($inventory.errors).Count) { throw "The loader's list of $id is not complete." }
+    $told = $(if ($null -ne $inventory.observations) { $inventory.observations.PSObject.Properties['modEntries'] }); $entries = @(if ($null -ne $told) { $told.Value }); if (-not $entries.Count) { throw "The loader's list of $id names no mod." }
+    foreach ($entry in $entries) { $field = @{}; foreach ($name in 'id','enabled','active') { $told = $(if ($null -ne $entry) { $entry.PSObject.Properties[$name] }); $field[$name] = $(if ($null -ne $told) { ,$told.Value }) }
+        if ($field.id -isnot [string] -or [string]::IsNullOrWhiteSpace($field.id) -or $field.enabled -isnot [bool] -or $field.active -isnot [bool]) { throw "The loader's list of $id holds a malformed mod." } }
+    $off = @($entries | Where-Object { $_.enabled -and -not $_.active }); if ($off.Count) { throw "$id ran without $(@($off | ForEach-Object { $_.id }) -join ', '), which was switched on." }
+    if (-not (Test-KmcFrameNames @($mods | ForEach-Object { $_.id }) @($entries | Where-Object { $_.active } | ForEach-Object { $_.id }))) { throw "$id tells of other mods than the loader's list." }
 }
 
 # Where each walker of a party was sent, at both ends of the way. A mount goes to the place of its selected rider. Which of the two was selected is the mod's choice and may differ.
