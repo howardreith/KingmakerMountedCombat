@@ -287,9 +287,7 @@ if ($schemaVersion -eq 1) {
             Assert-KmcBearBoarCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
         }
         $before = if ($spentReload -or $chargeReload -or $partyReload -or $ownReload -or $bearBoarReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
-        if ($null -eq $before -or $null -eq $after -or (ConvertTo-Json -InputObject @($before.Value) -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject @($after.Value) -Depth 6 -Compress)) {
-            throw 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'
-        }
+        Assert-KmcReloadedBenefits ([string]$request.runId) $before $after
         $coldRoot = Read-KmcJson (Join-Path $coldEvidence 'isolated-campaign-root.json')
         $expectedColdRun = [IO.Path]::GetFullPath((Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$request.runId)))
         $coldLeaves = @($coldRoot.savedGames)

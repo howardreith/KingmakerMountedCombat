@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "name": "frames-fight",
+  "purpose": "Frame times of a mounted pair whose one attack order goes on in real time against one hostile that does not fall. For the matched comparison of two builds. Mounted Combat is the only mod.",
+  "cases": [
+    "the recorded window is whole and belongs to this run",
+    "the mounted pair fought during the whole window"
+  ],
+  "actors": {"rider": {"level": 3, "order": "Sword", "mount": "Horse"}},
+  "targets": {"foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 30000}},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "hale-rider", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 3000},
+    {"id": "hale-mount", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 3000},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "ride", "do": "mount", "actor": "rider"},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-long", "actor": "rider", "lane": 6},
+    {"id": "near", "do": "place", "unit": "t-long", "lane": 1.65},
+    {"id": "hit", "do": "attack", "actor": "rider", "target": "t-long", "hold": true},
+    {"id": "window", "do": "record", "workload": "fight", "warmup": 30, "seconds": 120},
+    {"id": "halt", "do": "stop", "actor": "rider"},
+    {"id": "clear", "do": "remove", "unit": "t-long"}
+  ]
+}
