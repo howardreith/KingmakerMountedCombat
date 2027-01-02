@@ -45,6 +45,15 @@ PASS an attack on the mark made inside an ordinary attack has its own Hit Dice a
 PASS the combat log shows each of these hits with the damage its own rule dealt
 PASS each Smite costs the mount one use, and no attack spends or returns one
 
+The stricter reader (2 January 2027) on the same record. The plan now declares the d20 of the attack inside the other one as well (the game itself rolled 2 and 7 in this run, and both hit), and the
+reader asks more: the delivery must name the attack's own roll, the inner attack must have no order, the log line must name the foe and the number together, no use may come back at
+"after-one", and the process's list of mods must fit the kind of run.
+On the complete record on the OLD LAPTOP, with runtime-loader-inventory.json (SHA-256 5f99981e51ac72d17ded60a1694d9f755cfbc8369a66df63e2c9233dd50c5e2a: Mounted Combat alone):
+FAIL plan hash: the request's plan is the one of 1 January (3d144e9f1a2e038b11a04cc77e06dd1e2743d24749d3b88c2e9ae2f16ed1f0d4), not today's. That is the only refusal, and it is right: this run did not play today's plan.
+PASS everything else, the five cases included.
+On the copy on this PC, which lacks that list, it refuses "mods" too, because it cannot be judged there.
+So the verdict above, from the reader of that day on the plan of that day, stays this run's verdict. The stricter reader's own verdict belongs to a run of today's plan.
+
 Deviations from the rules of this work.
 1. The run came before the independent review of the plan and the recorder's code. The assignment asks for the review first. No further game was started with this code.
 2. On 1 January 2027 scripts/Test-CavalierPlan.ps1 ran in its broad default for 3249 s (54 min, 6180 checks, all passed) on commit 5aac5750, more than the 30 minutes allowed for ordinary checks. It is entered in the sprint's budget.

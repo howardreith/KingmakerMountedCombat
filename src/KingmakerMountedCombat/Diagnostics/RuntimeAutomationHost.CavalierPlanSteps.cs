@@ -48,7 +48,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind model" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners with" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses traced fades of left refuse target seatless" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item meanwhile" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse taker unseats inner" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item meanwhile" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules log" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "shortcut", "actor" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }

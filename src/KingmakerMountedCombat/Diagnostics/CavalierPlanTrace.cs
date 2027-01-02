@@ -467,9 +467,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 return nested == null || ReferenceEquals(nested, swings[0].Roll.RuleAttackWithWeapon);
             }
             var attack = roll?.RuleAttackWithWeapon;
-            if (attack == null || !ReferenceEquals(roll.Initiator, force.Unit) || !ReferenceEquals(attack.Initiator, force.Unit) ||
-                !ReferenceEquals(roll.Target, primary.Struck) || !ReferenceEquals(attack.Target, primary.Struck)) return false;
+            if (attack == null || !ReferenceEquals(roll.Initiator, force.Unit) || !ReferenceEquals(attack.Initiator, force.Unit)) return false;
             var stack = Rulebook.CurrentContext.EventStack;
+            if (rollName == "attack" && attackStep["inner"] != null && force.Used.Count == 1) return OwnsInner(attack, roll, stack.ToArray());
+            if (!ReferenceEquals(roll.Target, primary.Struck) || !ReferenceEquals(attack.Target, primary.Struck)) return false;
             if (!ReferenceEquals(stack.FirstOrDefault(), attack)) return false;
             var command = OrderOf(attack);
             if (command == null) return false;
@@ -500,6 +501,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 !ReferenceEquals(Rulebook.CurrentContext.PreviousEvent, calc.ParentRule)) return false;
             if (swing.Calculation == null) swing.Calculation = calc;
             return ReferenceEquals(swing.Calculation, calc);
+        }
+
+        // The step's "inner": whom the one attack strikes that the ordered attack brings about within its own rule (Cleaving Finish). Its roll takes
+        // the second declared value: the same attacker's, on that unit, directly inside the swing that took the first, and neither an order nor a reaction.
+        private bool OwnsInner(RuleAttackWithWeapon attack, RuleAttackRoll roll, RulebookEvent[] stack)
+        {
+            return swings.Count == 1 && ReferenceEquals(attack.Initiator, primary.Actor) && name(attack.Target) == (string)attackStep["inner"] &&
+                ReferenceEquals(roll.Target, attack.Target) && !attack.IsCharge && !attack.IsAttackOfOpportunity && OrderOf(attack) == null &&
+                stack.Length > 2 && ReferenceEquals(stack[0], swings[0].Roll.RuleAttackWithWeapon) && ReferenceEquals(stack[1], attack) && ReferenceEquals(stack[2], roll);
         }
 
         private bool Answer(RuleAttackWithWeapon attack, UnitCommand command, RuleAttackRoll roll)

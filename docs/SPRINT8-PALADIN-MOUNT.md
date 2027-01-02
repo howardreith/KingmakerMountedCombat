@@ -223,11 +223,14 @@ fourteen pass there too ([every verdict and number there](evidence/known-issues-
 **In the game.** The plan `smite-nested` (`scripts/runtime/cavalier-plans/smite-nested.json`): a Cavalier with a Horse takes eleven Paladin levels, keeps the Horse as Divine
 Mount, and the Horse gets Cleaving Finish, the game's own feat for one more attack when a foe falls, and Charisma 14 (both injected and declared). It attacks before and after its Smite, makes an attack inside a smiting
 attack on an unmarked foe, and one inside an ordinary attack on its mark. Its reader binds statistics, roll, damage and parent of each attack by identity and compares the game's own
-combat log with the damage of each rule; `scripts/Test-SmiteNestedReader.ps1` shows it refusing the released fault and 29 other defects. Its runs `cav08-...` start the game with
-Mounted Combat alone, its runs `cav07-...` with the test machine's own mods, Call of the Wild among them.
+combat log with the damage of each rule; `scripts/Test-SmiteNestedReader.ps1` shows it refusing the released fault and 35 other defects. Its runs `cav08-...` start the game with
+Mounted Combat alone, its runs `cav07-...` with the test machine's own mods, Call of the Wild among them; the process's own list of mods and loaded assemblies must show that.
+Both attacks of a nested pair have a declared d20 of 17: the engine gives the second only to the same attacker's attack on the named foe (the step's `inner`), made directly inside the ordered
+one, neither an order nor a reaction. That touches the test's die alone, no rule of the mod; damage is rolled by the game.
 
 Run 53105476730 on the old laptop, Mounted Combat alone: with 10 Hit Dice and Charisma 14 the Horse had +2 to hit and +10 damage on its marked foe, and neither on another foe, its rider on the marked foe had nothing of it, and an attack made inside
 a smiting attack on an unmarked foe had its ordinary +15 and 1d6+15. An attack on the mark made inside an ordinary attack had its own bonus, the ordinary one none. The combat log shows the same damage for each of the eleven hits, and each Smite cost one use.
+That run was played before the second d20 was declared: the game rolled a 2 and a 7 there, and both hit.
 The first reading refused two cases because it asked for a foe at a step that does not record it; the reader was corrected and passes the same recorded run ([every number, and what was corrected](evidence/known-issues-2/smite-in-the-game.txt)).
 
 **Not shown by that run.** The same beside Call of the Wild: the run is prepared and waits for the review of the plan's code. And the released fault itself in a game: no run was made with an older version.

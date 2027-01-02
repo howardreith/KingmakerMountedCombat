@@ -11,7 +11,7 @@ function Blow([string]$Step, [string]$By, [string]$To) {
     $roll = & $one 'roll' { $_.attack -eq $a.id }; $weapon = & $one 'weapon' { $_.attack -eq $a.id }
     if ($roll.id -ne $a.roll -or $roll.to -cne $To -or $roll.hit -ne $true) { throw "$Step`: the attack of $By on $To did not hit." }
     $deal = & $one 'deal' { $_.attack -eq $a.id -and -not $_.fake }; $calc = & $one 'calc' { $_.deal -eq $deal.id }
-    if ($deal.id -ne $a.deal -or $deal.to -cne $To -or $calc.id -ne $deal.calc) { throw "$Step`: the damage of $By on $To is not that attack's own." }
+    if ($deal.id -ne $a.deal -or $deal.roll -ne $a.roll -or $deal.to -cne $To -or $calc.id -ne $deal.calc) { throw "$Step`: the damage of $By on $To is not that attack's own." }
     $own = @($calc.chunks | Where-Object { $_.weapon -eq $true }); if ($own.Count -ne 1) { throw "$Step`: the damage of $By on $To has $($own.Count) parts of its weapon." }
     return [pscustomobject]@{ attack = $a; roll = $roll; weapon = $weapon; deal = $deal; part = $own[0]; rest = @($calc.chunks | Where-Object { $_.weapon -ne $true } | ForEach-Object { "$($_.dice)+$($_.bonus) $($_.type)" } | Sort-Object) }
 }
@@ -32,6 +32,7 @@ function Inside($Inner, $Outer, [string]$What) {
     Assert-KmcPlanEqual $Inner.attack.parent $Outer.attack.id "$What parent attack"
     Assert-KmcPlanTrue ($Inner.roll.n -gt $Outer.deal.n) "$What`: the inner attack did not follow the outer one's damage."
     Assert-KmcPlanTrue ($Inner.attack.order -ne $Outer.attack.order) "$What`: the inner attack is a swing of the order, not one made inside it."
+    Assert-KmcPlanEqual $Inner.attack.order 0 "$What`: the inner attack's own order"
     Assert-KmcPlanTrue ([int]$Outer.deal.hp -le 0) "$What`: the outer attack felled nobody."
 }
 $charisma = Get-KmcPlanAbilityBonus (Get-KmcPlanState $Run 'log-start' 'riderMount') 'Charisma'
@@ -61,14 +62,17 @@ Case 'KI02A-4 an attack on the mark made inside an ordinary attack has its own H
 }
 Case 'KI02A-4 the combat log shows each of these hits with the damage its own rule dealt' {
     $names = @{}; foreach ($spawn in @($Run.plan.steps | Where-Object { $_.do -ceq 'spawn' })) { $names[[string]$spawn.as] = [string]$Run.plan.targets.($spawn.target).called }
+    # Who was struck and for how much, from one line together: the number straight after "deals", and the foe named straight after the "to" that follows "damage". Another
+    # mod may add words and numbers around them.
+    $foes = (@($names.Values | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|'); $shape = "\bdeals\s+(?<much>\d+)(?![\d.,]*\d)\b.*?\bdamage\b.*?\bto\s+(?<foe>$foes)(?!\w)"
     foreach ($part in @('log-plain','plain-a','plain-b','rider-plain'), @('log-marked','on-mark','off-mark','rider-mark'), @('log-one','nested-one'), @('log-between','after-one'), @('log-two','nested-two')) {
         # The lines in their order, without the game's own colours; a hit's line names the one struck and the damage.
         $lines = @(@((Get-KmcPlanRow $Run $part[0]).result.log) | ForEach-Object { ([string]$_[0]) -creplace '<[^>]*>', '' } | Where-Object { $_ -match '\bdamage\b' }); $at = 0
         $deals = @($part[1..($part.Count - 1)] | ForEach-Object { Get-KmcPlanEvents $Run $_ 'deal' } | Where-Object { -not $_.fake } | Sort-Object n)
         if (-not $deals.Count) { throw "$($part[0]) has no hit to compare." }
         foreach ($deal in $deals) {
-            $foe = [regex]::Escape($names[[string]$deal.to]); $found = $false
-            while ($at -lt $lines.Count -and -not $found) { $found = $lines[$at] -cmatch $foe -and $lines[$at] -cmatch "(?<!\d)$([int]$deal.damage)(?!\d)"; $at++ }
+            $found = $false
+            while ($at -lt $lines.Count -and -not $found) { $said = [regex]::Match($lines[$at], $shape); $found = $said.Success -and $said.Groups['foe'].Value -ceq $names[[string]$deal.to] -and [int]$said.Groups['much'].Value -eq [int]$deal.damage; $at++ }
             if (-not $found) { throw "$($part[0]): the combat log does not show $($deal.damage) damage to $($names[[string]$deal.to]) in its place: $($lines -join ' | ')" }
         }
         Assert-KmcPlanEqual @($lines | Where-Object { $line = $_; @($names.Values | Where-Object { $line.Contains($_) }).Count }).Count $deals.Count "$($part[0]) lines of damage to these foes"
@@ -80,5 +84,5 @@ Case 'KI02A-4 each Smite costs the mount one use, and no attack spends or return
         Assert-KmcPlanEqual (Get-KmcPlanPool (Get-KmcPlanState $Run $row[1] 'riderMount') $uses) 1 "$($row[1]) uses"
         foreach ($step in $row[0], $row[2]) { Assert-KmcPlanEqual (Get-KmcPlanPool (Get-KmcPlanState $Run $step 'riderMount') $uses) 0 "$step uses" }
     }
-    foreach ($step in 'off-mark','nested-one','log-one') { Assert-KmcPlanEqual (Get-KmcPlanPool (Get-KmcPlanState $Run $step 'riderMount') $uses) 0 "$step uses" }
+    foreach ($step in 'off-mark','nested-one','log-one','after-one') { Assert-KmcPlanEqual (Get-KmcPlanPool (Get-KmcPlanState $Run $step 'riderMount') $uses) 0 "$step uses" }
 }

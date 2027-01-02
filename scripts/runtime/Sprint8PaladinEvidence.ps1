@@ -271,6 +271,7 @@ function Assert-KmcS8TurnBasedCase($e){
  $ac=$e.smiteActing
  if($null -eq $ac -or [string]$ac.turnStatus -cne 'Acting' -or $ac.clicked -ne $true -or $ac.marked -ne $true -or [int]$ac.usesAfter -ne ([int]$ac.before.uses-1) -or [double]$ac.mountSwiftAfter -le 0 -or [double]$ac.riderStandardAfter -ne [double]$ac.before.riderStandard -or $ac.firstTargetMarkRetired -ne $true){ throw 'Sprint 9 the in-reach Smite while Acting was not one effect on the mount''s own use and Swift' }
  if($null -eq $e.unmountedFar -or $e.unmountedFar.needsApproach -ne $false -or $e.unmountedFar.canTarget -ne $true){ throw 'Sprint 9 the unmounted Smite lost its native approach' }
+ Assert-KmcS8Measured $s ($script:KmcS8SmiteNumbers+@('charismaBonus','usesBefore','usesAfter','usesOnNextTurn')) 'Sprint 9 the turn-based Smite'
  # The turn's first action: never on the rider's actions. a01 to a03 hold the failures before the repair.
  $first=$s.marked -eq $true; $d=if($first){$s}else{$null}
  if($null -eq $d -or $d.clicked -ne $true -or [int]$s.usesBefore -ne 1 -or [int]$d.usesAfter -ne 0 -or $d.marked -ne $true -or [double]$d.mountSwiftAfter -le 0 -or ($first -and [double]$s.riderStandardAfter -ne [double]$s.riderStandardBefore)){ throw 'Sprint 9 the turn-based Smite did not spend the mount''s own use and Swift action' }
@@ -279,8 +280,10 @@ function Assert-KmcS8TurnBasedCase($e){
  if($s.canEndTurnAfter -ne $true -or $s.nextTurnReached -ne $true -or $s.markOnNextTurn -ne $true -or [int]$s.usesOnNextTurn -ne 0){ throw 'Sprint 9 End Turn after a first-action Smite did not reach the next turn with the mark and no use returned' }
  if($first -and $g.stillMarked -ne $true){ throw 'Sprint 9 the charge disturbed the mount''s mark' }
  $a=$e.mountAttack
+ Assert-KmcS8Measured $a @('rules','additionalDamage') 'Sprint 9 the mount''s clicked attack'
+ Assert-KmcS8Measured $e.final.pet @('characterLevel') 'Sprint 9 the mount at the end'
+ if([int]$e.final.pet.characterLevel -lt 1){ throw 'Sprint 9 the mount has no Hit Dice at the end' }
  if($null -eq $a -or $a.clicked -ne $true -or [int]$a.rules -lt 1 -or [int]$a.additionalDamage -ne [int]$e.final.pet.characterLevel){ throw ('Sprint 9 the mount''s real attack did not carry its Hit Dice as smite damage: '+$a.additionalDamage) }
- Assert-KmcS8Measured $s $script:KmcS8SmiteNumbers 'Sprint 9 the turn-based Smite'
  if([int]$s.additionalDamageUnmarked -ne 0 -or [int]$s.additionalDamageMarked -ne [int]$e.final.pet.characterLevel -or [int]$s.charismaBonus -lt 1 -or ([int]$s.attackBonusMarked-[int]$s.attackBonusUnmarked) -lt [int]$s.charismaBonus){ throw 'Sprint 9 the mark did not add Charisma to hit and Hit Dice to damage, against an unmarked read' }
  if($e.targetDestroyed -ne $true -or $e.combatCleared -ne $true -or $e.dismounted -ne $true){ throw 'Sprint 9 the fight did not end cleanly with the owner dismounted' }
 }

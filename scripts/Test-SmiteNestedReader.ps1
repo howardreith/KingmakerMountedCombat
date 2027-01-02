@@ -18,7 +18,7 @@ function Add-Blow([string]$Step, [string]$By, [string]$To, [int]$Die, [string]$I
     Put @{ k = 'calc'; step = $Step; id = $c; by = $By; to = $To; deal = $d; chunks = @(@{ weapon = $true; dice = '1d6'; bonus = $base + $plus; type = 'Bludgeoning' }, @{ weapon = $false; dice = '1d6'; bonus = 0; type = 'Fire' }) }
     $damage = $Die + $base + $plus + 2; $script:hp[$To] -= $damage
     Put @{ k = 'deal'; step = $Step; id = $d; by = $By; to = $To; attack = $a; calc = $c; roll = $r; fake = $false; damage = $damage; hp = $script:hp[$To] }
-    $script:pending += , @("<color=#1>$By</color> hits $($called[$To]) and deals <b>$damage</b> damage.", 'tip')
+    $script:pending += , @("<color=#1>$By</color> deals <b>$damage</b> damage to <b>$($called[$To])</b>.", 'tip')
     if ($Inner) { Add-Blow $Step $By $Inner 4 '' $a }
     Put @{ k = 'attack'; step = $Step; id = $a; by = $By; to = $To; roll = $r; deal = $d; parent = $Parent; order = $(if ($Parent) { 0 } else { Next }) }
 }
@@ -68,6 +68,8 @@ Test-Smite 'a bonus before any mark' 'Before the mark attack bonus' { @(Rows 'pl
 Test-Smite 'no second attack at all' 'holds 0 attacks of riderMount on t-b' { $gone = @(Rows 'nested-one' 'attack' | Where-Object { $_.to -ceq 't-b' })[0]; $run.events = @($run.events | Where-Object { $_ -ne $gone }) }
 Test-Smite 'a second attack after the first one, not inside it' 'parent attack' { @(Rows 'nested-one' 'attack' | Where-Object { $_.to -ceq 't-b' })[0].parent = 0 }
 Test-Smite 'a second swing of the same order' 'a swing of the order' { $both = @(Rows 'nested-one' 'attack'); $both[0].order = $both[1].order }
+Test-Smite 'an inner attack on a command of its own' 'the inner attack''s own order' { @(Rows 'nested-one' 'attack' | Where-Object { $_.to -ceq 't-b' })[0].order = 9999 }
+Test-Smite 'damage that names another roll' 'is not that attack''s own' { @(Rows 'nested-one' 'deal')[1].roll = @(Rows 'nested-one' 'roll')[0].id }
 Test-Smite 'an outer attack that felled nobody' 'felled nobody' { @(Rows 'nested-two' 'deal')[0].hp = 5 }
 Test-Smite 'an inner attack that missed' 'did not hit' { @(Rows 'nested-two' 'roll')[1].hit = $false }
 Test-Smite 'damage of another attack' 'does not bind one deal' { @(Rows 'on-mark' 'deal')[0].attack = 1 }
@@ -78,10 +80,81 @@ Test-Smite 'the first other foe marked as well' 'The other foe''s mark' { @((Row
 Test-Smite 'a mark from before the Smite' 'Before the Smite, marks' { @((Row 'smite-a').before | Where-Object { $_.unit -ceq 't-a' })[0].buffs = @([pscustomobject]@{ buff = 'DivineMountSmiteBuff:b'; caster = 'riderMount' }) }
 Test-Smite 'a mount without a Charisma bonus' 'a Charisma bonus of 0' { @((Row 'log-start').result.units | Where-Object { $_.unit -ceq 'riderMount' })[0].stats.Charisma = 10 }
 Test-Smite 'a log with another number' 'does not show' { (Row 'log-one').result.log[1][0] = (Row 'log-one').result.log[1][0] -creplace '\d+</b>', '99</b>' }
+# One line of the log, changed as another mod might change it.
+function Line([string]$Id, [int]$At, [scriptblock]$To) { $row = (Row $Id).result.log[$At]; $text = [string]$row[0] -creplace '<[^>]*>', ''; $null = $text -cmatch 'deals (\d+) damage to (.*)\.$'; $row[0] = & $To $Matches[1] $Matches[2] }
+Test-Smite 'a log in which another mod adds words and numbers' '' { Line 'log-one' 0 { param($n, $foe) "[12:03] riderMount deals $n (3 absorbed) damage with 1 bite to $foe (99 before reduction)." }; Line 'log-one' 1 { param($n, $foe) "riderMount deals <b>$n</b> damage to $foe, beside Marked Foe." } }
+Test-Smite 'the right number only in an added remark' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals 3 damage to $foe ($n before reduction)." } }
+Test-Smite 'the right number for somebody else' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to Marked Foe, beside $foe." } }
+Test-Smite 'the right number as part of another' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n.5 damage to $foe." } }
 Test-Smite 'a log without the inner hit' 'does not show' { (Row 'log-one').result.log = @(, (Row 'log-one').result.log[0]) }
 Test-Smite 'a log without the hit after the nested attack' 'log-between: the combat log does not show' { (Row 'log-between').result.log = @((Row 'log-between').result.log | Where-Object { [string]$_[0] -cnotlike '*damage*' } | ForEach-Object { , $_ }) }
 Test-Smite 'another number for the hit after the nested attack' 'log-between: the combat log does not show' { (Row 'log-between').result.log[0][0] = (Row 'log-between').result.log[0][0] -creplace '\d+</b>', '99</b>' }
-Test-Smite 'a log with one hit too many' 'lines of damage' { (Row 'log-two').result.log = @((Row 'log-two').result.log) + , @('riderMount hits Later Foe and deals 9 damage.', $null) }
+Test-Smite 'a log with one hit too many' 'lines of damage' { (Row 'log-two').result.log = @((Row 'log-two').result.log) + , @('riderMount deals 9 damage to Later Foe.', $null) }
 Test-Smite 'a Smite that cost nothing' 'smite-a uses' { @((Row 'smite-a').after | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
 Test-Smite 'an attack that gave a use back' 'log-one uses' { @((Row 'log-one').result.units | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
+Test-Smite 'a use that came back at the hit after the nested attack' 'after-one uses' { @((Row 'after-one').after | Where-Object { $_.unit -ceq 'riderMount' })[0].resources[0][1] = 1 }
+
+function Refuses([string]$What, [string]$Refusal, [scriptblock]$Do) {
+    $said = $null; try { [void](& $Do) } catch { $said = $_.Exception.Message }
+    if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
+    $script:passed++; Write-Output "PASS $What"
+}
+# The declared second roll belongs to one attack only: the same attacker's on the named foe, made inside the ordered one. The general reader judges it.
+function Inner([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
+    $made = @(
+        @{ n = 1; k = 'weapon'; attack = 20; by = 'riderMount' }, @{ n = 2; k = 'die'; roll = 'attack'; by = 'riderMount'; rule = 21; forced = 1; value = 17 }, @{ n = 3; k = 'roll'; id = 21; parent = 20; attack = 20; by = 'riderMount'; to = 't-a'; charge = $false },
+        @{ n = 4; k = 'weapon'; attack = 30; by = 'riderMount' }, @{ n = 5; k = 'die'; roll = 'attack'; by = 'riderMount'; rule = 31; forced = 1; value = 17 }, @{ n = 6; k = 'roll'; id = 31; parent = 30; attack = 30; by = 'riderMount'; to = 't-b'; charge = $false },
+        @{ n = 7; k = 'attack'; id = 30; parent = 20; order = 0; number = 0; roll = 31; by = 'riderMount'; to = 't-b'; charge = $false; opportunity = $false }, @{ n = 8; k = 'attack'; id = 20; parent = 0; order = 9; number = 0; roll = 21; by = 'riderMount'; to = 't-a'; charge = $false; opportunity = $false },
+        @{ n = 9; k = 'command'; phase = 'act'; command = 9; type = 'UnitAttack'; unit = 'riderMount'; to = 't-a' })
+    $want = @($plan.steps | Where-Object { $_.id -ceq 'nested-one' })[0]
+    $run = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 20 -Compress -InputObject @{ plan = $plan; events = $made; forced = @(@{ number = 1; step = 'nested-one'; unit = 'riderMount'; roll = 'attack'; die = '1d20'; values = @(17, 17); used = @(2, 5) }) })
+    $row = ConvertFrom-Json -InputObject '{"id":"nested-one","events":0,"result":{"issued":0,"order":9,"attacks":1,"command":9},"done":{"events":9}}'; $want = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 9 -InputObject $want)
+    & $Change; Refuses $What $Refusal { Assert-KmcPlanAttackOwnership $run $row $want }
+}
+function Of([int]$N) { return $run.events[$N - 1] }
+Inner 'the declared second roll on the attack inside the ordered one' ''
+Inner 'a second roll against another foe' 'is not a roll of riderMount against t-b' { (Of 6).to = 't-c' }
+Inner 'a second roll of another attack' 'is not its originating attack' { (Of 7).roll = 99 }
+Inner 'an attack on another foe under the right roll' 'is not its originating attack' { (Of 7).to = 't-a' }
+Inner 'a second attack that is inside none' 'is not the attack inside the ordered one' { (Of 7).parent = 0 }
+Inner 'a second attack inside another rule' 'is not the attack inside the ordered one' { (Of 7).parent = 77 }
+Inner 'a second attack after the ordered one' 'is not the attack inside the ordered one' { (Of 7).n = 8; (Of 8).n = 7 }
+Inner 'a reaction in its place' 'is not the attack inside the ordered one' { (Of 7).opportunity = $true }
+Inner 'a charge in its place' 'is not the attack inside the ordered one' { (Of 7).charge = $true }
+Inner 'another order''s attack in its place' 'is not the attack inside the ordered one' { (Of 7).order = 12 }
+Inner 'another attacker''s roll' 'does not match its declaration' { (Of 5).by = 'rider' }
+Inner 'a second declared roll that never came' 'lacks the declared attack die' { $run.events = @($run.events | Where-Object { $_.n -notin 5 }) + , [pscustomobject]@{ n = 10; k = 'other' }; $row.done.events = 9 }
+Inner 'the same record where the plan names no inner attack' 'is not a roll of riderMount against t-a' { $want.PSObject.Properties.Remove('inner') }
+# The plan itself: one attack, one more inside it, two rolls of the same attacker.
+$text = Read-KmcPlanText (Join-Path $PSScriptRoot 'runtime/cavalier-plans/smite-nested.json')
+function Document([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $made = ConvertFrom-Json -InputObject $text; $step = @($made.steps | Where-Object { $_.id -ceq 'nested-one' })[0]; & $Change; Refuses $What $Refusal { Assert-KmcCavalierPlanDocument $made } }
+Document 'the plan as it is' ''
+Document 'an inner attack on the same foe' 'with one more inside it' { $step.inner = 't-a' }
+Document 'an inner attack on the attacker' 'with one more inside it' { $step.inner = 'riderMount' }
+Document 'an inner attack on nobody the plan knows' 'names the unknown unit' { $step.inner = 't-x' }
+Document 'an inner attack without its own roll' 'with one more inside it' { $step.dice[0].values = @(17) }
+Document 'three rolls' 'with one more inside it' { $step.dice[0].values = @(17, 17, 17) }
+Document 'rolls of anybody' 'with one more inside it' { $step.dice[0].unit = '*' }
+Document 'a full attack' 'with one more inside it' { $step | Add-Member full $true }
+Document 'a reaction' 'with one more inside it' { $step | Add-Member opportunity $true }
+# Whether Call of the Wild was there, as the process listed it.
+function Wild([string]$What, [string]$Id, [string]$Refusal, [scriptblock]$Change = { }) {
+    $own = @{ id = 'KingmakerMountedCombat'; active = $true; enabled = $true }; $mods = @(, $own); $loaded = @(, @{ name = 'KingmakerMountedCombat'; dynamic = $false; location = 'C:\Game\Mods\KingmakerMountedCombat\KingmakerMountedCombat.dll'; sha256 = 'b' * 64 })
+    if ($Id -clike 'cav07*') { $mods += @{ id = 'CallOfTheWild'; active = $true; enabled = $true }; $loaded += @{ name = 'CallOfTheWild'; dynamic = $false; location = 'C:\Game\Mods\CallOfTheWild\CallOfTheWild.dll.36045.cache'; sha256 = 'a' * 64 } }
+    $inventory = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 9 -InputObject @{ status = 'PASS'; observations = @{ capturedInNativeProcess = $true; processId = 7; modEntries = $mods; loadedAssemblies = $loaded } }); $game = [pscustomobject]@{ processId = 7 }
+    $seen = $inventory.observations; & $Change; Refuses $What $Refusal { Assert-KmcPlanWildProfile $inventory ([pscustomobject]@{ runId = $Id }) $game }
+}
+$beside = 'cav07-plan-smite-nested-01'; $alone = 'cav08-plan-smite-nested-01'
+Wild 'Call of the Wild loaded in a run beside it' $beside ''
+Wild 'Mounted Combat alone' $alone ''
+Wild 'Call of the Wild switched off' $beside 'not enabled and active' { $seen.modEntries[1].enabled = $false }
+Wild 'Call of the Wild on but not active' $beside 'not enabled and active' { $seen.modEntries[1].active = $false }
+Wild 'Call of the Wild not installed' $beside 'not enabled and active' { $seen.modEntries = @(, $seen.modEntries[0]); $seen.loadedAssemblies = @(, $seen.loadedAssemblies[0]) }
+Wild 'Call of the Wild listed but never loaded' $beside 'is not loaded' { $seen.loadedAssemblies = @(, $seen.loadedAssemblies[0]) }
+Wild 'another file under its name' $beside 'is not loaded' { $seen.loadedAssemblies[1].location = 'C:\Game\Mods\Another\CallOfTheWild.dll' }
+Wild 'another mod in a run of Mounted Combat alone' $alone 'not Mounted Combat alone' { $seen.modEntries += [pscustomobject]@{ id = 'Another'; active = $true; enabled = $true } }
+Wild 'Call of the Wild''s assembly in a run of Mounted Combat alone' $alone 'not Mounted Combat alone' { $seen.loadedAssemblies += [pscustomobject]@{ name = 'CallOfTheWild'; dynamic = $false; location = 'x'; sha256 = 'x' } }
+Wild 'another process''s list' $beside 'not this process' { $game.processId = 8 }
+Wild 'a run that names no profile' 'cav04-plan-smite-nested-01' 'names no profile'
+Refuses 'a copy of a result without the list' 'cannot be judged here' { Read-KmcPlanWildProfile ([pscustomobject]@{ runId = $beside; evidenceRoot = $PSScriptRoot }) ([pscustomobject]@{ processId = 7 }) }
 Write-Output "TOTAL PASS=$passed FAIL=0"
