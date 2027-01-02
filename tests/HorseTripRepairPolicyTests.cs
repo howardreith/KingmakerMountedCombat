@@ -239,7 +239,7 @@ namespace KingmakerMountedCombat.Tests
         {
             private readonly Host host;
             public readonly List<string> Calls = new List<string>();
-            public bool CleanupResidue, OpenLevel, ShieldStops = true, SelectionChanges = true, ShieldOn = true;
+            public bool CleanupResidue, OpenLevel, ListRefuses, ShieldStops = true, SelectionChanges = true, ShieldOn = true;
             public bool Pending;
             public Lifecycle(Host host) { this.host = host; IsEnabled = true; }
             public bool IsEnabled { get; set; }
@@ -253,6 +253,7 @@ namespace KingmakerMountedCombat.Tests
             public ServiceTeardownStart BeginTeardown()
             {
                 if (OpenLevel) return ServiceTeardownStart.RefusedOpenLevel;
+                if (ListRefuses) return ServiceTeardownStart.RefusedSelection;
                 if (!host.WriteGateOpen) return ServiceTeardownStart.RefusedSaveOrOwners;
                 if (host.Loading) return ServiceTeardownStart.RefusedLoad;
                 Calls.Add("cleanup");
@@ -277,6 +278,9 @@ namespace KingmakerMountedCombat.Tests
             var busy = new Lifecycle(new Host()) { OpenLevel = true };
             TestRunner.True(!ServiceLifecycleSequence.Disable(busy) && busy.IsEnabled && busy.Calls.Count == 1 && busy.Calls[0].StartsWith("error:Mounted Combat stays on: an open level-up", StringComparison.Ordinal),
                 "Cavalier 08A: a switch-off during an open level changed something or gave no reason (" + string.Join(",", busy.Calls.ToArray()) + ").");
+            var listed = new Lifecycle(new Host()) { ListRefuses = true };
+            TestRunner.True(!ServiceLifecycleSequence.Disable(listed) && listed.IsEnabled && listed.ShieldOn && listed.Calls.Count == 1 && listed.Calls[0].StartsWith("error:Mounted combat services could not disable without overwriting", StringComparison.Ordinal),
+                "KI10B: a switch-off that the Ranger's list forbids changed something or gave no reason (" + string.Join(",", listed.Calls.ToArray()) + ").");
             foreach (var kase in new[] { "successful disable (ServiceLifecycleSequence.Disable)", "failure cleanup (ServiceLifecycleSequence.FailureCleanup)" })
             {
                 var host = new Host(); var a = LegacyHorse("horse-A"); host.Loaded.Add(a);

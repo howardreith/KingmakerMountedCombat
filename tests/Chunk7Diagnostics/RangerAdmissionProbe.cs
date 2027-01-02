@@ -269,10 +269,10 @@ internal static class RangerAdmissionProbe
         var found = world.Selection.AllFeatures; var before = (BlueprintFeature[])found.Clone(); var refusal = world.Register();
         var told = world.Log.Lines.Count(line => line.StartsWith("Warning") && line.Contains(reason));
         var untouched = refusal == null && ReferenceEquals(world.Selection.AllFeatures, found) && Same(found, before);
-        var offered = untouched && world.Enable(true) && Same(world.Selection.AllFeatures, before.Concat(new[] { world.Horse, world.Dog }).ToArray());
-        var withdrawn = offered && world.Enable(false) && Same(world.Selection.AllFeatures, before) && world.Enable(true);
+        var offered = untouched && world.Enable(true) && Same(world.Selection.AllFeatures, before.Concat(new[] { world.Horse, world.Dog }).ToArray()) && world.FeaturesUntouched;
+        var withdrawn = offered && world.Enable(false) && Same(world.Selection.AllFeatures, before) && world.FeaturesUntouched && world.Enable(true);
         world.RollBack();
-        Check(withdrawn && told == 1 && Same(world.Selection.AllFeatures, before) && Same(found, before) && !world.All.Contains(world.Horse),
+        Check(withdrawn && world.FeaturesUntouched && told == 1 && Same(world.Selection.AllFeatures, before) && Same(found, before) && !world.All.Contains(world.Horse),
             ids.Length + " + Sir Maximus kept as found with the pair behind it (" + reason + detail + ")" + (refusal == null ? "" : ": " + refusal));
     }
 
@@ -283,9 +283,9 @@ internal static class RangerAdmissionProbe
         var found = world.Selection.AllFeatures; var before = found == null ? null : (BlueprintFeature[])found.Clone(); var refusal = world.Register();
         var told = world.Log.Lines.Count(line => line.StartsWith("Error") && line.Contains(reason) && line.Contains("Rangers are not offered"));
         var works = refusal == null && world.Enable(true) && ReferenceEquals(world.Selection.AllFeatures, found) && !(bool)world.Snapshot("RangerAppendOwned") &&
-            world.Enable(false) && world.Enable(true);
+            world.FeaturesUntouched && world.Enable(false) && world.Enable(true);
         world.RollBack();
-        Check(works && told == 1 && ReferenceEquals(world.Selection.AllFeatures, found) && (found == null || Same(found, before)) && !world.All.Contains(world.Horse),
+        Check(works && world.FeaturesUntouched && told == 1 && ReferenceEquals(world.Selection.AllFeatures, found) && (found == null || Same(found, before)) && !world.All.Contains(world.Horse),
             ids.Length + " + Sir Maximus left alone, and nothing else stops (" + reason + detail + ")" + (refusal == null ? "" : ": " + refusal));
     }
 }

@@ -10,6 +10,7 @@ namespace KingmakerMountedCombat.Domain
         RefusedSaveOrOwners,
         RefusedLoad,
         RefusedOpenLevel,
+        RefusedSelection,
         RetainedResidue
     }
 
@@ -88,6 +89,10 @@ namespace KingmakerMountedCombat.Domain
                 // Cavalier 08A: the choices already made in an open level-up would be lost with the mod's feats and companions.
                 case ServiceTeardownStart.RefusedOpenLevel:
                     b.Error("Mounted Combat stays on: an open level-up holds a choice that needs it. Complete or cancel that level, then switch it off.");
+                    return false;
+                // The Ranger's list could not be given back: known before anything is taken down.
+                case ServiceTeardownStart.RefusedSelection:
+                    b.Error("Mounted combat services could not disable without overwriting an externally changed Ranger selection.");
                     return false;
                 default:
                     b.Error("Diagnostic services could not be disabled because mounted cleanup retained residue.");

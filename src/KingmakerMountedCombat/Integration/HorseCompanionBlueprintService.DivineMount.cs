@@ -170,8 +170,9 @@ namespace KingmakerMountedCombat.Integration
                 weaponBondUpgrades.Add((BlueprintFeature)upgrade);
             }
 
-            // A second bond choice from another mod is its author's decision: nothing is overwritten and the class stays as found.
-            var foreign = blueprintList.OfType<BlueprintFeatureSelection>().FirstOrDefault(selection => selection.AllFeatures != null && selection.AllFeatures.Contains(weaponBondFeature));
+            // A second bond choice from another mod is its author's decision: nothing is overwritten and the class stays as found. The Ranger's
+            // companion list is no such choice, whatever another mod put there.
+            var foreign = blueprintList.OfType<BlueprintFeatureSelection>().FirstOrDefault(selection => !ReferenceEquals(selection, rangerSelection) && selection.AllFeatures != null && selection.AllFeatures.Contains(weaponBondFeature));
             if (foreign != null) throw new InvalidOperationException("Another selection already offers the weapon bond: " + foreign.name + "/" + foreign.AssetGuid + ".");
             var levelFive = progression.LevelEntries.Where(entry => entry.Level == DivineMountPolicy.BondLevel).ToArray();
             var slots = levelFive.SelectMany(entry => entry.Features.Select((feature, index) => new { entry, feature, index }))

@@ -278,7 +278,7 @@ namespace KingmakerMountedCombat.Integration
 
                 Register(library);
                 state = HorseCompanionBlueprintState.Registered;
-                logger.Info("Registered the original KMC horse companion blueprint trio and exact Ranger append transaction.");
+                logger.Info("Registered the original KMC horse companion blueprint trio" + (selectionLease == null ? "; Rangers are not offered it." : " and exact Ranger append transaction."));
             }
             catch (Exception exception)
             {
@@ -456,7 +456,7 @@ namespace KingmakerMountedCombat.Integration
             // The Ranger lease decides whether the root accepts this change, so it is asked first (supplemental review
             // PN4-F2): a refusal then changes no selection surface at all, and no publication state (a withdrawal latch
             // included) survives a refused call.
-            if (!RangerTransitionPossible(out error))
+            if (!RangerTransitionPossible(selectionDesired, out error))
             {
                 failure = error;
                 logger.Error(error);
@@ -737,7 +737,7 @@ namespace KingmakerMountedCombat.Integration
             }
             // After the Ranger selection exists: the bond reads its group and mode.
             RegisterDivineMountReported(library);
-            logger.Info("Riding Dog selections: Ranger + " + string.Join(",", ridingDogSelections.Select(pair => pair.Key.name)) + "; failure=" + (ridingDogFailure ?? "none") + ".");
+            logger.Info("Riding Dog selections: " + (selectionLease == null || ridingDogFeature == null ? "" : "Ranger + ") + string.Join(",", ridingDogSelections.Select(pair => pair.Key.name)) + "; failure=" + (ridingDogFailure ?? "none") + ".");
             CompleteRegistration(bite, () => { string error; return ApplySelectionDesired(out error) ? null : error; }, () => ValidateRegisteredContract(library));
         }
 
@@ -890,16 +890,23 @@ namespace KingmakerMountedCombat.Integration
         private static bool SetsSize(BlueprintUnitFact fact) => fact?.ComponentsArray != null && fact.ComponentsArray.Any(component =>
             component is Kingmaker.Designers.Mechanics.Buffs.ChangeUnitSize || component != null && component.GetType().Name.EndsWith("SizeOverride", StringComparison.Ordinal));
 
-        // Whether the exact Ranger lease can take the stored desired state: its current value is KMC's exact original or exact
-        // appended value (ApplyRangerSelection and TryRestoreRangerSelection accept exactly these). Nothing is written.
-        private bool RangerTransitionPossible(out string error)
+        // Asked before a switch-off or an unloading takes anything down: the Ranger's list would refuse the withdrawal at its end.
+        internal bool WithdrawalPossible(out string error)
         {
-            if (rangerRefusal != null) return UnleasedRangerListAllows(selectionDesired, out error);
+            error = null;
+            return disposed || state != HorseCompanionBlueprintState.Registered || RangerTransitionPossible(false, out error);
+        }
+
+        // Whether the exact Ranger lease can take the desired state: its current value is KMC's exact original or exact
+        // appended value (ApplyRangerSelection and TryRestoreRangerSelection accept exactly these). Nothing is written.
+        private bool RangerTransitionPossible(bool desired, out string error)
+        {
+            if (rangerRefusal != null) return UnleasedRangerListAllows(desired, out error);
             error = null;
             if (rangerSelection == null || selectionLease == null) { error = "The exact Ranger selection lease is unavailable."; return false; }
             var current = rangerSelection.AllFeatures;
             if (selectionLease.MatchesOriginal(current) || selectionLease.MatchesAppended(current)) return true;
-            error = selectionDesired
+            error = desired
                 ? "The Ranger companion AllFeatures selection changed outside KMC before append; no overwrite was attempted."
                 : "Ranger AllFeatures restore rejected: The leased array changed after the exact append; compare-before-restore rejected overwrite.";
             return false;
@@ -907,12 +914,13 @@ namespace KingmakerMountedCombat.Integration
 
         // The Ranger's list had nothing that could be added to when this registered, so there is nothing to put in or take out. Another mod may
         // since have copied options into it from a list that offers the Riding Dog: withdrawn, Mounted Combat would leave a Ranger an animal
-        // without its rules. The list is not written; the withdrawal is refused, as for a leased list that changed.
+        // without its rules, the Cavalier's mounts included. The list is not written; the withdrawal is refused, as for a leased list that changed.
         private bool UnleasedRangerListAllows(bool desired, out string error)
         {
             error = null;
-            var own = desired ? null : rangerSelection?.AllFeatures?.FirstOrDefault(option =>
-                !ReferenceEquals(option, null) && ownedObjects.Any(item => ReferenceEquals(item, option)));
+            var own = desired ? null : rangerSelection?.AllFeatures?.FirstOrDefault(option => !ReferenceEquals(option, null) &&
+                (ownedObjects.Any(item => ReferenceEquals(item, option)) || cavalierCompanionFeatures.Any(item => ReferenceEquals(item, option)) ||
+                 cavalierBondSelections.Any(item => ReferenceEquals(item, option))));
             if (ReferenceEquals(own, null)) return true;
             error = "The Ranger companion list offers " + own.AssetGuid + ", which another mod copied into it after registration; Mounted Combat cannot take it out without overwriting that list.";
             return false;
@@ -1398,8 +1406,14 @@ namespace KingmakerMountedCombat.Integration
             RegisteredBiteGuid = null;
             if ((selectionLease != null || rangerRefusal != null) && rangerSelection != null)
             {
-                string ignored;
-                TryRestoreSelection(out ignored);
+                string kept;
+                if (!TryRestoreSelection(out kept))
+                {
+                    // The Ranger's list may still hold the companions: as after an unloading, their definitions stay in the library, whole. Every
+                    // other list has been given back.
+                    logger.Error(kept + " Mounted Combat's companions stay in the library for that list.");
+                    return;
+                }
             }
             RemoveDivineMount(library);
             RemoveRidingDog(library);

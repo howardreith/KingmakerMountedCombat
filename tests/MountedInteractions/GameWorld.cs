@@ -617,8 +617,12 @@ sealed class GameWorld
         riding.Clear();
     }
 
-    // The same switch for a world without a pair, with the mod's own answer: whether it did what was asked.
+    // The same switch, and the manager's unloading, with the mod's own answer: whether it did what was asked.
     public bool Switch(bool on) => mod.OnToggle(mod, on);
+
+    public bool Unload() => mod.OnUnload(mod);
+
+    public bool Rides(UnitEntityData rider) => riding[rider].Get("State").ToString() == "Mounted";
 
     // Mounting and dismounting: the mod's own, as its actions run them.
     public void Mount(UnitEntityData rider, UnitEntityData mount)

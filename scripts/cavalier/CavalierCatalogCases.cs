@@ -134,7 +134,9 @@ public static partial class CavalierChassisProbe
         Func<BlueprintFeatureSelection, string> listed = list => string.Join(" ", list.AllFeatures.Select(item => Shown(item).Replace("Favored Class - ", "")).ToArray());
         try
         {
-            Natives f = CatalogNatives(); var lists = FavoredMod(f); var before = lists.Select(list => list.AllFeatures).ToArray(); object service = world(f), graph = Get(service, "Graph");
+            Natives f = CatalogNatives(); var lists = FavoredMod(f);
+            // Another mod's Ranger list with that entry and an empty place: the companions' own list, never written from here.
+            var ranger = f.StockSelection.AllFeatures = new BlueprintFeature[] { (BlueprintFeature)f.ById["28822bba616fa53cf8859f5f2969e11c"], null }; var rangerWas = ranger.ToArray(); var before = lists.Select(list => list.AllFeatures).ToArray(); object service = world(f), graph = Get(service, "Graph");
             var own = graph == null ? null : (BlueprintProgression)Get(graph, "FavoredClass"); var c = graph == null ? null : (BlueprintCharacterClass)Get(graph, "Class");
             if (own == null) { Check(false, "B2 the entry was not made: " + Get(service, "Failure")); return; }
             var bonus = own.LevelEntries[0].Features.Single() as BlueprintFeatureSelection; var donor = (BlueprintFeatureSelection)((BlueprintProgression)f.ById["28822bba616fa53cf8859f5f2969e11c"]).LevelEntries[0].Features[0];
@@ -172,7 +174,9 @@ public static partial class CavalierChassisProbe
             Check(Names(CatalogReferences(unit), own), "B2 the removal check names the favored Cavalier");
             var late = New<BlueprintProgression>("Favored Class - Late"); lists[1].AllFeatures = lists[1].AllFeatures.Concat(new[] { late }).ToArray();
             Check(Withdraw(service) == null && listed(lists[0]) == "Bard Fighter Wizard" && listed(lists[1]) == "Bard Fighter Wizard Late", "B2 the withdrawal takes out only the Cavalier's entry; an entry another mod added meanwhile stays");
-            CatalogOffer(service); Check(listed(lists[0]) == "Bard Cavalier Fighter Wizard" && listed(lists[1]) == "Bard Cavalier Fighter Wizard Late", "B2 a second offer lists it again, once"); ((IDisposable)service).Dispose();
+            CatalogOffer(service); Check(listed(lists[0]) == "Bard Cavalier Fighter Wizard" && listed(lists[1]) == "Bard Cavalier Fighter Wizard Late", "B2 a second offer lists it again, once");
+            Check(ReferenceEquals(f.StockSelection.AllFeatures, ranger) && ranger.SequenceEqual(rangerWas), "KI10B the Ranger's companion list is not written for the favored class, though it holds the fighter's entry");
+            var holds = f.StockSelection.AllFeatures = new BlueprintFeature[] { own, null }; Withdraw(service); Check(ReferenceEquals(f.StockSelection.AllFeatures, holds) && ReferenceEquals(holds[0], own) && listed(lists[0]) == "Bard Fighter Wizard", "KI10B nor is it at the withdrawal, though another mod put the Cavalier's entry there"); CatalogOffer(service); ((IDisposable)service).Dispose();
 
             // A mod of another shape, less or more of it: registered for the saves that name it, one warning, listed nowhere, and the class is
             // offered as without it. A favored Cavalier of a save (here from a list that names the entry) levels on with the rewards there are.

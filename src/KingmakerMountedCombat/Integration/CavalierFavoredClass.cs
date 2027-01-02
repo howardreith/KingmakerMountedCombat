@@ -88,7 +88,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Every list that offers the fighter as a favored class offers the Cavalier too, in the same order by name, or no longer does. Only this
-        // one entry is ever added or taken out.
+        // one entry is ever added or taken out. The Ranger's companion list belongs to the companions alone and is never written from here.
         internal static void Offer(CavalierClassGraph graph, IEnumerable<BlueprintScriptableObject> library, bool offered)
         {
             var own = graph?.FavoredClass;
@@ -96,7 +96,7 @@ namespace KingmakerMountedCombat.Integration
             foreach (var list in library.OfType<BlueprintFeatureSelection>())
             {
                 var entries = list.AllFeatures;
-                if (entries == null) continue;
+                if (entries == null || ReferenceEquals(list, graph.Bond?.StockSelection)) continue;
                 if (offered && !ReferenceEquals(graph.FavoredClassDonor, null) && entries.Any(item => ReferenceEquals(item, graph.FavoredClassDonor)) && !entries.Any(item => ReferenceEquals(item, own)))
                 {
                     var all = entries.ToList();

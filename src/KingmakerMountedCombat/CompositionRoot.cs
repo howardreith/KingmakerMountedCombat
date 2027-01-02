@@ -282,6 +282,12 @@ namespace KingmakerMountedCombat
                 // the worker's release and the next removal poll.
                 if (root.removal?.CleanupPending == true) return ServiceTeardownStart.RefusedSaveOrOwners;
                 if (CavalierLevelSessions.Pending()) return ServiceTeardownStart.RefusedOpenLevel;
+                // Only asked: the pairs, the Cavalier and every list are still as they were.
+                if (!root.horseCompanion.WithdrawalPossible(out var listError))
+                {
+                    root.logger.Error(listError);
+                    return ServiceTeardownStart.RefusedSelection;
+                }
                 switch (MountedServiceTeardownSequence.BeginDisable(root.teardownSteps))
                 {
                     case MountedServiceTeardownSequence.Verdict.Ready: return ServiceTeardownStart.Ready;
@@ -558,6 +564,8 @@ namespace KingmakerMountedCombat
                 throw new InvalidOperationException("A cleanup save still owns the action bars. Retry unload after restoration.");
             if (CavalierLevelSessions.Pending())
                 throw new InvalidOperationException("An open level-up holds a choice that needs Mounted Combat; complete or cancel that level, then unload.");
+            if (horseCompanion != null && !horseCompanion.WithdrawalPossible(out var listError))
+                throw new InvalidOperationException("The unload is refused and nothing was taken down. " + listError);
             // The Cavalier is withdrawn from the class list before anything is torn down; if it cannot be, the unload is refused and nothing
             // is disposed, so the withdrawal can be tried again.
             if (cavalierClass != null && cavalierClass.PrivatelyPublished)
