@@ -178,7 +178,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var info in NativeCombatTurnPersistence.Order(controller).Where(info => info.Unit.CombatState.Prepared && !info.InitiativeProcessed).ToArray())
                     controller.HandleUnitRollsInitiative(new Kingmaker.RuleSystem.Rules.RuleInitiativeRoll(info.Unit, info.Unit.CombatState.Initiative));
             }
-            catch (Exception error) { logger.Exception("The first round keeps the order of the game's list of units", error); }
+            catch (Exception error) { TryLogException("Telling the first round its rolls; whoever was not told keeps their place", error); }
             return true;
         }
 
