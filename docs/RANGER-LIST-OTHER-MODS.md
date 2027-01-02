@@ -24,14 +24,22 @@ eighth entry and rolled back, and without its mounts the Cavalier is withheld on
 4. **Any other list is kept as it was found too, and the Horse and the Riding Dog go behind it** (after 0.3.9; 0.3.2 to 0.3.9 refused it, and the Horse, the Riding Dog and the Cavalier were
    missing). The log warns once and names the difference. Mounted Combat uses none of these options, so another mod's fault in one of them costs nothing here; the option itself works or
    fails as it would without Mounted Combat.
-5. Nothing is added where nothing can be added safely: there is no list, a place in it is empty, or an option has the id of a Mounted Combat blueprint. **Then only the Ranger goes without the
-   two;** every other class, the Cavalier and all mounted controls stay. The log says so as an error.
+5. Nothing is added where nothing can be added safely: there is no list, a place in it is empty, or an option in it has the id of a Mounted Combat blueprint. **Then only the Ranger goes without
+   the two;** the Horse, the Riding Dog, the Divine Mounts, the three feats and the other classes' lists register as usual, so this list gives no reason to withhold the Cavalier. The log says so as an error.
+6. Mounted Combat's feats never go into the Ranger's list, even where another mod put Power Attack and Dodge among his companions. Until the review of this change they did, and Mounted Combat then took its
+   own feats for another mod's edit and gave up the Horse, the Riding Dog and the Cavalier.
 
-What the Horse and the Riding Dog are built from is checked apart from this list, by identity: the game's Mammoth, its Dog and the riding horse, with their level data. Without those, nothing is
-registered and nothing of Mounted Combat's is offered, as before.
+An option that merely **stands in the list** with an id of Mounted Combat's is one thing. A blueprint that another mod has **registered in the game's library** under such an id is another, and costs more,
+as before: one of the Horse's ids stops every companion, feat and Divine Mount of the mod; one of the Riding Dog's only the Riding Dog; the feat's only the feats. The Cavalier is not offered without both the
+Horse and the Riding Dog.
+
+What the Horse and the Riding Dog are built from is checked apart from this list, by identity: the game's Mammoth, its Dog and the riding horse. If the Mammoth's or the Dog's animal is missing, has no class
+levels, no class or another class than the other, a level of its own or no dying condition, the Horse, the Riding Dog, the Divine Mounts and the feats are not registered, every list is left as it was, and
+the Cavalier is not offered. His class itself may still be registered then, out of reach at character creation, so that a saved Cavalier loads. Damage to another stock animal costs only that one choice of the Cavalier's.
 
 The mod keeps the list it found, additions included, and puts Horse and Riding Dog behind it. Every later enable, disable and rollback compares by object. If another mod has changed
-the list since, nothing is overwritten. The separate list `Features` is never written.
+the list since, nothing is overwritten and the mod stays on. The same holds for a list that was left alone (rule 5): if another mod has copied the Horse or the Riding Dog into it, from the Druid's list for
+example, Mounted Combat refuses to switch off and names the option, because a Ranger could still choose that animal. Once it is gone from the list, switching off works. The separate list `Features` is never written.
 
 The warning names its cause: the base list and the first differing place, or the place of the addition and its fault. A known list is logged as
 `Ranger companion options: base=7; from other mods=<name>/<id>.`
@@ -50,10 +58,13 @@ The base-only test scenarios still demand the native twelve and Mounted Combat's
 ## Checks
 
 - **Before the change**, main `20f92e96` with the two new lists added to its own test: 354 passed, **16 failed**, all of them for the lists of 8 and 13.
-- `chunk7/Test-Chunk7RangerSelectionContract.ps1`: the actual source of the rule, the base-only check and the audit, with stand-ins for the engine's types. 519 passed.
+- `chunk7/Test-Chunk7RangerSelectionContract.ps1`: the actual source of the rule, the base-only check and the audit, with stand-ins for the engine's types. 521 passed.
 - `Test-RangerCompanionAdmission.ps1`: the compiled mod on the game's own blueprint types, for every row of the table: take the list, on, on again, off, on, another mod's later
-  edit, rollback, Horse alone; unsound additions; and the reasons that withhold the Cavalier without his mounts. 93 passed. It does not play the offer of the class itself:
-  `Test-CavalierPublic.ps1` does, with both mounts registered and without another mod (1428 passed).
+  edit, rollback, Horse alone; unsound additions; and the reasons that withhold the Cavalier without his mounts. 103 passed. It does not play the offer of the class itself:
+  `Test-CavalierPublic.ps1` does, with both mounts registered and without another mod (1294 passed). Its options with an id of Mounted Combat's stand in the list alone.
+- `Test-RangerListRegistration.ps1`: the built mod's whole registration and its own switch, on stand-ins for the shipped blueprints, with each of these changes in turn: nine lists that are kept, six that are left alone,
+  five that are copied in later, nine ids that another mod's registered blueprint holds already, and six kinds of damage each to the Mammoth and to the Dog. 41 passed. The Cavalier's own registration is not in it: it waits
+  for the game's root there. What a damaged animal costs him is in `Test-CavalierBond.ps1` (550 passed), with the Bear and the Monitor Lizard as examples.
 - `chunk7/Test-Chunk7ObservationLifetime.ps1` does not compile, here and on main `20f92e96` alike. Not repaired here.
 - The evidence reader of the in-game scenario `horse-companion-blueprint-registration` knew only the time before the Riding Dog and refused today's evidence of main as well. It
   keeps that contract for old evidence and has a second one for evidence that names its captured list: base, additions, both mounts, exact restore.
@@ -82,9 +93,9 @@ reader and in the release notes; they are corrected.
   same owner. A save edited by hand, or another mod that writes the private field, would be needed. No defence was added.
 - **Game data rebuilt inside a running game (#169): not reachable by play.** The game reads its library once, when it is first asked for. No defence was added.
 - **No other mod is needed.** `Info.json` requires none, and every bridge to another mod asks by name whether it is there. An option that is refused is never granted, and no saved blueprint of
-  Mounted Combat is removed because of another mod's list: the definitions stay in the library for characters who have them.
+  Mounted Combat is removed because of another mod's Ranger list: the definitions stay in the library for characters who have them.
 - **Smallest combination that lost the class:** Call of the Wild + Evocation Plus 0.1.4 with Mounted Combat 0.3.1. The fault was in Mounted Combat's integration, corrected in 0.3.2 and kept here as
-  the control. Since this change no change to the Ranger's list is known that costs more than the Ranger's own two options.
+  the control. Since this change no change to the Ranger's list alone is known that costs more than the Ranger's own two options.
 
 ## In the game
 

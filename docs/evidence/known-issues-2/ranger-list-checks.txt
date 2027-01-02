@@ -1,52 +1,270 @@
-A Ranger companion list with an unknown option (KI10B) on released main, offline on the development machine, no game started, 31 December 2026.
-Main c24da019bf86d30ce720c542eb220b54a1e83ce2: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
-The scripts of the commit that adds this file, run in a copy with the source and the build of main. On this branch all of them pass; those verdicts are in the log of the gate.
+Another mod's change to the Ranger's companion list, to the ids of Mounted Combat or to the animals it builds from (KI10B), offline on the development machine, no game started, 1 and 2 January 2027.
+Builds: main c24da019b (0.3.9 and mounted Pounce), commit c24da019bf86d30ce720c542eb220b54a1e83ce2, DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16; it is no released version.
+This branch before its review, commit a462d4cf3208f136e8b39d763c3ec44f82fc9528, DLL SHA-256 e99608185deef98ad6051a3326c9cdff65e30857e862d306269ca8cfcca23442.
+This branch, product source of commit aa2f1e7ce861884427d04ad82c4f24566ab6c568, DLL SHA-256 dcc5757ced74b8f9c6b63b303f0d9f6f898406f75b593adb33942f849171a039.
+All of them were judged by the scripts of the commit that adds this file. The gate of this branch builds it again and its log names the DLL it judged.
 
-Test-RangerCompanionAdmission.ps1
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (is not registered): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is not registered in the blueprint library; o
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (is not the blueprint that the library holds): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is not the blueprin
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (0 AddPet): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 has 0 AddPet components, not one; observedCount=8; obs
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (names no animal): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 names no animal; observedCount=8; observedFirst
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (names an animal that is not registered): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 names an animal that is 
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (is missing): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is missing; observedCount=8; observedFirst32=4720913
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (AddPet that no longer exists): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 has an AddPet that no longer exist
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (is a list of its own): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is a list of its own, not one companion; o
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (is a list of its own, parametrized): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is a list of its own, not on
-  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat e31d6f08a95c47b2b8c4f27a6d10e5c7): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at 
-  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat a7d2e94c6f1b4830b5c9e28d17f3a604): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at 
-  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat b81926bca1d24a3997cdc8471a84014b): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at 
-  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 671a301bd1774677a8bfa2873d33b191): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at 
-  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat d97c20e5a84b4f16b3e87a1604cd2f95): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at 
-  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 26151090ad4744ea96dbb7e0537a4a7f): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at 
-  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 1a82331c88fbc9d6ebfaf5c8061e11b1): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at 
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (whose id belongs to Mounted Combat): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 names an animal whose id bel
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (does not begin with): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the first difference 
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (does not begin with, one option gone): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the 
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (does not begin with, a sound companion before the others): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild
-  FAIL 7 + Sir Maximus kept as found with the pair behind it (does not begin with, an empty list): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the fi
-  FAIL 7 + Sir Maximus left alone, and nothing else stops (is missing, an empty place): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the first differe
+1. Test-RangerListRegistration.ps1: the mod's whole registration and its own switch
+
+This branch: 41 passed, 0 failed.
+  PASS RangerList.CopiedLater:options without an animal of Mounted Combat
+  PASS RangerList.CopiedLater:the Druid's options
+  PASS RangerList.CopiedLater:the Druid's options into a list with an empty place
+  PASS RangerList.CopiedLater:the Druid's own list
+  PASS RangerList.CopiedLater:the Horse alone
+  PASS RangerList.Damaged:the Dog: a level of its own
+  PASS RangerList.Damaged:the Dog: another class
+  PASS RangerList.Damaged:the Dog: no class
+  PASS RangerList.Damaged:the Dog: no class levels
+  PASS RangerList.Damaged:the Dog: no dying condition
+  PASS RangerList.Damaged:the Dog: not in the library
+  PASS RangerList.Damaged:the Mammoth: a level of its own
+  PASS RangerList.Damaged:the Mammoth: another class
+  PASS RangerList.Damaged:the Mammoth: no class
+  PASS RangerList.Damaged:the Mammoth: no class levels
+  PASS RangerList.Damaged:the Mammoth: no dying condition
+  PASS RangerList.Damaged:the Mammoth: not in the library
+  PASS RangerList.Kept:a companion before the others
+  PASS RangerList.Kept:Call of the Wild's seven
+  PASS RangerList.Kept:no option at all
+  PASS RangerList.Kept:one option gone
+  PASS RangerList.Kept:one option twice
+  PASS RangerList.Kept:Power Attack and Dodge among them
+  PASS RangerList.Kept:Sir Maximus behind the twelve
+  PASS RangerList.Kept:the game's twelve
+  PASS RangerList.Kept:two options have changed places
+  PASS RangerList.LeftAlone:an empty place
+  PASS RangerList.LeftAlone:an option with a Divine Mount's id
+  PASS RangerList.LeftAlone:an option with Mounted Combat's id
+  PASS RangerList.LeftAlone:an option with the Horse's id
+  PASS RangerList.LeftAlone:an option with the id of the Riding Dog's growth
+  PASS RangerList.LeftAlone:no list
+  PASS RangerList.Taken:the feat Mounted Combat
+  PASS RangerList.Taken:the Horse's animal
+  PASS RangerList.Taken:the Horse's growth
+  PASS RangerList.Taken:the Horse's option
+  PASS RangerList.Taken:the Horse's portrait
+  PASS RangerList.Taken:the Riding Dog's animal
+  PASS RangerList.Taken:the Riding Dog's growth
+  PASS RangerList.Taken:the Riding Dog's option
+  PASS RangerList.Taken:the Riding Dog's size
+
+This branch before its review: 36 passed, 5 failed. Repaired since.
+  FAIL RangerList.CopiedLater:the Druid's options: the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.CopiedLater:the Druid's options into a list with an empty place: the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.CopiedLater:the Druid's own list: the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.CopiedLater:the Horse alone: the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.Kept:Power Attack and Dodge among them: InvalidOperationException: The mod did not register its animals: InvalidOperationException: The Ranger companion AllFeatures selection changed outside KMC before append; no overwrite was attempted.
+
+Main: 24 passed, 17 failed.
+  FAIL RangerList.CopiedLater:options without an animal of Mounted Combat: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: there is no list; observedCount=null; observedFirst32=<n...
+  FAIL RangerList.CopiedLater:the Druid's options: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: there is no list; observedCount=null; observedFirst32=<n...
+  FAIL RangerList.CopiedLater:the Druid's options into a list with an empty place: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of ...
+  FAIL RangerList.CopiedLater:the Druid's own list: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: there is no list; observedCount=null; observedFirst32=<n...
+  FAIL RangerList.CopiedLater:the Horse alone: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: there is no list; observedCount=null; observedFirst32=<n...
+  FAIL RangerList.Kept:a companion before the others: the log names a strange list once, and no known one [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the firs...
+  FAIL RangerList.Kept:no option at all: the log names a strange list once, and no known one [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the firs...
+  FAIL RangerList.Kept:one option gone: the log names a strange list once, and no known one [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the firs...
+  FAIL RangerList.Kept:one option twice: the log names a strange list once, and no known one [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 repeats the option at index ...
+  FAIL RangerList.Kept:Power Attack and Dodge among them: the log names a strange list once, and no known one [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 has 0 AddPet components, not...
+  FAIL RangerList.Kept:two options have changed places: the log names a strange list once, and no known one [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the firs...
+  FAIL RangerList.LeftAlone:an empty place: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index...
+  FAIL RangerList.LeftAlone:an option with a Divine Mount's id: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index...
+  FAIL RangerList.LeftAlone:an option with Mounted Combat's id: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index...
+  FAIL RangerList.LeftAlone:an option with the Horse's id: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index...
+  FAIL RangerList.LeftAlone:an option with the id of the Riding Dog's growth: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index...
+  FAIL RangerList.LeftAlone:no list: 'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Faulted; InvalidOperationException: The Ranger companion AllFeatures list is refused: there is no list; observedCount=null; observedFirst32=<n...
+
+2. Test-RangerCompanionAdmission.ps1: the rule by itself, without the rest of the registration
+
+This branch: TOTAL PASS=103 FAIL=0.
+
+Main: TOTAL PASS=57 FAIL=46.
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (is not registered): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is not registered in the blueprint library...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (is not the blueprint that the library holds): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is not the bluep...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (0 AddPet): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 has 0 AddPet components, not one; observedCount=8; ...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (names no animal): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 names no animal; observedCount=8; observedFi...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (names an animal that is not registered): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 names an animal that ...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (is missing): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is missing; observedCount=8; observedFirst32=4720...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (AddPet that no longer exists): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 has an AddPet that no longer ex...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (is a list of its own): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is a list of its own, not one companion...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (is a list of its own, parametrized): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 is a list of its own, not...
+  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat e31d6f08a95c47b2b8c4f27a6d10e5c7): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition ...
+  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat a7d2e94c6f1b4830b5c9e28d17f3a604): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition ...
+  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat b81926bca1d24a3997cdc8471a84014b): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition ...
+  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 671a301bd1774677a8bfa2873d33b191): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition ...
+  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat d97c20e5a84b4f16b3e87a1604cd2f95): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition ...
+  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 26151090ad4744ea96dbb7e0537a4a7f): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition ...
+  FAIL 7 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 1a82331c88fbc9d6ebfaf5c8061e11b1): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition ...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (whose id belongs to Mounted Combat): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 7 base options are exact, but the addition at index 7 names an animal whose id ...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (does not begin with): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the first differen...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (does not begin with, one option gone): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; t...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (does not begin with, a sound companion before the others): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the W...
+  FAIL 7 + Sir Maximus kept as found with the pair behind it (does not begin with, an empty list): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the...
+  FAIL 7 + Sir Maximus left alone, and nothing else stops (is missing, an empty place): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the first diff...
   FAIL 7 + Sir Maximus left alone, and nothing else stops (there is no list): InvalidOperationException: The Ranger companion AllFeatures list is refused: there is no list; observedCount=null; observedFirst32=<null>.
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (is not registered): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is not registered in the blueprint library
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (is not the blueprint that the library holds): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is not the bluep
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (0 AddPet): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 has 0 AddPet components, not one; observedCount=13;
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (names no animal): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 names no animal; observedCount=13; observedF
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (names an animal that is not registered): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 names an animal that 
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (is missing): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is missing; observedCount=13; observedFirst32=472
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (AddPet that no longer exists): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 has an AddPet that no longer ex
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (is a list of its own): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is a list of its own, not one companion
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (is a list of its own, parametrized): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is a list of its own, not
-  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat e31d6f08a95c47b2b8c4f27a6d10e5c7): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition a
-  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat a7d2e94c6f1b4830b5c9e28d17f3a604): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition a
-  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat b81926bca1d24a3997cdc8471a84014b): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition a
-  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 671a301bd1774677a8bfa2873d33b191): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition a
-  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat d97c20e5a84b4f16b3e87a1604cd2f95): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition a
-  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 26151090ad4744ea96dbb7e0537a4a7f): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition a
-  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 1a82331c88fbc9d6ebfaf5c8061e11b1): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition a
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (whose id belongs to Mounted Combat): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 names an animal whose id 
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (does not begin with): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the first difference
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (does not begin with, one option gone): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (does not begin with, a sound companion before the others): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wil
-  FAIL 12 + Sir Maximus kept as found with the pair behind it (does not begin with, an empty list): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the f
-  FAIL 12 + Sir Maximus left alone, and nothing else stops (is missing, an empty place): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the first differ
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (is not registered): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is not registered in the blueprint libr...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (is not the blueprint that the library holds): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is not the bl...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (0 AddPet): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 has 0 AddPet components, not one; observedCount=...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (names no animal): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 names no animal; observedCount=13; observ...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (names an animal that is not registered): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 names an animal th...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (is missing): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is missing; observedCount=13; observedFirst32=...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (AddPet that no longer exists): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 has an AddPet that no longer...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (is a list of its own): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is a list of its own, not one compan...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (is a list of its own, parametrized): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 is a list of its own, ...
+  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat e31d6f08a95c47b2b8c4f27a6d10e5c7): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the additio...
+  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat a7d2e94c6f1b4830b5c9e28d17f3a604): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the additio...
+  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat b81926bca1d24a3997cdc8471a84014b): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the additio...
+  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 671a301bd1774677a8bfa2873d33b191): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the additio...
+  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat d97c20e5a84b4f16b3e87a1604cd2f95): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the additio...
+  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 26151090ad4744ea96dbb7e0537a4a7f): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the additio...
+  FAIL 12 + Sir Maximus left alone, and nothing else stops (has an id that belongs to Mounted Combat 1a82331c88fbc9d6ebfaf5c8061e11b1): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the additio...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (whose id belongs to Mounted Combat): InvalidOperationException: The Ranger companion AllFeatures list is refused: its 12 base options are exact, but the addition at index 12 names an animal whose ...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (does not begin with): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the first differe...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (does not begin with, one option gone): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; ...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (does not begin with, a sound companion before the others): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the ...
+  FAIL 12 + Sir Maximus kept as found with the pair behind it (does not begin with, an empty list): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; th...
+  FAIL 12 + Sir Maximus left alone, and nothing else stops (is missing, an empty place): InvalidOperationException: The Ranger companion AllFeatures list is refused: it does not begin with the native twelve or the Call of the Wild seven options; the first dif...
   FAIL 12 + Sir Maximus left alone, and nothing else stops (there is no list): InvalidOperationException: The Ranger companion AllFeatures list is refused: there is no list; observedCount=null; observedFirst32=<null>.
-  TOTAL PASS=57 FAIL=46
+
+3. Faults put into a copy of this branch on purpose, one at a time; each has to be found by Test-RangerListRegistration.ps1
+
+== Fault 1: The registration checks the append of a list that was left alone
+src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs
+- rangerRefusal == null && !selectionLease.MatchesAppended(
++ !selectionLease.MatchesAppended(
+DLL SHA-256 9f6aab37f88ac58b43560a6ac498d18ef2eedf51358d079732faa5c3aba636ec
+  FAIL RangerList.CopiedLater:options without an animal of Mounted Combat
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.CopiedLater:the Druid's options
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.CopiedLater:the Druid's options into a list with an empty place
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.CopiedLater:the Druid's own list
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.CopiedLater:the Horse alone
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.LeftAlone:an empty place
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.LeftAlone:an option with a Divine Mount's id
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.LeftAlone:an option with Mounted Combat's id
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.LeftAlone:an option with the Horse's id
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.LeftAlone:an option with the id of the Riding Dog's growth
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  FAIL RangerList.LeftAlone:no list
+      System.InvalidOperationException: The mod did not register its animals: NullReferenceException: Object reference not set to an instance of an object.
+  30 passed, 11 failed.
+
+== Fault 2: The mod switches off although a copied list still offers its animal
+src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs
+- if (ReferenceEquals(own, null)) return true; error = "The Ranger
++ if (ReferenceEquals(own, null) || own != null) return true; error = "The Ranger
+DLL SHA-256 9ca4f1eefa0677c6c64af7fd134e9e5fa4155351f3f86107006e45c0d084dd6f
+  FAIL RangerList.CopiedLater:the Druid's options
+      the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.CopiedLater:the Druid's options into a list with an empty place
+      the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.CopiedLater:the Druid's own list
+      the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.CopiedLater:the Horse alone
+      the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  37 passed, 4 failed.
+
+== Fault 3: The mod takes the copied options out of the other mod's list and switches off
+src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs
+- if (ReferenceEquals(own, null)) return true; error = "The Ranger
++ if (ReferenceEquals(own, null)) return true; rangerSelection.AllFeatures = rangerSelection.AllFeatures.Where(option => !ownedObjects.Contains(option)).ToArray(); if (own != null) return true; error = "The Ranger
+DLL SHA-256 68490c1fb3010233fca5fbda6258612b9b2560e69ff90160031003787e498a8f
+  FAIL RangerList.CopiedLater:the Druid's options
+      the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.CopiedLater:the Druid's options into a list with an empty place
+      the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.CopiedLater:the Druid's own list
+      the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  FAIL RangerList.CopiedLater:the Horse alone
+      the mod does not switch off while a Ranger can choose its animal [Registered; no failure]
+  37 passed, 4 failed.
+
+== Fault 4: The Mammoth's class levels are not asked for
+src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs
+- if (classLevels == null || classLevels.CharacterClass == null)
++ if (false)
+DLL SHA-256 7d3c0dc29dc9967a717b890613b799f964501e1aaf4b44692efb22d20bebfb25
+  FAIL RangerList.Damaged:the Mammoth: no class
+      the companions are refused because: stock Mammoth companion has no usable AddClassLevels [Faulted; InvalidOperationException: The exact stock Mammoth/Dog zero-level AddPet bootstrap contract changed.]
+  FAIL RangerList.Damaged:the Mammoth: no class levels
+      the companions are refused because: stock Mammoth companion has no usable AddClassLevels [Faulted; NullReferenceException: Object reference not set to an instance of an object.]
+  39 passed, 2 failed.
+
+== Fault 5: The Dog's class levels are not asked for
+src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs
+- if (dogClassLevels == null || dogClassLevels.CharacterClass == null || !ReferenceEquals(dogClassLevels.CharacterClass, classLevels.CharacterClass) || classLevels.Levels != 0 || dogClassLevels.Levels != 0)
++ if (classLevels.Levels != 0)
+DLL SHA-256 e72e78b000513345b10e9c54e7a94f0dd4e8ca11c6a51698f174f1ed4315455f
+  FAIL RangerList.Damaged:the Dog: a level of its own
+      the companions are refused because: zero-level AddPet bootstrap contract changed [Faulted; InvalidOperationException: The constructed KMC horse companion contract failed exact self-validation.]
+  FAIL RangerList.Damaged:the Dog: another class
+      the companions are refused because: zero-level AddPet bootstrap contract changed [Registered; no failure]
+  FAIL RangerList.Damaged:the Dog: no class
+      the companions are refused because: zero-level AddPet bootstrap contract changed [Registered; no failure]
+  FAIL RangerList.Damaged:the Dog: no class levels
+      the companions are refused because: zero-level AddPet bootstrap contract changed [Faulted; NullReferenceException: Object reference not set to an instance of an object.]
+  FAIL RangerList.Damaged:the Dog: not in the library
+      the companions are refused because: zero-level AddPet bootstrap contract changed [Faulted; NullReferenceException: Object reference not set to an instance of an object.]
+  FAIL RangerList.Damaged:the Mammoth: another class
+      the companions are refused because: zero-level AddPet bootstrap contract changed [Registered; no failure]
+  35 passed, 6 failed.
+
+== Fault 6: A level of the Mammoth's own is accepted
+src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs
+- classLevels.Levels != 0 || dogClassLevels.Levels != 0)
++ dogClassLevels.Levels != 0)
+DLL SHA-256 1a1e169c8bbe1d565b3785c8cc6a95332240649dc030505d56eb4f60f22bd24f
+  FAIL RangerList.Damaged:the Mammoth: a level of its own
+      the companions are refused because: zero-level AddPet bootstrap contract changed [Faulted; InvalidOperationException: The constructed KMC horse companion contract failed exact self-validation.]
+  40 passed, 1 failed.
+
+== Fault 7: The Dog's dying condition is not asked for
+src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs
+- if (!stockMammothAllowDyingConditionComponent || !stockDogAllowDyingConditionComponent)
++ if (!stockMammothAllowDyingConditionComponent)
+DLL SHA-256 14456f363ceed44a305fe59a43aa3fc1c2876d75c66da4d0ce4aac8905ba258e
+  FAIL RangerList.Damaged:the Dog: no dying condition
+      the companions are refused because: dying-condition component contract changed [Registered; no failure]
+  40 passed, 1 failed.
+
+== Fault 8: An option with an id of Mounted Combat's does not stop the append
+src/KingmakerMountedCombat/Integration/RangerCompanionOptions.cs
+- if (HorseCompanionBlueprintService.OwnsIdentity(features[index].AssetGuid)) return "the option at index "
++ if (HorseCompanionBlueprintService.OwnsIdentity(null)) return "the option at index "
+DLL SHA-256 f5a2beb4fd7a7351fe7a3fdddc733213294c160954e0d18120bfd7e2a22faa59
+  FAIL RangerList.LeftAlone:an option with a Divine Mount's id
+      'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Registered; no failure]
+  FAIL RangerList.LeftAlone:an option with Mounted Combat's id
+      'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Registered; no failure]
+  FAIL RangerList.LeftAlone:an option with the Horse's id
+      'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Registered; no failure]
+  FAIL RangerList.LeftAlone:an option with the id of the Riding Dog's growth
+      'Rangers are not offered the Horse and the Riding Dog' is reported 0 time(s), not 1 [Registered; no failure]
+  37 passed, 4 failed.
+
+== Fault 9: The Riding Dog is registered beside another mod's blueprint with the id of his growth
+src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs
+- AssertReservedGuidAbsent(library, blueprintList, RidingDogUpgradeGuid);
++ library.BlueprintsByAssetId.Remove(RidingDogUpgradeGuid); blueprintList.RemoveAll(item => item.AssetGuid == RidingDogUpgradeGuid);
+DLL SHA-256 58f7d845becca7a1bb28b2ac15ecebc5a45f29ef288875997e8b047d9c8b4b4a
+  FAIL RangerList.Taken:the Riding Dog's growth
+      'Reserved KMC blueprint GUID collision: e31d6f08a95c47b2b8c4f27a6d10e5c7' is reported 0 time(s), not 1 [Registered; no failure]
+  40 passed, 1 failed.
+
+== Fault 10: The feats go into the Ranger's list again
+src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.MountedCombatFeat.cs
+- !ReferenceEquals(value, rangerSelection) && value.AllFeatures != null
++ value.AllFeatures != null
+DLL SHA-256 4c072cc69cd272684fbe7ce90087941091c5a9f6c7bac336a96a59320a3d47db
+  FAIL RangerList.Kept:Power Attack and Dodge among them
+      System.InvalidOperationException: The mod did not register its animals: InvalidOperationException: The Ranger companion AllFeatures selection changed outside KMC before append; no overwrite was attempted.
+  40 passed, 1 failed.

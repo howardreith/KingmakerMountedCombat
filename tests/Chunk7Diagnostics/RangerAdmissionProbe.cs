@@ -199,8 +199,8 @@ internal static class RangerAdmissionProbe
             foreach (var item in strange) { odd.Add(item); odd.Add(item.ComponentsArray.OfType<AddPet>().Single().Pet); }
             odd.Selection.AllFeatures = odd.Original.Concat(strange).ToArray(); var taken = odd.Register(); var told = (string[])odd.Snapshot("RangerAddedOptionGuids");
             Check(taken == null && told.Length == 3 && told.Distinct().Count() == 3 && told.All(id => id.Length < 80) && told[2] == "one,two", ids.Length + " + three companions with strange ids: admitted, and named briefly and apart");
-            foreach (var pair in Owned(product)) LeftAlone(product, ids, "has an id that belongs to Mounted Combat", world => Rename(world, New<BlueprintFeature>(pair)), " " + pair);
-            Kept(product, ids, "whose id belongs to Mounted Combat", world => { var pet = New<BlueprintUnit>("e31d6f08a95c47b2b8c4f27a6d10e5c7"); world.Add(pet); world.Original.Last().ComponentsArray.OfType<AddPet>().Single().Pet = pet; });
+            foreach (var pair in Owned(product)) LeftAlone(product, ids, "has an id that belongs to Mounted Combat", world => Rename(world, New<BlueprintFeature>(pair), false), " " + pair);
+            Kept(product, ids, "whose id belongs to Mounted Combat", world => { var pet = New<BlueprintUnit>("e31d6f08a95c47b2b8c4f27a6d10e5c7"); world.Original.Last().ComponentsArray.OfType<AddPet>().Single().Pet = pet; });
             Kept(product, ids, "does not begin with", world => { var first = world.Original[1]; world.Original[1] = world.Original[2]; world.Original[2] = first; });
             Kept(product, ids, "does not begin with", world => world.Selection.AllFeatures = world.Original.Where((item, index) => index != 1).ToArray(), ", one option gone");
             Kept(product, ids, "does not begin with", world => { var extra = Companion("91a863d6310d4215a9bccfc8a0029f01", "91a863d6310d4215a9bccfc8a0029f02"); world.Add(extra); world.Add(extra.ComponentsArray.OfType<AddPet>().Single().Pet);
@@ -244,11 +244,12 @@ internal static class RangerAdmissionProbe
         catch (TargetInvocationException exception) when (exception.InnerException is InvalidOperationException) { return false; }
     }
 
-    // Sir Maximus's place taken by another registered object with the same components.
-    private static void Rename(World world, BlueprintFeature item)
+    // Sir Maximus's place taken by another object with the same components. One with an id of Mounted Combat's stands in the list alone: registered in the
+    // library, it would stop that part of the registration before the list is looked at (tests/MountedInteractions/RangerList.cs, Taken).
+    private static void Rename(World world, BlueprintFeature item, bool registered = true)
     {
         var last = world.Original.Length - 1; item.ComponentsArray = world.Original[last].ComponentsArray;
-        world.Remove(world.Original[last]); world.Add(item); world.Original[last] = item; world.Features[1] = item;
+        world.Remove(world.Original[last]); if (registered) world.Add(item); world.Original[last] = item; world.Features[1] = item;
     }
 
     // One id of every part: the Riding Dog's upgrade, the feats, the Divine Mount, a control and the Cavalier. Native ids are not owned.
