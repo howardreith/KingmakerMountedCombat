@@ -1055,8 +1055,8 @@ event: n=i f=i k=s step=s
 row: n=i f=i s=n k=s step=s
 row.life: +row unit=s id=s is=@short other=@short? state=s was=s
 row.finally: +row unit=s id=s is=@short other=@short?
-row.try: +row unit=s id=s is=@short other=@short
-row.resurrected: +row unit=s id=s is=@short other=@short
+row.try: +row unit=s id=s is=@short other=@short?
+row.resurrected: +row unit=s id=s is=@short other=@short?
 row.night: +row unit=s id=s interval=i is=@short other=@short?
 row.rest: +row unit=s id=s is=@short other=@short?
 row.recover: +row phase=s scripted=b done=i others=i roster=l:@listed ended=l:@listed
