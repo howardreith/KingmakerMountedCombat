@@ -1,10 +1,11 @@
 {
   "schema": 1,
   "name": "ally-controls",
-  "purpose": "A human Wizard who never took Skill Focus in Lore (Nature) is refused Animal Ally at level 5 for that one reason, and has no companion and no Mount.",
+  "purpose": "A human Wizard who never took Skill Focus in Lore (Nature) is refused Animal Ally at level 5 for that one reason, and has no companion and no Mount. His own prepared Shield goes to himself and to no other ally.",
   "cases": [
     "before level 5 there is no companion and no Mount",
     "at level 5 only the missing Skill Focus refuses the feat",
+    "without a companion his own spell goes to himself and to no other ally",
     "still no companion"
   ],
   "actors": {
@@ -14,6 +15,9 @@
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "fifth", "do": "levelUp", "actor": "rider", "to": 5},
+    {"id": "prepare", "do": "prepare", "actor": "rider", "ability": "ef768022b0785eb43a18969903c537c4"},
+    {"id": "night", "do": "rest", "actor": "rider"},
+    {"id": "own", "do": "cast", "actor": "rider", "ability": "ef768022b0785eb43a18969903c537c4", "target": "rider", "other": "main", "prepared": true},
     {"id": "end", "do": "observe", "units": ["rider"]}
   ]
 }

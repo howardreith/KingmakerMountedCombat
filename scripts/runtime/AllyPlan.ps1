@@ -17,7 +17,7 @@ function Get-KmcPlanPetOwners($Plan) {
 function Assert-KmcAllyPlan($Plan) {
     function Fail([string]$Text) { throw "Plan $($Plan.name): $Text" }
     if (-not (Test-KmcAllyPlan $Plan)) {
-        foreach ($step in @($Plan.steps)) { foreach ($key in 'grants','prepared','other') { if ($null -ne (Get-KmcPlanField $step $key)) { Fail "step $($step.id) uses $key, which only an ally plan knows." } }; if ($step.do -ceq 'prepare') { Fail "step $($step.id) prepares a spell outside an ally plan." } }
+        foreach ($step in @($Plan.steps)) { foreach ($key in 'grants','prepared','other') { if ($null -ne $step.PSObject.Properties[$key]) { Fail "step $($step.id) uses $key, which only an ally plan knows." } }; if ($step.do -ceq 'prepare') { Fail "step $($step.id) prepares a spell outside an ally plan." } }
         return
     }
     $level = @{}; $has = @{}
@@ -32,6 +32,10 @@ function Assert-KmcAllyPlan($Plan) {
         $where = "step $($step.id) ($($step.do))"; $actor = [string](Get-KmcPlanField $step 'actor')
         if ([string]$step.do -cnotin @('mode','arena','rest','prepare','cast','observe','wait','mount','dismount','move','levelUp','inject')) { Fail "$where has no place in an ally plan." }
         if ($step.do -cin @('arena','mount','dismount','move') -and $null -eq $has[$actor]) { Fail "$where needs the companion $actor does not have." }
+        # A companion is named only while its owner has it: not before the feat, and not after its release.
+        foreach ($key in 'actor','unit','of','target','other','caster','units') { foreach ($named in @(Get-KmcPlanField $step $key)) { if ([string]$named -cmatch '^(rider|second)Mount$' -and $null -eq $has[$Matches[1]]) { Fail "$where names $named, which $($Matches[1]) does not have." } } }
+        # Only the plan's own Wizards prepare, rest and cast: nobody else's spellbook is touched.
+        if ($step.do -cin @('prepare','rest','cast') -and @($has.Keys) -cnotcontains $actor) { Fail "$where is not for one of the plan's own Wizards." }
         switch -CaseSensitive ([string]$step.do) {
             'cast' { if ((Get-KmcPlanField $step 'prepared') -ne $true) { Fail "$where casts no prepared spell." } }
             'inject' {

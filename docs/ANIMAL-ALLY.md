@@ -14,8 +14,8 @@ So a human Wizard of level 5 can take the feat, choose the Horse and ride it. Up
 
 ## What a player needs to know
 
-- **The feat's rules stay Call of the Wild's:** character level 4, Skill Focus (Lore Nature), no companion yet, no class or archetype that brings one. The companion
-  is three levels behind the character; Boon Companion helps as it does for the feat's other animals. Share Spells comes with the feat.
+- **The feat's rules stay Call of the Wild's:** character level 4, Skill Focus (Lore Nature), no companion yet, no class or archetype that brings one. The companion's
+  rank is three below the character's level (rank 2 at level 5, which is a companion of level 3); Boon Companion helps as it does for the feat's other animals. Share Spells comes with the feat.
 - **The feat's description names only leopard, dog and wolf.** That text belongs to Call of the Wild and is left alone. The list itself is what counts.
 - **Who can ride what** is the same as for these animals from any other source: Medium and Small characters ride the Horse, Small characters the Riding Dog.
 - **Whoever already has an animal from this feat keeps it.** To change it, retrain the character.
@@ -30,27 +30,27 @@ So a human Wizard of level 5 can take the feat, choose the Horse and ride it. Up
 2. Its options must be sound: none missing, without an id or repeated, no other object under the ids of this mod's companions, and the game's own Dog among them.
 3. Whichever of the two companions is missing is put behind the options found, Riding Dog first. An option that is already there is not added again.
 
-Only the list's `AllFeatures` is written. If one of these conditions fails, the log names it and the list stays as it was; everything else in the mod works. The same holds if
-another mod changes the list later: that is reported and never overwritten, and it does not stop Mounted Combat from being switched on or off. Switched off, the list is
-exactly what it was before.
+Only the list's `AllFeatures` is written, and by nothing else in this mod: the searches for lists with the stock Dog and with the combat feats both leave it out. If one of these conditions fails, the log names it and the list stays as it was; everything else in the mod works. The same holds if
+another mod changes the list later: that is reported and never overwritten, and it does not stop Mounted Combat from being switched on or off. Switched off, the
+list is exactly what it was before, unless another mod has changed it.
 
 The general search for lists with the stock Dog, which brought the Riding Dog there until now, leaves this list alone, so nothing is added twice. The lists of the Ranger, the
 Paladin, the Cavalier and all other classes are handled as before.
 
 ## Checks
 
-Offline, 1 January 2027, on a build from this branch (DLL SHA-256 `e6e3fa61…`), with the real registration and switch of the mod on stand-ins for the game's and Call of the
-Wild's blueprints. None of this is a run of the game.
+Offline, 1 and 2 January 2027, on a build from this branch (DLL SHA-256 `3dda1098…`), with the real registration and switch of the mod on stand-ins for the game's and Call
+of the Wild's blueprints. None of this is a run of the game.
 
 | Check | Result |
 |---|---|
-| `Test-AnimalAllyRegistration.ps1`: options and their order, switching off and on, faulty or later changed lists, no Call of the Wild, undoing the registration, an open level-up | 37 of 37 |
-| The same on the released code (`c24da019`) | 6 of 37. Six of the failures show the missing Horse; the other 25 only ask for messages or code that this change adds |
+| `Test-AnimalAllyRegistration.ps1`: options and their order, switching off and on, faulty or later changed lists, no Call of the Wild, undoing the registration, an open level-up | 38 of 38 |
+| The same before the change (code `c24da019`, 37 cases then) | 6 of 37. Six of the failures show the missing Horse; the other 25 only ask for messages or code that this change adds |
 | `Test-MountedShieldSelectionRollback.ps1`: switching while another mod has changed a list | 76 of 76 |
 | `Test-RangerCompanionAdmission.ps1`: the Ranger's list | 93 of 93 |
-| `Test-MountedInteractionBehavior.ps1`, all scenarios | 666 of 666 |
-| `Validate-Source.ps1` | 163 of 163 |
-| `Test-CavalierPlan.ps1`: the native plans and their readers | pending; a first run stopped at a fault of this change's own script, since corrected |
+| `Test-AllyPlan.ps1`: what the game runs may do and what their readers accept, on written samples | 97 of 97 |
+| `Test-MountedInteractionBehavior.ps1`, all scenarios | 666 of 666 at `b5229662`; to be repeated on this build |
+| `Test-CavalierPlan.ps1`: the native plans and their readers | short mode 4864 of 4864 at `b5229662`; the whole gate is pending |
 | `Test-Tiers.ps1 -Tier Fast` with the tests of this change | pending |
 
 **Not tried in the game, so unproven:**

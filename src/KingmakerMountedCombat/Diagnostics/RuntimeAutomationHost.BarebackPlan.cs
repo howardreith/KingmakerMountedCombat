@@ -154,6 +154,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Only a named companion on foot is released");
             yield return PlanWait(() => pet.Commands.Empty && owner.Commands.Empty, 20, "an idle pair before the companion leaves");
             PlanLease(fixturePair.Where(unit => unit != pet).ToArray());
+            fixtureAdmission.ReleasePlanAlly(owner);
             planUnits.Remove(key + "Mount");
             planSeats.Armed = false;
             owner.Descriptor.RemoveFact(feature);

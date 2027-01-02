@@ -142,7 +142,8 @@ namespace KingmakerMountedCombat.Integration
             AddExactBlueprintRegistration(library, mountedCombatFeature);
 
             // The ordinary feat list and every combat-bonus list: a selection offering both stock combat feats is one.
-            mountedCombatSelectionTargets.AddRange(blueprintList.OfType<BlueprintFeatureSelection>().Where(value =>
+            // Call of the Wild's Animal Ally has one writer of its own, whatever stands in its list.
+            mountedCombatSelectionTargets.AddRange(blueprintList.OfType<BlueprintFeatureSelection>().Where(value => !SameIdentity(value.AssetGuid, AnimalAllySelectionGuid) &&
                 value.AllFeatures != null && value.AllFeatures.Contains(powerAttack) && value.AllFeatures.Contains(dodge) && !value.AllFeatures.Contains(null)));
             if (!mountedCombatSelectionTargets.Any(selection => ReferenceEquals(selection, ordinary)) || !mountedCombatSelectionTargets.Any(selection => ReferenceEquals(selection, fighter)))
                 throw new InvalidOperationException("The ordinary or fighter feat selection no longer offers the stock combat feats.");

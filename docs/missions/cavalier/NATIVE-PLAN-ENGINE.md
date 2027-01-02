@@ -309,16 +309,17 @@ After the save, and again after the load in a new process, nobody gives an order
 
 The plans named `ally-*` are the only ones that hire a Wizard: `"rider": {"class": "Wizard", "race": "human", "level": 4, "choices": {...}}`. He has no order, no mount and, until a declared level, no companion. They need Call of the Wild, so they run with the machine's own mods. Code: `RuntimeAutomationHost.AllyPlan.cs`; rules and readers: `scripts/runtime/AllyPlan.ps1`, `Assert-AllyCompanion.ps1`; offline: `Test-AllyPlan.ps1`.
 
-- `levelUp` with `"grants": "Horse"` (or `RidingDog`, `Dog`) is the one level that may bring a companion. Its choices must be the ordinary feat slot, the feat Animal Ally and that animal. The engine admits the animal only if that list's own record holds the choice, one feature grants it, and owner, feature and animal name each other; it names it `<actor>Mount`. Any other level must keep what was there.
-- His levels put every point into Intelligence and learn spells through the builder's own controller, Shield first. Each level from 3 on records what the feat asked and how each rule answered (`ally`).
+- `levelUp` with `"grants": "Horse"` (or `RidingDog`, `Dog`) is the one level that may bring a companion. Its choices must be the ordinary feat slot, the feat Animal Ally and that animal. The engine admits the animal only if that list's own record holds the choice, one feature grants it, and the feat itself was taken in that level's ordinary feat slot, and owner, feature and animal name each other; it names it `<actor>Mount`. From then on that very animal is asked for before every step and around every level, so neither an exchange nor a companion from elsewhere passes.
+- His first level buys Intelligence first and then the other abilities in turn; every later point goes into Intelligence. He learns spells through the builder's own controller, Shield first. Each level from 3 on records what the feat asked, how each rule answered and, where a feat is chosen, whether that slot would take it (`ally`).
+- `move` is a ride: the record says whether the pair stayed the same in every frame, how far rider and animal were apart at most, and how far each was carried (`ride`).
 - `prepare` puts one known spell into the spellbook's slots, `rest` makes it ready, and `cast` with `"prepared": true` casts it from there; `other` names an ally who is only asked whether the spell could go to him.
-- Nothing may be injected except the release of the companion at the end.
+- `inject` only releases the companion at the end. `arena` still places the pair and `rest` still rests its actor by the engine, as in every plan.
 
 | Plan | Shows | Not covered |
 | --- | --- | --- |
 | `ally-horse` | a human and a halfling Wizard take the Horse at 5 and ride at once; Shield shared with the Horse alone; ranks 2, 3, 4 and with Boon Companion 7, one growth; no second companion | retraining, a cold load, a later class with a companion, the visible menu |
 | `ally-dog` | the same feat with the Riding Dog, ridden by a halfling, and with the stock Dog as the comparison for the ranks | a human on a dog |
-| `ally-controls` | a Wizard without Skill Focus (Lore Nature) is refused the feat at 5 for that alone | the other exclusions of the feat |
+| `ally-controls` | a Wizard without Skill Focus (Lore Nature) is refused the feat at 5 for that alone, by the slot itself; his own Shield goes to himself and to no other ally | the other exclusions of the feat |
 
 ## Adding a plan
 

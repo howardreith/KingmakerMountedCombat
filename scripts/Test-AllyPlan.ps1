@@ -30,12 +30,14 @@ if ($Part -cin 'All','Documents') {
         @('a companion from no feat slot','*that one level*',{ param($p) (Step $p 'take').choices.'5'.PSObject.Properties.Remove($slot) }),
         @('riding before the feat','*companion rider does not have*',{ param($p) $p.steps = @($p.steps[0], (Step $p 'mount')) + @($p.steps | Select-Object -Skip 1 | Where-Object { $_.id -cne 'mount' }) }),
         @('a retraining','*no place in an ally plan*',{ param($p) (Step $p 'sixth').do = 'retrain' }), @('a level of Cavalier','*which a Wizard does not*',{ param($p) Put (Step $p 'sixth') 'class' 'Cavalier' }),
-        @('a spell that was not prepared','*no prepared spell*',{ param($p) (Step $p 'share').PSObject.Properties.Remove('prepared') }), @('another ally the plan does not have','*unknown unit*',{ param($p) (Step $p 'share').other = 'stranger' }))) {
+        @('a spell that was not prepared','*no prepared spell*',{ param($p) (Step $p 'share').PSObject.Properties.Remove('prepared') }), @('another ally the plan does not have','*unknown unit*',{ param($p) (Step $p 'share').other = 'stranger' }),
+        @('a spell prepared by the main character','*own Wizards*',{ param($p) (Step $p 'prepare').actor = 'main' }), @('a rest of the main character','*own Wizards*',{ param($p) (Step $p 'night').actor = 'main' }),
+        @('a companion named after its release','*which rider does not have*',{ param($p) $p.steps = @($p.steps) + [pscustomobject]@{ id = 'late'; do = 'observe'; units = @('second', 'riderMount') } }))) {
         $plan = Read-Plan 'ally-horse'; $null = & $case[2] $plan; $why = Reason { Assert-KmcCavalierPlanDocument $plan }
         Check ($null -ne $why -and $why -clike $case[1]) "refused: $($case[0])$(if ($why -cnotlike $case[1]) { ' - said: ' + $why })"
     }
     # None of the new words is known to any other plan.
-    foreach ($case in @(@('grants',{ param($s) Put $s 'grants' 'Horse' }), @('prepared',{ param($s) Put $s 'prepared' $true }), @('other',{ param($s) Put $s 'other' 'main' }))) {
+    foreach ($case in @(@('grants',{ param($s) Put $s 'grants' 'Horse' }), @('grants with no value',{ param($s) Put $s 'grants' $null }), @('prepared',{ param($s) Put $s 'prepared' $true }), @('other',{ param($s) Put $s 'other' 'main' }))) {
         $plan = Read-Plan 'taken-druid-smilodon'; $null = & $case[1] (Step $plan 'level'); Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*only an ally plan*') "refused: $($case[0]) in another plan"
     }
     $plan = Read-Plan 'taken-druid-smilodon'; $s = Step $plan 'lane'; $s.do = 'prepare'; Put $s 'ability' 'ef768022b0785eb43a18969903c537c4'; Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*outside an ally plan*') 'refused: a spell prepared in another plan'
@@ -47,7 +49,8 @@ function New-Sample([string]$Name) {
     . (Join-Path $PSScriptRoot 'runtime/Assert-AllyCompanion.ps1')
     $plan = Read-Plan $Name; $units = [ordered]@{ main = @{ id = 'main-id' } }; $actors = [ordered]@{}; $steps = @(); $events = @(); $has = @{}; $focus = @{}; $boon = @{}
     function Rules([int]$Level, [string]$When, [bool]$Focus, [bool]$Pet) {
-        [ordered]@{ when = $When; level = $Level; meets = ($Level -ge 4 -and $Focus -and -not $Pet); rules = @(, @('PrerequisiteFeature', $Focus)) + @(, @('PrerequisiteCharacterLevel', ($Level -ge 4))) + @(, @('PrerequisitePet', (-not $Pet))); options = $script:AllyOptions; items = $script:AllyOptions }
+        $met = $Level -ge 4 -and $Focus -and -not $Pet
+        [ordered]@{ when = $When; level = $Level; meets = $met; slot = $(if ($When -ceq 'feat') { $met }); rules = @(, @('PrerequisiteFeature', $Focus, 'All')) + @(, @('PrerequisiteCharacterLevel', ($Level -ge 4), 'All')) + @(, @('PrerequisitePet', (-not $Pet), 'All')) + @(, @('PrerequisiteNoArchetype', $true, 'All')); options = $script:AllyOptions; items = $script:AllyOptions }
     }
     function Level([string]$Who, [int]$At, [string]$Takes) {
         $focused = $focus[$Who] -and $At -ge 3; $pet = $null -ne $has[$Who]; $row = [ordered]@{ nextLevel = $At; class = 'WizardClass'; choices = @('WizardFeatSelection=Other'); ally = @() }
@@ -61,7 +64,7 @@ function New-Sample([string]$Name) {
         foreach ($when in 'granted','advanced') {
             [ordered]@{ ownerLevel = $At; feature = $want[0]; rank = $rank; id = "$Who-pet"; blueprint = $want[1]; level = $(if ($when -ceq 'granted' -and $At -eq 5) { 2 } else { $levels[$rank] }); size = $(if ($kind -ceq 'Horse') { 'Large' } else { 'Medium' }); upgraded = [bool]$grown
                 ownership = [ordered]@{ owner = "$Who-id"; petId = "$Who-pet"; spawnedId = "$Who-pet"; masterId = "$Who-id"; master = "$Who-id"; sources = 1; active = $true; ofOwner = @("$Who-pet") }
-                when = $when; experience = 5000; canLevelUp = $false; upgrade = $(if ($kind -ceq 'Horse') { $script:AllyHorseGrowth } else { 'dog-growth' }); upgradeRank = $grown; Strength = [ordered]@{ value = 20; upgrade = $gain }; Constitution = [ordered]@{ value = 16; upgrade = $gain } }
+                when = $when; experience = 5000; levelAt = 5000; nextAt = 9000; canLevelUp = $false; upgrade = $(if ($kind -ceq 'Horse') { $script:AllyHorseGrowth } else { 'dog-growth' }); upgradeRank = $grown; Strength = [ordered]@{ value = 20; upgrade = $gain }; Constitution = [ordered]@{ value = 16; upgrade = $gain } }
         }
     }
     foreach ($who in @(Get-KmcPlanNames $plan.actors)) {
@@ -74,13 +77,16 @@ function New-Sample([string]$Name) {
             'levelUp' {
                 $grants = [string](Get-KmcPlanField $step 'grants'); $r.levels = @(, (Level $who $step.to $grants)); if ($grants) { $has[$who] = $grants; $units.($who + 'Mount') = @{ id = "$who-pet" }; $r.companion = [ordered]@{ id = "$who-pet"; blueprint = $script:KmcAllyKinds[$grants][1]; master = "$who-id" } }
                 if ($step.id -ceq 'small-boon') { $boon[$who] = $true }
-                $r.companionLevels = @(if ($has[$who]) { Companion $who $step.to }); $r.petLevels = @(); $r.sheet = Sheet $who $step.to; $r.granted = $null
+                $r.companionLevels = @(if ($has[$who]) { Companion $who $step.to }); $r.petLevels = @(if ($has[$who]) { for ($l = $r.companionLevels[0].level; $l -lt $r.companionLevels[1].level; $l++) { [ordered]@{ committed = $true; before = [ordered]@{ id = "$who-pet"; master = "$who-id"; characterLevel = $l }; after = [ordered]@{ id = "$who-pet"; master = "$who-id"; characterLevel = $l + 1 } } } }); $r.sheet = Sheet $who $step.to; $r.granted = $null
             }
-            'mount' { $r.pair = [ordered]@{ rider = "$who-id"; mount = "$who-pet" } }
+            'mount' { $r.pair = [ordered]@{ id = "$who-pair"; rider = "$who-id"; mount = "$who-pet" } }
             'dismount' { $r.dismounted = $true }
-            'move' { $row.before = @(, [ordered]@{ unit = "${who}Mount"; at = @(0, 0, 0) }); $row.after = @(, [ordered]@{ unit = "${who}Mount"; at = @(8, 0, 1) }) }
+            'move' {
+                $row.before = @([ordered]@{ unit = $who; at = @(0.3, 1, 0) }, [ordered]@{ unit = "${who}Mount"; at = @(0, 0, 0) }); $row.after = @([ordered]@{ unit = $who; at = @(8.3, 1, 1) }, [ordered]@{ unit = "${who}Mount"; at = @(8, 0, 1) })
+                $r.ride = [ordered]@{ pair = "$who-pair"; rider = "$who-id"; mount = "$who-pet"; held = $true; frames = 200; apart = 0.45; riderWay = 8.06; mountWay = 8.06 }
+            }
             'prepare' { $r.prepared = $true; $r.slots = 3 }
-            'cast' { $r.acted = $true; $r.allowed = @(, @($who, $true)) + @(, @("${who}Mount", $true)) + @(, @('main', $false)); $events += [ordered]@{ k = 'buff+'; step = $step.id; unit = "${who}Mount"; buff = "MageShieldBuff:$($script:AllyShieldBuff)" } }
+            'cast' { $r.acted = $true; $r.allowed = @(, @($who, $true)) + @(if ($step.target -cne $who) { , @($step.target, $true) }) + @(, @('main', $false)); $events += [ordered]@{ k = 'buff+'; step = $step.id; unit = $step.target; buff = "MageShieldBuff:$($script:AllyShieldBuff)"; caster = $who; source = "MageShield:$($script:AllyShield)" } }
             'inject' { $r.released = "$($step.unit)-pet" }
         }
         $steps += $row
@@ -107,8 +113,14 @@ if ($Part -cin 'All','Readers') {
         @('ally-horse','another Horse at level 6','companion is',{ param($r) (Step $r 'sixth').result.companionLevels[0].id = 'new-pet' }), @('ally-horse','rank 5 without Boon Companion','shared rank',{ param($r) (Step $r 'seventh').result.companionLevels[1].rank = 5 }),
         @('ally-horse','the growth twice','upgrades',{ param($r) (Step $r 'seventh').result.companionLevels[1].upgradeRank = 2 }), @('ally-horse','a growth of 4 Strength','gains Strength',{ param($r) (Step $r 'small-boon').result.companionLevels[1].Strength.upgrade = @(2, 2) }),
         @('ally-horse','a companion still waiting for a level','still due',{ param($r) (Step $r 'small-boon').result.companionLevels[1].canLevelUp = $true }), @('ally-horse','the ride of another pair','another pair',{ param($r) (Step $r 'small-mount').result.pair.mount = 'rider-pet' }),
-        @('ally-horse','a Horse that stands still','rode 0 m',{ param($r) (Step $r 'ride').after[0].at = @(0, 0, 0) }), @('ally-horse','a shared spell that any ally may have','on another ally',{ param($r) (Step $r 'share').result.allowed[2][1] = $true }),
-        @('ally-horse','a shared spell without effect','does not have the shared spell',{ param($r) $r.events = @() }), @('ally-horse','a shared spell on its caster as well','cast on the animal',{ param($r) $e = $r.events[0] | Select-Object *; $e.unit = 'rider'; $r.events = @($r.events) + $e }),
+        @('ally-horse','a Horse that stands still','riderMount was carried 0 m',{ param($r) (Step $r 'ride').after[1].at = @(0, 0, 0) }),
+        @('ally-horse','a Wizard left behind by the walking Horse','rider was carried 0 m',{ param($r) (Step $r 'ride').after[0].at = @(0.3, 1, 0) }), @('ally-horse','a Wizard who ends beside the Horse','from the mount after',{ param($r) (Step $r 'ride').after[0].at = @(8, 1, 3) }),
+        @('ally-horse','a Wizard who came off on the way','in every frame',{ param($r) (Step $r 'small-ride').result.ride.held = $false }), @('ally-horse','a Wizard who trailed behind on the way','up to 3 m',{ param($r) (Step $r 'again-ride').result.ride.apart = 3 }), @('ally-horse','a ride of a new pair','pair',{ param($r) (Step $r 'ride').result.ride.pair = 'other' }),
+        @('ally-horse','a shared spell on another Horse as well','came 2 times',{ param($r) $e = $r.events[0] | Select-Object *; $e.unit = 'secondMount'; $r.events = @($r.events) + $e }), @('ally-horse','a Shield of another caster','whose effect',{ param($r) $r.events[0].caster = 'main' }), @('ally-horse','a Shield from a potion','the spell it came from',{ param($r) $r.events[0].source = 'Potion:00000000000000000000000000000000' }),
+        @('ally-horse','a companion level nobody took','by 0 recorded level-ups',{ param($r) (Step $r 'take').result.petLevels = @() }), @('ally-horse','a level-up of another animal','level-up of',{ param($r) (Step $r 'take').result.petLevels[0].after.id = 'stray' }), @('ally-horse','a companion without the experience of its level','experience at companion level',{ param($r) (Step $r 'sixth').result.companionLevels[1].experience = 100 }),
+        @('ally-horse','a feat slot that refuses the feat','own feat slot',{ param($r) (Step $r 'take').result.levels[0].ally[0].slot = $false }), @('ally-controls','a second rule that fails','fails another rule',{ param($r) (Step $r 'fifth').result.levels[0].ally[0].rules[3][1] = $false }), @('ally-controls','a slot that would take the feat','ordinary feat slot',{ param($r) (Step $r 'fifth').result.levels[0].ally[0].slot = $true }),
+        @('ally-controls','his Shield on another ally','who has the effect',{ param($r) $r.events[0].unit = 'main' }), @('ally-horse','a shared spell that any ally may have','on another ally',{ param($r) (Step $r 'share').result.allowed[2][1] = $true }),
+        @('ally-horse','a shared spell without effect','came 0 times',{ param($r) $r.events = @() }), @('ally-horse','a shared spell on its caster as well','came 2 times',{ param($r) $e = $r.events[0] | Select-Object *; $e.unit = 'rider'; $r.events = @($r.events) + $e }),
         @('ally-horse','a second companion allowed','PrerequisitePet',{ param($r) $a = (Step $r 'sixth').result.levels[0].ally[0]; $a.rules[2][1] = $true }), @('ally-horse','a companion that stays','released companion',{ param($r) (Step $r 'release').result.released = $null }),
         @('ally-dog','a stock Dog of another rank','shared rank',{ param($r) (Step $r 'stock-sixth').result.companionLevels[0].rank = 4 }), @('ally-controls','the feat allowed without Skill Focus','PrerequisiteFeature',{ param($r) (Step $r 'fifth').result.levels[0].ally[0].rules[0][1] = $true }),
         @('ally-controls','a companion without the feat','came without the feat',{ param($r) $r.units | Add-Member riderMount ([pscustomobject]@{ id = 'x' }) }))) {
@@ -123,13 +135,13 @@ if ($Part -cin 'All','Admission') {
     $fault = [Reflection.Assembly]::LoadFrom([IO.Path]::GetFullPath($DllPath)).GetType('KingmakerMountedCombat.Diagnostics.AllyAcquisition', $true).GetMethod('Fault', [Reflection.BindingFlags]'Static,NonPublic')
     $horse, $animal = $script:KmcAllyKinds.Horse; $dog, $hound = $script:KmcAllyKinds.Dog
     function Ask([hashtable]$Change = @{}) {
-        $v = @{ kind = 'Horse'; level = 5; own = 5; granting = @($horse); chosen = @($horse); animal = $animal; owner = 'o'; master = 'o'; pet = 'p'; spawned = 'p'; ofOwner = @('p') }; foreach ($key in $Change.Keys) { $v[$key] = $Change[$key] }
-        return $fault.Invoke($null, @($v.kind, [int]$v.level, [int]$v.own, [string[]]$v.granting, [string[]]$v.chosen, $v.animal, $v.owner, $v.master, $v.pet, $v.spawned, [string[]]$v.ofOwner))
+        $v = @{ kind = 'Horse'; level = 5; own = 5; granting = @($horse); feats = @($feat); chosen = @($horse); animal = $animal; owner = 'o'; master = 'o'; pet = 'p'; spawned = 'p'; ofOwner = @('p') }; foreach ($key in $Change.Keys) { $v[$key] = $Change[$key] }
+        return $fault.Invoke($null, @($v.kind, [int]$v.level, [int]$v.own, [string[]]$v.granting, [string[]]$v.feats, [string[]]$v.chosen, $v.animal, $v.owner, $v.master, $v.pet, $v.spawned, [string[]]$v.ofOwner))
     }
     Check ($null -eq (Ask)) 'the product admits the one Horse the feat gave'
     foreach ($kind in @($script:KmcAllyKinds.Keys)) { $pair = $script:KmcAllyKinds[$kind]; Check ($null -eq (Ask @{ kind = $kind; granting = @($pair[0]); chosen = @($pair[0]); animal = $pair[1] })) "the product and the reader name the same ${kind}" }
     foreach ($case in @(@('a level of another class','another class',@{ own = 4 }), @('an animal nobody declared','no known animal',@{ kind = $null }), @('an unknown animal','no known animal',@{ kind = 'Wolf' }),
-        @('a feature that was given and never chosen','own list did not take',@{ chosen = @() }), @('a choice of another animal','own list did not take',@{ chosen = @($dog) }), @('two features','exactly the declared granting feature',@{ granting = @($horse, $dog) }),
+        @('a feature that was given and never chosen','own list did not take',@{ chosen = @() }), @('a choice of another animal','own list did not take',@{ chosen = @($dog) }), @('the animal without the feat','not Animal Ally',@{ feats = @('another-feat') }), @('the feat of no feat slot','not Animal Ally',@{ feats = @() }), @('two features','exactly the declared granting feature',@{ granting = @($horse, $dog) }),
         @('no feature','exactly the declared granting feature',@{ granting = @() }), @('another feature','exactly the declared granting feature',@{ granting = @($dog) }), @('another animal','another kind',@{ animal = $hound }), @('the animal of another owner','another owner',@{ master = 'x' }),
         @('an animal without an owner','another owner',@{ master = $null }), @('an animal in place of the first','one and the same',@{ spawned = 'q' }), @('a second animal of the owner','one and the same',@{ ofOwner = @('p', 'q') }), @('an owner without an animal','one and the same',@{ pet = $null; spawned = $null }))) {
         $said = [string](Ask $case[2]); Check ($said -clike "*$($case[1])*") "the product refuses $($case[0])$(if ($said -cnotlike "*$($case[1])*") { ' - said: ' + $said })"

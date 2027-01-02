@@ -212,27 +212,57 @@ namespace KingmakerMountedCombat.Diagnostics
             try { AssertPlanSingle(unit); }
             catch { tacticianHires.Remove(unit); throw; }
         }
-        // From no companion to one, at the declared level alone. The caller has just asserted the hire without one (AssertPlanSingle).
+        // The one companion each Wizard was admitted with: the animal itself, and the level and kind it was declared for.
+        private sealed class PlanAlly { internal UnitEntityData Pet; internal Kingmaker.Blueprints.Classes.BlueprintCharacterClass Own; internal int Level; internal string Kind; }
+        private readonly System.Collections.Generic.Dictionary<UnitEntityData, PlanAlly> planAllies = new System.Collections.Generic.Dictionary<UnitEntityData, PlanAlly>();
+        // From no companion to one, at the declared level alone. The caller has just asserted the hire without one (AssertPlanAlly).
         internal void AdmitPlanAlly(UnitEntityData unit, Kingmaker.Blueprints.Classes.BlueprintCharacterClass own, int level, string kind)
         {
             AssertLive();
-            var pet = unit?.Descriptor.Pet;
-            if (!AllyPlan || own == null || pet == null || !tacticianHires.ContainsKey(unit) || ReferenceEquals(unit, Rider) || !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)))
+            if (!AllyPlan || own == null || unit?.Descriptor.Pet == null || !tacticianHires.ContainsKey(unit) || planAllies.ContainsKey(unit) || ReferenceEquals(unit, Rider) || !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) ||
+                unit.Descriptor.Progression.CharacterLevel != level)
                 throw new InvalidOperationException("Plan Animal Ally admission");
+            var ally = new PlanAlly { Pet = unit.Descriptor.Pet, Own = own, Level = level, Kind = kind };
+            AssertAllyAcquired(unit, ally);
+            planAllies.Add(unit, ally);
+        }
+        // A Wizard of an ally plan at any time: without a companion until one was admitted, and from then on with that very animal, by the same choice of the same level.
+        internal void AssertPlanAlly(UnitEntityData unit)
+        {
+            PlanAlly ally;
+            if (!AllyPlan || unit == null) throw new InvalidOperationException("Plan Animal Ally admission");
+            if (!planAllies.TryGetValue(unit, out ally)) { AssertPlanSingle(unit); return; }
+            AssertTacticianHire(unit, ally.Pet);
+            AssertAllyAcquired(unit, ally);
+        }
+        // The plan itself lets the companion go, at its end. Nothing in the other plans, whose companions are admitted with their owners.
+        internal void ReleasePlanAlly(UnitEntityData unit)
+        {
+            if (!AllyPlan) return;
+            AssertPlanAlly(unit);
+            if (!planAllies.Remove(unit)) throw new InvalidOperationException("Plan Animal Ally release");
+        }
+        private static void AssertAllyAcquired(UnitEntityData unit, PlanAlly ally)
+        {
             var progression = unit.Descriptor.Progression;
             var sources = progression.Features.Enumerable.SelectMany(fact => fact.SelectComponents<Kingmaker.UnitLogic.FactLogic.AddPet>().Select(source => new { fact, source })).ToArray();
-            var feat = Kingmaker.Blueprints.ResourcesLibrary.TryGetBlueprint<Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection>(HorseCompanionBlueprintService.AnimalAllySelectionGuid);
-            var fault = AllyAcquisition.Fault(kind, progression.CharacterLevel, progression.GetClassLevel(own), sources.Select(row => row.fact.Blueprint.AssetGuid).ToArray(),
-                feat == null ? null : progression.GetSelections(feat, level).Select(option => option.AssetGuid).ToArray(), pet.Blueprint.AssetGuid, unit.UniqueId, pet.Descriptor.Master.Value?.UniqueId, unit.Descriptor.PetUniqueId,
+            Func<string, string[]> chosen = list =>
+            {
+                var selection = Kingmaker.Blueprints.ResourcesLibrary.TryGetBlueprint<Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection>(list);
+                return selection == null ? null : progression.GetSelections(selection, ally.Level).Select(option => option.AssetGuid).ToArray();
+            };
+            var fault = AllyAcquisition.Fault(ally.Kind, progression.CharacterLevel, progression.GetClassLevel(ally.Own), sources.Select(row => row.fact.Blueprint.AssetGuid).ToArray(),
+                chosen(AllyAcquisition.FeatSlotGuid), chosen(HorseCompanionBlueprintService.AnimalAllySelectionGuid), ally.Pet.Blueprint.AssetGuid, unit.UniqueId, ally.Pet.Descriptor.Master.Value?.UniqueId, unit.Descriptor.PetUniqueId,
                 sources.Length == 1 ? CavalierExistingPetPrerequisite.SpawnedPetId(sources[0].source) : null,
                 Game.Instance.State.Units.All.Where(other => other?.Descriptor != null && !other.Destroyed && !other.ShouldBeDestroyed && other.Descriptor.Master.UniqueId == unit.UniqueId).Select(other => other.UniqueId).ToArray());
+            if (fault == null && unit.Descriptor.PetUniqueId != ally.Pet.UniqueId) fault = "the owner names another animal than the admitted one";
             if (fault != null) throw new InvalidOperationException("Plan Animal Ally admission: " + fault);
         }
         // The same hire retrained into a class without a companion: still the plan's own, in the party, and with no companion from anywhere.
         internal void AssertPlanSingle(UnitEntityData unit)
         {
             AssertLive();
-            if (!Plan || unit == null || !tacticianHires.ContainsKey(unit) || ReferenceEquals(unit, Rider) || !unit.IsInGame || unit.Destroyed || unit.Descriptor.Pet != null || !string.IsNullOrEmpty(unit.Descriptor.PetUniqueId) ||
+            if (!Plan || unit == null || !tacticianHires.ContainsKey(unit) || ReferenceEquals(unit, Rider) || !unit.IsInGame || unit.Destroyed || unit.Descriptor.Pet != null || !string.IsNullOrEmpty(unit.Descriptor.PetUniqueId) || planAllies?.ContainsKey(unit) == true ||
                 unit.Descriptor.Progression.Features.Enumerable.Any(fact => fact.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null) ||
                 !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)))
                 throw new InvalidOperationException("Plan hire without a companion: identity changed");
@@ -240,6 +270,9 @@ namespace KingmakerMountedCombat.Diagnostics
         internal void AssertTacticianHire(UnitEntityData unit, UnitEntityData pet)
         {
             AssertLive();
+            PlanAlly ally;
+            // In an ally plan a reciprocal tie is not enough: the animal must be the one that was admitted.
+            if (AllyPlan && !(planAllies.TryGetValue(unit, out ally) && ReferenceEquals(ally.Pet, pet))) throw new InvalidOperationException("Plan companion was never admitted");
             if (!tacticianHires.ContainsKey(unit) || !unit.IsInGame || unit.Destroyed || !ReferenceEquals(unit.Descriptor.Pet, pet) ||
                 !ReferenceEquals(pet?.Descriptor.Master.Value, unit) || !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)))
                 throw new InvalidOperationException("Tactician hire identity changed");

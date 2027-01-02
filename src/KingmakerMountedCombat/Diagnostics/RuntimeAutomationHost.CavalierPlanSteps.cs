@@ -72,6 +72,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var actor = step["actor"] == null ? null : PlanUnit(step["actor"]);
             var unit = step["unit"] == null ? null : PlanUnit(step["unit"]);
             var target = (string)step["do"] == "spawn" || step["target"] == null ? null : PlanUnit(step["target"]);
+            // The Wizards of an ally plan are asked before every step: none has a companion that was not admitted, or another one than that.
+            if (fixtureAdmission.AllyPlan) foreach (var hire in planBuilds.Keys) fixtureAdmission.AssertPlanAlly(planUnits[hire]);
             switch ((string)step["do"])
             {
                 case "arena": return PlanArena(game, actor, result);
@@ -95,7 +97,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "charge": return (string)step["during"] == "use"
                     ? PlanChargePastBag(game, actor, target, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), result)
                     : PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"], null, step["meanwhile"] as JObject);
-                case "move": return step["step"] == null ? PlanMove(actor, (float?)step["lane"] ?? 0f, refuse, result) :
+                case "move": return step["step"] == null ? AllyRide(actor, PlanMove(actor, (float?)step["lane"] ?? 0f, refuse, result), result) :
                     PlanLeave(actor, PlanOnSurface(PlanLanePoint((float?)step["lane"] ?? 0f)), (bool)step["step"], result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
                 case "end": return PlanEndTurn(game, actor);

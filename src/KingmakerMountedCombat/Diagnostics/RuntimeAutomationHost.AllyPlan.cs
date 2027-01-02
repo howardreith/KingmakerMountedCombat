@@ -16,8 +16,10 @@ using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Class.LevelUp;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.Utility;
+using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
@@ -25,7 +27,7 @@ namespace KingmakerMountedCombat.Diagnostics
     // of the Wild's feat Animal Ally. Nothing is given to him: the feat, its animal and his spells are choices of ordinary levels.
     internal sealed partial class RuntimeAutomationHost
     {
-        private const string AllyWizardGuid = "ba34257984f4c41408ce1dc2004e342e", AllyBasicFeatsGuid = "247a4068296e8be42890143f451b4b45", AllySharedSpellGuid = "ef768022b0785eb43a18969903c537c4";
+        private const string AllyWizardGuid = "ba34257984f4c41408ce1dc2004e342e", AllySharedSpellGuid = "ef768022b0785eb43a18969903c537c4";
         private static readonly StatType[] AllyStats = { StatType.Intelligence, StatType.Dexterity, StatType.Constitution, StatType.Strength, StatType.Wisdom, StatType.Charisma };
 
         private Sprint8Build AllyBuild(CavalierClassGraph graph, string race, string name)
@@ -34,19 +36,21 @@ namespace KingmakerMountedCombat.Diagnostics
             var own = PlanBlueprint<BlueprintCharacterClass>(AllyWizardGuid);
             return new Sprint8Build(logger) { ClassFor = _ => own, Name = name, Offers = true, AvoidOption = CreateFaultingForeignOption, StatOrder = AllyStats, Spells = AllyLearn,
                 Race = race == "halfling" ? graph.HalflingRace : ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid),
-                OnSelection = (controller, pending, record) => { if (((BlueprintScriptableObject)pending.Selection).AssetGuid == AllyBasicFeatsGuid) AllyRules(controller, "feat", record); },
-                OwnFilled = (controller, record) => AllyRules(controller, "filled", record) };
+                OnSelection = (controller, pending, record) => { if (((BlueprintScriptableObject)pending.Selection).AssetGuid == AllyAcquisition.FeatSlotGuid) AllyRules(controller, "feat", record, pending); },
+                OwnFilled = (controller, record) => AllyRules(controller, "filled", record, null) };
         }
 
-        // What the feat itself asks of the character on the builder's own copy, each prerequisite by its own answer, whether the level has a feat or not.
-        private static void AllyRules(LevelUpController controller, string when, JObject record)
+        // What the feat itself asks of the character on the builder's own copy, each prerequisite by its own answer, whether the level has a feat or not. Where
+        // the level's ordinary feat is being chosen, that slot's own answer as well (slot): what the player's list shows as selectable.
+        private static void AllyRules(LevelUpController controller, string when, JObject record, FeatureSelectionState pending)
         {
             if (controller.State.NextLevel < 3) return;
             var feat = PlanBlueprint<BlueprintFeatureSelection>(HorseCompanionBlueprintService.AnimalAllySelectionGuid);
             var rows = record["ally"] as JArray;
             if (rows == null) record["ally"] = rows = new JArray();
-            rows.Add(new JObject { ["when"] = when, ["level"] = controller.Preview.Progression.CharacterLevel, ["meets"] = feat.MeetsPrerequisites(null, controller.Preview, controller.State),
-                ["rules"] = new JArray(feat.ComponentsArray.OfType<Prerequisite>().Select(rule => (object)new JArray(rule.GetType().Name, rule.Check(null, controller.Preview, controller.State))).ToArray()),
+            rows.Add(new JObject { ["when"] = when, ["level"] = controller.Preview.Progression.CharacterLevel, ["meets"] = feat.MeetsPrerequisites(pending, controller.Preview, controller.State),
+                ["slot"] = pending == null ? null : (bool?)pending.Selection.CanSelect(controller.Preview, controller.State, pending, feat),
+                ["rules"] = new JArray(feat.ComponentsArray.OfType<Prerequisite>().Select(rule => (object)new JArray(rule.GetType().Name, rule.Check(pending, controller.Preview, controller.State), rule.Group.ToString())).ToArray()),
                 ["options"] = new JArray(feat.AllFeatures.Select(option => (object)option?.AssetGuid).ToArray()), ["items"] = new JArray(feat.Items.Select(item => (object)item.Feature?.AssetGuid).ToArray()) });
         }
 
@@ -116,8 +120,8 @@ namespace KingmakerMountedCombat.Diagnostics
             into["petLevels"] = petLevels;
             while (progression.CharacterLevel < to)
             {
+                fixtureAdmission.AssertPlanAlly(unit);
                 var pet = unit.Descriptor.Pet;
-                if (pet == null) fixtureAdmission.AssertPlanSingle(unit); else fixtureAdmission.AssertTacticianHire(unit, pet);
                 var next = progression.CharacterLevel + 1;
                 var taking = grants != null && next == to;
                 var due = BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
@@ -135,12 +139,53 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return PlanAdopt(unit, into);
                 }
                 else if (!ReferenceEquals(unit.Descriptor.Pet, pet)) throw new InvalidOperationException("Level " + next + " changed the Wizard's companion");
+                // After the adoption's waits: what the plan now knows as his companion is the admitted animal.
+                fixtureAdmission.AssertPlanAlly(unit);
                 if (unit.Descriptor.Pet == null) continue;
-                // Before the companion's own levels: what the owner's level gave it at once.
+                if (!ReferenceEquals(unit.Descriptor.Pet, planUnits[PlanName(unit) + "Mount"])) throw new InvalidOperationException("The plan names another companion than the admitted one");
+                // Before the companion's own levels: what the owner's level gave it.
+                yield return AllyExperience(unit);
                 rows.Add(AllyCompanion(unit, "granted"));
                 yield return PlanOwnerPetLevels(unit, petLevels);
+                fixtureAdmission.AssertPlanAlly(unit);
                 rows.Add(AllyCompanion(unit, "advanced"));
             }
+        }
+
+        // The rank comes with the owner's level; the experience for it may come some frames later (this mod's animals try once more when the game could not yet).
+        private IEnumerator AllyExperience(UnitEntityData owner)
+        {
+            var source = AllySources(owner).Single();
+            var own = source as HorseCompanionAddPet;
+            var pet = owner.Descriptor.Pet;
+            return PlanWait(() =>
+            {
+                if (own != null && own.DeferredProgressionFailed) throw new InvalidOperationException("The companion's deferred experience failed");
+                if (own != null && (own.DeferredProgressionPending || !own.NativeProgressionReady)) return false;
+                var due = HorseCompanionProgressionPolicy.ExpectedCharacterLevel(owner.Descriptor.GetFact(source.LevelRank)?.GetRank() ?? 0);
+                return LevelUpController.CanLevelUp(pet.Descriptor) == (pet.Descriptor.Progression.CharacterLevel < due);
+            }, 30, "the experience of the companion's rank");
+        }
+
+        // An ally plan's move is a ride: the same pair from its first frame to its last, and the rider carried along, watched in every frame.
+        private IEnumerator AllyRide(UnitEntityData rider, IEnumerator walk, JObject result) => fixtureAdmission.AllyPlan ? AllyRidden(rider, walk, result) : walk;
+
+        private IEnumerator AllyRidden(UnitEntityData rider, IEnumerator walk, JObject result)
+        {
+            var mount = PlanMountOf(rider);
+            var pair = relationship.World.Registry.FindActive(rider);
+            if (!PlanMounted(rider) || !ReferenceEquals(pair.Rider, rider) || !ReferenceEquals(mount, rider.Descriptor.Pet)) throw new InvalidOperationException("An ally plan moves a mounted pair alone");
+            Func<Vector3, Vector3, float> ground = (from, to) => new Vector2(to.x - from.x, to.z - from.z).magnitude;
+            Vector3 riderFrom = rider.Position, mountFrom = mount.Position;
+            var held = true; var frames = 0; var apart = 0f;
+            yield return PlanFlatten(walk, () =>
+            {
+                held &= PlanMounted(rider) && ReferenceEquals(relationship.World.Registry.FindActive(rider), pair) && ReferenceEquals(PlanMountOf(rider), mount);
+                apart = Math.Max(apart, ground(rider.Position, mount.Position));
+                frames++;
+            });
+            result["ride"] = new JObject { ["pair"] = pair.Id.ToString("D"), ["rider"] = pair.Rider.UniqueId, ["mount"] = pair.Mount.UniqueId, ["held"] = held, ["frames"] = frames, ["apart"] = Math.Round(apart, 3),
+                ["riderWay"] = Math.Round(ground(riderFrom, rider.Position), 3), ["mountWay"] = Math.Round(ground(mountFrom, mount.Position), 3) };
         }
 
         // The shared rank, the animal's own level, experience and growth, each read for itself.
@@ -151,7 +196,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var pet = owner.Descriptor.Pet;
             var grown = source.UpgradeFeature == null ? null : pet.Descriptor.Progression.Features.GetFact(source.UpgradeFeature);
             row["when"] = when;
+            // The experience itself, and what its level and the one after it ask for.
             row["experience"] = pet.Descriptor.Progression.Experience;
+            row["levelAt"] = BlueprintRoot.Instance.Progression.XPTable.GetBonus(pet.Descriptor.Progression.CharacterLevel);
+            row["nextAt"] = BlueprintRoot.Instance.Progression.XPTable.GetBonus(pet.Descriptor.Progression.CharacterLevel + 1);
             row["canLevelUp"] = LevelUpController.CanLevelUp(pet.Descriptor);
             row["upgrade"] = source.UpgradeFeature?.AssetGuid;
             row["upgradeRank"] = grown?.GetRank() ?? 0;
@@ -187,6 +235,8 @@ namespace KingmakerMountedCombat.Diagnostics
     // owner, from the one feature the feat's own list was asked for at that level. An injected feature has no such choice behind it.
     internal static class AllyAcquisition
     {
+        // The list of every character's ordinary feats.
+        internal const string FeatSlotGuid = "247a4068296e8be42890143f451b4b45";
         // The granting feature and the animal, by the name a plan uses.
         internal static readonly Dictionary<string, string[]> Kinds = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
@@ -195,12 +245,13 @@ namespace KingmakerMountedCombat.Diagnostics
             { "Dog", new[] { HorseCompanionBlueprintService.DogFeatureGuid, "918939943bf32ba4a95470ea696c2ba5" } }
         };
 
-        internal static string Fault(string kind, int characterLevel, int classLevel, IList<string> granting, IList<string> chosen, string animal, string owner, string master, string ownersPet, string spawned, IList<string> ofOwner)
+        internal static string Fault(string kind, int characterLevel, int classLevel, IList<string> granting, IList<string> feats, IList<string> chosen, string animal, string owner, string master, string ownersPet, string spawned, IList<string> ofOwner)
         {
             string[] wanted;
             if (kind == null || !Kinds.TryGetValue(kind, out wanted)) return "no known animal is declared";
             if (characterLevel < 1 || classLevel != characterLevel) return "the owner has levels of another class";
             if (granting == null || granting.Count != 1 || granting[0] != wanted[0]) return "the owner does not have exactly the declared granting feature";
+            if (feats == null || feats.Count != 1 || feats[0] != HorseCompanionBlueprintService.AnimalAllySelectionGuid) return "the ordinary feat of this level is not Animal Ally";
             if (chosen == null || chosen.Count != 1 || chosen[0] != wanted[0]) return "the feat's own list did not take the declared animal at this level";
             if (animal != wanted[1]) return "the animal is of another kind";
             if (string.IsNullOrEmpty(owner) || master != owner) return "the animal names another owner";

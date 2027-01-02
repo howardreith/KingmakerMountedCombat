@@ -24,6 +24,7 @@ static class AnimalAlly
     // Every list as the other mods left it.
     private static Dictionary<BlueprintFeatureSelection, BlueprintFeature[]> lists;
     private static BlueprintFeature[] features;
+    private static BlueprintComponent[] components;
 
     private static object Animals => world.Service("horseCompanion");
     private static BlueprintFeature Horse => world.Find<BlueprintFeature>(HorseId);
@@ -58,7 +59,7 @@ static class AnimalAlly
         {
             made.AllFeatures = options;
             made.Features = features = new[] { options?.FirstOrDefault() };
-            made.ComponentsArray = new BlueprintComponent[] { ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteCharacterLevel>() };
+            made.ComponentsArray = components = new BlueprintComponent[] { ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteCharacterLevel>() };
         });
     }
 
@@ -112,14 +113,13 @@ static class AnimalAlly
             ShipAlly(found.StartsWith("Sir") ? five.Concat(new[] { Companion("85e2ff1ed2c64084863a39eadc9baf2c") }).ToArray() :
                 found.EndsWith("front") ? new[] { Companion("another-companion") }.Concat(five).ToArray() : found.EndsWith("gone") ? five.Where((item, at) => at != 3).ToArray() : five);
         });
-        var parts = ally.ComponentsArray;
         for (var turn = 1; turn <= 2; turn++)
         {
             Stock.Registered(world);
             OthersServed();
             Check(Same(ally.AllFeatures, lists[ally].Concat(new[] { Dog, Horse })), "the feat's list: what was there, the Riding Dog, the Horse");
             Check(Same(ally.Items.Cast<BlueprintFeature>().ToArray(), ally.AllFeatures), "the game itself offers these options");
-            Check(ReferenceEquals(ally.Features, features) && ReferenceEquals(ally.ComponentsArray, parts), "the other list and the prerequisites are not written");
+            Check(ReferenceEquals(ally.Features, features) && ReferenceEquals(ally.ComponentsArray, components) && components.Length == 1, "the other list and the prerequisites are not written");
             Check(world.Switch(true) && Same(ally.AllFeatures, lists[ally].Concat(new[] { Dog, Horse })), "switching on again adds nothing");
             Check(world.Switch(false), "the mod switches off");
             Untouched("switched off");
@@ -160,7 +160,7 @@ static class AnimalAlly
     }
 
     [Scenario("Animal Ally's list cannot be taken: nobody writes it, not even the general step for lists with the game's Dog; the log says why once, and everything else is offered",
-        "no list", "an empty place", "one option twice", "two objects with one id", "another object with the Horse's id", "another object with the Riding Dog's id", "no Dog", "a blank id",
+        "no list", "an empty place", "one option twice", "two objects with one id", "another object with the Horse's id", "another object with the Riding Dog's id", "no Dog", "combat feats and no Dog", "a blank id",
         "only in the library", "only among all blueprints", "two blueprints with the feat's id", "the library holds another list", "not a list")]
     private static void Refused(string fault)
     {
@@ -171,6 +171,8 @@ static class AnimalAlly
             var five = Five();
             found = fault == "no list" ? null : fault == "an empty place" ? five.Concat(new BlueprintFeature[] { null }).ToArray() : fault == "one option twice" ? five.Concat(new[] { five[3] }).ToArray() :
                 fault == "two objects with one id" ? five.Concat(new[] { Companion(five[3].AssetGuid, false) }).ToArray() : fault == "no Dog" ? five.Where((item, at) => at != 1).ToArray() :
+                // What the mod's own combat feats look for: a list with these two.
+                fault == "combat feats and no Dog" ? five.Where((item, at) => at != 1).Concat(new[] { world.Find<BlueprintFeature>("power-attack"), world.Find<BlueprintFeature>("dodge") }).ToArray() :
                 fault == "a blank id" ? five.Concat(new[] { Companion("", false) }).ToArray() : fault.StartsWith("another object") ? five.Concat(new[] { Companion(fault.Contains("Horse") ? HorseId : DogId, false) }).ToArray() : five;
             if (fault == "not a list") { world.Shipped<BlueprintFeature>(AllyId, "AnimalAllyFeatureSelection"); return; }
             ShipAlly(found);
@@ -273,6 +275,8 @@ static class AnimalAlly
     private static void Withdrawn(string how)
     {
         Register(() => ShipAlly(Five()));
+        // Registration is one call from its first line to its last, so in the game no other mod can write between this mod's entry and its withdrawal: the edit here only
+        // shows that the withdrawal, too, overwrites nobody. What it leaves of this mod's in such a list would name blueprints that are gone.
         var horse = Horse; var dog = Dog; var edited = how.EndsWith("edit");
         if (edited) ally.AllFeatures = ally.AllFeatures.Concat(new[] { Companion("another-companion") }).ToArray();
         var later = ally.AllFeatures;
