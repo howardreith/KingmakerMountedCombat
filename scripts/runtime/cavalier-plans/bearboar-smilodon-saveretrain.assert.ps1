@@ -16,8 +16,15 @@ function Assert-Owner($Owner, [int]$Level, [int]$Cavalier, [string]$Order, [stri
     if ($Owner.sources -ne 1) { throw "$What has $($Owner.sources) sources of a companion." }
     if ((@(Get-KmcPlanField $Owner 'spawned') -join '+') -cne $Animal) { throw "$What has the granted $(@(Get-KmcPlanField $Owner 'spawned') -join '+'), not the new animal." }
 }
+# A record as text, its fields by name: in which order they were written does not matter.
+function Get-Sorted($Value) {
+    if ($Value -is [array]) { return '[' + (@($Value | ForEach-Object { Get-Sorted $_ }) -join ',') + ']' }
+    if ($Value -isnot [Management.Automation.PSCustomObject]) { return ConvertTo-Json -InputObject $Value -Compress }
+    return '{' + (@($Value.PSObject.Properties.Name | Sort-Object -CaseSensitive | ForEach-Object { $_ + '=' + (Get-Sorted $Value.$_) }) -join ';') + '}'
+}
 function Assert-Preview($Preview, $Way, [string]$Step, [string]$What) {
     if ($Preview.complete -ne $true -or [string]$Preview.class -cne 'CavalierClass') { throw "$What is no complete level of Cavalier." }
+    foreach ($who in 'copy','unit') { if ([string](Get-KmcPlanField $Preview.$who 'id') -cne $Way.id) { throw "$What shows somebody else ($who)." } }
     Assert-Owner $Preview.copy 2 1 $order[$Step] $Way.animal "$What, the copy,"
     Assert-Owner $Preview.unit 1 0 '' $Way.animal "$What, the character,"
 }
@@ -42,9 +49,11 @@ Case 'KI10A1 the second level opens with the link to the new animal, and Cavalie
         for ($k = 0; $k -lt $count; $k++) {
             $by = $(if ($k -eq 0) { 'level' } else { 'button' }); $seen = Get-KmcPlanField $way.windows[$k] 'judged'
             if ([string](Get-KmcPlanField $way.windows[$k] 'by') -cne $by -or $null -eq $seen) { throw "$step, window $($k + 1), was opened by '$(Get-KmcPlanField $way.windows[$k] 'by')', not by the $by, or does not say where the animal stood." }
-            $waiting = Get-KmcPlanField $seen 'waiting'; $unit = Get-KmcPlanField $seen 'unit'; $found = Get-KmcPlanField $seen 'found'
+            $waiting = Get-KmcPlanField $seen 'waiting'; $unit = Get-KmcPlanField $seen 'unit'
             # A record without the answer is none: that the copy found nothing has to be written there.
             if ($null -eq $seen.PSObject.Properties['found']) { throw "$step, window $($k + 1), does not say whether the copy found the new animal." }
+            # Read from the record itself: a function would hand a list of one or none on as its content.
+            $found = $seen.PSObject.Properties['found'].Value
             if ($waiting -ne (1 - $k) -or $unit -ne $k -or $(if ($k -eq 0) { $null -ne $found } else { $found -isnot [string] -or $found -cne $way.animal })) { throw "$step, window $($k + 1): the new animal waits $waiting time(s), is there $unit time(s) and is found as '$found'." }
             if ((@(Get-KmcPlanField $seen 'spawned') -join '+') -cne $way.animal) { throw "$step, window $($k + 1), names the granted $(@(Get-KmcPlanField $seen 'spawned') -join '+'), not the new animal." }
         }
@@ -54,9 +63,10 @@ Case 'KI10A1 the second level opens with the link to the new animal, and Cavalie
 Case 'KI10A1 the window that was closed changed nothing, and the one opened again shows the same level' {
     $way = Get-Retraining 'to-smilodon'; $first = $way.windows[0]; $again = @(Get-KmcPlanField $way.windows[1] 'previews')
     if ($null -eq (Get-KmcPlanField $first 'tried') -or $again.Count -ne 2) { throw 'The level was not filled twice.' }
+    if ((Get-KmcPlanField $first.tried 'nextLevel') -ne 2) { throw "The first window was filled for level $(Get-KmcPlanField $first.tried 'nextLevel')." }
     Assert-OnlyContinue $first.tried 'to-smilodon' 'The first window'
     foreach ($k in 0, 1) { Assert-Preview $again[$k] $way 'to-smilodon' "Window $($k + 1)" }
-    if ((ConvertTo-Json $again[0] -Depth 6 -Compress) -cne (ConvertTo-Json $again[1] -Depth 6 -Compress)) { throw 'The window opened again shows another level than the first one.' }
+    if ((Get-Sorted $again[0]) -cne (Get-Sorted $again[1])) { throw 'The window opened again shows another level than the first one.' }
     if ((@($first.tried.choices) -join '|') -cne (@($way.levels[1].choices) -join '|')) { throw 'The level taken is not the one that was filled first.' }
     $closed = Get-KmcPlanField $first 'closed'; if ($null -eq $closed -or $closed.due -ne $true) { throw 'After closing the window the level was no longer due.' }
     foreach ($choice in $chosen['to-smilodon']) { if (@($first.tried.choices) -cnotcontains $choice) { throw "The first window was filled without $choice." } }
@@ -67,6 +77,7 @@ Case 'KI10A1 Cavalier is taken with the one companion the character already has'
     foreach ($step in 'to-smilodon','second-smilodon') {
         $way = Get-Retraining $step
         if ((@($way.levels | ForEach-Object { [string]$_.class }) -join '+') -cne 'DruidClass+CavalierClass') { throw "$step took the levels $(@($way.levels | ForEach-Object { [string]$_.class }) -join '+')." }
+        if ((@($way.levels | ForEach-Object { Get-KmcPlanField $_ 'nextLevel' }) -join '+') -cne '1+2') { throw "$step took the levels number $(@($way.levels | ForEach-Object { Get-KmcPlanField $_ 'nextLevel' }) -join '+'), not 1 and 2." }
         Assert-OnlyContinue $way.levels[1] $step "${step}, the level taken,"
         $shown = @(Get-KmcPlanField $way.windows[-1] 'previews')[-1]; Assert-Preview $shown $way $step "$step, the window,"
         Assert-Owner $way.result.after 2 1 $order[$step] $way.animal "$step, the character,"

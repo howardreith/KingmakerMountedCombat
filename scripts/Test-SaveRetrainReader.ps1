@@ -68,6 +68,14 @@ Try-Run 'a new animal that was among the units before the window opened' 'second
 Try-Run 'a new animal that is nowhere' 'to-smilodon, window 1: the new animal waits 0 time(s), is there 0 time(s)' { (Row 'to-smilodon').nextLevels[0].judged.waiting = 0 }
 Try-Run 'a new animal still not among the units after the window was closed' 'to-smilodon, window 2: the new animal waits 1 time(s)' { $seen = (Row 'to-smilodon').nextLevels[1].judged; $seen.waiting = 1; $seen.unit = 0; $seen.found = $null }
 Try-Run 'an empty text where the copy found nothing' "to-smilodon, window 1: the new animal waits 1 time(s), is there 0 time(s) and is found as ''" { (Row 'to-smilodon').nextLevels[0].judged.found = '' }
+foreach ($row in @('an empty list', @()), @('a list of nothing', @($null))) { Try-Run "$($row[0]) where the copy found nothing" 'to-smilodon, window 1: the new animal waits 1 time(s), is there 0 time(s)' { (Row 'to-smilodon').nextLevels[0].judged.found = $row[1] } }
+Try-Run 'a list where the copy found the animal' 'to-smilodon, window 2: the new animal waits 0 time(s), is there 1 time(s)' { (Row 'to-smilodon').nextLevels[1].judged.found = @('cat-one') }
+foreach ($who in 'copy','unit') { Try-Run "a window of somebody else ($who)" "Window 1 shows somebody else ($who)" { foreach ($one in (Row 'to-smilodon').nextLevels[1].previews) { $one.$who.id = 'u-owner' } } }
+Try-Run 'a window of somebody else, the other retraining' 'second-smilodon, the window, shows somebody else (copy)' { (Row 'second-smilodon').nextLevels[0].previews[0].copy.id = 'u-rider' }
+Try-Run 'another level taken' 'second-smilodon took the levels number 1+3' { (Row 'second-smilodon').levels[1].nextLevel = 3 }
+Try-Run 'another level filled first' 'The first window was filled for level 3' { (Row 'to-smilodon').nextLevels[0].tried.nextLevel = 3 }
+Try-Run 'the same window with its fields in another order' '' { $one = (Row 'to-smilodon').nextLevels[1].previews[1]; $names = @($one.copy.PSObject.Properties.Name); [array]::Reverse($names); $one.copy = $one.copy | Select-Object $names }
+Try-Run 'a second window with one field more' 'The window opened again shows another level than the first one' { (Row 'to-smilodon').nextLevels[1].previews[1].copy | Add-Member feats 3 }
 Try-Run 'a copy that found nothing behind the closed window' "to-smilodon, window 2: the new animal waits 0 time(s), is there 1 time(s) and is found as ''" { (Row 'to-smilodon').nextLevels[1].judged.found = $null }
 Try-Run 'a window that does not say where the animal stood' 'to-smilodon, window 2, was opened by' { (Row 'to-smilodon').nextLevels[1].judged = $null }
 foreach ($row in @('to-smilodon', 0), @('to-smilodon', 1), @('second-smilodon', 0)) { Try-Run "a window that does not say what the copy found, $($row[0]) $($row[1] + 1)" "$($row[0]), window $($row[1] + 1), does not say whether the copy found the new animal" { (Row $row[0]).nextLevels[$row[1]].judged.PSObject.Properties.Remove('found') } }
@@ -79,7 +87,7 @@ Try-Run 'a filled level that is not complete' 'Window 1 is no complete level of 
 Try-Run 'a preview linked to another animal' 'Window 2, the copy, is linked to ''horse''' { (Row 'to-smilodon').nextLevels[1].previews[1].copy.linked = 'horse' }
 Try-Run 'a preview with two sources of a companion' 'has 2 sources of a companion' { (Row 'to-smilodon').nextLevels[1].previews[1].copy.sources = 2 }
 Try-Run 'a preview that changes the character himself' 'Window 1, the character, is level 2 with Cavalier 1' { $p = (Row 'to-smilodon').nextLevels[1].previews[0]; $p.unit = $p.copy }
-Try-Run 'a second window unlike the first' 'The window opened again shows another level than the first one' { (Row 'to-smilodon').nextLevels[1].previews[1].copy.id = 'u-second' }
+Try-Run 'a second window unlike the first' 'Window 2 shows somebody else (copy)' { (Row 'to-smilodon').nextLevels[1].previews[1].copy.id = 'u-second' }
 Try-Run 'another level taken than the one shown first' 'The level taken is not the one that was filled first' { (Row 'to-smilodon').levels[1].choices = @('CavalierOrderSelection=CavalierOrderLionProgression', 'CavalierMountSelection=CavalierMountHorse') }
 Try-Run 'Cavalier missing in the list of classes' 'second-smilodon bars Cavalier at level 2 (shown)' { (Row 'second-smilodon').nextLevels[0].shown = $false }
 Try-Run 'a window that never settled' 'to-smilodon bars Cavalier at level 2 (settled)' { (Row 'to-smilodon').nextLevels[1].settled = $false }
@@ -162,6 +170,7 @@ function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
 Try-Load 'a sound load' ''
 Try-Load 'a load that moved the button' 'The load (first) changed the bar of u-rider at 13' { (Place $b.bars.first 'u-rider' 13).index = 3 }
 Try-Load 'an animal that lost a level after the load' 'After the load (last) second has a companion of level 2, not 3' { $b.bars.owned.last.'u-second'.level = 2 }
+foreach ($row in @('nothing', $null), @('a list of nothing', @($null))) { Try-Load "a loaded bar that is $($row[0])" 'The load (last) does not show the bar of u-main as a list of places' { $b.bars.last.'u-main' = $row[1] } }
 Try-Load 'a load with a stale button' 'The load (first) changed the bar of u-rider at 13' { (Place $b.bars.first 'u-rider' 13).live = $false }
 Try-Load 'a load that brought the removed button back' 'The load (last) changed the bar of u-second: its Mount button went from -1 to 1' { $b.bars.last.'u-second' = @($b.bars.last.'u-second') + (ConvertFrom-Json (ConvertTo-Json (New-Place 'u-second' 1 $mount))) }
 Try-Load 'a load that lost the other ability' 'The load (last) changed the bar of u-rider at 12' { $b.bars.last.'u-rider' = @($b.bars.last.'u-rider' | Where-Object { $_.index -ne 12 }) }

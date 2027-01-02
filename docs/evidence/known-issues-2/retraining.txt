@@ -10,7 +10,7 @@ In a game, and it passed, 2 January 2027, OLD LAPTOP, commit b373fcd8478c04b1718
   the units and was found, and the level was the same.
   The new companion brought one fresh Mount button; an ability put on the old place stayed; a button taken off stayed off, and a moved one stayed through a level; the bars of the others were not changed.
   cav08-bearboar-cold-smilodon-saveretrain-02, result 53267268992: pass. A fresh game loaded the save of that run: every bar held what was saved, place for place, when first seen and at the end, and both characters had their one companion.
-  After both runs the laptop's mods and saves were verified as they had been.
+  After both runs the laptop's mods, saves and settings were verified as they had been. Extracts made from the runs' own records: retrain-run-02.txt and retrain-load-02.txt; the failed run below: retrain-run-01.txt.
   The reader was made stricter after these runs (an empty text no longer counts as "found nothing"). The record of run -02 passes the stricter reader too.
 
 In a game before that, and it failed:
@@ -26,7 +26,7 @@ In a game before that, and it failed:
 
 On this branch:
   Test-CavalierBond.ps1              636 checks of the bond pass: the window's copy of a retrained character, with ids alone, knows the animal that still waits in the creation queue, may take Cavalier and is offered only to continue
-                                     the animal (46 of these checks fail on the build that was played); it admits nothing if the animal is not in the queue, is there twice, is destroyed,
+                                     the animal (46 of these checks fail on commit 4eb258c60, the build of run -01); it admits nothing if the animal is not in the queue, is there twice, is destroyed,
                                      is of another kind, has another master or none, or is not the one its source brought; the link that is right before the game opens the next level, for any companion that can go on growing, one that
                                      cannot be ridden among them; no link for another rank, a companion that cannot grow, one of somebody else, or while a save is written;
                                      none either while another living animal of his, or a second unit with the animal's id, waits on the bench; one feature with two animals admits nothing
@@ -35,7 +35,7 @@ On this branch:
                                      with the repair each tab shows its own. A fighter without a Cavalier level sees what the game shows.
                                      A chooser that ignores prerequisites beside the withdrawn Mounted Shield: see KI10A4 below.
   Test-CavalierSupreme.ps1            80 and 46 pass: either new patch made impossible by another mod leaves out its own group only
-  Test-SaveRetrainReader.ps1         114 pass: the readers of the plan bearboar-smilodon-saveretrain and of its load accept a sound record and name the spoiled or foreign ones,
+  Test-SaveRetrainReader.ps1         126 pass: the readers of the plan bearboar-smilodon-saveretrain and of its load accept a sound record and name the spoiled or foreign ones,
                                      among them a stale Mount button, two of them, one cast by somebody else, one beyond the first free place, a change on the other
                                      rider's bar that was mended before the save, a lost link, a wrong rank, and a bar that changed over the load
   the plan engine's own steps        217 pass: among them the level window that does not close, fails while it closes, opens again with a failing listener, or opens for

@@ -1,0 +1,41 @@
+cav08-bearboar-cold-smilodon-saveretrain-02: extract made by a script from the records of the run itself. Machine: OLD LAPTOP. Hosted job 53267268992. Paths and the save of the fixture are left out.
+
+Records (SHA-256)
+  runtime-request.json: 224f8c975743980285277c7d8092861a1b7430deac1f813c404ca2917b4611b9
+  runtime-game-result.json: 696a697a9cf57cd1b7cf3bdd13264474b94ca485acc65e8b76fa9ef8e0a8a054
+  runtime-result.json: 2ddf66a80884aabf1791c4d41922abb0bb5cb648e21cfcb6bd8b80ac053f9a40
+  orchestration.json: 058ec7c2fb855de089ee03f91ca385c8c24f2f629b04680a6dd16dab31dedd0f
+  the transaction of Mods and saves: 805f7b8fed04b7f3ff103ad8110d34e4a06d16745d1696aaba8985110979c62e
+  the transaction of Mods: a88907c7e3c62479ad0586f969fbab07d619a47fd833ef4364ef28b8d54b52d0
+  cavalier-profile-settled.json: 93720df753fa6fe7269dcf915dca7587da240775e777bc0060b58256b5f4d074
+
+Identity
+  commit: b373fcd8478c04b171895b590363db0225be4d89
+  built mod: 22a3cba8782223194fdc920e092e98bb1d8dca8ddbeab2233b529e2263c75ca1, MVID bacd7c9b-3fef-473f-80a3-c696494f1e0e
+  game assembly: 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb
+  loader: 0.33.3.0 e0b97c482ec2bf66cb97e0a671a562bbe8501b6ed22df2aa03222137f16a35aa
+  package: c860d66147ca6e1ccfe47fa8266f2a8fd2ab53e40429c464a89c8e6320d2ed41
+  staging: base-game-only-kmc
+  plan: none; this run loads the save of cav08-plan-bearboar-smilodon-saveretrain-02
+
+Verdicts
+  result of the run on the laptop: pass (all 2 steps passed)
+  launcher: PASS, stage restored; errors: []
+  game: PASS; errors: []
+
+Restoration
+  phase restored, 2027-01-02T08:18:22.7010813+00:00; restoration errors: 0
+  installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
+  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
+  profile (settings of the game, screen, parameters): restored and verified True
+  after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
+
+What the fresh game showed, beside what was saved
+  bar of main: 0 c78506dd0e14f7c45a599990e4e65038 (own, live); 1 09d742e8b50b0214fb71acfc99cc00b3 (own, live); 2 a75f33b4ff41fc846acbac75d1a88442 (own, live); first look the same: True; last look the same: True
+  bar of owner: 0 Mount (own, live); first look the same: True; last look the same: True
+  bar of rider: 0 baafaf605cf7ae6d09d4f054690406c5 (own, live); 1 f7b00160924a01a3b4abe63e91a3b2d4 (own, live); 12 c78506dd0e14f7c45a599990e4e65038 (own, live); 13 Mount (own, live); first look the same: True; last look the same: True
+  bar of second: empty; first look the same: True; last look the same: True
+  companion of owner: ownerMount, rank 1, level 2, master and animal name each other: True, sources 1
+  companion of rider: riderMount, rank 3, level 3, master and animal name each other: True, sources 1
+  companion of second: secondMount, rank 2, level 3, master and animal name each other: True, sources 1

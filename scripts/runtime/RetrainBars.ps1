@@ -8,7 +8,9 @@ $script:KmcRetrainUnits = 'rider','second','owner','main'
 function Get-KmcBar($Bars, [string]$Unit, [string]$What) {
     $bar = $(if ($null -eq $Bars -or -not $Unit) { $null } else { $Bars.PSObject.Properties[$Unit] })
     if ($null -eq $bar) { throw "$What does not show the bar of $Unit." }
-    $rows = @($bar.Value | Where-Object { $null -ne $_ }); $places = @($rows | ForEach-Object { $_.index })
+    # An empty bar is written as an empty list. Nothing at all, or a place that is nothing, is a bar that was not read.
+    if ($bar.Value -isnot [array] -or @($bar.Value | Where-Object { $null -eq $_ }).Count) { throw "$What does not show the bar of $Unit as a list of places." }
+    $rows = @($bar.Value); $places = @($rows | ForEach-Object { $_.index })
     if (@($places | Where-Object { -not (Test-KmcPlanInteger $_) -or $_ -lt 0 }).Count -or @($places | Select-Object -Unique).Count -ne $places.Count) { throw "$What names a place of a bar twice, or none." }
     if (@($rows | Where-Object { (Get-KmcPlanField $_ 'bad') -isnot [bool] }).Count) { throw "$What does not say whether a place is good." }
     # A place the game calls bad is one thing; an ability whose place could not be read may be a stale button, and is never passed over.
