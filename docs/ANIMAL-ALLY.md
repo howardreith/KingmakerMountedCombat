@@ -49,9 +49,9 @@ of the Wild's blueprints. None of this is a run of the game.
 | `Test-MountedShieldSelectionRollback.ps1`: switching while another mod has changed a list | 76 of 76 |
 | `Test-RangerCompanionAdmission.ps1`: the Ranger's list | 93 of 93 |
 | `Test-AllyPlan.ps1`: what the game runs may do and what their readers accept, on written samples | 116 of 116 |
-| `Test-MountedInteractionBehavior.ps1`, all scenarios | 666 of 666 at `b5229662`; to be repeated on this build |
-| `Test-CavalierPlan.ps1`: the native plans and their readers | short mode 4864 of 4864 at `b5229662`; the whole gate is pending |
-| `Test-Tiers.ps1 -Tier Fast` with the tests of this change | pending |
+| `Test-MountedInteractionBehavior.ps1`, all scenarios | 668 of 668 |
+| `Test-CavalierPlan.ps1`: the native plans and their readers | 6220 of 6220; its short mode 4864 of 4864 |
+| `Test-Tiers.ps1 -Tier Fast` with the tests of this change | 8 of 8 stages, on its own build of the same source (DLL `55d121a6…`) |
 
 **Not tried in the game, so unproven:**
 
