@@ -597,6 +597,8 @@ $w.Expire($gp); $w.Expire($gm); Check ($p.Count('Outflank') -eq 1 -and [object]:
 New-CompanionPair; $gp = $w.Apply($p, 'A', 'Outflank', 3); $null = $m.ForeignAdd('Outflank', 'another mod'); $w.Expire($gp)
 Check ($m.Has('Outflank') -and -not $p.Has('Outflank')) 'KI09C3 a feat given to the master without a source of the game: the pet has nothing when its share ends'
 $s.TurnOff(); $s.TurnOn(); Check ($p.Count('Outflank') -eq 1) 'KI09C3 and has it from the next time the game turns the companion''s sharing on'
+New-CompanionPair; $gp = $w.Apply($p, 'A', 'Outflank', 3); $null = $m.ForeignAdd('Outflank', 'another mod'); $s.TurnOff(); $s.TurnOn(); $w.Expire($gp); $early = $p.Has('Outflank'); $s.TurnOff(); $s.TurnOn()
+Check (-not $early -and $p.Count('Outflank') -eq 1) 'KI09C3 a sharing turned on while the share still runs does not count: the first one after the share''s end gives the feat'
 New-CompanionPair; $gp = $w.Apply($p, 'A', 'Outflank', 3); $null = $m.ForeignAdd('Outflank', 'level-up'); $w.Expire($gp)
 Check ($p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion') 'KI09C3 a feat the master learns by level-up during the pet''s share is the pet''s as soon as that share ends'
 $w = New-Object TacticianModel.World; $m = $w.Add('M'); $p = $w.Add('P'); $m.Pet = $p; $p.Master = $m; $gp = $w.Apply($p, 'A', 'Outflank', 3); $null = $m.ForeignAdd('Outflank', 'level-up'); $w.Expire($gp)

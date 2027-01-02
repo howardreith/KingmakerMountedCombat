@@ -190,7 +190,7 @@ public static partial class CavalierChassisProbe
             BlazeTurnCases();
             BlazeChargeCases();
             BlazePersistenceCases();
-            BlazeSubscriptionCases();
+            BlazeReloadedUses(); BlazeSubscriptionCases();
         }
         catch (Exception e) { Console.WriteLine(e); foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault); throw; }
         finally { FlameField(K("KingmakerMountedCombat.Integration.MountedCombatDefenseService"), "Current", null); FlameClose(); }
@@ -525,23 +525,18 @@ public static partial class CavalierChassisProbe
         blazeAbility.ComponentsArray.OfType<AbilityResourceLogic>().Single().Spend(FlameCast(rider, blazeAbility));
         return FlameDeliver(rider, blazeAbility, rider);
     }
-    // The game's own charging of a used ability in turns, for a command of this one.
-    static void BlazePays(UnitEntityData rider)
-    {
-        var command = FlameBlank<UnitUseAbility>(); FlameField(command, "Executor", rider); FlameField(command, "Type", blazeAbility.ActionType); FlameField(command, "Spell", FlameCast(rider, blazeAbility));
-        rider.UpdateCooldowns(command);
-    }
-    // In turns: what the standard action leaves of his turn, and whether the rounds reach his next one. The foe's turn and six seconds lie between.
+    static void BlazePays(UnitEntityData rider) { FlamePays(rider, blazeAbility); }
+    // In turns: what the cast leaves of his turn (the move and the swift action), and whether the rounds reach his next one. The foe's turn and six seconds lie between.
     static void BlazeTurnCases()
     {
         foreach (int charisma in new[] { 6, 10, 12, 14 })
         {
             var rider = BlazeRider(); rider.Stats.Charisma.BaseValue = charisma; rider.Descriptor.Buffs.AddBuff(blazeCharge, rider, null); var foe = FlameUnit("foe", true, 0, 10, 10); FlameModeSwitch(true); FlameTurn(rider);
-            bool before = rider.HasStandardAction() && rider.HasFullRoundAction(), cast = BlazeCast(rider); BlazePays(rider); int now = BlazeSpeed(rider);
-            bool spent = !rider.HasStandardAction() && !rider.HasFullRoundAction() && rider.HasMoveAction();
+            float swift = rider.CombatState.Cooldown.SwiftAction; bool before = rider.HasStandardAction() && rider.HasFullRoundAction() && swift == 0f, cast = BlazeCast(rider); BlazePays(rider); int now = BlazeSpeed(rider);
+            bool spent = !rider.HasStandardAction() && !rider.HasFullRoundAction() && rider.HasMoveAction() && rider.CombatState.Cooldown.SwiftAction == swift;
             FlameTurn(foe); int between = BlazeSpeed(rider); FlameClock(6); rider.CombatState.Cooldown.StandardAction = 0f; FlameTurn(rider); int then = BlazeSpeed(rider), attack = BlazeAttack(rider, foe, true, true, false, true, false); FlameModeSwitch(false);
             bool two = charisma == 14;
-            Check(before && cast && spent && now == 40 && between == 40 && then == (two ? 40 : 30) && attack == (two ? 4 : 2) && rider.HasFullRoundAction(), "KI09C1 in turns, Charisma " + charisma + ": the cast leaves only a move in this turn, and at the start of his next one " +
+            Check(before && cast && spent && now == 40 && between == 40 && then == (two ? 40 : 30) && attack == (two ? 4 : 2) && rider.HasFullRoundAction(), "KI09C1 in turns, Charisma " + charisma + ": the cast spends the standard action and leaves the move and an unused swift action, and at the start of his next one " +
                 (two ? "the second round lasts: +10 feet, +4 on a charge" : "the one round is over: no feet, the stock +2 on a charge") + " (" + now + "/" + between + "/" + then + " feet, +" + attack + ")");
         }
         // The same two turns mounted, with the mount, the rider or both on difficult ground: may the charge be ordered?
@@ -727,6 +722,24 @@ public static partial class CavalierChassisProbe
         Check(BlazeRushed(rider) && BlazeSpeed(mount) == 30, "C07B-1 a loaded Rush whose move is used keeps only its defense");
         rider = BlazeRider(); mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount); BlazeInitiative(rider, 20); BlazeWalk(mount, 25, false); FlameReload(rider); BlazeFollow();
         Check(BlazeSpeed(mount) == 30, "C07B-1 a save in the middle of the first move counts it as used");
+    }
+
+    // The three uses of a fight once more, with the three features that own them written and read back as well: a feature that loads and
+    // turns on again over the spent uses gives none back, and the next fight is renewed by the features that were read.
+    static void BlazeReloadedUses()
+    {
+        var owners = new[] { blazeRushFeature, blazeDauntingFeature, blazeFeature }; var uses = new[] { blazeRoll, blazeReaction, blazeUse };
+        foreach (BlueprintFeature owner in owners) { persistLibrary[owner.AssetGuid] = owner; foreach (AddFacts grant in owner.ComponentsArray.OfType<AddFacts>()) grant.DoNotRestoreMissingFacts = true; }
+        foreach (BlueprintAbilityResource use in uses) persistLibrary[use.AssetGuid] = use;
+        UnitEntityData rider = BlazeRider(), foe = FlameUnit("foe", true, 0, 10, 10); rider.Descriptor.Buffs.AddBuff(blazePreference, rider, null);
+        Func<string> amounts = () => string.Join("/", uses.Select(use => rider.Descriptor.Resources.GetResourceAmount(use).ToString()).ToArray());
+        Func<Fact[]> held = () => owners.Select(owner => rider.Descriptor.Progression.Features.RawFacts.Single(fact => ReferenceEquals(fact.Blueprint, owner))).ToArray();
+        Func<Fact, GameLogicComponent> renewal = fact => fact.Components.Single(part => part.GetType().Name == "CavalierCombatUse");
+        string full = amounts(); BlazeInitiative(rider, 20); rider.CombatState.Cooldown.Initiative = 0f; BlazeCritical(rider, foe); BlazeCast(rider); string spent = amounts(); Fact[] old = held(); var parts = old.Select(renewal).ToArray();
+        FlameReload(rider, null, owners); string loaded = amounts(); Fact[] read = held(); var renewed = read.Select(renewal).ToArray();
+        bool fresh = read.All(fact => !old.Contains(fact) && fact.Active && fact.IsTurnedOn) && renewed.All(part => !parts.Contains(part) && EventBus.IsGloballySubscribed(part)) && !parts.Any(part => EventBus.IsGloballySubscribed(part));
+        BlazeFightEnds(); string next = amounts();
+        Check(full == "1/1/1" && spent == "0/0/0" && loaded == "0/0/0" && fresh && next == "1/1/1", "KI09C1 the three uses of a fight stay spent when the three features that own them are read back, loaded and turned on again, and the end of the fight renews each once (" + string.Join(", ", new[] { full, spent, loaded, next }) + (fresh ? "" : ", not the features read back") + ")");
     }
 
     // The order's five subscribers of the native event bus that belong to no unit's own events: on the bus exactly while their fact is

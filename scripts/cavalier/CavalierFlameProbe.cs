@@ -377,6 +377,12 @@ public static partial class CavalierChassisProbe
         if (!(bool)Invoke(flameService, "Begin", rider, foe, flameMark, context)) throw new InvalidOperationException("a paid challenge did not start");
     }
     static AbilityData FlameCast(UnitEntityData rider, BlueprintAbility ability) { return new AbilityData(ability, rider.Descriptor); }
+    // The game's own charging of a used ability, for a command of this one.
+    static void FlamePays(UnitEntityData rider, BlueprintAbility ability)
+    {
+        var command = FlameBlank<UnitUseAbility>(); FlameField(command, "Executor", rider); FlameField(command, "Type", ability.ActionType); FlameField(command, "Spell", FlameCast(rider, ability));
+        rider.UpdateCooldowns(command);
+    }
     static bool FlameOffered(UnitEntityData rider)
     {
         AbilityData cast = FlameCast(rider, flameContinue);
@@ -1015,7 +1021,8 @@ public static partial class CavalierChassisProbe
                         "KI09C1 a continuation saved while the " + standing + " alone fights, " + (archive ? "with" : "without") + " the archive of the fight, ends with its mark: no count, no penalty, no offer");
                 }
             // The daily use: paid once by the opener as the engine runs it (its own spend, then the product's delivery), not by the
-            // continuation, and kept as spent by every load, whether the chain lives on, ends or waits as an offer.
+            // continuation, and kept as spent by every load, whether the chain lives on, ends or waits as an offer. The swift action of each
+            // cast stays spent too: nothing of the chain gives it back. Its number comes through a real save with the saved fight, which this slice does not write.
             var daily = (BlueprintAbilityResource)Get(flameGraph, "ChallengeResource"); persistLibrary[daily.AssetGuid] = daily;
             foreach (var fate in new[] { "lives on", "ends", "has no archive of its fight", "waits as an offer" })
             {
@@ -1023,23 +1030,29 @@ public static partial class CavalierChassisProbe
                 FlameReset(); chain = new FlameScene { Rider = FlameCavalier("rider"), Foe = FlameUnit("foe", true, 0, 10, 5), Near = FlameUnit("near", true, 0, 10, 10), Other = FlameUnit("other", true, 0, 10, 10) }; PartyFights(true);
                 FlameField(chain.Rider.Descriptor, "Blueprint", flameNatives.HorseUnit); chain.Rider.Descriptor.Resources.Add(daily, true); int full = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
                 challenge.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AbilityResourceLogic>().Single().Spend(FlameCast(chain.Rider, challenge));
+                FlamePays(chain.Rider, challenge); var cooldown = chain.Rider.CombatState.Cooldown; float owed = cooldown.SwiftAction;
                 bool opened = FlameStrikeBonus(chain.Rider, chain.Foe) == 0 && FlameDeliver(chain.Rider, challenge, chain.Foe) && FlameStrikeBonus(chain.Rider, chain.Foe) == 5; int paid = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
                 if (fate == "waits as an offer")
                 {
                     FlameKill(chain.Rider, chain.Foe); FlameTime(2); int waiting = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
                     FlameIdentities(); FlameReload(chain.Rider); int reloaded = chain.Rider.Descriptor.Resources.GetResourceAmount(daily); bool offered = FlameOffered(chain.Rider);
+                    var taking = FlameBlank<UnitUseAbility>(); FlameField(taking, "Spell", FlameCast(chain.Rider, flameContinue)); FlameField(taking, "Executor", chain.Rider); FlameField(taking, "Type", UnitCommand.CommandType.Swift); FlameField(taking, "Target", new TargetWrapper(chain.Near));
+                    bool still = cooldown.SwiftAction == owed && (bool)Invoke(flameService, "ShouldInterrupt", taking); cooldown.SwiftAction = 0f; bool then = !(bool)Invoke(flameService, "ShouldInterrupt", taking); FlamePays(chain.Rider, flameContinue);
                     bool taken = FlameDeliver(chain.Rider, flameContinue, chain.Near) && FlameStrikeBonus(chain.Rider, chain.Near) == 7; int spentOnce = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
                     Check(full >= 1 && opened && paid == full - 1 && waiting == full - 1 && reloaded == full - 1 && offered && taken && spentOnce == full - 1,
                         "KI09C1 the daily Challenge is paid once by the opener, stays spent once through the save and load of an unused offer, and taking that offer costs no second one: " + string.Join(", ", new[] { full, paid, waiting, reloaded, spentOnce }.Select(amount => amount.ToString()).ToArray()) + (offered ? "" : ", not offered") + (taken ? "" : ", not taken"));
+                    Check(owed > 0f && still && then && taken && cooldown.SwiftAction == owed, "KI09C1 the opener's swift action stays spent through the save and load of an unused offer: the continuation is refused until the next one, then taken, and costs that one (" + owed + ", " + cooldown.SwiftAction + (still ? "" : ", not refused") + (then ? "" : ", refused after it") + ")");
                     continue;
                 }
-                var next = FlameUnit("continued", true, 0, 10, 5); FlameKill(chain.Rider, chain.Foe);
+                bool dropKeeps; var next = FlameUnit("continued", true, 0, 10, 5); FlameKill(chain.Rider, chain.Foe);
+                dropKeeps = cooldown.SwiftAction == owed; cooldown.SwiftAction = 0f; FlamePays(chain.Rider, flameContinue);
                 if (!FlameDeliver(chain.Rider, flameContinue, next)) throw new InvalidOperationException("the chain did not continue");
                 chain.Foe = next; int continued = chain.Rider.Descriptor.Resources.GetResourceAmount(daily); if (fate == "ends") Stands(chain.Foe, false);
                 FlameField(chain.Rider.Descriptor, "Resources", FlameRoundTrip(chain.Rider, chain.Rider.Descriptor.Resources));
                 load(chain, fate != "has no archive of its fight", null); int kept = chain.Rider.Descriptor.Resources.GetResourceAmount(daily);
                 Check(full >= 1 && opened && paid == full - 1 && continued == full - 1 && kept == full - 1 && (FlameStrikeBonus(chain.Rider, chain.Foe) == 7) == !ends && gone(chain) == ends && (!ends || FlameBuff(chain.Rider, flameSpree) == null && FlameArmor(chain.Rider, chain.Near) == 0 && !FlameOffered(chain.Rider)),
                     "KI09C1 the daily Challenge is paid once by the opener and stays spent once through a continuation and a load in which the chain " + fate + ": " + full + ", " + paid + ", " + continued + ", " + kept);
+                Check(owed > 0f && dropKeeps && cooldown.SwiftAction == owed, "KI09C1 the opener and the continuation each cost a swift action, and neither comes back through a load in which the chain " + fate + " (" + owed + ", " + cooldown.SwiftAction + ")");
             }
 
             flameDropped.Clear();
@@ -1175,10 +1188,11 @@ public static partial class CavalierChassisProbe
         FlameTime(0);
     }
 
-    static Feature SavedChallengeFeature(UnitEntityData caster)
+    static Feature SavedChallengeFeature(UnitEntityData caster) { return SavedFeature(caster, (BlueprintFeature)Get(flameGraph, "Challenge")); }
+    static Feature SavedFeature(UnitEntityData caster, BlueprintFeature blueprint)
     {
         var facts = caster.Descriptor.Progression.Features.RawFacts;
-        int slot = facts.FindIndex(x => ReferenceEquals(x.Blueprint, Get(flameGraph, "Challenge")));
+        int slot = facts.FindIndex(x => ReferenceEquals(x.Blueprint, blueprint));
         Fact feature = facts[slot];
         // The native save suspends the whole feature collection before it
         // invokes any PreSave callback. Both the order and Challenge are off.
@@ -1225,10 +1239,12 @@ public static partial class CavalierChassisProbe
     // One unit's buffs and ability resources through the game's own save settings and back onto it in the native order: turned off, saved, written, read,
     // PostLoad, turned on (see PersistenceChecks). The marks on other units belong to those units and are not in this slice; the new
     // session's challenge ledger is empty.
-    static void FlameReload(UnitEntityData unit, Action<UnitEntityData> change = null)
+    // The features named are written and read back too, and load and turn on before the buffs, over the resources already read.
+    static void FlameReload(UnitEntityData unit, Action<UnitEntityData> change = null, params BlueprintFeature[] features)
     {
         BuffCollection held = unit.Descriptor.Buffs;
         var holder = flameOffer != null && FlameBuff(unit, flameOffer) != null ? SavedChallengeFeature(unit) : null;
+        var reread = features.Select(blueprint => SavedFeature(unit, blueprint)).ToArray();
         held.TurnOff(false);
         foreach (Fact fact in held.RawFacts) NativePreSave(fact);
         if (blazeSaved != null) blazeSaved();
@@ -1236,7 +1252,9 @@ public static partial class CavalierChassisProbe
         FlameField(unit.Descriptor, "Resources", FlameRoundTrip(unit, unit.Descriptor.Resources));
         FlameField(unit.Descriptor, "Buffs", loaded);
         InvokeOn(Get(flameService, "Ledger"), "Reset");
-        if (holder != null) { holder.PostLoad(); unit.Descriptor.Progression.Features.TurnOn(); }
+        if (holder != null) holder.PostLoad();
+        foreach (Feature feature in reread) feature.PostLoad();
+        if (holder != null || reread.Length > 0) unit.Descriptor.Progression.Features.TurnOn();
         loaded.PostLoad(unit.Descriptor);
         loaded.TurnOn();
         if (change != null) change(unit);

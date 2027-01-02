@@ -1982,6 +1982,30 @@ public static partial class CavalierChassisProbe
                 Check(granted ? ReferenceEquals(answer, lent) && !carries && left.Length == 1 && ReferenceEquals(left[0], lent) && lent.Active && lent.Rank == 1 : carries && left.Length == 0,
                     granted ? "KI09C3 production: a feat another mod gives the companion during its share is the lent fact itself, and stays as its one fact when the share ends" : "KI09C3 production control: without such a grant the share's end takes the lent fact");
             }
+            // The master gets the feat itself while its companion's share runs, with the game's own sharing ability turned on. The share's end is
+            // the component's own; what the product then grants goes through the game's call (its base adds the fact through the stand-in).
+            harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("AddFactStandIn", F)), null, null);
+            foreach (string way in new[] { "learns", "is given" })
+            {
+                UnitDescriptor owner = Unit(race, false, null, 0), beast = Unit(race, false, null, 0);
+                foreach (UnitDescriptor side in new[] { owner, beast }) typeof(UnitDescriptor).GetField("Buffs", F).SetValue(side, new BuffCollection(side));
+                typeof(UnitDescriptor).GetField("State", F).SetValue(beast, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+                UnitEntityData ownerUnit = Entity(owner, "tactician-ki09c3-owner-" + way), beastUnit = Entity(beast, "tactician-ki09c3-beast-" + way);
+                typeof(UnitDescriptor).GetField("Master", F).SetValue(beast, Ref(ownerUnit, ownerUnit.UniqueId)); typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(owner, Ref(beastUnit, beastUnit.UniqueId));
+                presence.SetValue(null, new Func<UnitEntityData, bool>(u => ReferenceEquals(u, beastUnit)));
+                ShareFeaturesWithCompanion tactics = New<ShareFeaturesWithCompanion>("probe-ki09c3-tactics-" + way); tactics.Features = new[] { feat };
+                owner.Progression.Features.RawFacts.Add(SourceFact<Feature>(New<BlueprintFeature>("probe-ki09c3-hunter-" + way), owner, tactics));
+                GameLogicComponent loan = (GameLogicComponent)NewNative(K("KingmakerMountedCombat.Integration.CavalierTacticianShare"), "probe-ki09c3-loan-" + way);
+                loan.GetType().GetField("Feat", F).SetValue(loan, feat); Buff loanBuff = SourceFact<Buff>(New<BlueprintBuff>("probe-ki09c3-loan-buff-" + way), beast, loan); beast.Buffs.RawFacts.Add(loanBuff);
+                InvokeOn(loan, "OnFactActivate"); Fact loaned = loan.GetType().GetField("m_Created", F).GetValue(loan) as Fact;
+                Feature late = Ranked(SourceFact<Feature>(feat, owner)); if (way == "learns") late.Source = New<BlueprintProgression>("probe-ki09c3-progression"); owner.Progression.Features.RawFacts.Add(late);
+                if (loaned == null || !beast.Progression.Features.RawFacts.Contains(loaned)) throw new InvalidOperationException("the share lent nothing");
+                InvokeOn(loan, "OnFactDeactivate"); beast.Buffs.RawFacts.Remove(loanBuff);
+                Fact[] now = beast.Progression.Features.RawFacts.Concat(beast.Logic.RawFacts).Where(f => ReferenceEquals(f.Blueprint, feat)).ToArray();
+                bool mastersOwn = owner.Progression.Features.RawFacts.Count(f => ReferenceEquals(f.Blueprint, feat)) == 1 && late.Active;
+                Check(mastersOwn && loan.GetType().GetField("m_Created", F).GetValue(loan) == null && (way == "learns" ? now.Length == 1 && !ReferenceEquals(now[0], loaned) && now[0].Active : now.Length == 0),
+                    way == "learns" ? "KI09C3 production: a feat the master learns during its companion's share is the companion's own, one new fact, as soon as that share itself ends (" + now.Length + ")" : "KI09C3 production: a feat the master is given without a source of the game leaves the companion nothing when that share ends (" + now.Length + ")");
+            }
         }
         finally { harmony.UnpatchAll("probe.cavalier.ki09c3"); standInFeat = null; presence.SetValue(null, null); }
     }
