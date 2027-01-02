@@ -109,6 +109,8 @@ static class Rejoin
         table.Check(!Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "no order is there that nobody gave in this turn: " + table.State());
         var pair = new[] { table.Rider, table.Mount };
         var struck = pair.Select(unit => rolls.Of(unit, enemy)).ToArray(); var owed = pair.Select(Table.Standard).ToArray(); var first = struck[0];
+        var before = struck.ToArray(); var debits = Restart.debits.Count;
+        var swift = pair.Select(unit => unit.CombatState.Cooldown.SwiftAction).ToArray(); var move = pair.Select(unit => unit.CombatState.Cooldown.MoveAction).ToArray();
         table.Attack(enemy);
         if (afterTheClick != null)
         {
@@ -117,8 +119,8 @@ static class Rejoin
             // Everybody in the fight, the old target too.
             var everybody = Fight.SortedUnits.ToArray();
             Func<string> owes = () => string.Join(" ", everybody.Select(unit => unit.CombatState.Cooldown).SelectMany(cost => new[] { cost.StandardAction, cost.MoveAction, cost.SwiftAction }).Select(cost => cost.ToString("R")).ToArray());
-            var before = owes(); var charged = Restart.debits.Count; afterTheClick();
-            table.Check(owes() == before && Restart.debits.Count == charged, "what comes late costs nobody anything: " + before + ", then " + owes() + "; commands charged for " + (Restart.debits.Count - charged));
+            var costs = owes(); var charged = Restart.debits.Count; afterTheClick();
+            table.Check(owes() == costs && Restart.debits.Count == charged, "what comes late costs nobody anything: " + costs + ", then " + owes() + "; commands charged for " + (Restart.debits.Count - charged));
         }
         for (int frame = 0, idle = 0; frame < 900 && idle < 60 && ReferenceEquals(Fight.CurrentTurn, turn); frame++)
         {
@@ -137,6 +139,19 @@ static class Rejoin
             idle = struck[0] > first && pair.All(unit => unit.Commands.Empty) ? idle + 1 : 0;
         }
         table.Check(ReferenceEquals(Fight.CurrentTurn, turn), "the turn waits for its player");
+        // The whole price of this turn, before its end covers it: one Standard order for each blow, steps towards the enemy, and nothing else.
+        var paid = Restart.debits.Skip(debits).Where(order => order.Type != Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Move).ToArray();
+        var said = string.Join(", ", Restart.debits.Skip(debits).Select(order => order.Executor.UniqueId + " " + order.GetType().Name + " " + order.Type).ToArray());
+        for (var index = 0; index < pair.Length; index++)
+        {
+            var cost = pair[index].CombatState.Cooldown;
+            table.Check(paid.Count(order => order.Executor == pair[index] && order.Type == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard) == struck[index] - before[index],
+                pair[index].UniqueId + " is charged for each blow once: " + said);
+            // On foot the partner may still owe for its own earlier turn: what it owed before does not count, and nothing may be added.
+            table.Check(cost.SwiftAction <= swift[index] && cost.MoveAction <= move[index] + 3.01f, pair[index].UniqueId + " pays no Swift and at most one Move: " +
+                move[index] + "/" + swift[index] + ", then " + cost.MoveAction + "/" + cost.SwiftAction);
+        }
+        table.Check(paid.Length == struck.Sum() - before.Sum(), "and nobody is charged for anything else: " + said);
         table.Check(struck[0] == first + 1, "round " + Fight.RoundNumber + ": the rider's own blow falls once: " + (struck[0] - first));
         table.Check(Math.Abs(Table.Standard(table.Rider) - 6) < 0.01f, "and costs one standard action: " + Table.Standard(table.Rider));
     }

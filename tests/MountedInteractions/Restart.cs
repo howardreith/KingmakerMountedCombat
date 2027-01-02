@@ -966,13 +966,24 @@ static class Restart
     static AbilityData ChargeOrder(Table table) => table.Rider.Descriptor.Abilities.Enumerable.Single(one => one.Blueprint.name == "KMC_MountedChargeAbility").Data;
     static readonly string[] Expected = { "Mounted charge cleanup remains owned", "Mounted owner boundary did not settle" };
     // What an old charge may still be told after it is over: its native action ends, its attack is broken off, the mod's own end-of-fight hook runs once more.
-    static Action LateNotices(object owner) => () =>
+    // Nobody else's order may suffer: the old target has one waiting, and the rider the new one that was just accepted.
+    static Action LateNotices(Table table, object owner) => () => Untouched(table, owner, "what comes late", () =>
     {
         var combat = Bridge("Combat");
         combat.GetType().GetMethod("CompleteChargeNativeAction", All).Invoke(combat, new[] { owner, (object)true });
         ((Kingmaker.UnitLogic.Commands.Base.UnitCommand)Read(owner, "Command"))?.Interrupt(false);
         PostEnd();
-    };
+    });
+    static void Untouched(Table table, object owner, string what, Action happens)
+    {
+        var target = (UnitEntityData)Read(owner, "Target"); var waits = new Kingmaker.UnitLogic.Commands.UnitMoveTo(target.Position, 0.3f); waits.Init(target);
+        target.Commands.Queue.AddLast(waits);
+        var others = new[] { table.Rider, table.Mount }.SelectMany(Table.Orders).Where(order => !ReferenceEquals(order, Read(owner, "Command"))).ToArray();
+        happens();
+        table.Check(target.Commands.Queue.Count == 1 && ReferenceEquals(target.Commands.Queue.First.Value, waits) && !waits.IsFinished && !waits.IsStarted, what + " leaves the waiting order of the old target alone");
+        table.Check(others.All(order => !order.IsFinished && new[] { table.Rider, table.Mount }.SelectMany(Table.Orders).Contains(order)), what + " leaves the orders of the pair alone: " + string.Join(", ", others.Select(order => order.GetType().Name).ToArray()));
+        target.Commands.Queue.Remove(waits);
+    }
 
     // The charge is ordered with the game's own click, admitted, paid and ridden; what it still owes are its blows at Quarry. Everything new is ordered against Enemy,
     // so each blow names its order. That the charge is not settled at once is the test's: it says that the charge's native action still runs.
@@ -1021,7 +1032,11 @@ static class Restart
         table.Check(Game.Instance.Player.IsInCombat && Queue().Contains("\"pending\": true"), "the next fight has begun and the old one is still held back: " + Queue());
         table.Check(rolls.All.Count == struck && attack.IsFinished, "the old charge has been broken off and strikes nobody meanwhile");
         var waiting = Purse(); var then = Game.Instance.TimeController.GameTime.TotalSeconds; atTheEnd = afterTheEnd = atThePreparation = null;
-        Write(owner, "NativeActionInProgress", false); table.Frames(2);
+        Write(owner, "NativeActionInProgress", false);
+        // The mod's own update, at once: the old charge is settled in it.
+        Untouched(table, owner, "the cleanup", () => Bridge("Combat").GetType().GetMethod("UpdateChargeCleanup", All).Invoke(Bridge("Combat"), null));
+        table.Check(Read(Bridge("Combat"), "chargeOwner") == null, "the old charge is settled");
+        table.Frames(2);
         var passed = Game.Instance.TimeController.GameTime.TotalSeconds - then; var left = Purse();
         Runner.Show("costs while held back " + Say(waiting) + ", when the old turn is ended " + Say(atTheEnd) + ", after it " + Say(afterTheEnd) + ", " + passed.ToString("0.###") + " s later " + Say(left));
         table.Check(debits.SequenceEqual(charged), "the game has charged for nothing since the scene began: " + string.Join(", ", debits.Skip(charged.Length).Select(one => one.Executor.UniqueId + " " + one.GetType().Name).ToArray()));
@@ -1033,21 +1048,24 @@ static class Restart
         table.Check(ends.Count(one => ReferenceEquals(one, old)) == 1 && ends.Count(one => ReferenceEquals(one, partner)) == 1 && ended == "6/3/6 and 6/3/6", "the old turn ended once for each of the two, at the price of an ended turn: " + ended);
         table.Check(!Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "no order of the old fight is left");
         // From here to the first preparation every frame is compared with the one before it.
-        var last = left.Take(6).ToArray(); var lastAt = Clock; string leap = null;
+        // The game lets a unit's initiative run out first and its costs after that, so each cost is taken with the initiative before it.
+        Func<float[]> waits = () => purse.Take(2).Select(unit => unit.CombatState.Cooldown).SelectMany(cost => new[] { cost.Initiative, cost.Initiative + cost.StandardAction, cost.Initiative + cost.MoveAction, cost.Initiative + cost.SwiftAction }).ToArray();
+        var last = waits(); var lastAt = Clock; string leap = null;
         table.Watch = () =>
         {
             if (atThePreparation != null) return;
-            var now = Purse().Take(6).ToArray();
+            var now = waits();
             if (leap == null && !OnlyRanOut(last, now, Clock - lastAt)) leap = Say(last) + ", then " + Say(now) + " after " + (Clock - lastAt) + " s";
             last = now; lastAt = Clock;
         };
         if (kind.EndsWith("mount acts first")) table.Check(Fight.SortedUnits.Select(unit => unit.UniqueId).SequenceEqual(new[] { "Mount", "Quarry", "Enemy", "Rider" }), "the animal stands first, its rider last: " + string.Join(", ", Fight.SortedUnits.Select(unit => unit.UniqueId).ToArray()));
-        Rejoin.WholeRounds(table, enemy, rolls, 1, 3, new[] { "Quarry" }, LateNotices(owner));
+        Rejoin.WholeRounds(table, enemy, rolls, 1, 3, new[] { "Quarry" }, LateNotices(table, owner));
         // One step of the game's time more: it counts the step in which the last of a cost runs out as a whole one.
-        table.Check(leap == null, "no cost of the two leaps on the way to their turn: " + leap);
+        table.Check(leap == null, "neither the initiative nor a cost of the two leaps on the way to their turn: " + leap);
         table.Check(debitsThen == charged.Length, "and the game has charged for nothing until then: " + (debitsThen - charged.Length));
         Runner.Show("prepared " + (preparedAt - pricedAt).ToString("0.###") + " s after that end, owing " + Say(atThePreparation));
-        table.Check(OnlyRanOut(price, atThePreparation, preparedAt - pricedAt + 0.06) && preparedAt - pricedAt > 5.9, "and nobody is prepared before the whole price has run out with the game's time: " + Say(atThePreparation) + " after " + (preparedAt - pricedAt) + " s");
+        // The six seconds of the old price, and the initiative of whoever of the two comes later: the animal second of all (two seconds), or the rider last (six).
+        table.Check(OnlyRanOut(price, atThePreparation, preparedAt - pricedAt + 0.06) && Math.Abs(preparedAt - pricedAt - (kind.EndsWith("mount acts first") ? 12 : 8)) < 0.06, "and the first shared turn comes when the whole price and then the initiative have run out with the game's time: " + Say(atThePreparation) + " after " + (preparedAt - pricedAt) + " s");
         Runner.Show("paid before the scene " + paid + ", at the end of the old turn " + ended + "; blows " + string.Join(", ", rolls.All.ToArray()));
         table.Check(Encounter != null && Encounter != fight, "the new fight has an identity of its own: " + fight + ", " + Encounter);
         table.Check(rolls.Of(table.Rider, quarry) + rolls.Of(table.Mount, quarry) == struck && rolls.Of(table.Rider, enemy) == 3 && rolls.Of(table.Mount, enemy) == 3 && rolls.All.Count == struck + 6, "the old target is never struck again, the new one once by each of the two in each round: " + string.Join(", ", rolls.All.ToArray()));
@@ -1111,7 +1129,7 @@ static class Restart
         table.Check(Drained && Fight.Initialized, "nothing is held back any more, and the game has been told of the fight: " + Queue());
         table.Check(old.Status == TurnController.TurnStatus.Ended && ends.Count(one => ReferenceEquals(one, old)) == 1 && ends.Count(one => ReferenceEquals(one, partner)) == 1, "the old turn ended once for each of the two");
         table.Check(rolls.All.Count == struck && !Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "the old charge strikes nobody, and no order waits");
-        Rejoin.WholeRounds(table, enemy, rolls, 1, 3, new[] { "Quarry" }, LateNotices(owner));
+        Rejoin.WholeRounds(table, enemy, rolls, 1, 3, new[] { "Quarry" }, LateNotices(table, owner));
         table.Check(Encounter != null && Encounter != fight, "the new fight has an identity of its own: " + fight + ", " + Encounter);
         table.Check(rolls.Of(table.Rider, enemy) == 3 && rolls.Of(table.Rider, quarry) == 0, "three orders, three blows, all at the one that was clicked in this fight: " + string.Join(", ", rolls.All.ToArray()));
         table.Check(!rolls.All.Any(one => one.EndsWith("astray")), "no blow outside the rider's turn: " + string.Join(", ", rolls.All.ToArray()));

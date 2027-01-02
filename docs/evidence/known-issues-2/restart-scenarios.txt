@@ -3,7 +3,7 @@ Played with scripts/Test-MountedInteractionBehavior.ps1 -Scenario Restart. [-Dll
 "=" is what the scenario prints when it passes: who begins, is prepared, strikes, pays and ends, by round and in the game's order, and the costs as Standard/Move/Swift seconds.
 
 ## This branch
-DLL SHA-256 10a6a87321cef9b6ad43b88337d191ca8e56effb943763bdde20da7c2e9788cb. 56 pass, 0 fail.
+DLL SHA-256 9b2f435d8322cd918280563b25f9c96c268dd3bc20ff11de8cc7f5b759485ec9. 56 pass, 0 fail.
 
 PASS Restart.Attack:mount acts first
 PASS Restart.Attack:mount leaves first
@@ -73,25 +73,25 @@ PASS Restart.OnTheWayToAThing:Trap
 PASS Restart.RealTime
 PASS Restart.RiddenCharge:both blows to come
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     = prepared 8 s after that end, owing 0/0/0/0/0/0/0/0/0/0/0/0
     = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
 PASS Restart.RiddenCharge:both blows to come, mount acts first
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/5.95/2.95/5.95/0/0/0/0/0/0
     = prepared 12 s after that end, owing 0/0/0/0/0/0/0/0/0/0/0/0
     = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends
 PASS Restart.RiddenCharge:both blows to come, one update
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     = prepared 8 s after that end, owing 0/0/0/0/0/0/0/0/0/0/0/0
     = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
 PASS Restart.RiddenCharge:both blows to come, then dismounts
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     = prepared 8 s after that end, owing 0/0/0/0/0/0/0/0/0/0/0/0
     = paid before the scene 6/3/0 and 0/0/0, at the end of the old turn 6/3/6 and 6/3/6; blows Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
@@ -100,7 +100,7 @@ PASS Restart.RiddenCharge:no scene
     = Mount>Quarry, Rider>Quarry; paid 6/3/0 and 6/3/0
 PASS Restart.RiddenCharge:the rider's blow to come
     = the game has charged for Rider UnitUseAbility (the ability), Mount MountedPairAttackCommand
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     = prepared 8 s after that end, owing 0/0/0/0/0/0/0/0/0/0/0/0
     = paid before the scene 6/3/0 and 6/3/0, at the end of the old turn 6/3/6 and 6/3/6; blows Mount>Quarry, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy, Rider>Enemy, Mount>Enemy
     = 1:Rider begins, 1:Rider prepared, 1:Mount prepared, 1:Rider strikes, 1:Rider pays, 1:Mount strikes, 1:Mount pays, 1:Rider ends, 1:Mount ends, 1:Quarry begins, 1:Quarry prepared, 1:Quarry ends, 1:Enemy begins, 1:Enemy prepared, 1:Enemy ends, 2:Rider begins, 2:Rider prepared, 2:Mount prepared, 2:Rider strikes, 2:Rider pays, 2:Mount strikes, 2:Mount pays, 2:Rider ends, 2:Mount ends, 2:Quarry begins, 2:Quarry prepared, 2:Quarry ends, 2:Enemy begins, 2:Enemy prepared, 2:Enemy ends, 3:Rider begins, 3:Rider prepared, 3:Mount prepared, 3:Rider strikes, 3:Rider pays, 3:Mount strikes, 3:Mount pays, 3:Rider ends, 3:Mount ends, 3:Quarry begins, 3:Quarry prepared, 3:Quarry ends, 3:Enemy begins, 3:Enemy prepared, 3:Enemy ends
@@ -125,13 +125,13 @@ PASS Restart.BesideTheCharge:nobody charged, mount acts first
 FAIL Restart.BesideTheCharge:the first charged
     because the turn controller is told exactly the rolls of this fight, once each, and nobody rolls again: ; dice 0
 FAIL Restart.BesideTheCharge:the first charged, another scene
-    because a save waits while the rolls cannot be told: 
+    because a save waits while the rolls cannot be told:
 FAIL Restart.BesideTheCharge:the first charged, another scene, mount acts first
-    because a save waits while the rolls cannot be told: 
+    because a save waits while the rolls cannot be told:
 FAIL Restart.BesideTheCharge:the first charged, mount acts first
     because the turn controller is told exactly the rolls of this fight, once each, and nobody rolls again: ; dice 0
 FAIL Restart.BesideTheCharge:the first charged, then a save
-    because a save is admitted with the rolls told, not without them: 
+    because a save is admitted with the rolls told, not without them:
 PASS Restart.ChargeOffered
 PASS Restart.Dismounted
 FAIL Restart.Held:at once
@@ -180,25 +180,25 @@ PASS Restart.OnTheWayToAThing:Trap
 PASS Restart.RealTime
 FAIL Restart.RiddenCharge:both blows to come
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     because both can act at the start of the shared turn
 FAIL Restart.RiddenCharge:both blows to come, mount acts first
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/5.95/2.95/5.95/0/0/0/0/0/0
     because the animal stands first, its rider last: Rider, Mount, Quarry, Enemy
 FAIL Restart.RiddenCharge:both blows to come, one update
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     because both can act at the start of the shared turn
 FAIL Restart.RiddenCharge:both blows to come, then dismounts
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     because both can act at the start of the shared turn
 PASS Restart.RiddenCharge:no scene
     = Mount>Quarry, Rider>Quarry; paid 6/3/0 and 6/3/0
 FAIL Restart.RiddenCharge:the rider's blow to come
     = the game has charged for Rider UnitUseAbility (the ability), Mount MountedPairAttackCommand
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     because both can act at the start of the shared turn
 PASS Restart.SameFight
 PASS Restart.SplitThroughScene:dismounts
@@ -221,13 +221,13 @@ PASS Restart.BesideTheCharge:nobody charged, mount acts first
 FAIL Restart.BesideTheCharge:the first charged
     because the turn controller is told exactly the rolls of this fight, once each, and nobody rolls again: ; dice 0
 FAIL Restart.BesideTheCharge:the first charged, another scene
-    because a save waits while the rolls cannot be told: 
+    because a save waits while the rolls cannot be told:
 FAIL Restart.BesideTheCharge:the first charged, another scene, mount acts first
-    because a save waits while the rolls cannot be told: 
+    because a save waits while the rolls cannot be told:
 FAIL Restart.BesideTheCharge:the first charged, mount acts first
     because the turn controller is told exactly the rolls of this fight, once each, and nobody rolls again: ; dice 0
 FAIL Restart.BesideTheCharge:the first charged, then a save
-    because a save is admitted with the rolls told, not without them: 
+    because a save is admitted with the rolls told, not without them:
 PASS Restart.ChargeOffered
 PASS Restart.Dismounted
 FAIL Restart.Held:at once
@@ -278,25 +278,25 @@ PASS Restart.OnTheWayToAThing:Trap
 PASS Restart.RealTime
 FAIL Restart.RiddenCharge:both blows to come
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     because both can act at the start of the shared turn
 FAIL Restart.RiddenCharge:both blows to come, mount acts first
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/5.95/2.95/5.95/0/0/0/0/0/0
     because the animal stands first, its rider last: Rider, Mount, Quarry, Enemy
 FAIL Restart.RiddenCharge:both blows to come, one update
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     because both can act at the start of the shared turn
 FAIL Restart.RiddenCharge:both blows to come, then dismounts
     = the game has charged for Rider UnitUseAbility (the ability)
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     because both can act at the start of the shared turn
 PASS Restart.RiddenCharge:no scene
     = Mount>Quarry, Rider>Quarry; paid 6/3/0 and 6/3/0
 FAIL Restart.RiddenCharge:the rider's blow to come
     = the game has charged for Rider UnitUseAbility (the ability), Mount MountedPairAttackCommand
-    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 6/3/6/6/3/6/0/0/0/0/0/0
+    = costs while held back 0/0/0/0/0/0/0/0/0/0/0/0, when the old turn is ended 0/0/0/0/0/0/0/0/0/0/0/0, after it 6/3/6/6/3/6/0/0/0/0/0/0, 0.05 s later 5.95/2.95/5.95/6/3/6/0/0/0/0/0/0
     because both can act at the start of the shared turn
 PASS Restart.SameFight
 PASS Restart.SplitThroughScene:dismounts
