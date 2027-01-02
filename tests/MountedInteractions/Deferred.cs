@@ -26,7 +26,8 @@ static partial class Overhead
     // Plays the case. With a fault it must fail, and with exactly the check that is meant to notice. An error that the fault
     // causes by itself is named here; any other one fails the case as always.
     // If the fault makes the mod report an error, exactly this one and once: what it says, without where it was thrown.
-    private static string Said(string error) => string.Join(" ", error.Split('\n').Where(line => !line.StartsWith("  ")).Select(line => line.Trim()).ToArray()).Trim();
+    private static readonly System.Text.RegularExpressions.Regex thrownAt = new System.Text.RegularExpressions.Regex(@"^   (at \S.*\)( in .*:line \d+)?|--- End of [^-]* ---)$");
+    private static string Said(string error) => string.Join("\n", error.Split('\n').Select(line => line.TrimEnd()).Where(line => !thrownAt.IsMatch(line)).ToArray()).TrimEnd();
     private static void Judge(string fault, string noticed, Action play, string itsError = null)
     {
         if (fault == AsItIs) { play(); return; }
@@ -123,6 +124,17 @@ static partial class Overhead
         named = named ?? Which;
         var all = new List<string> { "selected=" + string.Join("+", Game.Instance.UI.SelectionManager.SelectedUnits.Select(unit => unit.UniqueId).ToArray()), "chosen=" + (Game.Instance.SelectedAbilityHandler?.Ability?.Blueprint.name ?? "nothing"),
             "markers=" + ClickPointerManager.Instance.UnitMarks.Count, "mode=" + Game.Instance.CurrentMode };
+        // What the game and the player hold, and the mod's own pairs: around a look of the observer.
+        if (itself)
+        {
+            all.AddRange(Simple("game", Game.Instance, true).Concat(Simple("player", Game.Instance.Player, true)));
+            for (var index = 0; index < (int)lookedAt.Get("PairCount"); index++)
+            {
+                var pair = lookedAt.Call("PairAt", index);
+                all.AddRange(Simple("pair " + index, pair, true));
+                foreach (var part in new[] { "Relationship", "Participant", "Combat" }) all.AddRange(Simple("pair " + index + "." + part, pair.Get(part), true));
+            }
+        }
         var turn = Game.Instance.TurnBasedCombatController?.CurrentTurn;
         all.Add("turn=" + (turn == null ? "nobody" : turn.Unit.UniqueId));
         if (turn != null)
@@ -154,7 +166,12 @@ static partial class Overhead
             if (itself) all.AddRange(Simple(id + ".descriptor", unit.Descriptor, true));
             if (itself) all.AddRange(Simple(id + ".settings", unit.UISettings, true));
             all.AddRange(Simple(id + ".combat", unit.CombatState, itself));
-            if (unit.View != null) all.AddRange(Simple(id + ".view", unit.View, itself));
+            if (unit.View != null)
+            {
+                var seen = unit.View.transform;
+                all.AddRange(Simple(id + ".view", unit.View, itself).Concat(new[] { id + ".seen=" + Exact(seen.position) + " " + string.Join(",", new[] { seen.rotation.x, seen.rotation.y, seen.rotation.z, seen.rotation.w }.Select(part => part.ToString("R")).ToArray()) + " " + Exact(seen.lossyScale) + " " +
+                    (seen.parent == null ? "free" : "on " + seen.parent.name) + " " + unit.View.gameObject.activeInHierarchy }));
+            }
             // A rider has the game's agent, asleep, and the mod's, which moves them.
             if (unit.View != null)
                 foreach (var agent in new[] { unit.View.AgentASP, unit.View.MovementAgent }.Where(agent => agent != null).Distinct())
@@ -181,8 +198,10 @@ static partial class Overhead
     private static int looks;
     private static void BeforeTheLook() => beforeTheLook = Everything(null, true);
     private static void AfterTheLook() { looks++; changedByLooking = changedByLooking ?? Difference(beforeTheLook, Everything(null, true)); }
+    private static object lookedAt;
     private static Action OnlyLooks(Table table, object root)
     {
+        lookedAt = root.Get("world");
         Hook(Method(ModType(root, "MountedExplorationObserver"), "Update", 0), nameof(BeforeTheLook), nameof(AfterTheLook));
         return () => table.Check(looks > 0 && changedByLooking == null, "the observer only looks: " + changedByLooking);
     }
@@ -205,12 +224,13 @@ static partial class Overhead
             wanted = unit.UISettings.Slots.Select(Entry).ToArray();
             wanted[button] = Entry(null);
             abilities = Ordinaries();
-            if (wanted.Count(entry => entry.Count > 1) < 10 || abilities.Length == 0) throw new CheckFailed("there is too little on the bar to compare");
+            if (wanted.Count(entry => entry.Count > 2) < 10 || abilities.Length == 0) throw new CheckFailed("there is too little on the bar to compare");
         }
 
         private object[] Ordinaries() => unit.Descriptor.Abilities.Enumerable.Where(fact => !fact.Blueprint.name.StartsWith("KMC_")).SelectMany(Inside).ToArray();
         private static bool Nothing(MechanicActionBarSlot slot) => slot == null || slot is MechanicActionBarSlotEmpty;
-        private static List<object> Entry(MechanicActionBarSlot slot) => Nothing(slot) ? new List<object> { "nothing" } : Inside(slot).ToList();
+        // The game makes an empty place of this unit out of none as soon as it reads it; one of another unit is something else.
+        private List<object> Entry(MechanicActionBarSlot slot) => Nothing(slot) ? new List<object> { "nothing", slot == null ? unit : slot.Unit } : Inside(slot).ToList();
 
         // The player puts it there, or empties the place.
         public void Puts(int at, MechanicActionBarSlot slot)
@@ -229,7 +249,7 @@ static partial class Overhead
         {
             var now = unit.UISettings.Slots;
             table.Check(now.Length == wanted.Length, when + ": the player's own arrangement stays, all of it");
-            var wrong = Enumerable.Range(0, wanted.Length).Where(at => !(at == Button && wanted[at].Count == 1 && OwnSlot(now[at])) && !Same(wanted[at], Entry(now[at]))).ToArray();
+            var wrong = Enumerable.Range(0, wanted.Length).Where(at => !(at == Button && wanted[at].Count == 2 && OwnSlot(now[at])) && !Same(wanted[at], Entry(now[at]))).ToArray();
             table.Check(wrong.Length == 0, when + ": the player's own arrangement stays, and not otherwise in " + string.Join(",", wrong));
         }
     }
@@ -272,7 +292,8 @@ static partial class Overhead
                 var hand = Activator.CreateInstance(host, BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { root.Get("nativeControls") }, null);
                 var button = (BlueprintAbility)root.Get("nativeControls").Get("mountStateAbility");
                 var bar = old.UISettings.Slots;
-                late = fault == LateWrite ? () => hand.Call("ClearSlot", old, 50) : fault == LateChange ? () => ((MechanicActionBarSlotAbility)bar[9]).Ability = ((MechanicActionBarSlotAbility)bar[10]).Ability : (Action)(() => { old.Descriptor.Abilities.AddFact(button, null); hand.Call("RemoveManagedFacts", old); });
+                late = fault == LateWrite ? () => { var was = bar[50]; hand.Call("ClearSlot", old, 50); bar[50] = was; } : fault == LateChange ? () => ((MechanicActionBarSlotAbility)bar[9]).Ability = ((MechanicActionBarSlotAbility)bar[10]).Ability : (Action)(() => { old.Descriptor.Abilities.AddFact(button, null); hand.Call("RemoveManagedFacts", old); });
+                lateTo = fault == LateChange ? null : old;
                 Hook(Method(ModType(root, "NativeMountedControlService"), "Update"), null, nameof(Late));
             }
         }), itsError);
@@ -286,12 +307,16 @@ static partial class Overhead
     }
 
     private static Action late;
+    // To whom, if it is to leave no trace.
+    private static UnitEntityData lateTo;
     private static void Late()
     {
         if (late == null || !rides) return;
         var write = late;
         late = null;
+        var before = lateTo == null ? null : Kept(lateTo, true);
         write();
+        if (before != null && !Same(before, Kept(lateTo, true))) throw new InvalidOperationException("The late write leaves a trace.");
     }
 
     // Once, right after they got on: the mod frees such a place again in its next update.
@@ -570,6 +595,10 @@ static partial class Overhead
         if (up)
         {
             table.Check(choice.Ability != null && choice.Ability.Blueprint.name == "KMC_MountCompanionAbility" && state() == from && transitions.Count == 0, "the button asks for the animal, and waits for it: " + (choice.Ability?.Blueprint.name ?? "nothing is chosen") + ", " + state());
+            // The player's next click comes later than that.
+            var asks = choice.Ability;
+            Pass(table.World, 3);
+            table.Check(ReferenceEquals(choice.Ability, asks) && state() == from && transitions.Count == 0 && !Table.Orders(unit).Any() && !Table.Orders(on).Any(), "the button still waits for the animal after some frames: " + (choice.Ability?.Blueprint.name ?? "nothing is chosen") + ", " + state());
             table.Check(choice.OnClick(on.View.gameObject, on.Position, 0), "the animal is accepted");
         }
         else table.Check(choice.Ability == null, "to get off asks for no target: " + choice.Ability?.Blueprint.name);
@@ -897,6 +926,8 @@ static partial class Overhead
                 table.Check(sight.Marked == visible && sight.Active == visible && (!visible || sight.Shown && sight.Size == mine[0].Size && ReferenceEquals(sight.Marker, mine[0].Marker) && (sight.At - last.Goal).magnitude < 0.01f && sight.Strength == (sight.Chosen ? 1f : 0.5f)),
                     whose + "is seen at its place exactly while its order lasts, not in frame " + sight.Frame + ": " + sight.Marked + "/" + sight.Active + "/" + sight.Shown + " at " + sight.At + " with " + sight.Strength);
             }
+            // The marker of this world has the size 1.
+            table.Check(mine.All(place => (place.Size - Vector3.one).magnitude < 0.001f), whose + "is placed in its own size: " + mine[0].Size);
             var shown = all.Where(sight => sight.Visible).ToArray();
             table.Check(shown.Length > 5, whose + "is seen at all");
             table.Check(others == null, "nobody else has a marker: " + others);
@@ -1069,7 +1100,7 @@ static partial class Overhead
     {
         if ((long)__instance.Get("MarkerAnomalyReportCount") > 0) Game.Instance.State.Units.First(unit => unit.UniqueId == "Mount").View.AgentASP.MaxSpeedOverride = 2;
     }
-    // The game itself rests the rider's own agent in every frame, so to stop it would change nothing.
+    // To stop this agent instead changed nothing that is compared.
     private static void LimitsTheRider(object __instance)
     {
         if ((long)__instance.Get("MarkerAnomalyReportCount") > 0) Game.Instance.State.Units.First(unit => unit.UniqueId == "Rider").View.MovementAgent.MaxSpeedOverride = 2;
@@ -1312,7 +1343,7 @@ static partial class Overhead
         else
         {
             table.Until(() => mount.Commands.Move == marked, 10, "the marked move gets its turn");
-            table.Check(unmarked.IsFinished && unmarked.Result == UnitCommand.ResultType.Success && mount.Commands.Queue.Count == 0, "after the unmarked one has arrived");
+            table.Check(unmarked.IsFinished && unmarked.Result == UnitCommand.ResultType.Success && mount.Commands.Queue.Count == 0 && table.DistanceTo(8, 0) < 0.6f, "after the unmarked one has arrived: " + unmarked.Result + ", " + table.DistanceTo(8, 0) + " away");
             table.Until(() => mount.Position.z > 2, 3, "the marked move is under way");
             table.Check(seen.Count == 1 && seen.Contains(marked), "the observer has seen this very move");
             if (what == OnItsWay) takeBack(); else table.Until(() => marked.IsFinished, 10, "the marked move ends");
