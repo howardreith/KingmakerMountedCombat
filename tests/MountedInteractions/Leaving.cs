@@ -10,7 +10,7 @@ using UnityEngine;
 // Attacks of opportunity for leaving reach, in the game's own engagement tick: who left, who turned, who pays.
 static class Leaving
 {
-    private sealed class Reactions : IGlobalSubscriber, IAttackOfOpportunityHandler, IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon>
+    internal sealed class Reactions : IGlobalSubscriber, IAttackOfOpportunityHandler, IGlobalRulebookHandler<Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon>
     {
         public readonly List<string> All = new List<string>();
         public void HandleAttackOfOpportunity(UnitEntityData attacker, UnitEntityData target) { All.Add(attacker.UniqueId + ">" + target.UniqueId); if (Shown) Runner.Measured("reaction " + All.Last()); }
@@ -75,7 +75,7 @@ static class Leaving
 
     // Combat Reflexes, made of the same parts as the shipped feat, with the same values (docs/evidence/known-issues-2/combat-reflexes-contract.txt): Dexterity's
     // bonus is added to the unit's own number of reactions a round, again when Dexterity changes, and it may react before its first turn.
-    private static void Reflexes(UnitEntityData unit)
+    internal static void Reflexes(UnitEntityData unit)
     {
         var feat = table.World.Find<Kingmaker.Blueprints.Classes.BlueprintFeature>("0f8939ae6f220984e8fb568abbdfba95") ?? table.World.Shipped<Kingmaker.Blueprints.Classes.BlueprintFeature>("0f8939ae6f220984e8fb568abbdfba95", "CombatReflexes", made =>
         {
@@ -88,12 +88,12 @@ static class Leaving
         unit.Stats.Dexterity.BaseValue = 14;
         unit.Descriptor.AddFact(feat);
     }
-    private static Table table;
-    private static UnitEntityData enemy;
-    private static Reactions reactions;
+    internal static Table table;
+    internal static UnitEntityData enemy;
+    internal static Reactions reactions;
     private static bool Unseen() => false;
 
-    private static void Begin(bool mounted, bool turns, bool spear, Action before = null)
+    internal static void Begin(bool mounted, bool turns, bool spear, Action before = null)
     {
         Restart.Install();
         Harmony12.HarmonyInstance.Create("kmc.tests.leaving").Patch(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment).GetMethod("HideOffWeapon"),
@@ -134,7 +134,7 @@ static class Leaving
             table.Until(() => fighters.All(unit => unit.CombatState.CanActInCombat), 12, "everybody may act");
         }
     }
-    private static Kingmaker.Items.ItemEntityWeapon Like(Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon club, string name, Action<Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType> but)
+    internal static Kingmaker.Items.ItemEntityWeapon Like(Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon club, string name, Action<Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType> but)
     {
         var type = Copy(club.Type, table.World.Blueprint<Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType>(name + " type")); but(type);
         return new Kingmaker.Items.ItemEntityWeapon((Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon)Copy(club, table.World.Blueprint<Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon>(name)).Set("m_Type", type));
@@ -146,7 +146,7 @@ static class Leaving
         return to;
     }
 
-    private static UnitEntityData Another(string name, UnitEntityData like, Vector3 at)
+    internal static UnitEntityData Another(string name, UnitEntityData like, Vector3 at)
     {
         var made = table.World.Enemy(name, at.x, at.z);
         made.View.Set("HandsEquipment", System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment)));
@@ -220,8 +220,8 @@ static class Leaving
         if (many > 1) table.Check(Refused(table.Rider, other), "the rider still had reactions when the mod refused the attack on the other");
     }
 
-    private static float Reach(UnitEntityData by, UnitEntityData on) => by.View.Corpulence + on.View.Corpulence + by.GetThreatHand().Weapon.AttackRange.Meters;
-    private static void Stand(UnitEntityData unit, Vector3 at) => table.Moves(unit, at.x, at.z);
+    internal static float Reach(UnitEntityData by, UnitEntityData on) => by.View.Corpulence + on.View.Corpulence + by.GetThreatHand().Weapon.AttackRange.Meters;
+    internal static void Stand(UnitEntityData unit, Vector3 at) => table.Moves(unit, at.x, at.z);
     private static void Faces(float degrees) { table.Mount.Orientation = degrees; table.Mount.View.transform.rotation = Quaternion.Euler(0, degrees, 0); }
 
     // The foe this far inside the rider's reach, with the animal facing it, everybody engaged and nobody's reaction spent.

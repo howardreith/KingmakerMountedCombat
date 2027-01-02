@@ -192,7 +192,7 @@ lab object with in-code defaults), so the switch is the build's own.
 
 ### Scope limits, recorded
 
-- A mounted rider's **spell** rolls (rays, ranged touch) and the cast itself keep native's unpatched answer: with the enemy in the
+- *(Up to 0.3.9; the cast itself is repaired since, see [Spells](#spells-casting-beside-an-enemy-that-reaches-only-the-animal).)* A mounted rider's **spell** rolls (rays, ranged touch) and the cast itself keep native's unpatched answer: with the enemy in the
   band, neither the defensive-casting check (`UnitUseAbility` reads the rider's own `IsEngaged`) nor the roll's provocation
   happens. The mission excludes spell casting; bridging the roll alone would give an attack of opportunity without the
   concentration check that precedes it natively.
@@ -356,6 +356,58 @@ lab object with in-code defaults), so the switch is the build's own.
   scanned that grows with the length of a fight.
 - Native's queue is a set drained once per tick, so several arrows resolved in one tick are one provocation, on foot and mounted
   alike.
+
+## Spells: casting beside an enemy that reaches only the animal
+
+Remediation II, KI05B, 31 December 2026, unreleased. **Checked offline in the game's own rules only; no game was started.**
+
+**The gap.** About a second into a standard-action spell the game asks once whether anybody threatens the caster (`UnitUseAbility.OnTick` 06002734, `CombatState.IsEngaged`). If so it rolls for defensive casting, and a failed roll provokes
+everybody who threatens the caster. An enemy that reaches the animal but not the saddle is not counted, so the rider cast without a roll and without risk. On foot the same enemy at the same gap counts.
+
+**The repair.** That one question is also answered yes when the bow repair above knows of an enemy that holds the rider at the animal's body. If the roll then fails, the game's own request is recorded like a shot's, so that the same
+enemies are asked; a cast that another mod keeps out of the game's queue is not recorded (one exception below). The roll, its difficulty, the exemptions, each reaction and its cost, and the concentration roll after a wound stay the game's. No engagement list is written. Both call sites are bound together or neither
+(`MountedCastingProvocationSeam`); unbound, one warning is logged and casting is as before.
+
+The scenarios use the game's own cast command, rules and reactions, with a spell from a spellbook and its slot. Who is asked to react, in which order and with what answer, each finished attack roll, the reactions left, the slot and the
+actions are compared with fixed values that are the same for a rider and on foot. Each enemy has Combat Reflexes and three reactions a round, which the game itself gave it, so that one asked twice would strike twice; the game's wait of 5.4 seconds
+for new reactions is checked too: it begins with the first reaction and not for an enemy that does not react. An arrow is the game's own weapon attack with its own roll. The table's dice for defence, concentration and the enemies' blows are set; its ray
+is the game's ranged touch roll without the flight. [Main c24da019b](evidence/known-issues-2/casting-scenarios.txt) (0.3.9 and mounted Pounce) fails 15 of 65, all with an enemy that reaches the animal only;
+[this branch](evidence/known-issues-2/casting-scenarios-now.txt) passes all.
+
+| Case | Mounted, now | On foot |
+| --- | --- | --- |
+| Enemy reaches the saddle, the animal, or both; real time and turns | one roll; when it fails one attack on the rider, one reaction paid, one concentration roll; when that fails the spell is lost | the same |
+| Enemy reaches neither | nothing | nothing |
+| Supernatural ability, swift spell | nothing | nothing |
+| Enemy gone before the check | no defensive check; what its leaving provokes is another matter | the same |
+| Two or three enemies | each is asked once and strikes once, those at the saddle first and in the game's own order; one that a condition keeps from reacting pays nothing and stops nobody | each once, in the game's own order |
+| An arrow in the same moment as the failed roll | one attack for both | the same |
+| An arrow alone, enemy at the saddle, the animal or both | one attack | the same |
+| A ray, enemy at the saddle or at both | the cast as above, then one more attack for the ray's roll, if the spell was not lost (a lost one makes no roll) and the enemy has a reaction left | the same |
+| **A ray, enemy at the animal only** | the cast as above, and **nothing** for the ray's roll | **one more attack**, under the same two conditions |
+| What it costs: cast, or lost to a wound | one slot; the rider's standard action as the game charges it; the animal nothing | the same |
+| Enemy sees the rider but not the animal, and reaches the saddle | as usual | does not arise |
+| **Enemy sees the rider but not the animal, and reaches only the animal** | **nothing** | one roll, as anyone it sees |
+| Enemy sees the animal but not the rider | nothing | nothing |
+
+**Three differences remain.**
+
+- *Rays.* The game lets a ray provoke twice, by the cast and by the roll. For an enemy at the animal only, the second chance was left out on purpose. Adding it would match the game on foot exactly; it is an owner decision.
+- *An animal the enemy cannot see.* The game itself decides who reaches the animal, and it does not count an enemy that cannot see it. To cover this the mod would need its own test of reach. An earlier version had one, and it
+  overruled other mods. This stays unsupported, for bows as well.
+- *Reactions to a cast that was defended.* A Magus with Counterstrike strikes whoever casts defensively with success (`MagusController.OnEventDidTrigger` 06009078), and so does Call of the Wild's Spellbreaker, which replaces that method. Both walk the
+  caster's own `EngagedBy`, and the game's `ForceAttackOfOpportunity` asks again whether the attacker holds the caster. An enemy at the animal only fails both, so it does not get this attack; at the saddle and on foot it does. The mod
+  changes neither check; whether and how it could is not examined here. Up to 0.3.9 there was no defensive roll in this case and so no such attack either. Counterstrike was played in the scenarios, Spellbreaker only read.
+
+**A cast that another mod keeps out of the queue.** The game's queue holds a unit once, whatever put it there. Kept out, and the rider queued for something else afterwards: the cast does not count. But if the rider was already in the queue, for getting up
+in the same moment for example, the queue looks the same whether the cast was accepted or kept out. The mod then counts it as a cast, so that a real one is not lost; an enemy at the animal only gets one attack that it would not have had.
+The scenarios show all three cases. No installed mod is known to do this.
+
+**An interrupted refresh.** With a fault thrown inside the game's engagement refresh during the cast, nobody vouches for who is at the body: the game's own answer stands and the cast goes on. Once the refresh works again, so does the check.
+The five sequences of round 24 above, in which another mod's callback clears a unit in the middle of this mod's reading, stay hypothetical: no installed mod does that, and none was reproduced here.
+
+**Not covered.** Items, untouched and not played here: the game exempts potions and wands, and asks for a scroll as for a spell. Spell animations (the table's cast lasts three seconds), Call of the Wild's change of the defensive roll (the roll is called as before),
+and any game run.
 
 ## Reproduction and mutation evidence
 
