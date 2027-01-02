@@ -229,7 +229,7 @@ namespace KingmakerMountedCombat.Diagnostics
             done();
         }
 
-        private static JObject WriteShot(string evidenceRoot, string name, byte[] bytes, JObject row)
+        internal static JObject WriteShot(string evidenceRoot, string name, byte[] bytes, JObject row)
         {
             var folder = Path.Combine(evidenceRoot, "movement-visuals"); Directory.CreateDirectory(folder);
             var file = "sprint5-" + name + ".png";

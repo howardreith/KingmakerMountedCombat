@@ -347,6 +347,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackHead.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackMesh.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackPlan.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.RiderDrawn.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarSave.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarCold.cs" />
@@ -883,6 +884,7 @@
     <Compile Include="Integration\CompanionRenameSheetControl.cs" />
     <Compile Include="Integration\RidingDogTackService.cs" />
     <Compile Include="Integration\MountSaddleService.cs" />
+    <Compile Include="Integration\MountViewParts.cs" />
     <Compile Include="Integration\RidingDogTackTexture.cs" />
     <Compile Include="Integration\RiderMovementAgent.cs" />
     <Compile Include="Logging\IModLogger.cs" />

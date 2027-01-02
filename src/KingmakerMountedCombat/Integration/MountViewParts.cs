@@ -1,0 +1,87 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Kingmaker.View;
+using Kingmaker.Visual;
+using Kingmaker.Visual.MaterialEffects;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // A view keeps lists of its renderers, colliders and materials, and makes them anew from everything below it when it is told that its parts have changed.
+    // A rider's whole view hangs below the mount's, so a mount that gets another armor or saddle while it is ridden would take its rider's parts for its own: it would hide and fade the rider with
+    // itself (an animal swallowed whole, or fallen into a pit after they have parted) and bleed on them. So each time those lists are made, the rider's parts are taken out again.
+    internal static class MountViewParts
+    {
+        private sealed class Ride { internal UnitEntityView Mount, Rider; internal bool Renewed; }
+        private static readonly List<Ride> Rides = new List<Ride>();
+        private const BindingFlags Own = BindingFlags.Instance | BindingFlags.NonPublic;
+        // By name and as plain lists: the mod does not refer to the engine's part for bodies.
+        private static readonly FieldInfo Clicks = typeof(EntityViewBase).GetField("m_Colliders", Own);
+        private static readonly FieldInfo Materials = typeof(StandardMaterialController).GetField("m_Materials", Own);
+        private static readonly FieldInfo Settings = typeof(StandardMaterialController).GetField("m_MaterialSettings", Own);
+
+        // The rider's view hangs below the mount's from here on.
+        internal static void Joined(UnitEntityView mount, UnitEntityView rider) { Forget(mount); if (mount != null && rider != null) Rides.Add(new Ride { Mount = mount, Rider = rider }); }
+
+        private static void Forget(UnitEntityView mount) => Rides.RemoveAll(ride => ride.Mount == null || ride.Rider == null || ride.Mount == mount);
+
+        // Whose rider still hangs below this view. Nobody rides at most moments, and then this is one look at an empty list.
+        private static Ride Of(Component view)
+        {
+            if (Rides.Count == 0 || view == null) return null;
+            foreach (var ride in Rides) if (ride.Mount != null && ride.Rider != null && ride.Mount.gameObject == view.gameObject && ride.Rider.transform.IsChildOf(ride.Mount.transform)) return ride;
+            return null;
+        }
+
+        // The game has made a view's lists of renderers and colliders (EntityViewBase.UpdateCachedRenderersAndColliders).
+        internal static void Listed(EntityViewBase view)
+        {
+            var ride = Of(view); if (ride != null) Unlist(view, ride);
+        }
+
+        // Apart from the hook, which runs for every view of the game: what follows takes memory, and is for a ridden mount only.
+        private static void Unlist(EntityViewBase view, Ride ride)
+        {
+            ride.Renewed = true; var theirs = ride.Rider.transform;
+            var taken = view.Renderers == null ? 0 : view.Renderers.RemoveAll(part => part != null && part.transform.IsChildOf(theirs));
+            if (Clicks?.GetValue(view) is IList clicks) for (var i = clicks.Count - 1; i >= 0; i--) if (clicks[i] is Component part && part != null && part.transform.IsChildOf(theirs)) { clicks.RemoveAt(i); taken++; }
+            // A mount that nobody sees hides all it has just listed: the rider is shown or hidden again as the rider's own view has it.
+            if (taken > 0 && !view.IsVisible && ride.Rider.EntityData != null) ride.Rider.SetVisible(ride.Rider.IsVisible, true);
+        }
+
+        // The game has gathered the materials that fade, glow and turn to stone with a view (StandardMaterialController.ReinitMaterials).
+        internal static void Gathered(StandardMaterialController view)
+        {
+            var ride = Of(view); if (ride == null) return;
+            ride.Renewed = true; var materials = Materials?.GetValue(view) as List<Material>; var settings = Settings?.GetValue(view) as IDictionary; if (materials == null) return;
+            foreach (var part in ride.Rider.GetComponentsInChildren<Renderer>(true)) foreach (var material in part.sharedMaterials) if (material != null) { materials.Remove(material); settings?.Remove(material); }
+        }
+
+        // The game has listed what bleeds with a view (BloodyFaceController.UpdateRenderers).
+        internal static void Bleeds(BloodyFaceController view)
+        {
+            var ride = Of(view); if (ride != null && view.MyRenderers != null) view.MyRenderers = Without(view.MyRenderers, ride.Rider.transform);
+        }
+
+        private static Renderer[] Without(Renderer[] parts, Transform theirs) => System.Array.FindAll(parts, part => part != null && !part.transform.IsChildOf(theirs));
+
+        // Drawn parts in the lists of this view that do not hang below it: another unit's, once the two have parted.
+        internal static int Strays(UnitEntityView view)
+        {
+            var count = 0; if (view == null) return count;
+            if (view.Renderers != null) foreach (var part in view.Renderers) if (part != null && !part.transform.IsChildOf(view.transform)) count++;
+            return count;
+        }
+
+        // Called when the rider's view no longer hangs below the mount's. What the mount gathered during the ride is made anew once more, its outline too.
+        internal static void Parted(UnitEntityView mount, UnitEntityView rider)
+        {
+            if (mount == null) { Forget(null); return; }
+            if (rider != null && rider.transform.IsChildOf(mount.transform)) return;
+            var renewed = Rides.Exists(ride => ride.Mount == mount && ride.Renewed); Forget(mount); var strays = Strays(mount);
+            if (renewed || strays > 0) mount.MarkRenderersAndCollidersAreUpdated();
+            if (strays > 0 && rider != null && !mount.IsVisible && rider.EntityData != null) rider.SetVisible(rider.IsVisible, true);
+        }
+    }
+}

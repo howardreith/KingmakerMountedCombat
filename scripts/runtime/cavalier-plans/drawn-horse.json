@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "name": "drawn-horse",
+  "purpose": "Whether the rider on the Horse is painted, without any pointer on them: before and after what an automatic save does to every unit's picture (shown, hidden, faded in again by the game), with the pair staying mounted, and with the pair let go and put back before it is shown, as on an arrival from the world map; after a ride; after a real Invisibility under which the rider mounts; on foot and mounted again. Each look renders one frame with and without the rider's own body and counts the picture points that change, so an outline over an empty saddle is no rider.",
+  "cases": [
+    "a mounted rider is painted",
+    "an outline alone is no rider",
+    "painted after an automatic save",
+    "painted after an arrival and the next save",
+    "painted after a ride",
+    "Invisibility ends and the rider is painted",
+    "painted on foot and mounted again",
+    "the mount's view keeps none of the rider's materials"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "on", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "healthy", "do": "observe", "units": ["rider"], "seat": "horse-healthy-drawn"},
+    {"id": "outlined", "do": "observe", "units": ["rider"], "seat": "horse-healthy-hover-drawn"},
+    {"id": "save-one", "do": "inject", "unit": "rider", "autosave": "stay"},
+    {"id": "after-one", "do": "observe", "units": ["rider"], "seat": "horse-one-drawn"},
+    {"id": "arrive-two", "do": "inject", "unit": "rider", "autosave": "arrival"},
+    {"id": "arrived-two", "do": "observe", "units": ["rider"], "seat": "horse-arrived-two-drawn"},
+    {"id": "save-two", "do": "inject", "unit": "rider", "autosave": "stay"},
+    {"id": "after-two", "do": "observe", "units": ["rider"], "seat": "horse-two-drawn"},
+    {"id": "outlined-after", "do": "observe", "units": ["rider"], "seat": "horse-after-hover-drawn"},
+    {"id": "arrive-three", "do": "inject", "unit": "rider", "autosave": "arrival"},
+    {"id": "arrived-three", "do": "observe", "units": ["rider"], "seat": "horse-arrived-three-drawn"},
+    {"id": "save-three", "do": "inject", "unit": "rider", "autosave": "stay"},
+    {"id": "after-three", "do": "observe", "units": ["rider"], "seat": "horse-three-drawn"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 6},
+    {"id": "rode", "do": "observe", "units": ["rider"], "seat": "horse-rode-drawn"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "foot", "do": "observe", "units": ["rider"], "seat": "horse-foot-drawn"},
+    {"id": "save-apart", "do": "inject", "unit": "rider", "autosave": "stay"},
+    {"id": "veil", "do": "inject", "unit": "rider", "fact": "525f980cb29bc2240b93e953974cb325"},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "veiled", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "unseen", "do": "observe", "units": ["rider"], "seat": "horse-unseen-drawn"},
+    {"id": "save-veiled", "do": "inject", "unit": "rider", "autosave": "stay"},
+    {"id": "unveil", "do": "inject", "unit": "rider", "remove": "525f980cb29bc2240b93e953974cb325"},
+    {"id": "unveiled", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "seen", "do": "observe", "units": ["rider"], "seat": "horse-seen-drawn"},
+    {"id": "save-last", "do": "inject", "unit": "rider", "autosave": "stay"},
+    {"id": "after-last", "do": "observe", "units": ["rider"], "seat": "horse-last-drawn"},
+    {"id": "off-again", "do": "dismount", "actor": "rider"},
+    {"id": "back-on", "do": "mount", "actor": "rider"},
+    {"id": "held", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "back", "do": "observe", "units": ["rider"], "seat": "horse-back-drawn"}
+  ]
+}

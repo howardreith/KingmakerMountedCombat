@@ -97,7 +97,7 @@ foreach ($row in $manifest.plans) {
         { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear','horse-rear-large','horse-fades','horse-fades-tb' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
         { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','mammoth-fades','mammoth-rear-large','bearboar-bear-saveboth','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|chosen|dwarf|left|pounce|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|mount-refusals|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
+        { $_ -cmatch '^(bearboar|chosen|drawn|dwarf|left|pounce|taken|turnwalk)-|^(saddle-legs|small-saddles|small-enlarged|mount-refusals|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -161,6 +161,8 @@ Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -Inp
 foreach ($case in @('bearboar-bear-reduced','reduce','a second change of a stranger',{ param($s) $s.with.unit = 'second' }), @('bearboar-bear-reduced','reduce','a second change of the same unit',{ param($s) $s.with.unit = 'rider' }),
     @('bearboar-bear-reduced','reduce','a second change that is no fact',{ param($s) $s.with = [pscustomobject]@{ unit = 'riderMount'; hp = 1 } }), @('bearboar-bear-reduced','reduce','two second changes',{ param($s) $s.with | Add-Member fact 'b0793973c61a19744a8630468e8f4174' }),
     @('bearboar-bear-reduced','reduce','a second change beside an unseating',{ param($s) $s | Add-Member unseats $true }), @('bearboar-bear-reduced','companion','a second change on foot',{ param($s) $s | Add-Member with ([pscustomobject]@{ unit = 'riderMount'; remove = '3fca5d38053677044a7ffd9a872d3a0a' }) }),
+    @('drawn-smilodon','arrive-two','an automatic save of another kind',{ param($s) $s.autosave = 'quick' }), @('drawn-smilodon','arrive-two','an automatic save said to be true',{ param($s) $s.autosave = $true }), @('drawn-smilodon','save-apart','an arrival of nobody mounted',{ param($s) $s.autosave = 'arrival' }),
+    @('drawn-smilodon','save-one','an automatic save of an animal',{ param($s) $s.unit = 'riderMount' }), @('drawn-smilodon','save-one','an automatic save beside a fact',{ param($s) $s | Add-Member fact '525f980cb29bc2240b93e953974cb325' }),
     @('mount-refusals','strange','another''s animal to mount',{ param($s) $s.PSObject.Properties.Remove('refuse') }), @('mount-refusals','strange','a rider for a mount',{ param($s) $s.target = 'second' }),
     @('mount-refusals','strange','another''s animal called seatless',{ param($s) $s | Add-Member seatless $true }), @('mount-refusals','own','a seatless animal to mount',{ param($s) $s | Add-Member seatless $true }),
     @('mount-refusals','seatless','seatless said to be false',{ param($s) $s.seatless = $false }), @('mount-refusals','seatless','seatless as a word',{ param($s) $s.seatless = 'yes' }),
