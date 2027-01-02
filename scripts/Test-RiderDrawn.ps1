@@ -54,12 +54,13 @@ Check ((Apart { param($s) $s.facts.mountListsRider = 4 }) -clike '*4 parts*') "a
 Check ((Apart { param($s) $s.facts.mount = $null }) -clike '*not read*') 'an unread mount is refused'
 Check ((Apart { param($s) $s.facts.mount.materials = 0 }) -clike '*says nothing*') 'an empty list is no evidence'
 function Saved([scriptblock]$Change = {}, [bool]$Arrival = $false) {
-    $r = ConvertFrom-Json '{"injected":true,"arrival":false,"save":{"suspendedAt":99,"shownAt":100,"endedAt":110,"seatedAt":110,"seatedHidden":true},"changes":[{"nested":true,"visible":false,"mountVisible":false,"mountGathered":0,"riderFades":0},{"nested":true,"visible":true,"mountVisible":true,"mountGathered":1,"dissolving":3,"riderFades":1},{"nested":true,"visible":true,"mountVisible":true,"mountGathered":1,"dissolving":0,"riderFades":0}]}'
+    $r = ConvertFrom-Json '{"injected":true,"arrival":false,"save":{"suspendedAt":99,"shownAt":100,"endedAt":110,"seatedAt":110,"seatedHidden":true},"changes":[{"f":110,"nested":true,"visible":false,"mountVisible":false,"mountGathered":0,"riderFades":0},{"f":111,"nested":true,"visible":true,"mountVisible":true,"mountGathered":1,"dissolving":3,"riderFades":1},{"f":126,"nested":true,"visible":true,"mountVisible":true,"mountGathered":1,"dissolving":0,"riderFades":0}]}'
     $r.arrival = $Arrival; & $Change $r | Out-Null; Reason { Assert-RiderAutosave $r 'save' $Arrival }
 }
 Check ((Saved {} $true) -ceq '') 'an arrival is accepted'
 Check ((Saved { param($r) $r.changes[1].mountGathered = 0 } $true) -clike '*nothing was tried*') 'an arrival without a gathering during the fade proves nothing'
 Check ((Saved { param($r) $r.changes[0].mountGathered = 1 } $true) -clike '*nothing was tried*') 'a gathering before the fade proves nothing'
+Check ((Saved { param($r) $r.changes = @($r.changes[1], $r.changes[2]) } $true) -clike '*does not begin*') 'a record that missed the first frame is refused'
 Check ((Saved { param($r) $r.changes[2].riderFades = 1 } $true) -clike '*did not end*') 'a fade that never ends is refused'
 Check ((Saved { param($r) $r | Add-Member NoteProperty error 'X: broken' } $true) -clike '*X: broken*') 'a broken record is refused'
 Check ((Saved { param($r) $r.arrival = $false } $true) -clike '*another kind*') 'a save without an arrival is no arrival'
