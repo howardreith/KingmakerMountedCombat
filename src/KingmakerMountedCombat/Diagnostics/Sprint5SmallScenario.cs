@@ -106,7 +106,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The silhouette only marks what stands behind geometry. Another unit standing in front of the subject draws normally, so it is checked by position.
-        private static string BlockingUnit(Vector3 from, Vector3 to, UnitEntityData focus, UnitEntityData rider, UnitEntityData mount)
+        internal static string BlockingUnit(Vector3 from, Vector3 to, UnitEntityData focus, UnitEntityData rider, UnitEntityData mount)
         {
             var line = to - from; line.y = 0f;
             var length = line.magnitude;

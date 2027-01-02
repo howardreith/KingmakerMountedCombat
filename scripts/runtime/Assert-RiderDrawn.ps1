@@ -5,7 +5,7 @@ param($Run, [string]$Mount)
 $looks = @{}
 foreach ($step in @($Run.plan.steps | Where-Object { $_.do -ceq 'observe' })) { $looks[[string]$step.id] = Get-RiderDrawn (Get-KmcPlanRow $Run $step.id) ([string]$step.id) }
 Case 'a mounted rider is painted' {
-    if (-not $looks['healthy'].mounted -or -not $looks['healthy'].facts.nested) { throw 'healthy is no mounted rider.' }
+    foreach ($id in $looks.Keys) { Assert-RiderPlace $looks[$id] $Mount ($id -cne 'foot') $id }
     Assert-RiderPainted $looks['healthy'] $null 'healthy'
 }
 Case 'an outline alone is no rider' {
@@ -25,16 +25,15 @@ Case 'painted after an arrival and the next save' {
 Case 'painted after a ride' { Assert-RiderPainted $looks['rode'] $looks['healthy'] 'rode' }
 Case 'Invisibility ends and the rider is painted' {
     # The control: the game's own Invisibility changes the picture of the body while it lasts, and ends.
-    $veil = @($looks['unseen'].facts.parts | ForEach-Object { $_.materials } | Where-Object { $_.dissolveOn -or $_.petrified -or $_.alpha -lt 1 }).Count
-    if ($veil -eq 0 -and [int]$looks['unseen'].facts.rider.dissolves -eq 0) { throw 'Invisibility did not show on the rider, so it is no control.' }
+    $buff = '525f980cb29bc2240b93e953974cb325'
+    if (@($looks['unseen'].buffs) -cnotcontains $buff -or @($looks['seen'].buffs) -ccontains $buff) { throw 'Invisibility was not there, or did not end.' }
+    if ((Test-RiderVeiled $looks['healthy']) -or -not (Test-RiderVeiled $looks['unseen'])) { throw 'Invisibility did not show on the rider, so it is no control.' }
     Assert-RiderAutosave (Get-KmcPlanRow $Run 'save-apart').result 'save-apart' $false; Assert-RiderAutosave (Get-KmcPlanRow $Run 'save-veiled').result 'save-veiled' $false
     Assert-RiderPainted $looks['seen'] $looks['healthy'] 'seen'
     Assert-RiderAutosave (Get-KmcPlanRow $Run 'save-last').result 'save-last' $false; Assert-RiderPainted $looks['after-last'] $looks['healthy'] 'after-last'
 }
 Case 'painted on foot and mounted again' {
-    if ($looks['foot'].mounted -or $looks['foot'].facts.nested) { throw 'foot is still mounted.' }
     Assert-RiderPainted $looks['foot'] $null 'foot'
-    if (-not $looks['back'].mounted) { throw 'back is not mounted.' }
     Assert-RiderPainted $looks['back'] $looks['healthy'] 'back'
 }
 Case "the mount's view keeps none of the rider's materials" {
