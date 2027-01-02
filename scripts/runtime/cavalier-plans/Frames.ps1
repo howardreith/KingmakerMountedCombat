@@ -51,7 +51,8 @@ function Get-KmcFrameActorsFault($Conditions, [string[]]$Party) {
 # The mods as the game's loader listed them, in their order: each once, with its name and version, and Mounted Combat among them.
 function Assert-KmcFrameMods([string]$Id, $Conditions) {
     $mods = @(Get-KmcPlanField $Conditions 'mods')
-    foreach ($mod in $mods) { $id, $version = $(if ($null -ne $mod) { (Get-KmcPlanField $mod 'id'), (Get-KmcPlanField $mod 'version') } else { $null, $null }); if ($id -isnot [string] -or $version -isnot [string] -or [string]::IsNullOrWhiteSpace($id) -or [string]::IsNullOrWhiteSpace($version)) { throw "$Id lists a mod without its name or version." } }
+    # Read from the property itself: what a function hands back loses a list around one value.
+    foreach ($mod in $mods) { foreach ($field in 'id','version') { $told = $(if ($null -ne $mod) { $mod.PSObject.Properties[$field] }); if ($null -eq $told -or $told.Value -isnot [string] -or [string]::IsNullOrWhiteSpace($told.Value)) { throw "$Id lists a mod without its name or version." } } }
     if (@($mods | Where-Object { $_.id -ceq 'KingmakerMountedCombat' }).Count -ne 1 -or @($mods | ForEach-Object { $_.id } | Sort-Object -Unique).Count -ne $mods.Count) { throw "$Id does not list Mounted Combat and every mod once." }
 }
 
@@ -63,7 +64,7 @@ function Assert-KmcFrameWindow($Run, [string]$Workload, [bool]$Mounted) {
     if ($r.warmup -lt $want.warmup) { throw 'The warm-up was cut short.' }
     if (-not (Test-KmcFrameNames @($r.party | Sort-Object) @($Run.party | Sort-Object))) { throw 'The recorded party is not the plan''s.' }
     $pair = @(if ($Mounted) { 'rider','riderMount' })
-    if (-not (Test-KmcFrameNames @($r.pair | Where-Object { $_ }) $pair)) { throw "The mounted pair is '$(@($r.pair) -join ',')', not '$($pair -join ',')'." }
+    if ($(if ($Mounted) { -not (Test-KmcFrameNames @($r.pair) $pair) } else { $null -ne $r.pair })) { throw "The mounted pair is '$(@($r.pair) -join ',')', not '$($pair -join ',')'." }
     if ($r.camera.drift -gt 0.05 -or $r.camera.turned -gt 0.5 -or $r.camera.zoomed -gt 0.1) { throw 'The camera moved during the window.' }
     foreach ($c in $r.conditions, $r.conditionsAfter) { $fault = Get-KmcFrameActorsFault $c @($Run.party); if ($fault) { throw $fault }; Assert-KmcFrameMods ([string]$Run.request.runId) $c }
     foreach ($field in Get-KmcFrameFixed $r.conditions) { if ((ConvertTo-Json $r.conditions.$field -Compress -Depth 6) -cne (ConvertTo-Json $r.conditionsAfter.$field -Compress -Depth 6)) { throw "The condition $field changed during the run." } }
@@ -171,6 +172,13 @@ function Assert-KmcFrameStack([string]$Id, $Conditions) {
     if ((Get-KmcStackSide $Id) -ceq 'alone') { if ($mods.Count -ne 1) { throw "$Id was to run without another mod, but had $($mods.Count - 1)." } }
     elseif ($mods.Count -lt 2) { throw "$Id was to run beside the machine's mods, but had none." }
     "    $(@($mods | ForEach-Object { $_.id + ' ' + $_.version }) -join ', ')"
+}
+# The mods of a run are all that were switched on: the loader's own list tells of a mod that did not start, which the list of the running ones leaves out.
+function Assert-KmcFrameLoaded([string]$Id, $Conditions, [string]$Evidence) {
+    $mods = @($Conditions.mods)
+    $inventory = Read-KmcJson (Join-Path $Evidence 'runtime-loader-inventory.json'); if ([string]$inventory.runId -cne $Id) { throw "The loader's list belongs to $($inventory.runId), not to $Id." }
+    $on = @(@($inventory.observations.modEntries) | Where-Object { $_.enabled -ne $false }); $off = @($on | Where-Object { $_.active -ne $true }); if ($off.Count) { throw "$Id ran without $(@($off | ForEach-Object { $_.id }) -join ', '), which was switched on." }
+    if (-not (Test-KmcFrameNames @($mods | ForEach-Object { $_.id }) @($on | ForEach-Object { $_.id }))) { throw "$Id tells of other mods than the loader's list." }
 }
 
 # Where each walker of a party was sent, at both ends of the way. A mount goes to the place of its selected rider. Which of the two was selected is the mod's choice and may differ.
