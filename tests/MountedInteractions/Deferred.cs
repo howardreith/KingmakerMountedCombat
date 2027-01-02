@@ -81,8 +81,9 @@ static partial class Overhead
         if (of is MechanicActionBarSlotAbility held && held.Ability != null) foreach (var part in Inside(held.Ability)) yield return part;
     }
 
-    // Every field of the object that says something by itself, with its name; but not what is Unity's own.
-    private static IEnumerable<string> Simple(string whose, object of)
+    // Every field of the object that says something by itself, with its name; but not what is Unity's own. If asked, also which object every other field
+    // holds, and which ones a list holds: that says something in this process only.
+    private static IEnumerable<string> Simple(string whose, object of, bool itself = false)
     {
         foreach (var field in FieldsOf(of))
         {
@@ -99,31 +100,35 @@ static partial class Overhead
             else if (value is sbyte[] numbers) text = string.Join("+", numbers.Select(number => number.ToString()).ToArray());
             // What counts how often something is asked for.
             else if (value != null && (type.Name == "CountingGuard" || type.Name == "CountableFlag")) text = string.Join("+", Simple("", value).ToArray());
+            // The way that is left to go.
+            else if (value is Pathfinding.Path way) text = (itself ? Which(way) + " " : "") + (way.vectorPath == null ? "no way" : string.Join(" ", way.vectorPath.Select(Exact).ToArray()));
+            else if (itself) text = value is System.Collections.ICollection many ? Which(many) + " " + string.Join("+", many.Cast<object>().Select(Which).ToArray()) : Which(value);
             if (text != null) yield return whose + "." + field.Name + "=" + text;
         }
     }
+    private static string Which(object value) => value == null ? "none" : value is ValueType || value is string ? value.ToString() : value.GetType().Name + "#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value).ToString("x");
     private static string Exact(Vector3 at) => at.x.ToString("R") + "," + at.y.ToString("R") + "," + at.z.ToString("R");
 
     // Whatever a fight or a walk consists of: whom and what the player has chosen, whose turn it is and what is left in it, and of every unit its place, its
     // damage, its conditions, buffs, abilities, resources and values, its bar, everything it has paid and still owes, its orders, how it moves and is shown, and
     // its marker with its strength.
-    private static string[] Everything(Func<UnitCommand, string> named = null)
+    private static string[] Everything(Func<UnitCommand, string> named = null, bool itself = false)
     {
-        named = named ?? (order => order.GetType().Name + "#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(order).ToString("x"));
+        named = named ?? Which;
         var all = new List<string> { "selected=" + string.Join("+", Game.Instance.UI.SelectionManager.SelectedUnits.Select(unit => unit.UniqueId).ToArray()), "chosen=" + (Game.Instance.SelectedAbilityHandler?.Ability?.Blueprint.name ?? "nothing"),
             "markers=" + ClickPointerManager.Instance.UnitMarks.Count, "mode=" + Game.Instance.CurrentMode };
         var turn = Game.Instance.TurnBasedCombatController?.CurrentTurn;
         all.Add("turn=" + (turn == null ? "nobody" : turn.Unit.UniqueId));
         if (turn != null)
         {
-            all.AddRange(Simple("turn", turn));
+            all.AddRange(Simple("turn", turn, itself));
             if (turn.ActionsStates != null)
             {
-                all.AddRange(Simple("turn.actions", turn.ActionsStates));
+                all.AddRange(Simple("turn.actions", turn.ActionsStates, itself));
                 foreach (var kind in new[] { "FiveFootStep", "Move", "Standard", "Swift", "Free" })
                 {
                     var action = turn.ActionsStates.Get(kind);
-                    if (action != null) all.AddRange(Simple("turn." + kind, action));
+                    if (action != null) all.AddRange(Simple("turn." + kind, action, itself));
                 }
             }
         }
@@ -133,21 +138,23 @@ static partial class Overhead
             all.Add(id + ".at=" + Exact(unit.Position) + " " + unit.Orientation.ToString("R"));
             all.Add(id + ".damage=" + unit.Damage);
             all.Add(id + ".buffs=" + string.Join("+", unit.Descriptor.Buffs.RawFacts.Select(buff => buff.Blueprint.name).ToArray()));
-            foreach (var buff in unit.Descriptor.Buffs.RawFacts) all.AddRange(Simple(id + "." + buff.Blueprint.name, buff));
+            foreach (var buff in unit.Descriptor.Buffs.RawFacts) all.AddRange(Simple(id + "." + buff.Blueprint.name, buff, itself));
             all.Add(id + ".abilities=" + string.Join("+", unit.Descriptor.Abilities.Enumerable.Select(fact => fact.Blueprint.name + (fact.Active ? "" : " asleep")).ToArray()));
             all.Add(id + ".resources=" + string.Join("+", unit.Descriptor.Resources.PersistantResources.Select(resource => resource.Blueprint.name + ":" + resource.Amount).ToArray()));
             all.Add(id + ".values=" + string.Join("+", ((List<Kingmaker.EntitySystem.Stats.ModifiableValue>)unit.Stats.Get("m_AllStats")).Where(value => value != null).Select(value => value.Type + ":" + value.ModifiedValue).ToArray()));
             all.Add(id + ".bar=" + (unit.UISettings.Slots == null ? "none" : string.Join("+", unit.UISettings.Slots.Select(slot => slot is MechanicActionBarSlotAbility held && held.Ability != null ? held.Ability.Blueprint.name : slot == null || slot is MechanicActionBarSlotEmpty ? "" : slot.GetType().Name).ToArray())));
-            all.AddRange(Simple(id + ".unit", unit));
-            all.AddRange(Simple(id + ".state", unit.Descriptor.State));
-            all.AddRange(Simple(id + ".combat", unit.CombatState));
-            if (unit.View != null) all.AddRange(Simple(id + ".view", unit.View));
+            all.AddRange(Simple(id + ".unit", unit, itself));
+            all.AddRange(Simple(id + ".state", unit.Descriptor.State, itself));
+            if (itself) all.AddRange(Simple(id + ".descriptor", unit.Descriptor, true));
+            if (itself) all.AddRange(Simple(id + ".settings", unit.UISettings, true));
+            all.AddRange(Simple(id + ".combat", unit.CombatState, itself));
+            if (unit.View != null) all.AddRange(Simple(id + ".view", unit.View, itself));
             // A rider has the game's agent, asleep, and the mod's, which moves them.
             if (unit.View != null)
                 foreach (var agent in new[] { unit.View.AgentASP, unit.View.MovementAgent }.Where(agent => agent != null).Distinct())
-                    all.AddRange(Simple(id + "." + agent.GetType().Name, agent).Concat(new[] { id + "." + agent.GetType().Name + ".enabled=" + agent.enabled }));
+                    all.AddRange(Simple(id + "." + agent.GetType().Name, agent, itself).Concat(new[] { id + "." + agent.GetType().Name + ".enabled=" + agent.enabled }));
             all.AddRange(Simple(id + ".paid", unit.CombatState.Cooldown));
-            foreach (var order in Table.Orders(unit)) all.AddRange(new[] { id + ".order=" + named(order) + " " + (order.TargetUnit?.UniqueId ?? (order.Target == null ? "nowhere" : Exact(order.Target.Point))) }.Concat(Simple(id + "." + named(order), order)));
+            foreach (var order in Table.Orders(unit)) all.AddRange(new[] { id + ".order=" + named(order) + " " + (order.TargetUnit?.UniqueId ?? (order.Target == null ? "nowhere" : Exact(order.Target.Point))) }.Concat(Simple(id + "." + named(order), order, itself)));
             ClickPointerManager.Instance.UnitMarks.TryGetValue(unit, out var marker);
             all.Add(id + ".marker=" + (marker == null ? "none" : marker.IsVisible + "/" + marker.gameObject.activeSelf + " " + ((float)marker.Get("m_CurrentTransparency")).ToString("R") + " " + Exact(marker.transform.position)));
         }
@@ -166,8 +173,8 @@ static partial class Overhead
     private static string[] beforeTheLook;
     private static string changedByLooking;
     private static int looks;
-    private static void BeforeTheLook() => beforeTheLook = Everything();
-    private static void AfterTheLook() { looks++; changedByLooking = changedByLooking ?? Difference(beforeTheLook, Everything()); }
+    private static void BeforeTheLook() => beforeTheLook = Everything(null, true);
+    private static void AfterTheLook() { looks++; changedByLooking = changedByLooking ?? Difference(beforeTheLook, Everything(null, true)); }
     private static Action OnlyLooks(Table table, object root)
     {
         Hook(Method(ModType(root, "MountedExplorationObserver"), "Update", 0), nameof(BeforeTheLook), nameof(AfterTheLook));
@@ -438,6 +445,7 @@ static partial class Overhead
     {
         var refusal = pairs.Get("Registry").Call("AdmissionRefusal", Game.Instance.Player, Game.Instance.Player.GameId, rider, mount, 1);
         table.Check(refusal == null, "the two could ride: " + refusal);
+        table.Check(new[] { rider, mount }.All(unit => pairs.Call("ForActor", unit) == null && pairs.Call("ForCommands", unit.Commands) == null), "nothing leads from the two to a pair");
         var all = Enumerable.Range(0, (int)pairs.Get("PairCount")).Select(index => pairs.Call("PairAt", index)).ToArray();
         table.Check((int)pairs.Get("Registry").Get("OwnerCount") == 0 && all.All(Empty), "no pair is left: " + string.Join(", ", all.Select(pair => pair.Get("Relationship").Get("State") + " for " + ((pair.Get("AdmissionRider") as UnitEntityData)?.UniqueId ?? "nobody") + " on " + ((pair.Get("AdmissionMount") as UnitEntityData)?.UniqueId ?? "nothing") + ", owner " + (pair.Get("Relationship").Get("PairOwner") != null) + ", residue " + !(bool)pair.Get("Relationship").Get("Runtime").Get("NoPreparedPairResidue") + ", session " + (pair.Get("AdmissionSession") != null)).ToArray()));
     }
@@ -538,7 +546,13 @@ static partial class Overhead
         table.Check(transitions.Count == 0, "nobody gets on or off unasked: " + string.Join(", ", transitions.ToArray()));
         var choice = Choice(unit);
         table.Check(choice.Ability == null, "nothing is chosen before the click");
-        unit.UISettings.Slots.OfType<MechanicActionBarSlotAbility>().First(held => held.Ability != null && held.Ability.Blueprint == button).OnClick();
+        var place = Array.FindIndex(unit.UISettings.Slots, entry => entry is MechanicActionBarSlotAbility held && held.Ability != null && held.Ability.Blueprint == button);
+        table.Check(place >= 0, "the button is on the bar");
+        var pressed = (MechanicActionBarSlotAbility)unit.UISettings.Slots[place];
+        var inside = Inside(pressed).ToArray();
+        pressed.OnClick();
+        // The player still sees the button there, and not one of the abilities that it stands for.
+        table.Check(ReferenceEquals(unit.UISettings.Slots[place], pressed) && Same(inside, Inside(pressed)), "the button is the same right after the click, and not " + pressed.Ability?.Blueprint.name);
         // A button that asks for a target gets the rider's own animal.
         var on = unit.Descriptor.Pet;
         if (choice.Ability != null) choice.OnClick(on.View.gameObject, on.Position, 0);
@@ -782,8 +796,9 @@ static partial class Overhead
 
         private static readonly List<Sight> placed = new List<Sight>(), setOut = new List<Sight>();
         // Every marker that a unit ever got: one that the game does not know any more may still be there.
-        private static readonly Dictionary<UnitEntityData, List<ClickPointerPrefab>> given = new Dictionary<UnitEntityData, List<ClickPointerPrefab>>();
-        private static ClickPointerPrefab[] Left(UnitEntityData unit) => given.TryGetValue(unit, out var all) ? all.Where(one => one != null).ToArray() : new ClickPointerPrefab[0];
+        // Or only its object may, without the part that makes it a marker.
+        private static readonly Dictionary<UnitEntityData, List<KeyValuePair<ClickPointerPrefab, GameObject>>> given = new Dictionary<UnitEntityData, List<KeyValuePair<ClickPointerPrefab, GameObject>>>();
+        private static IEnumerable<KeyValuePair<ClickPointerPrefab, GameObject>> Left(UnitEntityData unit) => given.TryGetValue(unit, out var all) ? all.Where(one => one.Key != null || one.Value != null) : new KeyValuePair<ClickPointerPrefab, GameObject>[0];
         private readonly List<Sight> seen = new List<Sight>();
         private readonly UnitEntityData[] units;
         private string others;
@@ -805,8 +820,9 @@ static partial class Overhead
         {
             Game.UnitMarks.TryGetValue(unit, out var marker);
             var order = Current(unit);
-            var there = Left(unit).Concat(new[] { marker }).Where(one => one != null).ToArray();
-            return new Sight { Unit = unit, Order = order, Move = unit.Commands.Move, Goal = order == null ? Vector3.zero : order.Target, Marker = marker, Exists = there.Length > 0, At = marker == null ? Vector3.zero : marker.transform.position, Frame = UnityStandIn.Frame, Marked = there.Any(one => one.IsVisible), Active = there.Any(one => one.gameObject.activeSelf),
+            var there = Left(unit).ToList();
+            if (marker != null) there.Add(new KeyValuePair<ClickPointerPrefab, GameObject>(marker, marker.gameObject));
+            return new Sight { Unit = unit, Order = order, Move = unit.Commands.Move, Goal = order == null ? Vector3.zero : order.Target, Marker = marker, Exists = there.Count > 0, At = marker == null ? Vector3.zero : marker.transform.position, Frame = UnityStandIn.Frame, Marked = there.Any(one => one.Key != null && one.Key.IsVisible), Active = there.Any(one => one.Value != null && one.Value.activeSelf),
                 Chosen = Kingmaker.Game.Instance.UI.SelectionManager.SelectedUnits.Any(chosen => chosen == unit || chosen.UniqueId == "Rider" && unit.UniqueId == "Mount"), Strength = marker == null ? 0 : (float)marker.Get("m_CurrentTransparency"), Where = unit.Position };
         }
 
@@ -815,8 +831,8 @@ static partial class Overhead
         {
             if (Game.UnitMarks.TryGetValue(unit, out var marker) && marker != null)
             {
-                if (!given.ContainsKey(unit)) given[unit] = new List<ClickPointerPrefab>();
-                if (!given[unit].Any(one => ReferenceEquals(one, marker))) given[unit].Add(marker);
+                if (!given.ContainsKey(unit)) given[unit] = new List<KeyValuePair<ClickPointerPrefab, GameObject>>();
+                if (!given[unit].Any(one => ReferenceEquals(one.Key, marker))) given[unit].Add(new KeyValuePair<ClickPointerPrefab, GameObject>(marker, marker.gameObject));
             }
             var now = Now(unit);
             if (marker != null && now.At == at) placed.Add(now);
@@ -834,7 +850,7 @@ static partial class Overhead
         {
             UnityStandIn.Message(Game, "Update");
             foreach (var unit in units) seen.Add(Now(unit));
-            others = others ?? Game.UnitMarks.Where(mark => mark.Value != null).Select(mark => mark.Key).Concat(given.Keys.Where(unit => Left(unit).Length > 0)).Where(unit => !units.Contains(unit)).Select(unit => unit.UniqueId).FirstOrDefault();
+            others = others ?? Game.UnitMarks.Where(mark => mark.Value != null).Select(mark => mark.Key).Concat(given.Keys.Where(unit => Left(unit).Any())).Where(unit => !units.Contains(unit)).Select(unit => unit.UniqueId).FirstOrDefault();
         }
 
         private static string Told(Sight[] sights, UnitMoveTo[] orders) => string.Join("; ", sights.Select(sight => "frame " + sight.Frame + " at " + sight.At + (orders.Contains(sight.Order) ? "" : " for another")).ToArray());
@@ -998,19 +1014,19 @@ static partial class Overhead
     // ---- KI12B3: the observer in a fight -----------------------------------------------------------------------------------
 
     private const string Told = "Mounted marker observation";
-    private const string Rests = "the observer rests in a fight", Repeats = "each look tells it again", Charges = "to tell it costs the rider an action", Elsewhere = "the destination is told for the place", Slows = "to tell it slows the mount", SlowsRider = "to tell it slows the rider's own way";
+    private const string Rests = "the observer rests in a fight", Repeats = "each look tells it again", Charges = "to tell it costs the rider an action", Elsewhere = "the destination is told for the place", Slows = "to tell it slows the mount", SlowsRider = "to tell it changes the speed limit of the rider's own agent", Shortens = "to tell it shortens the mount's way";
 
     [Scenario("In a fight the observer tells of a marker nobody ordered: once, of the right order, and no longer when that is over", RealTime, InTurns)]
     private static void ObserverTells(string how) => PlayObserverTells(how);
 
-    [Scenario("A fault in the observer of a fight is noticed", Rests + In + RealTime, Rests + In + InTurns, Repeats + In + RealTime, Repeats + In + InTurns, Charges + In + RealTime, Charges + In + InTurns, Elsewhere + In + InTurns, Slows + In + RealTime, SlowsRider + In + RealTime)]
+    [Scenario("A fault in the observer of a fight is noticed", Rests + In + RealTime, Rests + In + InTurns, Repeats + In + RealTime, Repeats + In + InTurns, Charges + In + RealTime, Charges + In + InTurns, Elsewhere + In + InTurns, Slows + In + RealTime, SlowsRider + In + RealTime, Shortens + In + RealTime)]
     private static void ObserverTellsFault(string item)
     {
         string fault = item.Substring(0, item.IndexOf(In)), how = item.Substring(item.IndexOf(In) + In.Length);
-        Judge(fault, fault == Rests ? "the observer tells of it: 0" : fault == Repeats ? "and does not repeat it" : fault == Charges || fault == Slows || fault == SlowsRider ? "the observer only looks" : "the marker is where it was put last, and not", () => PlayObserverTells(how, (observer, rider) =>
+        Judge(fault, fault == Rests ? "the observer tells of it: 0" : fault == Repeats ? "and does not repeat it" : fault == Charges || fault == Slows || fault == SlowsRider || fault == Shortens ? "the observer only looks" : "the marker is where it was put last, and not", () => PlayObserverTells(how, (observer, rider) =>
         {
             if (fault == Charges) { payer = rider; Hook(Method(observer.GetType(), "ObserveMarkers"), null, nameof(PaysForIt)); }
-            else if (fault == Slows || fault == SlowsRider) Hook(Method(observer.GetType(), "ObserveMarkers"), null, fault == Slows ? nameof(SlowsTheMount) : nameof(SlowsTheRider));
+            else if (fault == Slows || fault == SlowsRider || fault == Shortens) Hook(Method(observer.GetType(), "ObserveMarkers"), null, fault == Slows ? nameof(SlowsTheMount) : fault == SlowsRider ? nameof(SlowsTheRider) : nameof(ShortensTheWay));
             else if (fault == Elsewhere) Hook(Method(observer.GetType(), "Describe"), null, nameof(TellsTheDestination));
             else Hook(Method(observer.GetType(), "Observe", 0), fault == Rests ? nameof(NotInAFight) : nameof(ForgetsWhatItTold));
         }));
@@ -1035,6 +1051,11 @@ static partial class Overhead
     private static void SlowsTheRider(object __instance)
     {
         if ((long)__instance.Get("MarkerAnomalyReportCount") > 0) Game.Instance.State.Units.First(unit => unit.UniqueId == "Rider").View.MovementAgent.MaxSpeedOverride = 2;
+    }
+    private static void ShortensTheWay(object __instance)
+    {
+        var way = Game.Instance.State.Units.First(unit => unit.UniqueId == "Mount").View.AgentASP.Path;
+        if ((long)__instance.Get("MarkerAnomalyReportCount") > 0 && way != null) way.vectorPath[way.vectorPath.Count - 1] += new Vector3(0, 0, 0.5f);
     }
     private static void TellsTheDestination(ref string __result) => __result = System.Text.RegularExpressions.Regex.Replace(__result, @";at=\([^)]*\)(.*;target=)(\([^)]*\))", ";at=$2$1$2");
 
