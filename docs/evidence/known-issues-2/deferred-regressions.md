@@ -30,7 +30,7 @@ Sixty-one of the 83 cases plant one fault in the running mod, or in the game's a
 
 ## What the earlier tests would have let through
 
-Fifty-eight faults were built into the mod, each in a build of its own. Faults 5 to 41 and 43 to 58 are counterexamples of the second review (eight), the third and the fourth (four each), the fifth (five), the sixth, the seventh, the eighth and the ninth (four each), the tenth and the eleventh (five each) and the twelfth (six); fault 42 tests the comparison of everything in reach. Eight faults were played with both groups of tests, and 50, marked "not run", only with the one new case that matters ([record](deferred-regressions-mutations.txt): change, DLL, commands, failing checks). "Earlier" is the component tests (1842), `Test-MarkerOwnershipContracts.ps1` (18) and the 19 scenarios of the mod's updates. "New" is the 19 cases without a planted fault; only the second failure while a pair is taken apart was played with a case that plants one.
+Sixty-three faults were built into the mod, each in a build of its own. Faults 5 to 41 and 43 to 63 are counterexamples of the second review (eight), the third and the fourth (four each), the fifth (five), the sixth, the seventh, the eighth and the ninth (four each), the tenth and the eleventh (five each), the twelfth (six) and the thirteenth (five); fault 42 tests the comparison of everything in reach. Eight faults were played with both groups of tests, and 55, marked "not run", only with the one new case that matters ([record](deferred-regressions-mutations.txt): change, DLL, commands, failing checks). "Earlier" is the component tests (1842), `Test-MarkerOwnershipContracts.ps1` (18) and the 19 scenarios of the mod's updates. "New" is the 19 cases without a planted fault; only the second failure while a pair is taken apart was played with a case that plants one.
 
 | Fault | Earlier tests | New tests |
 | --- | --- | --- |
@@ -90,6 +90,11 @@ Fifty-eight faults were built into the mod, each in a build of its own. Faults 5
 | The observer writes the frame of a marker anew at each look | not run | fails: the observer does more than look |
 | The first reading of a bar takes away an ability that is not on it | not run | fails: the player's arrangement is not left as it is |
 | The observer begins its line twice | not run | fails: the line has more than belongs to it |
+| A marker is written down when its move only joins the queue | not run | fails: the mod has a marker written down that the game never placed |
+| The button keeps the Mount ability after the first click that follows a load | not run | fails: the click does not leave the button as it is |
+| To give the ability to mount back leads another one to the pet | not run | fails: somebody has another pet than they had |
+| A move that waited is not the player's any more when it gets its turn | not run | fails: the move is not the player's |
+| An entry of the bar is gone for one update before the button is in its place | not run | fails: the player's arrangement does not stay |
 | The observer takes another order of the same kind for the one it has told of | not run | fails: the next order is not told |
 | A second failure while a pair is taken apart, beside the one that the case plants (an end nobody hears of) | not run | fails: another error than the expected one is reported |
 
