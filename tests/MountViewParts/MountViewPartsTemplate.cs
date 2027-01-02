@@ -32,7 +32,7 @@ namespace UnityEngine
     public class Material : Object { public bool DissolveOn; public float Dissolve; }
     public class Renderer : Component { public bool enabled = true; private readonly Material[] own = { new Material() }; public bool Broken;
         public Material[] sharedMaterials { get { if (Broken) throw new InvalidOperationException("broken part"); return own; } } }
-    public class Collider : Component { }
+    public class Collider : Component { public bool enabled = true; }
 }
 namespace Kingmaker.View
 {
@@ -41,13 +41,14 @@ namespace Kingmaker.View
         private readonly List<Collider> m_Colliders = new List<Collider>();
         public List<Renderer> Renderers = new List<Renderer>(); public object EntityData = new object(); public bool IsVisible = true; public int Shown;
         public int Clicks => m_Colliders.Count;
-        public void UpdateCachedRenderersAndColliders()
+        public void UpdateCachedRenderersAndColliders(bool updateVisibility = true)
         {
+            if (Trial.Repaired) MountViewParts.Listing(this, updateVisibility);
             Renderers.Clear(); Renderers.AddRange(GetComponentsInChildren<Renderer>(true)); m_Colliders.Clear(); m_Colliders.AddRange(GetComponentsInChildren<Collider>(true));
-            if (!IsVisible) foreach (var part in Renderers) part.enabled = false;
+            if (updateVisibility && !IsVisible) { foreach (var part in Renderers) part.enabled = false; foreach (var part in m_Colliders) part.enabled = false; }
             if (Trial.Repaired) MountViewParts.Listed(this);
         }
-        public void SetVisible(bool visible, bool force) { Shown++; IsVisible = visible; foreach (var part in Renderers) part.enabled = visible; }
+        public void SetVisible(bool visible, bool force) { Shown++; IsVisible = visible; foreach (var part in Renderers) part.enabled = visible; foreach (var part in m_Colliders) part.enabled = visible; }
     }
     public class UnitEntityView : EntityViewBase { public bool Due; public void MarkRenderersAndCollidersAreUpdated() { Due = true; } }
 }
@@ -128,7 +129,12 @@ namespace KingmakerMountedCombat.Integration
 
             // A hidden mount hides what it lists; the rider is set back to their own state, shown or hidden.
             foreach (var seen in new[] { true, false }) { now[0].View.SetVisible(seen, true); now[1].View.IsVisible = false; now[1].Refresh(); Check(now[0].Body.enabled == seen && !now[1].Body.enabled, "a hidden mount leaves the rider " + (seen ? "shown" : "hidden, as the rider's own view says")); now[1].View.IsVisible = true; }
-            now[0].View.SetVisible(true, true); now[0].Leave(now[1]);
+            // Parts of the rider that are off for a reason of their own stay off, and those that are on stay on; also when the game leaves visibility alone.
+            var off = new GameObject(); var spare = new Renderer { gameObject = off, enabled = false }; off.Parts.Add(spare); off.transform.SetParent(now[0].View.transform); var click = now[0].View.GetComponentsInChildren<Collider>(true)[0];
+            now[0].Refresh(); now[0].View.SetVisible(true, true); spare.enabled = false; now[1].View.IsVisible = false; now[0].View.Shown = 0; now[1].Refresh();
+            Check(now[0].Body.enabled && !spare.enabled && click.enabled && now[0].View.Shown == 0, "a hidden mount leaves every single part of the rider as it was");
+            now[1].View.UpdateCachedRenderersAndColliders(false); Check(now[0].Body.enabled && !spare.enabled, "and so does a listing that leaves visibility alone");
+            now[1].View.IsVisible = true; now[0].Leave(now[1]);
             Check(now[1].Look.Held == 1 && MountViewParts.Strays(now[1].View) == 0 && now[0].Painted, "after the parting nothing of the rider is left with the mount");
             var other = new Unit(); var passenger = new Unit(); passenger.View.transform.SetParent(other.View.transform); other.Refresh(); Check(other.Look.Held == 2, "a view nobody rides keeps the game's own lists");
 
@@ -145,7 +151,7 @@ namespace KingmakerMountedCombat.Integration
             var ill = new Unit(); var bearer = new Unit(); ill.Mount(bearer); ill.Body.Broken = true; var thrown = false;
             try { MountViewParts.Gathered(bearer.Look); MountViewParts.Gathered(bearer.Look); MountViewParts.Joined(bearer.View, ill.View); } catch { thrown = true; }
             Check(!thrown && told == 1, "a fault never reaches the game and is told once");
-            Console.WriteLine("MOUNT VIEW PARTS PASS=" + passed + " FAIL=" + failed); return failed == 0 && passed == 17 ? 0 : 1;
+            Console.WriteLine("MOUNT VIEW PARTS PASS=" + passed + " FAIL=" + failed); return failed == 0 && passed == 19 ? 0 : 1;
         }
     }
 }

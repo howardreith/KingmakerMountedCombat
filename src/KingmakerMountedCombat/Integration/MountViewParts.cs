@@ -16,7 +16,7 @@ namespace KingmakerMountedCombat.Integration
     // that look was a faded one, and the rider stayed invisible in the saddle.
     internal static class MountViewParts
     {
-        private sealed class Ride { internal UnitEntityView Mount, Rider; internal bool Renewed; }
+        private sealed class Ride { internal UnitEntityView Mount, Rider; internal bool Renewed; internal Dictionary<Component, bool> Were; }
         private static readonly List<Ride> Rides = new List<Ride>();
         private const BindingFlags Own = BindingFlags.Instance | BindingFlags.NonPublic;
         // By name and as plain lists: the mod does not refer to the engine's part for bodies.
@@ -57,6 +57,21 @@ namespace KingmakerMountedCombat.Integration
             return null;
         }
 
+        // The game is about to make those lists anew. A mount that nobody sees then hides all it has listed, its rider's parts too, so what each of them was is kept until after that.
+        internal static void Listing(EntityViewBase view, bool updateVisibility)
+        {
+            try { var ride = Of(view); if (ride != null) Keep(view, ride, updateVisibility); } catch (Exception exception) { Fault(exception); }
+        }
+
+        private static void Keep(EntityViewBase view, Ride ride, bool updateVisibility)
+        {
+            ride.Were = null; if (!updateVisibility || view.IsVisible) return;
+            var were = new Dictionary<Component, bool>();
+            foreach (var part in ride.Rider.GetComponentsInChildren<Renderer>(true)) if (part != null) were[part] = part.enabled;
+            foreach (var part in ride.Rider.GetComponentsInChildren<Collider>(true)) if (part != null) were[part] = part.enabled;
+            ride.Were = were;
+        }
+
         // The game has made a view's lists of renderers and colliders (EntityViewBase.UpdateCachedRenderersAndColliders).
         internal static void Listed(EntityViewBase view)
         {
@@ -67,10 +82,11 @@ namespace KingmakerMountedCombat.Integration
         private static void Unlist(EntityViewBase view, Ride ride)
         {
             ride.Renewed = true; var theirs = ride.Rider.transform;
-            var taken = view.Renderers == null ? 0 : view.Renderers.RemoveAll(part => part != null && part.transform.IsChildOf(theirs));
-            if (Clicks?.GetValue(view) is IList clicks) for (var i = clicks.Count - 1; i >= 0; i--) if (clicks[i] is Component part && part != null && part.transform.IsChildOf(theirs)) { clicks.RemoveAt(i); taken++; }
-            // A mount that nobody sees hides all it has just listed: the rider is shown or hidden again as the rider's own view has it.
-            if (taken > 0 && !view.IsVisible && ride.Rider.EntityData != null) ride.Rider.SetVisible(ride.Rider.IsVisible, true);
+            view.Renderers?.RemoveAll(part => part != null && part.transform.IsChildOf(theirs));
+            if (Clicks?.GetValue(view) is IList clicks) for (var i = clicks.Count - 1; i >= 0; i--) if (clicks[i] is Component part && part != null && part.transform.IsChildOf(theirs)) clicks.RemoveAt(i);
+            // Each part of the rider is again what it was, and nothing is shown that was not.
+            var were = ride.Were; ride.Were = null;
+            if (were != null) foreach (var was in were) { if (was.Key is Renderer drawn && drawn != null) drawn.enabled = was.Value; else if (was.Key is Collider clicked && clicked != null) clicked.enabled = was.Value; }
         }
 
         // The game has gathered the materials that fade, glow and turn to stone with a view (StandardMaterialController.ReinitMaterials).
@@ -109,7 +125,6 @@ namespace KingmakerMountedCombat.Integration
             if (rider != null && rider.transform.IsChildOf(mount.transform)) return;
             var renewed = Rides.Exists(ride => ride.Mount == mount && ride.Renewed); Forget(mount); var strays = Strays(mount);
             if (renewed || strays > 0) mount.MarkRenderersAndCollidersAreUpdated();
-            if (strays > 0 && rider != null && !mount.IsVisible && rider.EntityData != null) rider.SetVisible(rider.IsVisible, true);
         }
     }
 }

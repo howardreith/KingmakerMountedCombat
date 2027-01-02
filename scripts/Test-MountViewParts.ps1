@@ -28,6 +28,8 @@ foreach ($hook in @('Kingmaker.Visual.BloodyFaceController','UpdateRenderers',0x
     Check ($method.Name -ceq $hook[1] -and $method.DeclaringType.FullName -ceq $hook[0] -and $hooks.Contains("PatchExact(typeof($($hook[0])), `"$($hook[1])`", $token,") -and
         $hooks -cmatch "void $($hook[3])\([^)]*\) => MountViewParts\.$($hook[4])\(__instance\);") "the hook behind $($hook[1])"
 }
+Check ($hooks -cmatch 'ViewListingPrefix\(Kingmaker\.View\.EntityViewBase __instance, bool updateVisibility\) => MountViewParts\.Listing\(__instance, updateVisibility\);' -and
+    (@($game.ManifestModule.ResolveMethod(0x06001768).GetParameters() | ForEach-Object { $_.Name }) -join ',') -ceq 'updateVisibility') 'the hook before UpdateCachedRenderersAndColliders names the game''s own argument'
 $pair = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/KingmakerMountedPairRuntime.cs'))
 Check ($pair -cmatch 'riderAttachmentLease\.Acquire\(riderView\.transform, positionAnchor\);[\s\S]{0,300}?MountViewParts\.Joined\(mountView, riderView\);') 'a pair that joins is told'
 Check ($pair -cmatch 'riderAttachmentLease\.Restore\(\);[\s\S]{0,700}?MountViewParts\.Parted\(mountView, ') 'a pair that parts is told'
