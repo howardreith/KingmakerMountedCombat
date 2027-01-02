@@ -97,14 +97,28 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var animal = (string)into["linked"]; var from = Time.frameCount; var since = elapsedSeconds;
             CharBuildSelectorItem Row() => CavalierPublicSteps.Rows(ui).FirstOrDefault(row => ReferenceEquals(row.CharacterClass, graph.Class));
-            bool Ready() => PublicWindowShown(ui) && !CavalierPublicSteps.Settling(ui) && Row() != null && !string.IsNullOrEmpty(animal) && level.Preview.Pet?.UniqueId == animal;
+            // The copy names the animal by its id. It finds no unit by it while the window is open (PlanNextSight), so that is written down and not waited for.
+            bool Ready() => PublicWindowShown(ui) && !CavalierPublicSteps.Settling(ui) && Row() != null && !string.IsNullOrEmpty(animal) && level.Preview.PetUniqueId == animal;
             while (owns() && !Ready() && elapsedSeconds - since < 20) { PlanTick(since, 30, "the window of the next level"); yield return null; }
             yield return null;
             if (!owns()) throw new InvalidOperationException("The window of the next level was replaced");
             var shown = Row();
             into["settled"] = Ready(); into["waited"] = Time.frameCount - from;
-            into["shown"] = shown != null && CavalierPublicSteps.Clickable(shown);   // the class as it stands in the list the player sees
+            // The list asks the character himself, the click asks the copy: a class can stand there as free and still not be taken.
+            into["shown"] = shown != null && CavalierPublicSteps.Clickable(shown);
             into["click"] = graph.Class.MeetsPrerequisites(level.Preview, level.State);
+            into["judged"] = PlanNextSight(level, animal);
+        }
+
+        // Where the new animal stands for the game at this moment, and what the copy in the window finds of it. The game makes no unit while the level window is open:
+        // until it is closed the animal waits in the creation queue and no id leads to it.
+        private static JObject PlanNextSight(LevelUpController level, string animal)
+        {
+            var game = Game.Instance;
+            return new JObject {
+                ["mode"] = game.CurrentMode.ToString(), ["found"] = level.Preview.Pet?.UniqueId,
+                ["waiting"] = game.EntityCreator.CreationQueue.Count(entry => entry.Entity is UnitEntityData && entry.Entity.UniqueId == animal), ["unit"] = game.State.Units.All.Count(unit => unit.UniqueId == animal),
+                ["spawned"] = new JArray(level.Preview.Progression.Features.Enumerable.SelectMany(value => value.SelectComponents<AddPet>()).Select(source => (object)CavalierExistingPetPrerequisite.SpawnedPetId(source)).ToArray()) };
         }
 
         // Another ability of his own, put by the player where Mount stood before the retraining. The place has to be free: nothing is covered.

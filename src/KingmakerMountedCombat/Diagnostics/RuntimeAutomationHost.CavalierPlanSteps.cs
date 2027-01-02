@@ -2344,7 +2344,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 subject = unit;
                 HoldBuilder(ui, own, subject);
                 // What the game's own window has to go on in the frame it opens the next level: the character, and the copy it makes of him.
-                if (build.Levels.Count > 0) nextLevels.Add(new JObject { ["level"] = next.State.NextLevel, ["linked"] = next.Unit.PetUniqueId, ["copy"] = next.Preview.PetUniqueId,
+                // It was opened by the level before, or, where this level was opened already, by the event of the level-up button.
+                if (build.Levels.Count > 0) nextLevels.Add(new JObject { ["level"] = next.State.NextLevel, ["by"] = nextLevels.Count != 0 && (int)nextLevels.Last["level"] == next.State.NextLevel ? "button" : "level", ["linked"] = next.Unit.PetUniqueId, ["copy"] = next.Preview.PetUniqueId,
                     ["row"] = graph.Class.MeetsPrerequisites(next.Unit, next.State) });
             }
             var ended = false;
@@ -2381,7 +2382,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;
-                    // The click is judged on the copy, on which the new animal is found from this frame on.
+                    // The click is judged on the copy. It has the id of the new animal, which the game creates only when the window is closed.
                     if (!ended && Owns())
                     {
                         if (further == null) nextLevels.Last["click"] = graph.Class.MeetsPrerequisites(own.Preview, own.State);

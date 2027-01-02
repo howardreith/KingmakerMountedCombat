@@ -38,6 +38,14 @@ Case 'KI10A1 the second level opens with the link to the new animal, and Cavalie
             foreach ($who in 'linked','copy') { if ([string]$window.$who -cne $way.animal) { throw "$step opened level 2 without the link to the new animal ($who)." } }
             foreach ($when in 'row','settled','shown','click') { if ((Get-KmcPlanField $window $when) -isnot [bool] -or !$window.$when) { throw "$step bars Cavalier at level 2 ($when)." } }
         }
+        # The window the game opens by itself stands before the animal is made, the one opened again behind it. Without that the run does not show the case.
+        for ($k = 0; $k -lt $count; $k++) {
+            $by = $(if ($k -eq 0) { 'level' } else { 'button' }); $seen = Get-KmcPlanField $way.windows[$k] 'judged'
+            if ([string](Get-KmcPlanField $way.windows[$k] 'by') -cne $by -or $null -eq $seen) { throw "$step, window $($k + 1), was opened by '$(Get-KmcPlanField $way.windows[$k] 'by')', not by the $by, or does not say where the animal stood." }
+            $waiting = Get-KmcPlanField $seen 'waiting'; $unit = Get-KmcPlanField $seen 'unit'; $found = [string](Get-KmcPlanField $seen 'found')
+            if ($waiting -ne (1 - $k) -or $unit -ne $k -or $found -cne $(if ($k -eq 0) { '' } else { $way.animal })) { throw "$step, window $($k + 1): the new animal waits $waiting time(s), is there $unit time(s) and is found as '$found'." }
+            if ((@(Get-KmcPlanField $seen 'spawned') -join '+') -cne $way.animal) { throw "$step, window $($k + 1), names the granted $(@(Get-KmcPlanField $seen 'spawned') -join '+'), not the new animal." }
+        }
     }
     if ((Get-Retraining 'to-smilodon').animal -ceq (Get-Retraining 'second-smilodon').animal) { throw 'Both retrainings name the same animal.' }
 }

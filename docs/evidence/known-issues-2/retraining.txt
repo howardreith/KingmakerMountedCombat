@@ -1,10 +1,23 @@
-After a retraining, and the choices of a level (KI10A), offline on the development machine, 31 December 2026 and 1 January 2027. No game started.
+After a retraining, and the choices of a level (KI10A), offline on the development machine, 31 December 2026 and 1 January 2027. One game was played, on OLD LAPTOP; it is named below.
 
 Released main c24da019bf86d30ce720c542eb220b54a1e83ce2 has none of these repairs. What it does was seen in games and is recorded in docs/CURRENT-KNOWN-ISSUES.md
 under release 0.3.7: Cavalier barred at the next level until the window is closed, and a Mount button that has to be put back by hand.
 
+In a game, once, and it failed:
+  cav08-plan-bearboar-smilodon-saveretrain-01, OLD LAPTOP, 1 January 2027, commit 4eb258c60cd12694dbffa93e62e465cfa604c838, DLL 5564620fd72d21f8b15185d63bc189b05f77220ef0cbaab6c22bfc6c0a8ebc61,
+  result 53180427334: test-failed in the step to-smilodon. "The native builder refused the class CavalierClass at 2; alignment=TrueNeutral; failing=CavalierExistingPetPrerequisite".
+  The run shows: the Druid's level was taken with the Smilodon. When the game opened level 2, the character and the window's copy of him were both linked to the new animal, and the list offered
+  Cavalier (it asks the character). The copy, which the click asks, still refused Cavalier 704 frames later, with the window open all the time. Nothing after that step was played.
+  The cause, read in the game's code: while the level window is open the game makes no unit (EntityCreationController is not among the controllers of FullScreenUi). The new animal stays in its
+  creation queue until the window is closed. The copy is made from saved data and has only the animal's id, and no id leads to an animal that is still to be made. The rule took that for a lost link.
+  The run did not write down where the animal stood; the plan now does. The offline table had asked the character, who holds the animal itself, and not the copy. That is why it passed.
+  Repaired since: an animal in the creation queue counts as the linked one, if it is the only one there with that id and is not given up again. It has to pass every check a found one has to pass.
+  This has not run in a game.
+
 On this branch:
-  Test-CavalierBond.ps1              550 checks of the bond pass: the link that is right before the game opens the next level, for any companion that can go on growing, one that
+  Test-CavalierBond.ps1              636 checks of the bond pass: the window's copy of a retrained character, with ids alone, knows the animal that is still to be made, takes Cavalier and continues
+                                     the animal (46 of these checks fail on the build that was played); it admits nothing if the animal is not in the queue, is there twice, is destroyed,
+                                     is of another kind, has another master or none, or is not the one its source brought; the link that is right before the game opens the next level, for any companion that can go on growing, one that
                                      cannot be ridden among them; no link for another rank, a companion that cannot grow, one of somebody else, or while a save is written;
                                      none either while another living animal of his, or a second unit with the animal's id, waits on the bench; one feature with two animals admits nothing
   Test-CavalierSword.ps1              29 and 168 pass: the second list shows every weapon as blocked while none can be taken, as free after Back; the ordinary feat's list as before
@@ -12,10 +25,10 @@ On this branch:
                                      with the repair each tab shows its own. A fighter without a Cavalier level sees what the game shows.
                                      A chooser that ignores prerequisites beside the withdrawn Mounted Shield: see KI10A4 below.
   Test-CavalierSupreme.ps1            80 and 46 pass: either new patch made impossible by another mod leaves out its own group only
-  Test-SaveRetrainReader.ps1          97 pass: the readers of the plan bearboar-smilodon-saveretrain and of its load accept a sound record and name the spoiled or foreign ones,
+  Test-SaveRetrainReader.ps1         109 pass: the readers of the plan bearboar-smilodon-saveretrain and of its load accept a sound record and name the spoiled or foreign ones,
                                      among them a stale Mount button, two of them, one cast by somebody else, one beyond the first free place, a change on the other
                                      rider's bar that was mended before the save, a lost link, a wrong rank, and a bar that changed over the load
-  the plan engine's own steps        204 pass: among them the level window that does not close, fails while it closes, opens again with a failing listener, or opens for
+  the plan engine's own steps        217 pass: among them the level window that does not close, fails while it closes, opens again with a failing listener, or opens for
                                      somebody else: an early end closes the run's own window once and never another one
                                      a level replaced within the very call that opened it is not taken for the run's own, and the list of classes in somebody
                                      else's open window stays as it is until that window is closed
@@ -31,6 +44,6 @@ KI10A4, with the game's own level-up controller and choices. Another mod takes M
     other choices                               the same before and after
 
 Not shown here:
-  the plan bearboar-smilodon-saveretrain and its load have not run in a game yet
+  Cavalier taken at that next level in a game, and anything behind it: the rest of the plan bearboar-smilodon-saveretrain, and the load of its save
   a save with a Paw from an older version: none is available on either machine, so this check stays incomplete
   a character retrained while in reserve, and the window under a hand on the mouse

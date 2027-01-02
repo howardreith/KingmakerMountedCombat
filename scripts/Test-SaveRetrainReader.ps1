@@ -20,14 +20,15 @@ function New-Preview([string]$Id, [string]$Order, [string]$Animal) { return @{ c
 # The one companion as the game stores it on both sides, and the one placement of a new button: place 0 was taken, 1 is the first free one.
 function New-Owned([string]$Id, [string]$Animal, [int]$Level, [string]$Kind = $cat) { return @{ id = $Animal; blueprint = $Kind; feature = '126712ef923ab204983d6f107629c895'; ownerLevel = $Level; rank = $Level; level = 3; ownership = @{ owner = $Id; petId = $Animal; spawnedId = $Animal; masterId = $Id; master = $Id; sources = 1; active = $true; ofOwner = @($Animal) } } }
 function New-Placed { return @(@{ index = 1; frame = 100; bar = @('x') + @('') * 13 }) }
-function New-Window([string]$Animal) { return @{ level = 2; linked = $Animal; copy = $Animal; row = $true; settled = $true; shown = $true; click = $true } }
+function New-Window([string]$Animal, [switch]$Again) { return @{ level = 2; by = $(if ($Again) { 'button' } else { 'level' }); linked = $Animal; copy = $Animal; row = $true; settled = $true; shown = $true; click = $true
+    judged = @{ mode = 'FullScreenUi'; found = $(if ($Again) { $Animal } else { $null }); waiting = [int](-not $Again); unit = [int][bool]$Again; spawned = @($Animal) } } }
 # What one filled level wrote down about its list of companions.
 function New-Filled([string]$Order, $Choices) {
     $list = $(if ($Order -ceq 'Paw') { 'CavalierPawMountSelection' } else { 'CavalierMountSelection' }); $level = @{ nextLevel = 2; class = 'CavalierClass'; choices = $Choices; ($list + 'Offered') = @('CavalierMountContinue') }
     $level[$list + 'IllegalAttempts'] = @(@($script:KmcPlanMounts.Keys) + @(if ($Order -ceq 'Paw') { 'ContinueRidingDog' }) | ForEach-Object { @{ name = "CavalierMount$_"; accepted = $false } }); return $level
 }
 function New-Way([string]$Step, [string]$Id, [string]$Order, [string]$Old, [string]$Animal, $Bars, [switch]$Closed) {
-    $choices = @("CavalierOrderSelection=CavalierOrder${Order}Progression", $(if ($Order -ceq 'Paw') { 'CavalierPawMountSelection=CavalierMountContinue' } else { 'CavalierMountSelection=CavalierMountContinue' })); $last = New-Window $Animal; $windows = @($last); $last.previews = @(New-Preview $Id $Order $Animal)
+    $choices = @("CavalierOrderSelection=CavalierOrder${Order}Progression", $(if ($Order -ceq 'Paw') { 'CavalierPawMountSelection=CavalierMountContinue' } else { 'CavalierMountSelection=CavalierMountContinue' })); $last = New-Window $Animal -Again:$Closed; $windows = @($last); $last.previews = @(New-Preview $Id $Order $Animal)
     if ($Closed) {
         $first = New-Window $Animal; $first.tried = New-Filled $Order $choices; $first.closed = @{ unit = (New-Person $Id 1 0 $Order $Animal); animals = @($Animal); due = $true }; $first.filled = @{ index = 12; id = $other; button = 1 }
         $last.previews = @((New-Preview $Id $Order $Animal), (New-Preview $Id $Order $Animal)); $windows = @($first, $last)
@@ -63,6 +64,12 @@ Try-Run 'a link to the animal he gave up' 'to-smilodon opened level 2 without th
 Try-Run 'a retraining that kept the animal' 'to-smilodon brought no new animal' { (Row 'to-smilodon').mount = @('horse', 'horse') }
 Try-Run 'Cavalier barred when the level opens' 'to-smilodon bars Cavalier at level 2 (row)' { (Row 'to-smilodon').nextLevels[0].row = $false }
 Try-Run 'Cavalier barred when it is clicked' 'second-smilodon bars Cavalier at level 2 (click)' { (Row 'second-smilodon').nextLevels[0].click = $false }
+Try-Run 'a new animal that was made before the window opened' 'second-smilodon, window 1: the new animal waits 0 time(s), is there 1 time(s)' { $seen = (Row 'second-smilodon').nextLevels[0].judged; $seen.waiting = 0; $seen.unit = 1; $seen.found = 'cat-two' }
+Try-Run 'a new animal that is nowhere' 'to-smilodon, window 1: the new animal waits 0 time(s), is there 0 time(s)' { (Row 'to-smilodon').nextLevels[0].judged.waiting = 0 }
+Try-Run 'a new animal still not made after the window was closed' 'to-smilodon, window 2: the new animal waits 1 time(s)' { $seen = (Row 'to-smilodon').nextLevels[1].judged; $seen.waiting = 1; $seen.unit = 0; $seen.found = $null }
+Try-Run 'a window that does not say where the animal stood' 'to-smilodon, window 2, was opened by' { (Row 'to-smilodon').nextLevels[1].judged = $null }
+Try-Run 'a window opened again by the level before' 'to-smilodon, window 2, was opened by' { (Row 'to-smilodon').nextLevels[1].by = 'level' }
+Try-Run 'a copy whose grant names the old animal' 'second-smilodon, window 1, names the granted horse' { (Row 'second-smilodon').nextLevels[0].judged.spawned = @('horse') }
 Try-Run 'a window that was never opened again' 'to-smilodon opened the next level 1 time(s), not 2' { (Row 'to-smilodon').nextLevels = @((Row 'to-smilodon').nextLevels[1]) }
 Try-Run 'a first window that was not filled' 'The level was not filled twice' { (Row 'to-smilodon').nextLevels[1].previews = @((Row 'to-smilodon').nextLevels[1].previews[0]) }
 Try-Run 'a filled level that is not complete' 'Window 1 is no complete level of Cavalier' { (Row 'to-smilodon').nextLevels[1].previews[0].complete = $false }

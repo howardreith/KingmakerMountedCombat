@@ -261,7 +261,7 @@ public static class CavalierPlanProbe
         };
         Func<IEnumerator, string> finish = steps => { try { while (steps.MoveNext()) { } return null; } catch (InvalidOperationException error) { return error.Message; } };
         Check(finish(start(0)) == null && commits == 3 && cancelled.Count == 0 && closings == 0 && !open() && released(), "a retraining commits each successor its own commit opened, and cancels nothing");
-        Check(next.Count == 2 && next.All(row => (bool)row["row"] && (bool)row["click"]) && (int)next[0]["level"] == 2 && (int)next[1]["level"] == 3 && asked.Count == 4, "a retraining writes down for each further level whether the class can be taken, on the character and a frame later on the copy: " + next.ToString(Newtonsoft.Json.Formatting.None));
+        Check(next.Count == 2 && next.All(row => (bool)row["row"] && (bool)row["click"] && (string)row["by"] == "level") && (int)next[0]["level"] == 2 && (int)next[1]["level"] == 3 && asked.Count == 4, "a retraining writes down for each further level whether the class can be taken, on the character and a frame later on the copy: " + next.ToString(Newtonsoft.Json.Formatting.None));
         var lost = start(0); lost.MoveNext(); object successor = builder.LevelUpController; ((IDisposable)lost).Dispose();
         Check(commits == 1 && cancelled.Count == 1 && ReferenceEquals(cancelled[0], successor) && closings == 1 && !open() && released() && closings == 1, "a retraining that ends between two levels cancels the successor the last commit opened and closes its window, once");
         foreach (int level in new[] { 1, 2 })
@@ -293,7 +293,25 @@ public static class CavalierPlanProbe
         var late = start(0); while (commits < 3 && late.MoveNext()) { } other = Opened(retrained.Descriptor, 4); bool waits = late.MoveNext() && late.MoveNext() && late.MoveNext(); ((IDisposable)late).Dispose(); bool barred = !released() && ReferenceEquals(builder.LevelUpController, other) && cancelled.Count == 0 && closings == 0;
         Set(builder, "LevelUpController", null); builder.IsShow = false; Check(waits && barred && commits == 3 && released() && Get(running, "heldUi") == null, "a level opened in the frame after the last commit is left alone, and the retraining is settled only when it is closed");
         late = start(0); while (commits < 3 && late.MoveNext()) { } other = Opened(retrained.Descriptor, 4); late.MoveNext(); Set(builder, "LevelUpController", null); builder.IsShow = false; Check(finish(late) == null && Get(running, "heldUi") == null && cancelled.Count == 0, "once that one is closed the retraining ends by itself");
+        Sight(game, type);
         Closing(harmony, type, build, judged, released, () => running, value => running = value);
+    }
+    // What the run writes down about a new animal: first it waits to be made and the copy, which has its id alone, finds nothing; then the game made it.
+    static void Sight(Game game, Type type)
+    {
+        object heldState = Get(game, "State"), heldCreator = Get(game, "EntityCreator"), heldModes = Get(game, "m_GameModes"); Set(game, "m_GameModes", Activator.CreateInstance(typeof(Game).GetField("m_GameModes", F).FieldType));
+        var creator = new Kingmaker.Controllers.EntityCreationController(); var waiting = (List<Kingmaker.Controllers.EntityCreationController.CreateEntry>)Get(creator, "m_ToCreate"); var units = new Kingmaker.EntitySystem.EntityPool<UnitEntityData>(true);
+        var state = Blank(typeof(Game).GetField("State", F).FieldType); Set(state, "Units", units); Set(game, "State", state); Set(game, "EntityCreator", creator);
+        try
+        {
+            var animal = Unit("id-new-animal"); var copy = Unit("id-copy").Descriptor; var progression = Blank<UnitProgressionData>(); Set(progression, "Features", new FeatureCollection(copy)); Set(copy, "Progression", progression);
+            object link = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(link, animal.UniqueId); Set(copy, "m_Pet", link); var level = Blank<LevelUpController>(); Set(level, "Preview", copy);
+            Func<JObject> look = () => (JObject)type.GetMethod("PlanNextSight", F).Invoke(null, new object[] { level, animal.UniqueId });
+            waiting.Add(new Kingmaker.Controllers.EntityCreationController.CreateEntry { Entity = animal }); var before = look(); waiting.Clear(); units.GetType().GetMethod("HandleAdded", F).Invoke(units, new object[] { null, animal }); var after = look();
+            Check((int)before["waiting"] == 1 && (int)before["unit"] == 0 && (string)before["found"] == null && (int)after["waiting"] == 0 && (int)after["unit"] == 1 && (string)after["found"] == animal.UniqueId && ((JArray)after["spawned"]).Count == 0,
+                "the run writes down where the new animal stands: waiting and not found by the copy, then made and found: " + before.ToString(Newtonsoft.Json.Formatting.None) + after.ToString(Newtonsoft.Json.Formatting.None));
+        }
+        finally { Set(game, "State", heldState); Set(game, "EntityCreator", heldCreator); Set(game, "m_GameModes", heldModes); }
     }
 
     // ---- the next level's window filled, closed by the player's own answer and opened again (KI10A1): whose the window is at every moment, also where the

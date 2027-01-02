@@ -3817,6 +3817,27 @@ public static partial class CavalierChassisProbe
     // The native steps between them (the old companion leaves, the new one is linked, then the old one's farewell clears the
     // owner's link) are modelled in the order of Player.RespecCompanion; only the engine's frame scheduler is replaced.
     static readonly List<Action> nextFrame = new List<Action>();
+    static Kingmaker.Controllers.EntityCreationController.CreateEntry Queued(Kingmaker.EntitySystem.EntityDataBase entity) { return new Kingmaker.Controllers.EntityCreationController.CreateEntry { Entity = entity }; }
+    // The character as the level window has him: a second one made from the saved data of the first, whose links are ids alone.
+    static UnitDescriptor Copied(BlueprintRace race, Life life, BlueprintCharacterClass has = null)
+    {
+        FieldInfo spawned = typeof(AddPet).GetField("m_SpawnedPetRef", F); UnitDescriptor copy = Unit(race, false, has, has == null ? 0 : 1); Entity(copy, life.OwnerUnit.UniqueId + "-copy");
+        foreach (Fact fact in life.Owner.Progression.Features.RawFacts.ToArray())
+            foreach (AddPet source in fact.SelectComponents<AddPet>())
+            {
+                AddPet add = (AddPet)NewNative(source.GetType(), null); add.Pet = source.Pet; add.LevelRank = source.LevelRank; spawned.SetValue(add, Ref(null, ((UnitReference)spawned.GetValue(source)).UniqueId));
+                typeof(Fact).GetField("<Active>k__BackingField", F).SetValue(Grant(copy, (BlueprintFact)fact.Blueprint, add), true);
+            }
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(copy, Ref(null, life.Owner.PetUniqueId)); return copy;
+    }
+    // Whether the product reads the one companion of this character, or of the copy in the window that levels him.
+    static bool Known(UnitDescriptor unit, UnitDescriptor copy = null)
+    {
+        Type rule = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite"); FieldInfo lookup = rule.GetField("BuilderLookup", F); object saved = lookup.GetValue(null);
+        Tuple<UnitDescriptor, UnitDescriptor, string> window = Tuple.Create(unit, copy, unit.Unit.UniqueId); if (copy != null) lookup.SetValue(null, (Func<Tuple<UnitDescriptor, UnitDescriptor, string>>)(() => window));
+        try { var asked = new object[] { copy ?? unit, null, false, null }; return rule.GetMethod("CurrentSource", F).Invoke(null, asked) != null && !(bool)asked[2]; }
+        finally { lookup.SetValue(null, saved); }
+    }
     static bool HoldNextFrame(Action action, int frames) { if (frames != 1) throw new InvalidOperationException("one frame was expected"); nextFrame.Add(action); return false; }
     static void CheckRetrainingCallback(Natives a, object graph, BlueprintFeature horse, BlueprintFeature dog)
     {
@@ -3841,6 +3862,9 @@ public static partial class CavalierChassisProbe
             typeof(Kingmaker.Game).GetField("State", F).SetValue(game, FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.PersistentState)));
             typeof(Kingmaker.EntitySystem.PersistentState).GetField("Units", F).SetValue(game.State, new Kingmaker.EntitySystem.EntityPool<UnitEntityData>(true));
             SetMember(game.State, "PlayerState", FormatterServices.GetUninitializedObject(typeof(Kingmaker.Player)));
+            var creator = new Kingmaker.Controllers.EntityCreationController(); SetMember(game, "EntityCreator", creator);
+            var created = (List<Kingmaker.Controllers.EntityCreationController.CreateEntry>)typeof(Kingmaker.Controllers.EntityCreationController).GetField("m_ToCreate", F).GetValue(creator);
+            FieldInfo builderField = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite").GetField("BuilderLookup", F); object savedBuilder = builderField.GetValue(null);
             instance.SetValue(null, game);
             write.SetValue(null, new Func<bool>(() => true)); report.SetValue(null, new Action<string>(said.Add));
             var readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph });
@@ -3887,13 +3911,19 @@ public static partial class CavalierChassisProbe
                 // The game's own list of units passes over everyone who is not in the game.
                 foreach (var unit in new[] { life.OwnerUnit, next.Pet }) typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(unit, !elsewhere);
                 game.State.Units.All.Add(life.OwnerUnit);
-                // The native callback runs before the game opens the next level, so what stands then is what that level's copy of the character has.
-                bool linkedThen = false, knownThen = false;
+                // The native callback runs before the game opens the next level. The window asks the copy it makes of the character from his saved data: it has ids, no units, and
+                // the game finds no unit by the id of the new animal while the window is open. Until it is closed the animal waits in the game's creation queue.
+                bool linkedThen = false, knownThen = false, knownCopy = false, admittedCopy = false;
                 int succeeded = 0; Action original = () =>
                 {
                     succeeded++; linkedThen = ReferenceEquals(life.Owner.Pet, next.Pet);
-                    var asked = new object[] { life.Owner, null, false, null };
-                    knownThen = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite").GetMethod("CurrentSource", F).Invoke(null, asked) != null && !(bool)asked[2];
+                    knownThen = Known(life.Owner); if (!linkedThen) return;
+                    // An animal the bond itself grants comes with a level of Cavalier: the class then goes on, and the bond is not asked again.
+                    bool bonds = ((BlueprintFeature[])graph.GetType().GetMethod("BondGrants", F).Invoke(graph, null)).Contains(row.To);
+                    UnitDescriptor copy = Copied(a.Human, life, bonds ? (BlueprintCharacterClass)Get(graph, "Class") : null);
+                    knownCopy = copy.Pet == null && Known(life.Owner, copy); Tuple<UnitDescriptor, UnitDescriptor, string> window = Tuple.Create(life.Owner, copy, life.OwnerUnit.UniqueId); builderField.SetValue(null, (Func<Tuple<UnitDescriptor, UnitDescriptor, string>>)(() => window));
+                    admittedCopy = Admits((BlueprintCharacterClass)Get(graph, "Class"), copy) && (bonds || Offered((BlueprintFeatureSelection)Get(graph, "BondSelection"), copy).SequenceEqual(new[] { (BlueprintFeature)Get(graph, "BondContinue") }));
+                    builderField.SetValue(null, savedBuilder);
                 };
                 var wrapped = (Action)Invoke(type, "Wrap", life.OwnerUnit, original);
                 Check(ReferenceEquals(wrapped, original) == (row.From == null), title + ": only a rider with a companion is watched");
@@ -3905,13 +3935,16 @@ public static partial class CavalierChassisProbe
                 // At that moment the new animal is in no scene and not among the game's units.
                 bool atOnce = row.Linked && row.Checks == 0 && row.Also != "the link stood already";
                 PropertyInfo scene = typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F); object held = scene.GetValue(next.Pet, null);
-                if (atOnce) { game.State.Units.All.Remove(next.Pet); scene.GetSetMethod(true).Invoke(next.Pet, new object[] { null }); }
+                created.Clear(); if (atOnce) { game.State.Units.All.Remove(next.Pet); scene.GetSetMethod(true).Invoke(next.Pet, new object[] { null }); created.Add(Queued(next.Pet)); }
                 else write.SetValue(null, new Func<bool>(() => false));
                 wrapped();
                 write.SetValue(null, new Func<bool>(() => true));
                 if (atOnce)
                 {
                     Check(linkedThen && knownThen && ReferenceEquals(life.Owner.Pet, next.Pet), title + ": he has the new animal, and the class knows it, before the game opens the next level");
+                    Check(knownCopy, title + ": the class knows the new animal on the copy the next level's window asks, while the animal still waits to be created");
+                    Check(admittedCopy, title + ": that window lets Cavalier be taken, and a companion of another class be continued");
+                    created.Clear();
                     // Nobody rides this one; the class still continues it, once, and offers no second animal beside it.
                     if (row.To == wolf) Check(Offered((BlueprintFeatureSelection)Get(graph, "BondSelection"), life.Owner).SequenceEqual(new[] { (BlueprintFeature)Get(graph, "BondContinue") }) &&
                         K("KingmakerMountedCombat.Integration.SupportedMountedProfiles").GetMethod("Resolve", F, null, new[] { typeof(string) }, null).Invoke(null, new object[] { life.Owner.Pet.Blueprint.AssetGuid }) == null, title + ": the class continues this animal, offers no other, and there is no seat on it");
@@ -3963,6 +3996,31 @@ public static partial class CavalierChassisProbe
                 bool settled = Offered(bond, owner).SequenceEqual(new[] { keep }); link.SetValue(owner, Ref(null, "the-old-one")); int oldLink = Offered(bond, owner).Length;
                 link.SetValue(owner, Ref(null, own ?? "not-found-yet")); int notYet = Offered(bond, owner).Length; link.SetValue(owner, held); int after = Offered(bond, owner).Length;
                 Check(settled && oldLink == 0 && notYet == 0 && after == 1, "C08 retraining into the same species: while the saved link does not find its animal nothing is offered, afterwards the one animal is continued (" + settled + "," + oldLink + "," + notYet + "," + after + ")");
+            }
+            // The open window's copy and an animal that still waits to be created: only the one unit with the linked id that stands in the queue is that animal, and it has to
+            // pass everything a found one has to pass.
+            foreach (string what in new[] { "", "it is not in the queue", "the game has no queue", "two in the queue have its id", "it is destroyed", "it is about to be destroyed", "it is of another kind", "it has another master", "it has no master", "its source brought another", "the link names another in the queue",
+                "the window belongs to somebody else", "something else in the queue has its id", "something else waits beside it", "it has been created" })
+            {
+                created.Clear(); game.State.Units.All.Clear(); SetMember(game, "EntityCreator", creator); instance.SetValue(null, game);
+                Life life = NewLife(a.Human), other = NewLife(a.Human); AddPet source = horse.ComponentsArray.OfType<AddPet>().Single(), add = (AddPet)NewNative(source.GetType(), null); add.Pet = source.Pet; add.LevelRank = source.LevelRank;
+                foreach (Life each in new[] { life, other }) typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(each.PetD, new object[] { what == "it is of another kind" ? dog.ComponentsArray.OfType<AddPet>().Single().Pet : add.Pet });
+                typeof(Fact).GetField("<Active>k__BackingField", F).SetValue(Grant(life.Owner, horse, add), true); typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(add, Ref(life.Pet, what == "its source brought another" ? other.Pet.UniqueId : life.Pet.UniqueId));
+                master.SetValue(other.PetD, Ref(life.OwnerUnit, life.OwnerUnit.UniqueId)); created.Add(Queued(life.Pet));
+                PropertyInfo id = typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("UniqueId", F); var thing = (Kingmaker.EntitySystem.EntityDataBase)FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.Entities.MapObjectEntityData));
+                if (what == "it is not in the queue") created.Clear();
+                if (what == "the game has no queue") SetMember(game, "EntityCreator", null);
+                if (what == "two in the queue have its id") { id.GetSetMethod(true).Invoke(other.Pet, new object[] { life.Pet.UniqueId }); created.Add(Queued(other.Pet)); }
+                if (what == "it is destroyed") life.Pet.Destroyed = true;
+                if (what == "it is about to be destroyed") typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("ShouldBeDestroyed", F).GetSetMethod(true).Invoke(life.Pet, new object[] { true });
+                if (what == "it has another master") master.SetValue(life.PetD, Ref(null, "someone-else"));
+                if (what == "it has no master") master.SetValue(life.PetD, default(UnitReference));
+                if (what == "the link names another in the queue") { link.SetValue(life.Owner, Ref(other.Pet, other.Pet.UniqueId)); created.Add(Queued(other.Pet)); }
+                if (what == "something else in the queue has its id" || what == "something else waits beside it") { id.GetSetMethod(true).Invoke(thing, new object[] { what == "something else waits beside it" ? "a-thing" : life.Pet.UniqueId }); created.Clear(); created.Add(Queued(thing)); if (what == "something else waits beside it") { created.Add(Queued(other.Pet)); created.Add(Queued(life.Pet)); } }
+                if (what == "it has been created") { created.Clear(); game.State.Units.GetType().GetMethod("HandleAdded", F).Invoke(game.State.Units, new object[] { null, life.Pet }); }
+                bool known = Known(what == "the window belongs to somebody else" ? other.Owner : life.Owner, Copied(a.Human, life)), expected = what == "" || what == "something else waits beside it" || what == "it has been created";
+                Check(known == expected, "the next level's window after a retraining, the new animal waits to be created" + (what == "" ? "" : ", " + what) + ": " + (expected ? "the class knows it" : "the class admits nothing"));
+                if (what == "it has been created") { game.State.Units.GetType().GetMethod("HandleRemoved", F).Invoke(game.State.Units, new object[] { null, life.Pet }); }
             }
         }
         finally
