@@ -1,5 +1,5 @@
 The BondedMount scenarios and the display checks on this branch, offline on the development machine, no game started, 1 January 2027.
-Commit 9df0d4c101003e838b7478e25336548550a107f6, source and tests clean: DLL SHA-256 db55fc21492fd0dbb94a5ab652c0e6a3c4c7acf8d5d8c968476e9b0aa7876573. Later commits of the review change documents only, unless this file says otherwise.
+Commit 79fbac845d8fd0699077a4c8e471179fec3964a2, clean checkout: DLL SHA-256 63ffc3bb1507edc074fb04a9b2d57cf16d65d294bd8936170967b94aa4fca1e4. Later commits of the review change documents only, unless this file says otherwise.
 The gate of this branch has not run yet. It builds again; its record with its own DLL is then named in the pull request.
 
 Same build: unit tests 1842 of 1842; Validate-Source 163; Smite scenarios 20 of 20; Test-Sprint8PaladinReaders 103; Test-PatchOrder 9; Test-CavalierChallenge 70 and 141.
@@ -30,9 +30,9 @@ PASS BondedMount.OwnerInReserve:from 10 to 11
 PASS BondedMount.OwnerInReserve:from 4 to 5
 PASS BondedMount.OwnerInReserve:no step
 
-Mounted interaction behaviour: 14 passed, 0 failed, 15 s.
+Mounted interaction behaviour: 14 passed, 0 failed, 9 s.
 
----- scripts/Test-MountedPresentationContracts.ps1, the lines of these displays; all checks: PASS=270 FAIL=0
+---- scripts/Test-MountedPresentationContracts.ps1, the lines of these displays; all checks: PASS=288 FAIL=0
 
 PASS KI02B: the controller interface's class rows go through the same projection
 PASS KI02B: the tooltip's one read of the level entries is projected for the shown character, nothing else changes
@@ -45,32 +45,66 @@ PASS KI02B: the tooltip's own hook leaves the weapon-bond upgrades out for a Div
 PASS KI02B: the tooltip's own hook gives a Weapon Bond character every row of the game
 PASS KI02B: the class rows' own hook does the same for both bonds
 PASS KI02B other mods: the tooltip of one class level alone calls our projection
-PASS KI02B other mods: a mod that is loaded later and changes the tooltip of one class level gets its patch, and ours leaves the code as it is
-PASS KI02B other mods: the log names the tooltip of one class level once, however often it is built again (1)
-PASS KI02B other mods: without that mod our projection is back in the tooltip of one class level
-PASS KI02B other mods: a mod that was there first keeps its change of the tooltip of one class level, Mounted Combat starts, and the log says so once (1)
+PASS KI02B other mods: a mod that is loaded later and changes the tooltip of one class level gets its patch, and ours leaves the code as it is (ordinary priority)
+PASS KI02B other mods: the log names the tooltip of one class level once, however often it is built again (1) (ordinary priority)
+PASS KI02B other mods: without that mod our projection is back in the tooltip of one class level (ordinary priority)
+PASS KI02B other mods: a mod that was there first keeps its change of the tooltip of one class level, Mounted Combat starts, and the log says so once (1) (ordinary priority)
 PASS KI02B other mods: the controller interface's character screen alone calls our projection
-PASS KI02B other mods: a mod that is loaded later and changes the controller interface's character screen gets its patch, and ours leaves the code as it is
-PASS KI02B other mods: the log names the controller interface's character screen once, however often it is built again (1)
-PASS KI02B other mods: without that mod our projection is back in the controller interface's character screen
-PASS KI02B other mods: a mod that was there first keeps its change of the controller interface's character screen, Mounted Combat starts, and the log says so once (1)
+PASS KI02B other mods: a mod that is loaded later and changes the controller interface's character screen gets its patch, and ours leaves the code as it is (ordinary priority)
+PASS KI02B other mods: the log names the controller interface's character screen once, however often it is built again (1) (ordinary priority)
+PASS KI02B other mods: without that mod our projection is back in the controller interface's character screen (ordinary priority)
+PASS KI02B other mods: a mod that was there first keeps its change of the controller interface's character screen, Mounted Combat starts, and the log says so once (1) (ordinary priority)
 PASS KI02B other mods: the class panel alone calls our projection
-PASS KI02B other mods: a mod that is loaded later and changes the class panel gets its patch, and ours leaves the code as it is
-PASS KI02B other mods: the log names the class panel once, however often it is built again (1)
-PASS KI02B other mods: without that mod our projection is back in the class panel
-PASS KI02B other mods: a mod that was there first keeps its change of the class panel, Mounted Combat starts, and the log says so once (1)
+PASS KI02B other mods: a mod that is loaded later and changes the class panel gets its patch, and ours leaves the code as it is (ordinary priority)
+PASS KI02B other mods: the log names the class panel once, however often it is built again (1) (ordinary priority)
+PASS KI02B other mods: without that mod our projection is back in the class panel (ordinary priority)
+PASS KI02B other mods: a mod that was there first keeps its change of the class panel, Mounted Combat starts, and the log says so once (1) (ordinary priority)
+PASS KI02B other mods: the tooltip of one class level alone calls our projection
+PASS KI02B other mods: a mod that is loaded later and changes the tooltip of one class level gets its patch, and ours leaves the code as it is (high priority)
+PASS KI02B other mods: the log names the tooltip of one class level once, however often it is built again (1) (high priority)
+PASS KI02B other mods: without that mod our projection is back in the tooltip of one class level (high priority)
+PASS KI02B other mods: a mod that was there first keeps its change of the tooltip of one class level, Mounted Combat starts, and the log says so once (1) (high priority)
+PASS KI02B other mods: the controller interface's character screen alone calls our projection
+PASS KI02B other mods: a mod that is loaded later and changes the controller interface's character screen gets its patch, and ours leaves the code as it is (high priority)
+PASS KI02B other mods: the log names the controller interface's character screen once, however often it is built again (1) (high priority)
+PASS KI02B other mods: without that mod our projection is back in the controller interface's character screen (high priority)
+PASS KI02B other mods: a mod that was there first keeps its change of the controller interface's character screen, Mounted Combat starts, and the log says so once (1) (high priority)
+PASS KI02B other mods: the class panel alone calls our projection
+PASS KI02B other mods: a mod that is loaded later and changes the class panel gets its patch, and ours leaves the code as it is (high priority)
+PASS KI02B other mods: the log names the class panel once, however often it is built again (1) (high priority)
+PASS KI02B other mods: without that mod our projection is back in the class panel (high priority)
+PASS KI02B other mods: a mod that was there first keeps its change of the class panel, Mounted Combat starts, and the log says so once (1) (high priority)
+PASS KI02B: the product registers exactly DivineBondClassRowsTranspiler on 0x06004A32 (DivineBondClassRowsTranspiler)
+PASS KI02B: the product registers exactly DivineBondClassRowsTranspiler on 0x06006D4D (DivineBondClassRowsTranspiler)
+PASS KI02B: the product registers exactly DivineBondLevelTooltipTranspiler on 0x06003185 (DivineBondLevelTooltipTranspiler)
 
----- The same script on the build before the correction (commit d0bbb37ac, DLL SHA-256 82a2e6f7010a2041b02eef12e1fff32dd119a12618bd660cec6e661f66258274): what fails (the wording of the last line's name was corrected since)
+---- The same script on two earlier builds of this branch: what fails
 
-FAIL CASE KI02B other mods: a mod that is loaded later and changes the tooltip of one class level gets its patch, and ours leaves the code as it is (The class level tooltip no longer reads the level entries exactly once.)
-FAIL CASE KI02B other mods: the log names the tooltip of one class level once, however often it is built again (0)
-FAIL CASE KI02B other mods: a mod that is loaded later and changes the controller interface's character screen gets its patch, and ours leaves the code as it is (The class progression layout no longer reads GetClassProgressions exactly once.)
-FAIL CASE KI02B other mods: the log names the controller interface's character screen once, however often it is built again (0)
-FAIL CASE KI02B other mods: a mod that is loaded later and changes the class panel gets its patch, and ours leaves the code as it is (The class progression layout no longer reads GetClassProgressions exactly once.)
-FAIL CASE KI02B other mods: the log names the class panel once, however often it is built again (0)
-FAIL CASE KI02B other mods: a mod that was there first keeps its change of the class panel, Mounted Combat starts, and the log says so once (0) (The class progression layout no longer reads GetClassProgressions exactly once.)
+Commit d0bbb37ac, DLL SHA-256 82a2e6f7010a2041b02eef12e1fff32dd119a12618bd660cec6e661f66258274 (a display that does not fit fails the other mod's patch):
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the tooltip of one class level gets its patch, and ours leaves the code as it is (ordinary priority)
+FAIL CASE KI02B other mods: the log names the tooltip of one class level once, however often it is built again (0) (ordinary priority)
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the controller interface's character screen gets its patch, and ours leaves the code as it is (ordinary priority)
+FAIL CASE KI02B other mods: the log names the controller interface's character screen once, however often it is built again (0) (ordinary priority)
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the class panel gets its patch, and ours leaves the code as it is (ordinary priority)
+FAIL CASE KI02B other mods: the log names the class panel once, however often it is built again (0) (ordinary priority)
+FAIL CASE KI02B other mods: a mod that was there first keeps its change of the class panel, Mounted Combat starts, and the log says so once (0) (ordinary priority) (The class progression layout no longer reads GetClassProgressions exactly once.)
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the tooltip of one class level gets its patch, and ours leaves the code as it is (high priority) (The class level tooltip no longer reads the level entries exactly once.)
+FAIL CASE KI02B other mods: the log names the tooltip of one class level once, however often it is built again (0) (high priority)
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the controller interface's character screen gets its patch, and ours leaves the code as it is (high priority) (The class progression layout no longer reads GetClassProgressions exactly once.)
+FAIL CASE KI02B other mods: the log names the controller interface's character screen once, however often it is built again (0) (high priority)
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the class panel gets its patch, and ours leaves the code as it is (high priority) (The class progression layout no longer reads GetClassProgressions exactly once.)
+FAIL CASE KI02B other mods: the log names the class panel once, however often it is built again (0) (high priority)
+FAIL CASE KI02B other mods: a mod that was there first keeps its change of the class panel, Mounted Combat starts, and the log says so once (0) (high priority) (The class progression layout no longer reads GetClassProgressions exactly once.)
 
----- Wrong behaviours put into a copy of this source, and the sentence that refuses them
+Commit 9df0d4c10, DLL SHA-256 db55fc21492fd0dbb94a5ab652c0e6a3c4c7acf8d5d8c968476e9b0aa7876573 (this mod's change was not yet made last):
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the tooltip of one class level gets its patch, and ours leaves the code as it is (ordinary priority)
+FAIL CASE KI02B other mods: the log names the tooltip of one class level once, however often it is built again (0) (ordinary priority)
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the controller interface's character screen gets its patch, and ours leaves the code as it is (ordinary priority)
+FAIL CASE KI02B other mods: the log names the controller interface's character screen once, however often it is built again (0) (ordinary priority)
+FAIL CASE KI02B other mods: a mod that is loaded later and changes the class panel gets its patch, and ours leaves the code as it is (ordinary priority)
+FAIL CASE KI02B other mods: the log names the class panel once, however often it is built again (0) (ordinary priority)
+
+---- Wrong behaviours put into a copy of this source, and the sentence that refuses them. The first six were played on commit 9df0d4c10, the last three on 79fbac845.
 
 the middle celestial tier is not taken away               OwnerInReserve:from 10 to 11       exactly one step, the right one: 0 1 1
 the mod takes Celestial Smite away and grants it anew     OwnerInReserve, both steps         Celestial Smite was not taken away and granted anew
@@ -78,3 +112,6 @@ a refused smite gives the swift action back               FromTheSaddle:a second
 the old mark alone gives the damage                       OldMarkElsewhere, both             no bonus in its own damage, not 7
 the one who is back may not be marked again               OldMarkElsewhere, both             the one who is back may be marked again, the one who is marked now may not
 the tooltip always shows the game's own rows              Test-MountedPresentationContracts  the tooltip's own hook leaves the weapon-bond upgrades out for a Divine Mount character, and nothing else
+a smite costs the swift action twice                      FromTheSaddle, in range and again  the animal pays its swift action alone, once: 0/0/0 12/0/0
+another animal of the party gets the smite                OwnerInReserve, all three          the other animal has no smite, no ability and no use: 1 1 True, 1 1 True
+the tooltip is registered with the wrong change           Test-MountedPresentationContracts  the product registers exactly DivineBondLevelTooltipTranspiler on 0x06003185 (DivineBondClassRowsTranspiler)

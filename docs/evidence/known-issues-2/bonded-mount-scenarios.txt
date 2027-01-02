@@ -1,6 +1,6 @@
 The BondedMount scenarios on released main, offline on the development machine, no game started, 31 December 2026; repeated with the present scenarios on 1 January 2027.
 Main c24da019bf86d30ce720c542eb220b54a1e83ce2, built from a clean checkout: DLL SHA-256 30690a9244d54c0e5774b3e4fb97ccdeaf008f91733bdf9f69f8c36dd71a1c16.
-Scenarios of commit 9df0d4c101003e838b7478e25336548550a107f6. The same on this branch's build: bonded-mount-scenarios-now.txt.
+Scenarios of commit 79fbac845d8fd0699077a4c8e471179fec3964a2. The same on this branch's build: bonded-mount-scenarios-now.txt.
 
 PASS BondedMount.FromTheSaddle:a second time
     = a second click, at another evil enemy: accepted True
@@ -30,4 +30,4 @@ PASS BondedMount.OwnerInReserve:from 10 to 11
 PASS BondedMount.OwnerInReserve:from 4 to 5
 PASS BondedMount.OwnerInReserve:no step
 
-Mounted interaction behaviour: 12 passed, 2 failed, 10 s.
+Mounted interaction behaviour: 12 passed, 2 failed, 12 s.
