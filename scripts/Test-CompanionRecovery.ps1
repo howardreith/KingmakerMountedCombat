@@ -283,7 +283,7 @@ function New-Record([string]$Name) {
 }
 # The plan's own assertions on one record: the reasons of the cases that fail.
 function Judge([string]$Name, [string]$Record, [scriptblock]$Edit) {
-    $run = ConvertFrom-Json -InputObject $Record; $run | Add-Member plan (Read-Plan $Name); $script:here = $places_.field; if ($Edit) { $null = . $Edit $run }
+    $run = ConvertFrom-Json -InputObject $Record; $run | Add-Member plan (Read-Plan $Name); $rests = @($run.steps | Where-Object { $_.do -ceq 'camp' }); $script:here = $(if ($rests.Count) { $rests[0].result.area } else { $home_ }); if ($Edit) { $null = . $Edit $run }
     $script:said = @(); $script:ran = @()
     function Case([string]$Case, [scriptblock]$Body) { $script:ran += $Case; try { $null = & $Body } catch { $script:said += $_.Exception.Message } }
     try { . (Join-Path $plans "$Name.assert.ps1") $run } catch { $script:said += $_.Exception.Message }
@@ -1491,7 +1491,7 @@ foreach ($case in @(
     @('recovery-horse-deadsave','a main character who lost the own mind on the way','*The mind of main is False in away (after), and was True in the loaded game*',{ param($b) (Row $b 'away').result.after.main.ai = $false }),
     @('recovery-horse-deadsave','a loading run that never left home','*away is no journey from c49315fe* to ''field'' *',{ param($b) $s = (Row $b 'away').result; $s.area = $s.from }),
     @('recovery-horse-deadsave','a loading run whose Horse stays at home','*riderMount in after of away is in ''c49315fe*',{ param($b) (Row $b 'away').result.after.riderMount.area = 'c49315fe499f0e5468af6f19242499a2' }),
-    @('recovery-horse-deadsave','a loaded party that is in the field already','*in loaded* is in ''15204920*',{ param($b) foreach ($q in (Row $b 'loaded').result.life.PSObject.Properties) { if ($q.Value -is [pscustomobject]) { $q.Value.area = '15204920895b4c54a9ac88c58cff10bf' } } }),
+    @('recovery-horse-deadsave','a loaded party that is in the field already','*in life of loaded is in ''15204920*',{ param($b) foreach ($q in (Row $b 'loaded').result.life.PSObject.Properties) { if ($q.Value -is [pscustomobject]) { $q.Value.area = '15204920895b4c54a9ac88c58cff10bf' } } }),
     @('recovery-horse-deadsave','a loaded rank of another source','*The load does not say where the rank comes from*',{ param($b) (Row $b 'loaded').result.rank.source = 'c' * 32 }),
     @('recovery-horse-deadsave','a loaded rank of another companion feature','*The load has another companion feature*',{ param($b) (Row $b 'loaded').result.rank.grants = @('c' * 32) }),
     @('recovery-horse-deadsave','a loaded rank that comes at level 20 alone','*The load does not say where the rank comes from: its givers*',{ param($b) (Row $b 'loaded').result.rank.givers[0].levels = @(20) }),
