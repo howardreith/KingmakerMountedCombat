@@ -33,3 +33,4 @@ Restoration
 
 Reader
   refused two of the cases (the branch's own reader, scripts/runtime/Read-CavalierPlanRun.ps1): in 'foot' and in 'held' the animal that was not selected did not finish its own walk. All other cases passed.
+  not named by the reader, which ends a case at its first fault: in 'riding', part of the same case as 'foot', the animal's walk (order 11) was interrupted too, 4.76 m from its goal. Found in the trace by the review after the run.

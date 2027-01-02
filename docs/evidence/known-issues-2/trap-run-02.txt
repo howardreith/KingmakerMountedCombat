@@ -1,0 +1,35 @@
+cav08-plan-trap-use-02: extract made by a script from the records of the run itself. Machine: OLD LAPTOP. Hosted job 53213115351. Paths and the save of the fixture are left out.
+
+Records (SHA-256)
+  runtime-request.json: 5535446b6610225c170c5f6dc0f660805eaeffe2ecbb0267ba00ed9a970e5e8d
+  runtime-game-result.json: 55217ee78494efcf24da682ac5559bbe73a92ce16626240c02616798e8917917
+  runtime-result.json: 59e7fafc49f2cdc9d7cae6218ca39946d30b17bce46bb93c380bca5908366325
+  orchestration.json: 899b075d5e852bfc665b66266d583554d59caaaef556dbb0aa1d8ca988170987
+  the transaction of Mods and saves: 4940056ebdeb94b81ece6d65769516dc7a6ea824f8e03f03f2257b6829475053
+  the transaction of Mods: f1f1b1a15a9ac855c0f75d36bf947860d291818b9dc084da362825c2254b68e1
+  cavalier-profile-settled.json: 638133043cb041889ba626de658f5b7d066ec334e08e9adcd8b2eb0c8709d432
+
+Identity
+  commit: 4829423c35530cdff98fe11d0e92ee28ec137457
+  built mod: dbc731c97d24bf8a5cab4aeb5e9d721857bd79c6a2d8c9b078f48dd5591f84cc, MVID e00011e4-5012-49d2-97f4-4686913b5789
+  game assembly: 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb
+  loader: 0.33.3.0 e0b97c482ec2bf66cb97e0a671a562bbe8501b6ed22df2aa03222137f16a35aa
+  package: cccd637dba5c37aee6526f95778dbdd267bce8f1081d81f7db3ed56364a1043e
+  staging: base-game-only-kmc
+  plan: {"name": "trap-use", "sha256": "9c78857b93cb56742b90d008eb5a2cdea764230396ff0b513e9930e1fefb465c", "manifestSha256": "8b26306d3048eb4c6dbf3ff7fbb1d091807d0be2cd4b37a6b3d5294b81278fd6"}
+
+Verdicts
+  result of the run on the laptop: test-failed (the game reported FAIL and recorded no assertions: Cavalier isolated cold fault at stage 4: InvalidOperationException: No free ways for the three: Xelliren 88, across the pair's way 69, main 26, no ground 236, no ground ahead of the animal 528, no ground for the animal 267, no ground where the two go 11, no way of the game's own 1, owner 104, ownerMount 61, riderMount 111, the edge of the ground at the animal's goal 56, the goal is off the ground ...)
+  launcher: FAIL, stage restored; errors: ["Game reported FAIL: Cavalier isolated cold fault at stage 4: InvalidOperationException: No free ways for the three: Xelliren 88, across the pair's way 69, main 26, no ground 236, no ground ahead of the animal 528, no ground for the animal 267, no ground where the two go 11, no way of the game's own 1, owner 104, ownerMount 61, riderMount 111, the edge of the ground at the animal's goal 56, the goal is off the ground 1, the ground between 442, the pair 37, the trap 138, too near to the goal 142"]
+  game: FAIL; errors: ["Cavalier isolated cold fault at stage 4: InvalidOperationException: No free ways for the three: Xelliren 88, across the pair's way 69, main 26, no ground 236, no ground ahead of the animal 528, no ground for the animal 267, no ground where the two go 11, no way of the game's own 1, owner 104, ownerMount 61, riderMount 111, the edge of the ground at the animal's goal 56, the goal is off the ground 1, the ground between 442, the pair 37, the trap 138, too near to the goal 142"]
+
+Restoration
+  phase restored, 2027-01-01T23:42:49.3497384+00:00; restoration errors: 0
+  installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
+  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
+  profile (settings of the game, screen, parameters): restored and verified True
+  after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
+
+Reader
+  judged nothing: the run ended in the plan's own preparation of the step 'foot', before anybody walked. No case was shown or refuted, and no trap was laid.
