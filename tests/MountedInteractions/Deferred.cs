@@ -76,10 +76,7 @@ static partial class Overhead
             if (ReferenceEquals(one, other)) return true;
             if (one == null || other == null || one.GetType() != other.GetType()) return false;
             if (one is string || one.GetType().IsPrimitive || one.GetType().IsEnum) return one.Equals(other);
-            if (!(one is ValueType)) return false;
-            object[] was = Values(one), now = Values(other);
-            for (var at = 0; at < was.Length; at++) if (!One(was[at], now[at])) return false;
-            return true;
+            return one is ValueType && FieldsOf(one).All(field => One(field.GetValue(one), field.GetValue(other)));
         }
         int IEqualityComparer<object>.GetHashCode(object of) => 0;
     }
@@ -96,40 +93,11 @@ static partial class Overhead
         return fieldsOf[of.GetType()] = all.ToArray();
     }
 
-    // What these fields hold, in the same order. So much is read around each look of the observer that to ask reflection for every field takes too long: each
-    // type gets a small method of its own that reads them all.
-    private static readonly Dictionary<Type, Func<object, object[]>> reads = new Dictionary<Type, Func<object, object[]>>();
-    private static object[] Values(object of)
-    {
-        if (!reads.TryGetValue(of.GetType(), out var read)) reads[of.GetType()] = read = Reads(of.GetType(), FieldsOf(of));
-        return read(of);
-    }
-    private static Func<object, object[]> Reads(Type type, FieldInfo[] fields)
-    {
-        if (fields.Any(field => field.FieldType.IsPointer)) return of => fields.Select(field => field.GetValue(of)).ToArray();
-        var method = new System.Reflection.Emit.DynamicMethod("Reads", typeof(object[]), new[] { typeof(object) }, typeof(Overhead).Module, true);
-        var code = method.GetILGenerator();
-        code.Emit(System.Reflection.Emit.OpCodes.Ldc_I4, fields.Length);
-        code.Emit(System.Reflection.Emit.OpCodes.Newarr, typeof(object));
-        for (var at = 0; at < fields.Length; at++)
-        {
-            code.Emit(System.Reflection.Emit.OpCodes.Dup);
-            code.Emit(System.Reflection.Emit.OpCodes.Ldc_I4, at);
-            code.Emit(System.Reflection.Emit.OpCodes.Ldarg_0);
-            code.Emit(type.IsValueType ? System.Reflection.Emit.OpCodes.Unbox : System.Reflection.Emit.OpCodes.Castclass, type);
-            code.Emit(System.Reflection.Emit.OpCodes.Ldfld, fields[at]);
-            if (fields[at].FieldType.IsValueType) code.Emit(System.Reflection.Emit.OpCodes.Box, fields[at].FieldType);
-            code.Emit(System.Reflection.Emit.OpCodes.Stelem_Ref);
-        }
-        code.Emit(System.Reflection.Emit.OpCodes.Ret);
-        return (Func<object, object[]>)method.CreateDelegate(typeof(Func<object, object[]>));
-    }
-
     // The object and what each of its fields holds at this moment. An object that stays where it is and is written to is not the same any more.
     private static IEnumerable<object> Inside(object of)
     {
         yield return of;
-        foreach (var value in Values(of)) yield return value;
+        foreach (var field in FieldsOf(of)) yield return field.GetValue(of);
         if (of is MechanicActionBarSlotAbility held && held.Ability != null) foreach (var part in Inside(held.Ability)) yield return part;
     }
 
@@ -159,25 +127,31 @@ static partial class Overhead
                 var inside = Read(of);
                 // A value is compared where it is held.
                 if (!(of is ValueType)) all.Add(new KeyValuePair<object, object[]>(of, inside));
-                foreach (var value in inside) if (Leads(value)) open.Push(value);
+                if (!Plain(of)) foreach (var value in inside) if (Leads(value)) open.Push(value);
             }
         }
 
         private static bool Many(object of) => of is Array || of is System.Collections.IEnumerable && (of.GetType().Namespace ?? "").StartsWith("System.Collections");
-        private static object[] Read(object of) => Many(of) ? ((System.Collections.IEnumerable)of).Cast<object>().ToArray() : Values(of);
+        // Numbers and nothing else, a million of them in one place: kept and compared as they lie there, because one by one takes half a second for each look.
+        private static bool Plain(object of) => of is Array && of.GetType().GetElementType().IsPrimitive;
+        private static byte[] Bytes(Array of)
+        {
+            var all = new byte[Buffer.ByteLength(of)];
+            Buffer.BlockCopy(of, 0, all, 0, all.Length);
+            return all;
+        }
+        private static int FirstOther(byte[] one, byte[] other)
+        {
+            if (one.Length != other.Length) return Math.Min(one.Length, other.Length);
+            for (var at = 0; at < one.Length; at++) if (one[at] != other[at]) return at;
+            return -1;
+        }
+        private static object[] Read(object of) => Plain(of) ? new object[] { Bytes((Array)of) } : Many(of) ? ((System.Collections.IEnumerable)of).Cast<object>().ToArray() : FieldsOf(of).Select(field => field.GetValue(of)).ToArray();
 
-        // Whether to go on into a value depends on its type alone.
-        private static readonly Dictionary<Type, bool>[] goesOn = { new Dictionary<Type, bool>(), new Dictionary<Type, bool>() };
         private bool Leads(object value)
         {
-            if (value == null) return false;
-            var known = goesOn[alone ? 1 : 0];
-            if (!known.TryGetValue(value.GetType(), out var leads)) known[value.GetType()] = leads = GoesOn(value, value.GetType());
-            return leads;
-        }
-        private bool GoesOn(object value, Type type)
-        {
-            if (value is string || value is Delegate || value is MemberInfo || value is ScriptableObject) return false;
+            if (value == null || value is string || value is Delegate || value is MemberInfo || value is ScriptableObject) return false;
+            var type = value.GetType();
             if (type.IsPrimitive || type.IsEnum || value is UnityEngine.Object && (alone || !(value is MonoBehaviour))) return false;
             if (type.IsArray) return true;
             var space = type.Namespace ?? "";
@@ -192,6 +166,12 @@ static partial class Overhead
             foreach (var one in all)
             {
                 object[] was = one.Value, now = Read(one.Key);
+                if (Plain(one.Key))
+                {
+                    var other = FirstOther((byte[])was[0], (byte[])now[0]);
+                    if (other >= 0) return one.Key.GetType().Name + " is other from byte " + other + " on";
+                    continue;
+                }
                 if (was.Length != now.Length) return one.Key.GetType().Name + " has " + now.Length + " entries, not " + was.Length;
                 for (var at = 0; at < was.Length; at++)
                     if (!same.Equals(was[at], now[at])) return one.Key.GetType().Name + "." + (Many(one.Key) ? at.ToString() : FieldsOf(one.Key)[at].Name) + "=" + Which(was[at]) + " -> " + Which(now[at]) + (was[at] is ValueType ? " inside" : "");
@@ -204,13 +184,10 @@ static partial class Overhead
     // holds, and which ones a list holds: that says something in this process only.
     private static IEnumerable<string> Simple(string whose, object of, bool itself = false)
     {
-        var fields = FieldsOf(of);
-        var values = Values(of);
-        for (var at = 0; at < fields.Length; at++)
+        foreach (var field in FieldsOf(of))
         {
-            var field = fields[at];
             if ((field.DeclaringType.Namespace ?? "").StartsWith("UnityEngine")) continue;
-            object value = values[at];
+            object value = field.GetValue(of);
             var type = Nullable.GetUnderlyingType(field.FieldType) ?? field.FieldType;
             string text = null;
             if (type == typeof(UnitEntityData)) text = (value as UnitEntityData)?.UniqueId ?? "none";
