@@ -102,7 +102,7 @@ These priorities are unchanged. They need a new save only where the table says "
 **Corrected here:**
 
 - **An attack that fails after the game has taken it.** An error at that moment was answered with "failed closed", yet the order stayed with the game. What then happened on released main within the four seconds watched, in turns and in real time,
-  stands on the "seen" lines of its verdicts. Now the refusal withdraws that one order, and a reaction beside it goes on. It does so before and without any report: when the log failed a second time, the first version of this correction kept the
+  stands on the "seen" lines of its verdicts. Now the refusal withdraws that one order and puts its end down to the fault, and a reaction beside it goes on. It does so before and without any report: when the log failed a second time, the first version of this correction kept the
   order to be given again ([main](evidence/known-issues-2/save-wait-scenarios.txt), [the first version](evidence/known-issues-2/save-wait-scenarios-round1.txt), [now](evidence/known-issues-2/save-wait-scenarios-now.txt)).
   In section 5 this was only read from source, as a way to hold saves for ever. The endless wait itself was not reproduced: the offline game has no attack animation to stop in.
 - **Unloading Mounted Combat** while one of its saves waits, is written or is queued is refused with the reason. Before, a queued one would have failed inside the game's queue. Reached only through the mod manager's reload button.

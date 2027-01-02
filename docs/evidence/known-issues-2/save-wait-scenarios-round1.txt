@@ -2,6 +2,7 @@ The same scenarios on the first version of this branch (commit 588e7ee8925a2054d
 DLL SHA-256 4565aa482ccc7f1ce43a9217d308a34e6365b4b2ec42ec74fd4ca09bef8f1ddc. Only the scenarios that failed are shown. They are repaired since; see save-wait-scenarios-now.txt.
 "seen" tells what was observed, before any of it is judged.
 The unload was refused there too; what failed is that the refusal was not recorded as the unload's own drain records it.
+Six of the refused orders fail only because their end was put down to no cause. That was found in the last review and is repaired too.
 
 FAIL SaveWaits.DeadCaster:its end interrupts a living caster too - Before a save the spell that a dead caster left behind is ended: that asks for no pause, and every other pause stays
     = seen: the game is paused afterwards: False
@@ -12,25 +13,49 @@ FAIL SaveWaits.DeadCaster:its end starts a battle that pauses - Before a save th
 FAIL SaveWaits.DeadCaster:the save comes from within the game's tick - Before a save the spell that a dead caster left behind is ended: that asks for no pause, and every other pause stays
     = seen: the game is paused afterwards: True
     because: expected: the game is running
+FAIL SaveWaits.RefusedOrder:in real time - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+    = seen: the order of Rider failed, orders of the other one 0, the error reached the game's own click: False; a reaction beside it was given: False, paid: 0, and is now: none; reactions left to the Rider once it was paid 1, once the order was withdrawn 1
+    = seen: the refused order kept to be given again: False; in the 4 seconds after: blows by the Rider 0, standard action paid False, reactions landed 0; at their end: that order is still there False, unfinished orders of the Rider 0, a save would wait False; the order's end is put down to: Unrecorded; the player was told: Mounted pair command failed closed: IOException.
+    because: expected: and its end is put down to the fault: Unrecorded
+FAIL SaveWaits.RefusedOrder:in real time, and the order is the mount's - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+    = seen: the order of Mount failed, orders of the other one 0, the error reached the game's own click: False; a reaction beside it was given: False, paid: 0, and is now: none; reactions left to the Rider once it was paid 1, once the order was withdrawn 1
+    = seen: the refused order kept to be given again: False; in the 4 seconds after: blows by the Mount 0, new ones by the Rider 0, standard action paid False, reactions landed 0; at their end: that order is still there False, unfinished orders of the Mount 0, a save would wait False; the order's end is put down to: Unrecorded; the player was told: Mounted pair command failed closed: IOException.
+    because: expected: and its end is put down to the fault: Unrecorded
 FAIL SaveWaits.RefusedOrder:in real time, and the refusal cannot be reported either - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
-    = seen: the order of Rider failed, orders of the other one 0, the error reached the game's own click: True; a reaction beside it was given: False, paid: 0, and is now: none
-    = seen: the refused order kept to be given again: True; in the 4 seconds after: blows by the Rider 1, standard action paid True, reactions landed 0; at their end: that order is still there False, unfinished orders of the Rider 0, a save would wait False
+    = seen: the order of Rider failed, orders of the other one 0, the error reached the game's own click: True; a reaction beside it was given: False, paid: 0, and is now: none; reactions left to the Rider once it was paid 1, once the order was withdrawn 1
+    = seen: the refused order kept to be given again: True; in the 4 seconds after: blows by the Rider 1, standard action paid True, reactions landed 0; at their end: that order is still there False, unfinished orders of the Rider 0, a save would wait False; the order's end is put down to: Unrecorded; the player was told: The Mammoth primary natural attack could not be identified exactly.
     because: expected: the refused order is not kept to be given again
+FAIL SaveWaits.RefusedOrder:in real time, beside a reaction - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+    = seen: the order of Rider failed, orders of the other one 0, the error reached the game's own click: False; a reaction beside it was given: True, paid: 1, and is now: Success; reactions left to the Rider once it was paid 0, once the order was withdrawn 0
+    = seen: the refused order kept to be given again: False; in the 4 seconds after: blows by the Rider 0, standard action paid False, reactions landed 1; at their end: that order is still there False, unfinished orders of the Rider 0, a save would wait False; the order's end is put down to: Unrecorded; the player was told: Mounted pair command failed closed: IOException.
+    because: expected: and its end is put down to the fault: Unrecorded
+FAIL SaveWaits.RefusedOrder:in real time, the mount's order, beside a reaction of the rider - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+    = seen: the order of Mount failed, orders of the other one 0, the error reached the game's own click: False; a reaction beside it was given: True, paid: 1, and is now: under way; reactions left to the Rider once it was paid 0, once the order was withdrawn 0
+    = seen: the refused order kept to be given again: False; in the 4 seconds after: blows by the Mount 0, new ones by the Rider 0, standard action paid False, reactions landed 1; at their end: that order is still there False, unfinished orders of the Mount 0, a save would wait False; the order's end is put down to: Unrecorded; the player was told: Mounted pair command failed closed: IOException.
+    because: expected: and its end is put down to the fault: Unrecorded
+FAIL SaveWaits.RefusedOrder:in turns - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+    = seen: the order of Rider failed, orders of the other one 0, the error reached the game's own click: False; a reaction beside it was given: False, paid: 0, and is now: none; reactions left to the Rider once it was paid 1, once the order was withdrawn 1
+    = seen: the refused order kept to be given again: False; in the 4 seconds after: blows by the Rider 0, standard action paid False, reactions landed 0; at their end: that order is still there False, unfinished orders of the Rider 0, a save would wait False; the order's end is put down to: Unrecorded; the player was told: Mounted pair command failed closed: IOException.
+    because: expected: and its end is put down to the fault: Unrecorded
 FAIL SaveWaits.RefusedOrder:in turns, and the refusal cannot be reported either - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
-    = seen: the order of Rider failed, orders of the other one 0, the error reached the game's own click: True; a reaction beside it was given: False, paid: 0, and is now: none
-    = seen: the refused order kept to be given again: True; in the 4 seconds after: blows by the Rider 1, standard action paid True, reactions landed 0; at their end: that order is still there False, unfinished orders of the Rider 0, a save would wait False
+    = seen: the order of Rider failed, orders of the other one 0, the error reached the game's own click: True; a reaction beside it was given: False, paid: 0, and is now: none; reactions left to the Rider once it was paid 1, once the order was withdrawn 1
+    = seen: the refused order kept to be given again: True; in the 4 seconds after: blows by the Rider 1, standard action paid True, reactions landed 0; at their end: that order is still there False, unfinished orders of the Rider 0, a save would wait False; the order's end is put down to: Unrecorded; the player was told:
     because: expected: the refused order is not kept to be given again
+FAIL SaveWaits.RefusedOrder:in turns, beside a reaction - An attack order fails right after the game has taken it: it is refused, so nobody strikes and no save waits for it
+    = seen: the order of Rider failed, orders of the other one 0, the error reached the game's own click: False; a reaction beside it was given: True, paid: 1, and is now: Success; reactions left to the Rider once it was paid 0, once the order was withdrawn 0
+    = seen: the refused order kept to be given again: False; in the 4 seconds after: blows by the Rider 0, standard action paid False, reactions landed 1; at their end: that order is still there False, unfinished orders of the Rider 0, a save would wait False; the order's end is put down to: Unrecorded; the player was told: Mounted pair command failed closed: IOException.
+    because: expected: and its end is put down to the fault: Unrecorded
 FAIL SaveWaits.Unload:queued behind the game's own loading - The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once none is left it unloads
-    = seen: a writer is under way: False; refusals counted: 0; called settled: True
+    = seen: a writer is under way: False; refusals counted: 0; called settled: True; held back before it: orders False, charge False; after it: orders False, charge False
     = error reported: the mod: OnUnload: System.InvalidOperationException: A save is still waiting, being written or queued. Retry unload when it has ended.
     because: expected: a refusal during the writing is counted once, and none is called settled
 FAIL SaveWaits.Unload:queued behind the game's own loading, the mod switched off - The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once none is left it unloads
-    = seen: a writer is under way: False; refusals counted: 0; called settled: True
+    = seen: a writer is under way: False; refusals counted: 0; called settled: True; held back before it: orders False, charge False; after it: orders False, charge False
     = error reported: the mod: OnUnload: System.InvalidOperationException: A save is still waiting, being written or queued. Retry unload when it has ended.
     because: expected: a refusal during the writing is counted once, and none is called settled
 FAIL SaveWaits.Unload:waiting, written and queued - The mod manager's own unload is refused while a save waits or stands in the queue, and nothing of the mod is taken away; once none is left it unloads
-    = seen: a writer is under way: False; refusals counted: 0; called settled: True
+    = seen: a writer is under way: False; refusals counted: 0; called settled: True; held back before it: orders True, charge True; after it: orders True, charge True
     = error reported: the mod: OnUnload: System.InvalidOperationException: A save is still waiting, being written or queued. Retry unload when it has ended.
     because: expected: a refusal during the writing is counted once, and none is called settled
 
-Mounted interaction behaviour: 16 passed, 8 failed.
+Mounted interaction behaviour: 10 passed, 14 failed.
