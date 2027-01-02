@@ -1155,7 +1155,7 @@ function Assert-RecoveryWhole($Run) {
                 $gave = @(for ($k = $grade.step + 1; $k -le $one.step; $k++) { $s = $Run.steps[$k - 1]; $want = @($Run.plan.steps | Where-Object { [string]$_.id -ceq [string]$s.id })[0]; if ([string]$s.do -ceq 'levelUp' -and [string]$want.actor -ceq ($one.name -creplace 'Mount$', '')) { $s.id } })
                 if (-not $gave.Count -and $grade.level -ne 0) { throw "$($one.name) has $($grade.now) in $($grade.where) and $now in $($one.where), and no step gave it a level." } }
             $grade = [pscustomobject]@{ now = $now; where = $one.where; step = $one.step; level = $l.level } } }
-    Assert-RecoveryKept $Run $all; Assert-RecoveryEvents $Run; Assert-RecoveryRaised $Run; Assert-RecoveryRested $Run; Assert-RecoveryRoster $Run
+    Assert-RecoveryEvents $Run; Assert-RecoveryKept $Run $all; Assert-RecoveryRaised $Run; Assert-RecoveryRested $Run; Assert-RecoveryRoster $Run
 }
 # Where the party is at every moment: at home until a journey of the plan takes it elsewhere, and then there until the next one. Each journey is the declared one,
 # from where the party was to where it should go; each camp, each save and every look lies in the place of its moment.
