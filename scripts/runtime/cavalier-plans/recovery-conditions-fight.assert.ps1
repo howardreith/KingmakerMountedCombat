@@ -11,7 +11,7 @@ Case "the Horse and the Dog die by the hostile's blows with the same ailments" {
     Assert-RecoveryPolicy $Run 'settings' $true $false
     foreach ($pair in @('blow','riderMount','4016c7db400ab721ff125aef9e65e202'), @('blow-second','secondMount','918939943bf32ba4a95470ea696c2ba5')) {
         $alive = Get-RecoverySeen $Run 'alive' $pair[1]; Assert-KmcPlanEqual $alive.blueprint $pair[2] $pair[1]; Assert-RecoveryAils $alive @($curse, $tired, $carries) "$($pair[1]) before its death"
-        Assert-RecoveryDeath $Run $pair[0] $pair[1] 't-foe'; $lies = Get-RecoverySeen $Run 'lying' $pair[1]; Assert-RecoveryLying $lies "$($pair[1]) before the rest"; Assert-RecoveryAils $lies @($carries) "$($pair[1]) in death"
+        Assert-RecoveryDeath $Run $pair[0] $pair[1] 't-foe'; $lies = Get-RecoverySeen $Run 'lying' $pair[1]; Assert-RecoveryLying $lies "$($pair[1]) before the rest"; Assert-RecoveryAils $lies @($carries) "$($pair[1]) in death"; $b = (Get-KmcPlanRow $Run $pair[0]).result; foreach ($l in @(@($b.hurt.($pair[1]), 'in the wound'), @($b.killed, 'as it died'), @($b.left.($pair[1]), 'after the blow'))) { Assert-RecoveryAils $l[0] @($carries) "$($pair[1]) $($l[1])" }
         Assert-RecoveryLying (Get-RecoverySeen $Run 'asked' $pair[1]) "$($pair[1]) after the questions"
     }
 }
@@ -32,7 +32,7 @@ Case 'the Horse comes back with what the stock Dog comes back with' {
         Assert-RecoveryBack $Run 'camp' $unit; Assert-RecoveryAsBefore $Run 'alive' 'woke' $unit
         Assert-RecoveryAils (Get-RecoveryLife $r.before $unit "$unit as the camp began") @($carries) "$unit as the camp began"
         foreach ($look in 'evening','after','later') { Assert-RecoveryAils (Get-RecoveryLife $r.$look $unit "$unit ($look)") @($carries) "$unit ($look)" }
-        Assert-RecoveryAils (Get-RecoverySeen $Run 'woke' $unit) @($carries) "$unit after the rest"
+        foreach ($look in 'woke','end') { Assert-RecoveryAils (Get-RecoverySeen $Run $look $unit) @($carries) "$unit ($look)" }
     }
 }
 # The game's rest takes negative effects from every animal companion, whatever the difficulty, and from a person only with the option for it, which is off here
