@@ -166,6 +166,10 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.Player), "DismissCompanion", 0x06000DD7,
                     new[] { typeof(UnitEntityData) }, null, null,
                     nameof(PatchMethods.MountedDismissInventoryTranspiler));
+                // A rider hangs below the mount: what the game gathers for a mount's view leaves the rider's parts out (MountViewParts.cs).
+                PatchExact(typeof(Kingmaker.Visual.BloodyFaceController), "UpdateRenderers", 0x06000E6B, Type.EmptyTypes, null, nameof(PatchMethods.ViewBleedsPostfix));
+                PatchExact(typeof(Kingmaker.View.EntityViewBase), "UpdateCachedRenderersAndColliders", 0x06001768, new[] { typeof(bool) }, null, nameof(PatchMethods.ViewListedPostfix));
+                PatchExact(typeof(Kingmaker.Visual.MaterialEffects.StandardMaterialController), "ReinitMaterials", 0x06001180, Type.EmptyTypes, null, nameof(PatchMethods.ViewGatheredPostfix));
                 // The only gameplay caller of LoadingProcess.StopAll. Deferred while an
                 // owned archive worker can still commit, so the save is never
                 // abandoned mid-write on the way to the main menu.
@@ -981,6 +985,10 @@ namespace KingmakerMountedCombat.Integration
             {
                 __state = MountedFeatSelectorRefreshService.BeforeRefresh(PatchBridge.HorseCompanion, __instance, selectionState, ref refreshSort);
             }
+
+            internal static void ViewListedPostfix(Kingmaker.View.EntityViewBase __instance) => MountViewParts.Listed(__instance);
+            internal static void ViewGatheredPostfix(Kingmaker.Visual.MaterialEffects.StandardMaterialController __instance) => MountViewParts.Gathered(__instance);
+            internal static void ViewBleedsPostfix(Kingmaker.Visual.BloodyFaceController __instance) => MountViewParts.Bleeds(__instance);
 
             internal static void CharacterSheetNamePostfix(Kingmaker.UI.ServiceWindow.CharacterScreen.CharacterScreenController __instance)
             {

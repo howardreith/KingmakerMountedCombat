@@ -773,6 +773,30 @@
       ]
     },
     {
+      "id": "mount-view-parts",
+      "title": "A ridden mount never takes its rider's renderers and materials for its own (the disappearing rider)",
+      "paths": [
+        "src/KingmakerMountedCombat/Integration/MountViewParts.cs",
+        "scripts/Test-MountViewParts.ps1",
+        "tests/MountViewParts/MountViewPartsTemplate.cs"
+      ],
+      "focusedTests": [
+        "Test-MountViewParts.ps1",
+        "Test-RiderDrawn.ps1"
+      ],
+      "nativeRoutes": [
+        "cavalier-plan: drawn-smilodon and drawn-horse"
+      ],
+      "neighbors": [
+        "the rider's attachment and its restoration in KingmakerMountedPairRuntime.cs",
+        "the saddle and tack services, which ask the game to list a mount's parts anew"
+      ],
+      "safetyChecks": [
+        "no rider is ever forced to be seen: a rider the game hides or fades stays so",
+        "the hooks change nothing for a view nobody rides"
+      ]
+    },
+    {
       "id": "cavalier-plan",
       "title": "Cavalier native plan engine, reviewed plans and their readers (Sprints 04 to 08)",
       "paths": [
