@@ -62,9 +62,9 @@ Case 'KI02A-4 an attack on the mark made inside an ordinary attack has its own H
 }
 Case 'KI02A-4 the combat log shows each of these hits with the damage its own rule dealt' {
     $names = @{}; foreach ($spawn in @($Run.plan.steps | Where-Object { $_.do -ceq 'spawn' })) { $names[[string]$spawn.as] = [string]$Run.plan.targets.($spawn.target).called }
-    # Who was struck and for how much, from one line together: the number straight after "deals", and the foe named straight after the "to" that follows "damage". Another
-    # mod may add words and numbers around them.
-    $foes = (@($names.Values | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|'); $shape = "\bdeals\s+(?<much>\d+)(?![\d.,]*\d)\b.*?\bdamage\b.*?\bto\s+(?<foe>$foes)(?!\w)"
+    # Who was struck and for how much, from one line together: the number straight after "deals", and the foe named straight after the first "to" that follows
+    # "damage". Another mod may add words and numbers around them, but a line that tells of two hits shows neither.
+    $foes = (@($names.Values | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|'); $shape = "^(?!.*\bdeals\b.*\bdeals\b).*?\bdeals\s+(?<much>\d+)(?![\d.,]*\d)\b.*?\bdamage\b(?:(?!\bto\b).)*\bto\s+(?<foe>$foes)(?!\w)"
     foreach ($part in @('log-plain','plain-a','plain-b','rider-plain'), @('log-marked','on-mark','off-mark','rider-mark'), @('log-one','nested-one'), @('log-between','after-one'), @('log-two','nested-two')) {
         # The lines in their order, without the game's own colours; a hit's line names the one struck and the damage.
         $lines = @(@((Get-KmcPlanRow $Run $part[0]).result.log) | ForEach-Object { ([string]$_[0]) -creplace '<[^>]*>', '' } | Where-Object { $_ -match '\bdamage\b' }); $at = 0

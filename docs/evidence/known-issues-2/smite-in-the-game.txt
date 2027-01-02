@@ -52,6 +52,8 @@ On the complete record on the OLD LAPTOP, with runtime-loader-inventory.json (SH
 FAIL plan hash: the request's plan is the one of 1 January (3d144e9f1a2e038b11a04cc77e06dd1e2743d24749d3b88c2e9ae2f16ed1f0d4), not today's. That is the only refusal, and it is right: this run did not play today's plan.
 PASS everything else, the five cases included.
 On the copy on this PC, which lacks that list, it refuses "mods" too, because it cannot be judged there.
+A trial, not a verdict: on a copy of this record whose plan is today's, with the 2 and the 7 entered as the declared second d20, the reader refuses nothing but the plan hash. So it accepts
+the order in which the game really reports such a pair: the outer attack's row, then the attack that its end brings about, then the act of the order.
 So the verdict above, from the reader of that day on the plan of that day, stays this run's verdict. The stricter reader's own verdict belongs to a run of today's plan.
 
 Deviations from the rules of this work.

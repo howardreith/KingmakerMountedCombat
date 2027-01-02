@@ -296,7 +296,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($null -ne $inner) {
                     $rolls = @(Get-KmcPlanField $step 'dice' | Where-Object { $null -ne $_ -and [string]$_.roll -cin 'attack','*' })
                     if ($inner -ceq $step.actor -or $inner -ceq $step.target -or @('full','opportunity','also','hold','refuse','taker','unseats' | Where-Object { Get-KmcPlanField $step $_ }).Count -or
-                        $rolls.Count -ne 1 -or $rolls[0].unit -cne $step.actor -or $rolls[0].roll -cne 'attack' -or @($rolls[0].values).Count -ne 2) { Fail "$where is no one attack with one more inside it, each with its declared roll." }
+                        $rolls.Count -ne 1 -or $rolls[0].unit -cne $step.actor -or $rolls[0].roll -cne 'attack' -or $rolls[0].die -cne '1d20' -or @($rolls[0].values).Count -ne 2) { Fail "$where is no one attack with one more inside it, each with its declared roll." }
                 }
                 if (Get-KmcPlanField $step 'hold') { if (-not $ridden[[string]$step.actor] -or $held) { Fail "$where holds no mounted pair's one order." }; $held = [string]$step.actor }
                 elseif ($held -and $held -ceq $step.actor) { Fail "$where orders the pair whose order is held." }
@@ -1113,12 +1113,17 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         $key = "$by/$index"
         $inner = Get-KmcPlanField $Want 'inner'
         if ($inner -and $e.roll -ceq 'attack' -and $index -eq 1) {
-            # The second declared roll belongs to the attack made directly inside the first one's, by the same attacker on the named unit, without an order.
+            # The second declared roll belongs to the attack made directly inside the first one's, by the same attacker on the named unit, without an order. It follows
+            # the first one's damage and ends before the order has acted; the first one's own row may stand before it or after it (the game's feat answers that attack's end).
             $r = $rules[[string]$e.rule]; $outer = $bound["$by/0"]; $a = $(if ($r) { $rules[[string]$r.attack] })
             if (!$r -or $r.k -cne 'roll' -or $r.by -cne $by -or $r.to -cne $inner -or $r.n -le $e.n) { throw "$label is not a roll of $by against $inner." }
-            if (!$a -or $a.k -cne 'attack' -or $a.by -cne $by -or $a.to -cne $inner -or $a.roll -ne $r.id -or $r.parent -ne $a.id -or $a.n -le $r.n) { throw "$label is not its originating attack." }
-            if ($by -cne $actor -or !$outer -or !(Test-KmcPlanInteger $a.parent) -or $a.parent -ne $outer.id -or $a.n -ge $outer.n -or !(Test-KmcPlanInteger $a.order) -or $a.order -ne 0 -or
+            if (!$a -or $a.k -cne 'attack' -or $a.by -cne $by -or $a.to -cne $inner -or $a.roll -ne $r.id -or $r.parent -ne $a.id -or $a.n -le $r.n -or $a.charge -ne $r.charge) { throw "$label is not its originating attack." }
+            if ($by -cne $actor -or !$outer -or !(Test-KmcPlanInteger $a.parent) -or $a.parent -ne $outer.id -or !(Test-KmcPlanInteger $a.order) -or $a.order -ne 0 -or
                 $a.opportunity -isnot [bool] -or $a.opportunity -or $a.charge -isnot [bool] -or $a.charge) { throw "$label is not the attack inside the ordered one." }
+            $dealt = $rules[[string]$outer.deal]; $act = @($commands.Where({ $_.phase -ceq 'act' -and $_.command -eq $outer.order }))
+            if (!$dealt -or $dealt.k -cne 'deal' -or $dealt.attack -ne $outer.id -or $dealt.fake -or $dealt.n -ge $e.n -or $act.Count -ne 1 -or $a.n -ge $act[0].n) { throw "$label does not fall between the ordered attack's damage and the end of that attack." }
+            $weapon = @($events.Where({ $_.k -ceq 'weapon' -and $_.attack -eq $a.id -and $_.by -ceq $by }))
+            if ($weapon.Count -ne 1 -or $weapon[0].n -le $dealt.n -or $weapon[0].n -ge $e.n) { throw "$label is outside its weapon rule." }
             $bound[$key] = $a; continue
         }
         if ($e.roll -ceq 'attack') {

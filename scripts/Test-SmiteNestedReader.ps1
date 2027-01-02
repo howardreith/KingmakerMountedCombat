@@ -85,6 +85,8 @@ function Line([string]$Id, [int]$At, [scriptblock]$To) { $row = (Row $Id).result
 Test-Smite 'a log in which another mod adds words and numbers' '' { Line 'log-one' 0 { param($n, $foe) "[12:03] riderMount deals $n (3 absorbed) damage with 1 bite to $foe (99 before reduction)." }; Line 'log-one' 1 { param($n, $foe) "riderMount deals <b>$n</b> damage to $foe, beside Marked Foe." } }
 Test-Smite 'the right number only in an added remark' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals 3 damage to $foe ($n before reduction)." } }
 Test-Smite 'the right number for somebody else' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to Marked Foe, beside $foe." } }
+Test-Smite 'two hits in one line' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to a bystander and deals 3 damage to $foe." } }
+Test-Smite 'a bystander struck beside the foe' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to a bystander, next to $foe." } }
 Test-Smite 'the right number as part of another' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n.5 damage to $foe." } }
 Test-Smite 'a log without the inner hit' 'does not show' { (Row 'log-one').result.log = @(, (Row 'log-one').result.log[0]) }
 Test-Smite 'a log without the hit after the nested attack' 'log-between: the combat log does not show' { (Row 'log-between').result.log = @((Row 'log-between').result.log | Where-Object { [string]$_[0] -cnotlike '*damage*' } | ForEach-Object { , $_ }) }
@@ -99,31 +101,39 @@ function Refuses([string]$What, [string]$Refusal, [scriptblock]$Do) {
     if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
     $script:passed++; Write-Output "PASS $What"
 }
-# The declared second roll belongs to one attack only: the same attacker's on the named foe, made inside the ordered one. The general reader judges it.
+# The declared second roll belongs to one attack only: the same attacker's on the named foe, made inside the ordered one. The general reader judges it. The rows stand in
+# the order of run 53105476730: the outer attack's own row, then the attack that its end brings about, then the act of the order.
 function Inner([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
     $made = @(
         @{ n = 1; k = 'weapon'; attack = 20; by = 'riderMount' }, @{ n = 2; k = 'die'; roll = 'attack'; by = 'riderMount'; rule = 21; forced = 1; value = 17 }, @{ n = 3; k = 'roll'; id = 21; parent = 20; attack = 20; by = 'riderMount'; to = 't-a'; charge = $false },
-        @{ n = 4; k = 'weapon'; attack = 30; by = 'riderMount' }, @{ n = 5; k = 'die'; roll = 'attack'; by = 'riderMount'; rule = 31; forced = 1; value = 17 }, @{ n = 6; k = 'roll'; id = 31; parent = 30; attack = 30; by = 'riderMount'; to = 't-b'; charge = $false },
-        @{ n = 7; k = 'attack'; id = 30; parent = 20; order = 0; number = 0; roll = 31; by = 'riderMount'; to = 't-b'; charge = $false; opportunity = $false }, @{ n = 8; k = 'attack'; id = 20; parent = 0; order = 9; number = 0; roll = 21; by = 'riderMount'; to = 't-a'; charge = $false; opportunity = $false },
-        @{ n = 9; k = 'command'; phase = 'act'; command = 9; type = 'UnitAttack'; unit = 'riderMount'; to = 't-a' })
+        @{ n = 4; k = 'deal'; id = 22; attack = 20; roll = 21; by = 'riderMount'; to = 't-a'; fake = $false }, @{ n = 5; k = 'attack'; id = 20; parent = 0; order = 9; number = 0; roll = 21; deal = 22; by = 'riderMount'; to = 't-a'; charge = $false; opportunity = $false },
+        @{ n = 6; k = 'weapon'; attack = 30; by = 'riderMount' }, @{ n = 7; k = 'die'; roll = 'attack'; by = 'riderMount'; rule = 31; forced = 1; value = 17 }, @{ n = 8; k = 'roll'; id = 31; parent = 30; attack = 30; by = 'riderMount'; to = 't-b'; charge = $false },
+        @{ n = 9; k = 'attack'; id = 30; parent = 20; order = 0; number = 0; roll = 31; by = 'riderMount'; to = 't-b'; charge = $false; opportunity = $false },
+        @{ n = 10; k = 'command'; phase = 'act'; command = 9; type = 'UnitAttack'; unit = 'riderMount'; to = 't-a' })
     $want = @($plan.steps | Where-Object { $_.id -ceq 'nested-one' })[0]
-    $run = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 20 -Compress -InputObject @{ plan = $plan; events = $made; forced = @(@{ number = 1; step = 'nested-one'; unit = 'riderMount'; roll = 'attack'; die = '1d20'; values = @(17, 17); used = @(2, 5) }) })
-    $row = ConvertFrom-Json -InputObject '{"id":"nested-one","events":0,"result":{"issued":0,"order":9,"attacks":1,"command":9},"done":{"events":9}}'; $want = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 9 -InputObject $want)
+    $run = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 20 -Compress -InputObject @{ plan = $plan; events = $made; forced = @(@{ number = 1; step = 'nested-one'; unit = 'riderMount'; roll = 'attack'; die = '1d20'; values = @(17, 17); used = @(2, 7) }) })
+    $row = ConvertFrom-Json -InputObject '{"id":"nested-one","events":0,"result":{"issued":0,"order":9,"attacks":1,"command":9},"done":{"events":10}}'; $want = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 9 -InputObject $want)
     & $Change; Refuses $What $Refusal { Assert-KmcPlanAttackOwnership $run $row $want }
 }
-function Of([int]$N) { return $run.events[$N - 1] }
+function Of([int]$N) { return @($run.events | Where-Object { $_.n -eq $N })[0] }
+function Renumber([int[]]$Order) { $run.events = @($Order | ForEach-Object { Of $_ }); $i = 0; $at = @{}; foreach ($e in $run.events) { $i++; $at[[int]$e.n] = $i }; foreach ($e in $run.events) { $e.n = $at[[int]$e.n] }; $run.forced[0].used = @($run.forced[0].used | ForEach-Object { $at[[int]$_] }) }
 Inner 'the declared second roll on the attack inside the ordered one' ''
-Inner 'a second roll against another foe' 'is not a roll of riderMount against t-b' { (Of 6).to = 't-c' }
-Inner 'a second roll of another attack' 'is not its originating attack' { (Of 7).roll = 99 }
-Inner 'an attack on another foe under the right roll' 'is not its originating attack' { (Of 7).to = 't-a' }
-Inner 'a second attack that is inside none' 'is not the attack inside the ordered one' { (Of 7).parent = 0 }
-Inner 'a second attack inside another rule' 'is not the attack inside the ordered one' { (Of 7).parent = 77 }
-Inner 'a second attack after the ordered one' 'is not the attack inside the ordered one' { (Of 7).n = 8; (Of 8).n = 7 }
-Inner 'a reaction in its place' 'is not the attack inside the ordered one' { (Of 7).opportunity = $true }
-Inner 'a charge in its place' 'is not the attack inside the ordered one' { (Of 7).charge = $true }
-Inner 'another order''s attack in its place' 'is not the attack inside the ordered one' { (Of 7).order = 12 }
-Inner 'another attacker''s roll' 'does not match its declaration' { (Of 5).by = 'rider' }
-Inner 'a second declared roll that never came' 'lacks the declared attack die' { $run.events = @($run.events | Where-Object { $_.n -notin 5 }) + , [pscustomobject]@{ n = 10; k = 'other' }; $row.done.events = 9 }
+Inner 'the same where the outer attack''s row comes last' '' { Renumber 1, 2, 3, 4, 6, 7, 8, 9, 5, 10 }
+Inner 'a second roll against another foe' 'is not a roll of riderMount against t-b' { (Of 8).to = 't-c' }
+Inner 'a second roll of another attack' 'is not its originating attack' { (Of 9).roll = 99 }
+Inner 'an attack on another foe under the right roll' 'is not its originating attack' { (Of 9).to = 't-a' }
+Inner 'a roll that reports a charge its attack does not' 'is not its originating attack' { (Of 8).charge = $true }
+Inner 'a second attack that is inside none' 'is not the attack inside the ordered one' { (Of 9).parent = 0 }
+Inner 'a second attack inside another rule' 'is not the attack inside the ordered one' { (Of 9).parent = 77 }
+Inner 'a second attack that ends after the order has acted' 'does not fall between' { Renumber 1, 2, 3, 4, 5, 6, 7, 8, 10, 9 }
+Inner 'a second attack before the first one''s damage' 'does not fall between' { Renumber 1, 2, 3, 6, 7, 8, 9, 4, 5, 10 }
+Inner 'the same with an outer attack that dealt nothing' 'does not fall between' { (Of 5).deal = 0 }
+Inner 'weapon statistics after the roll' 'outside its weapon rule' { Renumber 1, 2, 3, 4, 5, 7, 6, 8, 9, 10 }
+Inner 'a reaction in its place' 'is not the attack inside the ordered one' { (Of 9).opportunity = $true }
+Inner 'a charge in its place' 'is not the attack inside the ordered one' { (Of 9).charge = $true; (Of 8).charge = $true }
+Inner 'another order''s attack in its place' 'is not the attack inside the ordered one' { (Of 9).order = 12 }
+Inner 'another attacker''s roll' 'does not match its declaration' { (Of 7).by = 'rider' }
+Inner 'a second declared roll that never came' 'lacks the declared attack die' { $run.events = @($run.events | Where-Object { $_.n -ne 7 }); $row.done.events = 9 }
 Inner 'the same record where the plan names no inner attack' 'is not a roll of riderMount against t-a' { $want.PSObject.Properties.Remove('inner') }
 # The plan itself: one attack, one more inside it, two rolls of the same attacker.
 $text = Read-KmcPlanText (Join-Path $PSScriptRoot 'runtime/cavalier-plans/smite-nested.json')
@@ -133,6 +143,7 @@ Document 'an inner attack on the same foe' 'with one more inside it' { $step.inn
 Document 'an inner attack on the attacker' 'with one more inside it' { $step.inner = 'riderMount' }
 Document 'an inner attack on nobody the plan knows' 'names the unknown unit' { $step.inner = 't-x' }
 Document 'an inner attack without its own roll' 'with one more inside it' { $step.dice[0].values = @(17) }
+Document 'two dice at once' 'with one more inside it' { $step.dice[0].die = '2d20' }
 Document 'three rolls' 'with one more inside it' { $step.dice[0].values = @(17, 17, 17) }
 Document 'rolls of anybody' 'with one more inside it' { $step.dice[0].unit = '*' }
 Document 'a full attack' 'with one more inside it' { $step | Add-Member full $true }

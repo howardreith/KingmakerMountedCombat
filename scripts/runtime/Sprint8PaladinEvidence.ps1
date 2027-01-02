@@ -109,10 +109,10 @@ function Assert-KmcS8MountCase($e){
  if(@($e.boundaries.'13'.after.pet.reductionSources|Where-Object{$_ -ceq 'AddDamageResistanceEnergy=15'}).Count -ne 3){ throw 'Sprint 8 mount: three resistances of 15 are not live at 13' }
  if($e.boundaries.'13'.after.pet.reductionSources -cnotcontains 'AddDamageResistancePhysical=10'-or $e.boundaries.'13'.after.pet.reductionSources -ccontains 'AddDamageResistancePhysical=5'){ throw 'Sprint 8 mount: DR did not step to 10/evil at 13' }
 }
-# PowerShell reads an absent or empty number as 0, and a 0 is a lawful answer here: a number that nobody measured is refused before anything is compared.
+# PowerShell reads an absent or empty number, an empty text included, as 0, and a 0 is a lawful answer here: a number that nobody measured is refused before anything is compared.
 $script:KmcS8SmiteNumbers='additionalDamageUnmarked','additionalDamageMarked','attackBonusMarked','attackBonusUnmarked'
 function Assert-KmcS8Measured($Record,[string[]]$Names,[string]$What){
- foreach($name in $Names){ if($null -eq $Record -or $null -eq $Record.PSObject.Properties[$name] -or $null -eq $Record.$name){ throw ($What+' measured no '+$name) } }
+ foreach($name in $Names){ if($null -eq $Record -or $null -eq $Record.PSObject.Properties[$name] -or -not (Test-KmcExactJsonInteger $Record.$name)){ throw ($What+' measured no '+$name) } }
 }
 function Assert-KmcS8ControlCase($e){
  if($e.inField.owner -ne $true -or $e.inField.pet -ne $true -or [string]$e.inField.profile -cne 'medium-humanoid-horse-v1'){ throw 'Sprint 8 control: the pair is not a supported field pair' }
@@ -217,9 +217,9 @@ function Assert-KmcS8SmiteCase($e){
  $reads=@{}; foreach($r in @($e.reads)){ $reads[[string]$r.label]=$r }
  function Expect([string]$Label,[bool]$Bonus,[string[]]$Sources,[int]$Uses){
   $r=$reads[$Label]; if($null -eq $r){ throw ('Sprint 8 smite: no read '+$Label) }
-  $want=if($Bonus){[int]$r.hitDice}else{0}
   # A reading without its number is not a reading of zero.
-  if($null -eq $r.PSObject.Properties['additionalDamage'] -or $null -eq $r.additionalDamage){ throw ('Sprint 8 smite: '+$Label+' measured no additional damage') }
+  Assert-KmcS8Measured $r @('additionalDamage','hitDice','uses') ('Sprint 8 smite: '+$Label)
+  $want=if($Bonus){[int]$r.hitDice}else{0}
   if([int]$r.additionalDamage -ne $want){ throw ('Sprint 8 smite: '+$Label+' added '+$r.additionalDamage+', expected '+$want) }
   if((@($r.sources|Sort-Object)-join',') -cne (@($Sources|Sort-Object)-join',')){ throw ('Sprint 8 smite: '+$Label+' sources were '+(@($r.sources)-join',')) }
   if([int]$r.uses -ne $Uses){ throw ('Sprint 8 smite: '+$Label+' uses were '+$r.uses) }
