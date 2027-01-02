@@ -17,7 +17,7 @@ function Assert-Tried([string]$Step, [string[]]$Played) {
     $row = Get-KmcPlanRow $Run $Step; $r = $row.result; $mounted = $Step -cne 'foot'; $stages = @($r.stages)
     if ((@($stages | ForEach-Object { [string]$_.what }) -join ',') -cne ($Played -join ',')) { throw "In $Step the player did '$(@($stages | ForEach-Object { $_.what }) -join ',')', not '$($Played -join ',')'." }
     $trap = $r.trap
-    if ($trap.armed -ne $true -or $trap.revealed -ne $true -or $trap.usable -ne $true -or [int]$trap.dc -lt 1 -or [string]::IsNullOrWhiteSpace([string]$trap.kind)) { throw "In $Step there was no armed trap that the party had found." }
+    if ($trap.armed -ne $true -or $trap.revealed -ne $true -or $trap.usable -ne $true -or [int]$trap.ground -ne 1 -or [int]$trap.dc -lt 1 -or [string]::IsNullOrWhiteSpace([string]$trap.kind)) { throw "In $Step there was no armed trap that the party had found." }
     $last = $stages[-1]; $click = Get-Stage $Step 'click'
     foreach ($stage in $stages) {
         $chosen = switch -CaseSensitive ([string]$stage.what) { 'refused' { 'second' } default { 'rider,second' } }
@@ -39,11 +39,13 @@ function Assert-Tried([string]$Step, [string[]]$Played) {
     if ([int]$try.way -ne 0 -or [int]$try.walk -ne 0) { throw "In $Step somebody was still on the way to the trap when the rider tried it: way $($try.way), walk $($try.walk)." }
     if ($mounted -and ($try.riderWalks -ne $false -or [double]$try.seat -gt 0.75)) { throw "In $Step the rider was not carried." }
     # Mounted Combat may move the point that the order goes to, so the order's own reach is not enough. Where the mover really stood: nearer than before, outside the trap's
-    # ground, and so close that the next quarter of a metre of its body would touch it, by the question with which the game itself stops there.
+    # ground, and so close that the next quarter of a metre of its body or of the rider's would touch it, by the question with which the game itself stops there.
+    # The distance belongs to the body that answers it: on a slope the rider's, farther forward and up, may be the one that reaches.
     $stood = Get-Gap $try.mover $r.at; $set = Get-Gap $last.from[0] $r.at; $body = [double]$try.body
     if ($try.on -ne $false -or $stood -lt [double]$trap.radius) { throw "In $Step the pair stood on the trap." }
     if ($set - $stood -lt 0.5) { throw "In $Step the mover came no nearer to the trap: from $([Math]::Round($set, 2)) to $([Math]::Round($stood, 2)) m." }
-    if ($try.ahead -ne $true -or $body -lt 0.2 -or $stood -gt [double]$trap.radius + $body + 0.3) { throw "In $Step the trap was tried from $([Math]::Round($stood, 2)) m, before the mover had reached it." }
+    $reached = @(@{ at = $try.mover; body = $try.body; ahead = $try.ahead }, $try.rider | Where-Object { $_.ahead -eq $true -and [double]$_.body -ge 0.2 -and (Get-Gap $_.at $r.at) -le [double]$trap.radius + [double]$_.body + 0.3 })
+    if ($body -lt 0.2 -or $reached.Count -eq 0) { throw "In $Step the trap was tried from $([Math]::Round($stood, 2)) m, before the mover had reached it." }
     # Of Trickery: what somebody notices on the way is no part of this.
     $rolls = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'skill' -and [string]$_.stat -ceq 'SkillThievery' })
     if ($rolls.Count -ne 1 -or [string]$rolls[0].by -cne 'rider' -or [int]$rolls[0].value -ne [int]$trap.trickery) { throw "In $Step there were $($rolls.Count) skill roll(s), not one of the rider's Trickery." }

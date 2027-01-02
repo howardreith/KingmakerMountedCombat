@@ -7,7 +7,7 @@
 # No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
     return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
-        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|trap-use|restart-tb)-0[1-4]$'
+        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth)|taken-(druid|ranger)-smilodon|chosen-[a-z]+|turnwalk-(alone|tabletop|controls)|world-use|trap-use|restart-tb)-0[1-4]$|^cav08-plan-trap-use-0[56]$'
 }
 # The one other installed mod that a run keeps beside Mounted Combat, or nothing. It is staged from the run's own verified copy of the live Mods folder, as
 # a retained dependency: never installed, and put away with everything else at the end.

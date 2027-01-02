@@ -4,7 +4,7 @@
 # Bear and Boar: the one step save of a plan named bearboar-<animal>-save..., and the cold run that loads what it wrote.
 . (Join-Path $PSScriptRoot 'BearBoarCold.ps1')
 $script:KmcPlanRoot = Join-Path $PSScriptRoot 'cavalier-plans'
-$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[0-7])|(?<=^cav08-plan-lion-keep-)(?:0[5-9]|1[01])|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[5-7]|(?<=^cav08-plan-marks-l12-)(?:0[89]|1[0-4])|(?<=^cav08-plan-(?:charge-tb|shroud-l15)-)0[5-9]|(?<=^cav08-plan-(?:step-tb|flame-l5)-)0[5-8]|(?<=^cav08-plan-(?:orders-gendarme|cockatrice-l8|paw-l15|flame-pair|sword-l20|flame-kills|charge-joint)-)0[56]|(?<=^cav08-plan-charge-tb-)1[01])$'
+$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[0-7])|(?<=^cav08-plan-lion-keep-)(?:0[5-9]|1[01])|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[5-7]|(?<=^cav08-plan-marks-l12-)(?:0[89]|1[0-4])|(?<=^cav08-plan-(?:charge-tb|shroud-l15)-)0[5-9]|(?<=^cav08-plan-(?:step-tb|flame-l5)-)0[5-8]|(?<=^cav08-plan-(?:orders-gendarme|cockatrice-l8|paw-l15|flame-pair|sword-l20|flame-kills|charge-joint|trap-use)-)0[56]|(?<=^cav08-plan-charge-tb-)1[01])$'
 $script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*)$'
 $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.

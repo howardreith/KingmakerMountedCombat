@@ -1,0 +1,36 @@
+cav08-plan-trap-use-01: extract made by a script from the records of the run itself. Machine: OLD LAPTOP. Hosted job 53189049293. Paths and the save of the fixture are left out.
+
+Records (SHA-256)
+  runtime-request.json: 6faaabac216343896ad5da22c4ecb786d3ee772a6d84c25b45f79e574d1a9f9c
+  runtime-game-result.json: 8e481d0972e45569365e4144d4186c57c80e99db8c9865988933f3a5569587ab
+  runtime-result.json: 04c5d1a17316227a728ca7bd539f60d4734a8305ba7f0da5e0fa558a676d2b43
+  orchestration.json: 47b31e8088506477dc2e30a692a9704b921a22108c26f0f5bae2ec99854d844d
+  the transaction of Mods and saves: 8c4dc9e11b0ebfbc1f7ba20ea66909caefbfb57925826b0fd1e1458500112273
+  the transaction of Mods: 16ca733619125ba6badabc75cad1a046c929961b88cd1a7c4f6f1e48e48b164d
+  cavalier-profile-settled.json: aae94126afdeddf625df6baca559e1a786b3d232a25069b907fe0dd5bece14c2
+
+Identity
+  commit: 4b6a8855ac80ff11e5e8ce1df0015b4765140950
+  built mod: 46d42738d13179f9d33933c4f0afa62629c6e93801de8bff5b02362d25ec1c54, MVID 3909df47-4dca-441a-8653-d4b91aeeaf78
+  game assembly: 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb
+  loader: 0.33.3.0 e0b97c482ec2bf66cb97e0a671a562bbe8501b6ed22df2aa03222137f16a35aa
+  package: 1d75d8a36904315539994aa56515cb614cc47b114732b31b5d005ba1ff7f6960
+  staging: base-game-only-kmc
+  plan: {"name": "trap-use", "sha256": "9c78857b93cb56742b90d008eb5a2cdea764230396ff0b513e9930e1fefb465c", "manifestSha256": "8b26306d3048eb4c6dbf3ff7fbb1d091807d0be2cd4b37a6b3d5294b81278fd6"}
+
+Verdicts
+  result of the run on the laptop: test-failed (the game passed but the runner did not; see run.log)
+  launcher: FAIL, stage restored; errors: ["Native plan evidence failed 2 check(s): case a companion who was not selected goes on: In foot the animal that was not selected did not finish its own walk. || case Hold calls the attempt off: In held the animal that was not selected did not finish its own walk."]
+  game: PASS; errors: []
+
+Restoration
+  phase restored, 2027-01-01T20:19:29.1179936+00:00; restoration errors: 0
+  installed Mods (902 files, 134667791 bytes), digest 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8 -> 435fefeddf50fb337ee89db012c4395b965bf7d06072952d17c1b367349b4bb8: the same
+  all saves, digest c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71 -> c05279deab780143e3c0fa264ca71dff2dfe3093bae1765ea6a6dc1ef6540b71: the same
+  modsRestored True, saveProtectionPassed True, baselineImmutable True, workingRestored True, saveWriteAllowlistPassed True
+  profile (settings of the game, screen, parameters): restored and verified True
+  after the run: {"verified": true, "disposition": "verified", "turnBasedSettingPutBack": true, "ummVerified": true, "installedMatchesPreRun": true}
+
+Reader
+  refused two of the cases (the branch's own reader, scripts/runtime/Read-CavalierPlanRun.ps1): in 'foot' and in 'held' the animal that was not selected did not finish its own walk. All other cases passed.
+  not named by the reader, which ends a case at its first fault: in 'riding', part of the same case as 'foot', the animal's walk (order 11) was interrupted too, 4.76 m from its goal. Found in the trace by the review after the run.
