@@ -356,8 +356,9 @@ namespace KingmakerMountedCombat.Integration
     {
         // The source of an opportunity that a teamwork feat alone earned. CavalierOpportunity delivers it, but it does not go back to Steal Glory.
         private static readonly object Teamwork = new object();
-        // Weak, unsaved: for whom a strike was judged, whether it is settled for him, and whether a native trigger has asked for it too.
-        private sealed class Judgement { internal bool Settled, Asked; }
+        // Weak, unsaved: for whom a strike was judged, whether it is settled for him, whether a native trigger has asked for it too, and whether native
+        // has answered such a trigger itself because the patches were missing.
+        private sealed class Judgement { internal bool Settled, Asked, Native; }
         private static readonly ConditionalWeakTable<RuleAttackRoll, Dictionary<UnitEntityData, Judgement>> judged = new ConditionalWeakTable<RuleAttackRoll, Dictionary<UnitEntityData, Judgement>>();
 
         public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
@@ -373,30 +374,35 @@ namespace KingmakerMountedCombat.Integration
         // was neither at the hit.
         private bool Answers(RuleAttackRoll evt, bool asked)
         {
-            // Without the prefix below, the native answer and this one would both come.
-            if (CavalierPatchPolicy.Lost(CavalierPatchPolicy.StealGlory)) return false;
             var self = Owner.Unit;
             var target = evt.Target;
             var origin = CavalierOpportunity.OriginOf(evt);
             Judgement judgement = null;
             var known = judged.TryGetValue(evt, out var units) && units.TryGetValue(self, out judgement);
+            // First: a strike that is settled stays so when the patches go in between. Its answer waits, and native's would be a second one.
             if (known && judgement.Settled)
             {
                 judgement.Asked |= asked;
                 return true;
             }
             if (!evt.IsCriticalConfirmed || !evt.IsHit || ReferenceEquals(evt.Initiator, self) || ReferenceEquals(target?.View, null)) return false;
-            // The same when a mod has taken one of the group's patches off by name since. Asked here, for a confirmed critical hit only.
-            if (!CavalierPatchPolicy.Stands(CavalierPatchPolicy.StealGlory)) return false;
+            // Without both patches, never there or changed or taken off by name since, native's answer and this one would both come: a strike that is
+            // judged now is native's. Asked here, for a confirmed critical hit only.
+            if (!CavalierPatchPolicy.Stands(CavalierPatchPolicy.StealGlory))
+            {
+                if (asked) judged.GetOrCreateValue(evt)[self] = new Judgement { Native = true };
+                return false;
+            }
+            if (known && judgement.Native) return true;
             var available = self.CombatState.CanAttackOfOpportunity;
             var earned = !known && !evt.IsTriggererd && CavalierCockatriceRules.StealsGlory(true, true, false, origin is CavalierStealGlory, !target.Descriptor.State.IsDead && self.IsEnemy(target), available, CavalierCockatrice.Threatens(self, target));
             judgement = new Judgement { Settled = !available || asked || earned, Asked = asked };
             judged.GetOrCreateValue(evt)[self] = judgement;
             // Before native is asked, the feature and the patches are looked at again: one taken off since lets a later native trigger of the same
-            // strike through. An answer that also stands for a native trigger refused here is that one's and comes without them, unless native has
-            // held another request for the same two since: then native's is the one answer.
+            // strike through. An answer that also stands for a native trigger refused here is that one's and comes without them. One that native holds
+            // for the same two all the same ends it (instead).
             if (judgement.Settled && available) CavalierOpportunity.Offer(earned ? this : origin as CavalierStealGlory ?? Teamwork, self, target, evt,
-                beside => (CavalierPatchPolicy.Stands(CavalierPatchPolicy.StealGlory) ? judgement.Asked || Fact != null && Fact.Active : judgement.Asked && !beside) && CavalierCockatrice.Threatens(self, target));
+                () => (CavalierPatchPolicy.Stands(CavalierPatchPolicy.StealGlory) && Fact != null && Fact.Active || judgement.Asked) && CavalierCockatrice.Threatens(self, target), instead: true);
             return judgement.Settled;
         }
 

@@ -1079,6 +1079,7 @@ public static partial class CavalierChassisProbe
             harmony.Patch(Native(typeof(UnitCombatEngagementController), "TickUnit"), new HarmonyMethod(patches.GetMethod("EngagementRefreshingPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementRefreshedPostfix", F)), null); harmony.Patch(typeof(UnitCombatState).GetMethod("AttackOfOpportunity", F), null, new HarmonyMethod(patches.GetMethod("OpportunityRequestPostfix", F)), null);
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), hook("ForcedOpportunityTranspiler"));
             harmony.Patch(typeof(UnitCommand).GetMethod("Start", F), new HarmonyMethod(patches.GetMethod("CommandStartPrefix", F)), null, null);
+            harmony.Patch(typeof(UnitCommands).GetMethods(F).Single(m => m.Name == "Run" && m.GetParameters().Length == 3), new HarmonyMethod(patches.GetMethod("InternalRunPrefix", F)), null, null);
             harmony.Patch(K("KingmakerMountedCombat.Integration.CavalierLionCourage").GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleRollD20) }), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("Silent", F)), null, null); silent = null;
             SixthStart(game, harmony, calls, hook); OwnStart(calls); Archery.Start(text, harmony, game);
             var blade = SwordWeapon(false); Field(CockatriceStubs.Hand, "m_Item", blade); Field(CockatriceStubs.Hand, "m_Active", true);

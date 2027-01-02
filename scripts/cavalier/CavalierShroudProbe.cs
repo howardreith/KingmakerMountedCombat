@@ -713,7 +713,7 @@ public static partial class CavalierChassisProbe
     public static string ShroudDefenceName(UnityEngine.Object asset) { return "asset"; }
     static MethodInfo ShroudDefenceCall(MethodBase called)
     {
-        string name = called == null ? null : called is ConstructorInfo ? (called.DeclaringType == typeof(RuleSkillCheck) ? "Scripted" : null) : called.Name == "SetBuff" ? "ShroudDefenceBuff" : called.Name == "ContributeToCheck" ? "ShroudDefenceShield" :
+        string name = called == null ? null : called is ConstructorInfo ? (called.DeclaringType == typeof(RuleSkillCheck) ? "Scripted" : null) : called.Name == "Resolve" ? "ShroudDefend" : called.Name == "SetBuff" ? "ShroudDefenceBuff" : called.Name == "ContributeToCheck" ? "ShroudDefenceShield" :
             called.Name == "ReportToLog" ? "ShroudDefenceLog" : called.Name == "get_frameCount" ? "ShroudDefenceFrame" : called.Name == "get_name" ? "ShroudDefenceName" : null;
         return name == null ? null : typeof(CavalierChassisProbe).GetMethod(name, F);
     }
@@ -727,7 +727,7 @@ public static partial class CavalierChassisProbe
     static void ShroudDefenceStart(Harmony12.HarmonyInstance harmony)
     {
         Type service = K("KingmakerMountedCombat.Integration.MountedCombatDefenseService"); var calls = new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ShroudDefenceCalls", F));
-        foreach (string caller in new[] { "Apply", "RollCheck" }) harmony.Patch(service.GetMethod(caller, F), null, null, calls);
+        foreach (string caller in new[] { "Apply", "RollCheck", "ResolveAttack" }) harmony.Patch(service.GetMethod(caller, F), null, null, calls);
         HarmonyLib.Harmony.ReversePatch(service.GetMethod("Resolve", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ShroudDefend", F)), typeof(CavalierChassisProbe).GetMethod("ShroudDefenceReads", F));
         Field(cockatriceGame, "m_GameModes", Activator.CreateInstance(typeof(Game).GetField("m_GameModes", F).FieldType));
         object library = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService"));
@@ -735,6 +735,17 @@ public static partial class CavalierChassisProbe
         shroudToggle = New<Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility>("MountedCombatToggle"); shroudToggle.ComponentsArray = new BlueprintComponent[0]; Field(library, "mountedCombatToggle", shroudToggle);
         shroudDefenceFeat = New<BlueprintFeature>("MountedCombat"); shroudDefenceFeat.Ranks = 1; shroudDefenceFeat.ComponentsArray = new BlueprintComponent[0]; Field(library, "mountedCombatFeature", shroudDefenceFeat);
         shroudDefence = FormatterServices.GetUninitializedObject(service); Field(shroudDefence, "blueprints", library); Field(shroudDefence, "restorationPending", (Func<bool>)(() => false)); SetMember(shroudDefence, "Enabled", true);
+    }
+    // The world's mounted pairs as the service reads them: which rider belongs to a struck mount is its own question.
+    static void ShroudDefencePairs(UnitEntityData[] riders, UnitEntityData[] mounts)
+    {
+        Type pairType = K("KingmakerMountedCombat.Integration.MountedPairServices"); object world = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedWorldService")); var pairs = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(pairType));
+        for (int i = 0; i < riders.Length; i++)
+        {
+            object services = FormatterServices.GetUninitializedObject(pairType), relationship = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.GameMountedRelationshipService")), runtime = FormatterServices.GetUninitializedObject(relationship.GetType().GetField("runtime", F).FieldType), coordinator = FormatterServices.GetUninitializedObject(relationship.GetType().GetField("coordinator", F).FieldType);
+            Field(runtime, "rider", riders[i]); Field(runtime, "mount", mounts[i]); SetMember(coordinator, "State", Enum.Parse(K("KingmakerMountedCombat.Domain.RelationshipState"), "Mounted")); Field(relationship, "runtime", runtime); Field(relationship, "coordinator", coordinator); Field(services, "Relationship", relationship); pairs.Add(services);
+        }
+        Field(world, "pairs", pairs); Field(shroudDefence, "world", world);
     }
 
     static void ShroudDelivery(BlueprintBuff mark, Action<MethodBase, string, string> reroute)
@@ -781,8 +792,8 @@ public static partial class CavalierChassisProbe
         foreach (bool done in new[] { true, false }) foreach (double end in new[] { 2.9, 3.1 })
         {
             setup(3); var blocking = new Order(UnitCommand.CommandType.Standard); var second = new Order(UnitCommand.CommandType.Standard); second.IgnoreCooldown(); rider.Commands.Run(blocking); rider.Commands.AddToQueue(second); hit(rider);
-            string idle = ""; foreach (double at in new[] { 0.0, 1.0, 2.0, 2.8, end }) { Clock(at); idle += after(1); } if (done) blocking.Allowed = second.Allowed = true; else { blocking.Interrupt(); rider.Commands.Queue.Clear(); } string made = after(6);
-            Check(idle == " left 3 left 3 left 3 left 3 left 3" && made == (end < 3 ? "+2 left 2" : " left 3"), "KI09B2 his queued order is " + (done ? "done" : "called off") + " after " + end.ToString(System.Globalization.CultureInfo.InvariantCulture) + " s: the reaction " + (end < 3 ? "comes once with its +2" : "was dropped unspent and does not come later") + " (" + made.Trim() + ")");
+            string idle = ""; foreach (double at in new[] { 0.0, 1.0, 2.0, 2.8, end }) { Clock(at); idle += after(1); } bool whole = !blocking.IsStarted && !blocking.IsFinished && !second.IsFinished && ReferenceEquals(rider.Commands.Standard, blocking) && rider.Commands.Queue.Count == 1 && ReferenceEquals(rider.Commands.Queue.Single(), second); if (done) blocking.Allowed = second.Allowed = true; else { blocking.Interrupt(); rider.Commands.Queue.Clear(); } string made = after(6); whole &= !done || blocking.Result == UnitCommand.ResultType.Success && second.Result == UnitCommand.ResultType.Success;
+            Check(whole && idle == " left 3 left 3 left 3 left 3 left 3" && made == (end < 3 ? "+2 left 2" : " left 3"), "KI09B2 his queued order is " + (done ? "done" : "called off") + " after " + end.ToString(System.Globalization.CultureInfo.InvariantCulture) + " s: the reaction " + (end < 3 ? "comes once with its +2" : "was dropped unspent and does not come later") + ", and the order was there until then" + (done ? " and is carried out" : "") + " (" + made.Trim() + ")");
         }
 
         // His own full attack: in real time native spreads its swings over six seconds, and from the first blow on the command cannot be
@@ -858,11 +869,12 @@ public static partial class CavalierChassisProbe
                 var d = riders[i].Descriptor; riders[i].CombatState.Prepared = true; d.Progression.Features.AddFeature(shroudDefenceFeat); var bar = new Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection(d); Put(d, bar.GetType(), bar);
                 toggles[i] = new Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility(shroudToggle, d); bar.RawFacts.Add(toggles[i]); Field(toggles[i], "m_IsOn", (i == 0) == firstOn);
             }
-            var answered = Roll(lich, ally, AttackType.Melee, null, 19); string[] refusals = new string[2];
+            ShroudDefencePairs(riders, mounts); var answered = Roll(lich, ally, AttackType.Melee, null, 19); string[] refusals = new string[2];
             for (int i = 0; i < 2; i++)
             {
                 var blow = Roll(distant, mounts[i], AttackType.Melee, null, 19); if (toggles[i].IsOn) CockatriceStubs.Dice.Enqueue(1);
-                ShroudDefend(shroudDefence, blow, riders[i], mounts[i]); refusals[i] = Get(Get(shroudDefence, "LastRecord"), "Refusal").ToString() + (blow.IsHit ? "" : " negated"); if (CockatriceStubs.Dice.Count != 0) throw new InvalidOperationException("the check of the rider was not rolled");
+                InvokeOn(shroudDefence, "ResolveAttack", blow); object decided = Get(shroudDefence, "LastRecord"); if ((string)Get(decided, "Rider") != riders[i].UniqueId || (string)Get(decided, "Mount") != mounts[i].UniqueId) { refusals[i] = "another rider was asked"; CockatriceStubs.Dice.Clear(); continue; }
+                refusals[i] = Get(Get(shroudDefence, "LastRecord"), "Refusal").ToString() + (blow.IsHit ? "" : " negated"); if (CockatriceStubs.Dice.Count != 0) throw new InvalidOperationException("the check of the rider was not rolled");
             }
             int on = firstOn ? 0 : 1; string[] state = riders.Select(unit => unit.CombatState.Cooldown.SwiftAction + "/" + unit.Descriptor.Buffs.RawFacts.Count).ToArray();
             Check(refusals[on] == "None" && refusals[1 - on] == "PreferenceOff" && state[on] == "6/1" && state[1 - on] == "0/0", "KI09B4 two Cavaliers, the " + (firstOn ? "first" : "second") + " with his reaction on: he alone tries to save his mount and pays his swift action, the other keeps his (" + string.Join(", ", refusals) + "; " + string.Join(", ", state) + ")");

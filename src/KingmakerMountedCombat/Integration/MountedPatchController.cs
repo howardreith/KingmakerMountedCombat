@@ -1359,6 +1359,7 @@ namespace KingmakerMountedCombat.Integration
             // Queue advancement reaches only this overload, so a queued automatic pair command is re-admitted here.
             internal static bool InternalRunPrefix(UnitCommands __instance, UnitCommand cmd, bool fromQueue)
             {
+                CavalierOpportunity.Running(__instance, cmd);
                 if (!ChargeAdmissionPrefix(__instance, cmd, fromQueue ? MountedChargeRequestRoute.QueuePromotion : MountedChargeRequestRoute.Run)) return false;
                 var automatic = fromQueue ? cmd as MountedPairSingleAttack : null;
                 if (automatic == null) return true;

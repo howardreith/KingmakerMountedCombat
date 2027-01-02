@@ -26,8 +26,9 @@ $hard = @([regex]::Matches($patches, 'PatchExact\(typeof[^;]*?nameof\(PatchMetho
 if ($hard.Count -ne 0 -or [regex]::Matches($patches, 'PatchCavalier\((null|CavalierPatchPolicy\.\w+), typeof').Count -lt 24) { throw ('A Cavalier patch would stop Mounted Combat: ' + ($hard -join '; ')) }
 # Patches that depend on each other name one group, and the group is settled after the last registration.
 $groups = @{}; [regex]::Matches($patches, 'PatchCavalier\(CavalierPatchPolicy\.(\w+), typeof') | ForEach-Object { $groups[$_.Groups[1].Value]++ }
-if ($groups.Tactician -ne 8 -or $groups.BonusFeat -ne 2 -or $groups.ChargeDamage -ne 1 -or $groups.StealGlory -ne 1 -or
+if ($groups.Tactician -ne 8 -or $groups.BonusFeat -ne 2 -or $groups.ChargeDamage -ne 1 -or $groups.StealGlory -ne 2 -or
     [regex]::Matches($patches, 'PatchCavalier\([^;]*?nameof\(PatchMethods\.Tactician').Count -ne 8 -or
+    ((@([regex]::Matches($patches, 'PatchCavalier\(CavalierPatchPolicy\.StealGlory, typeof\(UnitCombatEngagementController\), "(\w+)"') | ForEach-Object { $_.Groups[1].Value }) | Sort-Object) -join ',') -cne 'ForceAttackOfOpportunity,Tick' -or
     $patches.LastIndexOf('CavalierPatchPolicy.Settle();') -lt $patches.LastIndexOf('PatchCavalier(CavalierPatchPolicy.')) { throw 'Cavalier patches that depend on each other are not registered as one group.' }
 # An unload is refused while a level that needs the mod is open, before the class is withdrawn and anything is disposed.
 $root = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs')); $unload = $root.IndexOf('public void Dispose()')
