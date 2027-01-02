@@ -463,6 +463,8 @@ static class FiveFoot
         public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon rule) { }
     }
 
+    private static Offer promised;
+
     private static AtTheRoll Walk(bool mounted, float metres, float frame, bool stops = false)
     {
         GameWorld.FrameSeconds = frame; Ground.Inset = 0.01f;
@@ -474,7 +476,13 @@ static class FiveFoot
         Order();
         Runner.Measured("offered " + offer + "; the walker paid " + Table.Walked(table.Walker).ToString("F4") + "/" + Table.Standard(table.Walker) + ", at the roll " + roll.Paid.ToString("F4") + "; the last frames: " + string.Join(", ", Enumerable.Range(1, due.Count - 1)
             .Where(n => (stood[n] - stood[n - 1]).magnitude > 0).Reverse().Take(3).Reverse().Select(n => due[n].ToString("F3") + " s at " + (stood[n] - stood[0]).magnitude.ToString("F3") + " m").ToArray()));
-        table.Check(Enumerable.Range(1, due.Count - 1).All(n => (stood[n] - stood[n - 1]).magnitude < 0.0001f || due[n] > due[n - 1]), "every frame that moves somebody is paid");
+        // Each frame that moves somebody costs its own length, or what is left of the Move if that is less; the game's loan costs the whole frame. The frame of arrival may
+        // also be the one of the blow: then what was paid at the roll stands for it.
+        var pays = due.ToList(); if (roll.Paid >= 0) pays.Add(roll.Paid);
+        Func<int, bool> moves = n => (stood[n] - stood[n - 1]).magnitude > 0.0001f;
+        Func<int, bool> settled = n => { var costs = pays[n] - pays[n - 1]; var left = 3 - pays[n - 1]; return left > 0 && left < frame && Math.Abs(costs - left) < 0.0001f || (left >= frame - 0.0001f || left <= 0.0001f || pays[n] > 3) && Math.Abs(costs - frame) < 0.0001f; };
+        table.Check(Enumerable.Range(1, pays.Count - 1).All(n => !moves(n) || settled(n)) && !Enumerable.Range(pays.Count, stood.Count - pays.Count).Any(moves), "every frame that moves somebody is paid at once, the one of the arrival too");
+        promised = offer;
         return roll;
     }
 
@@ -501,8 +509,29 @@ static class FiveFoot
         var mounted = kind == "animal";
         var roll = Walk(mounted, 15.14f, 0.033f);
         // After 90 frames both stand 6 cm before the end and have 30 ms left. The game calls its loan borrowed time and writes it to its error log.
-        table.Check(Taken && Math.Abs(came - 15.15f) < 0.002f && Math.Abs(Table.Walked(table.Walker) - (mounted ? 3 : 3.003f)) < 0.0005f && struckRider == 0 && struckMount == (mounted ? 1 : 0) && (mounted ? Math.Abs(roll.Paid - 3) < 0.0005f : roll.Paid < 0),
-            mounted ? "the animal pays the whole Move and strikes" : "the person pays 3 ms more than one Move and does not strike");
+        table.Check(Taken && Math.Abs(came - 15.15f) < 0.002f && Math.Abs(Table.Walked(table.Walker) - (mounted ? 3 : 3.003f)) < 0.0005f && struckRider == 0 && struckMount == (mounted ? 1 : 0) && (mounted ? Math.Abs(roll.Paid - 3) < 0.0005f : roll.Paid < 0) &&
+            promised.Needed && !promised.Full && !promised.Step && promised.Rider == (mounted ? 0 : 1) && promised.Mount == (mounted ? 1 : 0) && Table.Standard(table.Mount) == (mounted ? 6 : 0) && Table.Standard(table.Rider) == 0,
+            mounted ? "one attack is promised; the animal pays the whole Move and its Standard action, and strikes" : "one attack is promised; the person pays 3 ms more than one Move and does not strike");
+    }
+
+    [Scenario("The stop after one Move, and four frames of it already ridden: a promised ride that the rest of the Move brings is made; one that grows longer is refused before anybody moves or pays", "enough", "a detour too long")]
+    static void StopBefore(string kind)
+    {
+        Meet(true, 8);
+        Kingmaker.UI.SettingsUI.SettingsRoot.Instance.AutoStopAfterFirstMoveAction.CurrentValue = true;
+        table.ClickGround(table.Walker.Position.x + 1.016f, 0); table.Seconds(2);
+        table.Moves(enemy, table.Walker.Position.x + Reach + 12, 0); table.Frames(2);
+        var ridden = Table.Walked(table.Mount); Runner.Measured("ridden before: " + ridden.ToString("R") + " s");
+        table.Check(Math.Abs(ridden - 0.2f) < 0.001f, "four frames of the animal's Move are spent");
+        var offer = Look(table.Rider);
+        table.Check(offer.Needed && !offer.Full && !offer.Step && offer.Rider == 1, "one attack after a ride is offered: " + offer);
+        // After the hover something stands on the way: 16 m until the blow, and 14.2 m are left of the Move.
+        if (kind != "enough") Detour(5, 16);
+        Order();
+        Runner.Measured("decision: " + Restart.LastRefusal);
+        if (kind == "enough") table.Check(Taken && struckRider == 1 && came > 11.9f && Table.Walked(table.Mount) <= 3, "the ride and the blow are made within the Move");
+        else table.Check(Taken && came == 0 && struckRider == 0 && struckMount == 0 && Table.Walked(table.Mount) == ridden && Table.Standard(table.Mount) == 0 && Table.Walked(table.Rider) == 0 && Table.Standard(table.Rider) == 0 &&
+            table.Warnings.Last().Contains("longer than the mount can go"), "nobody moves, strikes or pays, and the player is told");
     }
 
     // How fast the animal's mover goes, as a share of the speed the game counts its step by. A step then carries the animal that share of its length.

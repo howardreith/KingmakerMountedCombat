@@ -859,6 +859,16 @@ PASS FiveFoot.Stale:animal: nothing changed - A step was offered and the animal'
 PASS FiveFoot.Stale:nothing changed - A step was offered and the animal's way turns out longer: the order is refused before anybody moves or pays; the cursor then offers the ride, and that is what a second click makes
     = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
     = the click was taken; then: came 1.016 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+PASS FiveFoot.StopBefore:a detour too long - The stop after one Move, and four frames of it already ridden: a promised ride that the rest of the Move brings is made; one that grows longer is refused before anybody moves or pays
+    = ridden before: 0.2 s
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.20/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 0.000 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 0.20/0 (move/standard paid), step used 0.000 m of 2.286; told: Mounted attack not started: the way to the enemy is longer than the mount can go in this turn.
+    = decision: Mounted attack refused before the mount moves: by=Rider; target=Enemy; offered=single after a ride; way=16.00; allowed=14.22.
+PASS FiveFoot.StopBefore:enough - The stop after one Move, and four frames of it already ridden: a promised ride that the rest of the Move brings is made; one that grows longer is refused before anybody moves or pays
+    = ridden before: 0.2 s
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.20/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 12.192 m, rider 1 blows, animal 1; paid: rider 0.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+    = decision: none
 PASS FiveFoot.Stopped:on foot - Stop in the middle of a step leaves no order; what is left of the step can still be used, and no more
 PASS FiveFoot.Stopped:the animal selected - Stop in the middle of a step leaves no order; what is left of the step can still be used, and no more
 PASS FiveFoot.Stopped:the rider selected - Stop in the middle of a step leaves no order; what is left of the step can still be used, and no more
@@ -876,4 +886,4 @@ PASS FiveFoot.Walks:whole - A five-foot step is walked to its end, costs no acti
     = taken True came 2.2 step 0 rider (3.0, 1.6, 0.0) [], mount (3.2, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Walks:whole, its start twice - A five-foot step is walked to its end, costs no action and leaves no order, also when the way names the place it starts from twice or leads around something
     = taken True came 2.032396 step 0 rider (2.8, 1.6, 0.0) [], mount (3.0, 0.0, 0.0) [], used [], told []
-Mounted interaction behaviour: 228 passed, 0 failed, 103 s.
+Mounted interaction behaviour: 230 passed, 0 failed, 123 s.

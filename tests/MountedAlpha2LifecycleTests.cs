@@ -248,6 +248,9 @@ namespace KingmakerMountedCombat.Tests
         // it equals execution everywhere except the first-tick-only state, where it is 0 (FirstTickOnly; click admission keeps native's
         // decision there) while execution moves one frame's tick. Steps, ordinary movement, a spent Standard and the conversion keep their
         // full allowances (1.524 m step at 9 m/s, 3 s, 4.5 s).
+        // What so many frames before this order left in the Move action: a sum of floats, not a round number.
+        private static float AddedUp(float frame, int frames) { var used = 0f; for (var i = 0; i < frames; i++) used += frame; return used; }
+
         private static void RestrictedSingleMoveMatchesSuccessiveTicks()
         {
             const float speed = 9f, step = 1.524f;
@@ -257,7 +260,7 @@ namespace KingmakerMountedCombat.Tests
                         foreach (var single in new[] { false, true })
                             foreach (var standardUsed in new[] { false, true })
                                 foreach (var autoStop in new[] { false, true })
-                                    foreach (var moveUsed in new[] { 0f, 1.5f })
+                                    foreach (var moveUsed in new[] { 0f, 1.5f, 0.2f, AddedUp(1f / 60f, 12), AddedUp(0.033f, 7) })
                                     {
                                         var state = new MountedMovementState();
                                         var used = moveUsed; var executed = 0f; var ticks = 0;

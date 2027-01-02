@@ -231,7 +231,7 @@ FAIL FiveFoot.Lent:animal - A blow that the cursor promises and one Move reaches
     = before: the cursor offers one attack after a ride: rider 0, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
     = the click was taken; then: came 15.150 m, rider 0 blows, animal 1; paid: rider 0.00/0, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
     = offered the cursor offers one attack after a ride: rider 0, animal 1; limit shown TwoActions, walker's TwoActions; the walker paid 3.0030/6, at the roll 3.0030; the last frames: 2.937 s at 14.920 m, 2.970 s at 15.088 m, 3.003 s at 15.150 m
-FAIL Expected: the animal pays the whole Move and strikes
+FAIL Expected: one attack is promised; the animal pays the whole Move and its Standard action, and strikes
     rider (15.9, 1.6, 0.0) [], mount (16.2, 0.0, 0.0) [], used [], told []
 PASS FiveFoot.Lent:on foot - A blow that the cursor promises and one Move reaches, where the game lends the last frame: on foot that frame takes the action for the blow; the animal strikes as promised, and pays no metre less than it goes
     = before: the cursor offers one attack after a ride: rider 1, animal 0; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
@@ -932,6 +932,18 @@ PASS FiveFoot.Stale:animal: nothing changed - A step was offered and the animal'
 PASS FiveFoot.Stale:nothing changed - A step was offered and the animal's way turns out longer: the order is refused before anybody moves or pays; the cursor then offers the ride, and that is what a second click makes
     = before: the cursor offers a full attack after a step: rider 3, animal 2; limit shown FiveFootStep, walker's FiveFootStep; paid: rider 0.00/0, animal 0.00/0 (move/standard paid), step used 0.000 m of 2.286
     = the click was taken; then: came 1.016 m, rider 3 blows, animal 2; paid: rider 3.00/6, animal 3.00/6 (move/standard paid), step used 2.286 m of 2.286
+FAIL FiveFoot.StopBefore:a detour too long - The stop after one Move, and four frames of it already ridden: a promised ride that the rest of the Move brings is made; one that grows longer is refused before anybody moves or pays
+    = ridden before: 0.2 s
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.20/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 14.017 m, rider 0 blows, animal 0; paid: rider 0.00/0, animal 3.00/0 (move/standard paid), step used 0.000 m of 2.286
+    = decision: none
+FAIL Expected: nobody moves, strikes or pays, and the player is told
+    rider (11.9, 1.6, 1.7) [], mount (12.1, 0.0, 1.6) [], used [], told []
+PASS FiveFoot.StopBefore:enough - The stop after one Move, and four frames of it already ridden: a promised ride that the rest of the Move brings is made; one that grows longer is refused before anybody moves or pays
+    = ridden before: 0.2 s
+    = before: the cursor offers one attack after a ride: rider 1, animal 1; limit shown TwoActions, walker's TwoActions; paid: rider 0.00/0, animal 0.20/0 (move/standard paid), step used 0.000 m of 2.286
+    = the click was taken; then: came 12.192 m, rider 1 blows, animal 1; paid: rider 0.00/6, animal 3.00/6 (move/standard paid), step used 0.000 m of 2.286
+    = decision: none
 PASS FiveFoot.Stopped:on foot - Stop in the middle of a step leaves no order; what is left of the step can still be used, and no more
 PASS FiveFoot.Stopped:the animal selected - Stop in the middle of a step leaves no order; what is left of the step can still be used, and no more
 PASS FiveFoot.Stopped:the rider selected - Stop in the middle of a step leaves no order; what is left of the step can still be used, and no more
@@ -953,4 +965,4 @@ FAIL FiveFoot.Walks:whole, its start twice - A five-foot step is walked to its e
     = taken True came 0 step 0 rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
 FAIL Expected: it goes on: 0 m
     rider (1.0, 1.6, -0.2) [], mount (1.0, 0.0, 0.0) [], used [], told []
-Mounted interaction behaviour: 154 passed, 74 failed, 132 s.
+Mounted interaction behaviour: 155 passed, 75 failed, 119 s.

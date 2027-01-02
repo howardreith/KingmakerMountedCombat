@@ -1,7 +1,7 @@
 # The step and the attack: what the cursor promises and what is made
 
 Remediation II, KI06A, 31 December 2026. Unreleased. **Checked offline in the game's own rules only; no game was started.** Rules of the rider's full attack: [MOUNTED-RIDER-FULL-ATTACK.md](MOUNTED-RIDER-FULL-ATTACK.md).
-Scenarios: `tests/MountedInteractions/FiveFoot.cs`, run by `scripts/Test-FiveFootScenarios.ps1`, with [every measured number](evidence/known-issues-2/step-scenarios-now.txt), the [verdicts on released main](evidence/known-issues-2/step-scenarios.txt), and [what failed on this branch before its third review was answered](evidence/known-issues-2/step-scenarios-round2.txt), [before its fourth](evidence/known-issues-2/step-scenarios-round4.txt), and what failed when three later commits were reviewed: [20795a318](evidence/known-issues-2/step-scenarios-round5.txt), [da2f0eec0](evidence/known-issues-2/step-scenarios-round6.txt) and [1cdab5566](evidence/known-issues-2/step-scenarios-round7.txt).
+Scenarios: `tests/MountedInteractions/FiveFoot.cs`, run by `scripts/Test-FiveFootScenarios.ps1`, with [every measured number](evidence/known-issues-2/step-scenarios-now.txt), the [verdicts on released main](evidence/known-issues-2/step-scenarios.txt), and [what failed on this branch before its third review was answered](evidence/known-issues-2/step-scenarios-round2.txt), [before its fourth](evidence/known-issues-2/step-scenarios-round4.txt), and what failed when four later commits were reviewed: [20795a318](evidence/known-issues-2/step-scenarios-round5.txt), [da2f0eec0](evidence/known-issues-2/step-scenarios-round6.txt), [1cdab5566](evidence/known-issues-2/step-scenarios-round7.txt) and [1ae69f06e](evidence/known-issues-2/step-scenarios-round8.txt).
 
 ## Seven faults, repaired
 
@@ -40,7 +40,7 @@ keeps the distance that was really charged, also after the order, in the next qu
 
 **7. A blow the animal had no action for.** An animal that is ordered to attack an enemy farther off than one Move rode there and struck. The second Move takes its Standard action, and on foot the game asks for that action on arrival and ends the order without a blow.
 The pair's order starts before the ride, so nobody asked again. Now it asks as well: the animal rides there, pays for the way, and does not strike. Found while the fourth review was answered; released main has it. The rider's blow after such a ride stays: the rider
-has paid nothing for the way. Within one Move only the last frame changes, as said above: it ends with the Move where that brings the blow. In real time nothing changes, and a charge has its own payment.
+has paid nothing for the way. Within one Move the payment for the blow changes only in a last frame that the game would lend, as said above; repeated starts and corners are kept to the way as described there. In real time nothing changes, and a charge has its own payment.
 
 ## Promise and result
 
