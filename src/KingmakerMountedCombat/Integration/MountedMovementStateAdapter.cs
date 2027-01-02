@@ -260,8 +260,12 @@ namespace KingmakerMountedCombat.Integration
             AutoStopField.SetValue(turn, state.AutoStopPending);
         }
 
-        // attacker: whose ordered attack the mount is carried to, its rider's or its own; null for any other movement.
-        internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime, UnitEntityData attacker = null)
+        // The mount's move is the carrier of a provisional request whose first tick is still to be decided.
+        internal bool DecidesFirstTick(UnitEntityData mount) => FirstTickGate?.Carrier != null && ReferenceEquals(mount.Commands?.GetCommand(UnitCommand.CommandType.Move), FirstTickGate.Carrier);
+
+        // attacker: whose ordered attack the mount is carried to, its rider's or its own; null for any other movement. blowPaid: the mount's own, and what
+        // is left of the first Move brings it there.
+        internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime, UnitEntityData attacker = null, bool blowPaid = false)
         {
             var allocation = Get(mount);
             // PR #70 R1-F6 (round 6): the carrier of a provisional replacement request reaches its first tick here, with this frame's actual
@@ -288,7 +292,7 @@ namespace KingmakerMountedCombat.Integration
             var approvedTick = float.NaN;
             var frameDelta = deltaTime;
             var gate = FirstTickGate;
-            var decides = gate != null && gate.Carrier != null && ReferenceEquals(mount.Commands?.GetCommand(UnitCommand.CommandType.Move), gate.Carrier);
+            var decides = DecidesFirstTick(mount);
             if (attacker != null) deltaTime = MountedAgentSteering.KeepToWay(mount.View?.AgentASP, mount.Position, decides, physicalSpeed, deltaTime);
             // PR #70 round 16 (R13-F5, R15-F1, R15-F2): the executable current tick is resolved BEFORE any decision or debit. A step tick's
             // permitted duration (the frame's delta within the allocation's Remaining, the limit Advance applies) is shortened to the longest
@@ -393,8 +397,9 @@ namespace KingmakerMountedCombat.Integration
             var forced = (bool)ForceModeField.GetValue(agent);
             var nearEnd = agent.NearTheEnd && !gatedTick;
             // Native lends the last few centimetres of a way the whole frame. At the end of the first Move that loan would take the Standard action
-            // that the mount's own attack needs on arrival, although the rest of the Move brings it there. The tick ends with the Move instead.
-            if (ReferenceEquals(attacker, mount) && MountedMovementState.SecondsKeepingStandard(used, standardUsed, mount.IsMoveActionRestricted()) > 0f) nearEnd = false;
+            // that the mount's own attack needs on arrival, although the rest of the Move brings it there. The tick ends with the Move instead. Where the
+            // Move does not bring it there the loan stands, and is paid: native then sets the mount on the end of its way for nothing.
+            if (blowPaid && ReferenceEquals(attacker, mount) && MountedMovementState.SecondsKeepingStandard(used, standardUsed, mount.IsMoveActionRestricted()) > 0f) nearEnd = false;
             var heldTerminal = MountedCarrierApproachLedger.ConstraintOfDelivery(agent, agent.Path);
             if (!gatedTick && !forced && !allocation.Movement.AutoStopPending && deltaTime > 0f &&
                 heldTerminal is PairedAttackClickProbe.QualifiedTerminal terminal)

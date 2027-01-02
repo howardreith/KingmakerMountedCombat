@@ -64,6 +64,23 @@ namespace KingmakerMountedCombat.Integration
             if (firstTick) return tick;
             var ahead = path[next].To2D() - here; var metres = ahead.magnitude;
             if (metres > SamePlaceMetres && Vector2.Distance(path[next - 1].To2D(), here) <= 2f * SamePlaceMetres) TurnTo(agent, ahead / metres);
+            return EndAtCorner(path, next, here, speed, tick);
+        }
+
+        // The same tick asked for beforehand, in metres: how far it brings a mount that is kept to its way.
+        internal static float MetresOfTick(UnitMovementAgent agent, Vector3 at, float speed, float tick)
+        {
+            List<Vector3> path; int next; Vector2 waypoint;
+            if (agent == null || SetWaypoint == null || SetMoveDirection == null || ForceMode == null || (bool)ForceMode.GetValue(agent) ||
+                !TryRead(agent, out path, out next, out waypoint) || next < 1 || next >= path.Count) return speed * tick;
+            var here = at.To2D();
+            while (next < path.Count - 1 && Vector2.Distance(path[next].To2D(), here) <= SamePlaceMetres) next++;
+            return speed * EndAtCorner(path, next, here, speed, tick);
+        }
+
+        private static float EndAtCorner(List<Vector3> path, int next, Vector2 here, float speed, float tick)
+        {
+            var ahead = path[next].To2D() - here; var metres = ahead.magnitude;
             if (next == path.Count - 1 || !(speed > 0f) || !(speed * tick > metres)) return tick;
             var after = path[next + 1].To2D() - path[next].To2D();
             return metres > 0f && after.magnitude > 0f && Vector2.Dot(ahead / metres, after / after.magnitude) >= StraightOnCosine ? tick : metres / speed;

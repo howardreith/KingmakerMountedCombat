@@ -19597,18 +19597,25 @@ namespace Harness
 
         private static void R39PassedDuplicate()
         {
-            foreach (var mode in new[] { "source still interior", "both passed prefix duplicate", "both passed predecessor duplicate",
-                "predecessor duplicate displaced before passage", "predecessor duplicate absolute placement", "prefix duplicate source completed" })
+            const string Kept = ", kept to its way";
+            foreach (var kase in new[] { "source still interior", "both passed prefix duplicate", "both passed predecessor duplicate",
+                "predecessor duplicate displaced before passage", "predecessor duplicate absolute placement", "prefix duplicate source completed",
+                "source still interior" + Kept, "both passed prefix duplicate" + Kept, "prefix duplicate source completed" + Kept,
+                "both passed prefix duplicate and nobody displaced" + Kept })
             {
+                var kept = kase.EndsWith(Kept); var mode = kept ? kase.Substring(0, kase.Length - Kept.Length) : kase;
                 var duringPrefix = mode == "source still interior";
                 var absolute = mode == "predecessor duplicate absolute placement";
                 var displaced = mode == "predecessor duplicate displaced before passage" || absolute;
                 var duplicateAtA = mode == "both passed predecessor duplicate" || displaced;
-                // A start named again is passed at once when the mount is kept to its way (tests/MountedInteractions/FiveFoot.cs plays it with the
-                // game's own mover); here native's steering alone goes over it.
-                MountedAgentSteering.WayMemberMissing = !duplicateAtA;
+                // Native's steering alone goes over a start named again; the same with the mount kept to its way, whose tick before A ends there.
+                MountedAgentSteering.WayMemberMissing = !duplicateAtA && !kept;
                 var sourceCompletes = mode == "prefix duplicate source completed";
-                var shouldRefuse = duringPrefix || displaced || sourceCompletes;
+                // A mount that is kept to its way passes A by itself, so the record of the original way ends there and gives no terminal plane any
+                // more: a mount that something then put elsewhere is refused. On its own way it heads straight for the end and needs no such plane.
+                // It is never behind the original way, which stands a tick on the start named twice; what completes that one is past the end for it.
+                var onItsWay = mode.EndsWith("nobody displaced");
+                var shouldRefuse = duringPrefix || displaced || sourceCompletes || kept && !onItsWay;
                 var completionMove = new Vector3(0.0237036f, 0f, 0.4101265f);
                 var perturb = new Vector3(0.0004f, 0f, 0f);
                 var a = new Vector3(0.149999f, 0f, -0.40f);
@@ -19619,7 +19626,12 @@ namespace Harness
                 var along = new Vector2(0.3511211f, -0.9363294f);
                 var windows = duplicateAtA
                     ? new[] { Kingmaker.Utility.GeometryUtils.MechanicsDistance(Vector3.zero, a) / 9f + 0.000002f, 0.00001f }
-                    : Enumerable.Repeat(1f / 60f, duringPrefix ? 3 : 4).ToArray();
+                    : Enumerable.Repeat(1f / 60f, duringPrefix && !kept ? 3 : 4).ToArray();
+                // So short a fourth tick takes the mount past A, and the original way is still before it.
+                if (duringPrefix && kept) windows[3] = 0.0005f;
+                var frames = windows.ToArray();
+                // What is granted of the third frame: the rest of the first leg. Native alone is played with the same durations.
+                if (kept) windows[2] = (Kingmaker.Utility.GeometryUtils.MechanicsDistance(Vector3.zero, a) - 2 * 9f / 60f) / 9f;
                 if (absolute) windows = windows.Concat(new[] { 0.00001f }).ToArray();
                 if (sourceCompletes) windows = windows.Concat(new[] { 0.0001f }).ToArray();
 
@@ -19720,8 +19732,8 @@ namespace Harness
                             w.Rider.Position += completionMove;
                             deliveredCompletionGap = Kingmaker.Utility.GeometryUtils.MechanicsDistance(w.Horse.Position, e);
                         }
-                        w.TickSeconds = windows[i];
-                        Kingmaker.Game.Instance.TimeController.DeltaTime = windows[i];
+                        w.TickSeconds = i < frames.Length ? frames[i] : windows[i];
+                        Kingmaker.Game.Instance.TimeController.DeltaTime = w.TickSeconds;
                         Frame(c);
                         if (agent.Path != null)
                         {
@@ -19737,7 +19749,7 @@ namespace Harness
                     var actualRaw = Vector3.zero;
                     var proposedRaw = Vector3.zero;
                     var returned = 0f;
-                    if (agent.Path != null && cursor == 2 && agent.Path.vectorPath.Count == 3)
+                    if (!onItsWay && !(kept && sourceCompletes) && agent.Path != null && cursor == 2 && agent.Path.vectorPath.Count == 3)
                     {
                         lastPredecessor = agent.Path.vectorPath[cursor - 1];
                         w.Horse.Position = w.Rider.Position = Vector3.zero;
@@ -19760,13 +19772,16 @@ namespace Harness
                         (end.x - from.x) * (end.x - raw.x) + (end.z - from.z) * (end.z - raw.z);
                     var radius = Kingmaker.Utility.GeometryUtils.MechanicsDistance(e, proposedRaw);
                     var executed = after.MountMove - before.MountMove - priorSpent;
-                    var common = click.Admitted && actualWindows.SequenceEqual(windows) && cursor == 2 && cursors.Contains(1) &&
+                    var common = click.Admitted && (kept ? actualWindows.Count == windows.Length && actualWindows.Zip(windows, (one, other) => Math.Abs(one - other)).Max() < 1e-6f : actualWindows.SequenceEqual(windows)) && cursor == 2 && cursors.Contains(1) &&
                         priorSpent > 0f && sourceCursors.Contains(2) && lastPredecessor.Equals(a) && cache.x == e.x && cache.y == e.z &&
                         Dot(a, e, proposedRaw) < 0f && Dot(Vector3.zero, e, proposedRaw) > 0f && radius > 0.14f;
                     var refusedReference = sourceCompletes ? referenceFinished && sourceCursor == 4 && sourceSettled.Equals(e) &&
                         sourceCompletionGap < 0.05f && deliveredCompletionGap > 0.05f :
-                        sourceCursor == 2 && !sourceSettled.Equals(e);
-                    Check(common && (shouldRefuse
+                        kept && !duringPrefix ? sourceCursor == 3 : sourceCursor == 2 && !sourceSettled.Equals(e);
+                    Check(kept && (onItsWay || sourceCompletes) ? click.Admitted && cursor == 2 && sourceCursors.Contains(3) && (onItsWay
+                        ? actualWindows.Count > 4 && Kingmaker.Utility.GeometryUtils.MechanicsDistance(w.Horse.Position, e) < 0.001f && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1
+                        : referenceFinished && actualWindows.Count == 4 && decision.Contains("manufactured-terminal-refused") && UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0) :
+                        common && (shouldRefuse
                         ? refusedReference && returned == 0f && executed == 0f &&
                             (!displaced || sourceBeforeDuplicate > 0.0001f && sourceCache.x == a.x && sourceCache.y == a.z) &&
                             decision.Contains("manufactured-terminal-refused") && UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0
@@ -19774,7 +19789,7 @@ namespace Harness
                             Math.Abs(returned - 0.001f) < 1e-7f && Math.Abs(executed - returned) < 1e-6f &&
                             w.Horse.Position.Equals(e) && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1 &&
                             click.Order.StruckTargets.Count == 1 && ReferenceEquals(click.Order.StruckTargets[0], w.Target)),
-                        (sourceCompletes ? "R42-F1 expired native source " : "R39 passed duplicate ") + mode + ", source " + string.Join("/", sourceCursors) + " delivered " + string.Join("/", cursors) +
+                        (sourceCompletes ? "R42-F1 expired native source " : "R39 passed duplicate ") + kase + ", source " + string.Join("/", sourceCursors) + " delivered " + string.Join("/", cursors) +
                         ", source windows " + string.Join("/", windows.Select(d => d.ToString("R"))) + " actual windows " +
                         string.Join("/", actualWindows.Select(d => d.ToString("R"))) +
                         ", positions after windows " + V(sourceAfterWindows) + " and " + V(deliveredAfterWindows) + ", held " + delivered +

@@ -4113,6 +4113,7 @@ namespace KingmakerMountedCombat.Integration
             activeCommand.TargetUnit == target;
         // Whose ordered attack is under way, the rider's or the mount's own. A charge is none: it pays for its travel in its own way.
         internal UnitEntityData OrderedAttacker => HasActiveCommand && !activeCommand.ChargeMode ? activeCommand.ActionActor : null;
+        internal UnitEntityData OrderedEnemy => OrderedAttacker == null ? null : activeCommand.TargetUnit;
         private bool EndsUnkeptStep()
         {
             var why = unifiedTurn.TakeStepRefusal();

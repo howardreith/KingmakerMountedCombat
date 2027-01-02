@@ -91,6 +91,8 @@ static class Ground
     public static Func<Vector3, Vector3, float?> Barrier = (from, to) => null;
     // A place the way may lead by when the straight one is not free.
     public static Vector3? Around;
+    // How far inside the reach the cursor's way ends. The table's own choice: the game ends it where it crosses the reach, or at a place the way names.
+    public static float Inset = 0.05f;
     // How often a way was searched and there was none.
     public static int Blocked;
     // Where one can stand, and what one can see past.
@@ -211,7 +213,7 @@ static class Ground
         for (var next = 1; next < way.Count; next++)
         {
             var step = (way[next] - way[next - 1]).magnitude;
-            var left = Kingmaker.Utility.GeometryUtils.MechanicsDistance(way[next - 1], actionsState.ApproachPoint) - Mathf.Max(0, actionsState.ApproachRadius - 0.05f);
+            var left = Kingmaker.Utility.GeometryUtils.MechanicsDistance(way[next - 1], actionsState.ApproachPoint) - Mathf.Max(0, actionsState.ApproachRadius - Inset);
             if (next == way.Count - 1 && step > Mathf.Max(0, left)) way[next] = Vector3.MoveTowards(way[next - 1], way[next], step = Mathf.Max(0, left));
             length += step;
         }
