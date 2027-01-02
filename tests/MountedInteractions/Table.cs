@@ -402,9 +402,9 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         Turn.Set("m_HighlightedObject", null).Set("m_HighlightedUnit", null).Set("m_NeedNewPredictions", true);
     }
 
-    // The player sees this one selected, and nobody else.
-    public void CheckSelected(UnitEntityData unit) => Input(() =>
-        Check(Game.Instance.UI.SelectionManager.SelectedUnits.Count == 1 && Game.Instance.UI.SelectionManager.SelectedUnits[0] == unit, unit.UniqueId + " alone is selected"));
+    // The player sees these selected, and nobody else.
+    public void CheckSelected(params UnitEntityData[] units) => Input(() =>
+        Check(Game.Instance.UI.SelectionManager.SelectedUnits.Count == units.Length && units.All(Game.Instance.UI.SelectionManager.SelectedUnits.Contains), string.Join(" and ", units.Select(unit => unit.UniqueId).ToArray()) + " alone selected"));
 
     // At this point of what the player does, the rider has exactly this left to do. The order itself, to ask later what became of it.
     public Func<UnitCommand> CheckWaits<T>() where T : UnitCommand

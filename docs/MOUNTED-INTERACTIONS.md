@@ -149,10 +149,13 @@ may close WORLD-02 is the owner's decision. Until then WORLD-02 stays open.
 - Declined: an ability in reach ends for a walk. From the saddle it is used while the mount walks, as in 0.3.x.
 - Left alone: after a use that throws, the game keeps the order in its slot for nine seconds, on foot as well. The mount is free at once,
   but the pair's automatic attacks wait for the rider's order. Measured on the test table, without turns: the rider's own next blow
-  comes after 10.2 s mounted and 9.3 s on foot; after a use without a fault 7.0 s and 6.0 s. An attack the player orders comes at once.
+  comes after 10.2 s mounted and 9.3 s on foot; after a use without a fault 6.9 s and 5.95 s. An attack the player orders comes at once.
 - Left alone: a thing that is destroyed while the rider is on the way. The game's own action tick then reports an error and keeps the order until
-  Stop or the next order, either of which ends it, on foot as well. Mounted, outside turns, a chest, a door or a skill check is instead refused
-  with a message. Nothing is used, no action is paid, the mount is free and the next order works (`Endings.TakenAway`, offline).
+  Stop or the next order, either of which ends it, on foot as well. So long the mount stays bound to that order, without an order to walk; what it
+  walked in a turn stays paid. Mounted, outside turns, a chest, a door or a skill check is instead refused with a message. Nothing is used, no
+  action is paid, and the next order works (`Endings.TakenAway`, offline).
+- As in the game: in a turn only the acting rider is selected, whoever else the player adds, on foot as well; so the rider makes a skill check
+  then, even beside a better friend. Outside turns the better one of a selected group makes it.
 
 ## Known limits
 

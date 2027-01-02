@@ -35,38 +35,98 @@ static class Endings
     }
     private static void Tell(string what) => Runner.Measured(what + ": walker " + table.Walker.Position + ", rider paid " + Table.Standard(table.Rider) + "/" + Table.Walked(table.Rider) + ", mount " + Table.Standard(table.Mount) + "/" + Table.Walked(table.Mount) + ", blows " + (rolls == null ? "" : string.Join(" ", rolls.All.ToArray())) + ", " + table.State());
 
-    // Every native order of the rider by its own number, what became of it, and the mount's way for it as the mod wrote it down.
-    private static readonly List<UnitCommand> orders = new List<UnitCommand>();
-    private static readonly List<int> carriedFor = new List<int>();
+    // ---- What became of every order, and of everything that was paid ----
+
+    // Every native order that was given to the rider, the moment the game gave it to them, and the mount's ways for it, by the objects themselves.
+    private sealed class Order { public UnitCommand Native; public bool Mounted; public readonly List<Way> Ways = new List<Way>(); }
+    private sealed class Way { public object Approach; public Order For; public int Begun; public readonly List<int> Ended = new List<int>(); }
+    private static readonly List<Order> orders = new List<Order>();
+    private static readonly List<Way> ways = new List<Way>();
+    private static int moment;
     private static List<string> Lines(string start) => Restart.Lines(start);
+    private static Order Known(UnitCommand native)
+    {
+        var order = orders.Find(known => ReferenceEquals(known.Native, native));
+        if (order == null) orders.Add(order = new Order { Native = native, Mounted = table.Riding });
+        return order;
+    }
+    private static void Given(UnitCommand __instance, UnitEntityData executor) { if (executor == table?.Rider && !Kingmaker.Controllers.Clicks.PointerController.SimulatingClick) Known(__instance); }
+    private static void WayBegins(object __instance, UnitCommand command) => ways.Add(new Way { Approach = __instance, For = Known(command), Begun = ++moment });
+    private static void WayEnds(object __0) => ways.Single(way => ReferenceEquals(way.Approach, __0)).Ended.Add(++moment);
+
+    // What one unit has on one of its clocks. It falls by the time that passes and by no more, and stands in a turn of the pair. Every rise is a payment.
+    private sealed class Clock
+    {
+        public string Name; public Func<float> Reads; public readonly List<float> Paid = new List<float>(); public string Back;
+        private float last; private object turn; private bool known;
+        public void Look()
+        {
+            var now = Reads(); var inTurns = TurnBased.Controllers.CombatController.IsInTurnBasedCombat(); var current = inTurns ? table.Turn : null;
+            var stands = current != null && (current.Unit == table.Rider || current.Unit == table.Mount);
+            if (known && ReferenceEquals(turn, current))
+            {
+                if (now > last + 0.001f) Paid.Add(now - last);
+                if (now < last - (stands ? 0 : GameWorld.FrameSeconds) - 0.002f) Back = Back ?? Name + " fell from " + last + " to " + now;
+            }
+            last = now; turn = current; known = true;
+        }
+    }
+    private static Clock riderActs, mountActs, riderWalks, mountWalks;
+
     private static void Follow()
     {
-        var watch = table.Watch;
-        table.Watch = () =>
+        var harmony = Harmony12.HarmonyInstance.Create("kmc.tests.history");
+        const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        Func<string, Harmony12.HarmonyMethod> own = name => new Harmony12.HarmonyMethod(typeof(Endings).GetMethod(name, any));
+        // Some kinds of order have an Init of their own.
+        foreach (var kind in typeof(UnitCommand).Assembly.GetTypes().Where(type => typeof(UnitCommand).IsAssignableFrom(type) && !type.ContainsGenericParameters))
         {
-            watch();
-            foreach (var order in Table.Orders(table.Rider)) if (!orders.Any(known => ReferenceEquals(known, order))) orders.Add(order);
-            while (carriedFor.Count < Lines("Mounted carried approach bound: ").Count) carriedFor.Add(1 + orders.FindLastIndex(order => order is UnitInteractWithObject || order is UnitInteractWithUnit || order is UnitUseAbility || order is UnitLootUnit));
-        };
+            var init = kind.GetMethod("Init", any | System.Reflection.BindingFlags.DeclaredOnly, null, new[] { typeof(UnitEntityData) }, null);
+            if (init != null && !init.IsAbstract) harmony.Patch(init, null, own(nameof(Given)));
+        }
+        var mod = AppDomain.CurrentDomain.GetAssemblies().Single(one => one.GetName().Name == "KingmakerMountedCombat");
+        harmony.Patch(mod.GetType("KingmakerMountedCombat.Integration.MountedCarriedApproach", true).GetConstructors(any).Single(made => !made.IsStatic), null, own(nameof(WayBegins)));
+        harmony.Patch(mod.GetType("KingmakerMountedCombat.Integration.MountedInteractionDirector", true).GetMethod("HandleTerminal", any), own(nameof(WayEnds)));
+        riderActs = new Clock { Name = "the rider's action", Reads = () => Table.Standard(table.Rider) }; mountActs = new Clock { Name = "the mount's action", Reads = () => Table.Standard(table.Mount) };
+        riderWalks = new Clock { Name = "the rider's movement", Reads = () => Table.Walked(table.Rider) }; mountWalks = new Clock { Name = "the mount's movement", Reads = () => Table.Walked(table.Mount) };
+        Action look = () => { foreach (var clock in new[] { riderActs, mountActs, riderWalks, mountWalks }) clock.Look(); };
+        look();
+        var watch = table.Watch;
+        table.Watch = () => { watch(); look(); };
     }
-    private static UnitCommand Last<T>() where T : UnitCommand => orders.LastOrDefault(order => order is T);
+    private static UnitCommand Last<T>() where T : UnitCommand => orders.LastOrDefault(order => order.Native is T)?.Native;
     private static string Word(string line, string name) { var at = line.IndexOf(name + "="); return at < 0 ? "?" : line.Substring(at + name.Length + 1).Split(';')[0].TrimEnd('.'); }
-    // Nothing that began for an order is left: the mount's way for it ends once, before the next begins, and its place among the mount's orders is given back.
-    private static void History()
+
+    // Each order of the rider has ended. A mounted rider's order for a thing or a person had exactly one way of the mount, and so has an ability where the mount must carry it; nothing else had any.
+    // Each way ended once, before the next began, and gave its place among the mount's orders back. Nothing that was paid came back.
+    private static void History(int carriedAbilities = 0)
     {
-        var ways = ErrorLog.Lines.Where(line => line.Contains("Mounted carried approach bound: ") || line.Contains("Mounted carried approach terminal: ")).ToList();
-        var ends = ways.Where(line => line.Contains("terminal: ")).ToList();
-        Runner.Measured("orders: " + string.Join(", ", orders.Select((order, n) => (n + 1) + " " + order.GetType().Name + " " + (order.IsFinished ? order.Result.ToString() : Table.Orders(table.Rider).Contains(order) ? "live" : "dropped")).ToArray()) +
-            "; ways: " + string.Join(", ", ends.Select((end, n) => "for " + carriedFor[n] + " " + Word(end, "result") + " (" + Word(end, "reason") + ")").ToArray()));
-        table.Check(ways.Count == 2 * ends.Count && ways.Where((line, n) => line.Contains("bound: ") != (n % 2 == 0)).Count() == 0, "each way for an order ends once, before the next begins");
-        table.Check(ends.All(end => Word(end, "slotRestored") == "True"), "the mount's place for orders is given back");
-        table.Check(orders.All(order => order.IsFinished || !Table.Orders(table.Rider).Contains(order)), "no order of the rider is left");
+        var ends = Lines("Mounted carried approach terminal: ");
+        Runner.Measured("orders: " + string.Join(", ", orders.Select((order, n) => (n + 1) + " " + order.Native.GetType().Name + " " + (order.Native.IsFinished ? order.Native.Result.ToString() : Table.Orders(table.Rider).Contains(order.Native) ? "live" : "dropped")).ToArray()) +
+            "; ways: " + string.Join(", ", ways.Select((way, n) => "for " + (1 + orders.IndexOf(way.For)) + " " + (n < ends.Count ? Word(ends[n], "result") + " (" + Word(ends[n], "reason") + ")" : "open")).ToArray()) +
+            "; paid: " + string.Join(", ", new[] { riderActs, mountActs }.Select(clock => clock.Name + " " + (clock.Paid.Count == 0 ? "nothing" : string.Join("+", clock.Paid.Select(paid => paid.ToString("0.##")).ToArray()))).ToArray()));
+        foreach (var way in ways) way.For.Ways.Add(way);
+        try
+        {
+            foreach (var order in orders)
+            {
+                var ofAThing = order.Native is UnitInteractWithObject || order.Native is UnitInteractWithUnit || order.Native is UnitLootUnit;
+                if (ofAThing) table.Check(order.Ways.Count == (order.Mounted ? 1 : 0), "order " + (1 + orders.IndexOf(order)) + " had " + order.Ways.Count + " ways of the mount");
+                else if (!(order.Native is UnitUseAbility)) table.Check(order.Ways.Count == 0, "order " + (1 + orders.IndexOf(order)) + " needs no way of the mount");
+            }
+            table.Check(orders.Where(order => order.Native is UnitUseAbility).Sum(order => order.Ways.Count) == carriedAbilities && orders.All(order => order.Ways.Count <= 1), "abilities for which the mount went: " + carriedAbilities);
+        }
+        finally { foreach (var order in orders) order.Ways.Clear(); }
+        table.Check(ways.All(way => way.Ended.Count == 1) && ways.Zip(ways.Skip(1), (one, next) => one.Ended[0] < next.Begun).All(before => before), "each way ends once, before the next begins");
+        table.Check(ends.Count == ways.Count && ends.All(end => Word(end, "slotRestored") == "True"), "the mount's place for orders is given back");
+        table.Check(orders.All(order => order.Native.IsFinished || !Table.Orders(table.Rider).Contains(order.Native)), "no order of the rider is left");
+        foreach (var clock in new[] { riderActs, mountActs, riderWalks, mountWalks }) table.Check(clock.Back == null, "nothing that was paid comes back: " + clock.Back);
     }
 
     // ---- KI07B1: the way in a turn, and who makes a check ----
 
     [Scenario("In a turn there is no way to the thing: the game takes no click, or the order ends without cost; once the way is free, the same turn's click is carried out and paid once, and the next turn is free",
-        Table.Door, Table.Chest, Table.SkillCheck, "Door, found shut", "Chest, found shut", AlsoOnFoot = true)]
+        Table.Door, Table.Chest, Table.SkillCheck, "Door, found shut", "Chest, found shut", "Door on foot", "Chest on foot", "Chest, found shut on foot")]
     static void WayOpensInTheTurn(string kind)
     {
         table = Table.For(ref kind);
@@ -90,6 +150,16 @@ static class Endings
             table.Wall(3.5f);
             table.Seconds(5);
             table.NotUsed(target);
+            if (!table.Riding)
+            {
+                // On foot the game itself walks along the obstacle as far as the turn allows, keeps the order and says nothing. Stop ends it.
+                Tell("on foot");
+                table.Check(table.Warnings.Count == 0 && Table.Standard(table.Rider) == 0 && Table.Orders(table.Rider).Single() is UnitInteractWithObject, "the order is kept, and no action is spent");
+                table.Select(table.Rider); table.Stop(); table.Seconds(1);
+                table.Check(table.Idle && table.Uses(target) == 0, "after Stop nobody waits for anything");
+                History();
+                return;
+            }
             table.Check(table.Warnings.Count == 1 && table.Warnings[0].Contains("could not bring the rider within reach this turn"), "the player is told once");
             table.Check(table.Came(table.Walker) > 1, "the mount has set out");
         }
@@ -116,7 +186,7 @@ static class Endings
         History();
     }
 
-    [Scenario("In the rider's turn the rider makes the check, though a friend is better at it", "selected alone", "both selected", AlsoOnFoot = true)]
+    [Scenario("In the rider's turn the rider makes the check, though a friend is better at it; whoever else the player selects, the game leaves the rider alone selected", "selected alone", "both selected", "selected alone on foot", "both selected on foot")]
     static void OwnCheck(string who)
     {
         table = Table.For(ref who);
@@ -127,7 +197,11 @@ static class Endings
         var target = table.Place(Table.SkillCheck, 6, 0);
         Follow();
         if (who.StartsWith("both")) table.Select(table.Rider, friend);
+        table.Hover(target);
+        Runner.Measured("selected: " + string.Join(", ", Game.Instance.UI.SelectionManager.SelectedUnits.Select(unit => unit.UniqueId).ToArray()));
+        table.CheckSelected(table.Rider);
         table.Click(target);
+        table.CheckSelected(table.Rider);
         table.Seconds(6);
         Tell("checked");
         table.Check(table.Rolls.Count == 1 && table.Rolls[0] == "Rider:SkillAthletics" && table.Used.Count == 1, "rolls: " + string.Join(", ", table.Rolls.ToArray()));
@@ -160,28 +234,24 @@ static class Endings
         table.Until(() => table.Idle, 15, "everybody is done");
         table.Seconds(7);
         Tell(where);
-        table.Check(table.Casts(help) == 1, "it is used once");
+        table.Check(table.Casts(help) == 1 && orders.Select(order => order.Native).OfType<UnitUseAbility>().Single().Result == UnitCommand.ResultType.Success, "it is used once, by the one order");
         table.Check(table.Riding == (table.Walker == table.Mount), "the pair is as it was");
         // The walk goes on under a rider who can act from the saddle; on foot, and for a way to the friend, the newer order has taken its place.
         table.Check(table.DistanceTo(40, 0) < 1 == (near && table.Riding), "the walk of the mount is " + table.DistanceTo(40, 0) + " m short");
-        History();
+        History(near || !table.Riding ? 0 : 1);
         table.NextOrderWorks();
     }
 
-    // What the pair paid at most while the charge ran.
-    private static float riderPaid, mountPaid;
-    private static void WatchPayment()
-    {
-        Follow();
-        var watch = table.Watch;
-        table.Watch = () => { watch(); riderPaid = Math.Max(riderPaid, Table.Standard(table.Rider)); mountPaid = Math.Max(mountPaid, Table.Standard(table.Mount)); };
-    }
-    // Ridden and struck once by each, and paid by each with a whole action.
-    private static void ChargedOnce()
+    // Ridden and struck once by each, and paid once by each with a whole action, of which nothing came back.
+    private static void ChargedOnce(int laterUses = 0)
     {
         table.Check(rolls.Of(table.Rider, enemy) == 1 && rolls.Of(table.Mount, enemy) == 1 && rolls.All.Count == 2, "each strikes once: " + string.Join(" ", rolls.All.ToArray()));
         table.Check(rolls.Charged.OrderBy(who => who).SequenceEqual(new[] { "Mount", "Rider" }), "both blows are the charge's: " + string.Join(" ", rolls.Charged.ToArray()));
-        table.Check(riderPaid > 5.8f && riderPaid < 6.01f && mountPaid > 4.9f && mountPaid < 6.01f, "each pays one action, which without turns stands at 5 s for the mount: " + riderPaid + ", " + mountPaid);
+        var turns = Game.Instance.TurnBasedCombatController.Initialized;
+        table.Check(riderActs.Paid.Count == 1 + laterUses && riderActs.Paid[0] > 5.8f && riderActs.Paid[0] < 6.01f && mountActs.Paid.Count == 1 && mountActs.Paid[0] > 4.9f && mountActs.Paid[0] < 6.01f,
+            "each pays one action once, which without turns stands at 5 s for the mount: " + string.Join("+", riderActs.Paid.Select(paid => paid.ToString()).ToArray()) + ", " + string.Join("+", mountActs.Paid.Select(paid => paid.ToString()).ToArray()));
+        foreach (var clock in new[] { riderActs, mountActs, riderWalks, mountWalks }) table.Check(clock.Back == null, "nothing of it comes back: " + clock.Back);
+        table.Check(!turns || Table.Standard(table.Rider) == 6 && Table.Standard(table.Mount) == 6, "in a turn both actions stay spent to the end");
         table.Check(!Kingmaker.Game.Instance.TurnBasedCombatController.Initialized || Table.Walked(table.Rider) == 3 && Table.Walked(table.Mount) == 3, "and in a turn the movement with it");
     }
 
@@ -232,7 +302,7 @@ static class Endings
         var turns = kind.EndsWith("turns");
         Charging(turns, 14);
         var target = table.Place(kind.Split(',')[0], table.Mount.Position.x + 1, turns ? 6 : 10);
-        WatchPayment();
+        Follow();
         table.Click(target);
         table.Until(() => table.Mount.Position.z > (turns ? 1 : 1.5f), 3, "on the way");
         if (turns)
@@ -256,7 +326,7 @@ static class Endings
         Tell("charged");
         ChargedOnce();
         table.NotUsed(target);
-        table.Check(orders.OfType<UnitInteractWithObject>().Single().Result != UnitCommand.ResultType.Success, "the older order has failed");
+        table.Check(orders.Select(order => order.Native).OfType<UnitInteractWithObject>().Single().Result != UnitCommand.ResultType.Success, "the older order has failed");
         History();
     }
 
@@ -268,7 +338,7 @@ static class Endings
         Charging(turns, 12);
         var target = table.Place(Table.Chest, table.Mount.Position.x + 5, 3.5f);
         var from = table.Mount.Position;
-        WatchPayment();
+        Follow();
         table.Cast(charge, enemy);
         table.Until(() => table.Mount.Position.x > from.x + 1.5f, 3, "the charge is under way");
         // In a turn the game itself takes no click while somebody is busy; an order that reaches the rider all the same waits like a clicked one.
@@ -293,7 +363,7 @@ static class Endings
         table.Seconds(8);
         Tell(kind);
         table.Check(!turns || ReferenceEquals(turn, table.Turn), "it is still the same turn");
-        ChargedOnce();
+        ChargedOnce(what == "nothing more" && !turns ? 1 : 0);
         // Given once after the charge, the thing or the walk that took its place, or never.
         table.Check(Lines(given).Count == (stopped ? 0 : 1) && (stopped || Lines(given)[0].Contains(what == "a walk" ? "order=ground order" : "order=UnitInteractWithObject")), "what is given after the charge");
         table.Check(table.Uses(target) == (what == "nothing more" && !turns ? 1 : 0), "the thing is used " + table.Uses(target) + " times");
@@ -327,7 +397,14 @@ static class Endings
         foreach (var one in new[] { table.Rider, table.Mount, friend }.Where(one => one != null)) one.View.Set("HandsEquipment", System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment)));
         Bare();
         var target = table.Place(kind.Split(',')[0], turns ? 7 : 14, 0);
-        if (!turns) { table.Select(friend); table.Click(theirs); table.Select(table.Rider); }
+        // The player's order, or one that the friend's own mind gave them.
+        var byItself = kind.StartsWith("Door") || kind.StartsWith("Person") || kind.StartsWith("Trap");
+        UnitCommand friendly = null;
+        if (byItself) table.Gives(friend, friendly = new UnitInteractWithObject(theirs.Part) { AiAction = ScriptableObject.CreateInstance<Kingmaker.Controllers.Brain.Blueprints.BlueprintAiCastSpell>() });
+        else if (!turns) { table.Select(friend); table.Click(theirs); }
+        table.Select(table.Rider);
+        table.Frames(1);
+        if (!turns) friendly = Table.Orders(friend).Single();
         Follow();
         var start = table.Mount.Position;
         table.Click(target);
@@ -340,16 +417,7 @@ static class Endings
         else if (late) table.Until(() => Last<UnitInteractWithObject>()?.IsStarted == true, 8, "the rider begins to use it");
         else table.OnTheWay(target);
         var usedBefore = table.Uses(target);
-        // What was paid in this turn stays paid.
-        var turn = turns ? table.Turn : null; float mountWalked = Table.Walked(table.Mount), riderWalked = Table.Walked(table.Rider); var back = false;
-        var watch = table.Watch;
-        table.Watch = () =>
-        {
-            watch();
-            if (turn == null || !ReferenceEquals(table.Turn, turn)) return;
-            back |= Table.Walked(table.Mount) < mountWalked - 0.001f || Table.Walked(table.Rider) < riderWalked - 0.001f;
-            mountWalked = Math.Max(mountWalked, Table.Walked(table.Mount)); riderWalked = Math.Max(riderWalked, Table.Walked(table.Rider));
-        };
+        var turn = table.Turn; var mountWalked = Table.Walked(table.Mount);
         table.Check(!turns || mountWalked > 0, "the mount has paid for its way");
         // Whom the game allows to be dying, as it does a companion, is knocked out first and dead only below the Constitution.
         table.Rider.Stats.Constitution.BaseValue = 14;
@@ -364,7 +432,7 @@ static class Endings
         }
         table.Seconds(1);
         Tell("a second later");
-        table.Check(!back, "nothing that was paid comes back");
+        table.Check(theirs == null || late || !friendly.IsFinished && Table.Orders(friend).Contains(friendly), "the friend still has the very same order");
         table.Check(!turns || !off || Table.Standard(table.Rider) == 0 && Table.Walked(table.Rider) == 3, "getting off costs the rider a move action and nothing else");
         var place = table.Mount.Position;
         table.Seconds(6);
@@ -376,6 +444,7 @@ static class Endings
         table.Check(off ? state.IsConscious : kind.EndsWith("out") ? state.LifeState == Kingmaker.UnitLogic.UnitLifeState.Unconscious : state.IsFinallyDead || state.LifeState == Kingmaker.UnitLogic.UnitLifeState.Dead, "the rider is " + state.LifeState);
         table.Check(!table.Riding && table.Idle, "the pair is apart and nothing is left to do");
         table.Check(theirs == null || table.Used.Count(use => use == "Friend:Theirs") == 1, "the friend's own order is carried out");
+        table.Check(friendly == null || friendly.Result == UnitCommand.ResultType.Success && byItself == (friendly.AiAction != null), "and it is the same one");
         table.Check((table.Mount.Position - place).magnitude < 0.3f, "the mount stands");
         History();
         if (!off)
@@ -397,6 +466,8 @@ static class Endings
             table.Until(() => table.Uses(beside) == 1, 4, "the next order is carried out");
             table.Seconds(3);
             table.Check(table.Uses(beside) == 1 && Table.Standard(table.Rider) == 6 && table.Idle, "once, and paid");
+            table.Check(ReferenceEquals(table.Turn, turn) && Table.Walked(table.Rider) == 3 && Math.Abs(Table.Walked(table.Mount) - mountWalks.Paid.Sum()) < 0.1f && Table.Walked(table.Mount) >= mountWalked, "what both had walked before stays paid");
+            History();
             return;
         }
         // On their own feet the rider takes the next order at once.
@@ -406,12 +477,20 @@ static class Endings
         table.Until(() => table.Uses(next) == 1, 6, "the next order is carried out");
     }
 
-    // The game's own look at an order whose thing is no longer there, in its tick or at its end, and nothing else. Every other error stays and fails the scenario.
-    private static int Missed() => ErrorLog.Errors.RemoveAll(line => !line.StartsWith("the mod: ") && line.Contains("Object reference not set") && (line.Contains("UnitActionController.TickOnUnit") || line.Contains("UnitInteractWithObject.OnEnded")) &&
-        line.Contains("last thrown: ") && line.Substring(line.IndexOf("last thrown: ")).Contains("Kingmaker.UnitLogic.Commands.UnitInteractWithObject."));
+    // The game's own look at an order whose thing is no longer there: thrown where the order asks the thing itself, caught in the tick of its unit or when the order's end is told.
+    // Every other error stays and fails the scenario.
+    private static int Missed() => ErrorLog.Errors.RemoveAll(line =>
+    {
+        var halves = line.Split(new[] { "last thrown: " }, StringSplitOptions.None);
+        if (halves.Length != 2 || !halves[0].StartsWith("Object reference not set to an instance of an object.")) return false;
+        var caught = Places(halves[0]); var thrown = Places(halves[1]);
+        var asked = thrown[0].Contains("UnitInteractWithObject.GetTargetPoint()") || thrown[0].Contains("DisableTrapInteractionComponent.CanInteract()") && thrown[1].Contains("UnitInteractWithObject.get_ShouldBeInterrupted()");
+        return asked && (caught[0].Contains("UnitActionController.TickOnUnit(") || caught[0].Contains("SubscriptionManager`1.RaiseEvent") && caught[1].Contains("UnitCommand.OnEnded(") && caught[2].Contains("UnitInteractWithObject.OnEnded("));
+    });
+    private static string[] Places(string stack) => stack.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith("at ")).Concat(new[] { "", "", "" }).ToArray();
 
     // The game's own tick throws for a thing that is no longer there and keeps the order, on foot as well. Until Stop or the next order, that is all that may be left.
-    [Scenario("The thing is taken away while the rider is on the way to it: nothing is used, no action is paid, the mount is free, Stop or the next order ends what the game keeps, and the next order works",
+    [Scenario("The thing is taken away while the rider is on the way to it: nothing is used, no action is paid, the mount has no order to walk, Stop or the next order ends what the game keeps, and the next order works",
         "Chest", "Door", "SkillCheck", "Trap", "Chest, turns", "Door, turns", "Chest on foot", "Trap on foot", "Chest, turns on foot", "Chest, replaced", "Trap, replaced", "Trap, replaced on foot", "Chest, turns, replaced", "Chest, turns, replaced on foot")]
     static void TakenAway(string kind)
     {
@@ -429,7 +508,8 @@ static class Endings
         Tell(kind);
         // Mounted and without turns the mod itself ends the order for all but a trap, with a word to the player.
         var refused = table.Riding && !turns && what != Table.Trap;
-        table.Check(Missed() > 0 == !refused, "the game misses the thing exactly where it keeps the order");
+        table.Check(refused ? ErrorLog.Errors.Count == 0 : Missed() > 0, "the game misses the thing exactly where it keeps the order");
+        var turn = table.Turn;
         table.Check(table.Warnings.Count == (refused ? 1 : 0), "the player is told where the mod ends it");
         table.NotUsed(target);
         table.Check(Table.Standard(table.Rider) == 0 && !Table.Orders(table.Mount).Any(), "no action is spent and the mount has nothing to do");
@@ -439,7 +519,7 @@ static class Endings
             table.Select(table.Rider);
             table.Stop();
             table.Frames(2);
-            Missed();
+            if (!refused) Missed();
             table.Seconds(1);
             table.Check(table.Idle, "after Stop nobody waits for anything");
         }
@@ -447,10 +527,15 @@ static class Endings
         table.Select(table.Rider);
         // A turn takes no click while an order is kept; the order is given as the click would give it.
         if (turns && replaced) table.Gives(table.Rider, new UnitInteractWithObject(next.Part) { CreatedByPlayer = true }); else table.Click(next);
-        if (replaced) { table.Frames(2); Missed(); }
+        if (replaced && !refused) { table.Frames(2); Missed(); }
         table.UntilUsed(next);
         table.UsedOnce(next);
-        table.Check(!turns || Table.Standard(table.Rider) == 6, "the same turn's next order is paid once");
+        if (turns)
+        {
+            // The way to the thing that is gone stays paid beside the way to the next one.
+            table.Check(ReferenceEquals(table.Turn, turn), "it is still the same turn");
+            Turns.Paid(table);
+        }
         table.Check(gone.IsFinished && gone.Result != UnitCommand.ResultType.Success, "the older order has failed: " + gone.Result);
         History();
     }
@@ -485,8 +570,11 @@ static class Endings
             table.Rider.Brain.AvailableActions.Clear(); table.Rider.Brain.AvailableActions.Add(new Kingmaker.UnitLogic.AiAction(attack));
         }
         if (fault) table.FailsDuringUse(target, false);
+        // From the frame of the use to the frame of the blow.
+        int now = 0, used = 0, struck = 0; var watch = table.Watch;
+        table.Watch = () => { watch(); now++; if (used == 0 && (target.Effects() > 0 || ErrorLog.Errors.Count > 0)) used = now; if (used > 0 && struck == 0 && rolls.Of(table.Rider, enemy) > 0) struck = now; };
         table.Click(target);
-        table.Until(() => target.Effects() > 0 || ErrorLog.Errors.Count > 0, 6, "it is used");
+        table.Until(() => used > 0, 6, "it is used");
         if (fault) { table.Frames(1); table.CheckFault(); }
         Tell("used");
         if (alone)
@@ -496,9 +584,8 @@ static class Endings
             Game.Instance.AwakeUnitGroups.Add(table.Rider.Group);
         }
         else table.Attack(enemy);
-        var frames = 0;
-        table.Until(() => { frames++; return rolls.Of(table.Rider, enemy) > 0; }, 20, "the rider strikes");
-        var after = frames * GameWorld.FrameSeconds;
+        table.Until(() => struck > 0, 20, "the rider strikes");
+        var after = (struck - used) * GameWorld.FrameSeconds;
         Tell("struck after " + after + " s");
         table.Check(fault ? alone ? after > 8 && after < 11 : after < 2 : after > 5 && after < 8, "the blow comes after " + after + " s");
     }
