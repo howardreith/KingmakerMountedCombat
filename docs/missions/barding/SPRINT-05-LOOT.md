@@ -70,7 +70,7 @@ These are from the game's own scenes. Whether the walk, the window and the sight
 `barding-sites` on OLD LAPTOP, 53168307963). From there the game's own dialogue takes the party down, to the edge of the battlefield (`BrevoyBorderlandsOutdoor_BattleStart`) or first into the camp; from the battlefield the
 way to the wagon is open: 66 seconds on foot over ground that the test had cleared of its enemies and of the zones of the story. How it goes in the middle of the battle was not played. Once the battle is decided (`BattleResolved`), the game closes the Grassland on the map as soon as
 the party leaves it (`MarkLocationClosed` in the area's own blueprint), and nobody can come back at all; who leaves before that stands on the ledge at the next visit, until the story takes the party down. The sword and the rations in the same chest are lost in the same way, as everything left in the Fort is when the
-capital is built there. So a campaign that is past the battle cannot get this suit, and the rule "there again at the next visit" helps nobody here. Whether that is right for a find, or whether it should lie in a place one can return to, is the owner's to decide.
+capital is built there. So a campaign that is past the battle cannot get this suit, and the rule "there again at the next visit" helps nobody here. The owner knows this and decided on 2 January 2027 that it stays in the Grassland.
 
 **A find is not always known at once.** The game identifies a suit for a member with a rank in Knowledge (Arcana) who makes the roll, as with every magic item. Its name and text are shown either way.
 
