@@ -20,7 +20,7 @@ static class Selections
 {
     private const string Paladin = "bfa11238e7ae3544bbeb4d0b92e897ec", PaladinLevels = "fd325cbba872e5f40b618970678db002", WeaponBond = "1c7cdc1605554954f838d85bbdd22d90";
     private const string Ranger = "cda0615668a6df14eb36ba19ee881af6", RangerLevels = "97261d609529d834eba4fd4da1bc44dc", HuntersBond = "b705c5184a96a84428eeb35ae2517a14";
-    private const string Companions = "ee63330662126374e8785cc901941ac7", Leopard = "2ee2ba60850dd064e8b98bf5c2c946ba";
+    private const string Companions = "ee63330662126374e8785cc901941ac7", Leopard = "2ee2ba60850dd064e8b98bf5c2c946ba", Ekun = "e992949eba096644784592dc7f51a5c7", Continue = "472091361cf118049a2b4339c4ea836a";
     private static readonly string[] Ours = { "DivineBondSelection", "DivineMountSelection" };
 
     private static BlueprintRoot Root(GameWorld world) { return world.Find<BlueprintRoot>("root"); }
@@ -45,10 +45,18 @@ static class Selections
         var companions = world.Find<BlueprintFeatureSelection>(Companions); companions.Group = FeatureGroup.AnimalCompanion; companions.Groups = new[] { FeatureGroup.RangerBond }; companions.Ranks = 1;
         bond.AllFeatures = new BlueprintFeature[] { companions, hunt };
         // The shipped names of the animals the fixture knows by their ids alone.
-        foreach (var known in new Dictionary<string, string> { { "f6f1cdcc404f10c4493dc1e51208fd6f", "Bear" }, { "afb817d80b843cc4fa7b12289e6ebe3d", "Boar" }, { "f9ef7717531f5914a9b6ecacfad63f46", "Centipede" }, { "e992949eba096644784592dc7f51a5c7", "Ekun" },
+        foreach (var known in new Dictionary<string, string> { { "f6f1cdcc404f10c4493dc1e51208fd6f", "Bear" }, { "afb817d80b843cc4fa7b12289e6ebe3d", "Boar" }, { "f9ef7717531f5914a9b6ecacfad63f46", "Centipede" }, { Ekun, "Ekun" },
             { "aa92fea676be33d4dafd176d699d7996", "Elk" }, { Leopard, "Leopard" }, { "ece6bde3dfc76ba4791376428e70621a", "Monitor" }, { "126712ef923ab204983d6f107629c895", "Smilodon" }, { "67a9dc42b15d0954ca4689b13e8dedea", "Wolf" } })
             world.Find<BlueprintFeature>(known.Key).name = "AnimalCompanionFeature" + known.Value;
         foreach (var option in companions.AllFeatures) { option.Ranks = 1; option.Groups = new[] { FeatureGroup.AnimalCompanion }; }
+        // What the shipped options ask of the character: Continue asks for a companion, every animal for none, and Ekundayo's wolf for a feature only he has.
+        var hisOwn = world.Shipped<BlueprintFeature>("7229dea0672f94344a6969f5e86e4325", "AnimalCompanionFeatureEkunPrerequisite", made => made.Groups = new FeatureGroup[0]);
+        foreach (var option in companions.AllFeatures)
+        {
+            var pet = ScriptableObject.CreateInstance<PrerequisitePet>(); pet.NoCompanion = !ReferenceEquals(option, world.Find<BlueprintFeature>(Continue)); var asks = new List<BlueprintComponent> { pet };
+            if (ReferenceEquals(option, world.Find<BlueprintFeature>(Ekun))) { var feature = ScriptableObject.CreateInstance<PrerequisiteFeature>(); feature.Feature = hisOwn; asks.Add(feature); }
+            option.ComponentsArray = (option.ComponentsArray ?? new BlueprintComponent[0]).Concat(asks).ToArray();
+        }
         world.Find<BlueprintFeature>(WeaponBond).Ranks = 1;
         var ranger = world.Shipped<BlueprintCharacterClass>(Ranger, "RangerClass"); var levelsOfRanger = world.Shipped<BlueprintProgression>(RangerLevels, "RangerProgression");
         var four = new LevelEntry { Level = 4 }; four.Features.Add(bond); levelsOfRanger.LevelEntries = new[] { four };
@@ -122,10 +130,10 @@ static class Selections
         var offered = feat(); var before = Walk(table, id, level, "before");
         foreach (var line in before) Runner.Trace("before: " + line);
         table.Check(offered, "control: a level's feat gives Mounted Shield before");
-        // Every option a person of this size can have: the Divine Mount's Riding Dog carries Small riders only. A Ranger's companion need not carry him.
-        var refusals = before.Where(line => line.Contains("| refused: ") && !line.EndsWith("| refused: ")).ToArray();
-        table.Check(paladin ? refusals.Length == 1 && refusals[0].EndsWith("| refused: DivineMountRidingDogFeature") : refusals.Length == 0, "what is refused before: " + string.Join("; ", refusals));
-        table.Check(before.Count(line => line.Contains(" = ")) == 1 + animalsOffered.AllFeatures.Length - refusals.Length, "every other option was taken, each to the end of its level: " + before.Count);
+        // A new character without a companion has nothing to continue; the Divine Mount's Riding Dog carries Small riders only, and a Ranger's companion need not carry him.
+        var refused = before.Where(line => line.Contains("| refused: ")).SelectMany(line => line.Substring(line.IndexOf("| refused: ") + 11).Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries)).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        table.Check(refused.SequenceEqual(paladin ? new[] { "AnimalCompanionEmptyCompanion", "DivineMountRidingDogFeature" } : new[] { "AnimalCompanionEmptyCompanion", "AnimalCompanionFeatureEkun" }), "what is refused before: " + string.Join("+", refused));
+        table.Check(before.Count(line => line.Contains(" = ")) == 1 + animalsOffered.AllFeatures.Length - refused.Length, "every other option was taken, each to the end of its level: " + before.Count);
         table.Check(!before.Any(line => line.Contains(shield.name)), "none of them offers Mounted Shield");
 
         // Another mod takes the feat off a list that has to offer it; the mod's next update withdraws it everywhere.

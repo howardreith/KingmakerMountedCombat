@@ -3802,7 +3802,7 @@ public static partial class CavalierChassisProbe
                 string before = life.Owner.PetUniqueId;
                 Action apply = delegate {
                     Invoke(type, "Restore", life.OwnerUnit, fault == "preview" ? NewLife(race).Owner : life.Owner, old,
-                        fault == "wrongBond" ? other : mount, add, fault == "stale" ? "prior" : id, roster, roster, null);
+                        fault == "wrongBond" ? other : mount, add, fault == "stale" ? "prior" : id, roster, roster, null, true, null);
                 };
                 apply();
                 Check(fault == "none" ? life.Owner.PetUniqueId == id && ReferenceEquals(life.Owner.Pet, life.Pet) &&
@@ -3998,10 +3998,13 @@ public static partial class CavalierChassisProbe
                 Check(settled && oldLink == 0 && notYet == 0 && after == 1, "C08 retraining into the same species: while the saved link does not find its animal nothing is offered, afterwards the one animal is continued (" + settled + "," + oldLink + "," + notYet + "," + after + ")");
             }
             // A save is still being written when the game's callback runs, so the link waits, and the next level's window is open all the while: the new animal stands in the
-            // creation queue, and the copy the window asks was made while the link was missing. The save ends on the third frame, and the window stays open far longer than the looking lasts.
+            // creation queue, and the copy the window asks was made while the link was missing. The list of classes is filled when the window opens and not again, so the answer has to be right
+            // from then on. The save ends on the third frame, or after more looks than the looking lasts otherwise.
+            foreach (string also in new[] { "", "the save takes long", "a second animal of his waits too", "somebody who waits claims it" })
             foreach (bool elsewhere in new[] { false, true }) foreach (BlueprintFeature to in new[] { wolf, horse })
             {
-                string title = "C08 retraining while a save is being written, the next level's window stays open, " + (elsewhere ? "the rider waits elsewhere" : "the rider is in the party") + ", to " + names[to.ComponentsArray.OfType<AddPet>().Single().Pet];
+                string title = "C08 retraining while a save is being written, the next level's window stays open, " + (elsewhere ? "the rider waits elsewhere" : "the rider is in the party") + ", to " + names[to.ComponentsArray.OfType<AddPet>().Single().Pet] + (also == "" ? "" : ", " + also);
+                int until = also == "the save takes long" ? 900 : 2; bool contested = also.Contains("waits");
                 created.Clear(); nextFrame.Clear(); said.Clear(); game.State.Units.All.Clear(); instance.SetValue(null, game); SetMember(game, "EntityCreator", creator);
                 Life life = NewLife(a.Human), next = NewLife(a.Human); AddPet source = to.ComponentsArray.OfType<AddPet>().Single();
                 Func<BlueprintFeature, Life, AddPet> give = (feature, animal) =>
@@ -4014,24 +4017,35 @@ public static partial class CavalierChassisProbe
                 var own = new List<UnitReference> { (UnitReference)Ref(life.OwnerUnit, life.OwnerUnit.UniqueId) }; SetMember(game.Player, "PartyCharacters", elsewhere ? new List<UnitReference>() : own); SetMember(game.Player, "RemoteCompanions", elsewhere ? own : new List<UnitReference>());
                 foreach (var unit in new[] { life.OwnerUnit, next.Pet }) typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(unit, !elsewhere);
                 game.State.Units.All.Add(life.OwnerUnit); bool bonds = to == horse; UnitDescriptor copy = null; BlueprintCharacterClass c = (BlueprintCharacterClass)Get(graph, "Class");
-                // What the open window answers: whether Cavalier can be taken and, for a companion of another class, whether the bond continues it and offers nothing else.
-                Func<bool> admits = () => Known(life.Owner, copy) && Admits(c, copy) && (bonds || Offered((BlueprintFeatureSelection)Get(graph, "BondSelection"), copy).SequenceEqual(new[] { (BlueprintFeature)Get(graph, "BondContinue") }));
+                // What the open window answers. Of a Cavalier, whose class asks no more: whether the class knows his animal. Of anybody else also whether the class can be taken, as
+                // the list asks it (of the character) and as the click does (of the copy), and whether the bond continues the animal and offers nothing else.
+                Func<bool> knows = () => Known(life.Owner, copy) && Known(life.Owner), takes = () => Admits(c, life.Owner) && Admits(c, copy), offers = () => Offered((BlueprintFeatureSelection)Get(graph, "BondSelection"), copy).SequenceEqual(new[] { (BlueprintFeature)Get(graph, "BondContinue") });
+                Func<bool> all = () => knows() && (bonds || takes() && offers()), none1 = () => !Known(life.Owner, copy) && !Known(life.Owner) && (bonds || !Admits(c, life.Owner) && !Admits(c, copy));
                 var wrapped = (Action)Invoke(type, "Wrap", life.OwnerUnit, (Action)(() => copy = Copied(a.Human, life, bonds ? c : null)));
                 life.Owner.Progression.Features.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, dog)); give(to, next); typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F).GetSetMethod(true).Invoke(next.Pet, new object[] { null }); created.Add(Queued(next.Pet));
                 life.Pet.Destroyed = true; master.SetValue(life.PetD, default(UnitReference)); link.SetValue(life.Owner, default(UnitReference));
+                if (contested)
+                {
+                    Life rival = NewLife(a.Human); if (also.StartsWith("a second")) master.SetValue(rival.PetD, Ref(life.OwnerUnit, life.OwnerUnit.UniqueId)); else link.SetValue(rival.Owner, Ref(next.Pet, next.Pet.UniqueId));
+                    created.Add(Queued(also.StartsWith("a second") ? rival.Pet : rival.OwnerUnit));
+                }
                 write.SetValue(null, new Func<bool>(() => false)); wrapped(); Tuple<UnitDescriptor, UnitDescriptor, string> window = Tuple.Create(life.Owner, copy, life.OwnerUnit.UniqueId); builderField.SetValue(null, (Func<Tuple<UnitDescriptor, UnitDescriptor, string>>)(() => window));
                 try
                 {
-                    bool refused = !admits() && !Known(life.Owner) && nextFrame.Count == 1; int frames = 0, linkedOn = 0;
-                    for (; frames < nextFrame.Count && frames < 2000; frames++) { if (frames == 2) write.SetValue(null, new Func<bool>(() => true)); nextFrame[frames](); if (linkedOn == 0 && ReferenceEquals(life.Owner.Pet, next.Pet)) linkedOn = frames + 1; }
-                    Check(refused, title + ": until the save is written the window refuses the class, for the link is missing");
-                    Check(linkedOn == 3 && frames == 3 && said.Count == 0, title + ": on the first frame after it the rider has the animal that still waits to be created (frame " + linkedOn + ", looks " + frames + ")");
-                    Check(string.IsNullOrEmpty(copy.PetUniqueId) && admits(), title + ": the same window, never closed, then lets Cavalier be taken" + (bonds ? "" : " and the companion be continued"));
+                    bool first = contested ? none1() : all(), unwritten = nextFrame.Count == 1 && string.IsNullOrEmpty(life.Owner.PetUniqueId); int frames = 0, linkedOn = 0;
+                    for (; frames < nextFrame.Count && frames < 2000; frames++) { if (frames == until) write.SetValue(null, new Func<bool>(() => true)); nextFrame[frames](); if (linkedOn == 0 && ReferenceEquals(life.Owner.Pet, next.Pet)) linkedOn = frames + 1; }
+                    Check(first && unwritten, title + (contested ? ": the animal is not known and no class is offered for it" : ": the class knows the animal from the first moment" + (bonds ? "" : ", can be taken and continues it") + ", and nothing is written yet"));
+                    if (contested) { Check(linkedOn == 0 && frames == 3 && string.IsNullOrEmpty(life.Owner.PetUniqueId) && none1() && said.Count == 0, title + ": it is never linked"); continue; }
+                    Check(linkedOn == until + 1 && frames == until + 1 && said.Count == 0, title + ": on the first frame after it the rider has the animal that still waits to be created (frame " + linkedOn + ", looks " + frames + ")");
+                    Check(string.IsNullOrEmpty(copy.PetUniqueId) && all(), title + ": the same window, never closed, answers so still" + (bonds ? "" : ": Cavalier can be taken and the companion be continued"));
                     UnitDescriptor later = Copied(a.Human, life, bonds ? c : null); Check(Known(life.Owner, later) && life.Owner.Progression.Features.Enumerable.SelectMany(f => f.SelectComponents<AddPet>()).Count() == 1 && ReferenceEquals(next.PetD.Master.Value, life.OwnerUnit), title + ": so does a window opened anew; he has one companion, and it is his");
                     // Nobody else's window is helped by this: another character's copy, a copy whose own source brought another animal, and an unlinked character who is asked himself.
                     Life other = NewLife(a.Human); UnitDescriptor strangers = Copied(a.Human, life, bonds ? c : null); link.SetValue(strangers, default(UnitReference)); AddPet strays = strangers.Progression.Features.Enumerable.SelectMany(f => f.SelectComponents<AddPet>()).Single();
                     bool foreign = Known(other.Owner, strangers); typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(strays, Ref(null, "another-animal")); bool mismatched = Known(life.Owner, strangers);
                     link.SetValue(life.Owner, default(UnitReference)); bool unlinked = Known(life.Owner, copy) || Known(life.Owner); link.SetValue(life.Owner, Ref(next.Pet, next.Pet.UniqueId));
+                    // The link stands, but the animal behind it is given up, or is found no more.
+                    next.Pet.Destroyed = true; bool gone = Known(life.Owner, copy); next.Pet.Destroyed = false; created.Clear(); link.SetValue(life.Owner, Ref(null, next.Pet.UniqueId)); bool nowhere = Known(life.Owner, copy); created.Add(Queued(next.Pet)); bool back = Known(life.Owner, copy);
+                    Check(!gone && !nowhere && back, title + ": control: a linked animal that is destroyed or not found is not known to the open window (" + gone + "," + nowhere + "," + back + ")");
                     Check(!foreign && !mismatched && !unlinked, title + ": control: another's window, a copy whose source brought another animal and a rider without the link are refused (" + foreign + "," + mismatched + "," + unlinked + ")");
                 }
                 finally { builderField.SetValue(null, savedBuilder); write.SetValue(null, new Func<bool>(() => true)); created.Clear(); nextFrame.Clear(); }

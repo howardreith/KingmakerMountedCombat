@@ -9,7 +9,7 @@
   "save": "Manual_2_KMC_CAV_OWN.zks",
   "saveSha256": "b304d9f81da6c65d97271f4257684e4ff33c4d063469ace1a79bb8726080a630"
  },
- "reduced": "Left out: facts of other mods (21) and the saved data of the part another mod added to the game's companion selection, every fact's context, the saved data of components other than the mount's two features. Every reference to the character himself is named unit.",
+ "reduced": "Left out: the 20 facts listed under leftOut, which are of other mods and the saved data of the part another mod added to the game's companion selection, every fact's context, the saved data of components other than the mount's two features. Every reference to the character himself is named unit.",
  "rider": "518929c9-9c90-41ae-a101-26ab654eb75c",
  "linkedPet": "8fc5224e-ee84-4bf1-995c-f0d3029db0e4",
  "pet": {
@@ -36,8 +36,10 @@
   "c6d94fe98dff6025d151debee6554fab",
   "d5c8e0ca898382ba8f1015019d2bec25",
   "ddc68d9a8dd9645929f41037a8efdb9d",
-  "e693019104b2ceeed95524e6c57757be"
+  "e693019104b2ceeed95524e6c57757be",
+  "fc48ae0eca1db8dffa215a6ba501a0ef"
  ],
+ "leftOut": ["1ceb140a99654b5fbba2cb1f4d083f03", "34e2812e0f8241bb9e1bee5240c9eb2e", "5253dcee502a49249bdd8bfdfe525e9f", "4f46e00716d142e2aa3e2d3ada1c4dc7", "291391f0e1f94c908b7e6afd42f51786", "b885901f47a94a0286f59ba38696afc7", "832d1e823bac492593272326244766e9", "b11206110fde4d8db12148284e4e8ede", "27947ef789544982a437200c3189c59a", "691918c5303fe99cc9c1d7c6e1d2e980", "69729a2a79e640ffa238bb489d6b2eb0", "e3a4d3b93a2c42d68d42c0b878abb2d3", "0fea34f5e50a4cb1b085a604c4def588", "3393b744356648bf8c87021fd24680fb", "43d763957f364315b5fff85f9e91ca51", "3f6487b5bb164f33ab66ee782cb11f28", "9f9458eb8ced4ccaaf6c988a429f8ed0", "9d3e900145d346a59909d7a83a6362fb", "78343576cb53446da1baa2b60ce43438", "3ade320ab096401b9da60c6279701458"],
  "native": {
   "0aeba56961779e54a8a0f6dedef081ee": "BlueprintFeature",
   "109f01a0cbd151d44a98b17056460bc9": "BlueprintFeature",
@@ -108,6 +110,7 @@
    {"$type": "Kingmaker.UnitLogic.Feature, Assembly-CSharp", "Blueprint": "89cf56b0a158b32424dbc8fcf6f23a66", "Rank": 1, "Source": "0d0cbac4f09f70ecf4c9a4d8ba2dec59", "IgnorePrerequisites": true, "Owner": {"$ref": "unit"}, "Initialized": true, "Active": true, "m_ComponentsData": [{"ComponentName": "$KMC_CavalierPawMountSelection_Rank"}, {"ComponentName": "$KMC_CavalierPawMountSelection_Progression"}, {"ComponentName": "$KMC_CavalierPawMountSelection_Stock_3", "addedTo": "8fc5224e-ee84-4bf1-995c-f0d3029db0e4"}]},
    {"$type": "Kingmaker.UnitLogic.Feature, Assembly-CSharp", "Blueprint": "1670990255e4fe948a863bafd5dbda5d", "Rank": 8, "Source": "a1762daa510ac89e28120399e864437e", "IgnorePrerequisites": true, "Owner": {"$ref": "unit"}, "Initialized": true, "Active": true},
    {"$type": "Kingmaker.UnitLogic.Feature, Assembly-CSharp", "Blueprint": "a1762daa510ac89e28120399e864437e", "Rank": 1, "Source": null, "IgnorePrerequisites": true, "Owner": {"$ref": "unit"}, "Initialized": true, "Active": true},
+   {"$type": "Kingmaker.UnitLogic.Feature, Assembly-CSharp", "Blueprint": "fc48ae0eca1db8dffa215a6ba501a0ef", "Rank": 1, "Source": "0d0cbac4f09f70ecf4c9a4d8ba2dec59", "IgnorePrerequisites": true, "Owner": {"$ref": "unit"}, "Initialized": true, "Active": true},
    {"$type": "Kingmaker.UnitLogic.Feature, Assembly-CSharp", "Blueprint": "d26eb8ab2aabd0e45a4d7eec0340bbce", "Rank": 1, "Source": "61b188a84459c0b2da215abe64d116bf", "IgnorePrerequisites": false, "Owner": {"$ref": "unit"}, "Initialized": true, "Active": true},
    {"$type": "Kingmaker.UnitLogic.Feature, Assembly-CSharp", "Blueprint": "ddc68d9a8dd9645929f41037a8efdb9d", "Rank": 1, "Source": "0d0cbac4f09f70ecf4c9a4d8ba2dec59", "IgnorePrerequisites": false, "Owner": {"$ref": "unit"}, "Initialized": true, "Active": true, "m_ComponentsData": [{"ComponentName": "$KMC_CavalierMountRidingDog_AddPet", "m_SpawnedPetRef": {"$type": "Kingmaker.EntitySystem.Entities.UnitReference, Assembly-CSharp", "m_UniqueId": "8fc5224e-ee84-4bf1-995c-f0d3029db0e4"}, "m_Disabled": false}]},
    {"$type": "Kingmaker.UnitLogic.Feature, Assembly-CSharp", "Blueprint": "c6d94fe98dff6025d151debee6554fab", "Rank": 1, "Source": "0d0cbac4f09f70ecf4c9a4d8ba2dec59", "IgnorePrerequisites": true, "Owner": {"$ref": "unit"}, "Initialized": true, "Active": true},

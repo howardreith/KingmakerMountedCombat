@@ -108,6 +108,18 @@ public static partial class CavalierChassisProbe
     // The companion's own unit: which one was granted is recorded.
     public static bool CatalogPet(AddPet __instance) { if (!__instance.IsReapplying) catalogPets.Add(names[__instance.Pet]); return false; }
 
+    // The refresh of every feature at the end of a level is left out, except where a case asks for the game's own.
+    static bool catalogReapply;
+    public static bool CatalogReapply() { return catalogReapply; }
+    // What the game's own refresh asks of the animal: its further levels, and a new animal where it finds none.
+    static readonly List<string> catalogLevels = new List<string>(), catalogSpawns = new List<string>();
+    public static bool CatalogPetLevels(UnitDescriptor unit, int levels) { catalogLevels.Add(unit.Unit.UniqueId + " +" + levels); Put(unit.Progression, "CharacterLevel", unit.Progression.CharacterLevel + levels); return false; }
+    public static bool CatalogSpawn(Kingmaker.Controllers.EntityCreationController __instance, BlueprintUnit unit, ref UnitEntityData __result)
+    {
+        catalogSpawns.Add(names[unit]); __result = Entity(CatalogUnit(null, "spawned"), "spawned-" + catalogSpawns.Count); Put(__result.Descriptor, "Blueprint", unit); Put(__result, "HoldingState", null);
+        ((List<Kingmaker.Controllers.EntityCreationController.CreateEntry>)Get(__instance, "m_ToCreate")).Add(Queued(__result)); return false;
+    }
+
     static UnitDescriptor CatalogUnit(BlueprintRace race, string id, params BlueprintFact[] facts)
     {
         UnitDescriptor unit = Unit(race, false, null, 0, facts); UnitEntityData entity = Entity(unit, id);
@@ -575,7 +587,7 @@ public static partial class CavalierChassisProbe
                 harmony.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("StubCalls", F)));
             Type addPet = K("KingmakerMountedCombat.Integration.HorseCompanionAddPet");
             foreach (var method in addPet.GetMethods(F | BindingFlags.DeclaredOnly).Where(m => m.Name.StartsWith("On") && m.IsVirtual && m.GetParameters().Length == 0)) stub(method, method.Name == "OnFactActivate" ? "CatalogPet" : "StubSkip");
-            stub(typeof(UnitProgressionData).GetMethod("ReapplyFeaturesOnLevelUp", F), "StubSkip");
+            stub(typeof(UnitProgressionData).GetMethod("ReapplyFeaturesOnLevelUp", F), "CatalogReapply");
             stub(typeof(UnitDescriptor).GetProperty("IsPlayerFaction", F).GetGetMethod(true), "StubYes");
             stub(typeof(LevelUpController).GetMethod("RequestPreview", F), "StubPreview"); stub(typeof(UnitEntityData).GetMethod("Dispose", F), "StubSkip"); stub(typeof(Player).GetMethod("UpdateCharacterLists", F), "StubSkip");
             HarmonyLib.Harmony.ReversePatch(typeof(Fact).Assembly.GetType("Kingmaker.EntitySystem.Persistence.JsonUtility.BlueprintConverter", true).GetMethod("WriteJson"),

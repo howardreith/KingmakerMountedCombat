@@ -449,8 +449,8 @@ namespace KingmakerMountedCombat.Integration
                 .SelectMany(fact => fact.SelectComponents<AddPet>()).ToArray();   // one feature may grant two
             // More than one companion source is not an ordinary state (a second class takes the empty companion): ambiguous.
             ambiguous = sources.Length > 1;
-            var holder = ambiguous || sources.Length == 0 ? unit : LinkHolder(unit, sources[0]);
-            var pet = LinkedPet(holder);
+            var borrowed = ambiguous || sources.Length == 0 ? null : LaterLink(unit, SpawnedPetId(sources[0]));
+            var pet = borrowed ?? LinkedPet(unit);
             var linked = pet?.Blueprint;
             // A linked pet with no companion source the bond can read (another provider's link, even one not resolved right now),
             // or one that differs from the source, is a companion the bond cannot classify: it admits nothing.
@@ -464,7 +464,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 // Compared by the saved unit ids (no unit lookup): a source that spawned another animal than the linked one.
                 var spawnedId = SpawnedPetId(sources[0]);
-                var linkedId = holder.PetUniqueId;
+                var linkedId = borrowed?.UniqueId ?? unit.PetUniqueId;
                 // A linked animal the source never spawned (no spawned id at all) is not the source's either; nor is a spawned
                 // animal the owner is no longer linked to (it may belong to another master). A companion not yet spawned has
                 // neither id and stays legal.
@@ -491,16 +491,16 @@ namespace KingmakerMountedCombat.Integration
             return pet != null ? pet : WaitingUnit(unit.PetUniqueId);
         }
 
-        // Whose saved link counts. A level window keeps the copy of the character it made when it was opened. A link repaired since then (after a retraining, when a
-        // save was still being written) stands on the character alone: for his own copy it counts when it names the very animal the copy's source brought.
-        private static UnitDescriptor LinkHolder(UnitDescriptor unit, AddPet source)
+        // The animal of a character whose link is empty only because a save was being written when he was retrained. Until it is written the retraining answers for it; then the
+        // link stands on him alone, and a level window opened before keeps a copy of him without one. It counts only when it is there, whole, and the one this source brought.
+        private static Kingmaker.EntitySystem.Entities.UnitEntityData LaterLink(UnitDescriptor unit, string spawnedId)
         {
-            if (!string.IsNullOrEmpty(unit.PetUniqueId)) return unit;
-            Tuple<UnitDescriptor, UnitDescriptor, string> builder;
-            try { builder = BuilderLookup?.Invoke(); } catch (Exception) { return unit; }
-            var levelled = builder?.Item1;
-            return levelled != null && !ReferenceEquals(levelled, unit) && ReferenceEquals(builder.Item2, unit) &&
-                !string.IsNullOrEmpty(levelled.PetUniqueId) && string.Equals(levelled.PetUniqueId, SpawnedPetId(source), StringComparison.Ordinal) ? levelled : unit;
+            if (!string.IsNullOrEmpty(unit.PetUniqueId) || string.IsNullOrEmpty(spawnedId)) return null;
+            Tuple<UnitDescriptor, UnitDescriptor, string> builder = null;
+            try { builder = BuilderLookup?.Invoke(); } catch (Exception) { }
+            var levelled = builder?.Item1 != null && ReferenceEquals(builder.Item2, unit) ? builder.Item1 : unit;
+            var pet = string.IsNullOrEmpty(levelled.PetUniqueId) ? CavalierHorseRetraining.Awaited(levelled) : LinkedPet(levelled);
+            return pet != null && !pet.Destroyed && !pet.ShouldBeDestroyed && string.Equals(pet.UniqueId, spawnedId, StringComparison.Ordinal) ? pet : null;
         }
 
         // The one unit under this id that the game still has to create, or null.
@@ -539,7 +539,10 @@ namespace KingmakerMountedCombat.Integration
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static Tuple<UnitDescriptor, UnitDescriptor, string> NativeBuilder()
         {
-            var controller = Kingmaker.Game.Instance?.UI?.CharacterBuildController?.LevelUpController;
+            // The window for the mouse forgets its level when it closes; the one for the gamepad is known by the game's own note of the last level alone.
+            var ui = Kingmaker.Game.Instance?.UI;
+            var window = ui?.CharacterBuildController;
+            var controller = (window == null ? null : window.LevelUpController) ?? ui?.LevelUpController;
             return controller == null ? null : Tuple.Create(controller.Unit, controller.Preview, controller.Unit?.Unit?.UniqueId);
         }
 

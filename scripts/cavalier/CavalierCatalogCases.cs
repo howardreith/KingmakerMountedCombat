@@ -332,12 +332,12 @@ public static partial class CavalierChassisProbe
         n.CombatPick.ComponentsArray = new BlueprintComponent[0]; n.CombatPick.Groups = new FeatureGroup[0]; n.CombatPick.Ranks = 1;
     }
     // One committed level of a class, taking the first legal option of every choice except the order.
-    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order, BlueprintArchetype archetype = null, bool asBuilder = false, BlueprintFeature[] picks = null)
+    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order, BlueprintArchetype archetype = null, bool asBuilder = false, BlueprintFeature[] picks = null, List<IFeatureSelection> asked = null)
     {
         var controller = CatalogLevel(unit, LevelUpState.CharBuildMode.LevelUp);
         if (!controller.SelectClass(taken, false)) throw new InvalidOperationException("refused " + names[taken]);
         if (archetype != null && unit.Progression.GetClassLevel(taken) == 1 && !controller.AddArchetype(archetype)) throw new InvalidOperationException("refused " + names[archetype]);
-        controller.ApplyClassMechanics();
+        controller.ApplyClassMechanics(); if (asked != null) asked.AddRange(controller.State.Selections.Select(s => s.Selection));
         for (FeatureSelectionState open; (open = controller.State.Selections.FirstOrDefault(s => !s.Selected && s.CanSelectAnything(controller.State, unit))) != null;)
             if (!controller.SelectFeature(open, (asBuilder && !Title(open).StartsWith("Mount") ? open.Selection.Items.OrderBy(i => i.Feature.AssetGuid, StringComparer.Ordinal) : open.Selection.Items).OrderBy(i => picks != null && picks.Contains(i.Feature) ? 0 : 1).First(i => open.Selection.CanSelect(unit, controller.State, open, i) && (Title(open) != "Order" || Shown(i.Feature) == order)))) throw new InvalidOperationException("stuck at " + Title(open));
     }
@@ -609,62 +609,80 @@ public static partial class CavalierChassisProbe
         Type rule = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite"); FieldInfo builder = rule.GetField("BuilderLookup", F), write = K("KingmakerMountedCombat.Integration.CavalierPetBenefit").GetField("WriteAllowed", F), spawned = typeof(AddPet).GetField("m_SpawnedPetRef", F), link = typeof(UnitDescriptor).GetField("m_Pet", F);
         object heldBuilder = builder.GetValue(null), heldWrite = write.GetValue(null); var game = Kingmaker.Game.Instance; var c = (BlueprintCharacterClass)Get(graph, "Class"); var keep = (BlueprintFeature)Get(graph, "BondContinue");
         var donor = n.Stock["Wolf"].Donor; var animal = donor.ComponentsArray.OfType<AddPet>().Single(); UnitEntityData rider = owner.Unit; int copies = 0; nextFrame.Clear();
-        Func<UnitDescriptor, object, Feature> bring = (unit, reference) =>
-        {
-            var add = (AddPet)NewNative(animal.GetType(), null); add.Pet = animal.Pet; add.LevelRank = animal.LevelRank; spawned.SetValue(add, reference); var fact = Ranked(Grant(unit, donor, add)); Put(fact, "Active", true); return fact;
-        };
+        // The first level he takes again gives an animal, as a Druid's does: the rank of companions and the choice of the animal, taken in the game's own level-up. Until he is in the world it makes none.
+        BlueprintCharacterClass keeper = CatalogKeeper(n, donor); int had = owner.Progression.Experience;
+        Func<string, UnitDescriptor> beginner = id => { var unit = CatalogUnit(race, id); Put(unit.Unit, "HoldingState", null); Put(unit.Progression, "Experience", had); CatalogAdvance(unit, keeper, null); CatalogContexts(unit); return unit; };
+        Func<UnitDescriptor, AddPet[]> brings = unit => unit.Progression.Features.Enumerable.SelectMany(f => f.SelectComponents<AddPet>()).ToArray();
+        Action<UnitDescriptor, object> brought = (unit, reference) => spawned.SetValue(brings(unit).Single(), reference);
         var party = new List<UnitReference> { (UnitReference)Ref(rider, rider.UniqueId) }; Put(game.Player, "PartyCharacters", elsewhere ? new List<UnitReference>() : party); Put(game.Player, "RemoteCompanions", elsewhere ? party : new List<UnitReference>());
-        Put(rider, "m_IsInGame", !elsewhere); var units = new Kingmaker.EntitySystem.EntityPool<UnitEntityData>(true); object heldUnits = game.State.Units; Put(game.State, "Units", units); units.All.Add(rider); ((Dictionary<string, UnitEntityData>)Get(units, "m_EntitiesById")).Add(rider.UniqueId, rider);
+        Put(rider, "m_IsInGame", !elsewhere); Put(rider, "View", Blank<Kingmaker.View.UnitEntityView>()); var units = new Kingmaker.EntitySystem.EntityPool<UnitEntityData>(true); object heldUnits = game.State.Units; Put(game.State, "Units", units); units.All.Add(rider); ((Dictionary<string, UnitEntityData>)Get(units, "m_EntitiesById")).Add(rider.UniqueId, rider); units.All.Add(old);
         var creator = new Kingmaker.Controllers.EntityCreationController(); Put(game, "EntityCreator", creator); var queue = (List<Kingmaker.Controllers.EntityCreationController.CreateEntry>)Get(creator, "m_ToCreate");
-        UnitEntityData pet = Entity(CatalogUnit(race, "new-animal"), rider.UniqueId + "-new-animal"); Put(pet.Descriptor, "Blueprint", animal.Pet); Put(pet, "HoldingState", null);
+        UnitEntityData pet = Entity(CatalogUnit(race, "new-animal"), rider.UniqueId + "-new-animal"); Put(pet.Descriptor, "Blueprint", animal.Pet); Put(pet, "HoldingState", null); Put(pet.Descriptor.Progression, "CharacterLevel", 2); Put(pet, "m_IsInGame", !elsewhere);
+        var side = New<BlueprintFaction>("PlayerFaction"); side.AttackFactions = new BlueprintFaction[0]; foreach (var unit in new[] { owner, pet.Descriptor }) { Put(unit, "Faction", side); Put(unit, "AttackFactions", new UnitAttackFactions(unit)); }
         LevelUpController screen = null; string asOpened = null;
-        Func<UnitDescriptor> copy = () => { var unit = CatalogUnit(race, rider.UniqueId + "-copy-" + ++copies); CatalogAdvance(unit, n.Fighter, null); bring(unit, Ref(null, pet.UniqueId)); link.SetValue(unit, Ref(null, asOpened)); return unit; };
+        Func<UnitDescriptor> copy = () => { var unit = beginner(rider.UniqueId + "-copy-" + ++copies); brought(unit, Ref(null, pet.UniqueId)); link.SetValue(unit, Ref(null, asOpened)); return unit; };
         Func<LevelUpController> open = () =>
         {
-            asOpened = owner.PetUniqueId; var made = CatalogScreen(copy, LevelUpState.CharBuildMode.LevelUp); Put(made, "Unit", owner);
+            if (!LevelUpController.CanLevelUp(owner)) throw new InvalidOperationException("the game would not open a level"); asOpened = owner.PetUniqueId; var made = CatalogScreen(copy, LevelUpState.CharBuildMode.LevelUp); Put(made, "Unit", owner);
             builder.SetValue(null, (Func<Tuple<UnitDescriptor, UnitDescriptor, string>>)(() => Tuple.Create(made.Unit, made.Preview, rider.UniqueId))); return made;
         };
-        // The whole first level of the Cavalier, and what the mount choice let him take.
+        // The whole first level of the Cavalier, skill points too, and what the mount choice let him take.
         Func<LevelUpController, string> play = at =>
         {
             if (!at.SelectClass(c)) return "refused";
             if (!Choose(at, "Order", "Order of the Lion")) return "no order"; var mount = Choice(at, "Mount"); string legal = Sorted(mount.Selection.Items.Where(i => mount.Selection.CanSelect(at.Preview, at.State, mount, i)).Select(i => names[i.Feature]));
-            return legal + (Choose(at, "Mount", null) && Choose(at, "Tactician Teamwork Feat", null) ? ", " : ", stuck, ") + at.State.RemainingSelections() + " open";
+            bool taken = Choose(at, "Mount", null) && Choose(at, "Tactician Teamwork Feat", null), early = at.State.IsComplete(); foreach (var skill in StatTypeHelper.Skills) if (!at.State.IsSkillPointsComplete()) at.SpendSkillPoint(skill);
+            return legal + (taken ? ", " : ", stuck, ") + at.State.RemainingSelections() + " open, " + at.State.SpentSkillPoints + " of " + at.State.TotalSkillPoints + " skill points" + (!early && at.State.IsComplete() ? ", complete" : ", not complete");
         };
-        Func<UnitDescriptor, string> facts = unit => Sorted(unit.Progression.Features.RawFacts.Select(f => names[f.Blueprint])) + " / " + unit.Progression.GetClassLevel(c) + " / " + unit.PetUniqueId;
-        Func<UnitDescriptor, int> sources = unit => unit.Progression.Features.Enumerable.SelectMany(f => f.SelectComponents<AddPet>()).Count();
+        Func<UnitDescriptor, string> facts = unit => Sorted(unit.Progression.Features.RawFacts.Select(f => names[f.Blueprint])) + " / " + unit.Progression.GetClassLevel(c) + " / " + unit.PetUniqueId + " / " + StatTypeHelper.Skills.Sum(skill => unit.Stats.GetStat(skill).BaseValue);
+        // The animals there really are, in the world and waiting to be created, and what the refresh asked of them.
+        Func<string> animals = () => Sorted(units.All.Concat(queue.Select(entry => entry.Entity as UnitEntityData)).Where(unit => unit != null && !ReferenceEquals(unit, rider) && !unit.Destroyed && !unit.ShouldBeDestroyed).Distinct().Select(unit => unit.UniqueId)) + (catalogSpawns.Count == 0 ? "" : ", made anew: " + string.Join("+", catalogSpawns)) + (catalogLevels.Count == 0 ? "" : ", levels " + string.Join("+", catalogLevels));
         try
         {
             write.SetValue(null, new Func<bool>(() => true));
             var wrapped = (Action)Invoke(K("KingmakerMountedCombat.Integration.CavalierHorseRetraining"), "Wrap", rider, (Action)(() => screen = open()));
             // Player.RespecCompanion: the character starts again, his new first level brings the animal, and the old one's farewell clears his link.
-            var anew = CatalogUnit(race, "anew"); CatalogAdvance(anew, n.Fighter, null); Put(owner, "Progression", anew.Progression); Put(owner.Progression, "Owner", owner); Put(owner.Progression.Features, "Owner", owner); foreach (var fact in owner.Progression.Features.RawFacts) Put(fact, "Owner", owner);
+            var anew = beginner("anew"); Put(owner, "Progression", anew.Progression); Put(owner.Progression, "Owner", owner); Put(owner.Progression.Features, "Owner", owner); foreach (var fact in owner.Progression.Features.RawFacts) { Put(fact, "Owner", owner); Put(fact, "m_Context", null); foreach (var part in fact.Components.OfType<OwnedGameLogicComponent<UnitDescriptor>>()) part.Owner = owner; } CatalogContexts(owner);
             foreach (string part in new[] { "Stats", "Abilities", "ActivatableAbilities", "Resources", "State" }) Put(owner, part, Get(anew, part));
-            bring(owner, Ref(pet, pet.UniqueId)); typeof(UnitDescriptor).GetField("Master", F).SetValue(pet.Descriptor, Ref(rider, rider.UniqueId)); queue.Add(Queued(pet));
-            old.Destroyed = true; typeof(UnitDescriptor).GetField("Master", F).SetValue(old.Descriptor, default(UnitReference)); link.SetValue(owner, default(UnitReference)); catalogPets.Clear();
+            brought(owner, Ref(pet, pet.UniqueId)); typeof(UnitDescriptor).GetField("Master", F).SetValue(pet.Descriptor, Ref(rider, rider.UniqueId)); queue.Add(Queued(pet));
+            old.Destroyed = true; typeof(UnitDescriptor).GetField("Master", F).SetValue(old.Descriptor, default(UnitReference)); link.SetValue(owner, default(UnitReference)); catalogPets.Clear(); catalogSpawns.Clear(); catalogLevels.Clear(); catalogReapply = true;
             if (late) write.SetValue(null, new Func<bool>(() => false)); wrapped();
             if (late)
             {
-                string early = play(screen); for (int frame = 0; frame < nextFrame.Count && frame < 2000; frame++) { if (frame == 2) write.SetValue(null, new Func<bool>(() => true)); nextFrame[frame](); }
-                Check(early == "refused" && screen.State.SelectedClass == null, who + "the open window refuses the class until the save is written (" + early + ")");
+                // The list of classes is filled from these answers when the window opens, and not again.
+                bool listed = c.MeetsPrerequisites(owner, screen.State), clicked = c.MeetsPrerequisites(screen.Preview, screen.State); bool unwritten = string.IsNullOrEmpty(owner.PetUniqueId); for (int frame = 0; frame < nextFrame.Count && frame < 2000; frame++) { if (frame == 2) write.SetValue(null, new Func<bool>(() => true)); nextFrame[frame](); }
+                Check(listed && clicked && unwritten, who + "the window offers the class from the first moment, though the link is not written yet (" + listed + "," + clicked + "," + unwritten + ")");
             }
             Check(ReferenceEquals(owner.Pet, pet) && (late ? nextFrame.Count == 3 && string.IsNullOrEmpty(asOpened) : nextFrame.Count == 0 && asOpened == pet.UniqueId), who + "the rider has his new animal, which still waits to be created, " + (late ? "in the first frame after the save, the window open since before" : "before the window opens"));
             string before = facts(owner), seen = play(screen); UnitDescriptor shown = screen.Preview;
-            Check(seen == names[keep] + ", 0 open" && shown.Progression.GetClassLevel(c) == 1 && shown.Progression.Features.HasFact(keep) && sources(shown) == 1 && facts(owner) == before, who + "that window takes the Cavalier and offers Continue alone; the character himself is unchanged (" + seen + ")");
+            Check(seen.StartsWith(names[keep] + ", 0 open, ") && seen.EndsWith(", complete") && shown.Progression.GetClassLevel(c) == 1 && shown.Progression.CharacterLevel == 2 && shown.Progression.Features.HasFact(keep) && brings(shown).Length == 1 && facts(owner) == before && animals() == pet.UniqueId,
+                who + "that window takes the Cavalier, offers Continue alone and completes the level, skill points too; the character himself and his animal are unchanged (" + seen + "; animals: " + animals() + ")");
             // Once the window that was open all along is completed as it is; otherwise it is canceled and the level opened again.
             bool same = late && !elsewhere; LevelUpController second = screen; string again = seen;
             if (!same)
             {
-                screen.Cancel(); Check(facts(owner) == before && ReferenceEquals(owner.Pet, pet) && ReferenceEquals(pet.Descriptor.Master.Value, rider), who + "canceled, nothing of it is left and the animal is his");
+                screen.Cancel(); Check(facts(owner) == before && ReferenceEquals(owner.Pet, pet) && ReferenceEquals(pet.Descriptor.Master.Value, rider) && animals() == pet.UniqueId && LevelUpController.CanLevelUp(owner), who + "canceled, nothing of it is left, the animal is his and the level waits");
                 second = open(); again = play(second);
             }
-            typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(second, new object[] { second.Unit });
-            Check(again == seen && owner.Progression.GetClassLevel(c) == 1 && owner.Progression.GetClassLevel(n.Fighter) == 1 && owner.Progression.Features.HasFact(keep) && owner.Progression.GetSelections((BlueprintFeatureSelection)Get(graph, "BondSelection"), 1).SequenceEqual(new[] { keep }),
+            second.Commit();
+            Check(again == seen && owner.Progression.GetClassLevel(c) == 1 && owner.Progression.GetClassLevel(keeper) == 1 && owner.Progression.Features.GetRank(n.LevelRank) == 2 && owner.Progression.Features.HasFact(keep) && owner.Progression.GetSelections((BlueprintFeatureSelection)Get(graph, "BondSelection"), 1).SequenceEqual(new[] { keep }),
                 who + (same ? "that same window completed" : "opened again and completed") + ", he is a Cavalier of level 1 who continued his animal");
-            Check(sources(owner) == 1 && catalogPets.Count == 0 && owner.PetUniqueId == pet.UniqueId && ReferenceEquals(owner.Pet, pet) && pet.Descriptor.Master.UniqueId == rider.UniqueId && !pet.Destroyed && old.Destroyed,
-                who + "one companion, the same animal, and its master is the rider (" + owner.PetUniqueId + " of " + pet.Descriptor.Master.UniqueId + ")");
+            Check(brings(owner).Length == 1 && catalogPets.Count == 0 && animals() == pet.UniqueId + ", levels " + pet.UniqueId + " +1" && owner.PetUniqueId == pet.UniqueId && ReferenceEquals(owner.Pet, pet) && pet.Descriptor.Master.UniqueId == rider.UniqueId && !pet.Destroyed && old.Destroyed,
+                who + "the game's own refresh of his features ran: one source, one animal there is, the same, one level higher for his second rank, and its master is the rider (" + animals() + "; " + owner.PetUniqueId + " of " + pet.Descriptor.Master.UniqueId + ")");
         }
-        finally { builder.SetValue(null, heldBuilder); write.SetValue(null, heldWrite); nextFrame.Clear(); Put(game.State, "Units", heldUnits); }
+        finally { catalogReapply = false; builder.SetValue(null, heldBuilder); write.SetValue(null, heldWrite); nextFrame.Clear(); Put(game.State, "Units", heldUnits); }
+    }
+    // A feature that did not come through the game's own constructor has no context yet; the constructor's is the same.
+    static void CatalogContexts(UnitDescriptor unit) { foreach (Feature fact in unit.Progression.Features.RawFacts) if (Get(fact, "m_Context") == null) Put(fact, "m_Context", new MechanicsContext(null, unit, fact.Blueprint)); }
+    // A class whose first level gives an animal: the fighter's numbers, one companion rank a level and the choice of this animal.
+    static BlueprintCharacterClass CatalogKeeper(Natives n, BlueprintFeature animal)
+    {
+        var made = New<BlueprintCharacterClass>("DruidClass"); made.HitDie = DiceType.D8; made.SkillPoints = n.Fighter.SkillPoints; made.ClassSkills = n.Fighter.ClassSkills; made.Archetypes = new BlueprintArchetype[0]; made.ComponentsArray = new BlueprintComponent[0];
+        made.BaseAttackBonus = n.Fighter.BaseAttackBonus; made.FortitudeSave = n.Fighter.FortitudeSave; made.ReflexSave = n.Fighter.ReflexSave; made.WillSave = n.Fighter.WillSave;
+        var pick = New<BlueprintFeatureSelection>("DruidBondSelection"); pick.AllFeatures = new[] { animal }; pick.Groups = new FeatureGroup[0]; pick.ComponentsArray = new BlueprintComponent[0]; pick.Ranks = 1;
+        var levels = New<BlueprintProgression>("DruidProgression"); levels.Classes = new[] { made }; levels.Archetypes = new BlueprintArchetype[0]; levels.Ranks = 1; levels.HideInUI = true; levels.ComponentsArray = new BlueprintComponent[0]; levels.Groups = new FeatureGroup[0];
+        levels.UIGroups = new UIGroup[0]; levels.UIDeterminatorsGroup = new BlueprintFeatureBase[0]; levels.LevelEntries = new[] { new LevelEntry { Level = 1, Features = new List<BlueprintFeatureBase> { n.LevelRank, pick } }, new LevelEntry { Level = 2, Features = new List<BlueprintFeatureBase> { n.LevelRank } } };
+        made.Progression = levels; return made;
     }
     static void CatalogRetraining(Natives n, object graph)
     {
@@ -672,11 +690,15 @@ public static partial class CavalierChassisProbe
         try
         {
             patches.Patch(typeof(Kingmaker.Utility.DelayedInvoker).GetMethod("InvokeInFrames", F), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("HoldNextFrame", F)), null, null);
+            // The game's own commit and refresh run; what belongs to the scene does not: the unit's switch off and on, its group, its looks, and the animal's model and class levels, which are counted instead.
+            Action<MethodBase, string> seam = (method, name) => patches.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F)), null, null);
+            foreach (string part in new[] { "TurnOn", "TurnOff" }) seam(typeof(UnitDescriptor).GetMethod(part, F), "StubSkip"); seam(typeof(UnitEntityData).GetMethod("UpdateGroup", F), "StubSkip"); seam(typeof(Kingmaker.View.UnitEntityView).GetMethod("UpdateClassEquipment", F), "StubSkip");
+            seam(typeof(AddClassLevels).GetMethod("LevelUp", F, null, new[] { typeof(UnitDescriptor), typeof(int), typeof(bool) }, null), "CatalogPetLevels"); seam(typeof(Kingmaker.Controllers.EntityCreationController).GetMethods(F).Single(m => m.Name == "SpawnUnit" && m.GetParameters().Length == 4), "CatalogSpawn");
             Invoke(challenge, "Start", (Action<string>)(text => reported.Add(text)), typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph }), (Func<object>)(() => session), (Func<IEnumerable<UnitEntityData>>)(() => new UnitEntityData[0]), (Action<Kingmaker.UnitLogic.Buffs.Buff>)(buff => { }));
             int riders = 0;
             foreach (bool elsewhere in new[] { true, false }) foreach (bool late in new[] { false, true })
             {
-                var dog = n.Stock["Dog"].Donor; var owner = CatalogUnit(n.Human, "retrained-" + ++riders); CatalogAdvance(owner, n.Fighter, null); UnitEntityData old = Entity(CatalogUnit(n.Human, "old-animal"), owner.Unit.UniqueId + "-old-animal");
+                var dog = n.Stock["Dog"].Donor; var owner = CatalogUnit(n.Human, "retrained-" + ++riders); CatalogAdvance(owner, n.Fighter, null); Put(owner.Progression, "Experience", 2000); UnitEntityData old = Entity(CatalogUnit(n.Human, "old-animal"), owner.Unit.UniqueId + "-old-animal");
                 var from = dog.ComponentsArray.OfType<AddPet>().Single(); var add = (AddPet)NewNative(from.GetType(), null); add.Pet = from.Pet; add.LevelRank = from.LevelRank; Put(add, "m_SpawnedPetRef", Ref(old, old.UniqueId)); Put(Grant(owner, dog, add), "Active", true);
                 Put(old.Descriptor, "Blueprint", from.Pet); Put(old.Descriptor, "Master", Ref(owner.Unit, owner.Unit.UniqueId)); Put(owner, "m_Pet", Ref(old, old.UniqueId));
                 CatalogRetrained(n, graph, "a rider retrained from a dog to a wolf", n.Human, owner, old, elsewhere, late);
@@ -727,10 +749,12 @@ public static partial class CavalierChassisProbe
             var brings = sources(paw); var chosen = paw.Progression.GetSelections((BlueprintFeatureSelection)Get(graph, "BondPawSelection"), 1);
             Check(brings.Length == 1 && ReferenceEquals(brings[0].Fact.Blueprint, Get(graph, "BondRidingDog")) && chosen.SequenceEqual(new[] { (BlueprintFeature)Get(graph, "BondRidingDog") }) && brings[0].Pet.AssetGuid == (string)save["pet"]["blueprint"] && brought(brings[0]) == beast && paw.PetUniqueId == beast && Known(paw),
                 where + ": his mount is the Riding Dog he chose at level 1, the one his own feature brought, and the class knows it (" + (brings.Length == 1 ? brought(brings[0]) : brings.Length + " sources") + ")");
-            string owned = Sorted(facts.Select(f => names[f.Blueprint])); catalogPets.Clear(); CatalogAdvance(paw, c, "Order of the Paw"); string[] more = paw.Progression.Features.RawFacts.Select(f => names[f.Blueprint]).ToArray();
-            Check(paw.Progression.GetClassLevel(c) == 9 && sources(paw).Length == 1 && catalogPets.Count == 0 && paw.Progression.Features.GetRank(n.LevelRank) == 9 && paw.PetUniqueId == beast && Known(paw) && owned.Split('+').All(more.Contains) && paw.Progression.GetSelections((BlueprintFeatureSelection)Get(graph, "BondSelection"), 9).Count == 0,
-                where + ": he takes level 9: no second mount is asked for or given, the same animal, one rank more, and nothing of his is lost");
-            foreach (bool elsewhere in new[] { true, false }) { UnitDescriptor one = read(); CatalogRetrained(n, graph, where.Substring(7) + ", retrained to a wolf", n.Halfling, one, one.Pet, elsewhere, elsewhere); }
+            var challenged = (BlueprintFeature)n.ById["fc48ae0eca1db8dffa215a6ba501a0ef"]; bool knew = paw.Progression.Features.HasFact(challenged); string owned = Sorted(facts.Select(f => names[f.Blueprint])); var asked = new List<IFeatureSelection>();
+            catalogPets.Clear(); CatalogAdvance(paw, c, "Order of the Paw", null, false, null, asked); string[] more = paw.Progression.Features.RawFacts.Select(f => names[f.Blueprint]).ToArray();
+            Check(paw.Progression.GetClassLevel(c) == 9 && sources(paw).Length == 1 && catalogPets.Count == 0 && paw.Progression.Features.GetRank(n.LevelRank) == 9 && paw.PetUniqueId == beast && Known(paw) && owned.Split('+').All(more.Contains) && knew && paw.Progression.Features.HasFact(challenged) &&
+                new[] { "BondSelection", "BondPawSelection" }.All(mounts => !asked.Contains((IFeatureSelection)Get(graph, mounts)) && paw.Progression.GetSelections((BlueprintFeatureSelection)Get(graph, mounts), 9).Count == 0),
+                where + ": he takes level 9: neither mount choice is asked for or given (asked: " + Sorted(asked.Select(s => names[(BlueprintScriptableObject)s])) + "), the same animal, one rank more, and nothing of his is lost, his order's challenge benefit neither");
+            foreach (bool elsewhere in new[] { true, false }) { UnitDescriptor one = read(); CatalogContexts(one); CatalogRetrained(n, graph, where.Substring(7) + ", retrained to a wolf", n.Halfling, one, one.Pet, elsewhere, elsewhere); }
         }
         finally { seams.UnpatchAll("probe.cavalier.olderpaw"); names[forAnimal] = part3 + "1"; n.ById.Clear(); foreach (var pair in held) n.ById.Add(pair.Key, pair.Value); }
     }

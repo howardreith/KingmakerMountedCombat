@@ -27,7 +27,21 @@ namespace KingmakerMountedCombat.Integration
         // How many frames the repair waits for what is only not there yet: a save being written, or an animal or master the game does not find yet.
         private const int Looks = 600;
         // The retraining each rider's repair belongs to: a later one of the same rider ends the earlier wait.
-        private static readonly ConditionalWeakTable<UnitEntityData, object> Latest = new ConditionalWeakTable<UnitEntityData, object>();
+        private static readonly ConditionalWeakTable<UnitEntityData, Turn> Latest = new ConditionalWeakTable<UnitEntityData, Turn>();
+
+        // One retraining whose link could not be set at once.
+        private sealed class Turn { internal Func<UnitEntityData> Ready; }
+
+        // The animal this rider gets as soon as it may be written, null when that is not certain. The game opens his next level in the frame of the retraining, and
+        // the list of classes is filled then and not again: while a save is being written the rule goes by this answer.
+        internal static UnitEntityData Awaited(UnitDescriptor owner)
+        {
+            var rider = owner?.Unit;
+            return rider != null && ReferenceEquals(rider.Descriptor, owner) && Latest.TryGetValue(rider, out var turn) ? turn.Ready?.Invoke() : null;
+        }
+
+        private static IEnumerable<UnitEntityData> Everyone(Game game) =>
+            game.State.Units.All.Concat((game.EntityCreator?.CreationQueue ?? Enumerable.Empty<Kingmaker.Controllers.EntityCreationController.CreateEntry>()).Select(entry => entry.Entity).OfType<UnitEntityData>());
         private static readonly FieldInfo Link = typeof(UnitDescriptor).GetField("m_Pet", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private static AddPet OnlySource(UnitDescriptor owner)
@@ -99,29 +113,35 @@ namespace KingmakerMountedCombat.Integration
                         // whose link is missing, until the window is closed. So the link is set at once, with the animal its source has just brought.
                         // What cannot be shown now is asked again below, from the next frame on.
                         var here = place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All;
-                        if (place != 0 && Place(game, rider) == place) Restore(rider, owner, old, granting, current, id, here, game.State.Units.All, current.SpawnedPet);
+                        if (place != 0 && Place(game, rider) == place) Restore(rider, owner, old, granting, current, id, here, Everyone(game), current.SpawnedPet, true, out _);
                     }
                     if (Lost())
                     {
                         var looks = 0;
                         // The wait belongs to this retraining, this loaded game and this area. A change of any of them ends it.
-                        var turn = new object(); Latest.Remove(rider); Latest.Add(rider, turn);
+                        var turn = new Turn(); Latest.Remove(rider); Latest.Add(rider, turn);
                         var player = game.Player; var state = game.State; var area = state.LoadedAreaState;
+                        bool Current() => ReferenceEquals(game, Game.Instance) && ReferenceEquals(player, game.Player) && ReferenceEquals(state, game.State) && ReferenceEquals(area, state.LoadedAreaState) &&
+                            Latest.TryGetValue(rider, out var latest) && ReferenceEquals(latest, turn) && CavalierTacticianService.Graph != null && place != 0 && Place(game, rider) == place;
+                        // The game's own walk over its units passes over those who are not in the game: a companion on the bench and his animal.
+                        // While the next level's window is open the new animal is still waiting to be created.
+                        bool Ask(bool write, out UnitEntityData ready)
+                        {
+                            ready = null;
+                            return Current() && Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All, Everyone(game),
+                                CavalierExistingPetPrerequisite.WaitingUnit(id), write, out ready);
+                        }
+                        turn.Ready = () => { try { Ask(false, out var ready); return ready; } catch (Exception) { return null; } };
                         Action look = null;
                         look = () =>
                         {
                             try
                             {
-                                if (ReferenceEquals(game, Game.Instance) && ReferenceEquals(player, game.Player) && ReferenceEquals(state, game.State) && ReferenceEquals(area, state.LoadedAreaState) &&
-                                    Latest.TryGetValue(rider, out var latest) && ReferenceEquals(latest, turn) && CavalierTacticianService.Graph != null &&
-                                    place != 0 && Place(game, rider) == place &&
-                                    // The game's own walk over its units passes over those who are not in the game: a companion on the bench and his animal.
-                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All, game.State.Units.All,
-                                        // While the next level's window is open the new animal is still waiting to be created.
-                                        CavalierExistingPetPrerequisite.WaitingUnit(id)) && ++looks < Looks)
-                                    DelayedInvoker.InvokeInFrames(look, 1);
+                                // The time a save takes does not count: the next level may already go by this link.
+                                if (Ask(true, out _) && (CavalierPetBenefit.WriteAllowed?.Invoke() != true || ++looks < Looks)) { DelayedInvoker.InvokeInFrames(look, 1); return; }
                             }
                             catch (Exception error) { CavalierTacticianService.Report("Horse retraining check failed: " + error); }
+                            turn.Ready = null;
                         };
                         DelayedInvoker.InvokeInFrames(look, 1);
                     }
@@ -131,10 +151,11 @@ namespace KingmakerMountedCombat.Integration
             };
         }
 
-        // True when nothing speaks against the repair but something is not there yet. Every other answer is final.
+        // True when nothing speaks against the repair but something is not there yet. Every other answer is final. ready: the animal that is linked, or would be if it could be written now.
         private static bool Restore(UnitEntityData rider, UnitDescriptor owner, UnitEntityData old, BlueprintFeature granting,
-            AddPet current, string id, IEnumerable<UnitEntityData> units, IEnumerable<UnitEntityData> everyone, UnitEntityData fresh)
+            AddPet current, string id, IEnumerable<UnitEntityData> units, IEnumerable<UnitEntityData> everyone, UnitEntityData fresh, bool write, out UnitEntityData ready)
         {
+            ready = null;
             if (Link == null || Link.FieldType != typeof(UnitReference) || Link.MetadataToken != 0x04001575 ||
                 rider.Destroyed || rider.ShouldBeDestroyed || !rider.IsInState ||
                 string.IsNullOrEmpty(rider.UniqueId) || !ReferenceEquals(rider.Descriptor, owner) || !ReferenceEquals(owner.Unit, rider) ||
@@ -142,9 +163,9 @@ namespace KingmakerMountedCombat.Integration
                 !string.IsNullOrEmpty(old.Descriptor?.Master.UniqueId) || string.IsNullOrEmpty(id) || id == old.UniqueId ||
                 current == null || !ReferenceEquals(current, OnlySource(owner, granting)) ||
                 CavalierExistingPetPrerequisite.SpawnedPetId(current) != id) return false;
-            if (CavalierPetBenefit.WriteAllowed?.Invoke() != true) return true;
+            if (write && CavalierPetBenefit.WriteAllowed?.Invoke() != true) return true;
             // Somebody else who claims the animal ends it, whether he is in the game or waits on the bench. So does another living animal of this rider, and a
-            // second unit under the animal's id, wherever they are.
+            // second unit under the animal's id, wherever they are, those among them that the game still has to create.
             UnitEntityData bearer = null;
             foreach (var unit in everyone)
             {
@@ -181,6 +202,8 @@ namespace KingmakerMountedCombat.Integration
             var master = pet.Descriptor.Master.Value;
             if (spawned == null || master == null) return true;
             if (!ReferenceEquals(spawned, pet) || !ReferenceEquals(master, rider)) return false;
+            ready = pet;
+            if (!write) return true;
             Link.SetValue(owner, (UnitReference)pet);
             CavalierPetBenefit.Mark(owner);
             return false;
