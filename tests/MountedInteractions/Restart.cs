@@ -72,7 +72,9 @@ static class Restart
     internal static readonly List<Kingmaker.UnitLogic.Commands.Base.UnitCommand> debits = new List<Kingmaker.UnitLogic.Commands.Base.UnitCommand>();
     private static void Telling(Kingmaker.RuleSystem.Rules.RuleInitiativeRoll rule) => told.Add(((Kingmaker.RuleSystem.RulebookEvent)rule).Initiator.UniqueId + " " + rule.Result);
     private static void Rolling() => thrown++;
-    private static void Debiting(Kingmaker.UnitLogic.Commands.Base.UnitCommand command) => debits.Add(command);
+    // Those of them that cost a full round when they were charged for.
+    internal static readonly HashSet<Kingmaker.UnitLogic.Commands.Base.UnitCommand> whole = new HashSet<Kingmaker.UnitLogic.Commands.Base.UnitCommand>();
+    private static void Debiting(Kingmaker.UnitLogic.Commands.Base.UnitCommand command) { debits.Add(command); if (TurnBased.Utility.UnitCommandExtensions.IsFullRoundAction(command)) whole.Add(command); }
     // What the game's initiative tracker is given to show.
     internal static string[] Tracker()
     {
@@ -600,6 +602,17 @@ static class Restart
     static void Write(object to, string field, object value) => to.GetType().GetField(field, All).SetValue(to, value);
     static object Turns => ((System.Collections.IEnumerable)Read(Bridge("UnifiedTurn"), "participants")).Cast<object>().First();
     static object Pair => Read(Turns, "activation");
+    // The animal that shares this rider's turn, in any pair; null if there is none.
+    static UnitEntityData Shares(UnitEntityData rider)
+    {
+        foreach (var one in ((System.Collections.IEnumerable)Read(Bridge("UnifiedTurn"), "participants")).Cast<object>())
+        {
+            var relation = one.GetType().GetProperty("Relationship", All).GetValue(one, null);
+            if (relation.GetType().GetProperty("Rider", All).GetValue(relation, null) == rider) return Read(one, "activation") == null ? null : ((TurnController)Read(one, "partnerContext"))?.Unit;
+        }
+        return null;
+    }
+    private static readonly HashSet<string> shares = new HashSet<string>();
     static TurnController Partner => (TurnController)Read(Turns, "partnerContext");
     static string Queue() => ("" + Bridge("Combat").GetType().GetMethod("CaptureChargeNativeBoundaries", All).Invoke(Bridge("Combat"), null)).Replace("\r\n", "");
     // What is held back, in its order.
@@ -612,7 +625,7 @@ static class Restart
     static string Paid(UnitEntityData unit)
     {
         var paid = unit.CombatState.Cooldown;
-        return Math.Round(paid.StandardAction) + "/" + Math.Round(paid.MoveAction) + "/" + Math.Round(paid.SwiftAction);
+        return paid.StandardAction.ToString("0.###") + "/" + paid.MoveAction.ToString("0.###") + "/" + paid.SwiftAction.ToString("0.###");
     }
     static bool Drained => Queue().Contains("\"pending\": false") && Queue().Contains("\"fault\": null");
 
@@ -640,7 +653,7 @@ static class Restart
     // Everybody passes for some rounds: who had a turn, and what each could still spend when it began.
     static List<string> Rounds(Table table, int rounds)
     {
-        var until = Fight.RoundNumber + rounds; var seen = new List<string>(); TurnController last = null;
+        var until = Fight.RoundNumber + rounds; var seen = new List<string>(); TurnController last = null; shares.Clear();
         for (var frame = 0; frame < 4000 && Fight.RoundNumber < until; frame++)
         {
             var turn = Fight.CurrentTurn;
@@ -648,7 +661,8 @@ static class Restart
             {
                 last = turn; table.Frames(3);
                 // Everything to spend: standard, move and swift, and for a shared turn the animal's too.
-                var shared = Pair != null && Partner != null && turn.Unit == table.Rider ? Partner.Unit : turn.Unit;
+                var animal = Shares(turn.Unit); var shared = animal ?? turn.Unit;
+                if (animal != null) shares.Add(Fight.RoundNumber + ":" + animal.UniqueId);
                 seen.Add(Fight.RoundNumber + ":" + turn.Unit.UniqueId + (Paid(turn.Unit) == "0/0/0" && Paid(shared) == "0/0/0" ? "" : " spent " + Paid(turn.Unit) + " " + Paid(shared)));
                 if (turn.Status != TurnController.TurnStatus.Ending && turn.Status != TurnController.TurnStatus.Ended) turn.ForceToEnd();
             }
@@ -830,7 +844,7 @@ static class Restart
             var fault = Fight.RoundNumber == begins ? Mistracked() : Mistracked("Mount");
             if (fault != null) wrong.Add(at + " " + fault);
         };
-        var turns = Rounds(table, 2); table.Watch = null;
+        var turns = Rounds(table, 2); table.Watch = () => { };
         if (kind.StartsWith("turns switched off"))
             table.Check(wrong.Count == 0 && looked.Contains("1:Enemy") && looked.Contains("2:Enemy"), "the tracker shows the animal's own turn in the first round and hides it from the second on: " + string.Join("; ", wrong.ToArray()) + "; looked at " + string.Join(", ", looked.ToArray()));
         Everybody(table, turns, kind == "rider stays out" ? new[] { "Enemy", "Mount" } : kind.StartsWith("log fails") ? new[] { "Enemy", "Rider" } : new[] { "Enemy", "Mount", "Rider" },
@@ -864,6 +878,7 @@ static class Restart
         ErrorLog.Errors.RemoveAll(line => Expected.Any(line.Contains));
         table.Check(Drained, "nothing is held back any more: " + Queue());
         Everybody(table, Rounds(table, 2), new[] { "Enemy", "Mount", "Second" }, new[] { "SecondMount" });
+        table.Check(shares.OrderBy(one => one).SequenceEqual(new[] { "1:SecondMount", "2:SecondMount" }), "the second animal shares its rider's turn in both rounds, with everything to spend: " + string.Join(", ", shares.ToArray()));
     }
 
     // Who begins, in the order of the whole round, and when the second pair's shared turn does.
@@ -932,6 +947,7 @@ static class Restart
         table.Check(turns.First(turn => turn.EndsWith(":Second") || turn.EndsWith(":Enemy")) == (kind.EndsWith("mount acts first") ? "1:Enemy" : "1:Second"), "and in its place: " + string.Join(", ", turns.ToArray()));
         table.Check(shown.Count == 0, "the tracker always shows everybody but the two animals, which share their riders' turns: " + string.Join("; ", shown.ToArray()));
         Everybody(table, turns, new[] { "Enemy", "Rider", "Second" }, new[] { "Mount", "SecondMount" });
+        table.Check(shares.OrderBy(one => one).SequenceEqual(new[] { "1:Mount", "1:SecondMount", "2:Mount", "2:SecondMount" }), "both animals share their riders' turns in both rounds, with everything to spend: " + string.Join(", ", shares.ToArray()));
         Chronicle.Check(table);
     }
 
@@ -1018,6 +1034,8 @@ static class Restart
         if (kind.EndsWith("mount acts first")) { var known = (Dictionary<string, int>)Fight.Get("m_KnownInitiative"); known["Mount"] = 400; known["Quarry"] = 300; known["Enemy"] = 200; known["Rider"] = 100; }
         var old = Fight.CurrentTurn; var partner = Partner; var fight = Encounter; var from = table.Mount.Position;
         purse = new[] { table.Rider, table.Mount, quarry, enemy }; debits.Clear();
+        var ridden = 0.0; var stood = table.Mount.Position;
+        table.Watch = () => { if ((table.Mount.Position - stood).magnitude > 0.001f) ridden += GameWorld.FrameSeconds; stood = table.Mount.Position; };
         table.Cast(ChargeOrder(table), quarry);
         if (kind == "no scene")
         {
@@ -1034,15 +1052,22 @@ static class Restart
         table.Check((bool)owner.GetType().GetProperty("Committed", All).GetValue(owner, null) && attack != null && attack.IsStarted && !attack.IsFinished, "the charge is paid and its attack runs");
         table.Check(rolls.Of(table.Rider, quarry) == 0 && rolls.Of(table.Mount, quarry) == (kind.StartsWith("both") ? 0 : 1), "blows are still to come: " + string.Join(", ", rolls.All.ToArray()));
         var paid = Paid(table.Rider) + " and " + Paid(table.Mount); var struck = rolls.All.Count;
-        table.Check(paid == (kind.StartsWith("both") ? "6/3/0 and 0/0/0" : "6/3/0 and 6/3/0"), "the rider has paid a full round, the animal its part only with its blow: " + paid);
+        var steps = table.Mount.CombatState.Cooldown;
+        table.Check(kind.StartsWith("both") ? Paid(table.Rider) == "6/3/0" && steps.StandardAction == 0 && steps.SwiftAction == 0 && ridden > 0 && Math.Abs(steps.MoveAction - ridden) < 0.11 : paid == "6/3/0 and 6/3/0",
+            "the rider has paid a full round, the animal its steps and the rest only with its blow: " + paid + " after " + ridden + " s of riding");
         var charged = debits.ToArray();
         Runner.Show("the game has charged for " + string.Join(", ", charged.Select(one => one.Executor.UniqueId + " " + one.GetType().Name + (ReferenceEquals(one, attack) ? " (the attack)" : ReferenceEquals(one, Read(owner, "Shell")) ? " (the ability)" : "")).ToArray()));
         table.Check(charged.Count(one => one.Executor == table.Rider) == 1, "the rider's charge is charged for once");
         Write(owner, "NativeActionInProgress", true);
         string ended = null;
         table.Watch = () => { if (ended == null && old.Status == TurnController.TurnStatus.Ended) ended = Paid(table.Rider) + " and " + Paid(table.Mount); };
-        SceneStarts(table);
-        foreach (var unit in new[] { table.Rider, table.Mount, quarry, enemy }) unit.LeaveCombat();
+        // The first attempt to end the old charge: it breaks the attack off and gives back what it held, while its target is still in the fight.
+        Waiting(table, new[] { quarry, enemy }, "breaking off the old charge", () =>
+        {
+            SceneStarts(table); table.Rider.LeaveCombat(); table.Mount.LeaveCombat();
+            table.Check(attack.IsFinished && !(bool)Read(owner, "ManualTargetOwned") && ReferenceEquals(Read(Bridge("Combat"), "chargeOwner"), owner), "the old charge is broken off and not yet settled");
+        });
+        foreach (var unit in new[] { quarry, enemy }) unit.LeaveCombat();
         table.Frames(3);
         if (kind.EndsWith("one update")) { quarry.Descriptor.State.IsIgnoredByCombat.Retain(); enemy.Descriptor.State.IsIgnoredByCombat.Retain(); }
         SceneEnds(table); table.Frames(1);

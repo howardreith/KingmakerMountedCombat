@@ -111,6 +111,13 @@ static class Rejoin
         var struck = pair.Select(unit => rolls.Of(unit, enemy)).ToArray(); var owed = pair.Select(Table.Standard).ToArray(); var first = struck[0];
         var before = struck.ToArray(); var debits = Restart.debits.Count;
         var swift = pair.Select(unit => unit.CombatState.Cooldown.SwiftAction).ToArray(); var move = pair.Select(unit => unit.CombatState.Cooldown.MoveAction).ToArray();
+        // The fight's clock stands still in a player's turn, and the game charges a walk by the length of its steps.
+        var walked = pair.Select(unit => 0.0).ToArray(); var stood = pair.Select(unit => unit.Position).ToArray(); var watch = table.Watch;
+        table.Watch = () =>
+        {
+            watch?.Invoke();
+            for (var index = 0; index < pair.Length; index++) { if ((pair[index].Position - stood[index]).magnitude > 0.001f) walked[index] += GameWorld.FrameSeconds; stood[index] = pair[index].Position; }
+        };
         table.Attack(enemy);
         if (afterTheClick != null)
         {
@@ -138,6 +145,7 @@ static class Rejoin
             }
             idle = struck[0] > first && pair.All(unit => unit.Commands.Empty) ? idle + 1 : 0;
         }
+        table.Watch = watch;
         table.Check(ReferenceEquals(Fight.CurrentTurn, turn), "the turn waits for its player");
         // The whole price of this turn, before its end covers it: one Standard order for each blow, steps towards the enemy, and nothing else.
         var paid = Restart.debits.Skip(debits).Where(order => order.Type != Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Move).ToArray();
@@ -147,7 +155,11 @@ static class Rejoin
             var cost = pair[index].CombatState.Cooldown;
             table.Check(paid.Count(order => order.Executor == pair[index] && order.Type == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard) == struck[index] - before[index],
                 pair[index].UniqueId + " is charged for each blow once: " + said);
-            // On foot the partner may still owe for its own earlier turn: what it owed before does not count, and nothing may be added.
+            // The game charges a walk by its time, a whole Move if an attack ends it, and one Move more for a full attack. From the saddle only the animal walks.
+            // On foot the partner may still owe for its own earlier turn: what it owed before does not count.
+            var walk = cost.MoveAction - move[index] - 3 * Restart.debits.Skip(debits).Count(order => order.Executor == pair[index] && Restart.whole.Contains(order));
+            var walks = index == 0 && table.Riding ? 0 : walked[index];
+            table.Check(walks < 0.001 ? Math.Abs(walk) < 0.01 : Math.Abs(walk - walks) < 0.11 || walks < 3 && Math.Abs(walk - 3) < 0.01, pair[index].UniqueId + " pays Move for its own steps only: " + walk + " for " + walked[index] + " s of walking, riding " + table.Riding + "; " + said);
             table.Check(cost.SwiftAction <= swift[index] && cost.MoveAction <= move[index] + 3.01f, pair[index].UniqueId + " pays no Swift and at most one Move: " +
                 move[index] + "/" + swift[index] + ", then " + cost.MoveAction + "/" + cost.SwiftAction);
         }
