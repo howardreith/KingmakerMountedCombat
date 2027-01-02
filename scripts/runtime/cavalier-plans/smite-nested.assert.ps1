@@ -69,8 +69,9 @@ Case 'KI02A-4 an attack on the mark made inside an ordinary attack has its own H
 Case 'KI02A-4 the combat log shows each of these hits with the damage its own rule dealt' {
     $names = @{}; foreach ($spawn in @($Run.plan.steps | Where-Object { $_.do -ceq 'spawn' })) { $names[[string]$spawn.as] = [string]$Run.plan.targets.($spawn.target).called }
     # Who was struck and for how much, from one line together: the number straight after "deals", and the foe named straight after the first "to" that follows
-    # the first "damage". Another mod may add words and numbers around them (remarks in brackets are left out), but a line that tells of two hits shows neither.
-    $foes = (@($names.Values | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|'); $shape = "^(?!.*\bdeals\b.*\bdeals\b).*?\bdeals\s+(?<much>\d+)(?![\d.,]*\d)\b(?:(?!\bdamage\b).)*\bdamage\b(?:(?!\bto\b).)*\bto\s+(?<foe>$foes)(?!\w)"
+    # the first "damage". Another mod may add words and numbers around them (remarks in brackets are left out), but a line that tells of two hits,
+    # in a remark or not, shows neither.
+    $foes = (@($names.Values | Select-Object -Unique | ForEach-Object { [regex]::Escape($_) }) -join '|'); $shape = "^.*?\bdeals\s+(?<much>\d+)(?![\d.,]*\d)\b(?:(?!\bdamage\b).)*\bdamage\b(?:(?!\bto\b).)*\bto\s+(?<foe>$foes)(?!\w)"
     foreach ($part in @('log-plain','plain-a','plain-b','rider-plain'), @('log-marked','on-mark','off-mark','rider-mark'), @('log-one','nested-one'), @('log-between','after-one'), @('log-two','nested-two')) {
         # The lines in their order, without the game's own colours; a hit's line names the one struck and the damage.
         $lines = @(@((Get-KmcPlanRow $Run $part[0]).result.log) | ForEach-Object { ([string]$_[0]) -creplace '<[^>]*>', '' } | Where-Object { $_ -match '\bdamage\b' }); $at = 0
@@ -78,7 +79,11 @@ Case 'KI02A-4 the combat log shows each of these hits with the damage its own ru
         if (-not $deals.Count) { throw "$($part[0]) has no hit to compare." }
         foreach ($deal in $deals) {
             $found = $false
-            while ($at -lt $lines.Count -and -not $found) { $said = [regex]::Match(($lines[$at] -creplace '\([^()]*\)', ''), $shape); $found = $said.Success -and $said.Groups['foe'].Value -ceq $names[[string]$deal.to] -and [int]$said.Groups['much'].Value -eq [int]$deal.damage; $at++ }
+            while ($at -lt $lines.Count -and -not $found) {
+                $line = $lines[$at]; $once = [regex]::Matches($line, '\bdeals\b').Count -eq 1
+                while ($line -cmatch '\([^()]*\)') { $line = $line -creplace '\([^()]*\)', ' ' }
+                $said = [regex]::Match($line, $shape); $found = $once -and $said.Success -and $said.Groups['foe'].Value -ceq $names[[string]$deal.to] -and [int]$said.Groups['much'].Value -eq [int]$deal.damage; $at++
+            }
             if (-not $found) { throw "$($part[0]): the combat log does not show $($deal.damage) damage to $($names[[string]$deal.to]) in its place: $($lines -join ' | ')" }
         }
         Assert-KmcPlanEqual @($lines | Where-Object { $line = $_; @($names.Values | Where-Object { $line.Contains($_) }).Count }).Count $deals.Count "$($part[0]) lines of damage to these foes"

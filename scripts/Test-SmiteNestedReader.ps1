@@ -91,6 +91,9 @@ Test-Smite 'a log with another number' 'does not show' { (Row 'log-one').result.
 function Line([string]$Id, [int]$At, [scriptblock]$To) { $row = (Row $Id).result.log[$At]; $text = [string]$row[0] -creplace '<[^>]*>', ''; $null = $text -cmatch 'deals (\d+) damage to (.*)\.$'; $row[0] = & $To $Matches[1] $Matches[2] }
 Test-Smite 'a log in which another mod adds words and numbers' '' { Line 'log-one' 0 { param($n, $foe) "[12:03] riderMount deals $n (3 absorbed) damage with 1 bite to $foe (99 before reduction)." }; Line 'log-one' 1 { param($n, $foe) "riderMount deals <b>$n</b> damage to $foe, beside Marked Foe." } }
 Test-Smite 'a remark about damage between the number and the foe' '' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n (2 damage converted to fire) damage to $foe." } }
+Test-Smite 'a remark with no space around it' '' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n(2 absorbed)damage to $foe." } }
+Test-Smite 'a remark inside a remark' '' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n (2 (of 5) damage converted to fire) damage to $foe." } }
+Test-Smite 'a second hit told in a remark' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to $foe (riderMount deals 3 damage to a bystander)." } }
 Test-Smite 'the right number only in an added remark' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals 3 damage to $foe ($n before reduction)." } }
 Test-Smite 'the foe only in an added remark about another hit' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to a bystander (3 damage to $foe)." } }
 Test-Smite 'the right number for somebody else' 'does not show' { Line 'log-one' 1 { param($n, $foe) "riderMount deals $n damage to Marked Foe, beside $foe." } }
